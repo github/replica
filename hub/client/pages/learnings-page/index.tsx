@@ -97,9 +97,11 @@ function LearningsContent({
             {data.status.activity}
           </Text>
         ) : null}
-        <Text as="p" size="200" variant="muted">
-          {data.status.usage}
-        </Text>
+        {data.status.usage ? (
+          <Text as="p" size="200" variant="muted">
+            {data.status.usage}
+          </Text>
+        ) : null}
       </div>
 
       <LearningsLibrary data={data.library} authenticityToken={data.authenticityToken} />
