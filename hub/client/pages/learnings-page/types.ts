@@ -1,16 +1,5 @@
 import type { RepositoryWorkspaceData } from "@features/repository-workspace/types"
-import type { DecisionModelPanelData } from "@features/decision-model-panel/types"
 import type { LearningsLibraryData } from "@features/learnings-library/types"
-
-export interface LearningRun {
-  id: number
-  startedAt: string
-  startedBy: string
-  state: "queued" | "running" | "succeeded" | "failed"
-  stateLabel: string
-  result: string | null
-  usage: string
-}
 
 type SharedLearningsPageData = RepositoryWorkspaceData & {
   pageTitle: string
@@ -23,28 +12,14 @@ export type LearningsPageData =
   | (SharedLearningsPageData & { accessDenied: true })
   | (SharedLearningsPageData & {
       accessDenied: false
-      copy: Record<
-        | "heading"
-        | "description"
-        | "runLabel"
-        | "recallHeading"
-        | "recallDescription"
-        | "recallEmpty"
-        | "runsHeading"
-        | "runsEmpty",
-        string
-      > & { runColumns: Record<"started" | "startedBy" | "result" | "usage", string> }
-      status: {
-        message: string
-        refused: boolean
-        activity: string | null
-        usage: string | null
-      }
-      run: { path: string; available: boolean }
+      /** Why Hub cannot look for learnings right now, such as a refused Copilot token. */
+      copilotWarning: string | null
+      /** Only for Hubs without daily runs, which otherwise could never find learnings. */
+      run: { path: string } | null
+      agentsPath: string | null
+      /** Null for people who can change neither the budget nor this repository. */
+      evaluationsPath: string | null
       loadError: string | null
       identityNotice: string | null
       library: LearningsLibraryData
-      recall: { text: string; count: number }
-      runs: LearningRun[]
-      decisionModel: DecisionModelPanelData
     })

@@ -3,18 +3,15 @@ import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { LearningsPage } from "."
-import story, {
-  ActiveDetail,
-  CopilotRefused,
-  EmptyStatus,
-  FirstVisit,
-  IdentityRevalidation,
-  MemberDetail,
-  RejectedDetail,
-  Running,
-  SuggestionDetail,
+import {
+  Active,
+  Member,
+  Rejected,
+  Suggestion,
+  SuggestedUpdate,
   SuggestionWithOpposingEvidence,
-} from "./stories"
+} from "./detail/stories"
+import story, { CopilotRefused, EmptyStatus, FirstVisit, IdentityRevalidation } from "./stories"
 import type { LearningsPageData } from "./types"
 
 function renderPage(data: LearningsPageData) {
@@ -47,18 +44,38 @@ describe("LearningsPage()", () => {
     )
   })
 
+  it("moves focus into a learning when it opens and back to it when it closes", () => {
+    const { rerender } = render(
+      <ThemeProvider>
+        <LearningsPage data={story.args.data} />
+      </ThemeProvider>,
+    )
+
+    rerender(
+      <ThemeProvider>
+        <LearningsPage data={Suggestion.args!.data!} />
+      </ThemeProvider>,
+    )
+    expect(document.getElementById("learning-detail-heading")).toHaveFocus()
+
+    rerender(
+      <ThemeProvider>
+        <LearningsPage data={story.args.data} />
+      </ThemeProvider>,
+    )
+    expect(screen.getByRole("link", { name: /Show a visible label/ })).toHaveFocus()
+  })
+
   it("explains an empty status and an empty repository", () => {
     renderPage(EmptyStatus.args!.data!)
     expect(screen.getByText("No rejected learnings")).toBeVisible()
 
     renderPage(FirstVisit.args!.data!)
     expect(screen.getByText("No active learnings")).toBeVisible()
-    expect(screen.getByText(/Agents get nothing yet/)).toBeInTheDocument()
-    expect(screen.getByText(/Hub has not looked for learnings/)).toBeInTheDocument()
   })
 
   it("accepts a suggestion as written with the digest the person saw", () => {
-    renderPage(SuggestionDetail.args!.data!)
+    renderPage(Suggestion.args!.data!)
     const form = screen.getByRole("button", { name: "Accept learning" }).closest("form")
 
     expect(form).toHaveAttribute(
@@ -72,11 +89,23 @@ describe("LearningsPage()", () => {
       "href",
       "/repositories/2001/learnings?status=suggested",
     )
-    expect(screen.queryByRole("heading", { name: "Recent runs" })).not.toBeInTheDocument()
+  })
+
+  it("applies a suggested update by its id with the suggested wording", () => {
+    renderPage(SuggestedUpdate.args!.data!)
+    fireEvent.click(screen.getByRole("button", { name: "Apply update" }))
+    const form = screen.getByRole("textbox", { name: "Why apply it?" }).closest("form")
+
+    expect(form?.querySelector('[name="decision"]')).toHaveValue("apply_update")
+    expect(form?.querySelector('[name="proposalId"]')).toHaveValue("upd_two_equal_actions")
+    expect(form?.querySelector('[name="digest"]')).toBeNull()
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Guidance" }).value).toContain(
+      "Use one primary button for each form",
+    )
   })
 
   it("requires a reason before rejecting a suggestion", () => {
-    renderPage(SuggestionDetail.args!.data!)
+    renderPage(Suggestion.args!.data!)
     fireEvent.click(screen.getByRole("button", { name: "Reject suggestion" }))
     const reason = screen.getByRole("textbox", { name: "Why reject it?" })
 
@@ -88,7 +117,7 @@ describe("LearningsPage()", () => {
   })
 
   it("edits an active learning from its stored wording with a reason", () => {
-    renderPage(ActiveDetail.args!.data!)
+    renderPage(Active.args!.data!)
     fireEvent.click(screen.getByRole("button", { name: "Edit learning" }))
     const content = screen.getByRole("textbox", { name: "Guidance" })
     const form = content.closest("form")
@@ -105,7 +134,7 @@ describe("LearningsPage()", () => {
   })
 
   it("rejects an active learning without needing its digest", () => {
-    renderPage(ActiveDetail.args!.data!)
+    renderPage(Active.args!.data!)
     fireEvent.click(screen.getByRole("button", { name: "Reject learning" }))
     const retire = screen.getByRole("textbox", { name: "Why reject it?" }).closest("form")
     expect(retire?.querySelector('[name="decision"]')).toHaveValue("retire")
@@ -113,7 +142,7 @@ describe("LearningsPage()", () => {
   })
 
   it("shows why a learning was rejected and accepts it again with a reason", () => {
-    renderPage(RejectedDetail.args!.data!)
+    renderPage(Rejected.args!.data!)
     expect(
       screen.getByText(/would break the back button/, { selector: ".learning-library__reason p" }),
     ).toBeVisible()
@@ -123,7 +152,7 @@ describe("LearningsPage()", () => {
   })
 
   it("shows members the history and evidence without decision controls", () => {
-    renderPage(MemberDetail.args!.data!)
+    renderPage(Member.args!.data!)
     const history = screen.getByRole("region", { name: "Decision history" })
 
     expect(within(history).getByText("Edited")).toBeVisible()
@@ -156,12 +185,6 @@ describe("LearningsPage()", () => {
     expect(screen.queryByText(/failed the store's integrity checks/)).not.toBeInTheDocument()
   })
 
-  it("offers no new run while one runs or Copilot refused the token", () => {
-    renderPage(Running.args!.data!)
-    expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
-    expect(screen.getByText("Hub is looking for learnings now.")).toHaveAttribute("role", "status")
-  })
-
   it("warns that Copilot refused the token while keeping decisions available", () => {
     renderPage(CopilotRefused.args!.data!)
     expect(
@@ -169,44 +192,5 @@ describe("LearningsPage()", () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Show a visible label/ })).toBeInTheDocument()
-  })
-
-  it("resets decision-model drafts and confirmations when the repository changes", () => {
-    const first = story.args.data
-    if (first.accessDenied || first.decisionModel.state !== "available") {
-      throw new Error("The default story must expose decision-model controls.")
-    }
-    const { rerender } = render(
-      <ThemeProvider>
-        <LearningsPage data={first} />
-      </ThemeProvider>,
-    )
-    const backend = screen.getByRole("textbox", { name: "Runtime backend" })
-    fireEvent.change(backend, { target: { value: "stale-backend" } })
-    fireEvent.click(screen.getByRole("button", { name: "Start training" }))
-
-    const second: LearningsPageData = {
-      ...first,
-      selectedRepositoryId: "2002",
-      repositorySelectorLabel: "Choose repository. github/empty selected",
-      prototypesPath: "/repositories/2002",
-      learningsPath: "/repositories/2002/learnings",
-      analyticsPath: "/repositories/2002/analytics",
-      decisionModel: {
-        ...first.decisionModel,
-        settingsPath: "/repositories/2002/learnings/decision-model/settings",
-        trainingPath: "/repositories/2002/learnings/decision-model/training",
-        rollbackPath: "/repositories/2002/learnings/decision-model/rollback",
-        configuration: { ...first.decisionModel.configuration!, backend: "repository-two" },
-      },
-    }
-    rerender(
-      <ThemeProvider>
-        <LearningsPage data={second} />
-      </ThemeProvider>,
-    )
-
-    expect(screen.getByRole("textbox", { name: "Runtime backend" })).toHaveValue("repository-two")
-    expect(screen.queryByRole("button", { name: "Confirm and start training" })).toBeNull()
   })
 })

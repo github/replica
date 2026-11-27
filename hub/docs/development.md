@@ -236,7 +236,7 @@ Start the on-demand worker in a third terminal:
 docker compose -f hub/.devcontainer/compose.yaml exec -T app npm run worker:on-demand
 ```
 
-Open <http://127.0.0.1:5173/repositories/00000000-0000-4000-8000-000000000121/learnings>. Use backend `fixture`, 12 updates, 30 seconds, and a 36-credit monthly budget. Check the preflight counts, start and cancel a queued job, let another job finish, inspect its fixture-only evidence, promote two candidates, roll back, reject the inactive candidate, evaluate a Build, and inspect the saved findings. Stop the runtime to verify the visible unavailable error, then restart it:
+Hub has no decision-model page yet, so drive the walkthrough through the [repository endpoints](decision-model-control-plane.md#access) for repository `00000000-0000-4000-8000-000000000121` from a signed-in session. Use backend `fixture`, 12 updates, 30 seconds, and a 36-credit monthly budget. Check the preflight counts, start and cancel a queued job, let another job finish, inspect its fixture-only evidence, promote two candidates, roll back, reject the inactive candidate, evaluate a Build, and inspect the saved findings. Stop the runtime to verify the unavailable error, then restart it:
 
 ```sh
 docker compose \

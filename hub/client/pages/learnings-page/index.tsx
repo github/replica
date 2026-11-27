@@ -1,28 +1,26 @@
-import { Button, Heading, Text } from "@primer/react-brand"
+import { PlugIcon } from "@primer/octicons-react"
+import { Button } from "@primer/react-brand"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { HubToast } from "@components/hub-toast"
-import { DecisionModelPanel } from "@features/decision-model-panel"
 import { LearningsLibrary } from "@features/learnings-library"
 import { RepositoryWorkspace } from "@features/repository-workspace"
-import { ReviewRelativeTime } from "@features/review-relative-time"
 
 import type { LearningsPageData } from "./types"
 import "./styles.css"
 
 /**
- * Shows a repository's learnings and what agents get. Members browse; repository
- * administrators also decide which learnings agents get.
+ * Shows a repository's learnings. Members browse; repository administrators also decide
+ * which learnings agents get.
  */
 export function LearningsPage({
   data,
-  decisionModelActionRevision = 0,
-  decisionModelTrainingSubmitting = false,
+  actionError = null,
 }: {
   data: LearningsPageData
-  decisionModelActionRevision?: number
-  decisionModelTrainingSubmitting?: boolean
+  /** A failed learning decision, which an open dialog must show itself. */
+  actionError?: { error: string } | null
 }) {
   return (
     <RepositoryWorkspace data={data}>
@@ -32,11 +30,7 @@ export function LearningsPage({
           <HubAlert title={data.accessDeniedLabel} variant="warning" />
         </div>
       ) : (
-        <LearningsContent
-          data={data}
-          decisionModelActionRevision={decisionModelActionRevision}
-          decisionModelTrainingSubmitting={decisionModelTrainingSubmitting}
-        />
+        <LearningsContent data={data} actionError={actionError} />
       )}
     </RepositoryWorkspace>
   )
@@ -44,149 +38,75 @@ export function LearningsPage({
 
 function LearningsContent({
   data,
-  decisionModelActionRevision,
-  decisionModelTrainingSubmitting,
+  actionError,
 }: {
   data: Extract<LearningsPageData, { accessDenied: false }>
-  decisionModelActionRevision: number
-  decisionModelTrainingSubmitting: boolean
+  actionError: { error: string } | null
 }) {
-  const copy = data.copy
-
   // A selected learning replaces the overview so its decisions have the page's focus.
-  if (data.library.selected) {
-    return (
-      <div className="learnings-page">
-        {data.alert ? <HubAlert title={data.alert} variant="critical" /> : null}
-        {data.notice ? <HubToast title={data.notice} /> : null}
-        <LearningsLibrary data={data.library} authenticityToken={data.authenticityToken} />
-      </div>
-    )
-  }
+  // The library keeps one position in the tree so React does not remount it, which
+  // would lose the focus handling when someone opens or closes a learning.
+  const overview = !data.library.selected
 
   return (
     <div className="learnings-page">
-      <HubContentPageHeader
-        headingAs="h1"
-        title={copy.heading}
-        description={copy.description}
-        trailing={
-          data.run.available ? (
-            <form action={data.run.path} method="post">
-              <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
-              <Button type="submit" variant="secondary">
-                {copy.runLabel}
-              </Button>
-            </form>
-          ) : null
-        }
-      />
+      {overview ? (
+        <HubContentPageHeader
+          headingAs="h1"
+          title="Learnings"
+          trailing={
+            data.evaluationsPath || data.run ? (
+              <div className="learnings-page__header-actions">
+                {data.run ? (
+                  <form action={data.run.path} method="post">
+                    <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
+                    <Button type="submit" variant="secondary">
+                      Find learnings now
+                    </Button>
+                  </form>
+                ) : null}
+                {data.evaluationsPath ? (
+                  <Button as="a" href={data.evaluationsPath} variant="subtle">
+                    Evaluation settings
+                  </Button>
+                ) : null}
+              </div>
+            ) : undefined
+          }
+        />
+      ) : null}
       {data.alert ? <HubAlert title={data.alert} variant="critical" /> : null}
       {data.notice ? <HubToast title={data.notice} /> : null}
-      {data.loadError ? <HubAlert title={data.loadError} variant="critical" /> : null}
-      {data.identityNotice ? <HubAlert title={data.identityNotice} variant="warning" /> : null}
+      {overview && data.loadError ? <HubAlert title={data.loadError} variant="critical" /> : null}
+      {overview && data.copilotWarning ? (
+        <HubAlert title={data.copilotWarning} variant="warning" />
+      ) : null}
+      {overview && data.identityNotice ? (
+        <HubAlert title={data.identityNotice} variant="warning" />
+      ) : null}
+      {overview ? (
+        <section
+          className="learnings-page__agent-connection"
+          aria-label="Using learnings with agents"
+        >
+          <PlugIcon className="learnings-page__agent-connection-icon" size={16} />
+          <p>
+            Shared guidance from your team’s prototype reviews.
+            {data.agentsPath ? (
+              <>
+                {" "}
+                Use these learnings in your agent through MCP.{" "}
+                <a href={data.agentsPath}>Connect an agent</a>
+              </>
+            ) : null}
+          </p>
+        </section>
+      ) : null}
 
-      <div className="learnings-page__status">
-        {data.status.refused ? (
-          <HubAlert title={data.status.message} variant="warning" />
-        ) : (
-          <Text as="p">{data.status.message}</Text>
-        )}
-        {data.status.activity ? (
-          <Text as="p" role="status">
-            {data.status.activity}
-          </Text>
-        ) : null}
-        {data.status.usage ? (
-          <Text as="p" size="200" variant="muted">
-            {data.status.usage}
-          </Text>
-        ) : null}
-      </div>
-
-      <LearningsLibrary data={data.library} authenticityToken={data.authenticityToken} />
-
-      <section className="learnings-page__section" aria-labelledby="learnings-recall">
-        <Heading as="h2" size="5" id="learnings-recall">
-          {copy.recallHeading}
-        </Heading>
-        <Text as="p">{copy.recallDescription}</Text>
-        {data.recall.count ? (
-          <pre
-            className="learnings-page__recall"
-            role="region"
-            aria-labelledby="learnings-recall"
-            tabIndex={0}
-          >
-            {data.recall.text}
-          </pre>
-        ) : (
-          <Text as="p">{copy.recallEmpty}</Text>
-        )}
-      </section>
-
-      <section className="learnings-page__section" aria-labelledby="learnings-runs">
-        <Heading as="h2" size="5" id="learnings-runs">
-          {copy.runsHeading}
-        </Heading>
-        {data.runs.length ? (
-          <div
-            className="learnings-page__runs"
-            role="region"
-            aria-labelledby="learnings-runs"
-            tabIndex={0}
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{copy.runColumns.started}</th>
-                  <th scope="col">{copy.runColumns.startedBy}</th>
-                  <th scope="col">{copy.runColumns.result}</th>
-                  <th scope="col">{copy.runColumns.usage}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.runs.map((run) => (
-                  <tr key={run.id}>
-                    <td>
-                      <ReviewRelativeTime value={run.startedAt} />
-                    </td>
-                    <td>{run.startedBy}</td>
-                    <td>
-                      <span className="learnings-page__run-state">{run.stateLabel}</span>
-                      {run.result ? `: ${run.result}` : null}
-                    </td>
-                    <td>{run.usage}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <Text as="p">{copy.runsEmpty}</Text>
-        )}
-      </section>
-
-      <DecisionModelPanel
-        key={
-          data.decisionModel.state === "available"
-            ? [
-                data.decisionModel.settingsPath,
-                data.decisionModel.configuration?.generation ?? "new",
-                data.decisionModel.promotion?.generation ?? 0,
-                data.decisionModel.activeJob?.id ?? "idle",
-                data.decisionModel.activeJob?.state ?? "idle",
-                data.decisionModel.readiness.latestTasksetDigest ?? "no-taskset",
-                data.decisionModel.candidates
-                  .map((candidate) => `${candidate.id}:${candidate.rejection?.rejectedAt ?? ""}`)
-                  .join(","),
-                decisionModelActionRevision,
-              ].join(":")
-            : `${data.selectedRepositoryId}:${data.decisionModel.state}:${decisionModelActionRevision}`
-        }
-        data={data.decisionModel}
+      <LearningsLibrary
+        data={data.library}
         authenticityToken={data.authenticityToken}
-        trainingSubmitting={decisionModelTrainingSubmitting}
+        error={actionError}
       />
     </div>
   )
