@@ -5,6 +5,7 @@ import { resolve } from "node:path"
 import { runLearningCommand } from "../../../integrations/learning/run-learning-command/index.ts"
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
+import { learningStoreArguments } from "../learning-store-arguments/index.ts"
 import type { LearningDecision } from "../types.ts"
 
 export async function executeLearningDecision(input: {
@@ -13,9 +14,11 @@ export async function executeLearningDecision(input: {
   cliPath: string
   decision: LearningDecision
   learningId: string
+  learningDatabaseUrl?: string
   nodePath: string
   operationId: string
   repositoryId: string
+  repositoryScope: string
   root: string
   signal?: AbortSignal
   staticDirectories: string[]
@@ -30,11 +33,13 @@ export async function executeLearningDecision(input: {
       publicRoot: resolve(applicationRoot, "public"),
     },
   )
-  try {
-    await access(resolve(directory, "config.json"))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
-    throw new LearningCommandError("not_found", "That learning no longer exists.")
+  if (!input.learningDatabaseUrl) {
+    try {
+      await access(resolve(directory, "config.json"))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+      throw new LearningCommandError("not_found", "That learning no longer exists.")
+    }
   }
   const arguments_ = [input.decision.decision, input.learningId]
   arguments_.push("--operation-id", input.operationId)
@@ -59,13 +64,15 @@ export async function executeLearningDecision(input: {
     await runLearningCommand(
       [
         ...arguments_,
-        "--dir",
-        directory,
-        "--repository",
-        `github.com/repositories/${input.repositoryId}`,
+        ...learningStoreArguments({
+          directory,
+          repositoryId: input.repositoryId,
+          repositoryScope: input.repositoryScope,
+        }),
       ],
       {
         cliPath: input.cliPath,
+        ...(input.learningDatabaseUrl ? { learningDatabaseUrl: input.learningDatabaseUrl } : {}),
         nodePath: input.nodePath,
         signal: input.signal,
       },

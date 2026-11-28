@@ -6,6 +6,25 @@ import { describe, expect, it, onTestFinished } from "vitest"
 import { prepareLearningStore } from "."
 
 describe("prepareLearningStore()", () => {
+  it("uses a database store without creating a local learning directory", async () => {
+    const applicationRoot = resolve(`server/domains/learning/.store-test-${randomUUID()}`)
+    const root = resolve(applicationRoot, "learning")
+    const repositoryKey = randomUUID()
+    onTestFinished(() => rm(applicationRoot, { force: true, recursive: true }))
+
+    const result = await prepareLearningStore({
+      applicationRoot,
+      learningDatabaseUrl: "postgresql://learning.example/replica",
+      repositoryKey,
+      repositoryScope: "github.com/repositories/123",
+      root,
+      staticDirectories: [],
+    })
+
+    expect(result.repositoryScope).toBe("github.com/repositories/123")
+    await expect(stat(root)).rejects.toMatchObject({ code: "ENOENT" })
+  })
+
   it.each([
     ["source public directory", 0],
     ["configured client directory", 1],
@@ -22,7 +41,7 @@ describe("prepareLearningStore()", () => {
       prepareLearningStore({
         applicationRoot,
         repositoryKey: randomUUID(),
-        repositoryScope: "github.com/repositories/replica",
+        repositoryScope: "github.com/repositories/123",
         root,
         staticDirectories,
       }),
@@ -40,14 +59,15 @@ describe("prepareLearningStore()", () => {
     const result = await prepareLearningStore({
       applicationRoot,
       repositoryKey,
-      repositoryScope: "github.com/repositories/replica",
+      repositoryScope: "github.com/repositories/123",
       root,
       staticDirectories: [resolve(applicationRoot, "public")],
     })
 
     expect(result).toEqual({
       directory: resolve(root, "repositories", repositoryKey),
-      repositoryScope: "github.com/repositories/replica",
+      repositoryScope: "github.com/repositories/123",
+      repositoryId: repositoryKey,
     })
     expect((await stat(result.directory)).mode & 0o777).toBe(0o700)
     expect((await stat(resolve(result.directory, "config.json"))).mode & 0o777).toBe(0o600)
@@ -60,7 +80,7 @@ describe("prepareLearningStore()", () => {
       },
     })
     expect(await readFile(resolve(result.directory, "config.json"), "utf8")).not.toContain(
-      "github.com/repositories/replica",
+      "github.com/repositories/123",
     )
   })
 })

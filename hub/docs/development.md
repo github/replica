@@ -16,6 +16,19 @@ The repository is mounted at `/workspaces/replica`, with `hub/` as the working d
 
 After the container opens and PostgreSQL is healthy, install the separate learning runtime with `npm ci --prefix ../packages/learning --engine-strict`, then run `npm run setup` before starting `npm run dev:api`. Run setup again after pulling new migrations.
 
+Learning uses SQLite by default, including after recreating an existing devcontainer. To use PostgreSQL instead, first stop Hub and all older clients and follow the [offline import and verification procedure](learning-foundation.md#private-storage) for every existing learning store. Keep SQLite selected if any history cannot be recovered or verified.
+
+New devcontainer databases create a separate local learning login. If the PostgreSQL volume predates this configuration, check whether `replica_learning_runtime` exists. If it is absent, run `docker compose -f .devcontainer/compose.yaml exec db psql -U replica -d replica -f /docker-entrypoint-initdb.d/learning-role.sql` once from `hub/` on the host. Do not overwrite or adopt an existing role without reviewing its ownership and permissions. The included password is for this local container only.
+
+Inside the devcontainer, initialize the learning schema and grant the local role access before importing:
+
+```sh
+REPLICA_LEARNING_MIGRATION_DATABASE_URL='postgresql://replica:replica@localhost/replica?host=%2Fvar%2Frun%2Fpostgresql' \
+REPLICA_LEARNING_RUNTIME_ROLE=replica_learning_runtime npm run setup
+```
+
+For the offline import, provide `REPLICA_LEARNING_DATABASE_URL='postgresql://replica_learning_runtime:replica-learning-dev@localhost/replica?host=%2Fvar%2Frun%2Fpostgresql'` only to the import command. After verifying all imported stores, explicitly set that runtime URL in the Hub process environment or its private `.env` before starting Hub and its workers. Repeat the setup command above after pulling learning migrations. The URL uses a shared Unix socket, not the remote `db` TCP hostname; the learning provider allows local sockets without TLS. These development credentials and socket are not suitable for a hosted deployment. Do not restart older clients against the retained SQLite copies.
+
 ## Local Node.js
 
 Use npm and a Node.js version supported by `engines.node` in `hub/package.json`. From `hub/`, start only the database and copy the local configuration:
@@ -149,7 +162,7 @@ The scheduled worker reconciles the configured GitHub installation every 15 minu
 
 This walkthrough uses the real Hub API, PostgreSQL, workers, artifact and learning stores, and the customer-operated reference runtime. Its deterministic fixture backend ignores image content. Use it to check orchestration and interface behavior only; do not treat its metrics or findings as model-quality evidence.
 
-The filesystem artifact provider requires Linux. The walkthrough Compose override runs Hub and the fixture runtime on one private Docker network, so the same commands work with Docker Desktop and native Linux Docker Engine. From the repository root, create a private runtime token and state directory:
+The filesystem artifact provider requires Linux. The walkthrough Compose override runs Hub and the fixture runtime on one private Docker network, so the same commands work with Docker Desktop and native Linux Docker Engine. It uses a separate SQLite learning store so the fixture can be reset without changing PostgreSQL learning history. From the repository root, create a private runtime token and state directory:
 
 ```sh
 mkdir -p hub/.local/decision-runtime
@@ -192,14 +205,26 @@ docker compose -f hub/.devcontainer/compose.yaml exec -T app \
   ./node_modules/.bin/react-router dev --host 0.0.0.0
 ```
 
+Choose a dedicated disposable GitHub repository for this local fixture. Do not use a repository whose Hub data or learnings you need to keep. Look up its exact name and numeric ID with your GitHub CLI sign-in:
+
+```sh
+gh api repos/OWNER/REPOSITORY | python3 -c 'import json, sys; repo = json.load(sys.stdin); print(repo["full_name"], repo["id"])'
+```
+
+Set the returned values below. The seed uses them only for this local fixture; it does not read or write the GitHub repository. It refuses to reuse an ID already assigned to another Hub repository or change the ID of an existing walkthrough.
+
 Open <http://127.0.0.1:5173>, choose **Sign in as local developer**, then seed the walkthrough:
 
 ```sh
-docker compose -f hub/.devcontainer/compose.yaml exec -T app \
-  npm run db:seed:decision-walkthrough
+export REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY=OWNER/REPOSITORY
+export REPLICA_DECISION_WALKTHROUGH_GITHUB_ID=ID_FROM_GITHUB
+docker compose -f hub/.devcontainer/compose.yaml exec -T \
+  -e REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY="$REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY" \
+  -e REPLICA_DECISION_WALKTHROUGH_GITHUB_ID="$REPLICA_DECISION_WALKTHROUGH_GITHUB_ID" \
+  app npm run db:seed:decision-walkthrough
 ```
 
-The seed resets only `local/decision-walkthrough`. It refuses to run while a walkthrough job is active or after the dedicated fixture runtime has a promotion generation. To restart from the beginning, stop the worker and services, remove only `$REPLICA_RUNTIME_STATE_DIR`, recreate it with mode `0700`, and start the Compose bundle again before reseeding. The seed creates four reviewed prototypes with breaking and fixed Builds distributed across training, development, and test splits; 32 valid screenshots; two reviewer identities; one accepted learning; training consent; and local repository administrator authority. It uses the learning CLI to grant consent, import the real Hub review snapshot, label and consolidate the evidence, and accept the learning.
+The seed resets only the dedicated local walkthrough repository. It refuses to run while a walkthrough job is active or after the dedicated fixture runtime has a promotion generation. To restart from the beginning, stop the worker and services, remove only `$REPLICA_RUNTIME_STATE_DIR`, recreate it with mode `0700`, and start the Compose bundle again before reseeding. The seed creates four reviewed prototypes with breaking and fixed Builds distributed across training, development, and test splits; 32 valid screenshots; two reviewer identities; one accepted learning; training consent; and local repository administrator authority. It uses the learning CLI to grant consent, import the real Hub review snapshot, label and consolidate the evidence, and accept the learning.
 
 Start the on-demand worker in a third terminal:
 

@@ -89,14 +89,21 @@ function storage(
   }
 }
 
-function hubSource(artifactStorage: ArtifactStorage) {
+function hubSource(
+  artifactStorage: ArtifactStorage,
+  githubRepositoryId: bigint | null = 123n,
+  learningDatabaseUrl?: string,
+) {
   return createHubDecisionTasksetSource({
     applicationRoot: process.cwd(),
     artifactStorage,
     cliPath: "/replica-learning.mjs",
-    database: {} as never,
+    database: {
+      repository: { findUnique: vi.fn().mockResolvedValue({ githubRepositoryId }) },
+    } as never,
     databaseUrl: "postgresql://test",
     hubOrigin: "https://hub.example.test",
+    learningDatabaseUrl,
     learningRoot: "server/domains/decision-model/create-hub-decision-taskset-source/.learning",
     staticDirectories: [],
     stabilizeSnapshot: vi.fn().mockResolvedValue({
@@ -145,11 +152,60 @@ function decodeArchive(bytes: Uint8Array) {
 }
 
 describe("createHubDecisionTasksetSource()", () => {
+  it("reads training consent from the configured database", async () => {
+    const learningDatabaseUrl = "postgresql://learning.example/replica"
+    vi.mocked(prepareLearningStore).mockResolvedValue({
+      directory: "/private/learning/repository",
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
+    })
+    vi.mocked(runLearningCommand).mockResolvedValue([
+      {
+        grant: { id: "grant-training", sources: ["hub_review_comments"] },
+        activePurposes: ["training"],
+        expired: false,
+      },
+    ])
+
+    const result = await hubSource(
+      storage({}),
+      123n,
+      learningDatabaseUrl,
+    ).tasksetSource.hasTrainingConsent({
+      repositoryId,
+      actorMembershipId: "44444444-4444-4444-8444-444444444444",
+      consentGrantId: "grant-training",
+    })
+
+    expect(result).toBe(true)
+    expect(prepareLearningStore).toHaveBeenCalledWith(
+      expect.objectContaining({ learningDatabaseUrl }),
+    )
+    const [arguments_, options] = vi.mocked(runLearningCommand).mock.calls[0]!
+    expect(arguments_).not.toContain(learningDatabaseUrl)
+    expect(options).toMatchObject({ learningDatabaseUrl })
+  })
+
+  it("does not open a learning store for a repository without a GitHub ID", async () => {
+    const taskset = hubSource(storage({}), null).tasksetSource
+
+    await expect(
+      taskset.hasTrainingConsent({
+        repositoryId,
+        actorMembershipId: "44444444-4444-4444-8444-444444444444",
+        consentGrantId: "grant-training",
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "learning_ineligible" })
+    expect(prepareLearningStore).not.toHaveBeenCalled()
+    expect(runLearningCommand).not.toHaveBeenCalled()
+  })
+
   it("reads active training consent and NOUL learning questions for the requesting member", async () => {
     const learningId = "mem_111111111111111111111111"
     vi.mocked(prepareLearningStore).mockResolvedValue({
       directory: "/private/learning/repository",
-      repositoryScope: `github.com/repositories/${repositoryId}`,
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
     })
     vi.mocked(runLearningCommand).mockImplementation((arguments_) => {
       if (arguments_[0] === "grants") {
@@ -268,7 +324,8 @@ describe("createHubDecisionTasksetSource()", () => {
       .mockRejectedValueOnce(new Error("damaged store"))
       .mockResolvedValueOnce({
         directory: "/private/learning/repository",
-        repositoryScope: `github.com/repositories/${repositoryId}`,
+        repositoryScope: "github.com/repositories/123",
+        repositoryId,
       })
     vi.mocked(runLearningCommand).mockResolvedValue([
       {
@@ -279,7 +336,98 @@ describe("createHubDecisionTasksetSource()", () => {
       },
     ])
 
-    await expect(source(storage({})).listTrainingWithdrawals()).resolves.toHaveLength(1)
+    await expect(source(storage({})).listTrainingWithdrawals()).resolves.toMatchObject({
+      withdrawals: [expect.objectContaining({ repositoryId })],
+      failedRepositoryIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+    })
+  })
+
+  it("keeps withdrawal discovery pending for a repository without a GitHub ID", async () => {
+    vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
+      {
+        id: repositoryId,
+        decisionTrainingJobs: [
+          {
+            consentGrantId: "grant-training",
+            trainingExportId: "export-1",
+            evidenceDigest: `sha256:${"e".repeat(64)}`,
+            tasksetDigest: `sha256:${"t".repeat(64)}`,
+          },
+        ],
+        accessGrants: [],
+      },
+    ] as never)
+
+    await expect(
+      hubSource(storage({}), null).tasksetSource.listTrainingWithdrawals(),
+    ).resolves.toEqual({
+      withdrawals: [],
+      failedRepositoryIds: [repositoryId],
+    })
+    expect(prepareLearningStore).not.toHaveBeenCalled()
+    expect(runLearningCommand).not.toHaveBeenCalled()
+  })
+
+  it("retries a training withdrawal after a repository administrator returns", async () => {
+    const trainingJob = {
+      consentGrantId: "grant-training",
+      trainingExportId: "export-1",
+      evidenceDigest: `sha256:${"e".repeat(64)}`,
+      tasksetDigest: `sha256:${"d".repeat(64)}`,
+    }
+    vi.mocked(listDecisionWithdrawalSources)
+      .mockResolvedValueOnce([
+        { id: repositoryId, decisionTrainingJobs: [trainingJob], accessGrants: [] },
+      ] as never)
+      .mockResolvedValueOnce([
+        {
+          id: repositoryId,
+          decisionTrainingJobs: [trainingJob],
+          accessGrants: [
+            {
+              membershipId: "99999999-9999-4999-8999-999999999999",
+              membership: { user: { profile: { login: "active-admin" } } },
+            },
+          ],
+        },
+      ] as never)
+    vi.mocked(prepareLearningStore).mockResolvedValue({
+      directory: "/private/learning/repository",
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
+    })
+    vi.mocked(runLearningCommand).mockResolvedValue([
+      {
+        id: "withdrawal-1",
+        grantId: "grant-training",
+        purposes: ["training"],
+        withdrawnBy: { id: "github:mona" },
+      },
+    ])
+    const taskset = source(storage({}))
+
+    await expect(taskset.listTrainingWithdrawals()).resolves.toEqual({
+      withdrawals: [],
+      failedRepositoryIds: [repositoryId],
+    })
+    await expect(taskset.listTrainingWithdrawals()).resolves.toEqual({
+      withdrawals: [
+        {
+          repositoryId,
+          actorMembershipId: "99999999-9999-4999-8999-999999999999",
+          actorLogin: "mona",
+          selectors: {
+            exportId: trainingJob.trainingExportId,
+            grantId: trainingJob.consentGrantId,
+            evidenceDigest: trainingJob.evidenceDigest,
+            tasksetDigest: trainingJob.tasksetDigest,
+          },
+          reason: "Training consent was withdrawn.",
+          idempotencyKey: `withdrawal:withdrawal-1:${trainingJob.tasksetDigest}`,
+        },
+      ],
+      failedRepositoryIds: [],
+    })
   })
 
   it("maps training grant withdrawals to idempotent runtime deletion selectors", async () => {
@@ -308,7 +456,8 @@ describe("createHubDecisionTasksetSource()", () => {
     ] as never)
     vi.mocked(prepareLearningStore).mockResolvedValue({
       directory: "/private/learning/repository",
-      repositoryScope: `github.com/repositories/${repositoryId}`,
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
     })
     vi.mocked(runLearningCommand).mockResolvedValue([
       {
@@ -320,27 +469,32 @@ describe("createHubDecisionTasksetSource()", () => {
       },
     ])
 
-    await expect(source(storage({})).listTrainingWithdrawals()).resolves.toEqual([
-      {
-        repositoryId,
-        actorMembershipId: "99999999-9999-4999-8999-999999999999",
-        actorLogin: "mona",
-        selectors: { grantId: "grant-secondary" },
-        reason: "The repository administrator withdrew training consent.",
-        idempotencyKey: "withdrawal:withdrawal-1:grant",
-      },
-    ])
+    await expect(source(storage({})).listTrainingWithdrawals()).resolves.toEqual({
+      withdrawals: [
+        {
+          repositoryId,
+          actorMembershipId: "99999999-9999-4999-8999-999999999999",
+          actorLogin: "mona",
+          selectors: { grantId: "grant-secondary" },
+          reason: "The repository administrator withdrew training consent.",
+          idempotencyKey: "withdrawal:withdrawal-1:grant",
+        },
+      ],
+      failedRepositoryIds: [],
+    })
   })
 
   it("reports deterministic eligible evidence, task, split, and label counts", async () => {
     vi.mocked(withLearningExecutionLock).mockImplementation(({ run }) =>
       run(new AbortController().signal, {
+        client: {} as never,
         runWithoutRepositoryAuthorityLock: (operation) => operation(),
       }),
     )
     vi.mocked(prepareLearningStore).mockResolvedValue({
       directory: "/private/learning/repository",
-      repositoryScope: `github.com/repositories/${repositoryId}`,
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
     })
     vi.mocked(captureRepositoryReviewSnapshot).mockResolvedValue({
       repository: { id: repositoryId },
@@ -472,6 +626,17 @@ describe("createHubDecisionTasksetSource()", () => {
         .mock.calls.map(([arguments_]) => arguments_)
         .filter(([command]) => command === "export"),
     ).toEqual([expect.arrayContaining(["--preview"]), expect.arrayContaining(["--preview"])])
+    for (const [arguments_] of vi.mocked(runLearningCommand).mock.calls) {
+      if (arguments_[0] === "decision" && arguments_[1] === "taskset") continue
+      expect(arguments_).toEqual(
+        expect.arrayContaining([
+          "--repository",
+          "github.com/repositories/123",
+          "--legacy-repository",
+          `github.com/repositories/${repositoryId}`,
+        ]),
+      )
+    }
     const importCall = vi
       .mocked(runLearningCommand)
       .mock.calls.map(([arguments_]) => arguments_)
@@ -485,12 +650,14 @@ describe("createHubDecisionTasksetSource()", () => {
     const privateEvidence = "Do not expose this private learning"
     vi.mocked(withLearningExecutionLock).mockImplementation(({ run }) =>
       run(new AbortController().signal, {
+        client: {} as never,
         runWithoutRepositoryAuthorityLock: (operation) => operation(),
       }),
     )
     vi.mocked(prepareLearningStore).mockResolvedValue({
       directory: "/private/learning/repository",
-      repositoryScope: `github.com/repositories/${repositoryId}`,
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
     })
     vi.mocked(captureRepositoryReviewSnapshot).mockResolvedValue({
       repository: { id: repositoryId },
@@ -552,7 +719,7 @@ describe("createHubDecisionTasksetSource()", () => {
     expect(JSON.stringify(result)).not.toContain(otherRepositoryId)
     expect(runLearningCommand).toHaveBeenCalledTimes(1)
     expect(runLearningCommand).toHaveBeenCalledWith(
-      expect.arrayContaining(["--repository", `github.com/repositories/${repositoryId}`]),
+      expect.arrayContaining(["--repository", "github.com/repositories/123"]),
       expect.anything(),
     )
   })
@@ -560,12 +727,14 @@ describe("createHubDecisionTasksetSource()", () => {
   it("exports repository-scoped learning evidence deterministically on retry", async () => {
     vi.mocked(withLearningExecutionLock).mockImplementation(({ run }) =>
       run(new AbortController().signal, {
+        client: {} as never,
         runWithoutRepositoryAuthorityLock: (operation) => operation(),
       }),
     )
     vi.mocked(prepareLearningStore).mockResolvedValue({
       directory: "/private/learning/repository",
-      repositoryScope: `github.com/repositories/${repositoryId}`,
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
     })
     vi.mocked(captureRepositoryReviewSnapshot).mockResolvedValue({
       repository: { id: repositoryId },
@@ -644,13 +813,13 @@ describe("createHubDecisionTasksetSource()", () => {
     ).toEqual([
       expect.arrayContaining([
         "--repository",
-        `github.com/repositories/${repositoryId}`,
+        "github.com/repositories/123",
         "--purpose",
         "training",
       ]),
       expect.arrayContaining([
         "--repository",
-        `github.com/repositories/${repositoryId}`,
+        "github.com/repositories/123",
         "--purpose",
         "training",
       ]),
@@ -841,7 +1010,8 @@ describe("createHubDecisionTasksetSource()", () => {
     })
     vi.mocked(prepareLearningStore).mockResolvedValue({
       directory: "/private/learning/repository",
-      repositoryScope: `github.com/repositories/${repositoryId}`,
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
     })
     vi.mocked(runLearningCommand).mockResolvedValue({
       questions: {

@@ -6,6 +6,7 @@ import { getCopilotConnectionStatus } from "../../copilot-connection/get-copilot
 import { ReviewCommentError } from "../../review-comments/errors.ts"
 import { authorizeRepositoryAdministration } from "../authorize-repository-administration/index.ts"
 import { createReviewCommentLearningSource } from "../create-review-comment-learning-source/index.ts"
+import { getLearningRepositoryScope } from "../get-learning-repository-scope/index.ts"
 import { learningRunJob } from "../jobs/learning-run.ts"
 import { automaticLearningRunPriority } from "../jobs/priorities.ts"
 import { recoverLearningRunsJob } from "../jobs/recover-learning-runs.ts"
@@ -14,6 +15,7 @@ import { scheduleLearningRunsJob } from "../jobs/schedule-learning-runs.ts"
 import { prepareLearningStore } from "../prepare-learning-store/index.ts"
 import { processLearningRun } from "../process-learning-run/index.ts"
 import { processReviewCommentRedaction } from "../process-review-comment-redaction/index.ts"
+import { redactLegacyReviewComment } from "../redact-legacy-review-comment/index.ts"
 import { recoverLearningRunJobs } from "../recover-learning-run-jobs/index.ts"
 import { reconcileLearningDecisionOperation } from "../reconcile-learning-decision-operation/index.ts"
 import { readAutomaticLearningRunsEnabled } from "../read-automatic-learning-runs-enabled/index.ts"
@@ -49,6 +51,7 @@ import { isEffectiveAdministrator } from "../../../repositories/memberships/is-e
 import { lockGitHubRepositoryAccessState } from "../../../repositories/github-repository-access-states/lock-github-repository-access-state/index.ts"
 import { listDeletedReviewComments } from "../../../repositories/review-comments/list-deleted-review-comments/index.ts"
 import { markReviewCommentLearningRedacted } from "../../../repositories/review-comments/mark-review-comment-learning-redacted/index.ts"
+import { findRepositoryGitHubId } from "../../../repositories/repository-access/find-repository-github-id/index.ts"
 import { createSecurityAudit } from "../../../repositories/security-audits/create-security-audit/index.ts"
 
 export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logger: Logger) {
@@ -142,21 +145,18 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
       hasPendingUserRun: () => hasPendingUserLearningRun(prisma),
       isRepositoryAvailable: (repositoryId) =>
         prisma.$transaction(async (transaction) => {
-          const access = await lockGitHubRepositoryAccessState(transaction)
-          return isLearningRunRepositoryAvailable(
-            transaction,
-            repositoryId,
-            access.scopingActivatedAt !== null,
-          )
+          await lockGitHubRepositoryAccessState(transaction)
+          return isLearningRunRepositoryAvailable(transaction, repositoryId, true)
         }),
       now: () => new Date(),
       authorizeRepositoryAdministration: (membershipId, repositoryId) =>
         authorizeRepositoryAdministration(prisma, { membershipId, repositoryId }),
-      prepare: (repositoryId) =>
+      prepare: async (repositoryId) =>
         prepareLearningStore({
           applicationRoot: process.cwd(),
+          learningDatabaseUrl: configuration.learningDatabaseUrl,
           repositoryKey: repositoryId,
-          repositoryScope: `github.com/repositories/${repositoryId}`,
+          repositoryScope: await getLearningRepositoryScope(prisma, repositoryId),
           root: configuration.root,
           staticDirectories: configuration.staticDirectories,
         }),
@@ -200,6 +200,7 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
       runCommand: (arguments_, options) =>
         runLearningCommand(arguments_, {
           cliPath: configuration.cliPath,
+          learningDatabaseUrl: configuration.learningDatabaseUrl,
           nodePath: configuration.nodePath,
           ...options,
         }),
@@ -324,17 +325,19 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
                   repositoryId: operation.repositoryId,
                 })
               }),
-            prepare: (repositoryId) =>
+            prepare: async (repositoryId) =>
               prepareLearningStore({
                 applicationRoot: process.cwd(),
+                learningDatabaseUrl: configuration.learningDatabaseUrl,
                 repositoryKey: repositoryId,
-                repositoryScope: `github.com/repositories/${repositoryId}`,
+                repositoryScope: await getLearningRepositoryScope(prisma, repositoryId),
                 root: configuration.root,
                 staticDirectories: configuration.staticDirectories,
               }),
             runCommand: (arguments_, options) =>
               runLearningCommand(arguments_, {
                 cliPath: configuration.cliPath,
+                learningDatabaseUrl: configuration.learningDatabaseUrl,
                 nodePath: configuration.nodePath,
                 ...options,
               }),
@@ -375,9 +378,9 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
         deleteExpired: (cutoff) => deleteExpiredLearningRuns(prisma, cutoff),
         listDue: () =>
           prisma.$transaction(async (transaction) => {
-            const access = await lockGitHubRepositoryAccessState(transaction)
+            await lockGitHubRepositoryAccessState(transaction)
             return listDueLearningRepositories(transaction, {
-              requireGitHubId: access.scopingActivatedAt !== null,
+              requireGitHubId: true,
             })
           }),
         capture: async (repositoryId) => {
@@ -390,14 +393,8 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
         },
         create: (input) =>
           prisma.$transaction(async (transaction) => {
-            const access = await lockGitHubRepositoryAccessState(transaction)
-            if (
-              !(await isLearningRunRepositoryAvailable(
-                transaction,
-                input.repositoryId,
-                access.scopingActivatedAt !== null,
-              ))
-            ) {
+            await lockGitHubRepositoryAccessState(transaction)
+            if (!(await isLearningRunRepositoryAvailable(transaction, input.repositoryId, true))) {
               return null
             }
             return createLearningRun(transaction, input)
@@ -430,20 +427,30 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
   const redact = createJobProcessor(redactReviewCommentJob, async (input) => {
     const { configuration, databaseUrl, prisma } = await dependencies()
     await processReviewCommentRedaction(input, {
+      learningDatabaseUrl: configuration.learningDatabaseUrl,
       root: configuration.root,
       markComplete: (completed) => markReviewCommentLearningRedacted(prisma, completed),
       now: () => new Date(),
-      prepare: (repositoryId) =>
-        prepareLearningStore({
+      prepare: async (repositoryId) => {
+        const repository = await findRepositoryGitHubId(prisma, repositoryId)
+        if (!repository) throw new Error("The repository for learning redaction no longer exists.")
+        if (repository.githubRepositoryId == null || repository.githubRepositoryId <= 0n)
+          return null
+        return await prepareLearningStore({
           applicationRoot: process.cwd(),
+          learningDatabaseUrl: configuration.learningDatabaseUrl,
           repositoryKey: repositoryId,
-          repositoryScope: `github.com/repositories/${repositoryId}`,
+          repositoryScope: `github.com/repositories/${repository.githubRepositoryId}`,
           root: configuration.root,
           staticDirectories: configuration.staticDirectories,
-        }),
+        })
+      },
+      redactLegacy: (request, options) =>
+        redactLegacyReviewComment(request, { ...configuration, ...options }),
       runCommand: (arguments_, options) =>
         runLearningCommand(arguments_, {
           cliPath: configuration.cliPath,
+          learningDatabaseUrl: configuration.learningDatabaseUrl,
           nodePath: configuration.nodePath,
           ...options,
         }),
