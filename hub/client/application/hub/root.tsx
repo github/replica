@@ -4,12 +4,22 @@ import monaSansFont from "@primer/react-brand/fonts/MonaSansVF-wdth-wght-opsz.wo
 
 import { HubThemeProvider } from "@hooks/use-hub-theme"
 
+import type { Route } from "./+types/root"
 import { HubNavigation } from "./hub-navigation"
+import { preloadRouteStyles } from "./preload-route-styles"
 import { RouteFeedback } from "./route-feedback"
 import { RouteErrorFeedback } from "./route-error-feedback"
 
 import "@/tokens/base.css"
 import "./styles.css"
+
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
+  async ({ request }, next) => {
+    const styles = preloadRouteStyles(new URL(request.url).pathname)
+    await next()
+    await styles
+  },
+]
 
 export function meta() {
   return [{ title: "Replica Hub" }]
