@@ -156,7 +156,7 @@ export function PrototypeScreen({
   const reviewLink = !pageData.privatePreviewUrl
     ? undefined
     : inline && !thread
-      ? // Inline playback cannot report its route, so link to this Build rather than a guess.
+      ? // Inline playback copies a link to this Build, as its label says, rather than its current page.
         privateReviewLink({ baseUrl: routeUrl, buildNumber: data.selectedBuild?.number })
       : privateReviewLink({
           baseUrl: routeUrl,

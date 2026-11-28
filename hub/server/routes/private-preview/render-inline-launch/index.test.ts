@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm"
 import type { Response } from "express"
-import { expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { privatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
 import { renderInlineLaunch } from "./index.ts"
@@ -58,45 +58,47 @@ const bridgeMessage = {
   payload: {},
 }
 
-it("relays bridge messages only between the Build page and its reader frame at exact origins", () => {
-  const { hubPage, reader, receive } = startShell()
+describe("renderInlineLaunch()", () => {
+  it("relays bridge messages only between the Build page and its reader frame at exact origins", () => {
+    const { hubPage, reader, receive } = startShell()
 
-  receive({ origin: hubOrigin, source: hubPage, data: bridgeMessage })
-  expect(reader.postMessage).toHaveBeenCalledExactlyOnceWith(bridgeMessage, readerOrigin)
+    receive({ origin: hubOrigin, source: hubPage, data: bridgeMessage })
+    expect(reader.postMessage).toHaveBeenCalledExactlyOnceWith(bridgeMessage, readerOrigin)
 
-  const ready = { ...bridgeMessage, type: "replica:bridge:ready" }
-  receive({ origin: readerOrigin, source: reader, data: ready })
-  expect(hubPage.postMessage).toHaveBeenCalledExactlyOnceWith(ready, hubOrigin)
+    const ready = { ...bridgeMessage, type: "replica:bridge:ready" }
+    receive({ origin: readerOrigin, source: reader, data: ready })
+    expect(hubPage.postMessage).toHaveBeenCalledExactlyOnceWith(ready, hubOrigin)
 
-  reader.postMessage.mockClear()
-  hubPage.postMessage.mockClear()
-  const outsider = { postMessage: vi.fn() }
-  for (const event of [
-    // Wrong origin or wrong window in each direction.
-    { origin: readerOrigin, source: hubPage, data: bridgeMessage },
-    { origin: "https://other.example.com", source: hubPage, data: bridgeMessage },
-    { origin: hubOrigin, source: outsider, data: bridgeMessage },
-    { origin: hubOrigin, source: reader, data: ready },
-    { origin: readerOrigin, source: outsider, data: ready },
-    // Only review bridge messages pass; the shell's own message type cannot be forged.
-    { origin: hubOrigin, source: hubPage, data: { type: "replica:canvas:command" } },
-    { origin: readerOrigin, source: reader, data: { type: "replica:inline:frame-loaded" } },
-    { origin: readerOrigin, source: reader, data: ["replica:bridge:ready"] },
-    { origin: readerOrigin, source: reader, data: "replica:bridge:ready" },
-  ])
-    receive(event)
-  expect(reader.postMessage).not.toHaveBeenCalled()
-  expect(hubPage.postMessage).not.toHaveBeenCalled()
-})
+    reader.postMessage.mockClear()
+    hubPage.postMessage.mockClear()
+    const outsider = { postMessage: vi.fn() }
+    for (const event of [
+      // Wrong origin or wrong window in each direction.
+      { origin: readerOrigin, source: hubPage, data: bridgeMessage },
+      { origin: "https://other.example.com", source: hubPage, data: bridgeMessage },
+      { origin: hubOrigin, source: outsider, data: bridgeMessage },
+      { origin: hubOrigin, source: reader, data: ready },
+      { origin: readerOrigin, source: outsider, data: ready },
+      // Only review bridge messages pass; the shell's own message type cannot be forged.
+      { origin: hubOrigin, source: hubPage, data: { type: "replica:canvas:command" } },
+      { origin: readerOrigin, source: reader, data: { type: "replica:inline:frame-loaded" } },
+      { origin: readerOrigin, source: reader, data: ["replica:bridge:ready"] },
+      { origin: readerOrigin, source: reader, data: "replica:bridge:ready" },
+    ])
+      receive(event)
+    expect(reader.postMessage).not.toHaveBeenCalled()
+    expect(hubPage.postMessage).not.toHaveBeenCalled()
+  })
 
-it("tells the Build page about each new reader document", () => {
-  const { hubPage, loadReaderDocument } = startShell()
+  it("tells the Build page about each new reader document", () => {
+    const { hubPage, loadReaderDocument } = startShell()
 
-  loadReaderDocument()
-  loadReaderDocument()
+    loadReaderDocument()
+    loadReaderDocument()
 
-  expect(hubPage.postMessage.mock.calls).toEqual([
-    [{ type: "replica:inline:frame-loaded" }, hubOrigin],
-    [{ type: "replica:inline:frame-loaded" }, hubOrigin],
-  ])
+    expect(hubPage.postMessage.mock.calls).toEqual([
+      [{ type: "replica:inline:frame-loaded" }, hubOrigin],
+      [{ type: "replica:inline:frame-loaded" }, hubOrigin],
+    ])
+  })
 })
