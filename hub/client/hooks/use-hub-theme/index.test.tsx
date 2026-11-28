@@ -1,5 +1,6 @@
 import { act } from "react"
 import { createPortal } from "react-dom"
+import { renderToString } from "react-dom/server"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -100,4 +101,55 @@ describe("useHubTheme()", () => {
     expect(document.documentElement.getAttribute("data-color-mode")).toBe(previousMode)
     document.documentElement.removeAttribute("data-color-mode")
   })
+})
+
+describe("HubThemeProvider()", () => {
+  it.each(["dark", "light"] as const)(
+    "keeps a prerendered page in the %s system theme through hydration",
+    (systemMode) => {
+      vi.spyOn(window, "matchMedia").mockReturnValue(
+        Object.assign(window.matchMedia("(prefers-color-scheme: dark)"), {
+          matches: systemMode === "dark",
+        }),
+      )
+      const container = document.createElement("div")
+      container.innerHTML = renderToString(<HubThemeProvider />)
+      document.body.append(container)
+      const root = document.documentElement
+      const shell = container.querySelector(".hub-theme")
+      const observer = new MutationObserver(() => {})
+      observer.observe(root, {
+        attributeFilter: ["data-color-mode"],
+        attributeOldValue: true,
+        subtree: true,
+      })
+      const consoleError = vi.spyOn(console, "error")
+      const onRecoverableError = vi.fn()
+
+      render(<HubThemeProvider />, { container, hydrate: true, onRecoverableError })
+      const records = observer.takeRecords()
+      observer.disconnect()
+
+      let state = {
+        html: root.getAttribute("data-color-mode"),
+        shell: shell?.getAttribute("data-color-mode") ?? null,
+      }
+      const states = [state]
+      for (const record of records.toReversed()) {
+        if (record.target === root) state = { ...state, html: record.oldValue }
+        else if (record.target === shell) state = { ...state, shell: record.oldValue }
+        else continue
+        states.unshift(state)
+      }
+      // styles.css paints the shell dark for a dark system until <html> has a mode.
+      const painted = states.map(({ html, shell }) => ({
+        html: html ?? systemMode,
+        shell: html === null && systemMode === "dark" ? "dark" : shell,
+      }))
+      expect(painted).toEqual(states.map(() => ({ html: systemMode, shell: systemMode })))
+      expect(states.at(-1)).toEqual({ html: systemMode, shell: systemMode })
+      expect(onRecoverableError).not.toHaveBeenCalled()
+      expect(consoleError).not.toHaveBeenCalled()
+    },
+  )
 })
