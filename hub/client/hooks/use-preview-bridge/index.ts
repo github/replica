@@ -4,6 +4,7 @@ import { chunkArray } from "@utils/chunk-array"
 import { getPreviewFrameUrl } from "@utils/get-preview-frame-url"
 import { getUrlOrigin } from "@utils/get-url-origin"
 import { inlinePreviewMount } from "@utils/inline-preview-mount"
+import { isPreviewNavigationRoute } from "@utils/is-preview-navigation-route"
 import {
   PREVIEW_BRIDGE_ANCHORS_PER_MESSAGE,
   PREVIEW_BRIDGE_PROTOCOL_VERSION,
@@ -236,6 +237,16 @@ export function usePreviewBridge({
       post("replica:bridge:focus-anchor", { commentId })
     },
     [post],
+  )
+
+  const navigateTo = useCallback(
+    (target: ReviewRoute) => {
+      // An inline frame stays in its Build mount; a legacy preview stays in its reported mount.
+      const mount = inlineMount ?? previewMount
+      if (!currentReady || !isPreviewNavigationRoute(target, mount)) return false
+      return post("replica:bridge:navigate", { route: target }) !== null
+    },
+    [currentReady, inlineMount, post, previewMount],
   )
 
   useEffect(() => {
@@ -492,5 +503,6 @@ export function usePreviewBridge({
     cancelSelection,
     clearSelection,
     focusAnchor,
+    navigateTo,
   }
 }

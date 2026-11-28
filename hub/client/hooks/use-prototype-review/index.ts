@@ -119,7 +119,27 @@ export function usePrototypeReview({
     ? bridge.resolutions.get(selectedThread.root.id)
     : undefined
   const focusedThread = useRef<string | null>(null)
+  const navigatedThread = useRef<string | null>(null)
   const focusAnchor = bridge.focusAnchor
+  const navigateTo = bridge.navigateTo
+  const selectedKey = selectedThread
+    ? `${selectedBuild?.previewUrl}:${selectedThread.root.id}`
+    : null
+  // Opening a thread saved on another page of this Build navigates there once; the focus effect
+  // below then centers its pin. A route the frame cannot reach keeps the "another page" status.
+  useEffect(() => {
+    if (navigatedThread.current !== selectedKey) navigatedThread.current = null
+    if (
+      !selectedThread ||
+      !selectedKey ||
+      !bridge.ready ||
+      selectedResolution?.status !== "route-mismatch" ||
+      navigatedThread.current === selectedKey
+    )
+      return
+    navigatedThread.current = selectedKey
+    navigateTo(selectedThread.root.anchor.route)
+  }, [bridge.ready, navigateTo, selectedKey, selectedResolution, selectedThread])
   useEffect(() => {
     if (!selectedThread || !bridge.ready) {
       focusedThread.current = null
@@ -171,14 +191,16 @@ export function usePrototypeReview({
   function selectThread(thread: ReviewThread) {
     if (conversationDraftActive && selectedThreadId !== thread.root.id) return
 
-    if (
-      selectedThreadId === thread.root.id &&
-      !conversationDraftActive &&
-      bridge.ready &&
-      (selectedResolution?.status === "resolved" || selectedResolution?.status === "moved")
-    ) {
-      focusAnchor(thread.root.id)
-      return
+    if (selectedThreadId === thread.root.id && !conversationDraftActive && bridge.ready) {
+      if (selectedResolution?.status === "resolved" || selectedResolution?.status === "moved") {
+        focusAnchor(thread.root.id)
+        return
+      }
+      // Selecting the open thread again returns to its page after the viewer navigated away.
+      if (selectedResolution?.status === "route-mismatch") {
+        navigateTo(thread.root.anchor.route)
+        return
+      }
     }
     setSelectedThreadId(thread.root.id)
   }

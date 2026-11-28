@@ -1236,6 +1236,29 @@ describe("usePreviewBridge() with inline private playback", () => {
     expect(result.current.ready).toBe(false)
   })
 
+  it("navigates only to a page of the exact Build, through the launch shell", () => {
+    const { result, handshake, postMessage } = renderInline()
+    expect(result.current.navigateTo(buildRoute)).toBe(false)
+    handshake(PREVIEW_MOUNT)
+    postMessage.mockClear()
+
+    for (const pathname of [
+      "/previews/github/2001/4002/checkout",
+      `${PREVIEW_MOUNT}../4002/`,
+      "//evil.example/",
+      "/checkout",
+    ])
+      expect(result.current.navigateTo({ ...buildRoute, pathname })).toBe(false)
+    expect(postMessage).not.toHaveBeenCalled()
+
+    const orders = { pathname: `${PREVIEW_MOUNT}orders`, search: "?status=open", hash: "#latest" }
+    expect(result.current.navigateTo(orders)).toBe(true)
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "replica:bridge:navigate", payload: { route: orders } }),
+      hubOrigin,
+    )
+  })
+
   it("drops the route and rejects anchors after the frame leaves the Build mount", () => {
     const { result, handshake, receive, commandId } = renderInline([ANCHOR_REFERENCE])
     const navigationId = handshake(PREVIEW_MOUNT)

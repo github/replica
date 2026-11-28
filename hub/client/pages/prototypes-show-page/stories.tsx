@@ -188,6 +188,7 @@ function reviewState(
       cancelSelection: noop,
       clearSelection: noop,
       focusAnchor: noop,
+      navigateTo: () => false,
     },
     closeThread: noop,
     comments: {

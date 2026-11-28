@@ -234,6 +234,44 @@ describe("usePrototypeReview()", () => {
     },
   )
 
+  it("navigates a read-only viewer once to a thread saved on another page, then focuses it", async () => {
+    const { result, commands, receive } = await openReview({
+      reviewReadOnly: true,
+      selectedThreadId: octocatRootComment.id,
+      deferResolution: true,
+    })
+    const elsewhere = { commentId: octocatRootComment.id, status: "route-mismatch" } as const
+    function resolve(resolution: typeof elsewhere | typeof resolvedAnchor) {
+      receive({
+        type: "replica:bridge:anchors-resolved",
+        protocolVersion: 1,
+        requestId: "resolved",
+        payload: { results: [resolution] },
+      })
+    }
+    function navigations() {
+      return commands.filter(({ type }) => type === "replica:bridge:navigate")
+    }
+
+    resolve(elsewhere)
+    expect(navigations()).toEqual([
+      expect.objectContaining({ payload: { route: octocatRootComment.anchor.route } }),
+    ])
+    // A page that still cannot show the anchor keeps its status instead of navigating again.
+    resolve(elsewhere)
+    expect(navigations()).toHaveLength(1)
+    expect(result.current.selectedThreadPoint).toBeNull()
+
+    act(() => result.current.selectThread(result.current.threads[0]!))
+    expect(navigations()).toHaveLength(2)
+
+    resolve(resolvedAnchor)
+    expect(commands.at(-1)).toMatchObject({
+      type: "replica:bridge:focus-anchor",
+      payload: { commentId: octocatRootComment.id },
+    })
+  })
+
   it("keeps explicit toggling and protects an unfinished conversation", async () => {
     const { result, commands } = await openReview()
     act(() => result.current.selectThread(result.current.threads[0]!))

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 
-import { JSDOM } from "jsdom"
+import { JSDOM, VirtualConsole } from "jsdom"
 import type { DOMWindow } from "jsdom"
 import { vi } from "vitest"
 
@@ -15,12 +15,24 @@ export function createPreviewBridgeTestHarness() {
   const windows: JSDOM[] = []
   const animationFrameTimers = new Map<JSDOM, Set<number>>()
 
-  function bridgeWindow({ reviewEnabled = true } = {}) {
+  function bridgeWindow({
+    reviewEnabled = true,
+    mount,
+    url = PREVIEW_ORIGIN,
+  }: { reviewEnabled?: boolean; mount?: string; url?: string } = {}) {
     const parent = new JSDOM("", { url: HUB_ORIGIN })
+    // jsdom reports document navigation as not implemented; record it instead.
+    const documentNavigations: string[] = []
+    const virtualConsole = new VirtualConsole()
+    virtualConsole.on("jsdomError", (error) => {
+      if (error.message.includes("navigation")) documentNavigations.push(error.message)
+      else console.error(error)
+    })
     const preview = new JSDOM("<!doctype html><body></body>", {
       pretendToBeVisual: true,
       runScripts: "outside-only",
-      url: PREVIEW_ORIGIN,
+      url,
+      virtualConsole,
     })
     windows.push(parent, preview)
     Object.defineProperty(preview.window, "parent", { value: parent.window })
@@ -42,8 +54,16 @@ export function createPreviewBridgeTestHarness() {
     }
     animationFrameTimers.set(preview, timers)
     const postMessage = vi.spyOn(parent.window, "postMessage").mockImplementation(() => undefined)
-    preview.window.eval(BRIDGE_SOURCE.replace("__REPLICA_REVIEW_ENABLED__", String(reviewEnabled)))
-    return { parent: parent.window, postMessage, preview: preview.window }
+    const source = BRIDGE_SOURCE.replace("__REPLICA_REVIEW_ENABLED__", String(reviewEnabled))
+    preview.window.eval(
+      mount === undefined
+        ? source
+        : source.replace(
+            'document.currentScript?.getAttribute("data-replica-preview-mount")',
+            JSON.stringify(mount),
+          ),
+    )
+    return { parent: parent.window, postMessage, preview: preview.window, documentNavigations }
   }
 
   function message(type: string, payload: Record<string, unknown> = {}) {
