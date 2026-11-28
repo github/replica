@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { chunkArray } from "@utils/chunk-array"
 import { getPreviewFrameUrl } from "@utils/get-preview-frame-url"
 import { getUrlOrigin } from "@utils/get-url-origin"
+import { inlinePreviewMount } from "@utils/inline-preview-mount"
 import {
   PREVIEW_BRIDGE_ANCHORS_PER_MESSAGE,
   PREVIEW_BRIDGE_PROTOCOL_VERSION,
@@ -22,6 +23,19 @@ import type {
   ReviewSelectionFailure,
   ReviewSelectionMode,
 } from "./types"
+
+// The inline launch shell reports each new prototype document; only it can send this type.
+function isInlineFrameLoad(data: unknown) {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { type?: unknown }).type === "replica:inline:frame-loaded"
+  )
+}
+
+function isWithinMount(pathname: string, mount: string) {
+  return pathname === mount.slice(0, -1) || pathname.startsWith(mount)
+}
 
 function isEditableTarget(target: EventTarget | null) {
   if (!(target instanceof Element)) return false
@@ -72,11 +86,15 @@ export function usePreviewBridge({
   const accessUrl = previewUrl ? URL.parse(previewUrl) : null
   // The legacy access URL selects one Build and redirects to its unique origin.
   const isolated = Boolean(accessUrl && previewOrigin && previewOrigin !== accessUrl.origin)
+  // An inline shell plays one Build mount on the shared reader origin and relays its bridge.
+  const inlineMount = inlinePreviewMount(previewUrl)
+  // Both kinds of Build-scoped preview require a fresh readiness handshake for each document.
+  const scoped = isolated || inlineMount !== null
   const restoreFragment = getPreviewFrameUrl(previewUrl) !== previewUrl
   const route =
     reportedRoute && reportedRoute.previewUrl === previewUrl ? reportedRoute.route : null
   const previewMount = route ? reportedRoute?.mount : undefined
-  const currentReady = ready && (!isolated || route !== null)
+  const currentReady = ready && (!scoped || route !== null)
 
   const post = useCallback(
     <Type extends PreviewBridgeCommandType>(
@@ -113,20 +131,20 @@ export function usePreviewBridge({
   const handleFrameLoad = useCallback(() => {
     setReady(false)
     setReportedRoute(null)
-    if (isolated) setSelectedAnchor(null)
+    if (scoped) setSelectedAnchor(null)
     setSelectionMode(null)
     setSelectionFailure(null)
     setResolutions(new Map())
     pendingSelectionRequest.current = null
     fragmentRestoration.current = null
     const id = post(
-      isolated ? "replica:bridge:request-navigation-ready" : "replica:bridge:request-ready",
+      scoped ? "replica:bridge:request-navigation-ready" : "replica:bridge:request-ready",
       {},
     )
     const frame = iframeRef.current?.contentWindow
     navigation.current =
       id && previewUrl && frame ? { id, url: previewUrl, frame, ready: false } : null
-  }, [iframeRef, isolated, post, previewUrl])
+  }, [iframeRef, scoped, post, previewUrl])
 
   const startElementSelection = useCallback(() => {
     if (!currentReady || selectedAnchor || selectionMode || selectionBlocked) return
@@ -232,13 +250,18 @@ export function usePreviewBridge({
         return
       }
 
+      if (inlineMount && isInlineFrameLoad(event.data)) {
+        handleFrameLoad()
+        return
+      }
+
       const parsedMessage = PREVIEW_BRIDGE_MESSAGE_SCHEMA.safeParse(event.data)
       if (!parsedMessage.success) return
 
       const message = parsedMessage.data
       const current = navigation.current
       if (
-        isolated &&
+        scoped &&
         (!current ||
           current.url !== previewUrl ||
           current.frame !== frameWindow ||
@@ -250,7 +273,7 @@ export function usePreviewBridge({
         return
       }
       if (message.type === "replica:bridge:preview-mount") {
-        if (isolated && current && !current.ready && current.id === message.requestId) {
+        if (scoped && current && !current.ready && current.id === message.requestId) {
           current.mount = message.payload.mount
         }
         return
@@ -258,9 +281,16 @@ export function usePreviewBridge({
       if (message.type === "replica:bridge:ready") {
         const restoration = fragmentRestoration.current
         if (
-          isolated &&
+          scoped &&
           (current?.ready ||
             message.requestId !== (restoration?.pending ? restoration.requestId : current?.id))
+        )
+          return
+        // The shared reader serves other Builds, so inline review accepts only this Build's mount.
+        if (
+          inlineMount &&
+          (current?.mount !== inlineMount ||
+            !isWithinMount(message.payload.route.pathname, inlineMount))
         )
           return
         if (restoreFragment && previewUrl) {
@@ -316,7 +346,7 @@ export function usePreviewBridge({
         )
           return
 
-        if (isolated) {
+        if (scoped) {
           if (JSON.stringify(message.payload.route) === JSON.stringify(route)) return
 
           setSelectedAnchor(null)
@@ -331,6 +361,10 @@ export function usePreviewBridge({
         }
 
         setResolutions(new Map())
+        if (inlineMount && !isWithinMount(message.payload.route.pathname, inlineMount)) {
+          setReportedRoute(null)
+          return
+        }
         setReportedRoute({ previewUrl, route: message.payload.route, mount: current?.mount })
         return
       }
@@ -395,8 +429,7 @@ export function usePreviewBridge({
         message.type === "replica:bridge:element-selected" ||
         message.type === "replica:bridge:area-selected"
       ) {
-        if (isolated && JSON.stringify(message.payload.anchor.route) !== JSON.stringify(route))
-          return
+        if (scoped && JSON.stringify(message.payload.anchor.route) !== JSON.stringify(route)) return
         setSelectedAnchor(message.payload.anchor)
       } else if (message.type === "replica:bridge:selection-failed") {
         setSelectionFailure(message.payload.reason)
@@ -407,8 +440,11 @@ export function usePreviewBridge({
     return () => window.removeEventListener("message", handleMessage)
   }, [
     iframeRef,
-    isolated,
+    scoped,
     currentReady,
+    handleFrameLoad,
+    inlineMount,
+    isolated,
     onSelectionStart,
     onToggleSidebar,
     post,
@@ -447,7 +483,7 @@ export function usePreviewBridge({
     previewMount,
     selecting: selectionMode !== null,
     selectionMode,
-    selectedAnchor: !isolated || currentReady ? selectedAnchor : null,
+    selectedAnchor: !scoped || currentReady ? selectedAnchor : null,
     selectionFailure,
     resolutions,
     handleFrameLoad,

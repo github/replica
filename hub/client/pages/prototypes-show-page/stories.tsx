@@ -379,7 +379,7 @@ export const InlinePrivatePreview: Story = {
   args: {
     data: {
       ...data,
-      selectedBuild: undefined,
+      // Inline playback relays the review bridge, so pins and Comments stay available.
       privatePreviewUrl: "https://hub.example.com/api/private-preview/launch/2001/4001",
       // Storybook frames the static prototype fixture in place of Hub's launch shell.
       inlinePreviewUrl: previewUrl,
@@ -389,6 +389,10 @@ export const InlinePrivatePreview: Story = {
       privatePreviewBuildId: "00000000-0000-4000-8000-000000000003",
       privateReviewLink: "https://hub.example.com/repositories/2001/prototypes/1?build=3",
     },
+    review: reviewState({
+      threads: [singleReviewThread, secondReviewThread],
+      visibleThreads: [singleReviewThread, secondReviewThread],
+    }),
   },
 }
 

@@ -55,7 +55,7 @@ export function PrototypeScreen({
     }
   }
   const routeUrl = `${window.location.origin}${location.pathname}`
-  const preview = pageData.selectedBuild && new URL(pageData.selectedBuild.previewUrl)
+  const preview = pageData.selectedBuild && new URL(pageData.selectedBuild.previewUrl, routeUrl)
   const isolated = Boolean(preview && getUrlOrigin(preview.href) !== preview.origin)
   const requestedRoutes = params.getAll("return_path")
   const requestedRoute =
@@ -67,11 +67,15 @@ export function PrototypeScreen({
     pageData.selectedBuild.previewUrl = preview.href
   }
   const inline = pageData.inlinePreviewUrl
-  if (inline && requestedRoute) {
+  if (inline) {
     const shell = new URL(inline, window.location.origin)
-    shell.searchParams.set("route", requestedRoute)
-    if (logicalRequest) shell.searchParams.set("route_kind", "logical")
+    if (requestedRoute) {
+      shell.searchParams.set("route", requestedRoute)
+      if (logicalRequest) shell.searchParams.set("route_kind", "logical")
+    }
     pageData.inlinePreviewUrl = `${shell.pathname}${shell.search}`
+    // The review bridge needs the shell's absolute address to check its origin and Build mount.
+    if (pageData.selectedBuild) pageData.selectedBuild.previewUrl = shell.href
   }
   const transport = useMemo(() => createReviewTransport(routeUrl), [routeUrl])
   const mentionSource = useMemo(

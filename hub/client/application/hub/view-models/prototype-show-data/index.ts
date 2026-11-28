@@ -123,6 +123,13 @@ export function prototypeShowData(
           frameTitle: `${data.prototype.name}, Build ${previewBuild.number} preview`,
           previewUrl: previewBuild.previewUrl,
         }
-      : undefined,
+      : selectedBuild?.state === "successful" && inlinePreviewUrl
+        ? {
+            // Inline playback is reviewable through its launch shell, which relays the bridge.
+            number: selectedBuild.number,
+            frameTitle: `${data.prototype.name} private preview`,
+            previewUrl: inlinePreviewUrl,
+          }
+        : undefined,
   }
 }

@@ -1402,6 +1402,11 @@ describe("PrototypesShowPage()", () => {
             privatePreviewUrl={privatePreviewUrl}
             privatePreviewBuildId={privatePreviewBuildId}
             inlinePreviewUrl={inline}
+            selectedBuild={
+              inline
+                ? { ...build, previewUrl: new URL(inline, window.location.origin).href }
+                : build
+            }
           />
         </HubThemeProvider>
       )
@@ -1411,6 +1416,22 @@ describe("PrototypesShowPage()", () => {
 
     const frame = screen.getByTitle(`${PROTOTYPES_SHOW_PAGE_DATA.prototypeName} private preview`)
     expect(frame).toHaveAttribute("src", inlinePreviewUrl)
+    // The inline frame runs the review bridge, so its pins, sidebar and selection work in place.
+    BRIDGE.handleFrameLoad.mockClear()
+    fireEvent.load(frame)
+    expect(BRIDGE.handleFrameLoad).toHaveBeenCalledOnce()
+    expect(BRIDGE.options).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        iframeRef: { current: frame },
+        previewUrl: new URL(inlinePreviewUrl, window.location.origin).href,
+      }),
+    )
+    expect(
+      frame.closest(".review-shell__inline-preview")?.querySelector(".review-comment-markers"),
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Add a comment" })).toBeEnabled()
+    fireEvent.click(screen.getByRole("button", { name: "Comments, 3" }))
+    expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
     expect(frame).toHaveAttribute(
       "sandbox",
       "allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts",

@@ -403,7 +403,11 @@ describe("createPrivatePreviewReader()", () => {
       headers: { cookie: pairs(cookie, browser), "sec-fetch-dest": "iframe" },
     })
     expect(page.status).toBe(200)
-    expect(page.body).toBe(html.toString())
+    // Inline documents load the review bridge with this exact Build's mount.
+    expect(page.body).toBe(
+      `${html.toString()}<script src="/__replica/bridge/v3.js" data-replica-preview-mount="${address.mount}"></script>`,
+    )
+    expect(Number(page.headers["content-length"])).toBe(Buffer.byteLength(page.body))
     expectHubFrameOnly(page)
 
     const renewal = await request(`${address.mount}checkout`, {
@@ -420,8 +424,23 @@ describe("createPrivatePreviewReader()", () => {
     const topLevel = await request(address.mount, {
       headers: { cookie: pairs(cookie, browser), "sec-fetch-dest": "document" },
     })
+    expect(topLevel.body).toBe(html.toString())
     expect(topLevel.headers["x-frame-options"]).toBe("DENY")
     expect(topLevel.headers["content-security-policy"]).toContain("frame-ancestors 'none'")
+  })
+
+  it("serves the inline review bridge only for inline playback and only to the exact Hub origin", async () => {
+    const { request: framedReader } = await startReader("/", true)
+    const bridge = await framedReader("/__replica/bridge/v3.js")
+    expect(bridge.status).toBe(200)
+    expect(bridge.headers["content-type"]).toMatch(/^text\/javascript/)
+    expect(bridge.body).toContain(`const HUB_ORIGIN = ${JSON.stringify(settings.hubOrigin)}`)
+    expect(bridge.body).not.toContain("__REPLICA_HUB_ORIGIN__")
+    expect(bridge.body).not.toContain("__REPLICA_REVIEW_ENABLED__")
+    expect(bridge.headers["content-security-policy"]).toContain("frame-ancestors 'none'")
+
+    const { request: tabReader } = await startReader()
+    expect((await tabReader("/__replica/bridge/v3.js")).status).toBe(404)
   })
 
   it("does not accept an unrelated Hub cookie or read an anonymous asset", async () => {
