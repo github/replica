@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "../../../generated/prisma/client.ts"
 
+import { registerLocalRepository } from "../../local-repositories/register-local-repository/index.ts"
 import type { PrepareLocalBuildInput, PreparedLocalBuild } from "./types.ts"
 
 export async function prepareLocalBuild(
@@ -10,24 +11,15 @@ export async function prepareLocalBuild(
     activity: { repositoryId: string; prototypeId: string },
   ) => Promise<unknown>,
 ): Promise<PreparedLocalBuild> {
-  const nameWithOwner = `local/${input.repositoryName}`.slice(0, 255)
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await database.$transaction(
         async (transaction) => {
-          const repository = await transaction.repository.upsert({
-            where: { localPath: input.repositoryPath },
-            create: {
-              nameWithOwner,
-              defaultBranch: input.defaultBranch,
-              localPath: input.repositoryPath,
-            },
-            update: {
-              nameWithOwner,
-              defaultBranch: input.defaultBranch,
-              removedAt: null,
-            },
-            select: { id: true },
+          const repository = await registerLocalRepository(transaction, {
+            repositoryPath: input.repositoryPath,
+            repositoryName: input.repositoryName,
+            defaultBranch: input.defaultBranch,
+            localUserId: input.localUserId,
           })
           let prototype = await transaction.prototype.findFirst({
             where: {
