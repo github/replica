@@ -167,6 +167,16 @@ try {
         const { createAuthenticationRouteDependencies, disableAuthenticationProviders } =
           await import("./routes/api/auth/create-authentication-route-dependencies/index.ts")
         try {
+          if (localDevelopment.enabled) {
+            const { prisma } = await import("./integrations/prisma/index.ts")
+            const { registerLocalRepositories } =
+              await import("./domains/local-development/register-local-repositories/index.ts")
+            await registerLocalRepositories({
+              database: prisma,
+              prototypeRoot: localDevelopment.root,
+              logger,
+            })
+          }
           if (authenticationConfiguration.providerConfigured) {
             authentication = await createAuthenticationRouteDependencies(authenticationEnvironment)
             const previewConfigured = storage && authenticationEnvironment.HUB_PREVIEW_ORIGIN
