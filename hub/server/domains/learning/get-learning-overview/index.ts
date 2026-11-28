@@ -5,6 +5,7 @@ import { z } from "zod"
 import { runLearningCommand } from "../../../integrations/learning/run-learning-command/index.ts"
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
+import { learningStoreArguments } from "../learning-store-arguments/index.ts"
 import type { ReviewCommentLearningSource } from "../review-comment-learning-source/types.ts"
 import type { AcceptedLearning, LearningSuggestion } from "../types.ts"
 
@@ -78,6 +79,18 @@ const recallSchema = z
     memories: z.array(z.object({ id: z.string() }).loose()),
   })
   .loose()
+const statusSchema = z
+  .object({
+    migrationRedactionFollowUps: z
+      .object({
+        memoriesNeedingRebuild: z.array(z.string().min(1)),
+        exportsToFollowUp: z.array(
+          z.object({ id: z.string().min(1), destination: z.string().min(1) }).loose(),
+        ),
+      })
+      .optional(),
+  })
+  .loose()
 const observationsSchema = z
   .object({
     events: z.array(
@@ -106,8 +119,10 @@ export async function getLearningOverview(input: {
   applicationRoot?: string
   cliPath: string
   evidenceSource?: Pick<ReviewCommentLearningSource, "resolveEvidence">
+  learningDatabaseUrl?: string
   nodePath: string
   repositoryId: string
+  repositoryScope: string
   root: string
   staticDirectories: string[]
   viewer: string
@@ -122,33 +137,38 @@ export async function getLearningOverview(input: {
       publicRoot: resolve(applicationRoot, "public"),
     },
   )
-  try {
-    await access(resolve(directory, "config.json"))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
-    return {
-      loadError: null,
-      identityReviewCount: 0,
-      suggestions: [],
-      learnings: [],
-      recall: { text: "", count: 0 },
+  if (!input.learningDatabaseUrl) {
+    try {
+      await access(resolve(directory, "config.json"))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+      return {
+        loadError: null,
+        identityReviewCount: 0,
+        suggestions: [],
+        learnings: [],
+        recall: { text: "", count: 0 },
+      }
     }
   }
-  const commandOptions = { cliPath: input.cliPath, nodePath: input.nodePath }
-  const commonArguments = [
-    "--dir",
+  const commandOptions = {
+    cliPath: input.cliPath,
+    nodePath: input.nodePath,
+    ...(input.learningDatabaseUrl ? { learningDatabaseUrl: input.learningDatabaseUrl } : {}),
+  }
+  const commonArguments = learningStoreArguments({
     directory,
-    "--repository",
-    `github.com/repositories/${input.repositoryId}`,
-  ]
-  const [rawMemories, rawRecall] = await Promise.all([
-    runLearningCommand(["memories", ...commonArguments], commandOptions),
-    runLearningCommand(
-      ["recall", "--preview", "--by", input.viewer, ...commonArguments],
-      commandOptions,
-    ),
-  ])
+    repositoryId: input.repositoryId,
+    repositoryScope: input.repositoryScope,
+  })
+  const rawMemories = await runLearningCommand(["memories", ...commonArguments], commandOptions)
+  const rawStatus = await runLearningCommand(["status", ...commonArguments], commandOptions)
+  const rawRecall = await runLearningCommand(
+    ["recall", "--preview", "--by", input.viewer, ...commonArguments],
+    commandOptions,
+  )
   const memories = z.array(memorySchema).parse(rawMemories)
+  const followUps = statusSchema.parse(rawStatus).migrationRedactionFollowUps
   const recall = recallSchema.parse(rawRecall)
   const recalledIds = new Set(recall.memories.map((memory) => memory.id))
   const records = new Map(memories.map((item) => [item.record.id, item]))
@@ -161,10 +181,26 @@ export async function getLearningOverview(input: {
       item.status.conflicts.length === 0,
   )
   let loadError: string | null = null
+  if (followUps) {
+    loadError =
+      [
+        ...followUps.memoriesNeedingRebuild.map(
+          (id) => `Rebuild learning ${id} because its evidence was removed.`,
+        ),
+        ...followUps.exportsToFollowUp.map(
+          (item) =>
+            `Follow up on export ${item.id} at ${item.destination}; it may contain removed text.`,
+        ),
+      ].join(" ") || null
+  }
   const suggestions: LearningSuggestion[] = []
   if (proposed.length > 0 && !input.evidenceSource) {
-    loadError =
-      "Review comment evidence is not available yet, so Hub withheld learning suggestions."
+    loadError = [
+      loadError,
+      "Review comment evidence is not available yet, so Hub withheld learning suggestions.",
+    ]
+      .filter(Boolean)
+      .join(" ")
   } else if (input.evidenceSource) {
     const prepared = proposed.map((item) => {
       if (!item.record.content || !item.record.reviewDigest) {

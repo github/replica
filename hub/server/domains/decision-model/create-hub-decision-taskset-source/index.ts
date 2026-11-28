@@ -15,16 +15,21 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { z } from "zod"
 import type { Logger } from "pino"
+import type { Client } from "pg"
 
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import { runLearningCommand } from "../../../integrations/learning/run-learning-command/index.ts"
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
 import type { ArtifactStorage } from "../../artifacts/create-artifact-storage/types.ts"
 import { createHubReviewCollection } from "../../learning/create-hub-review-collection/index.ts"
+import { getLearningRepositoryScope } from "../../learning/get-learning-repository-scope/index.ts"
+import { learningStoreArguments } from "../../learning/learning-store-arguments/index.ts"
 import { prepareLearningStore } from "../../learning/prepare-learning-store/index.ts"
 import { captureRepositoryReviewSnapshot } from "../../review-comments/capture-repository-review-snapshot/index.ts"
 import { listDecisionTrainingBuilds } from "../../../repositories/decision-training-builds/list-decision-training-builds/index.ts"
 import { findDecisionEvaluationBuild } from "../../../repositories/decision-training-builds/find-decision-evaluation-build/index.ts"
+import { getDecisionReviewSnapshot } from "../../../repositories/decision-review-snapshots/get-decision-review-snapshot/index.ts"
+import { saveDecisionReviewSnapshot } from "../../../repositories/decision-review-snapshots/save-decision-review-snapshot/index.ts"
 import { listDecisionWithdrawalSources } from "../../../repositories/decision-training-jobs/list-decision-withdrawal-sources/index.ts"
 import { withLearningExecutionLock } from "../../../integrations/postgres/with-learning-execution-lock/index.ts"
 import { DecisionModelError } from "../errors.ts"
@@ -168,6 +173,7 @@ interface HubDecisionTasksetSourceOptions {
   database: PrismaClient
   databaseUrl: string
   hubOrigin: string
+  learningDatabaseUrl?: string
   learningRoot: string
   nodePath?: string
   staticDirectories: string[]
@@ -240,14 +246,12 @@ function digestJson(value: unknown): string {
   return sha256(canonicalJson(value))
 }
 
-async function stabilizeReviewSnapshot(
-  directory: string,
-  digest: string,
-  capturedAt: Date,
-): Promise<{ snapshotId: string; capturedAt: Date }> {
-  const statePath = join(directory, "decision-review-snapshot.json")
+async function readLegacyReviewSnapshot(directory: string) {
   try {
-    const handle = await open(statePath, constants.O_RDONLY | constants.O_NOFOLLOW)
+    const handle = await open(
+      join(directory, "decision-review-snapshot.json"),
+      constants.O_RDONLY | constants.O_NOFOLLOW,
+    )
     try {
       const state = z
         .object({
@@ -257,20 +261,26 @@ async function stabilizeReviewSnapshot(
         })
         .strict()
         .parse(JSON.parse(await handle.readFile("utf8")))
-      if (state.digest === digest) {
-        return { snapshotId: state.snapshotId, capturedAt: new Date(state.capturedAt) }
-      }
+      return { ...state, capturedAt: new Date(state.capturedAt) }
     } finally {
       await handle.close()
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+    return null
   }
-  const state = {
-    digest,
-    snapshotId: randomUUID(),
-    capturedAt: capturedAt.toISOString(),
-  }
+}
+
+async function stabilizeLocalReviewSnapshot(
+  directory: string,
+  digest: string,
+  capturedAt: Date,
+  signal: AbortSignal,
+): Promise<{ snapshotId: string; capturedAt: Date }> {
+  const previous = await readLegacyReviewSnapshot(directory)
+  signal.throwIfAborted()
+  if (previous?.digest === digest) return previous
+  const next = { digest, snapshotId: randomUUID(), capturedAt }
   const temporary = join(directory, `.decision-review-snapshot-${randomUUID()}`)
   const handle = await open(
     temporary,
@@ -278,13 +288,45 @@ async function stabilizeReviewSnapshot(
     0o600,
   )
   try {
-    await handle.writeFile(`${JSON.stringify(state)}\n`)
-    await handle.sync()
+    try {
+      await handle.writeFile(`${JSON.stringify(next)}\n`)
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+    signal.throwIfAborted()
+    await rename(temporary, join(directory, "decision-review-snapshot.json"))
   } finally {
-    await handle.close()
+    await rm(temporary, { force: true })
   }
-  await rename(temporary, statePath)
-  return { snapshotId: state.snapshotId, capturedAt }
+  return next
+}
+
+async function stabilizeReviewSnapshot(
+  database: PrismaClient,
+  lockClient: Pick<Client, "query">,
+  repositoryId: string,
+  directory: string,
+  digest: string,
+  capturedAt: Date,
+  signal: AbortSignal,
+): Promise<{ snapshotId: string; capturedAt: Date }> {
+  const stored = await getDecisionReviewSnapshot(database, repositoryId)
+  signal.throwIfAborted()
+  const previous = stored ?? (await readLegacyReviewSnapshot(directory))
+  signal.throwIfAborted()
+  if (stored?.digest === digest) return stored
+  const next =
+    previous?.digest === digest ? previous : { digest, snapshotId: randomUUID(), capturedAt }
+  if (!(await saveDecisionReviewSnapshot(lockClient, repositoryId, next, stored))) {
+    throw new DecisionModelError(
+      409,
+      "taskset_drift",
+      "The review snapshot changed during taskset preparation. Try again.",
+    )
+  }
+  signal.throwIfAborted()
+  return next
 }
 
 function stableExport(bundle: Record<string, unknown>, snapshotDigest: string) {
@@ -456,17 +498,35 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
   async function command(arguments_: string[], timeoutMs = 60_000, signal?: AbortSignal) {
     return runLearningCommand(arguments_, {
       cliPath: options.cliPath,
+      learningDatabaseUrl: options.learningDatabaseUrl,
       nodePath: options.nodePath,
       signal,
       timeoutMs,
     })
   }
 
+  async function learningScope(repositoryId: string) {
+    try {
+      return await getLearningRepositoryScope(options.database, repositoryId)
+    } catch (error) {
+      if (error instanceof LearningCommandError && error.code === "repository_scope_unavailable") {
+        throw new DecisionModelError(
+          409,
+          "learning_ineligible",
+          "Decision-model learning is unavailable because this repository has no GitHub repository ID.",
+          { cause: error },
+        )
+      }
+      throw error
+    }
+  }
+
   async function learningStore(repositoryId: string) {
     return prepareLearningStore({
       applicationRoot,
+      learningDatabaseUrl: options.learningDatabaseUrl,
       repositoryKey: repositoryId,
-      repositoryScope: `github.com/repositories/${repositoryId}`,
+      repositoryScope: await learningScope(repositoryId),
       root: options.learningRoot,
       staticDirectories: options.staticDirectories,
     })
@@ -740,26 +800,18 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
   return {
     async readAgentLearningAuthority({ repositoryId, actorMembershipId, consentGrantId }) {
       const store = await learningStore(repositoryId)
-      const [grants, questionResult] = await Promise.all([
-        command([
-          "grants",
-          "list",
-          "--dir",
-          store.directory,
-          "--repository",
-          store.repositoryScope,
-        ]).then((value) => grantListSchema.parse(value)),
-        command([
+      const grants = grantListSchema.parse(
+        await command(["grants", "list", ...learningStoreArguments(store)]),
+      )
+      const questionResult = decisionQuestionsSchema.safeParse(
+        await command([
           "decision",
           "questions",
           "--by",
           `human:${actorMembershipId}`,
-          "--dir",
-          store.directory,
-          "--repository",
-          store.repositoryScope,
-        ]).then((value) => decisionQuestionsSchema.safeParse(value)),
-      ])
+          ...learningStoreArguments(store),
+        ]),
+      )
       if (!questionResult.success) {
         throw new DecisionModelError(
           422,
@@ -785,14 +837,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
       async hasTrainingConsent({ repositoryId, consentGrantId }) {
         const store = await learningStore(repositoryId)
         const grants = grantListSchema.parse(
-          await command([
-            "grants",
-            "list",
-            "--dir",
-            store.directory,
-            "--repository",
-            store.repositoryScope,
-          ]),
+          await command(["grants", "list", ...learningStoreArguments(store)]),
         )
         return grants.some(
           ({ grant, activePurposes, expired }) =>
@@ -811,10 +856,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             "accepted",
             "--actor",
             "system:replica-hub",
-            "--dir",
-            store.directory,
-            "--repository",
-            store.repositoryScope,
+            ...learningStoreArguments(store),
           ]),
         )
         return Object.fromEntries(
@@ -826,21 +868,16 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
       },
       async listTrainingWithdrawals() {
         const pending = []
+        const failedRepositoryIds: string[] = []
         for (const repository of await listDecisionWithdrawalSources(options.database)) {
           let withdrawals: z.infer<typeof withdrawalsSchema>
           try {
             const store = await learningStore(repository.id)
             withdrawals = withdrawalsSchema.parse(
-              await command([
-                "grants",
-                "withdrawals",
-                "--dir",
-                store.directory,
-                "--repository",
-                store.repositoryScope,
-              ]),
+              await command(["grants", "withdrawals", ...learningStoreArguments(store)]),
             )
           } catch (error) {
+            failedRepositoryIds.push(repository.id)
             options.logger?.warn(
               {
                 repositoryId: repository.id,
@@ -861,7 +898,15 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             )
             const actorMembershipId =
               matchingActorGrant?.membershipId ?? repository.accessGrants[0]?.membershipId
-            if (!actorMembershipId) continue
+            if (!actorMembershipId) {
+              if (!failedRepositoryIds.includes(repository.id))
+                failedRepositoryIds.push(repository.id)
+              options.logger?.warn(
+                { repositoryId: repository.id },
+                "Decision training withdrawal needs an active repository administrator",
+              )
+              continue
+            }
             if (!matchingJobs.length) {
               pending.push({
                 repositoryId: repository.id,
@@ -890,7 +935,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             }
           }
         }
-        return pending
+        return { withdrawals: pending, failedRepositoryIds }
       },
       async preflight({ repositoryId, actorMembershipId }): Promise<DecisionTrainingPreflight> {
         const [trainingExport, buildArtifacts] = await Promise.all([
@@ -997,9 +1042,9 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         try {
           return await withLearningExecutionLock({
             databaseUrl: options.databaseUrl,
-            run: async (signal) => {
+            run: async (signal, { client }) => {
               const store = await learningStore(repositoryId)
-              const common = ["--dir", store.directory, "--repository", store.repositoryScope]
+              const common = learningStoreArguments(store)
               const grants = grantListSchema.parse(
                 await command(["grants", "list", ...common], 60_000, signal),
               )
@@ -1026,15 +1071,47 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                 repositoryId,
                 new Date(),
               )
-              const initialReview = createHubReviewCollection(snapshot, options.hubOrigin)
-              const metadata = await (options.stabilizeSnapshot ?? stabilizeReviewSnapshot)(
-                store.directory,
-                initialReview.digest,
-                snapshot.capturedAt,
+              if (store.repositoryScope !== (await learningScope(repositoryId))) {
+                throw new DecisionModelError(
+                  409,
+                  "taskset_drift",
+                  "The repository learning scope changed during taskset preparation.",
+                )
+              }
+              const initialReview = createHubReviewCollection(
+                snapshot,
+                options.hubOrigin,
+                store.repositoryScope,
               )
+              const metadata = options.stabilizeSnapshot
+                ? await options.stabilizeSnapshot(
+                    store.directory,
+                    initialReview.digest,
+                    snapshot.capturedAt,
+                  )
+                : options.learningDatabaseUrl
+                  ? await stabilizeReviewSnapshot(
+                      options.database,
+                      client,
+                      repositoryId,
+                      store.directory,
+                      initialReview.digest,
+                      snapshot.capturedAt,
+                      signal,
+                    )
+                  : await stabilizeLocalReviewSnapshot(
+                      store.directory,
+                      initialReview.digest,
+                      snapshot.capturedAt,
+                      signal,
+                    )
               snapshot.snapshotId = metadata.snapshotId
               snapshot.capturedAt = metadata.capturedAt
-              const review = createHubReviewCollection(snapshot, options.hubOrigin)
+              const review = createHubReviewCollection(
+                snapshot,
+                options.hubOrigin,
+                store.repositoryScope,
+              )
               if (!trainingGrantIds.length) {
                 return {
                   bytes: new Uint8Array(),
@@ -1254,10 +1331,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
           "questions",
           "--by",
           `human:${actorMembershipId}`,
-          "--dir",
-          store.directory,
-          "--repository",
-          store.repositoryScope,
+          ...learningStoreArguments(store),
         ]),
       )
       if (!questionResult.success) {

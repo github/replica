@@ -5,8 +5,12 @@ import { describe, expect, it, onTestFinished } from "vitest"
 
 import { createConfiguredArtifactStorage } from "."
 
+// Filesystem artifact storage needs Linux's /proc/self/fd, so it refuses other
+// platforms.
+const itOnLinux = it.runIf(process.platform === "linux")
+
 describe("createConfiguredArtifactStorage()", () => {
-  it("uses the explicitly supplied filesystem directory", async () => {
+  itOnLinux("uses the explicitly supplied filesystem directory", async () => {
     const directory = resolve(`server/domains/artifacts/.storage-test-${randomUUID()}`)
     await mkdir(directory)
     onTestFinished(() => rm(directory, { recursive: true, force: true }))

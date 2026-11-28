@@ -1,4 +1,5 @@
-import { chmod, mkdtemp, rm, stat } from "node:fs/promises"
+import { constants } from "node:fs"
+import { chmod, mkdtemp, open, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawn } from "node:child_process"
@@ -6,7 +7,14 @@ import { spawn } from "node:child_process"
 import { LearningCommandError } from "./errors.ts"
 
 const passedVariables = new Set(["PATH", "HOME", "LANG", "LC_ALL", "TZ"])
-const childVariables = [...passedVariables, "COPILOT_GITHUB_TOKEN", "TMPDIR"]
+const childVariables = [
+  ...passedVariables,
+  "COPILOT_GITHUB_TOKEN",
+  "REPLICA_LEARNING_DATABASE_URL",
+  "REPLICA_LEARNING_HUB_POSTGRES",
+  "REPLICA_LEARNING_HUB_REQUIRE_IMPORT",
+  "TMPDIR",
+]
 const bootstrap = `
   import { pathToFileURL } from "node:url";
   const allowed = new Set(${JSON.stringify(childVariables)});
@@ -24,6 +32,8 @@ function commandEnvironment(
   source: NodeJS.ProcessEnv,
   temporaryDirectory: string,
   githubToken?: string,
+  learningDatabaseUrl?: string,
+  requireImport = false,
 ) {
   const environment: NodeJS.ProcessEnv = { TMPDIR: temporaryDirectory }
   for (const [name, value] of Object.entries(source)) {
@@ -32,7 +42,23 @@ function commandEnvironment(
     }
   }
   if (githubToken) environment.COPILOT_GITHUB_TOKEN = githubToken
+  if (learningDatabaseUrl) {
+    environment.REPLICA_LEARNING_DATABASE_URL = learningDatabaseUrl
+    environment.REPLICA_LEARNING_HUB_POSTGRES = "1"
+    if (requireImport) environment.REPLICA_LEARNING_HUB_REQUIRE_IMPORT = "1"
+  }
   return environment
+}
+
+/**
+ * Tells whether signaling a process group failed only because nothing in it is
+ * running anymore. macOS answers EPERM instead of ESRCH while the group's exited
+ * processes wait to be cleaned up, so a finished command isn't mistaken for one
+ * Hub couldn't stop.
+ */
+function isStoppedGroupError(error: unknown) {
+  const code = (error as NodeJS.ErrnoException).code
+  return code === "ESRCH" || (code === "EPERM" && process.platform === "darwin")
 }
 
 function stopProcessTree(pid: number | undefined) {
@@ -40,7 +66,7 @@ function stopProcessTree(pid: number | undefined) {
   try {
     process.kill(-pid, "SIGKILL")
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error
+    if (!isStoppedGroupError(error)) throw error
   }
 }
 
@@ -52,7 +78,7 @@ async function stopRemainingProcessGroup(pid: number | undefined) {
     try {
       process.kill(-pid, 0)
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ESRCH") return
+      if (isStoppedGroupError(error)) return
       throw error
     }
     await new Promise<void>((resolve) => {
@@ -69,6 +95,7 @@ export async function runLearningCommand(
     environment = process.env,
     errorLimit = 1024 * 1024,
     githubToken,
+    learningDatabaseUrl,
     nodePath = process.execPath,
     outputLimit = 16 * 1024 * 1024,
     signal,
@@ -79,6 +106,7 @@ export async function runLearningCommand(
     environment?: NodeJS.ProcessEnv
     errorLimit?: number
     githubToken?: string
+    learningDatabaseUrl?: string
     nodePath?: string
     outputLimit?: number
     signal?: AbortSignal
@@ -97,14 +125,139 @@ export async function runLearningCommand(
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "replica-learning-"))
   await chmod(temporaryDirectory, 0o700)
   try {
+    const commandArguments = [...arguments_]
+    let hasDirectory = false
+    let requireImport = false
+    if (learningDatabaseUrl) {
+      let existingConfig: Buffer | undefined
+      async function preserveExistingStore(directory: string) {
+        let entries: string[]
+        try {
+          entries = await readdir(directory)
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") return
+          throw error
+        }
+        if (entries.some((name) => name !== "postgres-config.json")) requireImport = true
+        if (entries.includes("config.json") && entries.includes("postgres-config.json"))
+          throw new LearningCommandError(
+            "invalid_request",
+            "Keep only one learning configuration for this repository.",
+          )
+        const name = entries.includes("postgres-config.json")
+          ? "postgres-config.json"
+          : entries.includes("config.json")
+            ? "config.json"
+            : undefined
+        if (name) {
+          const handle = await open(
+            join(directory, name),
+            constants.O_RDONLY | constants.O_NOFOLLOW,
+          )
+          try {
+            const info = await handle.stat()
+            if (!info.isFile() || info.nlink !== 1)
+              throw new LearningCommandError(
+                "invalid_request",
+                "Learning configuration is invalid.",
+              )
+            existingConfig = await handle.readFile()
+          } finally {
+            await handle.close()
+          }
+        }
+      }
+      for (let index = 0; index < commandArguments.length; index += 1) {
+        const argument = commandArguments[index]
+        if (argument === "--dir") {
+          if (hasDirectory)
+            throw new LearningCommandError("invalid_request", "Give one learning directory.")
+          const directory = commandArguments[index + 1]
+          if (!directory || directory.startsWith("--"))
+            throw new LearningCommandError("invalid_request", "The learning directory is missing.")
+          await preserveExistingStore(directory)
+          commandArguments[++index] = temporaryDirectory
+          hasDirectory = true
+        } else if (argument?.startsWith("--dir=")) {
+          if (hasDirectory)
+            throw new LearningCommandError("invalid_request", "Give one learning directory.")
+          await preserveExistingStore(argument.slice("--dir=".length))
+          commandArguments[index] = `--dir=${temporaryDirectory}`
+          hasDirectory = true
+        }
+      }
+      if (hasDirectory) {
+        await writeFile(
+          join(temporaryDirectory, "config.json"),
+          existingConfig ??
+            JSON.stringify({
+              schemaVersion: "replica.learning-config/v1",
+              memory: { provider: "postgres", ...(requireImport ? { requireImport: true } : {}) },
+              consolidation: {
+                options: {
+                  signals: [
+                    "visual_quality",
+                    "accessibility",
+                    "usability",
+                    "content",
+                    "interaction",
+                  ],
+                },
+              },
+            }),
+          { mode: 0o600, flag: "wx" },
+        )
+      }
+    }
+    const secrets = [learningDatabaseUrl, githubToken].filter((value): value is string =>
+      Boolean(value),
+    )
+    let hideDiagnostics = false
+    if (learningDatabaseUrl) {
+      try {
+        let url: URL
+        try {
+          url = new URL(learningDatabaseUrl)
+        } catch {
+          url = new URL(learningDatabaseUrl.replace("@/", "@replica-placeholder/"))
+        }
+        if (!["postgres:", "postgresql:"].includes(url.protocol)) throw new Error()
+        if (url.password) secrets.push(url.password, decodeURIComponent(url.password))
+        for (const part of url.search.slice(1).split("&")) {
+          const password = new URLSearchParams(part).get("password")
+          if (password) secrets.push(password, part.slice(part.indexOf("=") + 1))
+        }
+      } catch {
+        hideDiagnostics = true
+      }
+    }
+    secrets.sort((first, second) => second.length - first.length)
+    function redact(value: string) {
+      return secrets.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), value)
+    }
+    function redactResult(value: unknown): unknown {
+      if (typeof value === "string") return redact(value)
+      if (Array.isArray(value)) return value.map(redactResult)
+      if (value && typeof value === "object")
+        return Object.fromEntries(
+          Object.entries(value).map(([key, item]) => [redact(key), redactResult(item)]),
+        )
+      return value
+    }
     return await new Promise<unknown>((resolve, reject) => {
       const child = spawn(
         nodePath,
-        ["--input-type=module", "--eval", bootstrap, cliPath, ...arguments_, "--json"],
+        ["--input-type=module", "--eval", bootstrap, cliPath, ...commandArguments, "--json"],
         {
           cwd: directory ?? temporaryDirectory,
           detached: true,
-          env: commandEnvironment(environment, temporaryDirectory, githubToken),
+          env: commandEnvironment(
+            environment,
+            temporaryDirectory,
+            githubToken,
+            hasDirectory ? learningDatabaseUrl : undefined,
+            requireImport,
+          ),
           stdio: ["ignore", "pipe", "pipe"],
         },
       )
@@ -212,13 +365,17 @@ export async function runLearningCommand(
           return
         }
         const stdout = Buffer.concat(output).toString("utf8")
-        const stderr = Buffer.concat(errors).toString("utf8").trim()
+        const stderr = redact(Buffer.concat(errors).toString("utf8").trim())
         if (code !== 0) {
+          if (hideDiagnostics) {
+            reject(new LearningCommandError("learning_failed", "replica-learning failed."))
+            return
+          }
           const match = errorPattern.exec(stderr)
           let result: unknown
           if (stdout.trim()) {
             try {
-              result = JSON.parse(stdout)
+              result = redactResult(JSON.parse(stdout))
             } catch {
               result = undefined
             }
@@ -236,12 +393,11 @@ export async function runLearningCommand(
         }
         try {
           resolve(JSON.parse(stdout))
-        } catch (error) {
+        } catch {
           reject(
             new LearningCommandError(
               "unreadable_output",
               "replica-learning returned output Hub could not read.",
-              { cause: error },
             ),
           )
         }
