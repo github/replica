@@ -35,6 +35,13 @@ export async function provisionDatabase(
   const learningModule = moduleFor("learning-provision")
   await freshModule.init(backend)
   await learningModule.init(learningBackend)
+  if (
+    (await secrets.provisioned()) &&
+    (await secrets.learningProvisioned()) &&
+    !(await freshModule.state()).length &&
+    !(await learningModule.state()).length
+  )
+    return
   const lease = await acquireLease(
     context,
     installation.storage_account,
