@@ -28,6 +28,34 @@ function outcome(id, commit, fields = {}) {
 }
 
 describe("proposeUpdates()", () => {
+  it("removes known secrets from the evidence sent to the drafter", async () => {
+    const token = "ghp_" + "a".repeat(36)
+    const store = {
+      getMemory: async () => ({
+        record: { ...LEARNING, content: `Keep ${token} private` },
+        status: CURRENT,
+      }),
+      outcomesFor: async () => [
+        outcome("score_a", "a", { issue: `Avoid ${token}` }),
+        outcome("score_b", "b"),
+      ],
+      updatesFor: async () => [],
+    }
+    let prompt
+    const drafter = {
+      draft: async (request) => {
+        prompt = request.prompt
+        return { result: { groups: [] }, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+      },
+    }
+
+    await proposeUpdates(store, {}, { drafter, memoryId: "memory_1" })
+
+    assert.doesNotMatch(prompt, /ghp_/)
+    assert.match(prompt, /Keep \[redacted secret\] private/)
+    assert.match(prompt, /Avoid \[redacted secret\]/)
+  })
+
   it("asks Copilot nothing until a Build-checked issue recurs in two Builds", async () => {
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
