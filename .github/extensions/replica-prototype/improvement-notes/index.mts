@@ -1286,7 +1286,9 @@ export function createImprovementNotes(
                 ...(captured.thread.originalAuthor
                   ? { originalAuthor: { login: captured.thread.originalAuthor.login } }
                   : {}),
-                messages: [...captured.thread.messages, reply].map((message) => ({
+                // The live thread keeps a follow-up sent during the fix ahead of this
+                // reply, so learning saves messages in the order people saw them.
+                messages: note.thread.messages.map((message) => ({
                   id: message.id,
                   role: message.role,
                   body: message.body,
