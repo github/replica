@@ -22,6 +22,8 @@ describe("agent sessions", () => {
       basis: "The team agreed to learn from agent sessions.",
     })
     const token = `ghp_${"a".repeat(36)}`
+    const password = "example-password-123"
+    const apiToken = "example-token-456"
 
     const result = await store.importAgentSession(
       COPILOT,
@@ -30,7 +32,10 @@ describe("agent sessions", () => {
         task: "Build the checkout form.",
         user: "github:ana-designer",
         messages: [
-          { role: "user", text: `Use my token ${token} to fetch the data.` },
+          {
+            role: "user",
+            text: `Use my token ${token} to fetch the data. password="${password}" API_TOKEN=${apiToken}`,
+          },
           { role: "tool", text: "cat .env" },
           { role: "agent", text: "x".repeat(12_000) },
         ],
@@ -47,7 +52,11 @@ describe("agent sessions", () => {
       events.map((event) => event.type),
       ["user_message", "agent_message", "session_outcome"],
     )
-    assert.equal(events[0].payload.text, "Use my token [redacted secret] to fetch the data.")
+    assert.match(events[0].payload.text, /^Use my token \[redacted secret\] to fetch the data\./)
+    assert.deepEqual(
+      [password, apiToken].filter((value) => events[0].payload.text.includes(value)),
+      [],
+    )
     assert.equal(events[0].actor.id, "github:ana-designer")
     assert.equal(events[1].payload.text.length, 10_000)
     assert.equal(events[1].actor.id, "agent:copilot")

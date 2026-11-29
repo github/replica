@@ -41,12 +41,18 @@ const SECRETS = [
 export function scrubSecrets(text) {
   let scrubbed = text
   for (const pattern of SECRETS) scrubbed = scrubbed.replace(pattern, SECRET)
-  return scrubbed.replace(/\b(bearer\s+)[A-Za-z0-9._~+/-]{20,}=*/gi, `$1${SECRET}`).replace(
-    // A scheme starts where a run of scheme characters starts, and user details are
-    // bounded, so a long message is scanned in linear time.
-    /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/:@]{1,256}:[^\s/@]{1,256}@/gi,
-    `$1${SECRET}@`,
-  )
+  return scrubbed
+    .replace(
+      /\b([a-z0-9_.-]{0,100}(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key)[a-z0-9_.-]{0,100}["']?[ \t]*[:=][ \t]*)(?:\[redacted secret\]|"(?:\\.|[^"\\\r\n])*(?:"|(?=\r?\n|$))|'(?:\\.|[^'\\\r\n])*(?:'|(?=\r?\n|$))|[^\s,;}\]]+)/gi,
+      `$1${SECRET}`,
+    )
+    .replace(/\b(bearer\s+)[A-Za-z0-9._~+/-]{20,}=*/gi, `$1${SECRET}`)
+    .replace(
+      // A scheme starts where a run of scheme characters starts, and user details are
+      // bounded, so a long message is scanned in linear time.
+      /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/:@]{1,256}:[^\s/@]{1,256}@/gi,
+      `$1${SECRET}@`,
+    )
 }
 
 /**

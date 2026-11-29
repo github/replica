@@ -164,14 +164,18 @@ describe("Copilot answer formats", () => {
 describe("scoreUsedLearning()", () => {
   it("removes known secrets from scoring evidence before sending it to the evaluator", async () => {
     const token = "ghp_" + "a".repeat(36)
+    const password = "example-password-123"
+    const apiToken = "example-token-456"
+    const diffPassword = "example-diff-789"
+    const diffPrefix = `+ PASSWORD=${diffPassword}\n`
     const store = {
       async scoreFor() {
         return null
       },
       async evaluationInputs() {
         return {
-          learning: { text: `Keep ${token} private` },
-          report: { note: `Bearer ${token}` },
+          learning: { text: `Keep ${token} private; password="${password}"` },
+          report: { note: `Bearer ${token}; API_TOKEN=${apiToken}` },
           screenshots: [{ role: "after", route: `/${token}`, bytes: Buffer.from([1]) }],
         }
       },
@@ -194,11 +198,15 @@ describe("scoreUsedLearning()", () => {
         evaluator,
         usedLearningId: "used_12345678",
         operationId: "33333333-3333-4333-8333-333333333333",
-        diff: "x".repeat(MAX_DIFF_CHARACTERS - 8) + " " + token,
+        diff: diffPrefix + "x".repeat(MAX_DIFF_CHARACTERS - 8 - diffPrefix.length) + " " + token,
       },
     )
 
     assert.doesNotMatch(prompt, /ghp_/)
+    assert.deepEqual(
+      [password, apiToken, diffPassword].filter((value) => prompt.includes(value)),
+      [],
+    )
     assert.match(prompt, /Keep \[redacted secret\] private/)
     assert.match(prompt, /"buildDiffCut":true/)
   })

@@ -416,6 +416,8 @@ export interface UpdateProposalRecord {
   proposedAt: Timestamp
   /** The newest score time the drafting run read. */
   evidenceThrough?: Timestamp
+  /** Digest of the sorted IDs of eligible scores the drafting run read. */
+  evidenceDigest?: Digest
   digest: Digest
 }
 
@@ -461,6 +463,8 @@ export type LearningUpdate = {
   proposedAt: Timestamp
   /** The newest score time the drafting run read. */
   evidenceThrough?: Timestamp
+  /** Digest of the sorted IDs of eligible scores the drafting run read. */
+  evidenceDigest?: Digest
   state: "open" | "applied" | "dismissed" | "stale"
   decision?: {
     reason: string
@@ -1327,7 +1331,7 @@ export interface LearningStore {
   ): Promise<{ id: string; stored: boolean; score: ScoreRecord }>
   /**
    * Keep suggested new wording for the current version of an accepted learning. A retry with
-   * the same version, issue, and scores keeps the first proposal.
+   * the same version, issue, scores, and evidence snapshot keeps the first proposal.
    */
   proposeUpdate(
     context: LearningContext,
@@ -1335,6 +1339,7 @@ export interface LearningStore {
       memoryId: string
       versionDigest: Digest
       evidenceThrough?: Timestamp
+      evidenceDigest?: Digest
     } & UpdateDraft,
   ): Promise<{ id: string; stored: boolean; proposal: UpdateProposalRecord }>
   /** Keep every proposal one drafting run made, or none of them. */
@@ -1344,6 +1349,7 @@ export interface LearningStore {
       memoryId: string
       versionDigest: Digest
       evidenceThrough?: Timestamp
+      evidenceDigest?: Digest
       updates: UpdateDraft[]
     },
   ): Promise<Array<{ id: string; stored: boolean; proposal: UpdateProposalRecord }>>
