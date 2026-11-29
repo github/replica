@@ -37,6 +37,7 @@ describe("proposeUpdates()", () => {
     const password = "example-password-123"
     const apiToken = "example-token-456"
     const store = {
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       getMemory: async () => ({
         record: {
           ...LEARNING,
@@ -74,6 +75,7 @@ describe("proposeUpdates()", () => {
   it("asks Copilot nothing until a Build-checked issue recurs in two Builds", async () => {
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       outcomesFor: async () => [
         outcome("score_a", "a"),
         outcome("score_b", "b", { inputs: ["screenshots"] }),
@@ -94,6 +96,7 @@ describe("proposeUpdates()", () => {
     const kept = []
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       outcomesFor: async () => [
         outcome("score_a", "a"),
         outcome("score_b", "b", { inputs: ["build_diff", "reviewer_verification"] }),
@@ -153,6 +156,7 @@ describe("proposeUpdates()", () => {
     let asked = 0
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       outcomesFor: async () => [
         outcome("score_a", "a"),
         outcome("score_b", "b"),
@@ -187,6 +191,7 @@ describe("proposeUpdates()", () => {
     let asked = 0
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       outcomesFor: async () => [
         outcome("score_a", "a"),
         outcome("score_b", "b"),
@@ -219,6 +224,62 @@ describe("proposeUpdates()", () => {
     const result = await proposeUpdates(store, {}, { drafter, memoryId: "memory_1" })
 
     assert.deepEqual([result.state, asked], ["no_change", 1])
+  })
+
+  it("does not send evidence to Copilot when evaluation consent ends while drafting starts", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent(), weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(agent(), weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent(), {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    const memoryId = proposals[0].id
+    await store.acceptMemory(designer(), memoryId, { expectedDigest: proposals[0].reviewDigest })
+    const recall = await store.recall(agent())
+    for (const commit of ["a", "b"]) {
+      const commitSha = commit.repeat(40)
+      await store.reportUsage(agent(), {
+        reportId: `change-${commit}`,
+        guidanceIds: [recall.guidanceId],
+        commitSha,
+        used: [{ deliveryId: recall.memories[0].deliveryId }],
+      })
+      const [report] = await store.usageForCommit(agent(), { commitSha })
+      await store.recordScore(agent(), {
+        usedLearningId: report.used[0].id,
+        operationId: "33333333-3333-4333-8333-333333333333",
+        efficiency: 2,
+        followed: "followed",
+        reasoning: "The label was beside the field.",
+        issue: "The rule does not say where the label goes.",
+        inputs: ["build_diff"],
+        route: { kind: "fusion", fusionTier: "max" },
+      })
+    }
+    let sent = false
+    const drafter = {
+      async draft({ authorizeSend }) {
+        await store.withdrawGrant(designer(), grant.id, { purposes: ["evaluation"] })
+        return authorizeSend(async () => {
+          sent = true
+        })
+      },
+    }
+
+    await assert.rejects(proposeUpdates(store, agent(), { drafter, memoryId }), {
+      code: "unavailable",
+    })
+    assert.equal(sent, false)
+    assert.deepEqual(await store.updatesFor(agent(), { memoryId }), [])
   })
 
   it("drafts again when a score arrives during a real store's first draft", async () => {
@@ -560,6 +621,7 @@ describe("proposeUpdates()", () => {
     )
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       outcomesFor: async () => outcomes,
       updatesFor: async () => [],
     }
@@ -829,6 +891,7 @@ describe("proposeUpdates()", () => {
     const later = "2026-10-14T10:00:00.000000Z"
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       outcomesFor: async () => [
         outcome("score_a", "a"),
         outcome("score_b", "b"),
@@ -889,6 +952,7 @@ describe("proposeUpdates()", () => {
     const later = "2026-10-14T10:00:00.000000Z"
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       outcomesFor: async () => [
         outcome("score_a", "a"),
         outcome("score_b", "b"),
@@ -935,6 +999,7 @@ describe("proposeUpdates()", () => {
     const later = "2026-10-14T10:00:00.000000Z"
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
       outcomesFor: async () => [
         outcome("score_a", "a"),
         outcome("score_b", "b"),

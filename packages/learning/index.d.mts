@@ -1324,6 +1324,12 @@ export interface LearningStore {
     },
     start: () => Promise<T>,
   ): Promise<T>
+  /** Start a drafting request only while the learning's evidence allows evaluation. */
+  authorizeUpdateDraft<T>(
+    context: LearningContext,
+    request: { memoryId: string; versionDigest: string },
+    start: () => Promise<T>,
+  ): Promise<T>
   /**
    * How agents' uses of one learning were scored, in stored order. Scores of a version whose
    * evidence no longer permits review are left out. throughScoreId limits results to scores
