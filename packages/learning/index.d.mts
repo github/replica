@@ -1432,19 +1432,6 @@ export interface LearningStore {
     context: LearningContext,
     request: { memoryId: string; memoryIds?: never } | { memoryId?: never; memoryIds: string[] },
   ): Promise<LearningUpdate[]>
-  /** Whether Copilot already found no wording change for this exact score set. */
-  hasNoChangeUpdateAttempt(
-    context: LearningContext,
-    request: { memoryId: string; versionDigest: Digest; evidenceDigest: Digest },
-  ): Promise<boolean>
-  /**
-   * Record a successful no-change draft so the same scores do not trigger another
-   * request.
-   */
-  recordNoChangeUpdateAttempt(
-    context: LearningContext,
-    request: { memoryId: string; versionDigest: Digest; evidenceDigest: Digest },
-  ): Promise<boolean>
   /**
    * Make an open proposal's wording, or a person's edit of it, the learning's next version.
    * Needs a person.

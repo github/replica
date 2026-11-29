@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import type { MemoryReading, PickAndPolishNote } from "./index.mjs"
+import type { MemoryReading, MemoryRecord, PickAndPolishNote } from "./index.mjs"
 
 export { LearningError } from "./index.mjs"
 
@@ -43,12 +43,23 @@ export interface LearningMcpBackend {
   listLearnings(input: {
     state?: Array<"proposed" | "accepted" | "rejected" | "retired">
   }): Promise<MemoryReading[]>
-  getLearning(input: { id: string }): Promise<unknown>
+  getLearning(input: { id: string }): Promise<McpLearningSummary>
   /**
    * Optional. Offers the person a way to decide on pending suggestions, through a form
    * when supported or commands they can run. The agent cannot make the decision.
    */
   reviewLearnings?(): Promise<unknown>
+}
+
+/** What get_learning shows the agent. The tool drops any other field. */
+export interface McpLearningSummary {
+  id: string
+  state: MemoryRecord["state"]
+  kind?: MemoryRecord["kind"]
+  withheld?: boolean
+  recalled?: boolean
+  /** How a person decides on a suggestion: commands to run, or a page to open. */
+  decide?: { note: string; accept?: string; reject?: string; url?: string }
 }
 
 /** A screenshot an agent names by a PNG file's path, or sends as base64 PNG data. */
