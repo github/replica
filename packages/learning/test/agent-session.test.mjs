@@ -1,9 +1,14 @@
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
 import { describe, it } from "node:test"
 import { designer } from "../conformance/index.mjs"
 import { createRecurrenceConsolidator } from "../src/consolidators/recurrence.mjs"
 import { labelComments } from "../src/labeling.mjs"
 import { createInMemoryProvider } from "../src/providers/in-memory.mjs"
+import { createSqliteMemoryProvider } from "../src/providers/sqlite.mjs"
+import { migrateRepositoryScope } from "../src/scope-migration.mjs"
 import { createLearningStore } from "../src/store.mjs"
 
 const SCOPE = { repository: "acme/checkout-prototypes" }
@@ -11,6 +16,399 @@ const COPILOT = { scope: SCOPE, principal: { kind: "agent", id: "agent:copilot" 
 const WINDOW = { from: "2026-10-01T00:00:00.000000Z", to: "2026-10-09T12:00:00.000000Z" }
 
 describe("agent sessions", () => {
+  it("reuses a session episode when its scope migrates during an import", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "learning-agent-session-"))
+    const provider = createSqliteMemoryProvider({ directory })
+    function clock() {
+      return Date.parse("2026-10-09T12:00:00Z")
+    }
+    const firstScope = { host: "github.com", repository: "acme/first-name" }
+    const oldScope = { host: "github.com", repository: "acme/old-name" }
+    const newScope = { host: "github.com", repository: "repositories/123456" }
+    const source = await createLearningStore({ provider, clock })
+    const grantInput = {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "Allow review of agent sessions.",
+    }
+
+    try {
+      const currentGrant = await source.addGrant(designer(firstScope), grantInput)
+      const oldGrant = await source.addGrant(designer(oldScope), grantInput)
+      const firstMessage = { role: "user", text: "Make the buttons bigger." }
+      const original = await source.importAgentSession(
+        { ...COPILOT, scope: oldScope },
+        { sessionId: "migrating-session", messages: [firstMessage] },
+        { grantIds: [oldGrant.id] },
+      )
+      await migrateRepositoryScope({ provider, oldScope: firstScope, newScope, clock })
+      let attempts = 0
+      const forwarding = {
+        ...provider,
+        async appendBatch(batch, options) {
+          if (attempts++ === 0)
+            await migrateRepositoryScope({ provider, oldScope, newScope, clock })
+          return provider.appendBatch(batch, options)
+        },
+      }
+      const importer = await createLearningStore({ provider: forwarding, clock })
+
+      const result = await importer.importAgentSession(
+        { ...COPILOT, scope: newScope },
+        {
+          sessionId: "migrating-session",
+          messages: [firstMessage, { role: "agent", text: "The buttons are bigger now." }],
+        },
+        { grantIds: [currentGrant.id] },
+      )
+
+      assert.equal(attempts, 2)
+      assert.equal(result.episodeId, original.episodeId)
+      assert.equal(result.addedEpisodes, 0)
+      assert.equal(result.addedEvents, 1)
+      const episodes = await provider.readRecords("episodes", { scope: newScope })
+      const events = await provider.readRecords("events", { scope: newScope })
+      assert.deepEqual(
+        episodes.map(({ id }) => id),
+        [original.episodeId],
+      )
+      assert.deepEqual(
+        events.map(({ episodeId, payload }) => [episodeId, payload.text]),
+        [
+          [original.episodeId, firstMessage.text],
+          [original.episodeId, "The buttons are bigger now."],
+        ],
+      )
+    } finally {
+      await provider.close()
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it("does not save session text or its audit when consent is withdrawn before the append", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "Allow review of agent sessions.",
+    })
+    const appendBatch = provider.appendBatch.bind(provider)
+    let auditAfterWithdrawal
+    provider.appendBatch = async (batch, options) => {
+      if (!auditAfterWithdrawal && batch.events?.length) {
+        await store.withdrawGrant(designer(), grant.id, { purposes: ["review"] })
+        auditAfterWithdrawal = await provider.readRecords("audit", { scope: SCOPE })
+      }
+      return appendBatch(batch, options)
+    }
+
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        { sessionId: "withdrawal-race", messages: [{ role: "user", text: "Private session." }] },
+        { grantIds: [grant.id] },
+      ),
+      { code: "grant_inactive" },
+    )
+    assert.ok(auditAfterWithdrawal)
+    assert.equal((await provider.readRecords("withdrawals", { scope: SCOPE })).length, 1)
+    assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), auditAfterWithdrawal)
+  })
+
+  it("does not save session text or its audit when consent expires before the append", async () => {
+    const provider = createInMemoryProvider()
+    let now = Date.parse("2026-10-09T12:00:00Z")
+    const expiresAt = "2026-10-10T00:00:00.000000Z"
+    const store = await createLearningStore({ provider, clock: () => now })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "Allow review of agent sessions.",
+      expiresAt,
+    })
+    const audit = await provider.readRecords("audit", { scope: SCOPE })
+    const appendBatch = provider.appendBatch.bind(provider)
+    let commitAttempted = false
+    provider.appendBatch = async (batch, options) => {
+      if (batch.events?.length) {
+        commitAttempted = true
+        now = Date.parse(expiresAt)
+      }
+      return appendBatch(batch, options)
+    }
+
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        { sessionId: "expiry-race", messages: [{ role: "user", text: "Private session." }] },
+        { grantIds: [grant.id] },
+      ),
+      { code: "grant_inactive" },
+    )
+    assert.equal(commitAttempted, true)
+    assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), audit)
+  })
+
+  it("refuses session imports when the provider cannot guard the batch", async () => {
+    const provider = { ...createInMemoryProvider() }
+    delete provider.atomicObservationFence
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "Allow review of agent sessions.",
+    })
+    const audit = await provider.readRecords("audit", { scope: SCOPE })
+
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        { sessionId: "unguarded", messages: [{ role: "user", text: "Private session." }] },
+        { grantIds: [grant.id] },
+      ),
+      { code: "provider_incompatible" },
+    )
+    assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), audit)
+  })
+
+  it("refuses a whole import when a retained message is outside the named grants", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const first = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      evidenceFrom: "2026-10-01T00:00:00.000000Z",
+      evidenceUntil: "2026-10-03T00:00:00.000000Z",
+      basis: "Allow the first period.",
+    })
+    const second = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      evidenceFrom: "2026-10-04T00:00:00.000000Z",
+      evidenceUntil: "2026-10-06T00:00:00.000000Z",
+      basis: "Allow the second period.",
+    })
+    await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "A grant that this import does not name.",
+    })
+    const audit = await provider.readRecords("audit", { scope: SCOPE })
+    let writes = 0
+    const appendBatch = provider.appendBatch.bind(provider)
+    provider.appendBatch = async (...args) => {
+      writes++
+      return appendBatch(...args)
+    }
+    const messages = [
+      { role: "user", text: "Covered.", at: "2026-10-01T00:00:00Z" },
+      { role: "agent", text: "Outside.", at: "2026-10-03T00:00:00Z" },
+    ]
+
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        { sessionId: "gap", messages },
+        { grantIds: [first.id, second.id] },
+      ),
+      { code: "purpose_not_granted" },
+    )
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        {
+          sessionId: "end",
+          messages: [messages[0], { ...messages[1], at: "2026-10-06T00:00:00Z" }],
+        },
+        { grantIds: [first.id, second.id] },
+      ),
+      { code: "purpose_not_granted" },
+    )
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        {
+          sessionId: "before",
+          messages: [messages[0], { ...messages[1], at: "2026-09-30T23:59:59Z" }],
+        },
+        { grantIds: [first.id, second.id] },
+      ),
+      { code: "purpose_not_granted" },
+    )
+    assert.equal(writes, 0)
+    assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), audit)
+  })
+
+  it("imports dated messages covered by the union of the named grants", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const first = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      evidenceFrom: "2026-10-01T00:00:00.000000Z",
+      evidenceUntil: "2026-10-03T00:00:00.000000Z",
+      basis: "Allow the first period.",
+    })
+    const second = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      evidenceFrom: "2026-10-04T00:00:00.000000Z",
+      evidenceUntil: "2026-10-06T00:00:00.000000Z",
+      basis: "Allow the second period.",
+    })
+
+    const imported = await store.importAgentSession(
+      COPILOT,
+      {
+        sessionId: "covered-periods",
+        messages: [
+          { role: "user", text: "First start.", at: "2026-10-01T00:00:00Z" },
+          { role: "tool", text: "Not retained.", at: "2026-10-03T00:00:00Z" },
+          { role: "agent", text: "Second start.", at: "2026-10-04T00:00:00Z" },
+          { role: "user", text: "Before the end.", at: "2026-10-05T23:59:59Z" },
+        ],
+      },
+      { grantIds: [first.id, second.id] },
+    )
+    assert.equal(imported.addedEvents, 3)
+    const { events } = await store.queryObservations(designer(), { purpose: "review" })
+    assert.deepEqual(
+      events.map((event) => event.payload.text),
+      ["First start.", "Second start.", "Before the end."],
+    )
+  })
+
+  it("requires unbounded consent for undated messages but accepts covered dates", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grants = []
+    for (const bounds of [
+      { evidenceFrom: "2026-10-01T00:00:00.000000Z" },
+      { evidenceUntil: "2026-10-10T00:00:00.000000Z" },
+    ]) {
+      const grant = await store.addGrant(designer(), {
+        purposes: ["review"],
+        sources: ["agent_session"],
+        ...bounds,
+        basis: "Only dated chats in this period may be reviewed.",
+      })
+      grants.push(grant)
+      for (const role of ["user", "agent"]) {
+        await assert.rejects(
+          store.importAgentSession(
+            COPILOT,
+            { sessionId: `undated-${role}`, messages: [{ role, text: "Keep labels visible." }] },
+            { grantIds: [grant.id] },
+          ),
+        )
+      }
+    }
+    assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [])
+    const imported = await store.importAgentSession(
+      COPILOT,
+      {
+        sessionId: "dated",
+        messages: [{ role: "user", text: "Keep labels visible.", at: "2026-10-05T12:00:00Z" }],
+      },
+      { grantIds: [grants[0].id] },
+    )
+    assert.equal(imported.addedEvents, 1)
+    assert.equal(
+      (await store.queryObservations(designer(), { purpose: "review" })).events.length,
+      1,
+    )
+  })
+
+  it("keeps the first event time when an undated message is corrected later", async () => {
+    let now = Date.parse("2026-10-09T12:00:00Z")
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => now,
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "The team agreed to review agent sessions.",
+    })
+    await store.importAgentSession(
+      COPILOT,
+      { sessionId: "corrected", messages: [{ role: "user", text: "First wording." }] },
+      { grantIds: [grant.id] },
+    )
+    now += 86_400_000
+    await store.importAgentSession(
+      COPILOT,
+      { sessionId: "corrected", messages: [{ role: "user", text: "Corrected wording." }] },
+      { grantIds: [grant.id] },
+    )
+    const { events } = await store.queryObservations(designer(), { purpose: "review" })
+    assert.equal(events.length, 2)
+    assert.equal(events[1].supersedes, events[0].id)
+    assert.equal(events[1].at, events[0].at)
+  })
+
+  it("requires unbounded consent for outcomes and Pick & Polish notes", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const bounded = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      evidenceFrom: "2026-10-01T00:00:00.000000Z",
+      basis: "Only dated chats may be reviewed.",
+    })
+    const unbounded = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "The team agreed to review agent sessions.",
+    })
+    const inputs = [
+      { sessionId: "outcome", outcome: { status: "success" } },
+      {
+        sessionId: "note",
+        pickAndPolishNotes: [
+          { localId: "note-1", body: "Make the button larger.", thread: { messages: [] } },
+        ],
+      },
+    ]
+    for (const input of inputs) {
+      const session = {
+        ...input,
+        messages: [{ role: "user", text: "Fix the form.", at: "2026-10-05T12:00:00Z" }],
+      }
+      await assert.rejects(store.importAgentSession(COPILOT, session, { grantIds: [bounded.id] }))
+      const saved = await store.importAgentSession(COPILOT, session, { grantIds: [unbounded.id] })
+      assert.ok(saved.addedEvents > 1)
+    }
+    const { events } = await store.queryObservations(designer(), { purpose: "review" })
+    assert.ok(events.some((event) => event.type === "session_outcome"))
+    assert.ok(events.some((event) => event.payload.text === "Make the button larger."))
+  })
+
   it("stores a session's messages without tool output or secrets", async () => {
     const store = await createLearningStore({
       provider: createInMemoryProvider(),
@@ -119,6 +517,144 @@ describe("agent sessions", () => {
     assert.deepEqual(
       [agentEdit.at, outcome.at],
       [before.events[1].at, "2026-10-09T13:00:00.000000Z"],
+    )
+  })
+
+  it(
+    "preserves messages added by three overlapping imports of the same session",
+    {
+      timeout: 5000,
+    },
+    async () => {
+      const provider = createInMemoryProvider()
+      let now = Date.parse("2026-10-09T12:00:00Z")
+      const store = await createLearningStore({ provider, clock: () => now++ })
+      const grant = await store.addGrant(designer(), {
+        purposes: ["review"],
+        sources: ["agent_session"],
+        basis: "The team agreed to learn from agent sessions.",
+      })
+      const appendBatch = provider.appendBatch.bind(provider)
+      function barrier(expected) {
+        let arrivals = 0
+        let release
+        const waiting = new Promise((resolve) => {
+          release = resolve
+        })
+        return async () => {
+          arrivals++
+          if (arrivals === expected) release()
+          await waiting
+        }
+      }
+      const firstAttempts = barrier(3)
+      const retries = barrier(2)
+      let attempts = 0
+      provider.appendBatch = async (...args) => {
+        const attempt = attempts++
+        if (attempt < 3) await firstAttempts()
+        else if (attempt < 5) await retries()
+        return appendBatch(...args)
+      }
+
+      const results = await Promise.all(
+        [
+          [
+            { role: "user", text: "Make the buttons bigger." },
+            { role: "agent", text: "Done." },
+          ],
+          [
+            { role: "user", text: "Make the buttons bigger." },
+            { role: "agent", text: "Done." },
+            { role: "user", text: "Keep the labels visible too." },
+          ],
+          [
+            { role: "user", text: "Make the buttons bigger." },
+            { role: "agent", text: "Done." },
+            { role: "user", text: "Keep the labels visible too." },
+            { role: "agent", text: "The labels stay visible now." },
+          ],
+        ].map((messages) =>
+          store.importAgentSession(
+            COPILOT,
+            { sessionId: "overlapping-session", messages },
+            { grantIds: [grant.id] },
+          ),
+        ),
+      )
+      const { events } = await store.queryObservations(designer(), { purpose: "review" })
+
+      assert.equal(results.length, 3)
+      assert.ok(attempts >= 5)
+      assert.deepEqual(
+        events.map((event) => event.payload.text),
+        [
+          "Make the buttons bigger.",
+          "Done.",
+          "Keep the labels visible too.",
+          "The labels stay visible now.",
+        ],
+      )
+    },
+  )
+
+  it("refuses conflicting edits from overlapping session imports", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "The team agreed to learn from agent sessions.",
+    })
+    const original = {
+      sessionId: "conflicting-session",
+      messages: [
+        { role: "user", text: "Make the buttons bigger." },
+        { role: "agent", text: "Done." },
+      ],
+    }
+    await store.importAgentSession(COPILOT, original, { grantIds: [grant.id] })
+    const appendBatch = provider.appendBatch.bind(provider)
+    let arrivals = 0
+    let release
+    const barrier = new Promise((resolve) => {
+      release = resolve
+    })
+    provider.appendBatch = async (...args) => {
+      if (arrivals < 2) {
+        arrivals++
+        if (arrivals === 2) release()
+        await barrier
+      }
+      return appendBatch(...args)
+    }
+
+    const results = await Promise.allSettled(
+      ["The buttons are 48 pixels tall.", "The buttons are 56 pixels tall."].map((text) =>
+        store.importAgentSession(
+          COPILOT,
+          {
+            ...original,
+            messages: [original.messages[0], { role: "agent", text }],
+          },
+          { grantIds: [grant.id] },
+        ),
+      ),
+    )
+    const { events } = await store.queryObservations(designer(), { purpose: "review" })
+
+    assert.equal(results.filter(({ status }) => status === "fulfilled").length, 1)
+    assert.equal(results.find(({ status }) => status === "rejected").reason.code, "conflict")
+    assert.equal(events.filter((event) => event.type === "agent_message").length, 2)
+    assert.ok(
+      events.some((event) =>
+        ["The buttons are 48 pixels tall.", "The buttons are 56 pixels tall."].includes(
+          event.payload.text,
+        ),
+      ),
     )
   })
 

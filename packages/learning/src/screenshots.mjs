@@ -182,6 +182,57 @@ export function createScreenshotStore(directory) {
       }
     },
 
+    /** Keep bytes while the provider holds its consent write lock. */
+    putSync(bytes, scope) {
+      assertScreenshot(bytes)
+      const digest = screenshotDigest(bytes)
+      ensureRoot()
+      const marker = markerFor(digest, scope)
+      try {
+        closeSync(openSync(marker, constants.O_WRONLY | constants.O_CREAT | NO_FOLLOW, 0o600))
+      } catch (error) {
+        throw openError(root, marker, error)
+      }
+      const target = fileFor(digest)
+      const existing = lstatSync(target, { throwIfNoEntry: false })
+      if (existing) {
+        assertOwnPath(root, target, existing)
+        let descriptor
+        try {
+          descriptor = openSync(target, constants.O_RDONLY | NO_FOLLOW)
+        } catch (error) {
+          if (error.code !== "ENOENT") throw openError(root, target, error)
+        }
+        try {
+          if (descriptor !== undefined) {
+            assertOwnPath(root, target, fstatSync(descriptor))
+            if (screenshotDigest(readFileSync(descriptor)) === digest) return digest
+          }
+        } finally {
+          if (descriptor !== undefined) closeSync(descriptor)
+        }
+      }
+      const temporary = path.join(root, `.${randomBytes(8).toString("hex")}.tmp`)
+      let descriptor
+      try {
+        descriptor = openSync(
+          temporary,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW,
+          0o600,
+        )
+        writeFileSync(descriptor, bytes)
+        fsyncSync(descriptor)
+        closeSync(descriptor)
+        descriptor = undefined
+        renameSync(temporary, target)
+      } catch (error) {
+        if (descriptor !== undefined) closeSync(descriptor)
+        rmSync(temporary, { force: true })
+        throw openError(root, temporary, error)
+      }
+      return digest
+    },
+
     /** Keep the bytes for a repository, once per digest, and return the digest. */
     async put(bytes, scope) {
       assertScreenshot(bytes)

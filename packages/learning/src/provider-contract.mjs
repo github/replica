@@ -76,7 +76,9 @@ import { sameScope } from "./policy.mjs"
  * A provider with atomicObservationFence === true implements decisionFence(scope) and accepts
  * expectedObservationFence: { scope, token } in appendBatch and appendRecords. It compares
  * that token under the same lock as the batch and audit write, and throws conflict without
- * writing if the state changed.
+ * writing if the state changed. Agent-session imports require this capability and
+ * atomicObservationCommit so consent cannot end unnoticed during an import. Other
+ * operations remain available to providers without them.
  *
  * A provider with atomicObservationCommit === true also accepts a synchronous
  * beforeObservationCommit callback with an expectedObservationFence. After checking that

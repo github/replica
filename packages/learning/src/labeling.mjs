@@ -339,8 +339,8 @@ function knownThemes(annotations) {
 }
 
 /**
- * Threads that hold a chosen comment, each with its live comments in order. Earlier comments
- * come along as context, marked label: false, so a reply can be read against what it answers.
+ * Split long threads into bounded sections. Other comments provide context, marked
+ * label: false, so a reply can be read against nearby feedback.
  */
 function threadsOf(comments, chosen) {
   const threads = new Map()
@@ -349,16 +349,49 @@ function threadsOf(comments, chosen) {
     list.push(event)
     threads.set(event.episodeId, list)
   }
-  return [...threads.values()]
-    .filter((list) => list.some((event) => chosen.has(event.id)))
-    .map((list) => ({
-      comments: inOrder(list).map((event) => ({
+  const sections = []
+  for (const list of threads.values()) {
+    if (!list.some((event) => chosen.has(event.id))) continue
+    let section = []
+    let size = JSON.stringify({ comments: [] }).length
+    function finish() {
+      if (section.some((comment) => comment.label)) sections.push({ comments: section })
+      section = []
+      size = JSON.stringify({ comments: [] }).length
+    }
+    for (const event of inOrder(list)) {
+      const comment = {
         id: event.id,
         label: chosen.has(event.id),
         text: withoutModelInstructions(oneLine(feedbackText(event))).slice(0, COMMENT_CHARS),
         ...where(event.payload.context),
-      })),
-    }))
+      }
+      const length = JSON.stringify(comment).length + (section.length ? 1 : 0)
+      if (section.length && size + length > BATCH_CHARS - 2) {
+        const preceding = section
+          .slice(-2)
+          .map(({ id, text }) => ({ id, label: false, text }))
+          .reverse()
+        finish()
+        for (const context of preceding) {
+          let contextLength = JSON.stringify(context).length + (section.length ? 1 : 0)
+          const nextLength = JSON.stringify(comment).length + 1
+          while (context.text.length > 1 && size + contextLength + nextLength > BATCH_CHARS - 2) {
+            context.text = context.text.slice(-Math.floor(context.text.length / 2))
+            contextLength = JSON.stringify(context).length + (section.length ? 1 : 0)
+          }
+          if (size + contextLength + nextLength <= BATCH_CHARS - 2) {
+            section.unshift(context)
+            size += contextLength
+          }
+        }
+      }
+      size += JSON.stringify(comment).length + (section.length ? 1 : 0)
+      section.push(comment)
+    }
+    finish()
+  }
+  return sections
 }
 
 /**
@@ -386,20 +419,20 @@ function where(context) {
   }
 }
 
-/** Threads in groups that fit one request. A thread larger than a group goes alone. */
+/** Sections in groups that fit one request. */
 function batches(threads) {
   const groups = []
   let current = []
-  let size = 0
+  let size = 2
   for (const thread of threads) {
-    const length = JSON.stringify(thread).length
+    const length = JSON.stringify(thread).length + (current.length ? 1 : 0)
     if (current.length && size + length > BATCH_CHARS) {
       groups.push(current)
       current = []
-      size = 0
+      size = 2
     }
     current.push(thread)
-    size += length
+    size += JSON.stringify(thread).length + (current.length > 1 ? 1 : 0)
   }
   if (current.length) groups.push(current)
   return groups

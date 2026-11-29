@@ -95,6 +95,8 @@ export interface LearningContext {
   principal: Actor
   /** Source repository name, authenticated by the host when it differs from the scope. */
   sourceRepository?: string
+  /** Optional grant allowlist applied to every store read and eligibility check. */
+  allowedGrantIds?: string[]
 }
 
 export interface SourcePin {
@@ -454,8 +456,9 @@ export interface UpdateDecisionRecord {
 }
 
 /**
- * An update proposal as a person sees it, with its state. Its wording is withheld, and the
- * proposal is stale, once a score behind it may no longer be read.
+ * An update proposal as a person sees it, with its state. Its wording and decision reason
+ * are withheld once a score behind it may no longer be read. An undecided proposal
+ * becomes stale.
  */
 export type LearningUpdate = {
   id: string
@@ -471,7 +474,7 @@ export type LearningUpdate = {
   evidenceDigest?: Digest
   state: "open" | "applied" | "dismissed" | "stale"
   decision?: {
-    reason: string
+    reason?: string
     decidedBy: Actor
     decidedAt: Timestamp
     appliedVersion?: number
@@ -1093,9 +1096,10 @@ export interface LearningStore {
       task?: string
       user?: string
       startedAt?: string
+      messageOffset?: number
       messages: Array<{ role: "user" | "agent" | "tool"; text: string; at?: string }>
       outcome?: { status: "success" | "failure" | "partial" | "unknown"; summary?: string }
-      /** Notes from the Replica canvas's improvement_batch. Each becomes its own episode. */
+      /** Notes from improvement_results; each becomes an episode. */
       pickAndPolishNotes?: PickAndPolishNote[]
     },
     options: { grantIds: string[] },
@@ -1142,8 +1146,14 @@ export interface LearningStore {
   ): Promise<{ state: MemoryState | null }>
   queryMemory(
     context: LearningContext,
-    query?: { states?: MemoryState[]; kinds?: MemoryKind[]; purpose?: Purpose },
-  ): Promise<MemoryReading[]>
+    query?: { states?: MemoryState[]; kinds?: MemoryKind[]; purpose?: Purpose; history?: boolean },
+  ): Promise<
+    Array<
+      MemoryReading & {
+        versions?: Array<MemoryRecord | (MemoryMetadata & { withheld: true })>
+      }
+    >
+  >
   acceptMemory(
     context: LearningContext,
     id: string,
@@ -1416,7 +1426,23 @@ export interface LearningStore {
     },
   ): Promise<Array<{ id: string; stored: boolean; proposal: UpdateProposalRecord }>>
   /** One learning's update proposals, oldest first, each with its state. */
-  updatesFor(context: LearningContext, request: { memoryId: string }): Promise<LearningUpdate[]>
+  updatesFor(
+    context: LearningContext,
+    request: { memoryId: string; memoryIds?: never } | { memoryId?: never; memoryIds: string[] },
+  ): Promise<LearningUpdate[]>
+  /** Whether Copilot already found no wording change for this exact score set. */
+  hasNoChangeUpdateAttempt(
+    context: LearningContext,
+    request: { memoryId: string; versionDigest: Digest; evidenceDigest: Digest },
+  ): Promise<boolean>
+  /**
+   * Record a successful no-change draft so the same scores do not trigger another
+   * request.
+   */
+  recordNoChangeUpdateAttempt(
+    context: LearningContext,
+    request: { memoryId: string; versionDigest: Digest; evidenceDigest: Digest },
+  ): Promise<boolean>
   /**
    * Make an open proposal's wording, or a person's edit of it, the learning's next version.
    * Needs a person.
@@ -1516,6 +1542,8 @@ export interface ScreenshotStore {
   putSync?(bytes: Uint8Array, scope: Scope): Digest
   /** Keeps the bytes for the repository with this scope. */
   put(bytes: Uint8Array, scope: Scope): Promise<Digest>
+  /** Keeps bytes synchronously when the provider holds the consent write lock. */
+  putSync?(bytes: Uint8Array, scope: Scope): Digest
   read(digest: Digest): Promise<Uint8Array | null>
   /**
    * Releases the bytes for one repository, named by its scope and any it used before a
