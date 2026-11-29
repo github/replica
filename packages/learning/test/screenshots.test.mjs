@@ -64,6 +64,11 @@ describe("screenshot store", () => {
       sources: ["hub_review_comments"],
       basis: "Test agreement.",
     })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
     await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
     await store.annotate(agent, weekOneLabels().labels)
     const { proposals } = await store.consolidate(agent, {
@@ -76,6 +81,7 @@ describe("screenshot store", () => {
     const recalled = await store.recall(agent)
     await store.reportUsage(agent, {
       reportId: "change-1",
+      consentGrantId: screenshotGrant.id,
       guidanceIds: [recalled.guidanceId],
       commitSha: "a".repeat(40),
       used: [
@@ -215,6 +221,11 @@ describe("screenshot store", () => {
       sources: ["hub_review_comments"],
       basis: "Test agreement.",
     })
+    const screenshotGrant = await oldStore.addGrant(oldDesigner, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
     await oldStore.importHubReviewComments(oldAgent, weekOneLog(), { grantIds: [grant.id] })
     await oldStore.annotate(oldAgent, weekOneLabels().labels)
     const { proposals } = await oldStore.consolidate(oldAgent, {
@@ -227,6 +238,7 @@ describe("screenshot store", () => {
     const recalled = await oldStore.recall(oldAgent)
     const input = {
       reportId: "old-report",
+      consentGrantId: screenshotGrant.id,
       guidanceIds: [recalled.guidanceId],
       commitSha: "a".repeat(40),
       used: [
@@ -256,6 +268,11 @@ describe("screenshot store", () => {
       sources: ["hub_review_comments"],
       basis: "Test agreement.",
     })
+    const currentScreenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
     const currentLog = weekOneLog()
     for (const call of currentLog.calls) {
       call.result.target.repository = scope.repository
@@ -274,6 +291,7 @@ describe("screenshot store", () => {
     await store.reportUsage(agent, {
       ...input,
       reportId: "current-report",
+      consentGrantId: currentScreenshotGrant.id,
       guidanceIds: [currentRecall.guidanceId],
       used: [{ ...input.used[0], deliveryId: currentRecall.memories[0].deliveryId }],
     })
@@ -310,6 +328,11 @@ describe("screenshot store", () => {
       sources: ["hub_review_comments"],
       basis: "Test agreement.",
     })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
     await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
     await store.annotate(agent, weekOneLabels().labels)
     const { proposals } = await store.consolidate(agent, {
@@ -332,6 +355,7 @@ describe("screenshot store", () => {
     }
     const successful = {
       reportId: "successful",
+      consentGrantId: screenshotGrant.id,
       guidanceIds: [recalled.guidanceId],
       commitSha: "a".repeat(40),
       used: [{ deliveryId: recalled.memories[0].deliveryId, after: screenshot }],
@@ -341,6 +365,7 @@ describe("screenshot store", () => {
     const failed = {
       ...successful,
       reportId: "failed",
+      consentGrantId: screenshotGrant.id,
       used: [
         {
           deliveryId: recalled.memories[0].deliveryId,
@@ -391,6 +416,11 @@ describe("screenshot store", () => {
       sources: ["hub_review_comments"],
       basis: "Test agreement.",
     })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
     await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
     await store.annotate(agent, weekOneLabels().labels)
     const { proposals } = await store.consolidate(agent, {
@@ -403,6 +433,7 @@ describe("screenshot store", () => {
     const recalled = await store.recall(agent)
     const input = {
       reportId: "retry",
+      consentGrantId: screenshotGrant.id,
       guidanceIds: [recalled.guidanceId],
       commitSha: "a".repeat(40),
       used: [
@@ -478,6 +509,11 @@ describe("screenshot store", () => {
       sources: ["hub_review_comments"],
       basis: "Test agreement.",
     })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
     await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
     await store.annotate(agent, weekOneLabels().labels)
     const { proposals } = await store.consolidate(agent, {
@@ -510,6 +546,7 @@ describe("screenshot store", () => {
     }
     await store.reportUsage(agent, {
       reportId: "first",
+      consentGrantId: screenshotGrant.id,
       guidanceIds: [recalled.guidanceId],
       commitSha: "a".repeat(40),
       used: [
@@ -521,6 +558,7 @@ describe("screenshot store", () => {
     })
     const secondReport = {
       reportId: "second",
+      consentGrantId: screenshotGrant.id,
       guidanceIds: [recalled.guidanceId],
       commitSha: "b".repeat(40),
       used: [
@@ -585,6 +623,11 @@ describe("screenshot store", () => {
       sources: ["hub_review_comments"],
       basis: "Test agreement.",
     })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
     await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
     await store.annotate(agent, weekOneLabels().labels)
     const { proposals } = await store.consolidate(agent, {
@@ -597,6 +640,7 @@ describe("screenshot store", () => {
     const recalled = await store.recall(agent)
     const input = {
       reportId: "concurrent",
+      consentGrantId: screenshotGrant.id,
       guidanceIds: [recalled.guidanceId],
       commitSha: "a".repeat(40),
       used: [

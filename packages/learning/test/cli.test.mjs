@@ -1722,6 +1722,28 @@ describe("replica-learning CLI: guard rails", () => {
     assert.equal((await ok(repo, ["verify", "--json"])).json().ok, true)
   })
 
+  it(
+    "refuses a named pipe as a screenshot without waiting for a writer",
+    { skip: process.platform === "win32", timeout: 10_000 },
+    async () => {
+      const repo = checkout("pipe-screenshot")
+      execFileSync("mkfifo", [path.join(repo, "after.png")])
+      writeFileSync(
+        path.join(repo, "report.json"),
+        JSON.stringify({
+          reportId: "report-1",
+          guidanceIds: ["guidance-1"],
+          commitSha: "a".repeat(40),
+          used: [{ deliveryId: "delivery-1", after: { file: "after.png" } }],
+        }),
+      )
+
+      const result = await cli(repo, ["report-usage", "report.json", "--actor", "agent:copilot"])
+
+      assert.match(result.stderr, /after\.png must be a regular file/)
+    },
+  )
+
   it("records what an agent used, then deletes the learning with its screenshot", async () => {
     const repo = checkout("usage-and-deletion")
     const { grant, proposal } = await learnFromReviews(repo)
@@ -1786,7 +1808,32 @@ describe("replica-learning CLI: guard rails", () => {
     ])
     assert.match(linked.stderr, /must not be a hard link/)
     rmSync(path.join(repo, "reports", "linked.png"))
-    const args = ["report-usage", "report.json", "--actor", "agent:copilot", "--json"]
+    const ungranted = await cli(repo, ["report-usage", "report.json", "--actor", "agent:copilot"])
+    assert.match(ungranted.stderr, /Screenshots are not allowed/)
+    const screenshots = (
+      await ok(repo, [
+        "grants",
+        "add",
+        "--purpose",
+        "evaluation",
+        "--source",
+        "agent_screenshots",
+        "--basis",
+        "A repository administrator allowed screenshot capture and automated review.",
+        "--by",
+        "github:ana-designer",
+        "--json",
+      ])
+    ).json()
+    const args = [
+      "report-usage",
+      "report.json",
+      "--actor",
+      "agent:copilot",
+      "--grant",
+      screenshots.id,
+      "--json",
+    ]
     assert.equal((await ok(repo, args)).json().stored, true)
     assert.equal((await ok(repo, args)).json().stored, false)
     const evidence = path.join(repo, ".replica", "learning", "evidence")

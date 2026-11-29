@@ -96,6 +96,9 @@ export function createScreenshotStore(directory) {
   }
 
   return {
+    // Screenshots can show private work, so every report that keeps one names an
+    // active grant that lets Copilot see it.
+    requiresGrant: true,
     /** Serialize a repository's report writes and deletion across processes. */
     async withScopeLock(scope, work) {
       ensureRoot()
