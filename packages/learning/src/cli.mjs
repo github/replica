@@ -1592,24 +1592,13 @@ async function score(session) {
   const evaluator = createCopilotEvaluator({ token: session.env.COPILOT_GITHUB_TOKEN || undefined })
   const result = await withCopilot(session, evaluator, async (copilotContext) => {
     if (diff !== undefined) await verifyCheckoutOrigin(session)
-    if (
-      diff !== undefined &&
-      session.values["require-session-evaluation"] &&
-      !(await agentSessionEvaluationAllowed(
-        store,
-        context(session, actor(session)),
-        timestampFromMilliseconds(session.clock()),
-      ))
-    )
-      throw new LearningError(
-        "grant_inactive",
-        "Agent-session evaluation consent was withdrawn before commit analysis reached Copilot.",
-      )
     return scoreUsedLearning(store, copilotContext, {
       evaluator,
       usedLearningId,
       operationId,
       diff,
+      requireSessionEvaluation:
+        diff !== undefined && Boolean(session.values["require-session-evaluation"]),
       ...(kept ? { readScreenshot: (sha256) => kept.read(sha256) } : {}),
       ...(verifiedAt !== undefined ? { reviewerVerifiedAt: verifiedAt } : {}),
     })
