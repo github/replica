@@ -222,15 +222,32 @@ export async function connectCopilot({ token, sdk } = {}) {
      * Ask with the strongest route Copilot offers: Copilot Fusion at its max tier, or else Auto
      * with the highest reasoning effort its chosen model supports. Never settles for less.
      */
-    async askBest({ system, prompt, attachments, schema, timeoutMs }) {
+    async askBest({ system, prompt, attachments, schema, timeoutMs, authorizeSend }) {
       const usage = []
       const message = { prompt, ...(attachments?.length ? { attachments } : {}) }
+      let authorizationFailed = false
+      async function send(turn) {
+        if (!authorizeSend) return turn.send(message, schema, timeoutMs)
+        let sendFailed = false
+        try {
+          return await authorizeSend(() =>
+            turn.send(message, schema, timeoutMs).catch((error) => {
+              sendFailed = true
+              throw error
+            }),
+          )
+        } catch (error) {
+          authorizationFailed = !sendFailed
+          throw error
+        }
+      }
       let fusion = null
+      let refusal
       try {
         fusion = await open({ model: "auto", system, experimental: true })
         const switched = await fusion.session.setFusionTier("max").catch(() => null)
         if (switched && ["pending", "applied"].includes(switched.status)) {
-          const result = await fusion.send(message, schema, timeoutMs)
+          const result = await send(fusion)
           const current = await fusion.session.rpc.model.getCurrent().catch(() => null)
           // Fusion takes effect on the turn itself, so only now can it be confirmed.
           if (current?.fusionTier === "max")
@@ -238,12 +255,17 @@ export async function connectCopilot({ token, sdk } = {}) {
         }
       } catch (error) {
         // A refused credential fails Auto too; any other Fusion failure falls back to Auto.
-        if (error.code === "unauthorized") throw error
+        if (authorizationFailed) refusal = error
+        else if (error.code === "unauthorized") throw error
       } finally {
         if (fusion) {
           usage.push(...fusion.usage)
           await fusion.close()
         }
+      }
+      if (refusal) {
+        if (refusal instanceof LearningError) refusal.details = { ...refusal.details, usage }
+        throw refusal
       }
       let auto = null
       try {
@@ -257,7 +279,7 @@ export async function connectCopilot({ token, sdk } = {}) {
         )?.supportedReasoningEfforts
         const reasoningEffort = efforts?.at(-1)
         await auto.session.setModel(model, reasoningEffort ? { reasoningEffort } : {})
-        const result = await auto.send(message, schema, timeoutMs)
+        const result = await send(auto)
         return {
           result,
           route: { kind: "auto", model, ...(reasoningEffort ? { reasoningEffort } : {}) },

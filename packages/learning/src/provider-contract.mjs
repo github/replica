@@ -53,11 +53,32 @@ import { sameScope } from "./policy.mjs"
  * retention and a person's request to remove a learning or a repository; with redaction, it is
  * the only change to stored records the contract allows.
  *
+ * A provider with atomicScopeDelete === true also accepts { all: true } as the selection.
+ * It removes every record and memory version in the scope under the same write lock.
+ *
+ * A provider with atomicUsageReferences === true checks requiredUsageReferences in appendBatch
+ * and unreferencedGuidance in deleteRecords under the write lock. It refuses a report whose
+ * guidance or deliveries are missing, and refuses to delete guidance named by a report.
+ *
+ * A provider with atomicUpdateDecision === true accepts an updateDecision with a memory version.
+ * The version, decision, and audit entries are stored together or not at all. It also checks
+ * expectedMemoryVersion in appendBatch under the same lock as the write.
+ *
  * A provider with atomicDecisionFence === true implements decisionFence(scope). The returned
  * opaque token changes when eligibility records, memory versions, or scope migrations change.
  * A caller obtains it before reading eligibility and passes it as expectedDecisionFence to
  * appendMemoryVersion. The provider compares it under the same lock as the version and audit
  * write, and throws conflict without writing if any covered state changed.
+ *
+ * A provider with atomicObservationFence === true implements decisionFence(scope) and accepts
+ * expectedObservationFence: { scope, token } in appendBatch and appendRecords. It compares
+ * that token under the same lock as the batch and audit write, and throws conflict without
+ * writing if the state changed.
+ *
+ * A provider with atomicObservationCommit === true also accepts a synchronous
+ * beforeObservationCommit callback with an expectedObservationFence. After checking that
+ * fence, it calls the callback under the same lock as the batch write. A callback error
+ * aborts the batch. The callback must not call the provider or return a promise.
  *
  * A provider that supports indexed learning decisions also implements
  * readDecisionMemoryIds(scope, ids). It returns the supplied IDs and the connected replacement
@@ -146,6 +167,70 @@ export function assertDecisionFence(expected, actual) {
     throw new LearningError("invalid_input", "The decision fence is invalid.")
   if (expected !== actual)
     throw new ProviderConflictError("Decision eligibility changed during the write.")
+}
+
+/** Validate a batch fence before acquiring the scoped write lock. */
+export function observationFenceScope(expected) {
+  assertQuery(expected)
+  if (typeof expected.token !== "string")
+    throw new LearningError("invalid_input", "The decision fence is invalid.")
+  assertDecisionFence(expected.token, expected.token)
+  return expected.scope
+}
+
+/** Require a fenced, synchronous callback for consent-protected writes. */
+export function assertObservationCommit(expected, callback) {
+  if (callback === undefined) return
+  if (expected === undefined || typeof callback !== "function")
+    throw new LearningError("invalid_input", "The write needs an atomic consent fence.")
+}
+
+/** Check usage references before a provider queries them. */
+export function assertUsageReferenceRequest(expected) {
+  if (expected === undefined) return
+  assertQuery(expected)
+  if (
+    !Array.isArray(expected.guidanceIds) ||
+    expected.guidanceIds.some((id) => typeof id !== "string") ||
+    !Array.isArray(expected.deliveryIds) ||
+    expected.deliveryIds.some((id) => typeof id !== "string")
+  )
+    throw new LearningError("invalid_input", "Usage references must name guidance and deliveries.")
+}
+
+/** Refuse a usage write if any of its referenced records have disappeared. */
+export function assertUsageReferences(expected, guidance, deliveries) {
+  if (expected === undefined) return
+  assertUsageReferenceRequest(expected)
+  if (
+    expected.guidanceIds.some((id) => !guidance.some((record) => record.id === id)) ||
+    expected.deliveryIds.some((id) => !deliveries.some((record) => record.id === id))
+  )
+    throw new ProviderConflictError("Guidance changed while recording usage.")
+}
+
+/** Refuse to expire guidance that a concurrent usage report names. */
+export function assertUnreferencedGuidance(ids, reports) {
+  if (ids === undefined) return
+  if (!Array.isArray(ids))
+    throw new LearningError("invalid_input", "Guidance to expire must be a list.")
+  const selected = new Set(ids)
+  for (const report of reports) {
+    if (!Array.isArray(report.guidanceIds))
+      throw new LearningError("storage_corrupt", "A usage report has invalid guidance.")
+    if (report.guidanceIds.some((id) => selected.has(id)))
+      throw new ProviderConflictError("Guidance was named by a concurrent usage report.")
+  }
+}
+
+/** Refuse a decision if the learning changed since the person reviewed it. */
+export function assertExpectedMemory(expected, record) {
+  if (expected === undefined) return
+  assertQuery(expected)
+  if (typeof expected.id !== "string" || typeof expected.digest !== "string")
+    throw new LearningError("invalid_input", "The expected memory version is invalid.")
+  if (!record || !sameScope(record.scope, expected.scope) || record.digest !== expected.digest)
+    throw new ProviderConflictError("The learning changed while recording the decision.")
 }
 
 /**

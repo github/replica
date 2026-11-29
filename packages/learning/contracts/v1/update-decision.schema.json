@@ -47,6 +47,10 @@
       "type": "integer",
       "minimum": 2
     },
+    "lastScoreId": {
+      "description": "The last stored score for this learning when the suggestion was dismissed.",
+      "$ref": "common.schema.json#/$defs/id"
+    },
     "reason": {
       "type": "string",
       "minLength": 1,

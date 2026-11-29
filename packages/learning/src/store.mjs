@@ -770,9 +770,18 @@ class LearningStore {
    * Append records to a stream. The receipts, the audit entries that record the change, go in
    * the same provider write, so a crash or an error never leaves the change without them.
    */
-  async #append(stream, records, receipts = []) {
+  async #append(stream, records, receipts = [], expectedObservationFence) {
     if (!records.length && !receipts.length) return { appended: 0, existing: 0 }
-    return this.#provider.appendRecords(stream, records, { audit: receipts })
+    return this.#provider.appendRecords(stream, records, {
+      audit: receipts,
+      ...(expectedObservationFence ? { expectedObservationFence } : {}),
+    })
+  }
+
+  async #observationFence(context) {
+    return this.#provider.atomicObservationFence === true
+      ? { scope: context.scope, token: await this.#provider.decisionFence(context.scope) }
+      : undefined
   }
 
   /** An audit entry for an operation in this context, for a write to carry or #audit to append. */
@@ -1711,6 +1720,7 @@ class LearningStore {
     if (!context.scope.repository)
       throw new LearningError("invalid_input", "Importing Hub comments needs a repository scope.")
     if (redactDeleted) this.#assertRedactable()
+    const expectedObservationFence = await this.#observationFence(context)
     const now = this.#now()
     const { eligibility, grants } = await this.#eligibility(context, now)
     if (!grantIds.length)
@@ -1937,6 +1947,7 @@ class LearningStore {
       await this.#provider.appendBatch(
         { episodes, events, collections: [record] },
         {
+          ...(expectedObservationFence ? { expectedObservationFence } : {}),
           ...(this.#provider.atomicMigrationFence
             ? {
                 expectedMigrations: {
@@ -2075,6 +2086,7 @@ class LearningStore {
     assertContext(context)
     if (context.principal.kind !== "agent")
       throw new LearningError("invalid_input", "The agent that ran the session sends it.")
+    const expectedObservationFence = await this.#observationFence(context)
     const session = readAgentSession(input)
     const now = this.#now()
     const { eligibility, grants } = await this.#eligibility(context, now)
@@ -2167,6 +2179,7 @@ class LearningStore {
       await this.#provider.appendBatch(
         { episodes, events },
         {
+          ...(expectedObservationFence ? { expectedObservationFence } : {}),
           audit: this.#auditEntries(context, "observation.append", [
             ...episodes.map((episode) => ({
               kind: "episode",
@@ -2192,6 +2205,7 @@ class LearningStore {
    */
   async appendObservations(context, { episodes = [], events = [] } = {}) {
     assertContext(context)
+    const expectedObservationFence = await this.#observationFence(context)
     const grantIds = new Set((await this.#read("grants", context)).map((grant) => grant.id))
     const sealedEpisodes = episodes.map((episode) => {
       const sealed = sealEpisode({ ...episode, scope: context.scope })
@@ -2219,6 +2233,7 @@ class LearningStore {
     const appended = await this.#provider.appendBatch(
       { episodes: sealedEpisodes, events: sealedEvents },
       {
+        ...(expectedObservationFence ? { expectedObservationFence } : {}),
         audit: this.#auditEntries(context, "observation.append", [
           ...sealedEpisodes.map((episode) => ({
             kind: "episode",
@@ -2245,6 +2260,7 @@ class LearningStore {
     assertContext(context)
     if (!Array.isArray(labels) || !labels.length)
       throw new LearningError("invalid_input", "Pass at least one label.")
+    const expectedObservationFence = await this.#observationFence(context)
     const { episodes, events } = await this.#observations(context)
     const retracted = retractedEvents(episodes, events)
     const superseded = new Set(
@@ -2300,6 +2316,7 @@ class LearningStore {
           "annotation.add",
           created.map((event) => ({ kind: "event", id: event.id, digest: event.digest })),
         ),
+        expectedObservationFence,
       )
     return created
   }
@@ -2318,6 +2335,7 @@ class LearningStore {
     assertContext(context)
     if (!Array.isArray(eventIds) || !eventIds.length)
       throw new LearningError("invalid_input", "Name at least one comment event.")
+    const expectedObservationFence = await this.#observationFence(context)
     const { episodes, events } = await this.#observations(context)
     const retracted = retractedEvents(episodes, events)
     const comments = new Map(
@@ -2365,6 +2383,7 @@ class LearningStore {
           "annotation.add",
           created.map((event) => ({ kind: "event", id: event.id, digest: event.digest })),
         ),
+        expectedObservationFence,
       )
     return created
   }
@@ -2839,7 +2858,8 @@ class LearningStore {
   async #changeAccepted(context, id, decision, options, retried = false) {
     assertContext(context)
     requireHuman(context, `${decision} a learning`)
-    const { expectedDigest, title, content, reason, operationId } = options
+    const { expectedDigest, title, content, reason, operationId, updateProposal, updateResult } =
+      options
     const requestedFields = [
       ...(title !== undefined ? ["title"] : []),
       ...(content !== undefined ? ["content"] : []),
@@ -2908,6 +2928,7 @@ class LearningStore {
           throw new LearningError("conflict", "This operation ID was used for another decision.")
         if ((await this.#provider.decisionFence(context.scope)) !== expectedDecisionFence)
           throw new LearningError("stale_review", "Decision eligibility changed while reading.")
+        if (updateResult) updateResult.retried = true
         return previous
       }
     }
@@ -2957,6 +2978,13 @@ class LearningStore {
     }
     const record = sealMemory(draft)
     assertValid("memoryRecord", record)
+    const updateDecision = updateProposal
+      ? this.#updateDecision(context, updateProposal, {
+          decision: "applied",
+          appliedVersion: record.version,
+          reason,
+        })
+      : undefined
     try {
       await this.#appendVersion(
         record,
@@ -2969,6 +2997,7 @@ class LearningStore {
           { purpose: "instruction", reason },
         ),
         expectedDecisionFence,
+        updateDecision,
       )
     } catch (error) {
       if (error?.code === "stale_review" && operationId && !retried)
@@ -3099,12 +3128,29 @@ class LearningStore {
   }
 
   /** Append a learning version with the audit entry that records it, in one provider write. */
-  async #appendVersion(record, expectedPreviousDigest, code, receipt, expectedDecisionFence) {
+  async #appendVersion(
+    record,
+    expectedPreviousDigest,
+    code,
+    receipt,
+    expectedDecisionFence,
+    updateDecision,
+  ) {
     try {
       await this.#provider.appendMemoryVersion(record, {
         expectedPreviousDigest,
-        audit: [receipt],
+        audit: [
+          receipt,
+          ...(updateDecision
+            ? this.#auditEntries(
+                { scope: record.scope, principal: updateDecision.decidedBy },
+                "update.decide",
+                [{ kind: "update_decision", id: updateDecision.id, digest: updateDecision.digest }],
+              )
+            : []),
+        ],
         ...(expectedDecisionFence === undefined ? {} : { expectedDecisionFence }),
+        ...(updateDecision ? { updateDecision } : {}),
       })
     } catch (error) {
       if (error?.code === "conflict")
@@ -3299,6 +3345,7 @@ class LearningStore {
     if (preview) requireHuman(context, "preview recall")
     if (!preview && Array.isArray(shared) && shared.length > 0)
       throw new LearningError("invalid_input", "Shared learnings can only be previewed.")
+    const expectedObservationFence = preview ? undefined : await this.#observationFence(context)
     const named = sessionOf(session)
     const { items } = await this.#statuses(context)
     const own = items.filter((item) => item.status.recallEligible).map((item) => item.record)
@@ -3339,6 +3386,7 @@ class LearningStore {
     await this.#provider.appendBatch(
       { guidance: [guidance], deliveries },
       {
+        ...(expectedObservationFence ? { expectedObservationFence } : {}),
         audit: this.#auditEntries(
           context,
           "memory.recall",
@@ -3475,6 +3523,11 @@ class LearningStore {
         )
       return { id, reportId, stored: false }
     }
+    if (
+      this.#manifest.capabilities.includes(DELETE_CAPABILITY) &&
+      this.#provider.atomicUsageReferences !== true
+    )
+      throw new LearningError("unsupported", "This provider cannot safely record usage.")
     const guidance = await this.#read("guidance", context, { ids: guidanceIds })
     const missing = guidanceIds.filter((guidanceId) => !guidance.some((g) => g.id === guidanceId))
     if (missing.length)
@@ -3572,7 +3625,18 @@ class LearningStore {
         usedLearnings,
         screenshots: [...screenshots.values()],
       },
-      { audit: this.#auditEntries(context, "usage.report", subjects) },
+      {
+        ...(this.#provider.atomicUsageReferences
+          ? {
+              requiredUsageReferences: {
+                scope: context.scope,
+                guidanceIds,
+                deliveryIds: claims.map((claim) => claim.deliveryId),
+              },
+            }
+          : {}),
+        audit: this.#auditEntries(context, "usage.report", subjects),
+      },
     )
     return { id, reportId, stored: result.usageReports.appended === 1 }
   }
@@ -3710,6 +3774,47 @@ class LearningStore {
     }
   }
 
+  /** Start an evaluator request only while its evidence and screenshots remain authorized. */
+  async authorizeEvaluation(context, { usedLearningId, screenshots }, start) {
+    if (
+      this.#provider.atomicObservationFence !== true ||
+      this.#provider.atomicObservationCommit !== true ||
+      typeof this.#provider.decisionFence !== "function"
+    )
+      throw new LearningError("unsupported", "This provider cannot guard evaluation consent.")
+    const expectedObservationFence = {
+      scope: context.scope,
+      token: await this.#provider.decisionFence(context.scope),
+    }
+    const at = this.#now()
+    const current = await this.evaluationInputs(context, { usedLearningId })
+    function key({ sha256, role, route, viewport, theme, capturedAt }) {
+      return canonicalJson({ sha256, role, route, viewport, theme, capturedAt })
+    }
+    const allowed = new Set(current.screenshots.map(key))
+    if (screenshots.some((shot) => !allowed.has(key(shot))))
+      throw new LearningError("unavailable", "Screenshot consent changed before evaluation.")
+    const { grants } = await this.#eligibility(context, at)
+    const expires = grants
+      .map((grant) => grant.expiresAt)
+      .filter((expiry) => expiry && expiry > at)
+      .sort()[0]
+    let result
+    await this.#provider.appendBatch(
+      {},
+      {
+        expectedObservationFence,
+        beforeObservationCommit: () => {
+          if (expires && this.#now() >= expires)
+            throw new LearningError("unavailable", "Consent changed before evaluation.")
+          result = Promise.resolve(start())
+          result.catch(() => {})
+        },
+      },
+    )
+    return result
+  }
+
   /**
    * A used learning with its report, delivery, and the version the agent
    * received, while that version's evidence still allows the purpose. Otherwise
@@ -3751,15 +3856,29 @@ class LearningStore {
   ) {
     const existing = await this.scoreFor(context, { usedLearningId, operationId })
     if (existing) return { id: existing.id, stored: false, score: existing }
+    if (
+      this.#provider.atomicObservationFence !== true ||
+      this.#provider.atomicObservationCommit !== true ||
+      typeof this.#provider.decisionFence !== "function"
+    )
+      throw new LearningError("unsupported", "This provider cannot guard score consent.")
+    const expectedObservationFence = {
+      scope: context.scope,
+      token: await this.#provider.decisionFence(context.scope),
+    }
+    const at = this.#now()
+    const { used } = await this.#permittedUse(context, usedLearningId, "review")
+    const { grants } = await this.#eligibility(context, at)
+    const expires = grants
+      .map((grant) => grant.expiresAt)
+      .filter((expiry) => expiry && expiry > at)
+      .sort()[0]
     if (!Number.isInteger(efficiency) || efficiency < 1 || efficiency > 4)
       throw new LearningError("invalid_input", "A score is a whole number from 1 to 4.")
     if (!FOLLOWED.includes(followed))
       throw new LearningError("invalid_input", `followed is one of ${FOLLOWED.join(", ")}.`)
     if (!Array.isArray(inputs) || inputs.some((input) => !SCORE_INPUTS.includes(input)))
       throw new LearningError("invalid_input", `Score inputs are ${SCORE_INPUTS.join(", ")}.`)
-    const [used] = await this.#read("usedLearnings", context, { ids: [usedLearningId] })
-    if (!used)
-      throw new LearningError("not_found", `No used learning ${usedLearningId} in this repository.`)
     const id = derivedId("score", { usedLearningId, operationId })
     const score = sealRecord({
       schemaVersion: SCHEMA_VERSIONS.score,
@@ -3784,12 +3903,20 @@ class LearningStore {
       const result = await this.#provider.appendBatch(
         { scores: [score] },
         {
+          expectedObservationFence,
+          beforeObservationCommit: () => {
+            if (expires && this.#now() >= expires)
+              throw new LearningError("unavailable", "Consent changed before saving the score.")
+          },
           audit: this.#auditEntries(context, "usage.score", [
             { kind: "score", id, digest: score.digest },
           ]),
         },
       )
-      return { id, stored: result.scores.appended === 1, score }
+      const visible = await this.scoreFor(context, { usedLearningId, operationId })
+      if (!visible)
+        throw new LearningError("unavailable", `Score ${id} is no longer available for review.`)
+      return { id, stored: result.scores.appended === 1, score: visible }
     } catch (error) {
       // Another attempt with the same operation ID stored first; its score is the one kept.
       if (error?.code !== "conflict") throw error
@@ -3800,7 +3927,7 @@ class LearningStore {
   }
 
   /**
-   * How agents' uses of one learning were scored, oldest first, so a host can show what was
+   * How agents' uses of one learning were scored, in stored order, so a host can show what was
    * observed. Each outcome names the version the agent received and the commit it reported.
    * A score of a version whose evidence no longer permits review is left out.
    */
@@ -3845,34 +3972,32 @@ class LearningStore {
       const { sha256, route, consentGrantId } = record
       return { sha256, route, ...(consentGrantId ? { consentGrantId } : {}) }
     }
-    return scores
-      .sort((a, b) => a.scoredAt.localeCompare(b.scoredAt))
-      .flatMap((score) => {
-        const record = used.get(score.usedLearningId)
-        const report = reports.get(score.usageReportId)
-        const delivery = record && deliveries.get(record.deliveryId)
-        const match = delivery && delivered(memoryId, delivery)
-        if (!report || !match?.allowed) return []
-        const before = screenshot(record.beforeScreenshotId)
-        const after = screenshot(record.afterScreenshotId)
-        return [
-          {
-            id: score.id,
-            usedLearningId: score.usedLearningId,
-            version: match.version.version,
-            commitSha: report.commitSha,
-            ...(report.prototypeId ? { prototypeId: report.prototypeId } : {}),
-            efficiency: score.efficiency,
-            followed: score.followed,
-            reasoning: score.reasoning,
-            ...(score.issue ? { issue: score.issue } : {}),
-            inputs: score.inputs,
-            scoredAt: score.scoredAt,
-            ...(before ? { before } : {}),
-            ...(after ? { after } : {}),
-          },
-        ]
-      })
+    return scores.flatMap((score) => {
+      const record = used.get(score.usedLearningId)
+      const report = reports.get(score.usageReportId)
+      const delivery = record && deliveries.get(record.deliveryId)
+      const match = delivery && delivered(memoryId, delivery)
+      if (!report || !match?.allowed) return []
+      const before = screenshot(record.beforeScreenshotId)
+      const after = screenshot(record.afterScreenshotId)
+      return [
+        {
+          id: score.id,
+          usedLearningId: score.usedLearningId,
+          version: match.version.version,
+          commitSha: report.commitSha,
+          ...(report.prototypeId ? { prototypeId: report.prototypeId } : {}),
+          efficiency: score.efficiency,
+          followed: score.followed,
+          reasoning: score.reasoning,
+          ...(score.issue ? { issue: score.issue } : {}),
+          inputs: score.inputs,
+          scoredAt: score.scoredAt,
+          ...(before ? { before } : {}),
+          ...(after ? { after } : {}),
+        },
+      ]
+    })
   }
 
   /**
@@ -3894,6 +4019,47 @@ class LearningStore {
     // A score's reasoning retells the evidence, so it follows outcomesFor's rule.
     await this.#permittedUse(context, usedLearningId, "review")
     return stored
+  }
+
+  /** Whether a no-change draft already considered these scores for this learning version. */
+  async hasDraftedUpdate(context, { memoryId, versionDigest, evidenceDigest }) {
+    assertContext(context)
+    const entries = await this.#read("audit", context, { operations: ["update.draft"] })
+    return entries.some(
+      (entry) =>
+        entry.snapshotDigest === evidenceDigest &&
+        entry.subjects.some(
+          (subject) =>
+            subject.kind === "memory" &&
+            subject.id === memoryId &&
+            subject.digest === versionDigest,
+        ),
+    )
+  }
+
+  /** Record a no-change draft so an unchanged retry does not pay for it again. */
+  async recordDraftedUpdate(context, { memoryId, versionDigest, evidenceDigest }) {
+    assertContext(context)
+    if (
+      typeof memoryId !== "string" ||
+      !RECORD_ID.test(memoryId) ||
+      typeof versionDigest !== "string" ||
+      !DIGEST.test(versionDigest) ||
+      typeof evidenceDigest !== "string" ||
+      !DIGEST.test(evidenceDigest)
+    )
+      throw new LearningError("invalid_input", "Name the learning and its evidence digests.")
+    const entry = this.#auditEntry(context, "update.draft", [
+      { kind: "memory", id: memoryId, digest: versionDigest },
+    ])
+    const record = sealRecord({ ...without(entry, "digest"), snapshotDigest: evidenceDigest })
+    assertValid("auditEntry", record)
+    await this.#provider.appendBatch(
+      { audit: [record] },
+      this.#provider.atomicUpdateDecision
+        ? { expectedMemoryVersion: { scope: context.scope, id: memoryId, digest: versionDigest } }
+        : {},
+    )
   }
 
   /**
@@ -3929,6 +4095,7 @@ class LearningStore {
     { memoryId, versionDigest, evidenceThrough, evidenceDigest, updates } = {},
   ) {
     assertContext(context)
+    const expectedObservationFence = await this.#observationFence(context)
     if (!Array.isArray(updates) || !updates.length)
       throw new LearningError("invalid_input", "Pass at least one update.")
     for (const { support, counter = [] } of updates)
@@ -4015,6 +4182,7 @@ class LearningStore {
         await this.#provider.appendBatch(
           { updateProposals: fresh },
           {
+            ...(expectedObservationFence ? { expectedObservationFence } : {}),
             audit: this.#auditEntries(
               context,
               "update.propose",
@@ -4112,6 +4280,7 @@ class LearningStore {
                 decidedBy: decision.decidedBy,
                 decidedAt: decision.decidedAt,
                 ...(decision.appliedVersion ? { appliedVersion: decision.appliedVersion } : {}),
+                ...(decision.lastScoreId ? { lastScoreId: decision.lastScoreId } : {}),
                 ...(decision.operationId ? { operationId: decision.operationId } : {}),
               },
             }
@@ -4131,6 +4300,8 @@ class LearningStore {
     // Without an ID, an apply that stopped after the edit could never be finished.
     if (typeof operationId !== "string" || !operationId)
       throw new LearningError("invalid_input", "Name the apply with an operation ID.")
+    if (this.#provider.atomicUpdateDecision !== true)
+      throw new LearningError("unsupported", "This provider cannot atomically apply an update.")
     const { proposal, update } = await this.#update(context, proposalId)
     if (update.state === "applied") return { update, memory: null, stored: false }
     const entry = (await this.#memories(context, [proposal.memoryId])).get(proposal.memoryId)
@@ -4138,18 +4309,25 @@ class LearningStore {
     const retried = entry?.intact.some((version) => version.accepted?.operationId === operationId)
     if (update.state !== "open" && !retried)
       throw new LearningError("invalid_transition", `Update ${proposalId} is ${update.state}.`)
-    const memory = await this.editMemory(context, proposal.memoryId, {
+    const updateResult = { retried: false }
+    const memory = await this.#changeAccepted(context, proposal.memoryId, "edit", {
       expectedDigest: proposal.versionDigest,
       title: title ?? proposal.title,
       content: content ?? proposal.content,
       reason,
       operationId,
+      updateProposal: proposal,
+      updateResult,
     })
-    const stored = await this.#decideUpdate(context, proposal, {
-      decision: "applied",
-      appliedVersion: memory.version,
-      reason,
-    })
+    const after = await this.#update(context, proposalId)
+    const stored =
+      after.update.state === "applied"
+        ? !updateResult.retried
+        : await this.#decideUpdate(context, proposal, {
+            decision: "applied",
+            appliedVersion: memory.version,
+            reason,
+          })
     return { update: (await this.#update(context, proposalId)).update, memory, stored }
   }
 
@@ -4157,6 +4335,8 @@ class LearningStore {
   async dismissUpdate(context, proposalId, { reason, operationId } = {}) {
     assertContext(context)
     requireHuman(context, "dismiss an update")
+    if (this.#provider.atomicUpdateDecision !== true)
+      throw new LearningError("unsupported", "This provider cannot atomically decide an update.")
     if (typeof reason !== "string" || !reason.trim() || reason.length > 2000)
       throw new LearningError("invalid_input", "Give a reason for the decision.")
     if (operationId !== undefined && !OPERATION_ID.test(operationId))
@@ -4165,10 +4345,14 @@ class LearningStore {
     if (update.state === "dismissed") return { update, stored: false }
     if (update.state !== "open")
       throw new LearningError("invalid_transition", `Update ${proposalId} is ${update.state}.`)
+    const lastScoreId = (await this.#read("scores", context))
+      .filter((score) => score.memoryId === proposal.memoryId)
+      .at(-1)?.id
     const stored = await this.#decideUpdate(context, proposal, {
       decision: "dismissed",
       reason,
       operationId,
+      lastScoreId,
     })
     return { update: (await this.#update(context, proposalId)).update, stored }
   }
@@ -4191,8 +4375,11 @@ class LearningStore {
     return { proposal, update }
   }
 
-  /** Keep one decision per proposal; when two people decide at once, the first one stands. */
-  async #decideUpdate(context, proposal, { decision, appliedVersion, reason, operationId }) {
+  #updateDecision(
+    context,
+    proposal,
+    { decision, appliedVersion, reason, operationId, lastScoreId },
+  ) {
     const record = sealRecord({
       schemaVersion: SCHEMA_VERSIONS.updateDecision,
       id: derivedId("update_decision", { proposalId: proposal.id }),
@@ -4201,16 +4388,32 @@ class LearningStore {
       memoryId: proposal.memoryId,
       decision,
       ...(appliedVersion ? { appliedVersion } : {}),
+      ...(lastScoreId ? { lastScoreId } : {}),
       reason,
       decidedBy: context.principal,
       decidedAt: this.#now(),
       ...(operationId ? { operationId } : {}),
     })
     assertValid("updateDecision", record)
+    return record
+  }
+
+  /** Keep one decision per proposal; when two people decide at once, the first one stands. */
+  async #decideUpdate(context, proposal, input) {
+    const record = this.#updateDecision(context, proposal, input)
     try {
       const result = await this.#provider.appendBatch(
         { updateDecisions: [record] },
         {
+          ...(input.decision === "dismissed"
+            ? {
+                expectedMemoryVersion: {
+                  scope: context.scope,
+                  id: proposal.memoryId,
+                  digest: proposal.versionDigest,
+                },
+              }
+            : {}),
           audit: this.#auditEntries(context, "update.decide", [
             { kind: "update_decision", id: record.id, digest: record.digest },
           ]),
@@ -4220,7 +4423,7 @@ class LearningStore {
     } catch (error) {
       if (error?.code !== "conflict") throw error
       const [winner] = await this.#read("updateDecisions", context, { ids: [record.id] })
-      if (winner?.decision !== decision) throw error
+      if (winner?.decision !== input.decision) throw error
       return false
     }
   }
@@ -4352,6 +4555,8 @@ class LearningStore {
     if (!Number.isSafeInteger(days) || days < 1)
       throw new LearningError("invalid_input", "Keep guidance for a positive number of days.")
     this.#assertDeletable()
+    if (this.#provider.atomicUsageReferences !== true)
+      throw new LearningError("unsupported", "This provider cannot safely expire guidance.")
     const cutoff = timestampFromMilliseconds(this.#clock() - days * DAY_MS)
     const named = new Set(
       (await this.#read("usageReports", context)).flatMap((record) => record.guidanceIds),
@@ -4377,6 +4582,7 @@ class LearningStore {
         },
       },
       {
+        unreferencedGuidance: [...ids],
         audit: this.#auditEntries(context, "guidance.expire", subjects, {
           reason: `Guidance older than ${days} days that no usage report names.`,
         }),
@@ -4393,27 +4599,18 @@ class LearningStore {
     assertContext(context)
     requireHuman(context, "delete a repository's learning records")
     this.#assertDeletable()
+    if (this.#provider.atomicScopeDelete !== true)
+      throw new LearningError("unsupported", "This provider cannot atomically delete a repository.")
     const owners = await this.#screenshotOwners(context)
     return this.#withScreenshotLocks(owners, () => this.#deleteRepository(context, owners))
   }
 
   async #deleteRepository(context, owners) {
-    const records = {}
-    // Damaged records go too, so they are read without the checks #read applies.
-    for (const stream of Object.keys(STREAMS))
-      records[stream] = (await this.#provider.readRecords(stream, { scope: context.scope }))
-        .filter((record) => sameScope(record?.scope, context.scope))
-        .map((record) => record.id)
     const shots = (
       await this.#provider.readRecords("screenshots", { scope: context.scope })
     ).filter((record) => sameScope(record?.scope, context.scope))
-    const memories = unique(
-      (await this.#provider.readMemoryVersions({ scope: context.scope }))
-        .filter((record) => sameScope(record?.scope, context.scope))
-        .map((record) => record.id),
-    )
     const retained = await this.#legacyScreenshotDigests(owners)
-    const removed = await this.#provider.deleteRecords(context.scope, { records, memories })
+    const removed = await this.#provider.deleteRecords(context.scope, { all: true })
     for (const sha256 of unique(shots.map((record) => record.sha256)))
       if (DIGEST.test(sha256 ?? ""))
         await this.#screenshots?.remove(

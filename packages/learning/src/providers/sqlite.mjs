@@ -21,11 +21,17 @@ import {
   assertQuery,
   assertSnapshotIds,
   assertDecisionFence,
+  assertObservationCommit,
+  assertUsageReferences,
+  assertUsageReferenceRequest,
+  assertUnreferencedGuidance,
+  assertExpectedMemory,
   assertStorable,
   assertStream,
   batchWrites,
   decisionGenerationFence,
   deletionPlan,
+  observationFenceScope,
   redactionProblem,
 } from "../provider-contract.mjs"
 import { PRODUCER, SCHEMA_VERSIONS } from "../records.mjs"
@@ -563,9 +569,57 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
   }
 
   /** Append to several streams in one transaction. */
-  function write(batch, { audit = [], expectedCollection, expectedMigrations } = {}) {
+  function write(
+    batch,
+    {
+      audit = [],
+      expectedCollection,
+      expectedMigrations,
+      expectedObservationFence,
+      beforeObservationCommit,
+      requiredUsageReferences,
+      expectedMemoryVersion,
+    } = {},
+  ) {
+    assertObservationCommit(expectedObservationFence, beforeObservationCommit)
+    assertUsageReferenceRequest(requiredUsageReferences)
     const writes = batchWrites(batch, audit)
+    const scope =
+      expectedObservationFence === undefined
+        ? undefined
+        : observationFenceScope(expectedObservationFence)
     return transaction(() => {
+      if (scope) assertDecisionFence(expectedObservationFence.token, fence(scope))
+      if (expectedMemoryVersion) {
+        const row = db
+          .prepare(
+            "select scope_key, digest from memory_versions where id = ? order by version desc limit 1",
+          )
+          .get(expectedMemoryVersion.id)
+        assertExpectedMemory(
+          expectedMemoryVersion,
+          row && row.scope_key === canonicalJson(expectedMemoryVersion.scope)
+            ? { scope: expectedMemoryVersion.scope, digest: row.digest }
+            : null,
+        )
+      }
+      if (requiredUsageReferences) {
+        const key = canonicalJson(requiredUsageReferences.scope)
+        const find = db.prepare(
+          "select id from records where stream = ? and scope_key = ? and id = ?",
+        )
+        assertUsageReferences(
+          requiredUsageReferences,
+          requiredUsageReferences.guidanceIds.flatMap((id) => {
+            const row = find.get("guidance", key, id)
+            return row ? [row] : []
+          }),
+          requiredUsageReferences.deliveryIds.flatMap((id) => {
+            const row = find.get("deliveries", key, id)
+            return row ? [row] : []
+          }),
+        )
+      }
       assertMigrations(expectedMigrations)
       if (expectedCollection) {
         const actual = statements.snapshotCollections
@@ -579,6 +633,7 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
         const result = insert(stream, records)
         if (Object.hasOwn(batch, stream)) counts[stream] = result
       }
+      beforeObservationCommit?.()
       return counts
     })
   }
@@ -666,6 +721,11 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
 
   return {
     atomicDecisionFence: true,
+    atomicObservationFence: true,
+    atomicObservationCommit: true,
+    atomicScopeDelete: true,
+    atomicUsageReferences: true,
+    atomicUpdateDecision: true,
     atomicMigrationRedactions: true,
     atomicMigrationFence: true,
     atomicCollectionImport: true,
@@ -890,10 +950,20 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
 
     async appendMemoryVersion(
       record,
-      { expectedPreviousDigest = null, expectedDecisionFence, audit = [], expectedMigrations } = {},
+      {
+        expectedPreviousDigest = null,
+        expectedDecisionFence,
+        audit = [],
+        expectedMigrations,
+        updateDecision,
+      } = {},
     ) {
       assertStorable([record])
       assertStorable(audit)
+      const decisions = updateDecision ? [updateDecision] : []
+      assertStorable(decisions)
+      if (decisions.some((entry) => canonicalJson(entry.scope) !== canonicalJson(record.scope)))
+        throw new LearningError("invalid_input", "An update decision must share the memory scope.")
       if (!Number.isSafeInteger(record.version) || record.version < 1)
         throw new LearningError("invalid_input", "A memory version needs a positive version.")
       try {
@@ -919,6 +989,7 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
             record.digest,
             JSON.stringify(record),
           )
+          insert("updateDecisions", decisions)
           insert("audit", audit)
         })
       } catch (error) {
@@ -1014,12 +1085,31 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
     },
 
     /** Remove records and learnings in one transaction; secure_delete overwrites their text. */
-    async deleteRecords(scope, selection, { audit = [] } = {}) {
+    async deleteRecords(scope, selection, { audit = [], unreferencedGuidance } = {}) {
       const plan = deletionPlan(scope, selection)
       assertStorable(audit)
       const key = canonicalJson(scope)
       const result = transaction(() => {
+        if (unreferencedGuidance) {
+          const rows = db
+            .prepare("select body from records where scope_key = ? and stream = 'usageReports'")
+            .all(key)
+          assertUnreferencedGuidance(
+            unreferencedGuidance,
+            rows.map(({ body }) => JSON.parse(body)),
+          )
+        }
         const records = {}
+        if (selection?.all === true) {
+          const remove = db.prepare("delete from records where stream = ? and scope_key = ?")
+          for (const stream of Object.keys(STREAMS))
+            records[stream] = remove.run(stream, key).changes
+          const memories = db
+            .prepare("delete from memory_versions where scope_key = ?")
+            .run(key).changes
+          insert("audit", audit)
+          return { records, memories }
+        }
         for (const [stream, ids] of plan.records) {
           records[stream] = 0
           for (const id of ids)

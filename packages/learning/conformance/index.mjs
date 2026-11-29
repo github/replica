@@ -403,6 +403,128 @@ export function memoryProviderConformance({ name, createProvider }) {
       assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), [first, second])
     })
 
+    it("refuses malformed usage references without storing the report or audit", async (t) => {
+      const provider = await fresh()
+      if (provider.atomicUsageReferences !== true) {
+        t.skip("Provider does not claim atomic usage references.")
+        return
+      }
+      const report = sealRecord({ id: "usage_invalidrefs1", scope: SCOPE })
+      const used = sealRecord({ id: "used_invalidrefs1", scope: SCOPE })
+      const receipt = auditEntry("audit_invalidrefs1")
+      const [result] = await Promise.allSettled([
+        provider.appendBatch(
+          { usageReports: [report], usedLearnings: [used] },
+          {
+            requiredUsageReferences: { scope: SCOPE, deliveryIds: [] },
+            audit: [receipt],
+          },
+        ),
+      ])
+      assert.deepEqual(await provider.readRecords("usageReports", { scope: SCOPE }), [])
+      assert.deepEqual(await provider.readRecords("usedLearnings", { scope: SCOPE }), [])
+      assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), [])
+      assert.equal(result.status, "rejected")
+      assert.equal(result.reason.code, "invalid_input")
+    })
+
+    it("refuses a stale observation fence without writing the batch or its audit", async (t) => {
+      const provider = await fresh()
+      if (provider.atomicObservationFence !== true) {
+        t.skip("Provider does not claim atomic observation fences.")
+        return
+      }
+      const consent = grant("grant_observationwithdraw1")
+      await provider.appendRecords("grants", [consent])
+      const token = await provider.decisionFence(SCOPE)
+      await provider.appendRecords("withdrawals", [
+        sealRecord({
+          id: "withdraw_observationfence1",
+          scope: SCOPE,
+          grantId: consent.id,
+          withdrawnAt: "2026-10-02T00:00:00.000000Z",
+        }),
+      ])
+      assert.notEqual(await provider.decisionFence(SCOPE), token)
+      const at = "2026-10-01T00:00:00.000000Z"
+      const episode = sealRecord({ id: "ep_observationwithdraw1", scope: SCOPE, startedAt: at })
+      const event = sealRecord({
+        id: "ev_observationwithdraw1",
+        scope: SCOPE,
+        episodeId: episode.id,
+        at,
+      })
+      const receipt = auditEntry("audit_observationwithdraw1")
+      await assert.rejects(
+        provider.appendBatch(
+          { episodes: [episode], events: [event] },
+          { expectedObservationFence: { scope: SCOPE, token }, audit: [receipt] },
+        ),
+        { code: "conflict" },
+      )
+      assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [])
+      assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [])
+      assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), [])
+      await provider.appendBatch(
+        { episodes: [episode], events: [event] },
+        {
+          expectedObservationFence: { scope: SCOPE, token: await provider.decisionFence(SCOPE) },
+          audit: [receipt],
+        },
+      )
+      assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [episode])
+      assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [event])
+      assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), [receipt])
+    })
+
+    it("runs the observation commit callback only for a current fence and aborts on error", async (t) => {
+      const provider = await fresh()
+      if (provider.atomicObservationCommit !== true) {
+        t.skip("Provider does not claim atomic observation commits.")
+        return
+      }
+      const token = await provider.decisionFence(SCOPE)
+      await provider.appendRecords("withdrawals", [
+        sealRecord({ id: "withdraw_commitfence1", scope: SCOPE }),
+      ])
+      const episode = sealRecord({
+        id: "ep_observationcommit1",
+        scope: SCOPE,
+        startedAt: "2026-10-01T00:00:00.000000Z",
+      })
+      const receipt = auditEntry("audit_observationcommit1")
+      let calls = 0
+      function beforeObservationCommit() {
+        calls += 1
+        throw new Error("Observation commit refused.")
+      }
+      await assert.rejects(
+        provider.appendBatch(
+          { episodes: [episode] },
+          {
+            expectedObservationFence: { scope: SCOPE, token },
+            beforeObservationCommit,
+            audit: [receipt],
+          },
+        ),
+        { code: "conflict" },
+      )
+      assert.equal(calls, 0)
+      await assert.rejects(
+        provider.appendBatch(
+          { episodes: [episode] },
+          {
+            expectedObservationFence: { scope: SCOPE, token: await provider.decisionFence(SCOPE) },
+            beforeObservationCommit,
+            audit: [receipt],
+          },
+        ),
+      )
+      assert.equal(calls, 1)
+      assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [])
+      assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), [])
+    })
+
     it("counts both explicit and companion audit entries, including duplicates", async () => {
       const provider = await fresh()
       const [first, second, third] = ["1", "2", "3"].map((n) => auditEntry(`audit_mergedlist${n}`))
@@ -1593,6 +1715,10 @@ export function memoryProviderConformance({ name, createProvider }) {
         issue: "The rule did not say where the label goes.",
         route: { kind: "fusion", fusionTier: "max" },
       }
+      if (provider.atomicObservationFence !== true) {
+        await assert.rejects(store.recordScore(agent(), score), { code: "unsupported" })
+        return
+      }
       const scored = await store.recordScore(agent(), score)
       const rescored = await store.recordScore(agent(), { ...score, efficiency: 4 })
       assert.deepEqual([scored.stored, rescored.stored], [true, false])
@@ -1626,8 +1752,12 @@ export function memoryProviderConformance({ name, createProvider }) {
       assert.equal((await store.verify(designer())).ok, true)
     })
 
-    it("usage: a retried score stops returning its text once review is withdrawn", async () => {
+    it("usage: a retried score stops returning its text once review is withdrawn", async (t) => {
       const { store, provider, grantId, proposal } = await proposed()
+      if (provider.atomicObservationFence !== true) {
+        t.skip("Provider cannot guard score consent.")
+        return
+      }
       await store.acceptMemory(designer(), proposal.id, { expectedDigest: proposal.reviewDigest })
       const recalled = await store.recall(agent())
       await store.reportUsage(agent(), {
@@ -1656,8 +1786,8 @@ export function memoryProviderConformance({ name, createProvider }) {
 
     it("updates: a suggestion is kept once, replaced, dismissed, or applied as a new version", async (t) => {
       const { store, provider, proposal } = await proposed()
-      if (!supportsIndexedDecisions(provider)) {
-        t.skip("Provider does not support indexed learning decisions.")
+      if (!supportsIndexedDecisions(provider) || provider.atomicUpdateDecision !== true) {
+        t.skip("Provider cannot atomically apply updates.")
         return
       }
       await store.acceptMemory(designer(), proposal.id, { expectedDigest: proposal.reviewDigest })
@@ -1726,18 +1856,27 @@ export function memoryProviderConformance({ name, createProvider }) {
         ...update,
         support: scores.map((item) => item.id),
       })
-      // The edit lands but saving the decision fails, so a retry must finish the apply.
+      // An apply started before the upgrade may have saved only the edit.
+      const decision = { reason: "Matches reviews.", content: "Put a label above each field." }
+      await store.editMemory(designer(), proposal.id, {
+        expectedDigest: record.digest,
+        title: newer.proposal.title,
+        ...decision,
+        operationId,
+      })
       const append = provider.appendBatch
       provider.appendBatch = async (batch, options) => {
         if (batch.updateDecisions) throw new Error("The decision could not be saved.")
         return append.call(provider, batch, options)
       }
-      const decision = { reason: "Matches reviews.", content: "Put a label above each field." }
-      await assert.rejects(
-        store.applyUpdate(designer(), newer.id, { ...decision, operationId }),
-        /could not be saved/,
-      )
-      provider.appendBatch = append
+      try {
+        await assert.rejects(
+          store.applyUpdate(designer(), newer.id, { ...decision, operationId }),
+          /could not be saved/,
+        )
+      } finally {
+        provider.appendBatch = append
+      }
       await assert.rejects(
         store.applyUpdate(designer(), newer.id, {
           ...decision,
@@ -1781,6 +1920,400 @@ export function memoryProviderConformance({ name, createProvider }) {
         code: "stale_review",
       })
       assert.equal((await store.verify(designer())).ok, true)
+    })
+
+    it("does not dismiss an update after a legacy edit lands", { timeout: 60_000 }, async (t) => {
+      const ready = Promise.withResolvers()
+      const resume = Promise.withResolvers()
+      let pause = false
+      const { store, provider, proposal } = await proposed((inner) => ({
+        ...inner,
+        async appendBatch(batch, options) {
+          if (pause && batch.updateDecisions?.length) {
+            ready.resolve()
+            await resume.promise
+          }
+          return inner.appendBatch(batch, options)
+        },
+      }))
+      if (
+        !supportsIndexedDecisions(provider) ||
+        provider.atomicObservationFence !== true ||
+        provider.atomicUpdateDecision !== true
+      ) {
+        t.skip("Provider cannot atomically apply updates.")
+        return
+      }
+      const original = await store.acceptMemory(designer(), proposal.id, {
+        expectedDigest: proposal.reviewDigest,
+      })
+      const recalled = await store.recall(agent())
+      await store.reportUsage(agent(), {
+        reportId: "first-build",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "a".repeat(40),
+        used: [{ deliveryId: recalled.memories[0].deliveryId }],
+      })
+      await store.reportUsage(agent(), {
+        reportId: "second-build",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "b".repeat(40),
+        used: [{ deliveryId: recalled.memories[0].deliveryId }],
+      })
+      const [first, second] = await provider.readRecords("usedLearnings", { scope: SCOPE })
+      const score = {
+        operationId: "33333333-3333-4333-8333-333333333333",
+        efficiency: 2,
+        followed: "followed",
+        reasoning: "The agent put the label beside the field.",
+        issue: "The rule does not say where the label goes.",
+        route: { kind: "fusion", fusionTier: "max" },
+      }
+      const firstScore = await store.recordScore(agent(), { ...score, usedLearningId: first.id })
+      const secondScore = await store.recordScore(agent(), { ...score, usedLearningId: second.id })
+      const update = await store.proposeUpdate(agent(), {
+        memoryId: proposal.id,
+        versionDigest: original.digest,
+        issueKey: "label-placement",
+        issue: score.issue,
+        content: "Show a visible label above every form field.",
+        reasoning: "Naming the position removes the guess.",
+        support: [firstScore.id, secondScore.id],
+        route: score.route,
+      })
+      pause = true
+      const pending = store.dismissUpdate(designer(), update.id, { reason: "Not needed." })
+      let edited
+      try {
+        await Promise.race([
+          ready.promise,
+          pending.then(
+            () => {
+              throw new Error("The dismissal finished before its write was paused.")
+            },
+            (error) => {
+              throw error
+            },
+          ),
+        ])
+        edited = await store.editMemory(designer(), proposal.id, {
+          expectedDigest: original.digest,
+          title: update.proposal.title,
+          content: update.proposal.content,
+          reason: "Matches reviews.",
+          operationId: "55555555-5555-4555-8555-555555555555",
+        })
+      } finally {
+        resume.resolve()
+      }
+      const [result] = await Promise.allSettled([pending])
+      assert.deepEqual(await provider.readRecords("updateDecisions", { scope: SCOPE }), [])
+      if (result.status === "rejected")
+        assert.ok(["conflict", "stale_review", "invalid_transition"].includes(result.reason.code))
+      else assert.equal(result.value.stored, false)
+      assert.equal((await store.getMemory(designer(), proposal.id)).record.digest, edited.digest)
+      const [current] = await store.updatesFor(designer(), { memoryId: proposal.id })
+      assert.equal(current.state, "stale")
+    })
+
+    it("does not apply an update twice when the response is lost", async (t) => {
+      const { store, provider, proposal } = await proposed()
+      if (
+        !supportsIndexedDecisions(provider) ||
+        provider.atomicObservationFence !== true ||
+        provider.atomicUpdateDecision !== true
+      ) {
+        t.skip("Provider cannot atomically apply updates.")
+        return
+      }
+      const original = await store.acceptMemory(designer(), proposal.id, {
+        expectedDigest: proposal.reviewDigest,
+      })
+      const recalled = await store.recall(agent())
+      await store.reportUsage(agent(), {
+        reportId: "first-build",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "a".repeat(40),
+        used: [{ deliveryId: recalled.memories[0].deliveryId }],
+      })
+      await store.reportUsage(agent(), {
+        reportId: "second-build",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "b".repeat(40),
+        used: [{ deliveryId: recalled.memories[0].deliveryId }],
+      })
+      const [first, second] = await provider.readRecords("usedLearnings", { scope: SCOPE })
+      const score = {
+        operationId: "33333333-3333-4333-8333-333333333333",
+        efficiency: 2,
+        followed: "followed",
+        reasoning: "The agent put the label beside the field.",
+        issue: "The rule does not say where the label goes.",
+        route: { kind: "fusion", fusionTier: "max" },
+      }
+      const firstScore = await store.recordScore(agent(), { ...score, usedLearningId: first.id })
+      const secondScore = await store.recordScore(agent(), { ...score, usedLearningId: second.id })
+      const update = await store.proposeUpdate(agent(), {
+        memoryId: proposal.id,
+        versionDigest: original.digest,
+        issueKey: "label-placement",
+        issue: score.issue,
+        content: "Show a visible label above every form field.",
+        reasoning: "Naming the position removes the guess.",
+        support: [firstScore.id, secondScore.id],
+        route: score.route,
+      })
+      const interrupted = await createLearningStore({
+        provider: {
+          ...provider,
+          async appendMemoryVersion(record, options) {
+            const result = await provider.appendMemoryVersion(record, options)
+            if (options.updateDecision) throw new Error("The response was lost.")
+            return result
+          },
+        },
+        clock: () => NOW,
+      })
+      const decision = {
+        reason: "Matches reviews.",
+        operationId: "55555555-5555-4555-8555-555555555555",
+      }
+      await assert.rejects(
+        interrupted.applyUpdate(designer(), update.id, decision),
+        /response was lost/,
+      )
+      const versions = await provider.readMemoryVersions({ scope: SCOPE, ids: [proposal.id] })
+      const decisions = await provider.readRecords("updateDecisions", { scope: SCOPE })
+      assert.equal(versions.at(-1).version, original.version + 1)
+      assert.equal(versions.at(-1).content, update.proposal.content)
+      assert.equal(decisions.length, 1)
+      assert.equal(decisions[0].decision, "applied")
+      const retry = await store.applyUpdate(designer(), update.id, decision)
+      assert.equal(retry.stored, false)
+      assert.equal(retry.update.state, "applied")
+      assert.deepEqual(
+        await provider.readMemoryVersions({ scope: SCOPE, ids: [proposal.id] }),
+        versions,
+      )
+      assert.deepEqual(await provider.readRecords("updateDecisions", { scope: SCOPE }), decisions)
+    })
+
+    it(
+      "keeps a report's guidance when expiry races with its write",
+      { timeout: 60_000 },
+      async (t) => {
+        let now = NOW
+        const ready = Promise.withResolvers()
+        const resume = Promise.withResolvers()
+        let pause = false
+        const { store, provider, proposal } = await proposed()
+        if (!provider.manifest().capabilities.includes(DELETE_CAPABILITY)) {
+          t.skip("Provider does not delete records.")
+          return
+        }
+        await store.acceptMemory(designer(), proposal.id, { expectedDigest: proposal.reviewDigest })
+        const clocked = await createLearningStore({
+          provider: {
+            ...provider,
+            async appendBatch(batch, options) {
+              if (pause && batch.usageReports?.length) {
+                ready.resolve()
+                await resume.promise
+              }
+              return provider.appendBatch(batch, options)
+            },
+          },
+          clock: () => now,
+        })
+        const recalled = await clocked.recall(agent())
+        now += 366 * 24 * 60 * 60 * 1000
+        pause = true
+        const pending = clocked.reportUsage(agent(), {
+          reportId: "expiry-race",
+          guidanceIds: [recalled.guidanceId],
+          commitSha: "a".repeat(40),
+          used: [{ deliveryId: recalled.memories[0].deliveryId }],
+        })
+        try {
+          await Promise.race([
+            ready.promise,
+            pending.then(
+              () => {
+                throw new Error("The report finished before its write was paused.")
+              },
+              (error) => {
+                throw error
+              },
+            ),
+          ])
+          await clocked.expireGuidance(designer())
+        } finally {
+          resume.resolve()
+        }
+        const result = await Promise.allSettled([pending])
+        const reports = await provider.readRecords("usageReports", { scope: SCOPE })
+        const guidance = await provider.readRecords("guidance", { scope: SCOPE })
+        const deliveries = await provider.readRecords("deliveries", { scope: SCOPE })
+        if (result[0].status === "fulfilled") {
+          assert.equal(reports.length, 1)
+          assert.ok(guidance.some((record) => record.id === recalled.guidanceId))
+          assert.ok(deliveries.some((record) => record.id === recalled.memories[0].deliveryId))
+        } else {
+          assert.ok(["conflict", "not_found"].includes(result[0].reason.code))
+          assert.equal(reports.length, 0)
+          assert.deepEqual(await provider.readRecords("usedLearnings", { scope: SCOPE }), [])
+        }
+      },
+    )
+
+    it("keeps guidance reported while expiry is waiting", { timeout: 60_000 }, async (t) => {
+      let now = NOW
+      const ready = Promise.withResolvers()
+      const resume = Promise.withResolvers()
+      const { store, provider, proposal } = await proposed()
+      if (
+        !provider.manifest().capabilities.includes(DELETE_CAPABILITY) ||
+        provider.atomicUsageReferences !== true
+      ) {
+        t.skip("Provider cannot safely expire guidance.")
+        return
+      }
+      await store.acceptMemory(designer(), proposal.id, { expectedDigest: proposal.reviewDigest })
+      const clocked = await createLearningStore({
+        provider: {
+          ...provider,
+          async deleteRecords(scope, selection, options) {
+            ready.resolve()
+            await resume.promise
+            return provider.deleteRecords(scope, selection, options)
+          },
+        },
+        clock: () => now,
+      })
+      const recalled = await clocked.recall(agent())
+      const deliveryId = recalled.memories[0].deliveryId
+      now += 366 * 24 * 60 * 60 * 1000
+      const pending = clocked.expireGuidance(designer())
+      try {
+        await Promise.race([
+          ready.promise,
+          pending.then(
+            () => {
+              throw new Error("Expiry finished before its write was paused.")
+            },
+            (error) => {
+              throw error
+            },
+          ),
+        ])
+        const report = await clocked.reportUsage(agent(), {
+          reportId: "expiry-waiting",
+          guidanceIds: [recalled.guidanceId],
+          commitSha: "a".repeat(40),
+          used: [{ deliveryId }],
+        })
+        assert.equal(report.stored, true)
+      } finally {
+        resume.resolve()
+      }
+      const [result] = await Promise.allSettled([pending])
+      if (result.status === "rejected") assert.equal(result.reason.code, "conflict")
+      const guidance = await provider.readRecords("guidance", { scope: SCOPE })
+      const deliveries = await provider.readRecords("deliveries", { scope: SCOPE })
+      const reports = await provider.readRecords("usageReports", { scope: SCOPE })
+      const used = await provider.readRecords("usedLearnings", { scope: SCOPE })
+      assert.ok(guidance.some((record) => record.id === recalled.guidanceId))
+      assert.ok(deliveries.some((record) => record.id === deliveryId))
+      assert.ok(reports.some((record) => record.guidanceIds.includes(recalled.guidanceId)))
+      assert.ok(used.some((record) => record.deliveryId === deliveryId))
+    })
+
+    it("does not dismiss an update whose changes were applied", { timeout: 60_000 }, async (t) => {
+      const ready = Promise.withResolvers()
+      const resume = Promise.withResolvers()
+      let pause = false
+      const { store, provider, proposal } = await proposed((inner) => ({
+        ...inner,
+        async appendMemoryVersion(record, options) {
+          if (pause && record.accepted?.decision === "edit") {
+            ready.resolve()
+            await resume.promise
+          }
+          return inner.appendMemoryVersion(record, options)
+        },
+      }))
+      if (!supportsIndexedDecisions(provider) || provider.atomicObservationFence !== true) {
+        t.skip("Provider cannot record update evidence.")
+        return
+      }
+      const original = await store.acceptMemory(designer(), proposal.id, {
+        expectedDigest: proposal.reviewDigest,
+      })
+      const recalled = await store.recall(agent())
+      await store.reportUsage(agent(), {
+        reportId: "first-build",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "a".repeat(40),
+        used: [{ deliveryId: recalled.memories[0].deliveryId }],
+      })
+      await store.reportUsage(agent(), {
+        reportId: "second-build",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "b".repeat(40),
+        used: [{ deliveryId: recalled.memories[0].deliveryId }],
+      })
+      const [first, second] = await provider.readRecords("usedLearnings", { scope: SCOPE })
+      const score = {
+        operationId: "33333333-3333-4333-8333-333333333333",
+        efficiency: 2,
+        followed: "followed",
+        reasoning: "The agent put the label beside the field.",
+        issue: "The rule does not say where the label goes.",
+        route: { kind: "fusion", fusionTier: "max" },
+      }
+      const firstScore = await store.recordScore(agent(), { ...score, usedLearningId: first.id })
+      const secondScore = await store.recordScore(agent(), { ...score, usedLearningId: second.id })
+      const update = await store.proposeUpdate(agent(), {
+        memoryId: proposal.id,
+        versionDigest: original.digest,
+        issueKey: "label-placement",
+        issue: score.issue,
+        content: "Show a visible label above every form field.",
+        reasoning: "Naming the position removes the guess.",
+        support: [firstScore.id, secondScore.id],
+        route: score.route,
+      })
+      pause = true
+      const pending = store.applyUpdate(designer(), update.id, {
+        reason: "Matches reviews.",
+        operationId: "55555555-5555-4555-8555-555555555555",
+      })
+      try {
+        await Promise.race([
+          ready.promise,
+          pending.then(
+            () => {
+              throw new Error("The apply finished before its write was paused.")
+            },
+            (error) => {
+              throw error
+            },
+          ),
+        ])
+        await store.dismissUpdate(designer(), update.id, { reason: "Not needed." })
+      } finally {
+        resume.resolve()
+      }
+      const [result] = await Promise.allSettled([pending])
+      if (result.status === "rejected")
+        assert.ok(["conflict", "invalid_transition", "stale_review"].includes(result.reason.code))
+      const current = (await store.getMemory(designer(), proposal.id)).record
+      const [decision] = await store.updatesFor(designer(), { memoryId: proposal.id })
+      assert.ok(
+        (current.digest === original.digest && decision.state === "dismissed") ||
+          (current.content === update.proposal.content && decision.state === "applied"),
+        `Learning changed to ${current.content} with update ${decision.state}.`,
+      )
     })
 
     it("deletion: a deleted learning takes its usage records, and old guidance expires", async (t) => {
@@ -1925,6 +2458,231 @@ export function memoryProviderConformance({ name, createProvider }) {
         [["proposal_refused", "refused"]],
       )
     })
+
+    it(
+      "does not leave imported evidence without its grant when repository deletion races",
+      { timeout: 60_000 },
+      async (t) => {
+        const ready = Promise.withResolvers()
+        const resume = Promise.withResolvers()
+        let pause = false
+        const { store, provider } = await open((inner) => ({
+          ...inner,
+          async appendBatch(batch, options) {
+            if (pause && batch.collections?.length) {
+              ready.resolve()
+              await resume.promise
+            }
+            return inner.appendBatch(batch, options)
+          },
+        }))
+        if (!provider.manifest().capabilities.includes(DELETE_CAPABILITY)) {
+          t.skip("Provider does not delete records.")
+          return
+        }
+        const grantId = (await store.addGrant(designer(), grantInput())).id
+        pause = true
+        const pending = store.importHubReviewComments(agent(), weekOneLog(), {
+          grantIds: [grantId],
+        })
+        try {
+          await Promise.race([
+            ready.promise,
+            pending.then(
+              () => {
+                throw new Error("The import finished before its write was paused.")
+              },
+              (error) => {
+                throw error
+              },
+            ),
+          ])
+          await store.deleteRepository(designer())
+        } finally {
+          resume.resolve()
+        }
+        const result = await Promise.allSettled([pending])
+        const grants = await provider.readRecords("grants", { scope: SCOPE })
+        const episodes = await provider.readRecords("episodes", { scope: SCOPE })
+        const events = await provider.readRecords("events", { scope: SCOPE })
+        const collections = await provider.readRecords("collections", { scope: SCOPE })
+        if (result[0].status === "fulfilled") {
+          assert.ok(grants.some((grant) => grant.id === grantId))
+          assert.ok(episodes.length > 0 && events.length > 0 && collections.length === 1)
+        } else {
+          assert.ok(["conflict", "not_found", "grant_inactive"].includes(result[0].reason.code))
+          assert.deepEqual([episodes, events, collections], [[], [], []])
+        }
+      },
+    )
+
+    it(
+      "does not import an agent session after its repository is deleted",
+      { timeout: 60_000 },
+      async (t) => {
+        const ready = Promise.withResolvers()
+        const resume = Promise.withResolvers()
+        let pause = false
+        const { store, provider } = await open((inner) => ({
+          ...inner,
+          async appendBatch(batch, options) {
+            if (pause && batch.episodes?.length && batch.events?.length) {
+              ready.resolve()
+              await resume.promise
+            }
+            return inner.appendBatch(batch, options)
+          },
+        }))
+        if (
+          !provider.manifest().capabilities.includes(DELETE_CAPABILITY) ||
+          provider.atomicScopeDelete !== true
+        ) {
+          t.skip("Provider cannot atomically delete a repository.")
+          return
+        }
+        const grant = await store.addGrant(designer(), {
+          purposes: ["review"],
+          sources: ["agent_session"],
+          basis: "The team agreed to learn from agent sessions.",
+        })
+        pause = true
+        const pending = store.importAgentSession(
+          agent(),
+          {
+            sessionId: "session-one",
+            messages: [{ role: "user", text: "Make the buttons bigger." }],
+            outcome: { status: "success" },
+          },
+          { grantIds: [grant.id] },
+        )
+        try {
+          await Promise.race([
+            ready.promise,
+            pending.then(
+              () => {
+                throw new Error("The session import finished before its write was paused.")
+              },
+              (error) => {
+                throw error
+              },
+            ),
+          ])
+          await store.deleteRepository(designer())
+        } finally {
+          resume.resolve()
+        }
+        const [result] = await Promise.allSettled([pending])
+        assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [])
+        assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [])
+        assert.equal(result.status, "rejected")
+        assert.ok(["conflict", "not_found", "grant_inactive"].includes(result.reason.code))
+      },
+    )
+
+    it(
+      "does not recall a learning after its repository is deleted",
+      { timeout: 60_000 },
+      async (t) => {
+        const ready = Promise.withResolvers()
+        const resume = Promise.withResolvers()
+        let pause = false
+        const { store, provider, proposal } = await proposed((inner) => ({
+          ...inner,
+          async appendBatch(batch, options) {
+            if (pause && batch.guidance?.length) {
+              ready.resolve()
+              await resume.promise
+            }
+            return inner.appendBatch(batch, options)
+          },
+        }))
+        if (
+          !provider.manifest().capabilities.includes(DELETE_CAPABILITY) ||
+          provider.atomicScopeDelete !== true
+        ) {
+          t.skip("Provider cannot atomically delete a repository.")
+          return
+        }
+        const accepted = await store.acceptMemory(designer(), proposal.id, {
+          expectedDigest: proposal.reviewDigest,
+        })
+        pause = true
+        const pending = store.recall(agent())
+        try {
+          await Promise.race([
+            ready.promise,
+            pending.then(
+              () => {
+                throw new Error("Recall finished before its write was paused.")
+              },
+              (error) => {
+                throw error
+              },
+            ),
+          ])
+          await store.deleteRepository(designer())
+        } finally {
+          resume.resolve()
+        }
+        const [result] = await Promise.allSettled([pending])
+        assert.deepEqual(await provider.readRecords("deliveries", { scope: SCOPE }), [])
+        assert.deepEqual(await provider.readMemoryVersions({ scope: SCOPE }), [])
+        if (result.status === "fulfilled") {
+          assert.deepEqual(result.value.memories, [])
+          assert.ok(!result.value.text.includes(accepted.content))
+        } else {
+          assert.ok(["conflict", "not_found", "stale_review"].includes(result.reason.code))
+        }
+      },
+    )
+
+    it(
+      "deletes an import that finishes while repository deletion is waiting",
+      { timeout: 60_000 },
+      async (t) => {
+        const ready = Promise.withResolvers()
+        const resume = Promise.withResolvers()
+        const { store, provider } = await open((inner) => ({
+          ...inner,
+          async deleteRecords(scope, selection, options) {
+            ready.resolve()
+            await resume.promise
+            return inner.deleteRecords(scope, selection, options)
+          },
+        }))
+        if (
+          !provider.manifest().capabilities.includes(DELETE_CAPABILITY) ||
+          provider.atomicScopeDelete !== true
+        ) {
+          t.skip("Provider cannot atomically delete a repository.")
+          return
+        }
+        const grantId = (await store.addGrant(designer(), grantInput())).id
+        const pending = store.deleteRepository(designer())
+        try {
+          await Promise.race([
+            ready.promise,
+            pending.then(
+              () => {
+                throw new Error("The deletion finished before its write was paused.")
+              },
+              (error) => {
+                throw error
+              },
+            ),
+          ])
+          await store.importHubReviewComments(agent(), weekOneLog(), { grantIds: [grantId] })
+          assert.ok((await provider.readRecords("episodes", { scope: SCOPE })).length > 0)
+          assert.ok((await provider.readRecords("events", { scope: SCOPE })).length > 0)
+          assert.equal((await provider.readRecords("collections", { scope: SCOPE })).length, 1)
+        } finally {
+          resume.resolve()
+        }
+        await pending
+        for (const stream of ["grants", "episodes", "events", "collections", "audit"])
+          assert.deepEqual(await provider.readRecords(stream, { scope: SCOPE }), [], stream)
+      },
+    )
 
     it("stores only one of two imports that race with different contents under one snapshot ID", async () => {
       const { store, provider } = await open()

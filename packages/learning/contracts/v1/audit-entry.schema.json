@@ -42,6 +42,7 @@
         "memory.delete",
         "usage.report",
         "usage.score",
+        "update.draft",
         "update.propose",
         "update.decide",
         "guidance.expire",
@@ -84,6 +85,7 @@
     },
     "outcome": { "enum": ["ok", "refused"] },
     "reason": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "snapshotDigest": { "$ref": "common.schema.json#/$defs/digest" },
     "provider": {
       "type": "object",
       "additionalProperties": false,

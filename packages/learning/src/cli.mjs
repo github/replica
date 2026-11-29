@@ -1597,6 +1597,7 @@ async function analyze(session) {
       "10",
     ])
     const scored = new Set()
+    const toDraft = new Set()
     const updates = []
     if (commitSha) {
       const reports = (await step("usage", ["usage", "--commit", commitSha]))?.reports ?? []
@@ -1614,12 +1615,15 @@ async function analyze(session) {
             operationIdFor(`analyze-score:${used.id}`),
             ...(diff ? ["--diff-file", diffFile] : []),
           ])
-          if (result?.stored) scored.add(used.memoryId)
+          if (result) {
+            toDraft.add(used.memoryId)
+            if (result.stored) scored.add(used.memoryId)
+          }
         }
       } finally {
         await rm(temporary, { recursive: true, force: true })
       }
-      for (const memoryId of scored) {
+      for (const memoryId of toDraft) {
         const result = await step("propose-update", ["propose-update", memoryId])
         updates.push(...(result?.proposals ?? []))
       }

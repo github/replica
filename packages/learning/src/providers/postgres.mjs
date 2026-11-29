@@ -9,11 +9,17 @@ import {
   assertQuery,
   assertSnapshotIds,
   assertDecisionFence,
+  assertObservationCommit,
+  assertUsageReferences,
+  assertUsageReferenceRequest,
+  assertUnreferencedGuidance,
+  assertExpectedMemory,
   assertStorable,
   assertStream,
   batchWrites,
   decisionGenerationFence,
   deletionPlan,
+  observationFenceScope,
   redactionProblem,
 } from "../provider-contract.mjs"
 import { PRODUCER, SCHEMA_VERSIONS } from "../records.mjs"
@@ -159,12 +165,64 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
     return decisionGenerationFence(scope, rows[0]?.generation ?? 0)
   }
 
-  async function write(batch, { audit = [], expectedCollection, expectedMigrations } = {}) {
+  async function write(
+    batch,
+    {
+      audit = [],
+      expectedCollection,
+      expectedMigrations,
+      expectedObservationFence,
+      beforeObservationCommit,
+      requiredUsageReferences,
+      expectedMemoryVersion,
+    } = {},
+  ) {
+    assertObservationCommit(expectedObservationFence, beforeObservationCommit)
+    assertUsageReferenceRequest(requiredUsageReferences)
     const writes = batchWrites(batch, audit)
     const scopes = [...writes.values()].flat().map((record) => canonicalJson(record.scope))
+    const scope =
+      expectedObservationFence === undefined
+        ? undefined
+        : observationFenceScope(expectedObservationFence)
+    if (scope) scopes.push(canonicalJson(scope))
+    if (requiredUsageReferences) scopes.push(canonicalJson(requiredUsageReferences.scope))
+    if (expectedMemoryVersion) scopes.push(canonicalJson(expectedMemoryVersion.scope))
     if (expectedCollection) scopes.push(canonicalJson(expectedCollection.scope))
     if (expectedMigrations) scopes.push(canonicalJson(expectedMigrations.scope))
     return transaction(scopes, async (client) => {
+      if (scope)
+        assertDecisionFence(expectedObservationFence.token, await fence(client, scope, true))
+      if (expectedMemoryVersion) {
+        const { rows } = await client.query(
+          "select scope_key, digest from replica_learning.memory_versions where id = $1 order by version desc limit 1",
+          [expectedMemoryVersion.id],
+        )
+        const row = rows[0]
+        assertExpectedMemory(
+          expectedMemoryVersion,
+          row && row.scope_key === canonicalJson(expectedMemoryVersion.scope)
+            ? { scope: expectedMemoryVersion.scope, digest: row.digest }
+            : null,
+        )
+      }
+      if (requiredUsageReferences) {
+        const { rows } = await client.query(
+          `select stream, id from replica_learning.records where scope_key = $1 and
+           ((stream = 'guidance' and id = any($2::text[])) or
+            (stream = 'deliveries' and id = any($3::text[])))`,
+          [
+            canonicalJson(requiredUsageReferences.scope),
+            requiredUsageReferences.guidanceIds,
+            requiredUsageReferences.deliveryIds,
+          ],
+        )
+        assertUsageReferences(
+          requiredUsageReferences,
+          rows.filter((row) => row.stream === "guidance"),
+          rows.filter((row) => row.stream === "deliveries"),
+        )
+      }
       await assertMigrations(client, expectedMigrations)
       if (expectedCollection) {
         const { rows } = await client.query(
@@ -181,6 +239,7 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
         const result = await insert(client, stream, records)
         if (Object.hasOwn(batch, stream)) counts[stream] = result
       }
+      beforeObservationCommit?.()
       return counts
     })
   }
@@ -214,6 +273,11 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
 
   return {
     atomicDecisionFence: true,
+    atomicObservationFence: true,
+    atomicObservationCommit: true,
+    atomicScopeDelete: true,
+    atomicUsageReferences: true,
+    atomicUpdateDecision: true,
     atomicCollectionImport: true,
     atomicMigrationRedactions: true,
     atomicMigrationFence: true,
@@ -423,10 +487,20 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
 
     async appendMemoryVersion(
       record,
-      { expectedPreviousDigest = null, expectedDecisionFence, audit = [], expectedMigrations } = {},
+      {
+        expectedPreviousDigest = null,
+        expectedDecisionFence,
+        audit = [],
+        expectedMigrations,
+        updateDecision,
+      } = {},
     ) {
       assertStorable([record])
       assertStorable(audit)
+      const decisions = updateDecision ? [updateDecision] : []
+      assertStorable(decisions)
+      if (decisions.some((entry) => canonicalJson(entry.scope) !== canonicalJson(record.scope)))
+        throw new LearningError("invalid_input", "An update decision must share the memory scope.")
       if (!Number.isSafeInteger(record.version) || record.version < 1)
         throw new LearningError("invalid_input", "A memory version needs a positive version.")
       const scope = canonicalJson(record.scope)
@@ -452,6 +526,7 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
           )
             throw new ProviderConflictError("The memory changed since it was read.")
           await insertMemoryVersion(client, record, scope)
+          await insert(client, "updateDecisions", decisions)
           await insert(client, "audit", audit)
         },
       )
@@ -635,12 +710,38 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
       })
     },
 
-    async deleteRecords(scope, selection, { audit = [] } = {}) {
+    async deleteRecords(scope, selection, { audit = [], unreferencedGuidance } = {}) {
       const plan = deletionPlan(scope, selection)
       assertStorable(audit)
       const key = canonicalJson(scope)
       return transaction([key], async (client) => {
+        if (unreferencedGuidance) {
+          const { rows } = await client.query(
+            "select body from replica_learning.records where scope_key = $1 and stream = 'usageReports'",
+            [key],
+          )
+          assertUnreferencedGuidance(
+            unreferencedGuidance,
+            rows.map(({ body }) => JSON.parse(body)),
+          )
+        }
         const records = {}
+        if (selection?.all === true) {
+          const { rows } = await client.query(
+            `with deleted as (
+               delete from replica_learning.records where scope_key = $1 returning stream
+             ) select stream, count(*) as count from deleted group by stream`,
+            [key],
+          )
+          for (const stream of Object.keys(STREAMS)) records[stream] = 0
+          for (const { stream, count } of rows) records[stream] = Number(count)
+          const { rowCount: memories } = await client.query(
+            "delete from replica_learning.memory_versions where scope_key = $1",
+            [key],
+          )
+          await insert(client, "audit", audit)
+          return { records, memories }
+        }
         for (const [stream, ids] of plan.records) {
           const { rowCount } = await client.query(
             "delete from replica_learning.records where stream = $1 and scope_key = $2 and id = any($3::text[])",

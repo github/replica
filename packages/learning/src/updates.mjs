@@ -92,12 +92,14 @@ export function createCopilotDrafter({
  */
 export function updateEvidence(outcomes, version) {
   const latest = new Map()
-  for (const outcome of [...outcomes].sort((a, b) => a.scoredAt.localeCompare(b.scoredAt)))
-    if (outcome.version === version) latest.set(outcome.usedLearningId, outcome)
-  // A rescored use keeps its first place in the map, so sort again to keep the newest last.
-  const eligible = [...latest.values()]
-    .filter((outcome) => outcome.inputs.some((input) => INDEPENDENT_INPUTS.includes(input)))
-    .sort((a, b) => a.scoredAt.localeCompare(b.scoredAt))
+  for (const outcome of outcomes)
+    if (outcome.version === version) {
+      latest.delete(outcome.usedLearningId)
+      latest.set(outcome.usedLearningId, outcome)
+    }
+  const eligible = [...latest.values()].filter((outcome) =>
+    outcome.inputs.some((input) => INDEPENDENT_INPUTS.includes(input)),
+  )
   return {
     problems: eligible.filter(
       (outcome) => outcome.followed === "followed" && outcome.efficiency <= 2 && outcome.issue,
@@ -138,9 +140,8 @@ export function updateAllowed({ support, successes, dismissedBuilds, content, cu
  *
  * Returns insufficient_evidence when no issue has appeared in enough Builds yet, and
  * up_to_date when a run that saved proposals already saw the same scores for this version.
- * A run keeps all its proposals or none, so a failed run is drafted again in full. A host
- * runs it only after new scores arrive, since a run Copilot answers without a change is not
- * recorded.
+ * A run keeps all its proposals or none, so a failed run is drafted again in full. A run
+ * that finds no change records the evidence it saw so the same retry spends nothing.
  *
  * @param {object} store A learning store.
  * @param {object} context The store context, with the drafting agent as principal.
@@ -180,7 +181,14 @@ export async function proposeUpdates(store, context, { drafter, memoryId }) {
   )
   // Timestamps do not prove which scores a run saw: writes can arrive late or share a time.
   const evidenceDigest = digestOf(evidence.map((outcome) => outcome.id).sort())
-  if (earlier.some((update) => update.evidenceDigest === evidenceDigest))
+  if (
+    earlier.some((update) => update.evidenceDigest === evidenceDigest) ||
+    (await store.hasDraftedUpdate?.(context, {
+      memoryId,
+      versionDigest: record.digest,
+      evidenceDigest,
+    }))
+  )
     return result("up_to_date")
   const known = new Map(
     earlier.flatMap((update) => (update.withheld ? [] : [[update.issueKey, update.issue]])),
@@ -221,17 +229,21 @@ export async function proposeUpdates(store, context, { drafter, memoryId }) {
       (id) => (byId.has(id) ? [byId.get(id)] : []),
     )
     if (!ISSUE_KEY.test(issueKey) || issueKey.length > 128 || !issue || !reasoning) continue
-    const dismissedAt = earlier
-      .filter((update) => update.issueKey === issueKey && update.state === "dismissed")
-      .map((update) => update.decision.decidedAt)
-      .reduce((last, at) => (at > last ? at : last), "")
-    const dismissedBuilds = dismissedAt
-      ? new Set(
-          outcomes
-            .filter((outcome) => outcome.scoredAt <= dismissedAt)
-            .map((outcome) => outcome.commitSha),
-        )
-      : undefined
+    const dismissals = earlier.filter(
+      (update) => update.issueKey === issueKey && update.state === "dismissed",
+    )
+    const dismissedBuilds = dismissals.length ? new Set() : undefined
+    for (const { decision } of dismissals) {
+      const last = decision.lastScoreId
+        ? outcomes.findIndex((outcome) => outcome.id === decision.lastScoreId)
+        : -1
+      const seen = decision.lastScoreId
+        ? last < 0
+          ? outcomes
+          : outcomes.slice(0, last + 1)
+        : outcomes.filter((outcome) => outcome.scoredAt <= decision.decidedAt)
+      for (const outcome of seen) dismissedBuilds.add(outcome.commitSha)
+    }
     if (!updateAllowed({ support, successes, dismissedBuilds, content, current: record.content }))
       continue
     drafts.push({
@@ -258,6 +270,17 @@ export async function proposeUpdates(store, context, { drafter, memoryId }) {
       proposals = saved.map((item) => ({ ...item.proposal, stored: item.stored }))
     } catch (error) {
       // Copilot was already paid, so a failed save must still report what it cost.
+      if (error instanceof LearningError) error.details = { ...error.details, usage }
+      throw error
+    }
+  else
+    try {
+      await store.recordDraftedUpdate?.(context, {
+        memoryId,
+        versionDigest: record.digest,
+        evidenceDigest,
+      })
+    } catch (error) {
       if (error instanceof LearningError) error.details = { ...error.details, usage }
       throw error
     }
