@@ -63,9 +63,10 @@ describe("agent sessions", () => {
   })
 
   it("updates a session sent again without rewriting earlier messages", async () => {
+    let now = Date.parse("2026-10-09T12:00:00Z")
     const store = await createLearningStore({
       provider: createInMemoryProvider(),
-      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+      clock: () => now,
     })
     const grant = await store.addGrant(designer(), {
       purposes: ["review"],
@@ -84,6 +85,7 @@ describe("agent sessions", () => {
     const before = await store.queryObservations(designer(), { purpose: "review" })
 
     const again = await store.importAgentSession(COPILOT, first, { grantIds: [grant.id] })
+    now += 60 * 60 * 1000
     const updated = await store.importAgentSession(
       COPILOT,
       {
@@ -113,6 +115,11 @@ describe("agent sessions", () => {
     ]
     assert.equal(agentEdit.supersedes, before.events[1].id)
     assert.equal(outcome.supersedes, before.events[2].id)
+    // An edited message stays dated when it was first sent; a new outcome is dated now.
+    assert.deepEqual(
+      [agentEdit.at, outcome.at],
+      [before.events[1].at, "2026-10-09T13:00:00.000000Z"],
+    )
   })
 
   it("refuses a resent message that changes its author or time, even with new text", async () => {

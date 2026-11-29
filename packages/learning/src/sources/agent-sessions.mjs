@@ -259,14 +259,15 @@ export function sessionEpisode({ session, scope, grantIds, principal, importedAt
  * silently ignored, because evidence is dated and attributed by its first version.
  */
 export function sessionEvents({ session, scope, episodeId, principal, existing, now }) {
-  const { add, added } = timeline({ episodeId, scope, existing })
+  const { add, added, firstAt } = timeline({ episodeId, scope, existing })
   for (const message of session.messages) {
     const type = message.role === "user" ? "user_message" : "agent_message"
     const actor = message.role === "user" ? session.user : principal
     add(
       message.sequence,
       type,
-      message.at ?? now,
+      // An edit keeps its first version's time, so it stays in the same evidence window.
+      message.at ?? firstAt(message.sequence) ?? now,
       actor,
       { text: message.text, sequence: message.sequence },
       (latest) => {
@@ -333,7 +334,7 @@ export function noteEpisode({ note, session, scope, grantIds, principal, importe
  * a later session that knows the person by another name does not fail on an old note.
  */
 export function noteEvents({ note, session, scope, episodeId, principal, existing, now }) {
-  const { add, added } = timeline({ episodeId, scope, existing })
+  const { add, added, firstAt } = timeline({ episodeId, scope, existing })
   for (const [index, entry] of note.entries.entries()) {
     const person = entry.role === "author"
     const actor = !person
@@ -344,7 +345,7 @@ export function noteEvents({ note, session, scope, episodeId, principal, existin
     add(
       entry.position,
       person ? "user_message" : "agent_message",
-      now,
+      firstAt(entry.position) ?? now,
       actor,
       {
         text: entry.text,
@@ -394,7 +395,11 @@ function timeline({ episodeId, scope, existing }) {
       ...(latest ? { supersedes: latest.id } : {}),
     })
   }
-  return { add, added }
+  /** When a position's first version was recorded, if it has one. */
+  function firstAt(position) {
+    return byId.get(eventId(episodeId, position, null))?.at
+  }
+  return { add, added, firstAt }
 }
 
 function eventId(episodeId, position, after) {
