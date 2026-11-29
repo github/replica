@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { agent, designer, weekOneLabels, weekOneLog } from "../conformance/index.mjs"
+import { createRecurrenceConsolidator } from "../src/consolidators/recurrence.mjs"
 import {
   createCopilotEvaluator,
   MAX_DIFF_CHARACTERS,
@@ -8,8 +10,25 @@ import {
 import { createCopilotDrafter } from "../src/updates.mjs"
 import { connectCopilot } from "../src/labelers/copilot.mjs"
 import { LearningError } from "../src/errors.mjs"
+import { createInMemoryProvider } from "../src/providers/in-memory.mjs"
+import { createHostKeptScreenshotStore } from "../src/screenshots.mjs"
+import { createLearningStore } from "../src/store.mjs"
 
 const ANSWER = { efficiency: 4, followed: "followed", reasoning: "The label stayed visible." }
+
+/** Accept a learning based on the supplied review grant and recall it. */
+async function acceptedLearning(store, grant) {
+  await store.importHubReviewComments(agent(), weekOneLog(), { grantIds: [grant.id] })
+  await store.annotate(agent(), weekOneLabels().labels)
+  const { proposals } = await store.consolidate(agent(), {
+    consolidator: createRecurrenceConsolidator(),
+    window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+  })
+  await store.acceptMemory(designer(), proposals[0].id, {
+    expectedDigest: proposals[0].reviewDigest,
+  })
+  return store.recall(agent())
+}
 
 /** A Copilot SDK whose sessions answer from a script and record what they were asked. */
 function fakeSdk({ fusionTier, chosenModel = "gpt-test", refuse = () => false }) {
@@ -161,7 +180,299 @@ describe("Copilot answer formats", () => {
   })
 })
 
+describe("createCopilotEvaluator()", () => {
+  it("does not send evidence or fall back when authorization is refused", async () => {
+    const { sdk, sessions } = fakeSdk({ fusionTier: undefined })
+    const evaluator = createCopilotEvaluator({ connect: () => connectCopilot({ sdk }) })
+    const refusal = new LearningError("unavailable", "Evaluation consent ended.")
+    const prompt = "Sensitive evaluation evidence."
+    const attachments = [{ type: "blob", data: "c2Vuc2l0aXZl", mimeType: "image/png" }]
+    let sessionsAtAuthorization = 0
+    let error
+
+    try {
+      await evaluator.evaluate({
+        prompt,
+        attachments,
+        async authorizeSend() {
+          sessionsAtAuthorization = sessions.length
+          throw refusal
+        },
+      })
+    } catch (caught) {
+      error = caught
+    } finally {
+      await evaluator.close()
+    }
+
+    assert.ok(sessions.length > 0)
+    const sent = sessions.flatMap((session) => session.sent)
+    assert.equal(
+      sent.some((message) => message.prompt === prompt),
+      false,
+    )
+    assert.equal(
+      sent.some((message) =>
+        message.attachments?.some((item) => item.data === attachments[0].data),
+      ),
+      false,
+    )
+    assert.ok(sessionsAtAuthorization > 0)
+    assert.equal(error?.code, refusal.code)
+    assert.equal(error?.message, refusal.message)
+  })
+})
+
 describe("scoreUsedLearning()", () => {
+  it("does not keep or return reasoning when review consent ends during scoring", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const usedLearningId = report.used[0].id
+    const usage = [{ model: "m", inputTokens: 1, outputTokens: 1, nanoAiu: 7 }]
+    const evaluator = {
+      async evaluate() {
+        await store.withdrawGrant(designer(), grant.id, { purposes: ["review"] })
+        return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage }
+      },
+    }
+
+    await assert.rejects(
+      scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId,
+        operationId: "33333333-3333-4333-8333-333333333333",
+      }),
+      (error) => {
+        assert.equal(error.code, "unavailable")
+        assert.deepEqual(error.details?.usage, usage)
+        assert.doesNotMatch(
+          `${error.message} ${JSON.stringify(error.details)}`,
+          /The label stayed visible\./,
+        )
+        return true
+      },
+    )
+    const scores = await provider.readRecords("scores", { scope: agent().scope })
+    assert.deepEqual(scores, [])
+  })
+
+  it("does not keep a score when review consent ends before the score is saved", async () => {
+    const provider = createInMemoryProvider()
+    let store
+    let grant
+    let withdrawn = false
+    store = await createLearningStore({
+      provider: {
+        ...provider,
+        async appendBatch(batch, options) {
+          if (batch.scores?.length) {
+            await store.withdrawGrant(designer(), grant.id, { purposes: ["review"] })
+            withdrawn = true
+          }
+          return provider.appendBatch(batch, options)
+        },
+      },
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const usage = [{ model: "m", inputTokens: 1, outputTokens: 1, nanoAiu: 7 }]
+    const evaluator = {
+      async evaluate() {
+        return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage }
+      },
+    }
+
+    let result
+    let error
+    try {
+      result = await scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "33333333-3333-4333-8333-333333333333",
+      })
+    } catch (caught) {
+      error = caught
+    }
+
+    assert.equal(withdrawn, true)
+    assert.deepEqual(await provider.readRecords("scores", { scope: agent().scope }), [])
+    assert.equal(result, undefined)
+    assert.ok(error instanceof LearningError)
+    assert.ok(["conflict", "unavailable"].includes(error.code))
+    assert.deepEqual(error.details?.usage, usage)
+    assert.doesNotMatch(
+      `${error.message} ${JSON.stringify(error.details)}`,
+      /The label stayed visible\./,
+    )
+  })
+
+  it("does not keep a score when review consent expires before the score is saved", async () => {
+    const provider = createInMemoryProvider()
+    let now = Date.parse("2026-10-09T12:00:00Z")
+    const expiresAt = "2026-10-09T12:01:00.000000Z"
+    let expired = false
+    const store = await createLearningStore({
+      provider: {
+        ...provider,
+        async appendBatch(batch, options) {
+          if (batch.scores?.length) {
+            now = Date.parse(expiresAt)
+            expired = true
+          }
+          return provider.appendBatch(batch, options)
+        },
+      },
+      clock: () => now,
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+      expiresAt,
+    })
+    await store.addGrant(designer(), {
+      purposes: ["instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const usage = [{ model: "m", inputTokens: 1, outputTokens: 1, nanoAiu: 7 }]
+    const evaluator = {
+      async evaluate() {
+        return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage }
+      },
+    }
+
+    let result
+    let error
+    try {
+      result = await scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "33333333-3333-4333-8333-333333333333",
+      })
+    } catch (caught) {
+      error = caught
+    }
+
+    assert.equal(expired, true)
+    assert.deepEqual(await provider.readRecords("scores", { scope: agent().scope }), [])
+    assert.equal(result, undefined)
+    assert.ok(error instanceof LearningError)
+    assert.ok(["conflict", "unavailable"].includes(error.code))
+    assert.deepEqual(error.details?.usage, usage)
+    assert.doesNotMatch(
+      `${error.message} ${JSON.stringify(error.details)}`,
+      /The label stayed visible\./,
+    )
+  })
+
+  it("does not send a screenshot when its consent ends during the host read", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+      screenshots: createHostKeptScreenshotStore(),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const screenshotGrant = await store.addGrant(designer(), {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      consentGrantId: screenshotGrant.id,
+      used: [
+        {
+          deliveryId: recall.memories[0].deliveryId,
+          after: {
+            route: "/",
+            viewport: { width: 1280, height: 800 },
+            theme: "light",
+            capturedAt: "2026-10-09T12:00:00.000000Z",
+            bytes: png,
+          },
+        },
+      ],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const usedLearningId = report.used[0].id
+    let read = false
+    const attachments = []
+    const evaluator = {
+      async evaluate(request) {
+        attachments.push(...request.attachments)
+        return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+      },
+    }
+
+    try {
+      await scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId,
+        operationId: "33333333-3333-4333-8333-333333333333",
+        async readScreenshot() {
+          read = true
+          await store.withdrawGrant(designer(), screenshotGrant.id, { purposes: ["evaluation"] })
+          return png
+        },
+      })
+    } catch (error) {
+      assert.ok(error instanceof LearningError)
+      assert.ok(["unavailable", "unsupported"].includes(error.code))
+    }
+
+    assert.equal(read, true)
+    assert.deepEqual(attachments, [])
+  })
+
   it("removes known secrets from scoring evidence before sending it to the evaluator", async () => {
     const token = "ghp_" + "a".repeat(36)
     const password = "example-password-123"
@@ -169,6 +480,9 @@ describe("scoreUsedLearning()", () => {
     const diffPassword = "example-diff-789"
     const diffPrefix = `+ PASSWORD=${diffPassword}\n`
     const store = {
+      async authorizeEvaluation(_context, _request, start) {
+        return start()
+      },
       async scoreFor() {
         return null
       },
@@ -215,6 +529,9 @@ describe("scoreUsedLearning()", () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])
     const recorded = []
     const store = {
+      async authorizeEvaluation(_context, _request, start) {
+        return start()
+      },
       async scoreFor() {
         return null
       },
@@ -264,6 +581,9 @@ describe("scoreUsedLearning()", () => {
   it("tells the evaluator a reviewer confirmed the work and keeps that as an input", async () => {
     const recorded = []
     const store = {
+      async authorizeEvaluation(_context, _request, start) {
+        return start()
+      },
       async scoreFor() {
         return null
       },
@@ -303,6 +623,9 @@ describe("scoreUsedLearning()", () => {
 
   it("keeps no score when the evaluator gives a low score without naming the issue", async () => {
     const store = {
+      async authorizeEvaluation(_context, _request, start) {
+        return start()
+      },
       async scoreFor() {
         return null
       },
@@ -340,6 +663,9 @@ describe("scoreUsedLearning()", () => {
   it("returns a retried attempt's score without asking Copilot again", async () => {
     const kept = { id: "score_1", efficiency: 3, route: { kind: "fusion", fusionTier: "max" } }
     const store = {
+      async authorizeEvaluation(_context, _request, start) {
+        return start()
+      },
       async scoreFor() {
         return kept
       },
@@ -365,6 +691,9 @@ describe("scoreUsedLearning()", () => {
 
   it("reports what Copilot cost when the score cannot be saved", async () => {
     const store = {
+      async authorizeEvaluation(_context, _request, start) {
+        return start()
+      },
       async scoreFor() {
         return null
       },

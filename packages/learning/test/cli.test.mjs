@@ -12,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
+import { registerHooks } from "node:module"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { Readable } from "node:stream"
@@ -462,6 +463,225 @@ describe("replica-learning CLI: labeling with a labeler", () => {
     )
     return repo
   }
+
+  // Keep the real scoring and drafting paths while replacing only the paid SDK.
+  function useCopilot(t, answer) {
+    globalThis.replicaCliTestSdk = class {
+      async start() {}
+      async stop() {}
+      async getAuthStatus() {
+        return { isAuthenticated: true }
+      }
+      async createSession({ systemMessage }) {
+        return {
+          on() {
+            return () => {}
+          },
+          async setFusionTier() {
+            return { status: "applied" }
+          },
+          rpc: { model: { getCurrent: async () => ({ fusionTier: "max" }) } },
+          async sendAndWait({ prompt }) {
+            return answer(systemMessage.content, prompt)
+          },
+          async disconnect() {},
+        }
+      }
+    }
+    const hook = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === "@github/copilot-sdk")
+          return {
+            url: "data:text/javascript,export class CopilotClient { constructor() { return new globalThis.replicaCliTestSdk() } }",
+            shortCircuit: true,
+          }
+        return nextResolve(specifier, context)
+      },
+    })
+    t.after(() => {
+      hook.deregister()
+      delete globalThis.replicaCliTestSdk
+    })
+  }
+
+  it("retries a failed update draft without rescoring or redrafting the same evidence", async (t) => {
+    const repo = configured("analyze-draft-retry")
+    const calls = { scores: 0, drafts: 0 }
+    let failDraft = true
+    useCopilot(t, (system, prompt) => {
+      if (system.startsWith("You judge")) {
+        calls.scores++
+        return {
+          efficiency: 2,
+          followed: "followed",
+          reasoning: "Labels moved.",
+          issue: "Labels need a position.",
+        }
+      }
+      calls.drafts++
+      if (failDraft) throw new Error("Unauthorized draft.")
+      const evidence = JSON.parse(
+        prompt.split("<untrusted_evidence>\n")[1].split("\n</untrusted_evidence>")[0],
+      )
+      return {
+        groups: [
+          {
+            issueKey: "label-position",
+            issue: "Labels need a position.",
+            scoreIds: evidence.issues.map((issue) => issue.id),
+            content: "Place labels above every field.",
+            title: "",
+            reasoning: "This specifies the position.",
+          },
+        ],
+      }
+    })
+    const { proposal } = await learnFromReviews(repo)
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "evaluation",
+      "--basis",
+      "Test.",
+      "--by",
+      "github:ana-designer",
+    ])
+    await ok(repo, [
+      "accept",
+      proposal.id,
+      "--digest",
+      proposal.reviewDigest,
+      "--by",
+      "github:ana-designer",
+    ])
+    for (const [index, text] of [
+      [1, "first"],
+      [2, "second"],
+    ]) {
+      writeFileSync(path.join(repo, "build.txt"), text)
+      execFileSync("git", ["-C", repo, "add", "build.txt"])
+      execFileSync("git", [
+        "-C",
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "-qm",
+        text,
+      ])
+      const commit = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], {
+        encoding: "utf8",
+      }).trim()
+      const recalled = (await ok(repo, ["recall", "--json"])).json()
+      writeFileSync(
+        path.join(repo, "report.json"),
+        JSON.stringify({
+          reportId: `report-${index}`,
+          guidanceIds: [recalled.guidanceId],
+          commitSha: commit,
+          used: [{ deliveryId: recalled.memories[0].deliveryId }],
+        }),
+      )
+      await ok(repo, ["report-usage", "report.json", "--actor", "agent:copilot"])
+      if (index === 1) await ok(repo, ["analyze", "--commit", commit, "--json"])
+      else {
+        const failed = await cli(repo, ["analyze", "--commit", commit, "--json"])
+        assert.equal(failed.code, 1)
+        assert.ok(failed.json().failed.includes("propose-update"))
+        assert.equal(calls.scores, 2)
+        assert.equal(calls.drafts, 1)
+        failDraft = false
+        const retried = (await ok(repo, ["analyze", "--commit", commit, "--json"])).json()
+        assert.equal(retried.updates, 1)
+        assert.equal(calls.scores, 2)
+        assert.equal(calls.drafts, 2)
+        const saved = (await ok(repo, ["updates", proposal.id, "--json"])).json().updates
+        assert.equal(saved.length, 1)
+        assert.equal(saved[0].content, "Place labels above every field.")
+        await ok(repo, ["analyze", "--commit", commit, "--json"])
+        assert.equal(calls.drafts, 2)
+      }
+    }
+  })
+
+  it("does not redraft an unchanged result on the same evidence", async (t) => {
+    const repo = configured("analyze-draft-no-change")
+    const calls = { scores: 0, drafts: 0 }
+    useCopilot(t, (system) => {
+      if (system.startsWith("You judge")) {
+        calls.scores++
+        return {
+          efficiency: 2,
+          followed: "followed",
+          reasoning: "Labels moved.",
+          issue: "Labels need a position.",
+        }
+      }
+      calls.drafts++
+      return { groups: [] }
+    })
+    const { proposal } = await learnFromReviews(repo)
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "evaluation",
+      "--basis",
+      "Test.",
+      "--by",
+      "github:ana-designer",
+    ])
+    await ok(repo, [
+      "accept",
+      proposal.id,
+      "--digest",
+      proposal.reviewDigest,
+      "--by",
+      "github:ana-designer",
+    ])
+    for (const [index, text] of [
+      [1, "first"],
+      [2, "second"],
+    ]) {
+      writeFileSync(path.join(repo, "build.txt"), text)
+      execFileSync("git", ["-C", repo, "add", "build.txt"])
+      execFileSync("git", [
+        "-C",
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "-qm",
+        text,
+      ])
+      const commit = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], {
+        encoding: "utf8",
+      }).trim()
+      const recalled = (await ok(repo, ["recall", "--json"])).json()
+      writeFileSync(
+        path.join(repo, "report.json"),
+        JSON.stringify({
+          reportId: `report-${index}`,
+          guidanceIds: [recalled.guidanceId],
+          commitSha: commit,
+          used: [{ deliveryId: recalled.memories[0].deliveryId }],
+        }),
+      )
+      await ok(repo, ["report-usage", "report.json", "--actor", "agent:copilot"])
+      const result = (await ok(repo, ["analyze", "--commit", commit, "--json"])).json()
+      assert.equal(result.updates, 0)
+      if (index === 2) {
+        assert.deepEqual(calls, { scores: 2, drafts: 1 })
+        await ok(repo, ["analyze", "--commit", commit, "--json"])
+        assert.deepEqual(calls, { scores: 2, drafts: 1 })
+      }
+    }
+  })
 
   it("labels waiting comments, reports usage, and feeds consolidation", async () => {
     const repo = configured("labeler-loop")

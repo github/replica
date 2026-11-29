@@ -13,6 +13,11 @@ import {
   STREAMS,
   assertQuery,
   assertDecisionFence,
+  assertObservationCommit,
+  assertUsageReferences,
+  assertUsageReferenceRequest,
+  assertUnreferencedGuidance,
+  assertExpectedMemory,
   assertSnapshotIds,
   assertStorable,
   assertStream,
@@ -21,6 +26,7 @@ import {
   deletionPlan,
   matchesQuery,
   newRecords,
+  observationFenceScope,
   redactionProblem,
 } from "../provider-contract.mjs"
 import { PRODUCER, SCHEMA_VERSIONS } from "../records.mjs"
@@ -494,15 +500,53 @@ export function createJsonLinesMemoryProvider({
   }
 
   /** Append to several streams in one write under the lock. Every record is checked first. */
-  async function write(batch, { audit = [] } = {}) {
+  async function write(
+    batch,
+    {
+      audit = [],
+      expectedObservationFence,
+      beforeObservationCommit,
+      requiredUsageReferences,
+      expectedMemoryVersion,
+    } = {},
+  ) {
+    assertObservationCommit(expectedObservationFence, beforeObservationCommit)
+    assertUsageReferenceRequest(requiredUsageReferences)
     const writes = batchWrites(batch, audit)
+    const scope =
+      expectedObservationFence === undefined
+        ? undefined
+        : observationFenceScope(expectedObservationFence)
     return withLock(async () => {
+      if (scope) assertDecisionFence(expectedObservationFence.token, await fence(scope))
+      if (expectedMemoryVersion)
+        assertExpectedMemory(
+          expectedMemoryVersion,
+          (await readStream("memories")).records.findLast(
+            (record) => record.id === expectedMemoryVersion.id,
+          ),
+        )
+      if (requiredUsageReferences) {
+        const { scope: usageScope } = requiredUsageReferences
+        const guidance = (
+          await readStream("guidance", (record) =>
+            matchesQuery("guidance", record, { scope: usageScope }),
+          )
+        ).records
+        const deliveries = (
+          await readStream("deliveries", (record) =>
+            matchesQuery("deliveries", record, { scope: usageScope }),
+          )
+        ).records
+        assertUsageReferences(requiredUsageReferences, guidance, deliveries)
+      }
       const planned = []
       for (const [stream, records] of writes) {
         const ids = new Set(records.map((record) => record.id))
         const current = await readStream(stream, (record) => ids.has(record.id))
         planned.push({ stream, current, ...newRecords(stream, current.records, records) })
       }
+      beforeObservationCommit?.()
       await appendAll(
         planned.map(({ stream, current, fresh }) => ({ stream, current, records: fresh })),
       )
@@ -613,6 +657,11 @@ export function createJsonLinesMemoryProvider({
 
   return {
     atomicDecisionFence: true,
+    atomicObservationFence: true,
+    atomicObservationCommit: true,
+    atomicScopeDelete: true,
+    atomicUsageReferences: true,
+    atomicUpdateDecision: true,
 
     async decisionFence(scope) {
       assertQuery({ scope })
@@ -801,10 +850,14 @@ export function createJsonLinesMemoryProvider({
 
     async appendMemoryVersion(
       record,
-      { expectedPreviousDigest = null, expectedDecisionFence, audit = [] } = {},
+      { expectedPreviousDigest = null, expectedDecisionFence, audit = [], updateDecision } = {},
     ) {
       assertStorable([record])
       assertStorable(audit)
+      const decisions = updateDecision ? [updateDecision] : []
+      assertStorable(decisions)
+      if (decisions.some((entry) => canonicalJson(entry.scope) !== canonicalJson(record.scope)))
+        throw new LearningError("invalid_input", "An update decision must share the memory scope.")
       return withLock(async () => {
         if (expectedDecisionFence !== undefined)
           assertDecisionFence(expectedDecisionFence, await fence(record.scope))
@@ -821,8 +874,15 @@ export function createJsonLinesMemoryProvider({
               id: record.id,
             },
           )
+        const currentDecisions = decisions.length ? await readStream("updateDecisions") : null
+        const freshDecisions = currentDecisions
+          ? newRecords("updateDecisions", currentDecisions.records, decisions).fresh
+          : []
         await appendAll([
           { stream: "memories", records: [record], current },
+          ...(currentDecisions
+            ? [{ stream: "updateDecisions", records: freshDecisions, current: currentDecisions }]
+            : []),
           ...(await receipts(audit)),
         ])
       })
@@ -859,7 +919,7 @@ export function createJsonLinesMemoryProvider({
      * Remove records and learning versions in scope, and add the audit entries, by rewriting
      * each changed file through .replace. See the comment at the top for how it stays whole.
      */
-    async deleteRecords(scope, selection, { audit = [] } = {}) {
+    async deleteRecords(scope, selection, { audit = [], unreferencedGuidance } = {}) {
       const plan = deletionPlan(scope, selection)
       assertStorable(audit)
       const key = canonicalJson(scope)
@@ -867,16 +927,37 @@ export function createJsonLinesMemoryProvider({
         return ids.has(record.id) && canonicalJson(record.scope) === key
       }
       return withLock(async () => {
+        if (unreferencedGuidance)
+          assertUnreferencedGuidance(
+            unreferencedGuidance,
+            (
+              await readStream("usageReports", (record) =>
+                matchesQuery("usageReports", record, { scope }),
+              )
+            ).records,
+          )
         const kept = new Map()
         const counts = {}
-        for (const [stream, ids] of plan.records) {
+        const streams = selection?.all === true ? Object.keys(STREAMS) : [...plan.records.keys()]
+        for (const stream of streams) {
+          const ids = plan.records.get(stream)
           const { records } = await readStream(stream)
-          const remaining = records.filter((record) => !doomed(ids, record))
+          const remaining = records.filter(
+            (record) =>
+              !(selection?.all === true
+                ? canonicalJson(record.scope) === key
+                : doomed(ids, record)),
+          )
           counts[stream] = records.length - remaining.length
           if (counts[stream]) kept.set(stream, remaining)
         }
         const versions = (await readStream("memories")).records
-        const remainingVersions = versions.filter((record) => !doomed(plan.memories, record))
+        const remainingVersions = versions.filter(
+          (record) =>
+            !(selection?.all === true
+              ? canonicalJson(record.scope) === key
+              : doomed(plan.memories, record)),
+        )
         const memories = versions.length - remainingVersions.length
         if (memories) kept.set("memories", remainingVersions)
         if (audit.length) {

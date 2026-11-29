@@ -10,6 +10,11 @@ import {
   assertQuery,
   assertSnapshotIds,
   assertDecisionFence,
+  assertObservationCommit,
+  assertUsageReferences,
+  assertUsageReferenceRequest,
+  assertUnreferencedGuidance,
+  assertExpectedMemory,
   assertStorable,
   assertStream,
   batchWrites,
@@ -17,6 +22,7 @@ import {
   deletionPlan,
   matchesQuery,
   newRecords,
+  observationFenceScope,
   redactionProblem,
 } from "../provider-contract.mjs"
 import { PRODUCER, SCHEMA_VERSIONS } from "../records.mjs"
@@ -70,7 +76,35 @@ export function createInMemoryProvider() {
   }
 
   /** Append to several streams at once. Every record is checked before any is stored. */
-  function write(batch, { audit = [] } = {}) {
+  function write(
+    batch,
+    {
+      audit = [],
+      expectedObservationFence,
+      beforeObservationCommit,
+      requiredUsageReferences,
+      expectedMemoryVersion,
+    } = {},
+  ) {
+    assertObservationCommit(expectedObservationFence, beforeObservationCommit)
+    assertUsageReferenceRequest(requiredUsageReferences)
+    if (expectedObservationFence !== undefined) {
+      const scope = observationFenceScope(expectedObservationFence)
+      assertDecisionFence(expectedObservationFence.token, fence(scope))
+    }
+    if (requiredUsageReferences) {
+      const { scope } = requiredUsageReferences
+      assertUsageReferences(
+        requiredUsageReferences,
+        streams.get("guidance").filter((record) => matchesQuery("guidance", record, { scope })),
+        streams.get("deliveries").filter((record) => matchesQuery("deliveries", record, { scope })),
+      )
+    }
+    if (expectedMemoryVersion)
+      assertExpectedMemory(
+        expectedMemoryVersion,
+        memories.findLast((record) => record.id === expectedMemoryVersion.id),
+      )
     const planned = [...batchWrites(batch, audit)].map(([stream, records]) => {
       const { fresh, existing } = newRecords(stream, streams.get(stream), records)
       return [stream, { fresh: structuredClone(fresh), existing }]
@@ -123,6 +157,7 @@ export function createInMemoryProvider() {
     for (const key of scopes.keys())
       if (!Number.isSafeInteger((generations.get(key) ?? 0) + 1))
         throw new LearningError("storage_corrupt", "The decision generation is exhausted.")
+    beforeObservationCommit?.()
     for (const scope of scopes.values()) changed(scope)
     for (const [stream, { fresh }] of planned)
       for (const record of fresh) streams.get(stream).push(record)
@@ -145,6 +180,11 @@ export function createInMemoryProvider() {
 
   return {
     atomicDecisionFence: true,
+    atomicObservationFence: true,
+    atomicObservationCommit: true,
+    atomicScopeDelete: true,
+    atomicUsageReferences: true,
+    atomicUpdateDecision: true,
 
     async decisionFence(scope) {
       return fence(scope)
@@ -262,10 +302,14 @@ export function createInMemoryProvider() {
 
     async appendMemoryVersion(
       record,
-      { expectedPreviousDigest = null, expectedDecisionFence, audit = [] } = {},
+      { expectedPreviousDigest = null, expectedDecisionFence, audit = [], updateDecision } = {},
     ) {
       assertStorable([record])
       assertStorable(audit)
+      const decisions = updateDecision ? [updateDecision] : []
+      assertStorable(decisions)
+      if (decisions.some((entry) => canonicalJson(entry.scope) !== canonicalJson(record.scope)))
+        throw new LearningError("invalid_input", "An update decision must share the memory scope.")
       if (expectedDecisionFence !== undefined)
         assertDecisionFence(expectedDecisionFence, fence(record.scope))
       let latest = null
@@ -277,6 +321,9 @@ export function createInMemoryProvider() {
           `Memory ${record.id} version must follow ${latest?.version ?? 0}.`,
         )
       const receipts = structuredClone(newRecords("audit", streams.get("audit"), audit).fresh)
+      const freshDecisions = structuredClone(
+        newRecords("updateDecisions", streams.get("updateDecisions"), decisions).fresh,
+      )
       const copy = structuredClone(record)
       changed(record.scope)
       memories.push(copy)
@@ -291,6 +338,7 @@ export function createInMemoryProvider() {
       }
       targets.set(key, links)
       for (const receipt of receipts) streams.get("audit").push(receipt)
+      for (const decision of freshDecisions) streams.get("updateDecisions").push(decision)
     },
 
     async readMemoryVersions(query) {
@@ -298,11 +346,35 @@ export function createInMemoryProvider() {
       return structuredClone(memories.filter((record) => matchesQuery("memories", record, query)))
     },
 
-    async deleteRecords(scope, selection, { audit = [] } = {}) {
-      const plan = deletionPlan(scope, selection)
+    async deleteRecords(scope, selection, { audit = [], unreferencedGuidance } = {}) {
+      if (unreferencedGuidance)
+        assertUnreferencedGuidance(
+          unreferencedGuidance,
+          streams
+            .get("usageReports")
+            .filter((record) => matchesQuery("usageReports", record, { scope })),
+        )
+      const key = canonicalJson(scope)
+      const plan = deletionPlan(
+        scope,
+        selection?.all === true
+          ? {
+              records: Object.fromEntries(
+                [...streams].map(([stream, records]) => [
+                  stream,
+                  records
+                    .filter((record) => canonicalJson(record.scope) === key)
+                    .map(({ id }) => id),
+                ]),
+              ),
+              memories: memories
+                .filter((record) => canonicalJson(record.scope) === key)
+                .map(({ id }) => id),
+            }
+          : selection,
+      )
       assertStorable(audit)
       const receipts = structuredClone(newRecords("audit", streams.get("audit"), audit).fresh)
-      const key = canonicalJson(scope)
       function inScope(record) {
         return canonicalJson(record.scope) === key
       }

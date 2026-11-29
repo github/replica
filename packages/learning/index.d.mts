@@ -253,6 +253,7 @@ export interface AuditEntry {
   subjects: Array<{ kind: string; id: string; digest?: Digest }>
   outcome: "ok" | "refused"
   reason?: string
+  snapshotDigest?: Digest
   provider: { id: string; version: string }
   digest: Digest
 }
@@ -443,6 +444,8 @@ export interface UpdateDecisionRecord {
   decision: "applied" | "dismissed"
   /** The version the applied wording became. */
   appliedVersion?: number
+  /** The last stored score seen when the suggestion was dismissed. */
+  lastScoreId?: string
   reason: string
   decidedBy: Actor
   decidedAt: Timestamp
@@ -471,6 +474,7 @@ export type LearningUpdate = {
     decidedBy: Actor
     decidedAt: Timestamp
     appliedVersion?: number
+    lastScoreId?: string
     /** The host request that dismissed the proposal, when the host named one. */
     operationId?: string
   }
@@ -683,6 +687,16 @@ export interface ProviderQuery {
 export interface MemoryProvider {
   /** When true, decisionFence and expectedDecisionFence are checked atomically. */
   readonly atomicDecisionFence?: true
+  /** When true, appendBatch and appendRecords check the observation fence with the write. */
+  readonly atomicObservationFence?: true
+  /** When true, appendBatch can run a synchronous callback under the fenced write lock. */
+  readonly atomicObservationCommit?: true
+  /** When true, deleteRecords can atomically remove a whole scope with { all: true }. */
+  readonly atomicScopeDelete?: true
+  /** When true, usage references and guidance expiry are checked under the write lock. */
+  readonly atomicUsageReferences?: true
+  /** When true, update decisions and expected memory versions are checked atomically. */
+  readonly atomicUpdateDecision?: true
   /** Capture the scope's eligibility state before reading it for a decision. */
   decisionFence?(scope: Scope): Promise<Digest>
   /** Find the connected replacement histories for a decision. */
@@ -714,7 +728,7 @@ export interface MemoryProvider {
   appendRecords(
     stream: Stream,
     records: Array<{ id: string; digest: Digest; scope: Scope }>,
-    options?: { audit?: AuditEntry[] },
+    options?: { audit?: AuditEntry[]; expectedObservationFence?: { scope: Scope; token: Digest } },
   ): Promise<{ appended: number; existing: number }>
   /**
    * Appends records to several streams, and the audit entries that record them, in one atomic
@@ -722,7 +736,13 @@ export interface MemoryProvider {
    */
   appendBatch(
     batch: Partial<Record<Stream, Array<{ id: string; digest: Digest; scope: Scope }>>>,
-    options?: { audit?: AuditEntry[] },
+    options?: {
+      audit?: AuditEntry[]
+      expectedObservationFence?: { scope: Scope; token: Digest }
+      beforeObservationCommit?: () => void
+      requiredUsageReferences?: { scope: Scope; guidanceIds: string[]; deliveryIds: string[] }
+      expectedMemoryVersion?: { scope: Scope; id: string; digest: Digest }
+    },
   ): Promise<Partial<Record<Stream, { appended: number; existing: number }>>>
   readRecords(stream: Stream, query: ProviderQuery): Promise<StoredRecord[]>
   /** Appends a version, and the audit entries that record it, in one atomic write. */
@@ -732,6 +752,7 @@ export interface MemoryProvider {
       expectedPreviousDigest: Digest | null
       expectedDecisionFence?: Digest
       audit?: AuditEntry[]
+      updateDecision?: UpdateDecisionRecord
     },
   ): Promise<void>
   readMemoryVersions(query: Omit<ProviderQuery, "episodeIds">): Promise<MemoryRecord[]>
@@ -746,8 +767,8 @@ export interface MemoryProvider {
    */
   deleteRecords?(
     scope: Scope,
-    targets: { records: Partial<Record<Stream, string[]>>; memories?: string[] },
-    options?: { audit?: AuditEntry[] },
+    targets: { records: Partial<Record<Stream, string[]>>; memories?: string[] } | { all: true },
+    options?: { audit?: AuditEntry[]; unreferencedGuidance?: string[] },
   ): Promise<DeletionResult>
   close?(): Promise<void>
 }
@@ -1278,8 +1299,24 @@ export interface LearningStore {
       bytes: Uint8Array | null
     }>
   }>
+  /** Start a model request only while its evidence and screenshots remain authorized. */
+  authorizeEvaluation<T>(
+    context: LearningContext,
+    request: {
+      usedLearningId: string
+      screenshots: Array<{
+        sha256: string
+        role: "before" | "after"
+        route: string
+        viewport: { width: number; height: number }
+        theme: string
+        capturedAt: string
+      }>
+    },
+    start: () => Promise<T>,
+  ): Promise<T>
   /**
-   * How agents' uses of one learning were scored, oldest first. Scores of a version whose
+   * How agents' uses of one learning were scored, in stored order. Scores of a version whose
    * evidence no longer permits review are left out.
    */
   outcomesFor(
@@ -1311,6 +1348,15 @@ export interface LearningStore {
     context: LearningContext,
     request: { usedLearningId: string; operationId: string },
   ): Promise<ScoreRecord | null>
+  /** Check or record a completed no-change draft for one evidence snapshot. */
+  hasDraftedUpdate(
+    context: LearningContext,
+    request: { memoryId: string; versionDigest: Digest; evidenceDigest: Digest },
+  ): Promise<boolean>
+  recordDraftedUpdate(
+    context: LearningContext,
+    request: { memoryId: string; versionDigest: Digest; evidenceDigest: Digest },
+  ): Promise<void>
   /**
    * Keep an evaluator's score for one used learning. A retry with the same operationId
    * stores nothing new and returns the first score.
