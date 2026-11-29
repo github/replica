@@ -1,0 +1,648 @@
+import { createHash, randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http"
+import type { AddressInfo } from "node:net"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
+
+import { hashPublicSharePassword } from "../../domains/public-share-export/hash-public-share-password"
+import type {
+  PublicShareObjectReader,
+  PublicSharePassword,
+} from "../../domains/public-share-export/types"
+import { createPublicShareFileObjectReader } from "../../integrations/filesystem/create-public-share-object-reader"
+import { createPublicShareReader } from "."
+
+const origin = "https://share.example.net"
+const mount = "/previews/github/901/1201/"
+const storageParent = fileURLToPath(new URL("../../../.local/test-public-shares/", import.meta.url))
+const hour = 60 * 60 * 1000
+
+function digest(value: Buffer) {
+  return createHash("sha256").update(value).digest("hex")
+}
+
+function cookiePair(header: string) {
+  return header.split(";")[0]!
+}
+
+function documentHeaders(cookie: string) {
+  return { cookie, "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" }
+}
+
+function assetHeaders(cookie: string) {
+  return { cookie, "sec-fetch-dest": "script", "sec-fetch-mode": "no-cors" }
+}
+
+function passwordHeaders(headers: Record<string, string> = {}) {
+  return { origin, "content-type": "application/x-www-form-urlencoded", ...headers }
+}
+
+async function startReader(
+  options: {
+    policyCacheMilliseconds?: number
+    now?: () => number
+    wrapRead?: (read: PublicShareObjectReader) => PublicShareObjectReader
+  } = {},
+) {
+  await mkdir(storageParent, { recursive: true })
+  const directory = await mkdtemp(join(storageParent, "reader-"))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const fileReader = createPublicShareFileObjectReader(directory)
+  const readObject = vi.fn(options.wrapRead ? options.wrapRead(fileReader) : fileReader)
+  const app = createPublicShareReader({
+    origin,
+    trustedProxyHops: 1,
+    readObject,
+    policyCacheMilliseconds: options.policyCacheMilliseconds,
+    now: options.now,
+  })
+  const server = createServer(app).listen(0, "127.0.0.1")
+  await once(server, "listening")
+  onTestFinished(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  const { port } = server.address() as AddressInfo
+  const clock = options.now ?? Date.now
+
+  function request(
+    path: string,
+    options: {
+      method?: string
+      headers?: Record<string, string>
+      body?: string
+      signal?: AbortSignal
+    } = {},
+  ) {
+    return new Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }>(
+      (resolve, reject) => {
+        const outgoing = httpRequest(
+          {
+            host: "127.0.0.1",
+            port,
+            path,
+            method: options.method,
+            signal: options.signal,
+            headers: {
+              host: new URL(origin).host,
+              "x-forwarded-proto": "https",
+              ...options.headers,
+            },
+          },
+          (response) => {
+            const chunks: Buffer[] = []
+            response.on("data", (chunk: Buffer) => chunks.push(chunk))
+            response.on("error", reject)
+            response.on("end", () =>
+              resolve({
+                status: response.statusCode!,
+                headers: response.headers,
+                body: Buffer.concat(chunks),
+              }),
+            )
+          },
+        )
+        outgoing.on("error", reject)
+        outgoing.end(options.body)
+      },
+    )
+  }
+
+  // Writes an export in the order Hub does: files, then the manifest, then the activating policy.
+  async function writeShare(
+    files: Record<string, string | Buffer>,
+    share: {
+      mount?: string
+      entry?: string
+      password?: PublicSharePassword | null
+      expiresAt?: number
+      extraManifestFiles?: Record<string, { sha256: string; size: number }>
+    } = {},
+  ) {
+    const shareId = randomUUID()
+    const root = join(directory, "shares", shareId)
+    await mkdir(join(root, "files"), { recursive: true })
+    const manifestFiles: Record<string, { sha256: string; size: number }> = {
+      ...share.extraManifestFiles,
+    }
+    const hashes: Record<string, string> = {}
+    for (const [path, content] of Object.entries(files)) {
+      const bytes = Buffer.from(content)
+      const sha256 = digest(bytes)
+      await writeFile(join(root, "files", sha256), bytes)
+      manifestFiles[path] = { sha256, size: bytes.byteLength }
+      hashes[path] = sha256
+    }
+    const shareMount = share.mount ?? mount
+    await writeFile(
+      join(root, "manifest.json"),
+      JSON.stringify({
+        version: 1,
+        shareId,
+        mount: shareMount,
+        entry: share.entry ?? "/",
+        files: manifestFiles,
+      }),
+    )
+    let policy = {
+      version: 1,
+      shareId,
+      state: "active",
+      expiresAt: new Date(share.expiresAt ?? clock() + hour).toISOString(),
+      password: share.password ?? null,
+    }
+    async function writePolicy(changes: Partial<typeof policy>) {
+      policy = { ...policy, ...changes }
+      await writeFile(join(root, "policy.json"), JSON.stringify(policy))
+    }
+    await writePolicy({})
+
+    // Opens the link, submitting the password when one is given.
+    async function open(password?: string) {
+      const opened = password
+        ? await request(`/s/${shareId}`, {
+            method: "POST",
+            headers: passwordHeaders(),
+            body: new URLSearchParams({ password }).toString(),
+          })
+        : await request(`/s/${shareId}`, { headers: { "sec-fetch-dest": "document" } })
+      expect(opened.status).toBe(303)
+      return cookiePair(opened.headers["set-cookie"]![0]!)
+    }
+
+    return { shareId, mount: shareMount, root, hashes, writePolicy, open }
+  }
+
+  return { request, writeShare, readObject }
+}
+
+describe("createPublicShareReader()", () => {
+  it("opens a link with share-only cookies and serves its files with strict headers", async () => {
+    const start = Date.parse("2026-11-29T08:00:00.000Z")
+    const { request, writeShare } = await startReader({ now: () => start })
+    const html = "<!doctype html><title>Shared</title>"
+    const script = "console.log('shared')"
+    const { shareId } = await writeShare(
+      { "index.html": html, "assets/app.js": script },
+      { entry: "/welcome?tab=1", expiresAt: start + hour },
+    )
+
+    const opened = await request(`/s/${shareId}`, {
+      headers: { "sec-fetch-dest": "document", cookie: "hub_session=signed-in" },
+    })
+    expect(opened.status).toBe(303)
+    expect(opened.headers.location).toBe(`${mount}welcome?tab=1`)
+    const cookies = opened.headers["set-cookie"]!
+    expect(cookies).toHaveLength(2)
+    expect(cookies[0]).toMatch(new RegExp(`;\\s*Path=${mount}(?:;|$)`, "i"))
+    expect(cookies[1]).toMatch(new RegExp(`;\\s*Path=/s/${shareId}(?:;|$)`, "i"))
+    for (const cookie of cookies) {
+      expect(cookie.startsWith(`__Secure-replica-share-${shareId}=open;`)).toBe(true)
+      expect(cookie).toMatch(/;\s*HttpOnly\b/i)
+      expect(cookie).toMatch(/;\s*Secure\b/i)
+      expect(cookie).toMatch(/;\s*SameSite=Lax\b/i)
+      expect(cookie).toMatch(/;\s*Max-Age=3600\b/i)
+      expect(cookie).not.toMatch(/;\s*Domain=/i)
+    }
+    const cookie = `hub_session=signed-in; ${cookiePair(cookies[0]!)}`
+
+    const page = await request(`${mount}welcome?tab=1`, { headers: documentHeaders(cookie) })
+    const asset = await request(`${mount}assets/app.js`, { headers: assetHeaders(cookie) })
+    expect(page.status).toBe(200)
+    expect(page.body.toString()).toBe(html)
+    expect(page.headers["content-type"]).toBe("text/html; charset=utf-8")
+    expect(asset.status).toBe(200)
+    expect(asset.body.toString()).toBe(script)
+    expect(asset.headers["content-type"]).toBe("text/javascript; charset=utf-8")
+    for (const response of [opened, page, asset]) {
+      expect(response.headers["content-security-policy"]).toContain("frame-ancestors 'none'")
+      expect(response.headers["content-security-policy"]).toContain("default-src 'none'")
+      expect(response.headers["x-robots-tag"]).toContain("noindex")
+      expect(response.headers["referrer-policy"]).toBe("no-referrer")
+      expect(response.headers["x-content-type-options"]).toBe("nosniff")
+    }
+    for (const response of [page, asset]) {
+      expect(response.headers["set-cookie"]).toBeUndefined()
+      expect(response.headers["cache-control"]).toBe("private, no-cache")
+    }
+  })
+
+  it("falls back to index.html only for extensionless document navigations", async () => {
+    const { request, writeShare } = await startReader()
+    const html = "<!doctype html><title>App shell</title>"
+    const { open } = await writeShare({ "index.html": html, "assets/app.js": "app()" })
+    const cookie = await open()
+
+    const navigation = await request(`${mount}projects/42`, { headers: documentHeaders(cookie) })
+    const acceptNavigation = await request(`${mount}projects/42`, {
+      headers: { cookie, accept: "text/html,application/xhtml+xml" },
+    })
+    const dataFetch = await request(`${mount}projects/42`, {
+      headers: { cookie, "sec-fetch-dest": "empty", accept: "text/html" },
+    })
+    const missingAsset = await request(`${mount}assets/missing.js`, {
+      headers: documentHeaders(cookie),
+    })
+
+    expect(navigation.status).toBe(200)
+    expect(navigation.body.toString()).toBe(html)
+    expect(acceptNavigation.status).toBe(200)
+    expect(acceptNavigation.body.toString()).toBe(html)
+    expect(dataFetch.status).toBe(404)
+    expect(missingAsset.status).toBe(404)
+    expect(missingAsset.body.toString()).not.toContain("App shell")
+  })
+
+  it("serves a directory's own index.html for its slash and extensionless paths", async () => {
+    const { request, writeShare } = await startReader()
+    const docs = "<!doctype html><title>Docs</title>"
+    const { open } = await writeShare({ "index.html": "root", "docs/index.html": docs })
+    const cookie = await open()
+
+    for (const path of ["docs/", "docs"]) {
+      const response = await request(`${mount}${path}`, { headers: assetHeaders(cookie) })
+      expect(response.status).toBe(200)
+      expect(response.body.toString()).toBe(docs)
+    }
+  })
+
+  it("serves only files listed in an opened share's manifest", async () => {
+    const { request, writeShare } = await startReader()
+    const { shareId, hashes, open } = await writeShare({
+      "index.html": "root",
+      "assets/app.js": "app()",
+    })
+    const sha256 = hashes["assets/app.js"]!
+
+    const unopened = await request(`${mount}assets/app.js`, { headers: assetHeaders("") })
+    expect(unopened.status).toBe(404)
+
+    const cookie = await open()
+    for (const path of [
+      `${mount}assets/`,
+      `${mount}${sha256}`,
+      `${mount}files/${sha256}`,
+      `${mount}%2e%2e/%2e%2e/%2e%2e/%2e%2e/shares/${shareId}/manifest.json`,
+      `/shares/${shareId}/manifest.json`,
+      `/shares/${shareId}/policy.json`,
+      `/shares/${shareId}/files/${sha256}`,
+    ]) {
+      const response = await request(path, { headers: assetHeaders(cookie) })
+      expect(response.status, path).toBe(404)
+      expect(response.body.toString(), path).not.toContain(shareId)
+    }
+  })
+
+  it("serves a share with thousands of files and a large asset", async () => {
+    const { request, writeShare } = await startReader()
+    const large = Buffer.alloc(8 * 1024 * 1024, "a")
+    const extraManifestFiles = Object.fromEntries(
+      Array.from({ length: 9_998 }, (_, index) => [
+        `assets/chunk-${index}.js`,
+        { sha256: digest(Buffer.from(String(index))), size: 1 },
+      ]),
+    )
+    const { open } = await writeShare(
+      { "index.html": "root", "assets/large.bin": large },
+      { extraManifestFiles },
+    )
+    const cookie = await open()
+
+    const response = await request(`${mount}assets/large.bin`, { headers: assetHeaders(cookie) })
+
+    expect(response.status).toBe(200)
+    expect(response.headers["content-length"]).toBe(String(large.byteLength))
+    expect(response.body.equals(large)).toBe(true)
+  })
+
+  it("holds the read allowance until an abandoned file read settles", async () => {
+    const largeSha = digest(Buffer.from("large"))
+    let largeRead: { signal: AbortSignal; settle: () => void } | null = null
+    const { request, writeShare } = await startReader({
+      wrapRead: (read) => (key, maximumBytes, signal) => {
+        if (!key.endsWith(largeSha)) return read(key, maximumBytes, signal)
+        return new Promise((resolve) => {
+          largeRead = { signal, settle: () => resolve({ status: "unavailable" }) }
+        })
+      },
+    })
+    const { open } = await writeShare(
+      { "index.html": "root", "assets/app.js": "app()" },
+      { extraManifestFiles: { "assets/large.bin": { sha256: largeSha, size: 100 * 1024 * 1024 } } },
+    )
+    const other = await writeShare({ "index.html": "other" })
+    const cookie = await open()
+    const asset = `${mount}assets/app.js`
+    const client = new AbortController()
+
+    const abandoned = request(`${mount}assets/large.bin`, {
+      headers: assetHeaders(cookie),
+      signal: client.signal,
+    }).catch(() => null)
+    await vi.waitFor(() => expect(largeRead).not.toBeNull())
+    const whileReading = await request(`/s/${other.shareId}`)
+    client.abort()
+    await abandoned
+    await vi.waitFor(() => expect(largeRead!.signal.aborted).toBe(true))
+    const afterDisconnect = await request(asset, { headers: assetHeaders(cookie) })
+    largeRead!.settle()
+    await vi.waitFor(async () =>
+      expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200),
+    )
+
+    expect(whileReading.status).toBe(503)
+    expect(afterDisconnect.status).toBe(503)
+    expect((await request(`/s/${other.shareId}`)).status).toBe(303)
+  })
+
+  it("revalidates and answers HEAD from the manifest without reading the file", async () => {
+    const { request, writeShare, readObject } = await startReader()
+    const script = "app()"
+    const { hashes, open } = await writeShare({ "index.html": "root", "assets/app.js": script })
+    const cookie = await open()
+    const entityTag = `"${hashes["assets/app.js"]}"`
+
+    const head = await request(`${mount}assets/app.js`, {
+      method: "HEAD",
+      headers: assetHeaders(cookie),
+    })
+    const revalidated = await request(`${mount}assets/app.js`, {
+      headers: { ...assetHeaders(cookie), "if-none-match": entityTag },
+    })
+
+    expect(head.status).toBe(200)
+    expect(head.headers["content-length"]).toBe(String(Buffer.byteLength(script)))
+    expect(head.headers.etag).toBe(entityTag)
+    expect(revalidated.status).toBe(304)
+    expect(revalidated.body.byteLength).toBe(0)
+    expect(readObject.mock.calls.map(([key]) => key)).not.toContainEqual(
+      expect.stringContaining("/files/"),
+    )
+  })
+
+  it("stops GET, HEAD and revalidation as soon as the link is revoked", async () => {
+    const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
+    const { shareId, hashes, writePolicy, open } = await writeShare({
+      "index.html": "root",
+      "assets/app.js": "app()",
+    })
+    const cookie = await open()
+    const asset = `${mount}assets/app.js`
+    expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200)
+
+    await writePolicy({ state: "revoked" })
+
+    const get = await request(asset, { headers: assetHeaders(cookie) })
+    const head = await request(asset, { method: "HEAD", headers: assetHeaders(cookie) })
+    const revalidated = await request(asset, {
+      headers: { ...assetHeaders(cookie), "if-none-match": `"${hashes["assets/app.js"]}"` },
+    })
+    const link = await request(`/s/${shareId}`, { headers: documentHeaders(cookie) })
+    expect(get.status).toBe(404)
+    expect(head.status).toBe(404)
+    expect(revalidated.status).toBe(404)
+    expect(link.status).toBe(404)
+    expect(link.headers["set-cookie"]).toBeUndefined()
+    expect(link.body.toString()).toContain("This shared prototype isn't available")
+  })
+
+  it.each([
+    ["is revoked", () => Promise.resolve({ state: "revoked" })],
+    [
+      "gets a new password",
+      async () => ({ password: await hashPublicSharePassword("battery staple") }),
+    ],
+  ])("does not send a file when the link %s during its read", async (_name, changes) => {
+    let change: (() => Promise<void>) | null = null
+    const { request, writeShare } = await startReader({
+      policyCacheMilliseconds: 0,
+      wrapRead: (read) => async (key, maximumBytes, signal) => {
+        const result = await read(key, maximumBytes, signal)
+        if (key.includes("/files/")) await change?.()
+        return result
+      },
+    })
+    const { writePolicy, open } = await writeShare(
+      { "index.html": "root", "assets/app.js": "x" },
+      { password: await hashPublicSharePassword("correct horse") },
+    )
+    const cookie = await open("correct horse")
+    const policyChanges = await changes()
+    change = () => writePolicy(policyChanges)
+
+    const response = await request(`${mount}assets/app.js`, { headers: assetHeaders(cookie) })
+
+    expect(response.status).toBe(404)
+    expect(response.body.toString()).not.toBe("x")
+  })
+
+  it.each([
+    ["is revoked", () => Promise.resolve({ state: "revoked" })],
+    [
+      "gets a new password",
+      async () => ({ password: await hashPublicSharePassword("battery staple") }),
+    ],
+  ])(
+    "does not open a password link that %s while the password is checked",
+    async (_name, changes) => {
+      let change: (() => Promise<void>) | null = null
+      const { request, writeShare } = await startReader({
+        policyCacheMilliseconds: 0,
+        wrapRead: (read) => async (key, maximumBytes, signal) => {
+          const result = await read(key, maximumBytes, signal)
+          if (key.endsWith("/policy.json") && change) {
+            const pending = change
+            change = null
+            await pending()
+          }
+          return result
+        },
+      })
+      const { shareId, writePolicy } = await writeShare(
+        { "index.html": "root" },
+        { password: await hashPublicSharePassword("correct horse") },
+      )
+      const policyChanges = await changes()
+      change = () => writePolicy(policyChanges)
+
+      const response = await request(`/s/${shareId}`, {
+        method: "POST",
+        headers: passwordHeaders(),
+        body: "password=correct+horse",
+      })
+
+      expect(response.status).toBe(404)
+      expect(response.headers["set-cookie"]).toBeUndefined()
+    },
+  )
+
+  it("stops GET and HEAD at expiry even while the policy is cached", async () => {
+    let clock = Date.parse("2026-11-29T08:00:00.000Z")
+    const { request, writeShare } = await startReader({ now: () => clock })
+    const { shareId, open } = await writeShare(
+      { "index.html": "root", "assets/app.js": "app()" },
+      { expiresAt: clock + 1_000 },
+    )
+    const cookie = await open()
+    const asset = `${mount}assets/app.js`
+    expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200)
+
+    clock += 1_000
+
+    expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(404)
+    expect((await request(asset, { method: "HEAD", headers: assetHeaders(cookie) })).status).toBe(
+      404,
+    )
+    expect((await request(`/s/${shareId}`)).status).toBe(404)
+  })
+
+  it("opens a password link only for the current password from the share origin", async () => {
+    const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
+    const { shareId, writePolicy } = await writeShare(
+      { "index.html": "root", "assets/app.js": "app()" },
+      { password: await hashPublicSharePassword("correct horse") },
+    )
+    const link = `/s/${shareId}`
+    const asset = `${mount}assets/app.js`
+
+    const form = await request(link, { headers: { "sec-fetch-dest": "document" } })
+    expect(form.status).toBe(200)
+    expect(form.body.toString()).toContain(`<form method="post" action="${link}">`)
+    expect(form.headers["set-cookie"]).toBeUndefined()
+    const forged = `__Secure-replica-share-${shareId}=open`
+    expect((await request(asset, { headers: assetHeaders(forged) })).status).toBe(404)
+
+    const crossOrigin = await request(link, {
+      method: "POST",
+      headers: passwordHeaders({ origin: "https://attacker.example" }),
+      body: "password=correct+horse",
+    })
+    expect(crossOrigin.status).toBe(404)
+    expect(crossOrigin.headers["set-cookie"]).toBeUndefined()
+
+    const wrong = await request(link, {
+      method: "POST",
+      headers: passwordHeaders(),
+      body: "password=wrong",
+    })
+    expect(wrong.status).toBe(401)
+    expect(wrong.body.toString()).toContain("That password isn't correct.")
+    expect(wrong.headers["set-cookie"]).toBeUndefined()
+
+    const correct = await request(link, {
+      method: "POST",
+      headers: passwordHeaders(),
+      body: "password=correct+horse",
+    })
+    expect(correct.status).toBe(303)
+    expect(correct.headers.location).toBe(mount)
+    const cookie = cookiePair(correct.headers["set-cookie"]![0]!)
+    expect(cookie).not.toBe(forged)
+    expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200)
+    expect((await request(link, { headers: documentHeaders(cookie) })).status).toBe(303)
+
+    await writePolicy({ password: await hashPublicSharePassword("battery staple") })
+
+    expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(404)
+    const relocked = await request(link, { headers: documentHeaders(cookie) })
+    expect(relocked.status).toBe(200)
+    expect(relocked.body.toString()).toContain(`<form method="post" action="${link}">`)
+  })
+
+  it("limits one caller to 10 failed password attempts in 10 minutes", async () => {
+    let clock = Date.parse("2026-11-29T08:00:00.000Z")
+    const { request, writeShare } = await startReader({ now: () => clock })
+    const { shareId } = await writeShare(
+      { "index.html": "root" },
+      { password: await hashPublicSharePassword("correct horse"), expiresAt: clock + hour },
+    )
+    function attempt(password: string, address: string) {
+      return request(`/s/${shareId}`, {
+        method: "POST",
+        headers: passwordHeaders({ "x-forwarded-for": address }),
+        body: new URLSearchParams({ password }).toString(),
+      })
+    }
+    for (let failure = 0; failure < 10; failure += 1) {
+      expect((await attempt("wrong", "203.0.113.1")).status).toBe(401)
+    }
+
+    const limited = await attempt("correct horse", "203.0.113.1")
+    const otherCaller = await attempt("correct horse", "203.0.113.2")
+    clock += 10 * 60 * 1000
+    const afterWindow = await attempt("correct horse", "203.0.113.1")
+
+    expect(limited.status).toBe(429)
+    expect(limited.headers["set-cookie"]).toBeUndefined()
+    expect(otherCaller.status).toBe(303)
+    expect(afterWindow.status).toBe(303)
+  })
+
+  it("serves the newest active share of a mount beside revoked ones", async () => {
+    const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
+    const shares = []
+    for (let index = 1; index <= 10; index += 1) {
+      const share = await writeShare({ "index.html": `share ${index}` })
+      shares.push({ ...share, cookie: await share.open() })
+    }
+    const active = shares[8]!
+    for (const share of shares) {
+      if (share !== active) await share.writePolicy({ state: "revoked" })
+    }
+
+    // Browsers list older cookies first.
+    const all = await request(mount, {
+      headers: documentHeaders(shares.map(({ cookie }) => cookie).join("; ")),
+    })
+    const revokedOnly = await request(mount, { headers: documentHeaders(shares[9]!.cookie) })
+    const activeOnly = await request(mount, { headers: documentHeaders(active.cookie) })
+    expect(all.status).toBe(200)
+    expect(all.body.toString()).toBe("share 9")
+    expect(revokedOnly.status).toBe(404)
+    expect(activeOnly.status).toBe(200)
+  })
+
+  it("does not let one share's cookie open another share's mount", async () => {
+    const { request, writeShare } = await startReader()
+    const first = await writeShare({ "index.html": "first share" })
+    await writeShare({ "index.html": "second share" }, { mount: "/previews/github/902/1301/" })
+    const cookie = await first.open()
+
+    const response = await request("/previews/github/902/1301/", {
+      headers: documentHeaders(cookie),
+    })
+
+    expect(response.status).toBe(404)
+    expect(response.body.toString()).not.toContain("second share")
+  })
+
+  it("refuses other hosts, plain HTTP and service worker requests", async () => {
+    const { request, writeShare } = await startReader()
+    const { open } = await writeShare({ "index.html": "root", "assets/sw.js": "self.skip()" })
+    const cookie = await open()
+    const asset = `${mount}assets/sw.js`
+    expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200)
+
+    for (const headers of [
+      { host: "hub.example.com" } as Record<string, string>,
+      { "x-forwarded-proto": "http" },
+      { "service-worker": "script" },
+      { "sec-fetch-dest": "serviceworker" },
+    ]) {
+      const response = await request(asset, { headers: { ...assetHeaders(cookie), ...headers } })
+      expect(response.status, JSON.stringify(headers)).toBe(404)
+    }
+  })
+
+  it("reports a stored file whose size differs from its manifest as unavailable", async () => {
+    const { request, writeShare } = await startReader()
+    const { root, hashes, open } = await writeShare({ "index.html": "root", "assets/app.js": "x" })
+    await writeFile(join(root, "files", hashes["assets/app.js"]!), "a much longer replacement")
+    const cookie = await open()
+
+    const response = await request(`${mount}assets/app.js`, { headers: assetHeaders(cookie) })
+
+    expect(response.status).toBe(503)
+    expect(response.body.toString()).not.toContain("replacement")
+  })
+})
