@@ -2090,7 +2090,7 @@ class LearningStore {
    * change and refuse the other as a conflict.
    *
    * The grant must name agent_session and currently permit review, so a person decides whether
-   * sessions may become learning evidence, separately from review comments. Pick & Polish notes
+   * sessions may become learning evidence, separately from review comments. Pick & polish notes
    * sent with the session come under the same grant, each stored as its own episode.
    *
    * @param {object} context the principal is the agent that ran the session
@@ -2199,7 +2199,7 @@ class LearningStore {
         existing,
         now,
       }).map(sealEvent)
-      // Each Pick & Polish note is its own episode, found the same way after a
+      // Each Pick & polish note is its own episode, found the same way after a
       // migration.
       for (const note of session.notes) {
         const noteCandidates = [context.scope, ...legacyScopes].map((scope) =>

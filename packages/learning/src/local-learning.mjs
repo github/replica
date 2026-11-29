@@ -787,7 +787,7 @@ function consentForm(
     message: [
       `${problem}Learn from your feedback in Copilot chats for ${repository}?`,
       "",
-      `Each chat's messages are kept in ${storageLocation}. So are the Pick & Polish notes you ask Copilot to fix, with their follow-ups and Copilot's replies. In the background, Copilot looks for feedback that repeats across chats and suggests it as a learning. When the agent reports which learnings a commit used, Copilot also reads that commit's changes to score them. That uses your Copilot sign-in and counts toward your Copilot usage.`,
+      `Each chat's messages are kept in ${storageLocation}. So are the Pick & polish notes you ask Copilot to fix, with their follow-ups and Copilot's replies. In the background, Copilot looks for feedback that repeats across chats and suggests it as a learning. When the agent reports which learnings a commit used, Copilot also reads that commit's changes to score them. That uses your Copilot sign-in and counts toward your Copilot usage.`,
       "",
       "Only learnings you accept reach an agent.",
       ...grantManagement,

@@ -2462,7 +2462,7 @@ async function serveMcp(session) {
         if (notes && new Set(notes.map((note) => note.localId)).size !== notes.length)
           throw new LearningError(
             "invalid_input",
-            "Pick & Polish notes must have different local IDs.",
+            "Pick & polish notes must have different local IDs.",
           )
         const chunks = []
         for (let offset = 0; offset < input.messages.length || offset === 0; offset += 5000) {

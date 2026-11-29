@@ -370,7 +370,7 @@ describe("agent sessions", () => {
     assert.equal(events[1].at, events[0].at)
   })
 
-  it("requires unbounded consent for outcomes and Pick & Polish notes", async () => {
+  it("requires unbounded consent for outcomes and Pick & polish notes", async () => {
     const store = await createLearningStore({
       provider: createInMemoryProvider(),
       clock: () => Date.parse("2026-10-09T12:00:00Z"),
@@ -853,7 +853,7 @@ describe("agent sessions", () => {
     })
   })
 
-  it("labels a Pick & Polish note as its own thread with the page and element it points at", async () => {
+  it("labels a Pick & polish note as its own thread with the page and element it points at", async () => {
     const store = await createLearningStore({
       provider: createInMemoryProvider(),
       clock: () => Date.parse("2026-10-09T12:00:00Z"),
@@ -912,7 +912,7 @@ describe("agent sessions", () => {
     )
   })
 
-  it("adds only new replies when a later session sends the same Pick & Polish note", async () => {
+  it("adds only new replies when a later session sends the same Pick & polish note", async () => {
     const store = await createLearningStore({
       provider: createInMemoryProvider(),
       clock: () => Date.parse("2026-10-09T12:00:00Z"),
