@@ -862,10 +862,6 @@ it("captures an immutable cross-screen batch while follow-ups wait for the next 
     )
     assert.equal(completed.notes[0].thread.messages.at(-1).role, "copilot")
     assert.equal(completed.notes[0].thread.messages.at(-1).body, "Implemented spacing.")
-    assert.deepEqual(
-      completed.notes[0].thread.messages.slice(0, -1),
-      batch.notes[0].thread.messages,
-    )
     assert.equal(completed.notes[1].thread.messages[0].body, "Implemented spacing.")
     assert.equal("requestIds" in completed.notes[0], false)
     assert.equal("selector" in completed.notes[0].anchor, false)
@@ -879,6 +875,11 @@ it("captures an immutable cross-screen batch while follow-ups wait for the next 
     assert.equal(state.notes[0].thread.messages[0].body, "Changed after dispatch")
     assert.equal(state.notes[0].thread.messages[0].status, "open")
     assert.equal(state.notes[0].thread.messages[1].role, "copilot")
+    // Learning gets the follow-up sent during the fix ahead of the reply, as people saw it.
+    assert.deepEqual(
+      completed.notes[0].thread.messages.map((message) => message.body),
+      state.notes[0].thread.messages.map((message) => message.body),
+    )
     await assert.rejects(store.results({ batchId: batch.id, results }), /not awaiting/)
     state = await store.save({
       ...state,
