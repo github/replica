@@ -4,8 +4,8 @@ import { DeviceDesktopIcon, MoonIcon, SignOutIcon, SunIcon } from "@primer/octic
 import { ActionMenu } from "@primer/react-brand"
 
 import { HubUserAvatar } from "@components/hub-user-avatar"
-import { useOptionalHubTheme } from "@hooks/use-hub-theme"
-import type { HubColorMode } from "@hooks/use-hub-theme"
+import { useOptionalHubTheme } from "@hooks/use-optional-hub-theme"
+import type { HubColorMode } from "@hooks/use-hub-theme/context"
 
 import "./styles.css"
 

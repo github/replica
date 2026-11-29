@@ -109,6 +109,43 @@ describe("createApp()", () => {
     }
   })
 
+  it("lets browsers keep hashed build assets while revalidating pages and unhashed files", async () => {
+    const clientDirectory = join(process.cwd(), `runtime-client-test-${randomUUID()}`)
+    await mkdir(join(clientDirectory, "assets"), { recursive: true })
+    onTestFinished(() => rm(clientDirectory, { recursive: true, force: true }))
+    await writeFile(join(clientDirectory, "index.html"), "<!doctype html><title>Built Hub</title>")
+    await writeFile(join(clientDirectory, "icon.svg"), "<svg></svg>")
+    await writeFile(join(clientDirectory, "assets", "root-B9c_kZ_a.css"), "body{}")
+    await writeFile(join(clientDirectory, "assets", "notes.txt"), "unhashed")
+    const server = createServer(
+      createApp({ clientDirectory, logger: createLogger({ level: "silent" }) }),
+    )
+
+    try {
+      server.listen(0, "127.0.0.1")
+      await once(server, "listening")
+      const { port } = server.address() as AddressInfo
+      const base = `http://127.0.0.1:${port}`
+
+      const hashed = await fetch(`${base}/assets/root-B9c_kZ_a.css`)
+      expect(hashed.status).toBe(200)
+      expect(hashed.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
+
+      const page = await fetch(`${base}/repositories`, { headers: { accept: "text/html" } })
+      expect(page.status).toBe(200)
+      expect(page.headers.get("cache-control")).toBe("no-cache")
+      for (const path of ["/icon.svg", "/assets/notes.txt"]) {
+        const unhashed = await fetch(`${base}${path}`)
+        expect(unhashed.status, path).toBe(200)
+        expect(unhashed.headers.get("cache-control"), path).not.toMatch(/immutable|max-age=[1-9]/)
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
+  })
+
   it("reports unavailable dependencies safely without making process health fail", async () => {
     const isReady = vi.fn<() => Promise<boolean>>().mockResolvedValue(false)
     const server = createServer(createApp({ isReady, logger: createLogger({ level: "silent" }) }))

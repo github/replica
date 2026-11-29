@@ -5,7 +5,7 @@ import { expect, it, onTestFinished, vi } from "vitest"
 import { http, stubHubFetch } from "@/test/stub-hub-fetch"
 import { stubHubSocket } from "@/test/stub-hub-socket"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import { previewRecords } from "../../routes/fixtures/preview-records"
 import { reviewRecords } from "../../routes/fixtures/review-records"

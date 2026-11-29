@@ -1,5 +1,5 @@
 import express from "express"
-import { resolve } from "node:path"
+import { relative, resolve, sep } from "node:path"
 
 import { authenticationSecurity } from "../integrations/express/authentication-security/index.ts"
 import { handleError } from "../integrations/express/handle-error/index.ts"
@@ -13,6 +13,9 @@ import { createRequestLogger } from "../integrations/pino/create-request-logger/
 import { routes } from "../routes/index.ts"
 
 import type { CreateAppOptions } from "./types.ts"
+
+// Vite names every build asset after its content hash, so a deploy never changes one in place.
+const hashedBuildAsset = /^assets\/[^/]+-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/
 
 /** Give every endpoint the same request logging and safe error responses. */
 export function createApp({
@@ -91,7 +94,18 @@ export function createApp({
   app.use("/api", respondNotFound)
   if (clientDirectory) {
     const directory = resolve(clientDirectory)
-    app.use(express.static(directory, { dotfiles: "deny", index: false, redirect: false }))
+    app.use(
+      express.static(directory, {
+        dotfiles: "deny",
+        index: false,
+        redirect: false,
+        setHeaders(response, path) {
+          if (hashedBuildAsset.test(relative(directory, path).split(sep).join("/"))) {
+            response.setHeader("Cache-Control", "public, max-age=31536000, immutable")
+          }
+        },
+      }),
+    )
     app.get("/{*path}", (request, response, next) => {
       const acceptsHtml = request
         .get("accept")

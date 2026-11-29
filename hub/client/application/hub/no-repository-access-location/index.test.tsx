@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react"
 import { createMemoryRouter, Outlet, RouterProvider, useLoaderData } from "react-router"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import routeConfig from "../routes"
 import { HubNavigation } from "../hub-navigation"

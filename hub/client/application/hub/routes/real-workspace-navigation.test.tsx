@@ -14,7 +14,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { http, stubHubFetch, type HubHttpHandler } from "@/test/stub-hub-fetch"
 import { stubHubSocket } from "@/test/stub-hub-socket"
 import type { RepositoryRecord, WorkspaceResponse } from "@application/hub/contracts/types"
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import routes from "../routes"
 

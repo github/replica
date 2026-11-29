@@ -4,7 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { http, stubHubFetch } from "@/test/stub-hub-fetch"
 import type { RepositoryRecord } from "@application/hub/contracts/types"
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import HubRoot, { ErrorBoundary, HydrateFallback } from "../root"
 

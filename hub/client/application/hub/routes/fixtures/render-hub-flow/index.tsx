@@ -12,7 +12,7 @@ import {
 } from "react-router"
 import { onTestFinished } from "vitest"
 
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 import type { stubHubFetch } from "@/test/stub-hub-fetch"
 
 import routes from "../../../routes"
