@@ -951,8 +951,13 @@ export async function reviewWithPerson(
   ]
   const counts = { accepted: 0, rejected: 0, applied: 0, dismissed: 0, skipped: 0 }
   let reviewer = login
+  // The list was read before the first form, so consent or evidence can change while a
+  // person decides. Each form rechecks first so it never shows wording that is gone.
+  async function stillCurrent(id) {
+    return !isCurrent || (await isCurrent(id))
+  }
   for (const [index, item] of items.entries()) {
-    if (item.heading === "Suggested update" && isCurrent && !(await isCurrent(item.id))) {
+    if (!(await stillCurrent(item.id))) {
       counts.skipped++
       continue
     }
@@ -982,6 +987,10 @@ export async function reviewWithPerson(
       continue
     }
     const kind = selected.const
+    if (!(await stillCurrent(item.id))) {
+      counts.skipped++
+      continue
+    }
     const details = await elicit({
       message: [
         `Confirm: ${selected.title}`,
