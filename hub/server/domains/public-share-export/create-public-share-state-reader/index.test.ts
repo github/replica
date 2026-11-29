@@ -106,21 +106,31 @@ describe("createPublicShareStateReader()", () => {
     await expect(readShare(shareId)).resolves.toEqual({ status: "unavailable" })
   })
 
-  it("treats a link that expires while its manifest loads as inactive", async () => {
-    const shareId = randomUUID()
-    let clock = start
-    const storage = exportStorage(shareId)
-    const readShare = createPublicShareStateReader({
-      readObject: async (key, maximumBytes, signal) => {
-        const result = await storage(key, maximumBytes, signal)
-        if (key.endsWith("manifest.json")) clock = start + 60_000
-        return result
-      },
-      now: () => clock,
-    })
+  it.each([
+    ["expires", 60_000, {}],
+    ["is revoked after its cached policy goes stale", 5_000, { state: "revoked" }],
+  ])(
+    "treats a link that %s while its manifest loads as inactive",
+    async (_name, delay, changes) => {
+      const shareId = randomUUID()
+      let clock = start
+      let storedPolicy = policy(shareId)
+      const storage = exportStorage(shareId)
+      const readShare = createPublicShareStateReader({
+        readObject: async (key, maximumBytes, signal) => {
+          if (key.endsWith("policy.json")) return storedPolicy
+          const manifest = await storage(key, maximumBytes, signal)
+          clock += delay
+          storedPolicy = policy(shareId, changes)
+          return manifest
+        },
+        policyCacheMilliseconds: 5_000,
+        now: () => clock,
+      })
 
-    await expect(readShare(shareId)).resolves.toEqual({ status: "inactive" })
-  })
+      await expect(readShare(shareId)).resolves.toEqual({ status: "inactive" })
+    },
+  )
 
   it("reads within the shared byte allowance and is unavailable when it is full", async () => {
     const shareId = randomUUID()

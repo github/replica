@@ -148,8 +148,11 @@ export function createPublicShareStateReader({
     // Hub writes the manifest before activating the policy, so a missing one is a broken export.
     const manifest = await readManifest(shareId)
     if (manifest.status !== "ok") return { status: "unavailable" }
-    // The link can expire while the manifest loads.
-    if (!isActive(policy.value)) return { status: "inactive" }
-    return { status: "active", manifest: manifest.value, policy: policy.value }
+    // The link can be revoked or expire while the manifest loads; this reuses a still-fresh policy.
+    const current = await readPolicy(shareId)
+    if (current.status === "not-found") return { status: "inactive" }
+    if (current.status !== "ok") return { status: "unavailable" }
+    if (!isActive(current.value)) return { status: "inactive" }
+    return { status: "active", manifest: manifest.value, policy: current.value }
   }
 }

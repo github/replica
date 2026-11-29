@@ -30,10 +30,10 @@ Every page, asset and `HEAD` request passes these checks before the reader retur
 - The request uses HTTPS on the configured host.
 - The browser holds a cookie for an active, unexpired share whose mount matches the path. A password link's cookie must match its current password.
 - The manifest lists the requested file. Directory paths use their `index.html`; extensionless document navigations fall back to the root `index.html`; missing assets return 404.
-- The stored file has the recorded size, is at most 100 MiB, and fits the process's 100 MiB read allowance. Policy and manifest reads use the same allowance.
+- The stored file has the recorded size, is at most 100 MiB, and fits the process's 100 MiB file read allowance. Policy and manifest reads use a separate 24 MiB allowance, so a large file cannot block the checks it depends on.
 - The share is still active, and its password unchanged, after the file read.
 
-The reader checks the newest 8 share cookies the browser sends. Each replica keeps a policy for up to 5 seconds from when it started reading it, so revocation reaches every replica within 5 seconds. Expiry is compared on every request. Bytes already sent cannot be recalled.
+The reader checks the newest 8 share cookies the browser sends; opening a link makes its cookie the newest. Each replica keeps a policy for up to 5 seconds from when it started reading it, so revocation reaches every replica within 5 seconds. Expiry is compared on every request. Bytes already sent cannot be recalled.
 
 Responses send a strict content security policy, deny framing, send `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy: no-referrer`, and set only the reader's own share cookies. Files use `Cache-Control: private, no-cache` with a content-hash ETag, so browsers revalidate each file and the checks still run. The reader does not support byte ranges, service workers or framing.
 

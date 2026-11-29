@@ -115,7 +115,7 @@ The reader runs these checks for every request, including assets and `HEAD`:
 - The share ID, mount and file path are valid; files are read only by manifest key, never by request path, and storage is never listed.
 - The policy is `active` and `expiresAt` is in the future, checked again after the file read.
 - A password link has a valid cookie proof.
-- File, manifest and policy reads are size-bounded, time out, and share a 100 MiB in-memory allowance per process. A file's reservation lasts until both its read and its response end.
+- File, manifest and policy reads are size-bounded and time out. Files share a 100 MiB in-memory allowance per process, and policies and manifests share a separate 24 MiB one. A file's reservation lasts until both its read and its response end.
 - Wrong passwords are limited to 10 per caller address and link in 10 minutes, with at most 4 password checks running at once per replica.
 
 Exact files are served first, then a directory's `index.html`. An extensionless document navigation falls back to the export's `index.html`. Missing assets return 404.

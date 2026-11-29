@@ -20,7 +20,9 @@ import { sendPublicSharePage } from "../../integrations/express/send-public-shar
 
 type ActiveShare = Extract<PublicShareState, { status: "active" }>
 
-const maximumBufferedBytes = 100 * 1024 * 1024
+const maximumBufferedFileBytes = 100 * 1024 * 1024
+// Separate from files so a large file read cannot block the policy checks it depends on.
+const maximumBufferedMetadataBytes = 24 * 1024 * 1024
 const maximumShareCookies = 8
 const maximumPasswordFailures = 10
 const passwordFailureWindow = 10 * 60 * 1000
@@ -126,12 +128,11 @@ export function createPublicShareReader({
 }: PublicShareReaderOptions) {
   const app = express()
   const host = new URL(origin).host
-  // Files, manifests and policies share one allowance so no kind of read can exhaust memory.
-  const reserve = createPublicShareByteAllowance(maximumBufferedBytes)
+  const reserve = createPublicShareByteAllowance(maximumBufferedFileBytes)
   const readShare = createPublicShareStateReader({
     readObject,
     policyCacheMilliseconds,
-    reserve,
+    reserve: createPublicShareByteAllowance(maximumBufferedMetadataBytes),
     now,
   })
   const passwordFailures = new Map<string, { count: number; resetAt: number }>()
@@ -155,7 +156,10 @@ export function createPublicShareReader({
     const proof = createPublicShareProof(manifest, policy)
     const maxAge = Math.min(Date.parse(policy.expiresAt) - now(), maximumPublicShareCookieLifetime)
     for (const path of [manifest.mount, `/s/${manifest.shareId}`]) {
-      response.cookie(name, proof, { httpOnly: true, secure: true, sameSite: "lax", path, maxAge })
+      const options = { httpOnly: true, secure: true, sameSite: "lax", path } as const
+      // Browsers keep a replaced cookie's original age; deleting it first makes this the newest.
+      response.clearCookie(name, options)
+      response.cookie(name, proof, { ...options, maxAge })
     }
     return response
       .status(303)
@@ -333,6 +337,7 @@ export function createPublicShareReader({
       }
       // Revocation, expiry or a password change during a slow read stops this response too.
       const current = await readShare(shareId)
+      if (current.status === "unavailable") return temporarilyUnavailable(response)
       if (
         current.status !== "active" ||
         !proofMatches(proof, createPublicShareProof(current.manifest, current.policy))

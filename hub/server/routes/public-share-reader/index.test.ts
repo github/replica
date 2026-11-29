@@ -12,13 +12,37 @@ import type {
   PublicShareObjectReader,
   PublicSharePassword,
 } from "../../domains/public-share-export/types"
+import type { verifyPublicSharePassword } from "../../domains/public-share-export/verify-public-share-password"
 import { createPublicShareFileObjectReader } from "../../integrations/filesystem/create-public-share-object-reader"
 import { createPublicShareReader } from "."
+
+const passwordCheck = vi.hoisted(() => ({ after: null as (() => Promise<void>) | null }))
+vi.mock(
+  "../../domains/public-share-export/verify-public-share-password",
+  async (importOriginal) => {
+    const actual = await importOriginal<{
+      verifyPublicSharePassword: typeof verifyPublicSharePassword
+    }>()
+    return {
+      verifyPublicSharePassword: async (
+        ...input: Parameters<typeof actual.verifyPublicSharePassword>
+      ) => {
+        const correct = await actual.verifyPublicSharePassword(...input)
+        await passwordCheck.after?.()
+        return correct
+      },
+    }
+  },
+)
 
 const origin = "https://share.example.net"
 const mount = "/previews/github/901/1201/"
 const storageParent = fileURLToPath(new URL("../../../.local/test-public-shares/", import.meta.url))
 const hour = 60 * 60 * 1000
+
+type WritePolicy = Awaited<
+  ReturnType<Awaited<ReturnType<typeof startReader>>["writeShare"]>
+>["writePolicy"]
 
 function digest(value: Buffer) {
   return createHash("sha256").update(value).digest("hex")
@@ -26,6 +50,11 @@ function digest(value: Buffer) {
 
 function cookiePair(header: string) {
   return header.split(";")[0]!
+}
+
+// Opening sends a clearing cookie before each new one; this returns the first new one.
+function openedCookie(headers: IncomingHttpHeaders) {
+  return cookiePair(headers["set-cookie"]!.find((header) => /;\s*Max-Age=/i.test(header))!)
 }
 
 function documentHeaders(cookie: string) {
@@ -167,7 +196,7 @@ async function startReader(
           })
         : await request(`/s/${shareId}`, { headers: { "sec-fetch-dest": "document" } })
       expect(opened.status).toBe(303)
-      return cookiePair(opened.headers["set-cookie"]![0]!)
+      return openedCookie(opened.headers)
     }
 
     return { shareId, mount: shareMount, root, hashes, writePolicy, open }
@@ -192,19 +221,25 @@ describe("createPublicShareReader()", () => {
     })
     expect(opened.status).toBe(303)
     expect(opened.headers.location).toBe(`${mount}welcome?tab=1`)
+    // Each path's cookie is cleared, then set, so a reopened cookie becomes the newest.
     const cookies = opened.headers["set-cookie"]!
-    expect(cookies).toHaveLength(2)
-    expect(cookies[0]).toMatch(new RegExp(`;\\s*Path=${mount}(?:;|$)`, "i"))
-    expect(cookies[1]).toMatch(new RegExp(`;\\s*Path=/s/${shareId}(?:;|$)`, "i"))
-    for (const cookie of cookies) {
-      expect(cookie.startsWith(`__Secure-replica-share-${shareId}=open;`)).toBe(true)
+    expect(cookies).toHaveLength(4)
+    for (const [index, path] of [mount, mount, `/s/${shareId}`, `/s/${shareId}`].entries()) {
+      const cookie = cookies[index]!
+      const cleared = index % 2 === 0
+      expect(cookie.startsWith(`__Secure-replica-share-${shareId}=${cleared ? "" : "open"};`)).toBe(
+        true,
+      )
+      expect(cookie).toMatch(new RegExp(`;\\s*Path=${path}(?:;|$)`, "i"))
+      expect(cookie).toMatch(
+        cleared ? /;\s*Expires=Thu, 01 Jan 1970 00:00:00 GMT\b/i : /;\s*Max-Age=3600\b/i,
+      )
       expect(cookie).toMatch(/;\s*HttpOnly\b/i)
       expect(cookie).toMatch(/;\s*Secure\b/i)
       expect(cookie).toMatch(/;\s*SameSite=Lax\b/i)
-      expect(cookie).toMatch(/;\s*Max-Age=3600\b/i)
       expect(cookie).not.toMatch(/;\s*Domain=/i)
     }
-    const cookie = `hub_session=signed-in; ${cookiePair(cookies[0]!)}`
+    const cookie = `hub_session=signed-in; ${cookiePair(cookies[1]!)}`
 
     const page = await request(`${mount}welcome?tab=1`, { headers: documentHeaders(cookie) })
     const asset = await request(`${mount}assets/app.js`, { headers: assetHeaders(cookie) })
@@ -315,7 +350,7 @@ describe("createPublicShareReader()", () => {
     expect(response.body.equals(large)).toBe(true)
   })
 
-  it("holds the read allowance until an abandoned file read settles", async () => {
+  it("holds the file allowance until an abandoned read settles without blocking other links", async () => {
     const largeSha = digest(Buffer.from("large"))
     let largeRead: { signal: AbortSignal; settle: () => void } | null = null
     const { request, writeShare } = await startReader({
@@ -350,9 +385,32 @@ describe("createPublicShareReader()", () => {
       expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200),
     )
 
-    expect(whileReading.status).toBe(503)
+    expect(whileReading.status).toBe(303)
     expect(afterDisconnect.status).toBe(503)
-    expect((await request(`/s/${other.shareId}`)).status).toBe(303)
+  })
+
+  it("serves a 100 MiB file whose read outlasts the policy cache", async () => {
+    let clock = Date.parse("2026-11-29T08:00:00.000Z")
+    const large = Buffer.alloc(100 * 1024 * 1024, "a")
+    const largeSha = digest(large)
+    const { request, writeShare } = await startReader({
+      now: () => clock,
+      wrapRead: (read) => (key, maximumBytes, signal) => {
+        if (!key.endsWith(largeSha)) return read(key, maximumBytes, signal)
+        clock += 10_000
+        return Promise.resolve({ status: "ok", bytes: large })
+      },
+    })
+    const { open } = await writeShare(
+      { "index.html": "root" },
+      { extraManifestFiles: { "assets/large.bin": { sha256: largeSha, size: large.byteLength } } },
+    )
+    const cookie = await open()
+
+    const response = await request(`${mount}assets/large.bin`, { headers: assetHeaders(cookie) })
+
+    expect(response.status).toBe(200)
+    expect(response.body.byteLength).toBe(large.byteLength)
   })
 
   it("revalidates and answers HEAD from the manifest without reading the file", async () => {
@@ -406,64 +464,57 @@ describe("createPublicShareReader()", () => {
     expect(link.body.toString()).toContain("This shared prototype isn't available")
   })
 
-  it.each([
-    ["is revoked", () => Promise.resolve({ state: "revoked" })],
+  it.each<[string, (share: { root: string; writePolicy: WritePolicy }) => Promise<void>, number]>([
+    ["is revoked", ({ writePolicy }) => writePolicy({ state: "revoked" }), 404],
     [
       "gets a new password",
-      async () => ({ password: await hashPublicSharePassword("battery staple") }),
+      async ({ writePolicy }) =>
+        writePolicy({ password: await hashPublicSharePassword("battery staple") }),
+      404,
     ],
-  ])("does not send a file when the link %s during its read", async (_name, changes) => {
-    let change: (() => Promise<void>) | null = null
+    ["can't be read", ({ root }) => writeFile(join(root, "policy.json"), "{"), 503],
+  ])("does not send a file when the link %s during its read", async (_name, change, status) => {
+    let afterFileRead: (() => Promise<void>) | null = null
     const { request, writeShare } = await startReader({
       policyCacheMilliseconds: 0,
       wrapRead: (read) => async (key, maximumBytes, signal) => {
         const result = await read(key, maximumBytes, signal)
-        if (key.includes("/files/")) await change?.()
+        if (key.includes("/files/")) await afterFileRead?.()
         return result
       },
     })
-    const { writePolicy, open } = await writeShare(
+    const share = await writeShare(
       { "index.html": "root", "assets/app.js": "x" },
       { password: await hashPublicSharePassword("correct horse") },
     )
-    const cookie = await open("correct horse")
-    const policyChanges = await changes()
-    change = () => writePolicy(policyChanges)
+    const cookie = await share.open("correct horse")
+    afterFileRead = () => change(share)
 
     const response = await request(`${mount}assets/app.js`, { headers: assetHeaders(cookie) })
 
-    expect(response.status).toBe(404)
+    expect(response.status).toBe(status)
     expect(response.body.toString()).not.toBe("x")
   })
 
-  it.each([
-    ["is revoked", () => Promise.resolve({ state: "revoked" })],
+  it.each<[string, (writePolicy: WritePolicy) => Promise<void>]>([
+    ["is revoked", (writePolicy) => writePolicy({ state: "revoked" })],
     [
       "gets a new password",
-      async () => ({ password: await hashPublicSharePassword("battery staple") }),
+      async (writePolicy) =>
+        writePolicy({ password: await hashPublicSharePassword("battery staple") }),
     ],
   ])(
     "does not open a password link that %s while the password is checked",
-    async (_name, changes) => {
-      let change: (() => Promise<void>) | null = null
-      const { request, writeShare } = await startReader({
-        policyCacheMilliseconds: 0,
-        wrapRead: (read) => async (key, maximumBytes, signal) => {
-          const result = await read(key, maximumBytes, signal)
-          if (key.endsWith("/policy.json") && change) {
-            const pending = change
-            change = null
-            await pending()
-          }
-          return result
-        },
-      })
+    async (_name, change) => {
+      const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
       const { shareId, writePolicy } = await writeShare(
         { "index.html": "root" },
         { password: await hashPublicSharePassword("correct horse") },
       )
-      const policyChanges = await changes()
-      change = () => writePolicy(policyChanges)
+      passwordCheck.after = () => change(writePolicy)
+      onTestFinished(() => {
+        passwordCheck.after = null
+      })
 
       const response = await request(`/s/${shareId}`, {
         method: "POST",
@@ -536,7 +587,7 @@ describe("createPublicShareReader()", () => {
     })
     expect(correct.status).toBe(303)
     expect(correct.headers.location).toBe(mount)
-    const cookie = cookiePair(correct.headers["set-cookie"]![0]!)
+    const cookie = openedCookie(correct.headers)
     expect(cookie).not.toBe(forged)
     expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200)
     expect((await request(link, { headers: documentHeaders(cookie) })).status).toBe(303)
@@ -578,28 +629,38 @@ describe("createPublicShareReader()", () => {
     expect(afterWindow.status).toBe(303)
   })
 
-  it("serves the newest active share of a mount beside revoked ones", async () => {
+  it("serves the newest active share of a mount, including a reopened older one", async () => {
     const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
-    const shares = []
+    const shares: { shareId: string; cookie: string; writePolicy: WritePolicy }[] = []
     for (let index = 1; index <= 10; index += 1) {
       const share = await writeShare({ "index.html": `share ${index}` })
       shares.push({ ...share, cookie: await share.open() })
     }
-    const active = shares[8]!
+    const [oldest, , , , , , , , newerActive, newest] = shares
     for (const share of shares) {
-      if (share !== active) await share.writePolicy({ state: "revoked" })
+      if (share !== oldest && share !== newerActive) await share.writePolicy({ state: "revoked" })
+    }
+    // Browsers list older cookies first and give a deleted then recreated cookie a new age.
+    function header(list: typeof shares) {
+      return list.map(({ cookie }) => cookie).join("; ")
     }
 
-    // Browsers list older cookies first.
-    const all = await request(mount, {
-      headers: documentHeaders(shares.map(({ cookie }) => cookie).join("; ")),
+    const all = await request(mount, { headers: documentHeaders(header(shares)) })
+    const revokedOnly = await request(mount, { headers: documentHeaders(newest!.cookie) })
+    const reopened = await request(`/s/${oldest!.shareId}`)
+    const afterReopen = await request(mount, {
+      headers: documentHeaders(header([...shares.slice(1), oldest!])),
     })
-    const revokedOnly = await request(mount, { headers: documentHeaders(shares[9]!.cookie) })
-    const activeOnly = await request(mount, { headers: documentHeaders(active.cookie) })
+
     expect(all.status).toBe(200)
     expect(all.body.toString()).toBe("share 9")
     expect(revokedOnly.status).toBe(404)
-    expect(activeOnly.status).toBe(200)
+    expect(reopened.headers["set-cookie"]!.slice(0, 2).map(cookiePair)).toEqual([
+      `__Secure-replica-share-${oldest!.shareId}=`,
+      oldest!.cookie,
+    ])
+    expect(afterReopen.status).toBe(200)
+    expect(afterReopen.body.toString()).toBe("share 1")
   })
 
   it("does not let one share's cookie open another share's mount", async () => {
