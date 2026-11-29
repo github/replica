@@ -35,7 +35,8 @@ vi.mock(
   },
 )
 
-const origin = "https://share.example.net"
+const origin = "https://reader.example.azurecontainerapps.io"
+const customOrigin = "https://share.example.net"
 const mount = "/previews/github/901/1201/"
 const storageParent = fileURLToPath(new URL("../../../.local/test-public-shares/", import.meta.url))
 const hour = 60 * 60 * 1000
@@ -82,7 +83,7 @@ async function startReader(
   const fileReader = createPublicShareFileObjectReader(directory)
   const readObject = vi.fn(options.wrapRead ? options.wrapRead(fileReader) : fileReader)
   const app = createPublicShareReader({
-    origin,
+    origins: [origin, customOrigin],
     trustedProxyHops: 1,
     readObject,
     policyCacheMilliseconds: options.policyCacheMilliseconds,
@@ -563,13 +564,16 @@ describe("createPublicShareReader()", () => {
     const forged = `__Secure-replica-share-${shareId}=open`
     expect((await request(asset, { headers: assetHeaders(forged) })).status).toBe(404)
 
-    const crossOrigin = await request(link, {
-      method: "POST",
-      headers: passwordHeaders({ origin: "https://attacker.example" }),
-      body: "password=correct+horse",
-    })
-    expect(crossOrigin.status).toBe(404)
-    expect(crossOrigin.headers["set-cookie"]).toBeUndefined()
+    // The other allowed hostname is still a different origin for the form.
+    for (const crossOrigin of ["https://attacker.example", customOrigin]) {
+      const posted = await request(link, {
+        method: "POST",
+        headers: passwordHeaders({ origin: crossOrigin }),
+        body: "password=correct+horse",
+      })
+      expect(posted.status, crossOrigin).toBe(404)
+      expect(posted.headers["set-cookie"]).toBeUndefined()
+    }
 
     const wrong = await request(link, {
       method: "POST",
@@ -591,6 +595,12 @@ describe("createPublicShareReader()", () => {
     expect(cookie).not.toBe(forged)
     expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200)
     expect((await request(link, { headers: documentHeaders(cookie) })).status).toBe(303)
+    const onCustomHost = await request(link, {
+      method: "POST",
+      headers: passwordHeaders({ origin: customOrigin, host: new URL(customOrigin).host }),
+      body: "password=correct+horse",
+    })
+    expect(onCustomHost.status).toBe(303)
 
     await writePolicy({ password: await hashPublicSharePassword("battery staple") })
 
@@ -677,15 +687,24 @@ describe("createPublicShareReader()", () => {
     expect(response.body.toString()).not.toContain("second share")
   })
 
-  it("refuses other hosts, plain HTTP and service worker requests", async () => {
+  it("serves the generated and custom hostnames and refuses other hosts, plain HTTP and service worker requests", async () => {
     const { request, writeShare } = await startReader()
-    const { open } = await writeShare({ "index.html": "root", "assets/sw.js": "self.skip()" })
+    const { shareId, open } = await writeShare({
+      "index.html": "root",
+      "assets/sw.js": "self.skip()",
+    })
     const cookie = await open()
     const asset = `${mount}assets/sw.js`
+    const customHost = { host: new URL(customOrigin).host }
     expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200)
+    expect(
+      (await request(asset, { headers: { ...assetHeaders(cookie), ...customHost } })).status,
+    ).toBe(200)
+    expect((await request(`/s/${shareId}`, { headers: customHost })).status).toBe(303)
 
     for (const headers of [
       { host: "hub.example.com" } as Record<string, string>,
+      { host: "other.example.azurecontainerapps.io" },
       { "x-forwarded-proto": "http" },
       { "service-worker": "script" },
       { "sec-fetch-dest": "serviceworker" },

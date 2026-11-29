@@ -68,8 +68,8 @@ const contentTypes: Record<string, string> = {
 }
 
 interface PublicShareReaderOptions {
-  /** Exact HTTPS origin that serves shares, such as https://share.example.net. */
-  origin: string
+  /** Exact HTTPS origins that serve shares: the generated hostname and an optional custom one. */
+  origins: readonly string[]
   trustedProxyHops: number
   readObject: PublicShareObjectReader
   policyCacheMilliseconds?: number
@@ -120,14 +120,14 @@ function temporarilyUnavailable(response: Response) {
 
 /** Serves exported shares read-only. It reads only export storage and never contacts Hub. */
 export function createPublicShareReader({
-  origin,
+  origins,
   trustedProxyHops,
   readObject,
   policyCacheMilliseconds,
   now = Date.now,
 }: PublicShareReaderOptions) {
   const app = express()
-  const host = new URL(origin).host
+  const hosts = new Set(origins.map((origin) => new URL(origin).host))
   const reserve = createPublicShareByteAllowance(maximumBufferedFileBytes)
   const readShare = createPublicShareStateReader({
     readObject,
@@ -180,7 +180,7 @@ export function createPublicShareReader({
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     response.setHeader("Content-Security-Policy", contentPolicy)
-    if (!request.secure || request.get("host") !== host) return response.sendStatus(404)
+    if (!request.secure || !hosts.has(request.get("host") ?? "")) return response.sendStatus(404)
     if (request.get("service-worker") || request.get("sec-fetch-dest") === "serviceworker") {
       return response.sendStatus(404)
     }
@@ -206,7 +206,8 @@ export function createPublicShareReader({
     "/s/:shareId",
     (request, response, next) => {
       if (
-        request.get("origin") !== origin ||
+        // The form must come from the same allowed host that received it.
+        request.get("origin") !== `https://${request.get("host")}` ||
         !request.is("application/x-www-form-urlencoded") ||
         !publicShareIdPattern.test(request.params.shareId)
       )

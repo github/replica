@@ -8,8 +8,8 @@ const parallelization = 1
 
 /** Hashes a share password for policy.json. Hub never exports the plaintext. */
 export async function hashPublicSharePassword(password: string): Promise<PublicSharePassword> {
-  if (!password || Buffer.byteLength(password) > 256) {
-    throw new Error("A share password must contain 1 to 256 bytes.")
+  if ([...password.normalize("NFC")].length < 8 || Buffer.byteLength(password) > 256) {
+    throw new Error("A share password must have at least 8 characters and at most 256 bytes.")
   }
   const salt = randomBytes(16)
   const hash = await new Promise<Buffer>((resolve, reject) =>

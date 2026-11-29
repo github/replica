@@ -16,7 +16,7 @@ const readObject =
         await import("../../integrations/azure-blob/create-public-share-object-reader/index.ts")
       ).createPublicShareBlobObjectReader(settings.storage)
 const app = createPublicShareReader({
-  origin: settings.origin,
+  origins: settings.origins,
   trustedProxyHops: settings.trustedProxyHops,
   readObject,
 })

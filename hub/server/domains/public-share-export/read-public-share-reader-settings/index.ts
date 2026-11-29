@@ -3,7 +3,8 @@ import { z } from "zod"
 type Environment = Readonly<Record<string, string | undefined>>
 
 export type PublicShareReaderSettings = {
-  origin: string
+  /** The generated origin first, then the optional custom domain's origin. */
+  origins: string[]
   trustedProxyHops: number
   storage:
     | { provider: "filesystem"; directory: string }
@@ -19,6 +20,14 @@ export type PublicShareReaderSettings = {
 const forbiddenSetting =
   /^(?:HUB_|ARTIFACT_STORAGE_|AZURE_STORAGE_|DATABASE_URL$|TEST_DATABASE_URL$)/
 
+function readOrigin(name: string, value = "") {
+  const parsed = URL.canParse(value) ? new URL(value) : null
+  if (!parsed || parsed.protocol !== "https:" || parsed.origin !== value) {
+    throw new Error(`${name} must be an exact HTTPS origin, such as https://share.example.net.`)
+  }
+  return value
+}
+
 /** Reads the public reader's own settings and refuses to start beside any Hub setting. */
 export function readPublicShareReaderSettings(environment: Environment): PublicShareReaderSettings {
   const forbidden = Object.keys(environment)
@@ -30,12 +39,16 @@ export function readPublicShareReaderSettings(environment: Environment): PublicS
     )
   }
 
-  const origin = environment.PUBLIC_SHARE_ORIGIN ?? ""
-  const parsed = URL.canParse(origin) ? new URL(origin) : null
-  if (!parsed || parsed.protocol !== "https:" || parsed.origin !== origin) {
-    throw new Error(
-      "PUBLIC_SHARE_ORIGIN must be an exact HTTPS origin, such as https://share.example.net.",
-    )
+  // Links keep working on the generated hostname after a custom domain is added.
+  const origins = [
+    readOrigin("PUBLIC_SHARE_GENERATED_ORIGIN", environment.PUBLIC_SHARE_GENERATED_ORIGIN),
+  ]
+  if (environment.PUBLIC_SHARE_CUSTOM_ORIGIN !== undefined) {
+    const custom = readOrigin("PUBLIC_SHARE_CUSTOM_ORIGIN", environment.PUBLIC_SHARE_CUSTOM_ORIGIN)
+    if (custom === origins[0]) {
+      throw new Error("PUBLIC_SHARE_CUSTOM_ORIGIN must differ from PUBLIC_SHARE_GENERATED_ORIGIN.")
+    }
+    origins.push(custom)
   }
 
   const trustedProxyHops = Number(environment.PUBLIC_SHARE_TRUSTED_PROXY_HOPS)
@@ -55,7 +68,7 @@ export function readPublicShareReaderSettings(environment: Environment): PublicS
     if (!directory?.startsWith("/") || directory.split("/").some((part) => part === "..")) {
       throw new Error("PUBLIC_SHARE_STORAGE_DIRECTORY must be an absolute directory.")
     }
-    return { origin, trustedProxyHops, storage: { provider, directory } }
+    return { origins, trustedProxyHops, storage: { provider, directory } }
   }
   if (provider === "azure") {
     if (directory !== undefined) {
@@ -71,7 +84,7 @@ export function readPublicShareReaderSettings(environment: Environment): PublicS
       throw new Error("AZURE_CLIENT_ID must be a managed identity client ID.")
     }
     return {
-      origin,
+      origins,
       trustedProxyHops,
       storage: {
         provider,
