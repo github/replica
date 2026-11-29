@@ -5316,6 +5316,30 @@ class LearningStore {
    * Counts and anything that needs a person's attention. When stored records fail their
    * checks, every other operation is blocked, so status reports only that.
    */
+  /**
+   * List the exports to check and the learnings to rebuild because merging histories
+   * removed comment text. It reads only migration records, so a page can show these
+   * without waiting for status to re-check every record.
+   */
+  async redactionFollowUps(context) {
+    assertContext(context)
+    const migrations = (await this.#provider.scopeMigrations?.(context.scope)) ?? []
+    return {
+      memoriesNeedingRebuild: unique(
+        migrations.flatMap(
+          (migration) => migration.redactionFollowUps?.memoriesNeedingRebuild ?? [],
+        ),
+      ),
+      exportsToFollowUp: [
+        ...new Map(
+          migrations
+            .flatMap((migration) => migration.redactionFollowUps?.exportsToFollowUp ?? [])
+            .map((item) => [item.id, item]),
+        ).values(),
+      ],
+    }
+  }
+
   async status(context) {
     assertContext(context)
     const integrity = await this.verify(context)
@@ -5345,21 +5369,7 @@ class LearningStore {
       }
     }
     const [{ eligibility, grants }, observations, { items }, collections] = read
-    const migrations = (await this.#provider.scopeMigrations?.(context.scope)) ?? []
-    const followUps = {
-      memoriesNeedingRebuild: unique(
-        migrations.flatMap(
-          (migration) => migration.redactionFollowUps?.memoriesNeedingRebuild ?? [],
-        ),
-      ),
-      exportsToFollowUp: [
-        ...new Map(
-          migrations
-            .flatMap((migration) => migration.redactionFollowUps?.exportsToFollowUp ?? [])
-            .map((item) => [item.id, item]),
-        ).values(),
-      ],
-    }
+    const followUps = await this.redactionFollowUps(context)
     const states = { proposed: 0, accepted: 0, rejected: 0, retired: 0 }
     for (const item of items) states[item.record.state]++
     const attention = [

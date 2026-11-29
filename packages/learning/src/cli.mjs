@@ -63,6 +63,8 @@ Set up
 
 Inspect
   status                          Counts and anything that needs attention
+         [--follow-ups]           Only exports and learnings to revisit after merged
+                                  histories removed comment text; skips record checks
   doctor                          Which provider, consolidator, scope, and directory are in use, and why
   observations [--purpose <p>] [--event <id>]...
                                   Evidence a purpose may use now; select up to
@@ -250,6 +252,7 @@ const OPTIONS = {
   comment: { type: "string" },
   budget: { type: "string" },
   preview: { type: "boolean" },
+  "follow-ups": { type: "boolean" },
   out: { type: "string" },
   "learnings-only": { type: "boolean" },
   export: { type: "string" },
@@ -881,6 +884,7 @@ async function setup(session) {
 
 async function status(session) {
   const { store, providerSource } = await open(session)
+  if (session.values["follow-ups"]) return statusFollowUps(session, store)
   const result = await store.status(context(session, actor(session)))
   const { counts } = result
   const memories = counts?.memories
@@ -911,6 +915,16 @@ async function status(session) {
     ].join("\n"),
   )
   return counts ? 0 : 1
+}
+
+async function statusFollowUps(session, store) {
+  const followUps = await store.redactionFollowUps(context(session, actor(session)))
+  const pending = followUps.memoriesNeedingRebuild.length || followUps.exportsToFollowUp.length
+  session.out(
+    pending ? { migrationRedactionFollowUps: followUps } : {},
+    pending ? redactionFollowUpLines(followUps).join("\n") : "Nothing needs follow-up.",
+  )
+  return 0
 }
 
 async function doctor(session) {

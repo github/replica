@@ -1201,6 +1201,10 @@ it("reports redaction follow-ups on migration and retry", async () => {
           item.destination === "private/exports/other.json",
       ),
     )
+    assert.deepEqual(
+      ok(repo, ["status", "--follow-ups"], { failLookup: true }).migrationRedactionFollowUps,
+      followUps,
+    )
     const retry = ok(repo, migrate, { failLookup: true })
     assert.deepEqual(retry.redactionFollowUps, followUps)
     const retryText = cli(repo, migrate, { failLookup: true, json: false })
