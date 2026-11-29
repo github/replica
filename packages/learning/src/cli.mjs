@@ -1860,8 +1860,12 @@ async function screenshotFile(directory, { file, ...rest }, remaining) {
         `${file} must be a path inside the report's directory.`,
       )
     // Checking the open handle, not the path, means a file swapped in after the check
-    // cannot be read in its place.
-    handle = await openFile(path.join(parent, path.basename(file)), constants.O_RDONLY | NO_FOLLOW)
+    // cannot be read in its place. Opening a named pipe would wait for a writer, so
+    // the open does not wait and the check below refuses it.
+    handle = await openFile(
+      path.join(parent, path.basename(file)),
+      constants.O_RDONLY | NO_FOLLOW | (constants.O_NONBLOCK ?? 0),
+    )
   } catch (error) {
     if (error instanceof LearningError) throw error
     if (error.code === "ELOOP")
