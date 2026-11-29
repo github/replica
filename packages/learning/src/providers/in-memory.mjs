@@ -15,6 +15,8 @@ import {
   assertUsageReferenceRequest,
   assertUnreferencedGuidance,
   assertExpectedMemory,
+  assertExpectedScoreTail,
+  assertExpectedScoreTailRequest,
   assertStorable,
   assertStream,
   batchWrites,
@@ -84,10 +86,12 @@ export function createInMemoryProvider() {
       beforeObservationCommit,
       requiredUsageReferences,
       expectedMemoryVersion,
+      expectedScoreTail,
     } = {},
   ) {
     assertObservationCommit(expectedObservationFence, beforeObservationCommit)
     assertUsageReferenceRequest(requiredUsageReferences)
+    assertExpectedScoreTailRequest(expectedScoreTail)
     if (expectedObservationFence !== undefined) {
       const scope = observationFenceScope(expectedObservationFence)
       assertDecisionFence(expectedObservationFence.token, fence(scope))
@@ -104,6 +108,14 @@ export function createInMemoryProvider() {
       assertExpectedMemory(
         expectedMemoryVersion,
         memories.findLast((record) => record.id === expectedMemoryVersion.id),
+      )
+    if (expectedScoreTail)
+      assertExpectedScoreTail(
+        expectedScoreTail,
+        streams
+          .get("scores")
+          .findLast((record) => matchesQuery("scores", record, { scope: expectedScoreTail.scope }))
+          ?.id ?? null,
       )
     const planned = [...batchWrites(batch, audit)].map(([stream, records]) => {
       const { fresh, existing } = newRecords(stream, streams.get(stream), records)
@@ -185,6 +197,7 @@ export function createInMemoryProvider() {
     atomicScopeDelete: true,
     atomicUsageReferences: true,
     atomicUpdateDecision: true,
+    atomicScoreTail: true,
 
     async decisionFence(scope) {
       return fence(scope)

@@ -26,6 +26,8 @@ import {
   assertUsageReferenceRequest,
   assertUnreferencedGuidance,
   assertExpectedMemory,
+  assertExpectedScoreTail,
+  assertExpectedScoreTailRequest,
   assertStorable,
   assertStream,
   batchWrites,
@@ -579,10 +581,12 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
       beforeObservationCommit,
       requiredUsageReferences,
       expectedMemoryVersion,
+      expectedScoreTail,
     } = {},
   ) {
     assertObservationCommit(expectedObservationFence, beforeObservationCommit)
     assertUsageReferenceRequest(requiredUsageReferences)
+    assertExpectedScoreTailRequest(expectedScoreTail)
     const writes = batchWrites(batch, audit)
     const scope =
       expectedObservationFence === undefined
@@ -602,6 +606,14 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
             ? { scope: expectedMemoryVersion.scope, digest: row.digest }
             : null,
         )
+      }
+      if (expectedScoreTail) {
+        const row = db
+          .prepare(
+            "select id from records where stream = 'scores' and scope_key = ? order by seq desc limit 1",
+          )
+          .get(canonicalJson(expectedScoreTail.scope))
+        assertExpectedScoreTail(expectedScoreTail, row?.id ?? null)
       }
       if (requiredUsageReferences) {
         const key = canonicalJson(requiredUsageReferences.scope)
@@ -726,6 +738,7 @@ export function createSqliteMemoryProvider({ directory, file = "learning.sqlite"
     atomicScopeDelete: true,
     atomicUsageReferences: true,
     atomicUpdateDecision: true,
+    atomicScoreTail: true,
     atomicMigrationRedactions: true,
     atomicMigrationFence: true,
     atomicCollectionImport: true,

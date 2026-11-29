@@ -201,6 +201,12 @@ export async function proposeUpdates(store, context, { drafter, memoryId }) {
       ? { earlierIssues: [...known].map(([issueKey, issue]) => ({ issueKey, issue })) }
       : {}),
   }
+  const priorOutcomes = new Map()
+  for (const update of earlier) {
+    const id = update.state === "dismissed" ? update.decision.lastScoreId : undefined
+    if (!id || outcomes.some((outcome) => outcome.id === id) || priorOutcomes.has(id)) continue
+    priorOutcomes.set(id, await store.outcomesFor(context, { memoryId, throughScoreId: id }))
+  }
   const {
     result: answer,
     route,
@@ -239,7 +245,7 @@ export async function proposeUpdates(store, context, { drafter, memoryId }) {
         : -1
       const seen = decision.lastScoreId
         ? last < 0
-          ? outcomes
+          ? priorOutcomes.get(decision.lastScoreId)
           : outcomes.slice(0, last + 1)
         : outcomes.filter((outcome) => outcome.scoredAt <= decision.decidedAt)
       for (const outcome of seen) dismissedBuilds.add(outcome.commitSha)
