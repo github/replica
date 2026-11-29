@@ -212,7 +212,7 @@ export function createScreenshotStore(directory) {
           if (descriptor !== undefined) closeSync(descriptor)
         }
       }
-      const temporary = path.join(root, `.${randomBytes(8).toString("hex")}.tmp`)
+      const temporary = path.join(root, `.${ownerFor(scope)}.${randomBytes(8).toString("hex")}.tmp`)
       let descriptor
       try {
         descriptor = openSync(
