@@ -240,7 +240,8 @@ export function PrototypeScreen({
         }}
         iframeRef={iframeRef}
         previewTheme={resolvedColorMode}
-        monitorPreview={isolated}
+        // Branch prompts describe a page only after an isolated or inline preview is ready.
+        monitorPreview={isolated || Boolean(inline)}
         review={review}
         onNotificationMessageOpened={messageOpened}
         initialMinimized={pageData.minimizedPreview}

@@ -26,10 +26,12 @@ async function openReview({
   reviewReadOnly,
   selectedThreadId,
   deferResolution = false,
+  buildNumber = 1,
 }: {
   reviewReadOnly?: boolean
   selectedThreadId?: number
   deferResolution?: boolean
+  buildNumber?: number
 } = {}) {
   const fetchMock = vi
     .fn<typeof fetch>()
@@ -62,7 +64,7 @@ async function openReview({
       reviewReadOnly,
       selectedThreadId,
       viewerLogin: "octocat",
-      selectedBuild: { number: 1, previewUrl },
+      selectedBuild: { number: buildNumber, previewUrl },
     }),
   )
   function receive(message: PreviewBridgeMessage) {
@@ -270,6 +272,40 @@ describe("usePrototypeReview()", () => {
       type: "replica:bridge:focus-anchor",
       payload: { commentId: octocatRootComment.id },
     })
+  })
+
+  it("does not pull the viewer back after a thread opened on its own page", async () => {
+    const { result, commands, receive } = await openReview({
+      selectedThreadId: octocatRootComment.id,
+    })
+    const elsewhere = { commentId: octocatRootComment.id, status: "route-mismatch" } as const
+    receive({
+      type: "replica:bridge:anchors-resolved",
+      protocolVersion: 1,
+      requestId: "browsed",
+      payload: { results: [elsewhere] },
+    })
+    expect(commands.map(({ type }) => type)).not.toContain("replica:bridge:navigate")
+
+    act(() => result.current.selectThread(result.current.threads[0]!))
+    expect(commands.at(-1)).toMatchObject({ type: "replica:bridge:navigate" })
+  })
+
+  it("never navigates the current Build to a thread from another Build", async () => {
+    const { result, commands, receive } = await openReview({
+      selectedThreadId: octocatRootComment.id,
+      deferResolution: true,
+      buildNumber: 2,
+    })
+    receive({
+      type: "replica:bridge:anchors-resolved",
+      protocolVersion: 1,
+      requestId: "resolved",
+      payload: { results: [{ commentId: octocatRootComment.id, status: "route-mismatch" }] },
+    })
+    act(() => result.current.selectThread(result.current.threads[0]!))
+
+    expect(commands.map(({ type }) => type)).not.toContain("replica:bridge:navigate")
   })
 
   it("keeps explicit toggling and protects an unfinished conversation", async () => {

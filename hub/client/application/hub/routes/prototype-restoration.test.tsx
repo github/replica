@@ -131,6 +131,37 @@ describe("Hub retained prototype interactions", () => {
     expect(router.state.location.pathname).toBe(data.path)
   })
 
+  it("does not describe a page in the branch prompt before inline playback is ready", async () => {
+    const data = previewRecords()
+    const buildId = "00000000-0000-4000-8000-000000000003"
+    data.selectedBuild = {
+      ...data.selectedBuild!,
+      previewUrl: null,
+      privatePreviewUrl: `${window.location.origin}/api/private-preview/launch/2001/4001`,
+      privatePreviewBuildId: buildId,
+      inlinePreviewUrl: `/api/private-preview/inline/2001/4001/${buildId}`,
+    }
+    await renderHubFlow(servePreview(data), data.path)
+    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
+    expect(screen.getByTitle("Welcome private preview")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Branch from here" }))
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What changes would you like to make?" }),
+      {
+        target: { value: "Make the first step easier." },
+      },
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
+
+    const dialog = await screen.findByRole("dialog", { name: "Continue in Copilot app" })
+    const open = within(dialog).getByRole<HTMLAnchorElement>("link", {
+      name: /open copilot app/i,
+    })
+    const prompt = new URL(new URL(open.href).searchParams.get("open")!).searchParams.get("prompt")
+    expect(prompt).toContain("Make the first step easier.")
+    expect(prompt).not.toContain("viewing the prototype page")
+  })
+
   it("allows a creator to branch without any Build while omitting unavailable preview Controls", async () => {
     const data = previewRecords({ name: "Settings" })
     data.prototype.builds = []

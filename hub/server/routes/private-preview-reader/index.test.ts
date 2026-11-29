@@ -405,7 +405,12 @@ describe("createPrivatePreviewReader()", () => {
     expect(page.status).toBe(200)
     // Inline documents load the review bridge with this exact Build's mount.
     expect(page.body).toBe(
-      `${html.toString()}<script src="/__replica/bridge/v3.js" data-replica-preview-mount="${address.mount}"></script>`,
+      html
+        .toString()
+        .replace(
+          "<!doctype html>",
+          `<!doctype html><script src="/__replica/bridge/v3.js" data-replica-preview-mount="${address.mount}"></script>`,
+        ),
     )
     expect(Number(page.headers["content-length"])).toBe(Buffer.byteLength(page.body))
     expectHubFrameOnly(page)

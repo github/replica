@@ -71,6 +71,10 @@ export function usePreviewBridge({
   const [selectionFailure, setSelectionFailure] = useState<ReviewSelectionFailure | null>(null)
   const [resolutions, setResolutions] = useState<Map<number, AnchorResolution>>(new Map())
   const pendingSelectionRequest = useRef<string | null>(null)
+  // A reader renewal returns to the requested page without its fragment, so restore it once.
+  const pendingNavigation = useRef<{ previewUrl: string | undefined; route: ReviewRoute } | null>(
+    null,
+  )
   const navigation = useRef<{
     id: string
     url: string
@@ -239,14 +243,23 @@ export function usePreviewBridge({
     [post],
   )
 
+  const currentRoute = route
   const navigateTo = useCallback(
     (target: ReviewRoute) => {
       // An inline frame stays in its Build mount; a legacy preview stays in its reported mount.
       const mount = inlineMount ?? previewMount
       if (!currentReady || !isPreviewNavigationRoute(target, mount)) return false
-      return post("replica:bridge:navigate", { route: target }) !== null
+      // The reader serves the mount root, and its path-scoped cookies apply, only with its slash.
+      const route =
+        mount && target.pathname === mount.slice(0, -1) ? { ...target, pathname: mount } : target
+      if (post("replica:bridge:navigate", { route }) === null) return false
+      // A fragment-only change stays in this document, so only a page load needs restoring.
+      const loadsPage =
+        route.pathname !== currentRoute?.pathname || route.search !== currentRoute.search
+      pendingNavigation.current = loadsPage ? { previewUrl, route } : null
+      return true
     },
-    [currentReady, inlineMount, post, previewMount],
+    [currentReady, currentRoute, inlineMount, post, previewMount, previewUrl],
   )
 
   useEffect(() => {
@@ -279,7 +292,13 @@ export function usePreviewBridge({
           current.id !== message.navigationId ||
           (!current.ready &&
             message.type !== "replica:bridge:ready" &&
-            message.type !== "replica:bridge:preview-mount"))
+            message.type !== "replica:bridge:preview-mount" &&
+            // Returning into the mount, such as with Back, starts a fresh handshake.
+            !(
+              inlineMount &&
+              message.type === "replica:bridge:route-changed" &&
+              isWithinMount(message.payload.route.pathname, inlineMount)
+            )))
       ) {
         return
       }
@@ -346,10 +365,23 @@ export function usePreviewBridge({
         if (current) current.ready = true
         setReady(true)
         setReportedRoute({ previewUrl, route: message.payload.route, mount: current?.mount })
+        const pending = pendingNavigation.current
+        pendingNavigation.current = null
+        const reported = message.payload.route
+        if (
+          pending &&
+          pending.previewUrl === previewUrl &&
+          reported.pathname === pending.route.pathname &&
+          reported.search === pending.route.search &&
+          reported.hash !== pending.route.hash
+        )
+          post("replica:bridge:navigate", { route: pending.route })
         return
       }
 
       if (message.type === "replica:bridge:route-changed") {
+        // The viewer moved on, so a later page load must not return to an earlier target.
+        pendingNavigation.current = null
         if (
           restoreFragment &&
           (fragmentRestoration.current?.previewUrl !== previewUrl ||
