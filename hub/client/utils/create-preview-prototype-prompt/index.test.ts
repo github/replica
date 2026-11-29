@@ -165,6 +165,41 @@ describe("createPreviewPrototypePrompt()", () => {
     },
   )
 
+  it("includes a page path at the length limit and omits a longer one instead of truncating it", () => {
+    const atLimit = `/${"a".repeat(199)}`
+    const overLimit = `/${"a".repeat(200)}`
+    function prompt(pathname: string, initialRoute?: string) {
+      return createPreviewPrototypePrompt({
+        ...options,
+        initialRoute,
+        route: { pathname, search: "", hash: "" },
+      })
+    }
+
+    expect(prompt(atLimit)).toContain(`Viewed page: "${atLimit}".`)
+    expect(prompt(overLimit)).not.toContain("Viewed page")
+    expect(prompt(overLimit)).not.toContain("a".repeat(100))
+    // The limit applies after the mount is removed, and to the starting page.
+    expect(
+      createPreviewPrototypePrompt({
+        ...options,
+        route: { pathname: `/previews/github/2001/4001${atLimit}`, search: "", hash: "" },
+        previewMount: "/previews/github/2001/4001/",
+      }),
+    ).toContain(`Viewed page: "${atLimit}".`)
+    expect(
+      createPreviewPrototypePrompt({ ...options, initialRoute: overLimit, route: null }),
+    ).not.toContain("Viewed page")
+    expect(
+      createPreviewPrototypePrompt({
+        ...options,
+        initialRoute: overLimit,
+        route: null,
+        templateLandingPageInstructions: "Set .prototype.startPage to %{route}.",
+      }),
+    ).not.toContain("a".repeat(100))
+  })
+
   it("preserves the brief and branch instructions without inventing a page when no build is available", () => {
     expect(
       createPreviewPrototypePrompt({

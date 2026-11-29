@@ -14,7 +14,7 @@ export function prototypeShowData(
   const selectedBuild = data.selectedBuild
   const previewBuild =
     selectedBuild?.state === "successful" && selectedBuild.previewUrl ? selectedBuild : null
-  // The legacy viewer keeps review pins, Controls and route tracking, so inline is a fallback.
+  // Inline playback runs review but not Controls, so a Build's legacy viewer takes precedence.
   const inlinePreviewUrl = selectedBuild?.previewUrl ? undefined : selectedBuild?.inlinePreviewUrl
   const workspaceData = prototypeWorkspace({
     workspace,
@@ -88,7 +88,7 @@ export function prototypeShowData(
     privatePreviewUrl: selectedBuild?.privatePreviewUrl,
     inlinePreviewUrl,
     privatePreviewBuildId: selectedBuild?.privatePreviewBuildId,
-    // Hub cannot see routes inside inline playback, so its link opens the Build itself.
+    // Inline playback copies a link to this Build; an open conversation copies its own route.
     privatePreviewLinkLabel: inlinePreviewUrl
       ? "Private Hub link to this Build"
       : "Private Hub link",
@@ -123,6 +123,13 @@ export function prototypeShowData(
           frameTitle: `${data.prototype.name}, Build ${previewBuild.number} preview`,
           previewUrl: previewBuild.previewUrl,
         }
-      : undefined,
+      : selectedBuild?.state === "successful" && inlinePreviewUrl
+        ? {
+            // Inline playback is reviewable through its launch shell, which relays the bridge.
+            number: selectedBuild.number,
+            frameTitle: `${data.prototype.name} private preview`,
+            previewUrl: inlinePreviewUrl,
+          }
+        : undefined,
   }
 }

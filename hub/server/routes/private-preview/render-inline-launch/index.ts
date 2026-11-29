@@ -66,13 +66,30 @@ export function renderInlineLaunch(
     settle();
     awaiting = setTimeout(() => fail("This prototype did not open. Open it in a new tab."), ${readerReplyLimit});
   }
+  // Review bridge messages pass through unchanged between exact origins; the Build page validates them.
+  function bridgeMessage(data) {
+    return data !== null && typeof data === "object" && !Array.isArray(data) &&
+      typeof data.type === "string" && data.type.startsWith("replica:bridge:");
+  }
   frame.addEventListener("load", () => {
     if (awaiting && !grace)
       grace = setTimeout(() => fail("This prototype did not open. Open it in a new tab."), ${readerReplyGrace});
+    // Each new reader document must answer a fresh readiness request before Hub trusts it.
+    if (parent !== window) parent.postMessage({ type: "replica:inline:frame-loaded" }, ${JSON.stringify(hubOrigin)});
   });
   addEventListener("message", async (event) => {
-    if (event.origin !== ${JSON.stringify(readerOrigin)} || event.source !== frame.contentWindow || pending) return;
+    if (event.source === parent && parent !== window && event.origin === ${JSON.stringify(hubOrigin)}) {
+      if (bridgeMessage(event.data) && frame.contentWindow)
+        frame.contentWindow.postMessage(event.data, ${JSON.stringify(readerOrigin)});
+      return;
+    }
+    if (event.origin !== ${JSON.stringify(readerOrigin)} || event.source !== frame.contentWindow) return;
     const data = event.data;
+    if (bridgeMessage(data)) {
+      if (parent !== window) parent.postMessage(data, ${JSON.stringify(hubOrigin)});
+      return;
+    }
+    if (pending) return;
     const name = data && typeof data.continuation === "string" ? "continuation"
       : data && typeof data.resume === "string" ? "resume" : null;
     if (!name || data[name].length > ${maximumResumeTokenLength} || !/^[A-Za-z0-9_.-]+$/.test(data[name])) return;

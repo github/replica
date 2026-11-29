@@ -3,6 +3,8 @@ import { previewLogicalPathname } from "@utils/preview-logical-pathname"
 import type { ReviewRoute } from "@utils/review-anchor/types"
 
 const URI_PATH = /^(?:[a-z0-9._~!$&'()*+,;=:@/-]|%[0-9a-f]{2})*$/i
+// Page paths are prototype data; an unusually long one is omitted rather than truncated.
+const PROMPT_PATHNAME_MAXIMUM_LENGTH = 200
 
 export function createPreviewPrototypePrompt({
   brief,
@@ -88,5 +90,10 @@ function promptPathname(value: string | undefined) {
   }
 
   const pathname = URL.parse(value, "https://preview.invalid")?.pathname
-  return pathname && URI_PATH.test(pathname) && normalizeStartPage(pathname) ? pathname : undefined
+  return pathname &&
+    pathname.length <= PROMPT_PATHNAME_MAXIMUM_LENGTH &&
+    URI_PATH.test(pathname) &&
+    normalizeStartPage(pathname)
+    ? pathname
+    : undefined
 }

@@ -2,10 +2,13 @@ import { randomBytes } from "node:crypto"
 import express, { type Request, type Response } from "express"
 import { z } from "zod"
 
+import { hostedReviewBridgeSource } from "../../assets/hosted-review-bridge.ts"
 import { hashAuthenticationValue } from "../../domains/authentication/hash-authentication-value/index.ts"
 import type { ArtifactReadResult } from "../../domains/artifacts/create-artifact-storage/types.ts"
 import { contentTypeForBuildPath } from "../../domains/build-artifacts/content-type-for-build-path/index.ts"
 import { normalizeBuildArtifactPath } from "../../domains/build-artifacts/normalize-build-artifact-path/index.ts"
+import { PREVIEW_BRIDGE_PATH } from "../../domains/build-preview/inject-preview-bridge/constants.ts"
+import { injectPreviewBridge } from "../../domains/build-preview/inject-preview-bridge/index.ts"
 import { reserveBuildPreviewBytes } from "../../domains/build-preview/reserve-build-preview-bytes/index.ts"
 import { createLaunchProof } from "../../domains/private-preview/create-launch-proof/index.ts"
 import type { PrivatePreviewSettings } from "../../domains/private-preview/read-settings/index.ts"
@@ -158,6 +161,17 @@ export function createPrivatePreviewReader({
     next()
   })
   app.get("/health", (_request, response) => response.sendStatus(204))
+  if (settings.inline) {
+    // Inline documents load the review bridge, which reports only to the Hub launch shell. It has
+    // no Hub credentials and cannot save; Hub validates every message and writes only from its UI.
+    const reviewBridge = hostedReviewBridgeSource
+      .replace('"__REPLICA_HUB_ORIGIN__"', JSON.stringify(settings.hubOrigin))
+      .replace('"__REPLICA_REVIEW_ENABLED__"', '"true"')
+    app.get(PREVIEW_BRIDGE_PATH, (_request, response) => {
+      response.setHeader("Cache-Control", "private, max-age=300")
+      response.type("text/javascript").send(reviewBridge)
+    })
+  }
   app.post(
     "/__replica/begin/:repositoryId/:runId",
     (request, response, next) => {
@@ -386,6 +400,8 @@ export function createPrivatePreviewReader({
         if (stored.status === "not-found") return response.sendStatus(404)
         if (stored.status !== "ok" || stored.bytes.byteLength !== file.byteLength)
           return unavailable(response)
+        const contentType = contentTypeForBuildPath(file.path)
+        let bytes: Uint8Array = stored.bytes
         if (inFrame) {
           response.removeHeader("X-Frame-Options")
           response.setHeader(
@@ -395,10 +411,13 @@ export function createPrivatePreviewReader({
               `frame-ancestors ${settings.hubOrigin}`,
             ),
           )
+          // Only inline documents get the bridge, scoped to this Build's mount; a new tab is unchanged.
+          if (contentType.startsWith("text/html"))
+            bytes = injectPreviewBridge(stored.bytes, address.mount)
         }
-        response.type(contentTypeForBuildPath(file.path))
-        response.setHeader("Content-Length", file.byteLength)
-        return response.end(request.method === "HEAD" ? undefined : stored.bytes)
+        response.type(contentType)
+        response.setHeader("Content-Length", bytes.byteLength)
+        return response.end(request.method === "HEAD" ? undefined : bytes)
       } finally {
         reading = false
         if (closed) release()
