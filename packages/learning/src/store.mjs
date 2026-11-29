@@ -3381,9 +3381,19 @@ class LearningStore {
    * without a screenshot store refuses screenshots. A hosted store keeps no bytes, so its
    * screenshots need consentGrantId: an active grant for evaluation of agent screenshots.
    */
-  async reportUsage(
+  async reportUsage(context, input = {}) {
+    assertContext(context)
+    const hasScreenshots =
+      Array.isArray(input?.used) &&
+      input.used.some((item) => item?.before !== undefined || item?.after !== undefined)
+    if (hasScreenshots)
+      return this.#withScreenshotLocks([context.scope], () => this.#reportUsage(context, input))
+    return this.#reportUsage(context, input)
+  }
+
+  async #reportUsage(
     context,
-    { reportId, guidanceIds, commitSha, session, prototypeId, used = [], consentGrantId } = {},
+    { reportId, guidanceIds, commitSha, session, prototypeId, used = [], consentGrantId },
   ) {
     assertContext(context)
     if (typeof reportId !== "string" || !REPORT_ID.test(reportId))
@@ -4237,6 +4247,11 @@ class LearningStore {
     requireHuman(context, "delete a learning")
     assertDeletionReason(reason)
     this.#assertDeletable()
+    const owners = this.#screenshots ? await this.#screenshotOwners(context) : [context.scope]
+    return this.#withScreenshotLocks(owners, () => this.#deleteMemory(context, id, reason, owners))
+  }
+
+  async #deleteMemory(context, id, reason, owners) {
     const entries = await this.#memories(context)
     const entry = entries.get(id)
     if (!entry) throw new LearningError("not_found", `No learning ${id} in this repository.`)
@@ -4295,6 +4310,7 @@ class LearningStore {
         records.map((record) => ({ kind: SUBJECT_KINDS[stream], id: record.id })),
       ),
     ]
+    const retained = await this.#legacyScreenshotDigests(owners)
     const removed = await this.#provider.deleteRecords(
       context.scope,
       {
@@ -4308,7 +4324,7 @@ class LearningStore {
       },
       { audit: this.#auditEntries(context, "memory.delete", subjects, { reason }) },
     )
-    await this.#removeUnreferencedScreenshots(context, shots)
+    await this.#removeUnreferencedScreenshots(context, shots, owners, retained)
     return removed
   }
 
@@ -4363,6 +4379,11 @@ class LearningStore {
     assertContext(context)
     requireHuman(context, "delete a repository's learning records")
     this.#assertDeletable()
+    const owners = await this.#screenshotOwners(context)
+    return this.#withScreenshotLocks(owners, () => this.#deleteRepository(context, owners))
+  }
+
+  async #deleteRepository(context, owners) {
     const records = {}
     // Damaged records go too, so they are read without the checks #read applies.
     for (const stream of Object.keys(STREAMS))
@@ -4377,11 +4398,17 @@ class LearningStore {
         .filter((record) => sameScope(record?.scope, context.scope))
         .map((record) => record.id),
     )
-    // Read before deleting, since the deletion can take the migration records with it.
-    const owners = await this.#screenshotOwners(context)
+    const retained = await this.#legacyScreenshotDigests(owners)
     const removed = await this.#provider.deleteRecords(context.scope, { records, memories })
     for (const sha256 of unique(shots.map((record) => record.sha256)))
-      if (DIGEST.test(sha256 ?? "")) await this.#screenshots?.remove(sha256, owners)
+      if (DIGEST.test(sha256 ?? ""))
+        await this.#screenshots?.remove(
+          sha256,
+          owners.filter((scope) => !retained.get(canonicalJson(scope))?.has(sha256)),
+        )
+    if (this.#screenshots?.withScopeLock && this.#screenshots.removeScope)
+      for (const scope of owners)
+        await this.#screenshots.removeScope(scope, [...(retained.get(canonicalJson(scope)) ?? [])])
     return removed
   }
 
@@ -4401,16 +4428,51 @@ class LearningStore {
    * ones it used before a migration, which hold copies of the same records.
    */
   async #screenshotOwners(context) {
-    return [context.scope, ...(await this.#migrationContext(context.scope)).legacyScopes]
+    return [
+      ...new Map(
+        [context.scope, ...(await this.#migrationContext(context.scope)).legacyScopes].map(
+          (scope) => [canonicalJson(scope), scope],
+        ),
+      ).values(),
+    ]
+  }
+
+  /** Take scope locks in a stable order so migrations cannot invert them. */
+  async #withScreenshotLocks(scopes, work) {
+    if (!this.#screenshots?.withScopeLock) return work()
+    const ordered = scopes
+      .map((scope) => [canonicalJson(scope), scope])
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([, scope]) => scope)
+    const run = (index) =>
+      index === ordered.length
+        ? work()
+        : this.#screenshots.withScopeLock(ordered[index], () => run(index + 1))
+    return run(0)
+  }
+
+  /** Old scopes keep their records, so their referenced images must stay. */
+  async #legacyScreenshotDigests(owners) {
+    const retained = new Map()
+    if (!this.#screenshots) return retained
+    for (const scope of owners.slice(1)) {
+      const records = await this.#provider.readRecords("screenshots", { scope })
+      this.#validateRecords("screenshots", { scope }, records)
+      retained.set(canonicalJson(scope), new Set(records.map((record) => record.sha256)))
+    }
+    return retained
   }
 
   /** Remove the images of removed screenshot records that no remaining record names. */
-  async #removeUnreferencedScreenshots(context, removed) {
+  async #removeUnreferencedScreenshots(context, removed, owners, retained) {
     if (!this.#screenshots || !removed.length) return
     const left = new Set((await this.#read("screenshots", context)).map((record) => record.sha256))
-    const owners = await this.#screenshotOwners(context)
     for (const sha256 of unique(removed.map((record) => record.sha256)))
-      if (!left.has(sha256)) await this.#screenshots.remove(sha256, owners)
+      if (!left.has(sha256))
+        await this.#screenshots.remove(
+          sha256,
+          owners.filter((scope) => !retained.get(canonicalJson(scope))?.has(sha256)),
+        )
   }
 
   /**
