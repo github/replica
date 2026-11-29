@@ -3776,24 +3776,48 @@ class LearningStore {
 
   /** Start an evaluator request only while its evidence and screenshots remain authorized. */
   async authorizeEvaluation(context, { usedLearningId, screenshots }, start) {
+    return this.#startWhileConsented(context, "evaluation", start, async () => {
+      const current = await this.evaluationInputs(context, { usedLearningId })
+      function key({ sha256, role, route, viewport, theme, capturedAt }) {
+        return canonicalJson({ sha256, role, route, viewport, theme, capturedAt })
+      }
+      const allowed = new Set(current.screenshots.map(key))
+      if (screenshots.some((shot) => !allowed.has(key(shot))))
+        throw new LearningError("unavailable", "Screenshot consent changed before evaluation.")
+    })
+  }
+
+  /**
+   * Start a request that drafts new wording only while the learning's evidence still
+   * allows evaluation, so withdrawn consent stops its text and issues reaching Copilot.
+   */
+  async authorizeUpdateDraft(context, { memoryId, versionDigest }, start) {
+    return this.#startWhileConsented(context, "drafting", start, async () => {
+      const { record, withheld } = await this.getMemory(context, memoryId, {
+        purpose: "evaluation",
+      })
+      if (withheld || record.state !== "accepted" || record.digest !== versionDigest)
+        throw new LearningError("unavailable", "Consent or the learning changed before drafting.")
+    })
+  }
+
+  /**
+   * Run check, then start the request in the same commit fence as consent decisions, so a
+   * withdrawal or expiry that lands first stops the request before anything is sent.
+   */
+  async #startWhileConsented(context, action, start, check) {
     if (
       this.#provider.atomicObservationFence !== true ||
       this.#provider.atomicObservationCommit !== true ||
       typeof this.#provider.decisionFence !== "function"
     )
-      throw new LearningError("unsupported", "This provider cannot guard evaluation consent.")
+      throw new LearningError("unsupported", `This provider cannot guard ${action} consent.`)
     const expectedObservationFence = {
       scope: context.scope,
       token: await this.#provider.decisionFence(context.scope),
     }
     const at = this.#now()
-    const current = await this.evaluationInputs(context, { usedLearningId })
-    function key({ sha256, role, route, viewport, theme, capturedAt }) {
-      return canonicalJson({ sha256, role, route, viewport, theme, capturedAt })
-    }
-    const allowed = new Set(current.screenshots.map(key))
-    if (screenshots.some((shot) => !allowed.has(key(shot))))
-      throw new LearningError("unavailable", "Screenshot consent changed before evaluation.")
+    await check()
     const { grants } = await this.#eligibility(context, at)
     const expires = grants
       .map((grant) => grant.expiresAt)
@@ -3806,7 +3830,7 @@ class LearningStore {
         expectedObservationFence,
         beforeObservationCommit: () => {
           if (expires && this.#now() >= expires)
-            throw new LearningError("unavailable", "Consent changed before evaluation.")
+            throw new LearningError("unavailable", `Consent changed before ${action}.`)
           result = Promise.resolve(start())
           result.catch(() => {})
         },
