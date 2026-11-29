@@ -132,7 +132,7 @@ export function readAgentSession(input) {
 }
 
 /**
- * Check Pick & Polish notes and keep each one's request and replies. A note's request is
+ * Check Pick & polish notes and keep each one's request and replies. A note's request is
  * read-only and each reply has its own ID, so a note sent again adds only new replies.
  */
 function readNotes(notes) {
@@ -141,7 +141,7 @@ function readNotes(notes) {
     invalid(`pickAndPolishNotes must be a list of at most ${NOTES} notes.`)
   const seen = new Set()
   return notes.flatMap((note, index) => {
-    const label = `Pick & Polish note ${index + 1}`
+    const label = `Pick & polish note ${index + 1}`
     if (!isObject(note) || typeof note.localId !== "string" || !SESSION_ID.test(note.localId))
       invalid(`${label} needs its localId.`)
     if (seen.has(note.localId)) invalid(`${label} repeats localId ${note.localId}.`)
@@ -307,7 +307,7 @@ export function sessionEvents({ session, scope, episodeId, principal, existing, 
 }
 
 /**
- * The episode ID of a Pick & Polish note in a scope. A note lives on across sessions, so its
+ * The episode ID of a Pick & polish note in a scope. A note lives on across sessions, so its
  * episode follows the note rather than the session that first sent it.
  */
 export function noteEpisodeId(scope, localId) {
@@ -315,7 +315,7 @@ export function noteEpisodeId(scope, localId) {
 }
 
 /**
- * The episode that holds one Pick & Polish note, like a review thread in Hub. It comes under the
+ * The episode that holds one Pick & polish note, like a review thread in Hub. It comes under the
  * same consent as the session that sent it, because the person wrote it to the same agent.
  */
 export function noteEpisode({ note, session, scope, grantIds, principal, importedAt }) {
@@ -338,7 +338,7 @@ export function noteEpisode({ note, session, scope, grantIds, principal, importe
 }
 
 /**
- * The events a Pick & Polish note adds to its episode: the person's request and follow-ups as
+ * The events a Pick & polish note adds to its episode: the person's request and follow-ups as
  * their messages, and Copilot's replies as agent messages. A message is kept as first sent, so
  * a later session that knows the person by another name does not fail on an old note.
  */

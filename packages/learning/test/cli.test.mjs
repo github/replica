@@ -4323,7 +4323,7 @@ describe("replica-learning CLI: guard rails", () => {
     assert.equal(submission.data.waitingForReview, 1)
     assert.ok(!JSON.stringify(submission.data).includes(proposal.content))
     assert.match(mcp.forms[0].message, /SQLite file .*learning\.sqlite/)
-    assert.match(mcp.forms[0].message, /Pick & Polish notes/)
+    assert.match(mcp.forms[0].message, /Pick & polish notes/)
     assert.match(mcp.forms[0].message, /reads that commit's changes/)
     assert.match(mcp.forms[0].message, /grants list/)
     assert.match(mcp.forms[0].message, /grants withdraw CHAT_GRANT_ID --purpose review/)
