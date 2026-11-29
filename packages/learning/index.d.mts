@@ -459,6 +459,8 @@ export type LearningUpdate = {
   support: string[]
   counter: string[]
   proposedAt: Timestamp
+  /** The newest score time the drafting run read. */
+  evidenceThrough?: Timestamp
   state: "open" | "applied" | "dismissed" | "stale"
   decision?: {
     reason: string

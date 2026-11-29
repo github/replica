@@ -689,6 +689,29 @@ describe("labelComments()", () => {
     assert.ok(latest.every((event) => event.payload.signal === "usability"))
   })
 
+  it("reports previously labeled comments still awaiting reassessment after a failure", async () => {
+    const store = await storeWith({ log: lengthened(weekOneLog()) })
+    const initial = await labelComments(store, COPILOT, {
+      labeler: fakeLabeler(),
+    })
+    const labeler = fakeLabeler({ label: () => ({ signal: "usability" }) })
+    const label = labeler.label
+    let calls = 0
+    labeler.label = async (request) => {
+      if (++calls === 2) throw new LearningError("unavailable", "Request failed.")
+      return label(request)
+    }
+
+    await assert.rejects(labelComments(store, COPILOT, { labeler, relabel: true }), (error) => {
+      const result = error.details.labelingResult
+      assert.equal(error.code, "unavailable")
+      assert.ok(result.labeled > 0)
+      assert.ok(initial.considered > result.labeled)
+      assert.equal(result.remaining, initial.considered - result.labeled)
+      return true
+    })
+  })
+
   it("stops proposing a theme once a reassessment finds nothing to label, until it is labeled again", async () => {
     const store = await storeWith()
     const window = { from: "2026-10-01T00:00:00.000000Z", to: "2026-10-09T12:00:00.000000Z" }
