@@ -260,6 +260,7 @@ describe("getLearningOverview()", () => {
     for (const [arguments_] of statusCalls)
       expect(arguments_).toEqual(
         expect.arrayContaining([
+          "--follow-ups",
           "--repository",
           "github.com/repositories/123",
           "--legacy-repository",
