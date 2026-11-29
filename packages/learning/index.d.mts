@@ -1438,6 +1438,10 @@ export declare class ProviderConflictError extends LearningError {}
 export interface ScreenshotStore {
   /** True when the host keeps the bytes, so screenshots need a consent grant. */
   requiresGrant?: boolean
+  /** Serialize screenshot reports and deletion for a scope. */
+  withScopeLock?<T>(scope: Scope, work: () => Promise<T>): Promise<T>
+  /** Remove a scope's orphaned images except retained digests, under its scope lock. */
+  removeScope?(scope: Scope, retained: Digest[]): Promise<void>
   /** Keeps the bytes for the repository with this scope. */
   put(bytes: Uint8Array, scope: Scope): Promise<Digest>
   read(digest: Digest): Promise<Uint8Array | null>

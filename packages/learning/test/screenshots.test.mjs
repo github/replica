@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, it } from "node:test"
 import { REPOSITORY, weekOneLabels, weekOneLog } from "../conformance/fixtures.mjs"
 import { createRecurrenceConsolidator } from "../src/consolidators/recurrence.mjs"
 import { createInMemoryProvider } from "../src/providers/in-memory.mjs"
-import { createScreenshotStore } from "../src/screenshots.mjs"
+import { createScreenshotStore, screenshotDigest } from "../src/screenshots.mjs"
 import { createLearningStore } from "../src/store.mjs"
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
@@ -96,5 +96,509 @@ describe("screenshot store", () => {
 
     assert.equal(await shots.read(digest), null)
     assert.deepEqual(await readdir(directory), [])
+  })
+
+  it("removes unrecorded images for current and old names without removing another repository's image", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const shots = createScreenshotStore(directory)
+    const oldName = { repository: "acme/old-checkout-prototypes" }
+    const other = { repository: "github.com/repositories/654321" }
+    const scope = { repository: REPOSITORY }
+    const orphan = await shots.put(PNG, scope)
+    const shared = await shots.put(Buffer.concat([PNG, Buffer.from([4])]), oldName)
+    await shots.put(Buffer.concat([PNG, Buffer.from([4])]), other)
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      legacyScopes: [oldName],
+      screenshots: shots,
+    })
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+
+    await store.deleteRepository(designer)
+
+    assert.deepEqual(await shots.read(shared), Buffer.concat([PNG, Buffer.from([4])]))
+    await shots.remove(shared, [other])
+    assert.deepEqual(
+      { orphan: await shots.read(orphan), files: await readdir(directory) },
+      { orphan: null, files: [] },
+    )
+  })
+
+  it("finishes interrupted deletion and restores an image another repository still uses", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const shots = createScreenshotStore(directory)
+    const scope = { repository: REPOSITORY }
+    const other = { repository: "acme/other-prototypes" }
+    const shared = await shots.put(PNG, scope)
+    const orphan = await shots.put(Buffer.concat([PNG, Buffer.from([4])]), scope)
+    const sharedHex = shared.slice("sha256:".length)
+    const ownMarker = (await readdir(directory)).find(
+      (name) => name.startsWith(`${sharedHex}.`) && name.endsWith(".owner"),
+    )
+    const owner = ownMarker.slice(sharedHex.length + 1, -".owner".length)
+    await shots.put(PNG, other)
+    for (const digest of [shared, orphan]) {
+      const hex = digest.slice("sha256:".length)
+      await rename(
+        path.join(directory, `${hex}.${owner}.owner`),
+        path.join(directory, `${hex}.${owner}.deleting`),
+      )
+      await rename(
+        path.join(directory, `${hex}.png`),
+        path.join(directory, `.${owner}.${hex}.0123456789abcdef.removing`),
+      )
+    }
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      screenshots: shots,
+    })
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+
+    await store.deleteRepository(designer)
+
+    assert.deepEqual(await shots.read(shared), PNG)
+    assert.equal(await shots.read(orphan), null)
+    assert.deepEqual(
+      (await readdir(directory)).filter(
+        (name) => name.endsWith(".deleting") || name.endsWith(".removing"),
+      ),
+      [],
+    )
+    await shots.remove(shared, [other])
+    assert.deepEqual(await readdir(directory), [])
+  })
+
+  it("keeps an image still recorded under the old name when deleting the current scope", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const shots = createScreenshotStore(directory)
+    const provider = createInMemoryProvider()
+    const oldName = { host: "github.com", repository: REPOSITORY }
+    const oldDesigner = { scope: oldName, principal: { kind: "human", id: "github:ana-designer" } }
+    const oldAgent = { scope: oldName, principal: { kind: "agent", id: "agent:copilot" } }
+    const oldStore = await createLearningStore({ provider, screenshots: shots })
+    const grant = await oldStore.addGrant(oldDesigner, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await oldStore.importHubReviewComments(oldAgent, weekOneLog(), { grantIds: [grant.id] })
+    await oldStore.annotate(oldAgent, weekOneLabels().labels)
+    const { proposals } = await oldStore.consolidate(oldAgent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await oldStore.acceptMemory(oldDesigner, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await oldStore.recall(oldAgent)
+    const input = {
+      reportId: "old-report",
+      guidanceIds: [recalled.guidanceId],
+      commitSha: "a".repeat(40),
+      used: [
+        {
+          deliveryId: recalled.memories[0].deliveryId,
+          after: {
+            route: "/checkout",
+            viewport: { width: 1280, height: 800 },
+            theme: "light",
+            capturedAt: "2026-10-09T12:00:00.000000Z",
+            bytes: PNG,
+          },
+        },
+      ],
+    }
+    await oldStore.reportUsage(oldAgent, input)
+    const scope = { host: "github.com", repository: "acme/new-checkout-prototypes" }
+    const store = await createLearningStore({
+      provider,
+      legacyScopes: [oldName],
+      screenshots: shots,
+    })
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const currentGrant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const currentLog = weekOneLog()
+    for (const call of currentLog.calls) {
+      call.result.target.repository = scope.repository
+      if (call.input.target) call.input.target.repository = scope.repository
+    }
+    await store.importHubReviewComments(agent, currentLog, { grantIds: [currentGrant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const currentProposals = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, currentProposals.proposals[0].id, {
+      expectedDigest: currentProposals.proposals[0].reviewDigest,
+    })
+    const currentRecall = await store.recall(agent)
+    await store.reportUsage(agent, {
+      ...input,
+      reportId: "current-report",
+      guidanceIds: [currentRecall.guidanceId],
+      used: [{ ...input.used[0], deliveryId: currentRecall.memories[0].deliveryId }],
+    })
+
+    await store.deleteRepository(designer)
+
+    assert.equal(
+      (await oldStore.usageForCommit(oldAgent, { commitSha: input.commitSha })).length,
+      1,
+    )
+    await shots.remove(screenshotDigest(PNG), [scope])
+    assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
+    await oldStore.deleteRepository(oldDesigner)
+    assert.equal(await shots.read(screenshotDigest(PNG)), null)
+  })
+
+  it("deletes images left by a failed report while preserving another repository's image", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const shots = createScreenshotStore(directory)
+    const provider = createInMemoryProvider()
+    const appendBatch = provider.appendBatch
+    let fail = false
+    provider.appendBatch = async (batch, options) => {
+      if (fail && batch.usageReports) throw new Error("Report write failed")
+      return appendBatch(batch, options)
+    }
+    const store = await createLearningStore({ provider, screenshots: shots })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const grant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+    const other = { repository: "github.com/repositories/654321" }
+    const sharedBytes = Buffer.concat([PNG, Buffer.from([4])])
+    const shared = await shots.put(sharedBytes, other)
+    const screenshot = {
+      route: "/checkout",
+      viewport: { width: 1280, height: 800 },
+      theme: "light",
+      capturedAt: "2026-10-09T12:00:00.000000Z",
+      bytes: sharedBytes,
+    }
+    const successful = {
+      reportId: "successful",
+      guidanceIds: [recalled.guidanceId],
+      commitSha: "a".repeat(40),
+      used: [{ deliveryId: recalled.memories[0].deliveryId, after: screenshot }],
+    }
+    await store.reportUsage(agent, successful)
+    fail = true
+    const failed = {
+      ...successful,
+      reportId: "failed",
+      used: [
+        {
+          deliveryId: recalled.memories[0].deliveryId,
+          before: screenshot,
+          after: { ...screenshot, bytes: PNG },
+        },
+      ],
+    }
+
+    await assert.rejects(store.reportUsage(agent, failed), /Report write failed/)
+    assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
+    assert.deepEqual(await shots.read(shared), sharedBytes)
+    assert.equal((await provider.readRecords("screenshots", { scope })).length, 1)
+    await shots.remove(shared, [other])
+    assert.deepEqual(await shots.read(shared), sharedBytes)
+    await shots.put(sharedBytes, other)
+
+    await store.deleteRepository(designer)
+
+    assert.deepEqual(await shots.read(shared), sharedBytes)
+    await shots.remove(shared, [other])
+    assert.deepEqual(
+      { orphan: await shots.read(screenshotDigest(PNG)), files: await readdir(directory) },
+      { orphan: null, files: [] },
+    )
+  })
+
+  it("keeps a failed report's image when the report is retried successfully", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const shots = createScreenshotStore(directory)
+    const provider = createInMemoryProvider()
+    const appendBatch = provider.appendBatch
+    let fail = true
+    provider.appendBatch = async (batch, options) => {
+      if (fail && batch.usageReports) {
+        fail = false
+        throw new Error("Report write failed")
+      }
+      return appendBatch(batch, options)
+    }
+    const store = await createLearningStore({ provider, screenshots: shots })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const grant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+    const input = {
+      reportId: "retry",
+      guidanceIds: [recalled.guidanceId],
+      commitSha: "a".repeat(40),
+      used: [
+        {
+          deliveryId: recalled.memories[0].deliveryId,
+          after: {
+            route: "/checkout",
+            viewport: { width: 1280, height: 800 },
+            theme: "light",
+            capturedAt: "2026-10-09T12:00:00.000000Z",
+            bytes: PNG,
+          },
+        },
+      ],
+    }
+
+    await assert.rejects(store.reportUsage(agent, input), /Report write failed/)
+    assert.equal((await store.reportUsage(agent, input)).stored, true)
+    assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
+    assert.equal((await store.usageForCommit(agent, { commitSha: input.commitSha })).length, 1)
+    await store.deleteRepository(designer)
+    assert.deepEqual(await readdir(directory), [])
+  })
+
+  it("keeps another learning's image when its report races with deletion", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const shots = createScreenshotStore(directory)
+    const putReady = Promise.withResolvers()
+    const resumePut = Promise.withResolvers()
+    const cleanupRead = Promise.withResolvers()
+    const resumeCleanup = Promise.withResolvers()
+    t.after(() => {
+      resumePut.resolve()
+      resumeCleanup.resolve()
+    })
+    let pausePut = false
+    const pausedShots = {
+      ...shots,
+      async put(bytes, scope) {
+        const digest = await shots.put(bytes, scope)
+        if (pausePut) {
+          putReady.resolve()
+          await resumePut.promise
+        }
+        return digest
+      },
+    }
+    const provider = createInMemoryProvider()
+    const deleteRecords = provider.deleteRecords
+    const readRecords = provider.readRecords
+    let deleted = false
+    provider.deleteRecords = async (...args) => {
+      const result = await deleteRecords(...args)
+      deleted = true
+      return result
+    }
+    provider.readRecords = async (stream, query) => {
+      const records = await readRecords(stream, query)
+      if (deleted && stream === "screenshots") {
+        deleted = false
+        cleanupRead.resolve()
+        await resumeCleanup.promise
+      }
+      return records
+    }
+    const store = await createLearningStore({ provider, screenshots: pausedShots })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const grant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    const first = proposals[0]
+    const second = await store.proposeMemory(designer, {
+      schemaVersion: "replica.memory-proposal/v1",
+      kind: "rule",
+      content: "Keep field labels visible.",
+      evidence: first.evidence,
+      rationale: {
+        recurrence: "Repeated feedback.",
+        expectedBenefit: "Clearer fields.",
+        falsification: "Reviewers still report problems.",
+      },
+      lifecycle: { action: "new" },
+      consolidator: { id: "manual", version: "1" },
+    })
+    for (const proposal of [first, second])
+      await store.acceptMemory(designer, proposal.id, { expectedDigest: proposal.reviewDigest })
+    const recalled = await store.recall(agent)
+    const screenshot = {
+      route: "/checkout",
+      viewport: { width: 1280, height: 800 },
+      theme: "light",
+      capturedAt: "2026-10-09T12:00:00.000000Z",
+      bytes: PNG,
+    }
+    await store.reportUsage(agent, {
+      reportId: "first",
+      guidanceIds: [recalled.guidanceId],
+      commitSha: "a".repeat(40),
+      used: [
+        {
+          deliveryId: recalled.memories.find((memory) => memory.id === first.id).deliveryId,
+          after: screenshot,
+        },
+      ],
+    })
+    const secondReport = {
+      reportId: "second",
+      guidanceIds: [recalled.guidanceId],
+      commitSha: "b".repeat(40),
+      used: [
+        {
+          deliveryId: recalled.memories.find((memory) => memory.id === second.id).deliveryId,
+          after: screenshot,
+        },
+      ],
+    }
+
+    pausePut = true
+    const reporting = store.reportUsage(agent, secondReport)
+    await Promise.race([
+      putReady.promise,
+      reporting.then(() => {
+        throw new Error("The report finished before its image was paused.")
+      }),
+    ])
+    const deleting = store.deleteMemory(designer, first.id, { reason: "Remove this learning." })
+    const both = Promise.all([reporting, deleting])
+    both.catch(() => {})
+    await Promise.race([cleanupRead.promise, new Promise(setImmediate)])
+    resumePut.resolve()
+    try {
+      await reporting
+    } finally {
+      resumeCleanup.resolve()
+    }
+    const [result] = await both
+
+    assert.equal(result.stored, true)
+    const reports = await store.usageForCommit(agent, { commitSha: secondReport.commitSha })
+    assert.equal(reports.length, 1)
+    assert.equal(reports[0].used[0].memoryId, second.id)
+    assert.equal(reports[0].used[0].after.sha256, screenshotDigest(PNG))
+    assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
+  })
+
+  it("keeps the image of a successful report that survives concurrent repository deletion", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const shots = createScreenshotStore(directory)
+    const ready = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    t.after(() => resume.resolve())
+    const pausedShots = {
+      ...shots,
+      async put(bytes, scope) {
+        const digest = await shots.put(bytes, scope)
+        ready.resolve()
+        await resume.promise
+        return digest
+      },
+    }
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({ provider, screenshots: pausedShots })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const grant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+    const input = {
+      reportId: "concurrent",
+      guidanceIds: [recalled.guidanceId],
+      commitSha: "a".repeat(40),
+      used: [
+        {
+          deliveryId: recalled.memories[0].deliveryId,
+          after: {
+            route: "/checkout",
+            viewport: { width: 1280, height: 800 },
+            theme: "light",
+            capturedAt: "2026-10-09T12:00:00.000000Z",
+            bytes: PNG,
+          },
+        },
+      ],
+    }
+    await shots.put(PNG, scope)
+    const reporting = store.reportUsage(agent, input)
+    await Promise.race([
+      ready.promise,
+      reporting.then(() => {
+        throw new Error("The report finished before its image was paused.")
+      }),
+    ])
+    const deleting = store.deleteRepository(designer)
+    const both = Promise.all([reporting, deleting])
+    await new Promise(setImmediate)
+    resume.resolve()
+    const [result, deletion] = await both
+
+    assert.equal(result.stored, true)
+    const reports = await provider.readRecords("usageReports", { scope })
+    if (reports.some((item) => item.reportId === input.reportId))
+      assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
+    else assert.equal(deletion.records.usageReports, 1)
   })
 })

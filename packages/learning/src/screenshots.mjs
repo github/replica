@@ -5,6 +5,7 @@ import path from "node:path"
 import { canonicalJson } from "./canonical-json.mjs"
 import { LearningError } from "./errors.mjs"
 import { NO_FOLLOW, assertOwnPath, openError } from "./providers/files.mjs"
+import { createFileLock } from "./providers/lock.mjs"
 
 /** The most bytes one screenshot may hold, so a report cannot fill the disk. */
 export const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024
@@ -47,9 +48,12 @@ export function createScreenshotStore(directory) {
     return path.join(root, `${digest.slice("sha256:".length)}.png`)
   }
 
+  function ownerFor(scope) {
+    return createHash("sha256").update(canonicalJson(scope)).digest("hex").slice(0, 32)
+  }
+
   function markerFor(digest, scope) {
-    const owner = createHash("sha256").update(canonicalJson(scope)).digest("hex").slice(0, 32)
-    return path.join(root, `${digest.slice("sha256:".length)}.${owner}.owner`)
+    return path.join(root, `${digest.slice("sha256:".length)}.${ownerFor(scope)}.owner`)
   }
 
   /** True when any repository's marker still claims the image. */
@@ -92,6 +96,24 @@ export function createScreenshotStore(directory) {
   }
 
   return {
+    /** Serialize a repository's report writes and deletion across processes. */
+    async withScopeLock(scope, work) {
+      ensureRoot()
+      let entered = false
+      try {
+        return await createFileLock({
+          path: path.join(root, `.scope-${ownerFor(scope)}.lock`),
+        }).run(() => {
+          entered = true
+          return work()
+        })
+      } catch (error) {
+        if (!entered && error instanceof LearningError)
+          throw new LearningError(error.code, "The screenshot lock could not be acquired.")
+        throw error
+      }
+    },
+
     /** Keep the bytes for a repository, once per digest, and return the digest. */
     async put(bytes, scope) {
       assertScreenshot(bytes)
@@ -118,7 +140,7 @@ export function createScreenshotStore(directory) {
         if (kept) return digest
       }
       // Write a private temporary file, then rename it, so a reader never sees half an image.
-      const temporary = path.join(root, `.${randomBytes(8).toString("hex")}.tmp`)
+      const temporary = path.join(root, `.${ownerFor(scope)}.${randomBytes(8).toString("hex")}.tmp`)
       let handle
       try {
         handle = await open(
@@ -140,6 +162,47 @@ export function createScreenshotStore(directory) {
 
     read,
 
+    /** Remove this repository's markers, including those left by failed reports. */
+    async removeScope(scope, retained = []) {
+      const owner = ownerFor(scope)
+      const keep = new Set(retained)
+      const temporary = new RegExp(`^\\.${owner}\\.[0-9a-f]{16}\\.tmp$`)
+      const removing = new RegExp(`^\\.${owner}\\.([0-9a-f]{64})\\.[0-9a-f]{16}\\.removing$`)
+      const names = await readdir(root).catch((error) => {
+        if (error.code === "ENOENT") return []
+        throw error
+      })
+      for (const name of names) {
+        const marker = /^([0-9a-f]{64})\.([0-9a-f]{32})\.(?:owner|deleting)$/.exec(name)
+        const aside = removing.exec(name)
+        if (marker?.[2] !== owner && !temporary.test(name) && !aside) continue
+        const file = path.join(root, name)
+        const entry = lstatSync(file, { throwIfNoEntry: false })
+        if (!entry) continue
+        assertOwnPath(root, file, entry)
+        if (marker?.[2] === owner) {
+          const digest = `sha256:${marker[1]}`
+          if (!keep.has(digest)) await this.remove(digest, [scope])
+          else if (name.endsWith(".deleting")) {
+            const target = markerFor(digest, scope)
+            if (lstatSync(target, { throwIfNoEntry: false })) await rm(file, { force: true })
+            else await rename(file, target)
+          }
+        }
+        if (temporary.test(name)) await rm(file, { force: true })
+        if (aside) {
+          const digest = `sha256:${aside[1]}`
+          const target = fileFor(digest)
+          if (
+            (keep.has(digest) || (await marked(digest))) &&
+            !lstatSync(target, { throwIfNoEntry: false })
+          )
+            await rename(file, target)
+          else await rm(file, { force: true })
+        }
+      }
+    },
+
     /**
      * Drop the markers of these scopes, which belong to one repository, and
      * remove the bytes when no other repository marks them. A digest with no
@@ -147,29 +210,48 @@ export function createScreenshotStore(directory) {
      */
     async remove(digest, scopes) {
       const target = fileFor(digest)
+      const pending = []
       for (const scope of scopes) {
         const marker = markerFor(digest, scope)
+        const deleting = marker.replace(/\.owner$/, ".deleting")
         const kind = lstatSync(marker, { throwIfNoEntry: false })
-        if (!kind) continue
-        assertOwnPath(root, marker, kind)
-        await rm(marker)
+        if (kind) {
+          assertOwnPath(root, marker, kind)
+          const previous = lstatSync(deleting, { throwIfNoEntry: false })
+          if (previous) {
+            assertOwnPath(root, deleting, previous)
+            await rm(deleting)
+          }
+          await rename(marker, deleting)
+        }
+        const unfinished = lstatSync(deleting, { throwIfNoEntry: false })
+        if (unfinished) {
+          assertOwnPath(root, deleting, unfinished)
+          pending.push(deleting)
+        }
       }
-      if (await marked(digest)) return
-      const existing = lstatSync(target, { throwIfNoEntry: false })
-      if (!existing) return
-      assertOwnPath(root, target, existing)
-      // Another process may store the image between the check above and the delete.
-      // Moving the image aside first means a put that found it has already left its
-      // marker for the second check, and a later put finds no image and writes one.
-      const aside = path.join(root, `.${randomBytes(8).toString("hex")}.removing`)
-      try {
-        await rename(target, aside)
-      } catch (error) {
-        if (error.code === "ENOENT") return
-        throw error
+      if (!(await marked(digest))) {
+        const existing = lstatSync(target, { throwIfNoEntry: false })
+        if (existing) {
+          assertOwnPath(root, target, existing)
+          // A concurrent put leaves its marker before checking for the image.
+          const owner = scopes.length ? ownerFor(scopes[0]) : "unscoped"
+          const aside = path.join(
+            root,
+            `.${owner}.${digest.slice("sha256:".length)}.${randomBytes(8).toString("hex")}.removing`,
+          )
+          try {
+            await rename(target, aside)
+          } catch (error) {
+            if (error.code !== "ENOENT") throw error
+          }
+          if (lstatSync(aside, { throwIfNoEntry: false })) {
+            if (await marked(digest)) await rename(aside, target)
+            else await rm(aside)
+          }
+        }
       }
-      if (await marked(digest)) await rename(aside, target)
-      else await rm(aside)
+      for (const marker of pending) await rm(marker, { force: true })
     },
   }
 }
