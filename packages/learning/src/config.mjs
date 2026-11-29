@@ -653,7 +653,8 @@ export async function openLearningStore(environment, { clock = Date.now } = {}) 
         .filter((entry) => entry.kind === "memory" && entry.field === "digest")
         .map((entry) => [entry.oldDigest, entry.newDigest]),
     )
-    const screenshotsAvailable = environment.hosted || LOCAL_PROVIDERS.includes(source)
+    // Only a local store keeps the bytes here; a hosted store keeps just their digests.
+    const screenshotsAvailable = !environment.hosted && LOCAL_PROVIDERS.includes(source)
     return {
       store: await createLearningStore({
         provider,

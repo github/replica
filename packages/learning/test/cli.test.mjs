@@ -3925,6 +3925,33 @@ describe("replica-learning CLI: guard rails", () => {
     }
   })
 
+  it("does not offer screenshots when a hosted store leaves them to a host", async (t) => {
+    const repo = mkdtempSync(path.join(tmpdir(), "replica-learning-hosted-"))
+    t.after(() => rmSync(repo, { recursive: true, force: true }))
+    const store = ["--dir", "stores/42", "--repository", "github.com/repositories/123456"]
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "evaluation",
+      "--source",
+      "agent_screenshots",
+      "--basis",
+      "Allow screenshots.",
+      "--by",
+      "github:ana-designer",
+      ...store,
+    ])
+    const mcp = await connect(repo, ["--actor", "agent:copilot", ...store])
+    try {
+      const guidance = await mcp.call("get_guidance", { task: "Build the form" })
+      assert.equal(guidance.error, undefined, guidance.data)
+      assert.equal(guidance.data.screenshotsAllowed, false)
+    } finally {
+      assert.equal(await mcp.close(), 0)
+    }
+  })
+
   it("uses the screenshot grant that covers the image date and current capture permission", async () => {
     const repo = checkout("mcp-screenshot-grant-ranges")
     const { proposal } = await learnFromReviews(repo)

@@ -1845,7 +1845,11 @@ async function analyze(session) {
       .filter(Boolean)
       .join("\n"),
   )
-  return failed.length ? 1 : summary.moreWork ? localLearning.ANALYSIS_MORE_WORK_EXIT_CODE : 0
+  if (failed.length) return 1
+  // Only the background worker reads this code, as a cue to run again. A person or
+  // script that runs analyze sees a success and the note above.
+  const continues = summary.moreWork && session.values["automatic-analysis"]
+  return continues ? localLearning.ANALYSIS_MORE_WORK_EXIT_CODE : 0
 }
 
 /** The options that point another run of this CLI at the same store. */
