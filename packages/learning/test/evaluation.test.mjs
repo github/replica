@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { createCopilotEvaluator, scoreUsedLearning } from "../src/evaluation.mjs"
+import {
+  createCopilotEvaluator,
+  MAX_DIFF_CHARACTERS,
+  scoreUsedLearning,
+} from "../src/evaluation.mjs"
 import { createCopilotDrafter } from "../src/updates.mjs"
 import { connectCopilot } from "../src/labelers/copilot.mjs"
 import { LearningError } from "../src/errors.mjs"
@@ -158,6 +162,47 @@ describe("Copilot answer formats", () => {
 })
 
 describe("scoreUsedLearning()", () => {
+  it("removes known secrets from scoring evidence before sending it to the evaluator", async () => {
+    const token = "ghp_" + "a".repeat(36)
+    const store = {
+      async scoreFor() {
+        return null
+      },
+      async evaluationInputs() {
+        return {
+          learning: { text: `Keep ${token} private` },
+          report: { note: `Bearer ${token}` },
+          screenshots: [{ role: "after", route: `/${token}`, bytes: Buffer.from([1]) }],
+        }
+      },
+      async recordScore(context, request) {
+        return { stored: true, score: request }
+      },
+    }
+    let prompt
+    const evaluator = {
+      async evaluate(request) {
+        prompt = request.prompt
+        return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+      },
+    }
+
+    await scoreUsedLearning(
+      store,
+      {},
+      {
+        evaluator,
+        usedLearningId: "used_12345678",
+        operationId: "33333333-3333-4333-8333-333333333333",
+        diff: "x".repeat(MAX_DIFF_CHARACTERS - 8) + " " + token,
+      },
+    )
+
+    assert.doesNotMatch(prompt, /ghp_/)
+    assert.match(prompt, /Keep \[redacted secret\] private/)
+    assert.match(prompt, /"buildDiffCut":true/)
+  })
+
   it("shows the evaluator the screenshots and diff, and keeps the score with its inputs", async () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])
     const recorded = []
