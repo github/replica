@@ -1,5 +1,9 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { agent, designer, weekOneLabels, weekOneLog } from "../conformance/index.mjs"
+import { createRecurrenceConsolidator } from "../src/consolidators/recurrence.mjs"
+import { createInMemoryProvider } from "../src/providers/in-memory.mjs"
+import { createLearningStore } from "../src/store.mjs"
 import { proposeUpdates } from "../src/updates.mjs"
 
 const LEARNING = {
@@ -166,6 +170,99 @@ describe("proposeUpdates()", () => {
     const result = await proposeUpdates(store, {}, { drafter, memoryId: "memory_1" })
 
     assert.deepEqual([result.state, asked], ["no_change", 1])
+  })
+
+  it("drafts again when a score arrives during a real store's first draft", async () => {
+    let now = Date.parse("2026-10-09T12:00:00Z")
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => now,
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent(), weekOneLog(), {
+      grantIds: [grant.id],
+    })
+    await store.annotate(agent(), weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent(), {
+      consolidator: createRecurrenceConsolidator(),
+      window: {
+        from: "2026-09-29T00:00:00.000000Z",
+        to: "2026-10-05T18:00:00.000000Z",
+      },
+    })
+    const memoryId = proposals[0].id
+    await store.acceptMemory(designer(), memoryId, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recall = await store.recall(agent())
+    const usedIds = []
+    for (const commit of ["a", "b", "c"]) {
+      const commitSha = commit.repeat(40)
+      await store.reportUsage(agent(), {
+        reportId: `change-${commit}`,
+        guidanceIds: [recall.guidanceId],
+        commitSha,
+        used: [{ deliveryId: recall.memories[0].deliveryId }],
+      })
+      usedIds.push((await store.usageForCommit(agent(), { commitSha }))[0].used[0].id)
+    }
+    async function score(usedLearningId) {
+      return store.recordScore(agent(), {
+        usedLearningId,
+        operationId: "33333333-3333-4333-8333-333333333333",
+        efficiency: 2,
+        followed: "followed",
+        reasoning: "The label was beside the field.",
+        issue: "The rule does not say where the label goes.",
+        inputs: ["build_diff"],
+        route: { kind: "fusion", fusionTier: "max" },
+      })
+    }
+    const first = await score(usedIds[0])
+    const second = await score(usedIds[1])
+    let calls = 0
+    const drafter = {
+      async draft() {
+        calls++
+        if (calls > 1)
+          return {
+            result: { groups: [] },
+            route: { kind: "fusion", fusionTier: "max" },
+            usage: [],
+          }
+        now += 60_000
+        await score(usedIds[2])
+        now += 60_000
+        return {
+          result: {
+            groups: [
+              {
+                issueKey: "label-placement",
+                issue: "The rule does not say where labels go.",
+                scoreIds: [first.id, second.id],
+                content: "Show a visible label above every form field.",
+                reasoning: "Naming the position removes the guess.",
+              },
+            ],
+          },
+          route: { kind: "fusion", fusionTier: "max" },
+          usage: [],
+        }
+      },
+    }
+
+    assert.equal((await proposeUpdates(store, agent(), { drafter, memoryId })).state, "proposed")
+    const [saved] = await store.updatesFor(agent(), { memoryId })
+    const next = await proposeUpdates(store, agent(), { drafter, memoryId })
+
+    assert.deepEqual(
+      [saved.evidenceThrough, next.state, calls],
+      [first.score.scoredAt, "no_change", 2],
+    )
   })
 
   it("shows Copilot a use rescored last even when more than 500 uses show issues", async () => {

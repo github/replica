@@ -141,12 +141,13 @@ export async function labelComments(
     try {
       const currentView = await store.queryObservations(context, { purpose: "review" })
       const current = currentView.events
-      result.remaining = labelingView(
-        currentView.episodes,
-        current,
-        context.principal.id,
-        since,
-      ).waiting.length
+      if (!relabel)
+        result.remaining = labelingView(
+          currentView.episodes,
+          current,
+          context.principal.id,
+          since,
+        ).waiting.length
       const previous = new Set(events.map((event) => event.id))
       const stored = current.filter(
         (event) =>

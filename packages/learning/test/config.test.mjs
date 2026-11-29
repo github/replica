@@ -1,7 +1,51 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, it } from "node:test"
-import { placeIn, scopeFromName, scopeFromRemote, withoutCredentials } from "../src/config.mjs"
+import {
+  placeIn,
+  placementProblem,
+  scopeFromName,
+  scopeFromRemote,
+  withoutCredentials,
+} from "../src/config.mjs"
+
+describe("private learning placement", () => {
+  it("refuses an ignored tracked file", async (t) => {
+    const repo = mkdtempSync(path.join(realpathSync(tmpdir()), "replica-learning-config-"))
+    t.after(() => rmSync(repo, { recursive: true, force: true }))
+    execFileSync("git", ["init", "-q", repo])
+    writeFileSync(path.join(repo, ".gitignore"), ".replica/\n")
+    const target = path.join(repo, ".replica", "store.sqlite")
+    mkdirSync(path.dirname(target), { recursive: true })
+    writeFileSync(target, "{}")
+    assert.equal(await placementProblem({ hosted: false }, target, { directory: false }), null)
+    execFileSync("git", ["--literal-pathspecs", "-C", repo, "add", "-f", "--", target])
+
+    const problem = await placementProblem({ hosted: false }, target, { directory: false })
+
+    assert.ok(problem, "Git tracks private data despite the matching ignore rule")
+  })
+
+  it("refuses an ignored directory with tracked descendants", async (t) => {
+    const repo = mkdtempSync(path.join(realpathSync(tmpdir()), "replica-learning-config-"))
+    t.after(() => rmSync(repo, { recursive: true, force: true }))
+    execFileSync("git", ["init", "-q", repo])
+    writeFileSync(path.join(repo, ".gitignore"), ".replica/\n")
+    const target = path.join(repo, ".replica", "learning[1]")
+    const tracked = path.join(target, "nested", "store.json")
+    mkdirSync(path.dirname(tracked), { recursive: true })
+    writeFileSync(tracked, "{}")
+    assert.equal(await placementProblem({ hosted: false }, target, { directory: true }), null)
+    execFileSync("git", ["--literal-pathspecs", "-C", repo, "add", "-f", "--", tracked])
+
+    const problem = await placementProblem({ hosted: false }, target, { directory: true })
+
+    assert.ok(problem, "Git tracks private data despite the matching ignore rule")
+  })
+})
 
 describe("placeIn", () => {
   const root = path.resolve("/work/checkout")

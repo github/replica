@@ -4090,6 +4090,9 @@ class LearningStore {
         support: proposal.support,
         counter: proposal.counter,
         proposedAt: proposal.proposedAt,
+        ...(proposal.evidenceThrough !== undefined
+          ? { evidenceThrough: proposal.evidenceThrough }
+          : {}),
         state,
         ...(decision
           ? {

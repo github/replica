@@ -475,7 +475,27 @@ export async function placementProblem(
     return environment.hosted
       ? `${target} is inside the checkout at ${checkout} but Git does not ignore it. Choose a directory Git ignores so review evidence is never committed.`
       : `${target} is inside the checkout but Git does not ignore it. Add .replica/ to .gitignore so review evidence is never committed.`
+  const tracked = await tracksFilesIn(checkout, placement.relative)
+  if (tracked !== false)
+    return tracked
+      ? `Git already tracks files in ${target}. Remove them from the Git index so review evidence is never committed.`
+      : `Git could not say whether it tracks files in ${target}.`
   return null
+}
+
+/** Whether Git tracks content under a path, or null when unsure. */
+export async function tracksFilesIn(root, relative) {
+  const target = relative.split(path.sep).join("/") || "."
+  try {
+    const { stdout } = await run(
+      "git",
+      ["-C", root, "ls-files", "-z", "--cached", "--", `:(literal)${target}`],
+      { timeout: 10_000 },
+    )
+    return stdout.length > 0
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -485,7 +505,9 @@ export async function placementProblem(
 export async function isIgnoredByGit(root, relative, { directory = false } = {}) {
   const target = `${relative.split(path.sep).join("/")}${directory ? "/" : ""}`
   try {
-    await run("git", ["-C", root, "check-ignore", "-q", "--no-index", target], { timeout: 10_000 })
+    await run("git", ["-C", root, "check-ignore", "-q", "--no-index", "--", target], {
+      timeout: 10_000,
+    })
     return true
   } catch (error) {
     return error.code === 1 ? false : null
