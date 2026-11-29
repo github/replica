@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import { ShareLinksPage } from "."
 import { shareCopy } from "@hooks/use-canvas-share-links/en"

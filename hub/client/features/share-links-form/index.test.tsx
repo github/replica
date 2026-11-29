@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import type { SubmitEvent } from "react"
 
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 import { ShareLinksForm } from "."
 import story from "./stories"
 

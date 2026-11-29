@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react"
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
 import { ReplicaLogo } from "@components/replica-logo"
-import type { HubResolvedColorMode } from "@hooks/use-hub-theme"
+import type { HubResolvedColorMode } from "@hooks/use-hub-theme/context"
 
 import { AsciiGradient } from "./ascii-gradient"
 import type { HomeIndexPageData } from "./types"

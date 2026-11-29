@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteError } from "react-router"
 import monaSansFont from "@primer/react-brand/fonts/MonaSansVF-wdth-wght-opsz.woff2?url"
 
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import type { Route } from "./+types/root"
 import { HubNavigation } from "./hub-navigation"

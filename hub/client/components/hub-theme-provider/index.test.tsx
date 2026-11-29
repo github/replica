@@ -4,7 +4,9 @@ import { renderToString } from "react-dom/server"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { HubThemeProvider, useHubTheme } from "."
+import { useHubTheme } from "@hooks/use-hub-theme"
+
+import { HubThemeProvider } from "."
 
 function ThemeProbe() {
   const { resolvedColorMode, setColorMode } = useHubTheme()
@@ -19,7 +21,7 @@ function ThemeProbe() {
   )
 }
 
-describe("useHubTheme()", () => {
+describe("HubThemeProvider()", () => {
   it("follows the system until a reviewer selects a color mode", () => {
     const listeners = new Set<(event: MediaQueryListEvent) => void>()
     const preference = Object.assign(window.matchMedia("(prefers-color-scheme: dark)"), {
@@ -101,9 +103,7 @@ describe("useHubTheme()", () => {
     expect(document.documentElement.getAttribute("data-color-mode")).toBe(previousMode)
     document.documentElement.removeAttribute("data-color-mode")
   })
-})
 
-describe("HubThemeProvider()", () => {
   it.each(["dark", "light"] as const)(
     "keeps a prerendered page in the %s system theme through hydration",
     (systemMode) => {

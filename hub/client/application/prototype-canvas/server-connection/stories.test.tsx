@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import { JSDOM } from "jsdom"
 import { describe, expect, it, vi } from "vitest"
 
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 import meta from "./stories"
 
 describe("ServerConnection stories", () => {

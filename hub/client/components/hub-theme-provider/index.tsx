@@ -1,16 +1,9 @@
 import { ThemeProvider as BrandThemeProvider } from "@primer/react-brand"
-import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react"
+import { useLayoutEffect, useState, useSyncExternalStore } from "react"
 import type { PropsWithChildren } from "react"
 
-export type HubColorMode = "auto" | "light" | "dark"
-
-export type HubResolvedColorMode = Exclude<HubColorMode, "auto">
-
-const HubThemeContext = createContext<{
-  colorMode: HubColorMode
-  resolvedColorMode: HubResolvedColorMode
-  setColorMode: (mode: HubColorMode) => void
-} | null>(null)
+import { HubThemeContext } from "@hooks/use-hub-theme/context"
+import type { HubColorMode, HubResolvedColorMode } from "@hooks/use-hub-theme/context"
 
 function subscribeToSystemTheme(onChange: () => void) {
   const preference = window.matchMedia("(prefers-color-scheme: dark)")
@@ -25,17 +18,6 @@ function systemIsDark() {
 
 function subscribeToNothing() {
   return () => {}
-}
-
-export function useHubTheme() {
-  const theme = useContext(HubThemeContext)
-  if (!theme) throw new Error("useHubTheme() requires HubThemeProvider")
-
-  return theme
-}
-
-export function useOptionalHubTheme() {
-  return useContext(HubThemeContext)
 }
 
 export function HubThemeProvider({

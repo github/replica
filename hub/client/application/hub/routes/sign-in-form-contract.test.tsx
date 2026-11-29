@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { HubApplication } from "@application/hub-application"
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import { createApp } from "../../../../server/create-app"
 import { createLogger } from "../../../../server/integrations/pino/create-logger"
