@@ -48,8 +48,8 @@ export const CONFIG_SCHEMA_VERSION = "replica.learning-config/v1"
 /**
  * Find the checkout, the data directory, the optional config file, and the repository scope.
  * In a checkout the origin remote identifies the repository. Its GitHub ID is saved with the
- * remote so later commands can use the same scope without a network request. A checkout setup
- * setup gave a local ID uses that instead, so it needs no GitHub repository.
+ * remote so later commands can use the same scope without a network request. A checkout given
+ * a local ID during setup uses that instead, so it needs no GitHub repository.
  *
  * A host such as Hub keeps each repository's store outside any checkout. It names the
  * repository with `repository` (github.com/repositories/ID) and the store with `directory`; Git is then

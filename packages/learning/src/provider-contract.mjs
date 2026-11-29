@@ -64,6 +64,9 @@ import { sameScope } from "./policy.mjs"
  * The version, decision, and audit entries are stored together or not at all. It also checks
  * expectedMemoryVersion in appendBatch under the same lock as the write.
  *
+ * A provider with atomicScoreTail === true checks expectedScoreTail in appendBatch under
+ * the same lock as score writes. It refuses the batch if the scope's last score changed.
+ *
  * A provider with atomicDecisionFence === true implements decisionFence(scope). The returned
  * opaque token changes when eligibility records, memory versions, or scope migrations change.
  * A caller obtains it before reading eligibility and passes it as expectedDecisionFence to
@@ -231,6 +234,22 @@ export function assertExpectedMemory(expected, record) {
     throw new LearningError("invalid_input", "The expected memory version is invalid.")
   if (!record || !sameScope(record.scope, expected.scope) || record.digest !== expected.digest)
     throw new ProviderConflictError("The learning changed while recording the decision.")
+}
+
+/** Check a score boundary before a provider queries it. */
+export function assertExpectedScoreTailRequest(expected) {
+  if (expected === undefined) return
+  assertQuery(expected)
+  if (expected.id !== null && typeof expected.id !== "string")
+    throw new LearningError("invalid_input", "The expected score boundary is invalid.")
+}
+
+/** Refuse a dismissal if a score was appended after its boundary was read. */
+export function assertExpectedScoreTail(expected, actual) {
+  assertExpectedScoreTailRequest(expected)
+  if (expected === undefined) return
+  if (expected.id !== actual)
+    throw new ProviderConflictError("Scores changed while recording the decision.")
 }
 
 /**

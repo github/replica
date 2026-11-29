@@ -676,6 +676,154 @@ describe("proposeUpdates()", () => {
     )
   })
 
+  it("brings back a dismissed issue when its score watermark is withheld", async () => {
+    let now = Date.parse("2026-10-09T12:00:00Z")
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => now,
+    })
+    const review = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const session = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["agent_session"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent(), weekOneLog(), { grantIds: [review.id] })
+    await store.annotate(agent(), weekOneLabels().labels)
+    const sessionImport = await store.importAgentSession(
+      agent(),
+      {
+        sessionId: "older-feedback",
+        messages: [{ role: "user", text: "The label needs more contrast." }],
+        outcome: { status: "success" },
+      },
+      { grantIds: [session.id] },
+    )
+    const observed = await store.queryObservations(designer(), { purpose: "instruction" })
+    const sessionEvent = observed.events.find(
+      (event) => event.episodeId === sessionImport.episodeId,
+    )
+    const { proposals } = await store.consolidate(agent(), {
+      consolidator: createRecurrenceConsolidator(),
+      window: {
+        from: "2026-09-29T00:00:00.000000Z",
+        to: "2026-10-05T18:00:00.000000Z",
+      },
+    })
+    const input = {
+      schemaVersion: "replica.memory-proposal/v1",
+      kind: "rule",
+      themeKey: "withheld-watermark",
+      content: "Keep field labels visible.",
+      evidence: proposals[0].evidence,
+      rationale: {
+        recurrence: "Repeated feedback.",
+        expectedBenefit: "Clearer fields.",
+        falsification: "Reviewers still report problems.",
+      },
+      lifecycle: { action: "new" },
+      consolidator: { id: "manual", version: "1" },
+    }
+    const older = await store.proposeMemory(designer(), {
+      ...input,
+      contradictions: [{ episodeId: sessionImport.episodeId, eventIds: [sessionEvent.id] }],
+    })
+    now += 60_000
+    const current = await store.proposeMemory(designer(), input)
+    await store.acceptMemory(designer(), current.id, { expectedDigest: current.reviewDigest })
+
+    // Clock skew makes this delivery resolve to the earlier version with different dissent.
+    now -= 30_000
+    const earlierRecall = await store.recall(agent())
+    await store.reportUsage(agent(), {
+      reportId: "older-build",
+      guidanceIds: [earlierRecall.guidanceId],
+      commitSha: "e".repeat(40),
+      used: [{ deliveryId: earlierRecall.memories[0].deliveryId }],
+    })
+    const olderUse = (await store.usageForCommit(agent(), { commitSha: "e".repeat(40) }))[0].used[0]
+      .id
+    now += 90_000
+    const recall = await store.recall(agent())
+    const usedIds = []
+    for (const commit of ["a", "b", "c", "d"]) {
+      const commitSha = commit.repeat(40)
+      await store.reportUsage(agent(), {
+        reportId: `change-${commit}`,
+        guidanceIds: [recall.guidanceId],
+        commitSha,
+        used: [{ deliveryId: recall.memories[0].deliveryId }],
+      })
+      usedIds.push((await store.usageForCommit(agent(), { commitSha }))[0].used[0].id)
+    }
+    async function score(usedLearningId, inputs = ["build_diff"]) {
+      return store.recordScore(agent(), {
+        usedLearningId,
+        operationId: "33333333-3333-4333-8333-333333333333",
+        efficiency: 2,
+        followed: "followed",
+        reasoning: "The label was beside the field.",
+        issue: "The rule does not say where the label goes.",
+        inputs,
+        route: { kind: "fusion", fusionTier: "max" },
+      })
+    }
+    await score(usedIds[0])
+    await score(usedIds[1])
+    const drafter = {
+      async draft({ prompt }) {
+        const { issues } = JSON.parse(
+          prompt.slice(prompt.indexOf("{"), prompt.lastIndexOf("}") + 1),
+        )
+        return {
+          result: {
+            groups: [
+              {
+                issueKey: "label-placement",
+                issue: "Labels need a position.",
+                scoreIds: issues.map((issue) => issue.id),
+                content: "Show a visible label above every form field.",
+                reasoning: "Naming the position removes the guess.",
+              },
+            ],
+          },
+          route: { kind: "fusion", fusionTier: "max" },
+          usage: [],
+        }
+      },
+    }
+    const initial = await proposeUpdates(store, agent(), { drafter, memoryId: current.id })
+    assert.equal(initial.state, "proposed")
+    const hidden = await score(olderUse)
+    assert.equal(
+      (await store.outcomesFor(agent(), { memoryId: current.id })).at(-1).version,
+      older.version,
+    )
+    const dismissed = await store.dismissUpdate(designer(), initial.proposals[0].id, {
+      reason: "Not needed yet.",
+    })
+    assert.equal(dismissed.update.decision.lastScoreId, hidden.id)
+    await store.withdrawGrant(designer(), session.id, { purposes: ["review"], reason: "Stop." })
+    assert.ok(
+      !(await store.outcomesFor(agent(), { memoryId: current.id })).some(
+        (outcome) => outcome.id === hidden.id,
+      ),
+    )
+    await score(usedIds[2], ["build_diff", "reviewer_verification"])
+    assert.equal(
+      (await proposeUpdates(store, agent(), { drafter, memoryId: current.id })).state,
+      "no_change",
+    )
+    await score(usedIds[3])
+
+    const next = await proposeUpdates(store, agent(), { drafter, memoryId: current.id })
+    assert.equal(next.state, "proposed")
+  })
+
   it("brings back a dismissed issue with two newly scored Builds, one confirmed by a reviewer", async () => {
     const kept = []
     const later = "2026-10-14T10:00:00.000000Z"

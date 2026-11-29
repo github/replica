@@ -18,6 +18,8 @@ import {
   assertUsageReferenceRequest,
   assertUnreferencedGuidance,
   assertExpectedMemory,
+  assertExpectedScoreTail,
+  assertExpectedScoreTailRequest,
   assertSnapshotIds,
   assertStorable,
   assertStream,
@@ -508,10 +510,12 @@ export function createJsonLinesMemoryProvider({
       beforeObservationCommit,
       requiredUsageReferences,
       expectedMemoryVersion,
+      expectedScoreTail,
     } = {},
   ) {
     assertObservationCommit(expectedObservationFence, beforeObservationCommit)
     assertUsageReferenceRequest(requiredUsageReferences)
+    assertExpectedScoreTailRequest(expectedScoreTail)
     const writes = batchWrites(batch, audit)
     const scope =
       expectedObservationFence === undefined
@@ -525,6 +529,15 @@ export function createJsonLinesMemoryProvider({
           (await readStream("memories")).records.findLast(
             (record) => record.id === expectedMemoryVersion.id,
           ),
+        )
+      if (expectedScoreTail)
+        assertExpectedScoreTail(
+          expectedScoreTail,
+          (
+            await readStream("scores", (record) =>
+              matchesQuery("scores", record, { scope: expectedScoreTail.scope }),
+            )
+          ).records.at(-1)?.id ?? null,
         )
       if (requiredUsageReferences) {
         const { scope: usageScope } = requiredUsageReferences
@@ -662,6 +675,7 @@ export function createJsonLinesMemoryProvider({
     atomicScopeDelete: true,
     atomicUsageReferences: true,
     atomicUpdateDecision: true,
+    atomicScoreTail: true,
 
     async decisionFence(scope) {
       assertQuery({ scope })

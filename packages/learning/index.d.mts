@@ -697,6 +697,8 @@ export interface MemoryProvider {
   readonly atomicUsageReferences?: true
   /** When true, update decisions and expected memory versions are checked atomically. */
   readonly atomicUpdateDecision?: true
+  /** When true, score boundaries are checked under the same lock as score writes. */
+  readonly atomicScoreTail?: true
   /** Capture the scope's eligibility state before reading it for a decision. */
   decisionFence?(scope: Scope): Promise<Digest>
   /** Find the connected replacement histories for a decision. */
@@ -742,6 +744,7 @@ export interface MemoryProvider {
       beforeObservationCommit?: () => void
       requiredUsageReferences?: { scope: Scope; guidanceIds: string[]; deliveryIds: string[] }
       expectedMemoryVersion?: { scope: Scope; id: string; digest: Digest }
+      expectedScoreTail?: { scope: Scope; id: string | null }
     },
   ): Promise<Partial<Record<Stream, { appended: number; existing: number }>>>
   readRecords(stream: Stream, query: ProviderQuery): Promise<StoredRecord[]>
@@ -1317,11 +1320,12 @@ export interface LearningStore {
   ): Promise<T>
   /**
    * How agents' uses of one learning were scored, in stored order. Scores of a version whose
-   * evidence no longer permits review are left out.
+   * evidence no longer permits review are left out. throughScoreId limits results to scores
+   * through that stored score; if the score is not found, all scores are considered.
    */
   outcomesFor(
     context: LearningContext,
-    request: { memoryId: string },
+    request: { memoryId: string; throughScoreId?: string },
   ): Promise<
     Array<{
       id: string

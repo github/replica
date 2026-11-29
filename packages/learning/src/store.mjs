@@ -416,7 +416,7 @@ function citesAny(record, ids) {
 
 /**
  * Events whose text a person can ask to remove, grouped so a removal follows edits within one
- * kind. A session message can change role when it is resent, so both roles share a group.
+ * kind. Both session message roles share an identity group.
  */
 const TEXT_KINDS = Object.freeze({
   human_comment: "comment",
@@ -3929,15 +3929,26 @@ class LearningStore {
   /**
    * How agents' uses of one learning were scored, in stored order, so a host can show what was
    * observed. Each outcome names the version the agent received and the commit it reported.
-   * A score of a version whose evidence no longer permits review is left out.
+   * A score of a version whose evidence no longer permits review is left out. When
+   * throughScoreId is given, include only scores through that stored score; if it is
+   * missing, include all scores so callers cannot mistake old evidence for new.
    */
-  async outcomesFor(context, { memoryId } = {}) {
+  async outcomesFor(context, { memoryId, throughScoreId } = {}) {
     assertContext(context)
     if (typeof memoryId !== "string" || !RECORD_ID.test(memoryId))
       throw new LearningError("invalid_input", "Name the learning with its memory ID.")
-    const scores = (await this.#read("scores", context)).filter(
+    if (
+      throughScoreId !== undefined &&
+      (typeof throughScoreId !== "string" || !RECORD_ID.test(throughScoreId))
+    )
+      throw new LearningError("invalid_input", "Name the score with its ID.")
+    let scores = (await this.#read("scores", context)).filter(
       (record) => record.memoryId === memoryId,
     )
+    if (throughScoreId !== undefined) {
+      const last = scores.findIndex((score) => score.id === throughScoreId)
+      if (last >= 0) scores = scores.slice(0, last + 1)
+    }
     if (!scores.length) return []
     const used = new Map(
       (
@@ -4335,7 +4346,7 @@ class LearningStore {
   async dismissUpdate(context, proposalId, { reason, operationId } = {}) {
     assertContext(context)
     requireHuman(context, "dismiss an update")
-    if (this.#provider.atomicUpdateDecision !== true)
+    if (this.#provider.atomicUpdateDecision !== true || this.#provider.atomicScoreTail !== true)
       throw new LearningError("unsupported", "This provider cannot atomically decide an update.")
     if (typeof reason !== "string" || !reason.trim() || reason.length > 2000)
       throw new LearningError("invalid_input", "Give a reason for the decision.")
@@ -4345,16 +4356,27 @@ class LearningStore {
     if (update.state === "dismissed") return { update, stored: false }
     if (update.state !== "open")
       throw new LearningError("invalid_transition", `Update ${proposalId} is ${update.state}.`)
-    const lastScoreId = (await this.#read("scores", context))
-      .filter((score) => score.memoryId === proposal.memoryId)
-      .at(-1)?.id
-    const stored = await this.#decideUpdate(context, proposal, {
-      decision: "dismissed",
-      reason,
-      operationId,
-      lastScoreId,
-    })
-    return { update: (await this.#update(context, proposalId)).update, stored }
+    for (let attempt = 0; ; attempt++) {
+      const scores = await this.#read("scores", context)
+      const lastScoreId = scores.filter((score) => score.memoryId === proposal.memoryId).at(-1)?.id
+      let stored
+      try {
+        stored = await this.#decideUpdate(context, proposal, {
+          decision: "dismissed",
+          reason,
+          operationId,
+          lastScoreId,
+          expectedScoreTail: { scope: context.scope, id: scores.at(-1)?.id ?? null },
+        })
+      } catch (error) {
+        if (error?.code !== "conflict" || attempt >= 2) throw error
+        const current = (await this.#update(context, proposalId)).update
+        if (current.state === "dismissed") return { update: current, stored: false }
+        if (current.state !== "open") throw error
+        continue
+      }
+      return { update: (await this.#update(context, proposalId)).update, stored }
+    }
   }
 
   /** Whether recall can still take new wording for this learning. */
@@ -4412,6 +4434,7 @@ class LearningStore {
                   id: proposal.memoryId,
                   digest: proposal.versionDigest,
                 },
+                expectedScoreTail: input.expectedScoreTail,
               }
             : {}),
           audit: this.#auditEntries(context, "update.decide", [

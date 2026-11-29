@@ -14,6 +14,8 @@ import {
   assertUsageReferenceRequest,
   assertUnreferencedGuidance,
   assertExpectedMemory,
+  assertExpectedScoreTail,
+  assertExpectedScoreTailRequest,
   assertStorable,
   assertStream,
   batchWrites,
@@ -175,10 +177,12 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
       beforeObservationCommit,
       requiredUsageReferences,
       expectedMemoryVersion,
+      expectedScoreTail,
     } = {},
   ) {
     assertObservationCommit(expectedObservationFence, beforeObservationCommit)
     assertUsageReferenceRequest(requiredUsageReferences)
+    assertExpectedScoreTailRequest(expectedScoreTail)
     const writes = batchWrites(batch, audit)
     const scopes = [...writes.values()].flat().map((record) => canonicalJson(record.scope))
     const scope =
@@ -188,6 +192,7 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
     if (scope) scopes.push(canonicalJson(scope))
     if (requiredUsageReferences) scopes.push(canonicalJson(requiredUsageReferences.scope))
     if (expectedMemoryVersion) scopes.push(canonicalJson(expectedMemoryVersion.scope))
+    if (expectedScoreTail) scopes.push(canonicalJson(expectedScoreTail.scope))
     if (expectedCollection) scopes.push(canonicalJson(expectedCollection.scope))
     if (expectedMigrations) scopes.push(canonicalJson(expectedMigrations.scope))
     return transaction(scopes, async (client) => {
@@ -205,6 +210,13 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
             ? { scope: expectedMemoryVersion.scope, digest: row.digest }
             : null,
         )
+      }
+      if (expectedScoreTail) {
+        const { rows } = await client.query(
+          "select id from replica_learning.records where stream = 'scores' and scope_key = $1 order by seq desc limit 1",
+          [canonicalJson(expectedScoreTail.scope)],
+        )
+        assertExpectedScoreTail(expectedScoreTail, rows[0]?.id ?? null)
       }
       if (requiredUsageReferences) {
         const { rows } = await client.query(
@@ -278,6 +290,7 @@ export function createPostgresMemoryProvider({ connectionString } = {}) {
     atomicScopeDelete: true,
     atomicUsageReferences: true,
     atomicUpdateDecision: true,
+    atomicScoreTail: true,
     atomicCollectionImport: true,
     atomicMigrationRedactions: true,
     atomicMigrationFence: true,

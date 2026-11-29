@@ -6,6 +6,7 @@ import { DELETE_CAPABILITY, REQUIRED_CAPABILITIES, STREAMS } from "../src/provid
 import { SCHEMA_VERSIONS, sealEpisode, sealEvent, sealMemory, sealRecord } from "../src/records.mjs"
 import { migrateRepositoryScope } from "../src/scope-migration.mjs"
 import { createLearningStore } from "../src/store.mjs"
+import { proposeUpdates } from "../src/updates.mjs"
 import { validateRecord } from "../src/validate.mjs"
 import { REPOSITORY, weekOneLabels, weekOneLog, weekTwoLog } from "./fixtures.mjs"
 
@@ -1786,8 +1787,12 @@ export function memoryProviderConformance({ name, createProvider }) {
 
     it("updates: a suggestion is kept once, replaced, dismissed, or applied as a new version", async (t) => {
       const { store, provider, proposal } = await proposed()
-      if (!supportsIndexedDecisions(provider) || provider.atomicUpdateDecision !== true) {
-        t.skip("Provider cannot atomically apply updates.")
+      if (
+        !supportsIndexedDecisions(provider) ||
+        provider.atomicUpdateDecision !== true ||
+        provider.atomicScoreTail !== true
+      ) {
+        t.skip("Provider cannot atomically decide updates.")
         return
       }
       await store.acceptMemory(designer(), proposal.id, { expectedDigest: proposal.reviewDigest })
@@ -1922,6 +1927,131 @@ export function memoryProviderConformance({ name, createProvider }) {
       assert.equal((await store.verify(designer())).ok, true)
     })
 
+    it(
+      "does not revive an issue scored while its dismissal is waiting",
+      { timeout: 60_000 },
+      async (t) => {
+        let now = NOW
+        const ready = Promise.withResolvers()
+        const resume = Promise.withResolvers()
+        let pause = false
+        const { provider, proposal } = await proposed()
+        if (
+          !supportsIndexedDecisions(provider) ||
+          provider.atomicObservationFence !== true ||
+          provider.atomicUpdateDecision !== true ||
+          provider.atomicScoreTail !== true
+        ) {
+          t.skip("Provider cannot atomically decide updates and record scores.")
+          return
+        }
+        const store = await createLearningStore({
+          provider: {
+            ...provider,
+            async appendBatch(batch, options) {
+              if (pause && batch.updateDecisions?.length) {
+                ready.resolve()
+                await resume.promise
+              }
+              return provider.appendBatch(batch, options)
+            },
+          },
+          clock: () => now,
+        })
+        await store.addGrant(designer(), { ...grantInput(), purposes: ["evaluation"] })
+        await store.acceptMemory(designer(), proposal.id, { expectedDigest: proposal.reviewDigest })
+        const recall = await store.recall(agent())
+        const usedIds = []
+        for (const commit of ["a", "b", "c", "d"]) {
+          const commitSha = commit.repeat(40)
+          await store.reportUsage(agent(), {
+            reportId: `dismissal-${commit}`,
+            guidanceIds: [recall.guidanceId],
+            commitSha,
+            used: [{ deliveryId: recall.memories[0].deliveryId }],
+          })
+          usedIds.push((await store.usageForCommit(agent(), { commitSha }))[0].used[0].id)
+        }
+        async function score(usedLearningId, inputs = ["build_diff"]) {
+          return store.recordScore(agent(), {
+            usedLearningId,
+            operationId: "33333333-3333-4333-8333-333333333333",
+            efficiency: 2,
+            followed: "followed",
+            reasoning: "The agent put the label beside the field.",
+            issue: "The rule does not say where the label goes.",
+            inputs,
+            route: { kind: "fusion", fusionTier: "max" },
+          })
+        }
+        now += 120_000
+        await score(usedIds[0])
+        await score(usedIds[1])
+        const drafter = {
+          async draft({ prompt }) {
+            const { issues } = JSON.parse(
+              prompt.slice(prompt.indexOf("{"), prompt.lastIndexOf("}") + 1),
+            )
+            return {
+              result: {
+                groups: [
+                  {
+                    issueKey: "label-placement",
+                    issue: "Labels need a position.",
+                    scoreIds: issues.map((issue) => issue.id),
+                    content: "Show a visible label above every form field.",
+                    reasoning: "Naming the position removes the guess.",
+                  },
+                ],
+              },
+              route: { kind: "fusion", fusionTier: "max" },
+              usage: [],
+            }
+          },
+        }
+        const initial = await proposeUpdates(store, agent(), { drafter, memoryId: proposal.id })
+        assert.equal(initial.state, "proposed")
+        pause = true
+        const pending = store.dismissUpdate(designer(), initial.proposals[0].id, {
+          reason: "Not needed yet.",
+        })
+        try {
+          await Promise.race([
+            ready.promise,
+            pending.then(
+              () => {
+                throw new Error("The dismissal finished before its write was paused.")
+              },
+              (error) => {
+                throw error
+              },
+            ),
+          ])
+          const tied = await score(usedIds[2], ["build_diff", "reviewer_verification"])
+          now -= 60_000
+          const earlier = await score(usedIds[3])
+          assert.ok(earlier.score.scoredAt < tied.score.scoredAt)
+          const [open] = await store.updatesFor(designer(), { memoryId: proposal.id })
+          assert.equal(open.state, "open")
+        } finally {
+          resume.resolve()
+        }
+        const [result] = await Promise.allSettled([pending])
+        if (result.status === "rejected") {
+          assert.equal(result.reason.code, "conflict")
+          await store.dismissUpdate(designer(), initial.proposals[0].id, {
+            reason: "Not needed yet.",
+          })
+        }
+        const [dismissed] = await store.updatesFor(designer(), { memoryId: proposal.id })
+        assert.equal(dismissed.state, "dismissed")
+        assert.equal(
+          (await proposeUpdates(store, agent(), { drafter, memoryId: proposal.id })).state,
+          "no_change",
+        )
+      },
+    )
+
     it("does not dismiss an update after a legacy edit lands", { timeout: 60_000 }, async (t) => {
       const ready = Promise.withResolvers()
       const resume = Promise.withResolvers()
@@ -1939,7 +2069,8 @@ export function memoryProviderConformance({ name, createProvider }) {
       if (
         !supportsIndexedDecisions(provider) ||
         provider.atomicObservationFence !== true ||
-        provider.atomicUpdateDecision !== true
+        provider.atomicUpdateDecision !== true ||
+        provider.atomicScoreTail !== true
       ) {
         t.skip("Provider cannot atomically apply updates.")
         return
@@ -2242,7 +2373,12 @@ export function memoryProviderConformance({ name, createProvider }) {
           return inner.appendMemoryVersion(record, options)
         },
       }))
-      if (!supportsIndexedDecisions(provider) || provider.atomicObservationFence !== true) {
+      if (
+        !supportsIndexedDecisions(provider) ||
+        provider.atomicObservationFence !== true ||
+        provider.atomicUpdateDecision !== true ||
+        provider.atomicScoreTail !== true
+      ) {
         t.skip("Provider cannot record update evidence.")
         return
       }

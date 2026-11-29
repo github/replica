@@ -23,8 +23,6 @@ const THEMES = 200
  * again. It still sees the comment as context when asked about another comment in its thread.
  * An edited comment is a new version and is asked about again.
  *
- * @param {object} store an open learning store
- * @param {{ scope: object, principal: { kind: "agent", id: string } }} context
  * @param {object} store An open learning store.
  * @param {{ scope: object, principal: { kind: "agent", id: string } }} context
  * @param {object} options
