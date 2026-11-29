@@ -1,6 +1,6 @@
 # ADR 0003: Public sharing through Hub exports and an isolated reader
 
-Status: proposed on November 29, 2026. The Replica maintainers need to confirm the [open decisions](#open-decisions) before Hub integration starts.
+Status: accepted on November 29, 2026, with the [policy decisions](#accepted-policy-decisions) recorded below.
 
 ## Context
 
@@ -86,7 +86,7 @@ The share is live only once `policy.json` exists, so a viewer never sees a parti
 
 ### URL contract
 
-Recommended: an opaque entry that leads into the Build's own mount on the public origin.
+Each link is an opaque entry that leads into the Build's own mount on the public origin.
 
 1. Hub gives out `https://<public-origin>/s/<shareId>`. The share ID is the existing random `publicId` UUID.
 2. The reader checks the policy. For a password link, it asks for the password first.
@@ -97,7 +97,7 @@ Two shares of one Build use two cookies with the same path. Revoking one leaves 
 
 Only Builds that the private prototype service can already serve are eligible, because their mount is verified. Hub shows "This Build can't be shared publicly" for every other Build. This rules out automatic rebuilds, response rewriting, framework internals and per-share wildcard DNS.
 
-Trade-offs of this choice:
+Accepted trade-offs:
 
 - After opening, the address bar shows the mount, which includes the numeric GitHub repository and workflow run IDs. These are not secret, but today's links reveal neither.
 - All shares share one origin and its browser storage. A shared prototype's script can read storage of other shares and fetch other shares' files only within a browser that has already opened those shares. The private reader accepts the same trade-off.
@@ -107,11 +107,25 @@ Trade-offs of this choice:
 
 Rejected alternatives: serving the mount without an entry cannot tell two shares apart and leaks repository identity in the link itself. Accepting only root-relative packages would exclude every current `proto/*` Build.
 
+### Public hostname
+
+The reader serves links on its generated Azure Container Apps hostname in every installation, including Production. An installation can add a custom domain later as an optional setup wizard setting.
+
+- The reader accepts exactly two HTTPS origins: its generated origin and, when configured, the custom one. It refuses every other host.
+- Hub builds new links on the custom origin when one is configured, and on the generated origin otherwise.
+- Adding a custom domain does not break existing links, because the generated hostname keeps working.
+
+Public sharing shares no cookies with Hub. In Production, Hub uses `replica.coreai.design` and the private reader uses `preview.replica.coreai.design`, so the reader's generated hostname is a different site from both. Three caveats remain:
+
+- Links on the generated hostname break if the reader's app or Container Apps environment is recreated without a custom domain.
+- `azurecontainerapps.io` is not a public suffix, so browsers treat every generated Container Apps hostname as one site, including apps in other environments and other tenants. Those apps can send same-site requests to the reader and set cookies it receives. The reader serves nothing secret to such requests: responses are same-origin only, and a forged share cookie can open only a passwordless share whose link the sender already has, or hide real cookies in that browser.
+- The same applies in reverse to a Hub on its generated hostname: shared prototypes would be same-site with it. PR 3 therefore enables public sharing only when Hub uses a custom domain. Production meets this; Hub's cookies there are host-only on `replica.coreai.design`.
+
 ### Request checks
 
 The reader runs these checks for every request, including assets and `HEAD`:
 
-- The host and HTTPS scheme match the configured origin.
+- The request uses HTTPS on one of the reader's allowed hostnames.
 - The share ID, mount and file path are valid; files are read only by manifest key, never by request path, and storage is never listed.
 - The policy is `active` and `expiresAt` is in the future, checked again after the file read.
 - A password link has a valid cookie proof.
@@ -120,11 +134,11 @@ The reader runs these checks for every request, including assets and `HEAD`:
 
 Exact files are served first, then a directory's `index.html`. An extensionless document navigation falls back to the export's `index.html`. Missing assets return 404.
 
-Responses send a strict content security policy, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'` and `Cache-Control: private, no-cache` with a content-hash ETag, so browsers revalidate and policy checks still run. The reader sets only its own share cookies and ignores all others.
+Responses send a strict content security policy, `X-Robots-Tag: noindex, nofollow, noarchive`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'` and `Cache-Control: private, no-cache` with a content-hash ETag, so browsers revalidate and policy checks still run. The reader sets only its own share cookies and ignores all others.
 
 ### Revocation
 
-Hub revokes by overwriting `policy.json` with `state: "revoked"` during the user's request; a worker retries if the write fails and the UI shows the revocation as pending. Each reader replica caches a policy for at most 5 seconds, so revocation reaches every replica within 5 seconds of the write. Expiry is exact because it is compared on each request. Bytes already sent cannot be recalled. A worker then deletes the copied files according to the retention decision. Private Builds and Hub share records are never deleted.
+Hub revokes by overwriting `policy.json` with `state: "revoked"` during the user's request; a worker retries if the write fails and the UI shows the revocation as pending. Each reader replica caches a policy for at most 5 seconds, so revocation reaches every replica within 5 seconds of the write. Expiry is exact because it is compared on each request. Bytes already sent cannot be recalled. A worker then deletes the copied files within 24 hours of revocation or expiry. Private Builds and Hub share records are never deleted.
 
 ## Pull requests
 
@@ -132,18 +146,20 @@ Hub revokes by overwriting `policy.json` with `state: "revoked"` during the user
 | --- | --- | --- |
 | 1. Public reader and export contract | Reader, start command, manifest and policy schemas, storage keys, password hashing, adapters, tests and docs. Not deployed or enabled. | None |
 | 2. Hub export and share records | Additive `ShareLink` columns for backend, export state and password flag; export and revoke jobs; share API and **Share links** UI; eligibility message; legacy links unchanged | PR 1 contract |
-| 3. Terraform and setup wizard | Export storage account and container, reader Container App and identity, container-scoped grants, public hostname, settings on Hub and reader, disabled by default | PR 1 start command and settings |
+| 3. Terraform and setup wizard | Export storage account and container, reader Container App and identity, container-scoped grants, the reader's generated hostname with an optional custom domain setting, settings on Hub and reader, disabled by default and refused while Hub uses a generated hostname | PR 1 start command and settings |
 
 PR 2 and PR 3 can proceed in parallel after PR 1. Enabling public sharing needs all three, plus a non-production end-to-end check with a real framework-built `proto/*` Build.
 
-## Open decisions
+## Accepted policy decisions
 
-| Decision | Recommended default |
+The Replica maintainers accepted these on November 29, 2026:
+
+| Decision | Result |
 | --- | --- |
-| Can an active link's expiry be extended? | No. Create a new link. This matches today's rule that deadlines never grow. |
-| Password support | Optional per link, at least 8 characters, set at creation and replaceable or removable later. Accept the shared-origin exposure above. |
-| Copied data after revocation or expiry | Delete the export's files within 24 hours. Keep the Hub record for history. Re-sharing makes a new copy. |
-| Viewing during a Hub outage | Yes. The reader needs only storage. Revocations made during an outage wait until Hub returns. |
-| Public hostname | A registrable domain separate from Hub's, so public prototypes are never same-site with Hub. |
-| Existing `ShareLink` rows | Leave them on the legacy backend unchanged. Do not convert or redirect them to exports. |
-| Visible mount path after opening | Accept it; hiding it needs rewriting or rebuilds. |
+| Extending an active link's expiry | Not allowed. Create a new link. Deadlines never grow. |
+| Passwords | Optional per link, at least 8 characters, set at creation and replaceable or removable later. The shared-origin exposure above is accepted. |
+| Copied files after revocation or expiry | Deleted within 24 hours. The Hub record stays for history. Sharing again makes a new copy. |
+| Viewing during a Hub outage | Active links stay viewable. Revocations made during an outage take effect when Hub can write the policy again. |
+| Existing `ShareLink` rows | Left unchanged on the legacy backend. They are not converted or redirected to exports. |
+| Mount path in the address bar | Accepted. Hiding it would need response rewriting or rebuilds. |
+| Public hostname | The reader's generated Container Apps hostname, with an optional custom domain later. See [public hostname](#public-hostname). |
