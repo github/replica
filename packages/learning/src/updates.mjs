@@ -1,4 +1,5 @@
 import { LearningError } from "./errors.mjs"
+import { digestOf } from "./canonical-json.mjs"
 import { connectCopilot } from "./labelers/copilot.mjs"
 import { scrubSecrets } from "./sources/agent-sessions.mjs"
 
@@ -136,7 +137,7 @@ export function updateAllowed({ support, successes, dismissedBuilds, content, cu
  * and it is asked only when enough new evidence exists, so a quiet learning costs nothing.
  *
  * Returns insufficient_evidence when no issue has appeared in enough Builds yet, and
- * up_to_date when no score arrived since the last run that saved proposals for this version.
+ * up_to_date when a run that saved proposals already saw the same scores for this version.
  * A run keeps all its proposals or none, so a failed run is drafted again in full. A host
  * runs it only after new scores arrive, since a run Copilot answers without a change is not
  * recorded.
@@ -177,13 +178,10 @@ export async function proposeUpdates(store, context, { drafter, memoryId }) {
     (last, outcome) => (outcome.scoredAt > last ? outcome.scoredAt : last),
     "",
   )
-  // A run that saved proposals read every score up to its evidenceThrough, even ones it
-  // left out. Proposals saved before that field existed fall back to their save time.
-  const lastSeen = earlier.reduce((last, update) => {
-    const seen = update.evidenceThrough ?? update.proposedAt
-    return seen > last ? seen : last
-  }, "")
-  if (evidence.every((outcome) => outcome.scoredAt <= lastSeen)) return result("up_to_date")
+  // Timestamps do not prove which scores a run saw: writes can arrive late or share a time.
+  const evidenceDigest = digestOf(evidence.map((outcome) => outcome.id).sort())
+  if (earlier.some((update) => update.evidenceDigest === evidenceDigest))
+    return result("up_to_date")
   const known = new Map(
     earlier.flatMap((update) => (update.withheld ? [] : [[update.issueKey, update.issue]])),
   )
@@ -254,6 +252,7 @@ export async function proposeUpdates(store, context, { drafter, memoryId }) {
         memoryId,
         versionDigest: record.digest,
         evidenceThrough,
+        evidenceDigest,
         updates: drafts,
       })
       proposals = saved.map((item) => ({ ...item.proposal, stored: item.stored }))

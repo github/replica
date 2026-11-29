@@ -95,8 +95,12 @@
       "$ref": "common.schema.json#/$defs/timestamp"
     },
     "evidenceThrough": {
-      "description": "The newest score time the drafting run read, so a later run drafts again only when a newer score arrives.",
+      "description": "The newest score time the drafting run read.",
       "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "evidenceDigest": {
+      "description": "The digest of the sorted IDs of the eligible scores the drafting run read.",
+      "$ref": "common.schema.json#/$defs/digest"
     },
     "digest": {
       "$ref": "common.schema.json#/$defs/digest"

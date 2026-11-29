@@ -3899,14 +3899,18 @@ class LearningStore {
   /**
    * Keep suggested new wording for one version of an accepted learning. The caller decides the
    * evidence is strong enough; the store checks that the version is the learning's current
-   * one and that every score belongs to it. The ID comes from the version, issue, and scores,
-   * so a retry with the same evidence keeps the first proposal instead of a second one.
+   * one and that every score belongs to it. The ID includes the version, issue, scores, and
+   * evidence snapshot, so a retry with the same evidence keeps the first proposal.
    */
-  async proposeUpdate(context, { memoryId, versionDigest, evidenceThrough, ...update } = {}) {
+  async proposeUpdate(
+    context,
+    { memoryId, versionDigest, evidenceThrough, evidenceDigest, ...update } = {},
+  ) {
     const [result] = await this.proposeUpdates(context, {
       memoryId,
       versionDigest,
       evidenceThrough,
+      evidenceDigest,
       updates: [update],
     })
     return result
@@ -3914,14 +3918,16 @@ class LearningStore {
 
   /**
    * Keep every proposal one drafting run made, or none of them, so a run that fails partway
-   * is drafted again in full. evidenceThrough is the newest score time the run read; a later
-   * run uses it to tell which scores it has not seen. Each update is checked as
-   * proposeUpdate describes.
+   * is drafted again in full. evidenceDigest identifies the scores the run read, including
+   * those it did not use in a proposal. Each update is checked as proposeUpdate describes.
    *
    * @param {object} context
-   * @param {{ memoryId: string, versionDigest: string, evidenceThrough?: string, updates: Array<{ issueKey: string, issue: string, title?: string, content: string, reasoning: string, support: string[], counter?: string[], route: object }> }} input
+   * @param {{ memoryId: string, versionDigest: string, evidenceThrough?: string, evidenceDigest?: string, updates: Array<{ issueKey: string, issue: string, title?: string, content: string, reasoning: string, support: string[], counter?: string[], route: object }> }} input
    */
-  async proposeUpdates(context, { memoryId, versionDigest, evidenceThrough, updates } = {}) {
+  async proposeUpdates(
+    context,
+    { memoryId, versionDigest, evidenceThrough, evidenceDigest, updates } = {},
+  ) {
     assertContext(context)
     if (!Array.isArray(updates) || !updates.length)
       throw new LearningError("invalid_input", "Pass at least one update.")
@@ -3965,6 +3971,7 @@ class LearningStore {
             issueKey,
             support: [...support].sort(),
             counter: [...counter].sort(),
+            ...(evidenceDigest !== undefined ? { evidenceDigest } : {}),
           }),
           scope: context.scope,
           memoryId,
@@ -3981,6 +3988,7 @@ class LearningStore {
           proposedBy: context.principal,
           proposedAt: now,
           ...(evidenceThrough !== undefined ? { evidenceThrough } : {}),
+          ...(evidenceDigest !== undefined ? { evidenceDigest } : {}),
         })
         assertValid("updateProposal", proposal)
         return proposal
@@ -4092,6 +4100,9 @@ class LearningStore {
         proposedAt: proposal.proposedAt,
         ...(proposal.evidenceThrough !== undefined
           ? { evidenceThrough: proposal.evidenceThrough }
+          : {}),
+        ...(proposal.evidenceDigest !== undefined
+          ? { evidenceDigest: proposal.evidenceDigest }
           : {}),
         state,
         ...(decision
