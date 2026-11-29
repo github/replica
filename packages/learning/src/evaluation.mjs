@@ -1,5 +1,6 @@
 import { LearningError } from "./errors.mjs"
 import { connectCopilot } from "./labelers/copilot.mjs"
+import { assertScreenshot, screenshotDigest } from "./screenshots.mjs"
 import { scrubSecrets } from "./sources/agent-sessions.mjs"
 import { untrustedEvidence } from "./untrusted.mjs"
 import { isTimestamp } from "./time.mjs"
@@ -119,7 +120,7 @@ export async function scoreUsedLearning(
   const selected = []
   for (const shot of screenshots) {
     const bytes = shot.bytes ?? (await readScreenshot?.(shot.sha256)) ?? null
-    if (!bytes) continue
+    if (!bytes || !isNamedScreenshot(bytes, shot.sha256)) continue
     attachments.push({
       type: "blob",
       data: Buffer.from(bytes).toString("base64"),
@@ -172,6 +173,19 @@ export async function scoreUsedLearning(
     if (error instanceof LearningError) error.details = { ...error.details, usage }
     throw error
   }
+}
+
+/**
+ * Whether bytes are the PNG a report named. Only that exact image goes to Copilot, so a host
+ * that returns the wrong file cannot send it.
+ */
+function isNamedScreenshot(bytes, sha256) {
+  try {
+    assertScreenshot(bytes)
+  } catch {
+    return false
+  }
+  return screenshotDigest(bytes) === sha256
 }
 
 /** The evaluator's answer, trimmed to what a score keeps, or an error naming what is wrong. */
