@@ -4703,6 +4703,33 @@ describe("replica-learning CLI: guard rails", () => {
     ])
   })
 
+  it("does not show a suggestion's wording again after it stops being current", async () => {
+    const forms = []
+    const decisions = []
+    let current = true
+    const result = await reviewWithPerson(
+      async (form) => {
+        forms.push(form)
+        // Consent is withdrawn while the person is choosing.
+        current = false
+        return { action: "accept", content: { decision: "accept" } }
+      },
+      {
+        repository: "acme/checkout-prototypes",
+        proposals: [{ id: "mem_1", content: "Keep labels visible." }],
+        updates: [],
+        isCurrent: async () => current,
+        decide: async (choice) => {
+          decisions.push(choice)
+        },
+      },
+    )
+
+    assert.equal(forms.length, 1)
+    assert.equal(result.skipped, 1)
+    assert.deepEqual(decisions, [])
+  })
+
   it("refuses an identity with control or invisible formatting characters", async () => {
     const repo = checkout("hidden-identity")
     const grant = ["grants", "add", "--purpose", "review", "--basis", "Test."]

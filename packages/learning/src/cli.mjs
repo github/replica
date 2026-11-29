@@ -2579,10 +2579,17 @@ async function serveMcp(session) {
           repository: repositoryName,
           login: await suggestedLogin(),
           ...waiting,
+          // A suggestion counts only while it still has the wording the person was shown.
           isCurrent: (id) =>
-            withStore(async (store) =>
-              (await waitingForReview(store)).updates.some((update) => update.id === id),
-            ),
+            withStore(async (store) => {
+              const now = await waitingForReview(store)
+              return (
+                now.updates.some((update) => update.id === id) ||
+                now.proposals.some(
+                  (proposal) => proposal.id === id && proposal.reviewDigest === digests.get(id),
+                )
+              )
+            }),
           decide: ({ kind, id, login, content, reason }) =>
             withStore(async (store) => {
               const ctx = context(session, { kind: "human", id: `github:${login}`, asserted: true })
