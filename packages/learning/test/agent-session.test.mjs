@@ -816,7 +816,9 @@ describe("agent sessions", () => {
     const labeler = {
       manifest: { id: "fixture", name: "Fixture", version: "test" },
       async label(request) {
-        const comments = request.threads.flatMap((thread) => thread.comments)
+        const comments = request.threads
+          .flatMap((thread) => thread.comments)
+          .filter((comment) => comment.label)
         asked.push(...comments.map((comment) => comment.text))
         return {
           labels: comments.map((comment) => ({
@@ -904,10 +906,35 @@ describe("agent sessions", () => {
     const note = threads.find((thread) => thread.comments.length > 1)
     assert.equal(threads.length, 2)
     assert.deepEqual(
-      note.comments.map(({ text, page, element }) => ({ text, page, element })),
+      note.comments.map(({ label, from, text, page, element }) => ({
+        label,
+        from,
+        text,
+        page,
+        element,
+      })),
       [
-        { text: "This button is too small to tap.", page: "/checkout", element: 'button "Pay"' },
-        { text: "Still too small on mobile.", page: undefined, element: undefined },
+        {
+          label: true,
+          from: undefined,
+          text: "This button is too small to tap.",
+          page: "/checkout",
+          element: 'button "Pay"',
+        },
+        {
+          label: false,
+          from: "agent",
+          text: "Made it 44 pixels tall.",
+          page: undefined,
+          element: undefined,
+        },
+        {
+          label: true,
+          from: undefined,
+          text: "Still too small on mobile.",
+          page: undefined,
+          element: undefined,
+        },
       ],
     )
   })

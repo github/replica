@@ -49,7 +49,12 @@ export async function labelComments(
   const { episodes, events } = await store.queryObservations(context, {
     purpose: "review",
   })
-  const { comments, waiting } = labelingView(episodes, events, context.principal.id, since)
+  const { comments, waiting, agentReplies } = labelingView(
+    episodes,
+    events,
+    context.principal.id,
+    since,
+  )
   const selected = relabel
     ? comments.filter((event) => since === undefined || event.at >= since)
     : waiting
@@ -67,7 +72,7 @@ export async function labelComments(
     models: [],
     usage: { requests: 0, inputTokens: 0, outputTokens: 0, nanoAiu: 0 },
   }
-  const groups = batches(threadsOf(comments, chosen))
+  const groups = batches(threadsOf(comments, chosen, agentReplies))
   const sent = new Set()
   let invocations = 0
   try {
@@ -289,6 +294,15 @@ function labelingView(episodes, events, principalId, since) {
   const comments = [...copies.values()]
   return {
     comments,
+    // An agent's replies are context only, so a person's "Yes, use that" can be read
+    // against what the agent proposed.
+    agentReplies: events.filter(
+      (event) =>
+        event.type === "agent_message" &&
+        typeof event.payload?.text === "string" &&
+        !retracted.has(event.id) &&
+        !superseded.has(event.id),
+    ),
     waiting: comments.filter(
       (event) => !done.has(keyOf(event)) && (since === undefined || event.at >= since),
     ),
@@ -340,11 +354,12 @@ function knownThemes(annotations) {
 
 /**
  * Split long threads into bounded sections. Other comments provide context, marked
- * label: false, so a reply can be read against nearby feedback.
+ * label: false, so a reply can be read against nearby feedback. An agent's replies are
+ * context too, marked from: "agent".
  */
-function threadsOf(comments, chosen) {
+function threadsOf(comments, chosen, agentReplies = []) {
   const threads = new Map()
-  for (const event of comments) {
+  for (const event of [...comments, ...agentReplies]) {
     const list = threads.get(event.episodeId) ?? []
     list.push(event)
     threads.set(event.episodeId, list)
@@ -360,17 +375,21 @@ function threadsOf(comments, chosen) {
       size = JSON.stringify({ comments: [] }).length
     }
     for (const event of inOrder(list)) {
+      const fromAgent = event.type === "agent_message"
       const comment = {
         id: event.id,
         label: chosen.has(event.id),
-        text: withoutModelInstructions(oneLine(feedbackText(event))).slice(0, COMMENT_CHARS),
+        ...(fromAgent ? { from: "agent" } : {}),
+        text: withoutModelInstructions(
+          oneLine(fromAgent ? event.payload.text : feedbackText(event)),
+        ).slice(0, COMMENT_CHARS),
         ...where(event.payload.context),
       }
       const length = JSON.stringify(comment).length + (section.length ? 1 : 0)
       if (section.length && size + length > BATCH_CHARS - 2) {
         const preceding = section
           .slice(-2)
-          .map(({ id, text }) => ({ id, label: false, text }))
+          .map(({ id, from, text }) => ({ id, label: false, ...(from ? { from } : {}), text }))
           .reverse()
         finish()
         for (const context of preceding) {
