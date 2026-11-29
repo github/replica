@@ -787,6 +787,62 @@ describe("labelComments()", () => {
     assert.equal(rest.considered, result.remaining)
   })
 
+  it("bounds each request for a long session and reaches all selected messages", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "Allow chat learning.",
+    })
+    await store.importAgentSession(
+      COPILOT,
+      {
+        sessionId: "long-chat",
+        messages: Array.from({ length: 30 }, (_, index) => ({
+          role: "user",
+          text: `${index}: ${"x".repeat(1990)}`,
+        })),
+      },
+      { grantIds: [grant.id] },
+    )
+    const labeler = fakeLabeler()
+    const result = await labelComments(store, COPILOT, { labeler, limit: 30 })
+    const asked = labeler.requests.flatMap(({ threads }) =>
+      threads.flatMap(({ comments }) => comments.filter(({ label }) => label).map(({ id }) => id)),
+    )
+    assert.equal(result.considered, 30)
+    assert.equal(result.labeled, 30)
+    assert.equal(asked.length, 30)
+    assert.equal(new Set(asked).size, 30)
+    const sections = labeler.requests.flatMap(({ threads }) => threads)
+    assert.ok(sections.length > 1)
+    for (let index = 1; index < sections.length; index++) {
+      const previous = sections
+        .slice(0, index)
+        .flatMap((section) => section.comments.filter((comment) => comment.label))
+      const current = sections[index].comments
+      const preceding = current.slice(
+        0,
+        current.findIndex((comment) => comment.label),
+      )
+      assert.ok(preceding.length > 0)
+      assert.ok(preceding.every((comment) => !comment.label))
+      assert.deepEqual(
+        preceding.map((comment) => comment.id),
+        previous.slice(-preceding.length).map((comment) => comment.id),
+      )
+      for (const comment of preceding) {
+        const original = previous.find((item) => item.id === comment.id)
+        assert.ok(comment.text.length > 0 && original.text.endsWith(comment.text))
+      }
+    }
+    for (const { threads } of labeler.requests) assert.ok(JSON.stringify(threads).length <= 16_000)
+    await store.close()
+  })
+
   it("stops after the requests it may make, and the comments it did not reach keep waiting", async () => {
     const store = await storeWith({ log: lengthened(weekOneLog()) })
     const usage = [{ model: "test-model", inputTokens: 100, outputTokens: 20, nanoAiu: 5 }]

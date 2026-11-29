@@ -16,7 +16,7 @@ const NOTE_MESSAGES = 200
 const NOTE_CONTEXT_CHARS = 1_000
 const ROLES = ["user", "agent", "tool"]
 const NOTE_ROLES = ["author", "copilot"]
-const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,38})$/
 const STATUSES = ["success", "failure", "partial", "unknown"]
 const PERSON = /^(?:github|human):[^\s\p{Cc}\p{Cf}\u{E0000}-\u{E007F}]{1,256}$/u
 const SESSION_ID = /^[^\s\p{Cc}\p{Cf}\u{E0000}-\u{E007F}]{1,200}$/u
@@ -63,26 +63,32 @@ export function scrubSecrets(text) {
  * Text is scrubbed of secrets and capped.
  *
  * The input is { sessionId, task?, user?, startedAt?, messages: [{ role, text, at? }],
- * outcome?: { status, summary? }, pickAndPolishNotes? }. role is user, agent, or tool. user names
- * the person, such as github:octocat. Each kept message keeps its position in the list as sent,
- * counting dropped ones, so filling in or emptying one message never changes which message
- * another one is.
+ * outcome?: { status, summary? }, pickAndPolishNotes? }. The role is user, agent, or
+ * tool; user names the person, such as github:octocat. Each kept message retains its
+ * position, counting dropped ones, so changes never alter another message's identity.
  *
- * pickAndPolishNotes are the notes a person left on the prototype in the Replica canvas, as the
- * canvas's improvement_batch returned them. The agent reads them through a tool, so without this
- * the person's words never reach the conversation that is stored.
+ * pickAndPolishNotes are the notes returned by the canvas's improvement_results.
+ * The agent reads them through a tool, so without this the person's words never reach
+ * the stored conversation.
  *
  * @param {unknown} input
  */
 export function readAgentSession(input) {
   if (!isObject(input)) invalid("A session must be an object.")
   const { sessionId, task, user, startedAt, messages, outcome, pickAndPolishNotes } = input
+  const messageOffset = input.messageOffset ?? 0
   if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId))
     invalid("sessionId must be 1 to 200 characters with no spaces or control characters.")
   if (user !== undefined && (typeof user !== "string" || !PERSON.test(user)))
     invalid("user must look like github:<login> or human:<name>.")
   if (!Array.isArray(messages) || messages.length > MESSAGES)
     invalid(`messages must be a list of at most ${MESSAGES} messages.`)
+  if (
+    !Number.isSafeInteger(messageOffset) ||
+    messageOffset < 0 ||
+    !Number.isSafeInteger(messageOffset + messages.length)
+  )
+    invalid("messageOffset must be a non-negative safe integer.")
   const kept = []
   let skipped = 0
   for (const [index, message] of messages.entries()) {
@@ -102,7 +108,7 @@ export function readAgentSession(input) {
     kept.push({
       role: message.role,
       text,
-      sequence: index + 1,
+      sequence: messageOffset + index + 1,
       ...(message.at === undefined ? {} : { at: timestamp(message.at, `Message ${index + 1}`) }),
     })
   }
@@ -116,12 +122,7 @@ export function readAgentSession(input) {
   const summary = outcome?.summary === undefined ? "" : clean(outcome.summary, SUMMARY_CHARS)
   return {
     sessionId,
-    user: {
-      kind: "human",
-      id: user ?? "human:session-user",
-      role: "user",
-      asserted: true,
-    },
+    user: { kind: "human", id: user ?? "human:session-user", role: "user", asserted: true },
     ...(startedAt === undefined ? {} : { startedAt: timestamp(startedAt, "startedAt") }),
     messages: kept,
     ...(outcome ? { outcome: { status: outcome.status, ...(summary ? { summary } : {}) } } : {}),
@@ -148,8 +149,15 @@ function readNotes(notes) {
     const thread = note.thread ?? {}
     if (!isObject(thread)) invalid(`${label} needs its thread as an object.`)
     const replies = thread.messages ?? []
+    const messageOffset = thread.messageOffset ?? 0
     if (!Array.isArray(replies) || replies.length > NOTE_MESSAGES)
       invalid(`${label} needs a thread of at most ${NOTE_MESSAGES} messages.`)
+    if (
+      !Number.isSafeInteger(messageOffset) ||
+      messageOffset < 0 ||
+      !Number.isSafeInteger(messageOffset + replies.length)
+    )
+      invalid(`${label} needs a non-negative messageOffset.`)
     const entries = []
     if (note.body !== null && note.body !== undefined) {
       if (typeof note.body !== "string") invalid(`${label} needs its body as a string.`)
@@ -178,7 +186,7 @@ function readNotes(notes) {
           position: reply.id,
           role: reply.role,
           text,
-          sequence: at + 1,
+          sequence: messageOffset + at + 1,
           login: reply.role === "author" ? noteLogin(reply.author, label) : undefined,
         })
     }
@@ -283,6 +291,7 @@ export function sessionEvents({ session, scope, episodeId, principal, existing, 
           )
         return latest.payload.text === message.text
       },
+      true,
     )
   }
   if (session.outcome)
@@ -350,7 +359,7 @@ export function noteEvents({ note, session, scope, episodeId, principal, existin
       {
         text: entry.text,
         sequence: entry.sequence,
-        ...(index === 0 && note.context ? { context: note.context } : {}),
+        ...(index === 0 && entry.sequence <= 1 && note.context ? { context: note.context } : {}),
       },
       (latest) => latest.payload.text === entry.text,
     )
@@ -378,7 +387,7 @@ function timeline({ episodeId, scope, existing }) {
     return versions
   }
   const added = []
-  function add(position, type, at, actor, payload, compare) {
+  function add(position, type, at, actor, payload, compare, preserveTime = false) {
     const versions = history(position)
     const latest = versions.at(-1)
     if (versions.some((version) => version.payload === undefined)) return
@@ -389,7 +398,7 @@ function timeline({ episodeId, scope, existing }) {
       episodeId,
       scope,
       type,
-      at,
+      at: preserveTime && latest ? latest.at : at,
       actor,
       payload,
       ...(latest ? { supersedes: latest.id } : {}),

@@ -56,6 +56,390 @@ describe("screenshot store", () => {
     assert.deepEqual(await readdir(directory), [])
   })
 
+  it("does not keep screenshots when consent ends before the report is saved", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    const provider = createInMemoryProvider()
+    const shots = createScreenshotStore(directory)
+    const store = await createLearningStore({ provider, screenshots: shots })
+    t.after(async () => {
+      await store.close()
+      await rm(directory, { recursive: true, force: true })
+    })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const reviewGrant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Allow screenshot evaluation.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [reviewGrant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+    const capture = {
+      route: "/checkout",
+      viewport: { width: 1280, height: 800 },
+      theme: "light",
+      capturedAt: "2026-10-09T12:00:00.000000Z",
+    }
+    const report = {
+      guidanceIds: [recalled.guidanceId],
+      consentGrantId: screenshotGrant.id,
+      used: [{ deliveryId: recalled.memories[0].deliveryId, before: { ...capture, bytes: PNG } }],
+    }
+    await store.reportUsage(agent, { ...report, reportId: "existing", commitSha: "a".repeat(40) })
+    const streams = ["usageReports", "usedLearnings", "screenshots"]
+    const existing = {}
+    for (const stream of streams) {
+      existing[stream] = (await provider.readRecords(stream, { scope })).map(({ id }) => id)
+      assert.equal(existing[stream].length, 1)
+    }
+    const newImage = Buffer.concat([PNG, Buffer.from([4])])
+    const appendBatch = provider.appendBatch.bind(provider)
+    let withdrawn = false
+    provider.appendBatch = async (batch, options) => {
+      if (!withdrawn && batch.screenshots?.length) {
+        await store.withdrawGrant(designer, screenshotGrant.id, { purposes: ["evaluation"] })
+        withdrawn = true
+      }
+      return appendBatch(batch, options)
+    }
+
+    await assert.rejects(
+      store.reportUsage(agent, {
+        ...report,
+        reportId: "withdrawal-race",
+        commitSha: "b".repeat(40),
+        used: [
+          {
+            ...report.used[0],
+            after: { ...capture, bytes: newImage },
+          },
+        ],
+      }),
+      { code: "unsupported" },
+    )
+
+    assert.equal(withdrawn, true)
+    assert.equal((await provider.readRecords("withdrawals", { scope })).length, 1)
+    for (const stream of streams)
+      assert.deepEqual(
+        (await provider.readRecords(stream, { scope })).map(({ id }) => id),
+        existing[stream],
+      )
+    assert.deepEqual(
+      {
+        existingImage: await shots.read(screenshotDigest(PNG)),
+        newImage: await shots.read(screenshotDigest(newImage)),
+      },
+      { existingImage: PNG, newImage: null },
+    )
+  })
+
+  it("stores a screenshot report once when another grant changes during the write", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    const provider = createInMemoryProvider()
+    const shots = createScreenshotStore(directory)
+    const store = await createLearningStore({ provider, screenshots: shots })
+    t.after(async () => {
+      await store.close()
+      await rm(directory, { recursive: true, force: true })
+    })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const reviewGrant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Allow screenshot evaluation.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [reviewGrant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+    const report = {
+      reportId: "grant-race",
+      guidanceIds: [recalled.guidanceId],
+      commitSha: "a".repeat(40),
+      consentGrantId: screenshotGrant.id,
+      used: [
+        {
+          deliveryId: recalled.memories[0].deliveryId,
+          after: {
+            route: "/checkout",
+            viewport: { width: 1280, height: 800 },
+            theme: "light",
+            capturedAt: "2026-10-09T12:00:00.000000Z",
+            bytes: PNG,
+          },
+        },
+      ],
+    }
+    const appendBatch = provider.appendBatch.bind(provider)
+    let fenceChanged = false
+    provider.appendBatch = async (batch, options) => {
+      if (!fenceChanged && batch.screenshots?.length) {
+        fenceChanged = true
+        await store.addGrant(designer, {
+          purposes: ["evaluation"],
+          sources: ["agent_screenshots"],
+          basis: "Another agreement.",
+        })
+        assert.notEqual(await provider.decisionFence(scope), options.expectedObservationFence.token)
+      }
+      return appendBatch(batch, options)
+    }
+
+    const first = await store.reportUsage(agent, report)
+    const again = await store.reportUsage(agent, report)
+
+    assert.equal(fenceChanged, true)
+    assert.deepEqual([first.stored, again.stored], [true, false])
+    for (const stream of ["usageReports", "usedLearnings", "screenshots"])
+      assert.equal((await provider.readRecords(stream, { scope })).length, 1)
+    assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
+  })
+
+  it("refuses different content when a report ID is taken during a consent race", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    const provider = createInMemoryProvider()
+    const shots = createScreenshotStore(directory)
+    const store = await createLearningStore({ provider, screenshots: shots })
+    t.after(async () => {
+      await store.close()
+      await rm(directory, { recursive: true, force: true })
+    })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const reviewGrant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Allow screenshot evaluation.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [reviewGrant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+    const capture = {
+      route: "/checkout",
+      viewport: { width: 1280, height: 800 },
+      theme: "light",
+      capturedAt: "2026-10-09T12:00:00.000000Z",
+    }
+    const report = {
+      reportId: "contested",
+      guidanceIds: [recalled.guidanceId],
+      commitSha: "a".repeat(40),
+      consentGrantId: screenshotGrant.id,
+      used: [{ deliveryId: recalled.memories[0].deliveryId, after: { ...capture, bytes: PNG } }],
+    }
+    // Screenshot reports in one repository take turns, so the competing report has none.
+    const winner = {
+      reportId: report.reportId,
+      guidanceIds: report.guidanceIds,
+      commitSha: "b".repeat(40),
+      used: [{ deliveryId: report.used[0].deliveryId }],
+    }
+    const appendBatch = provider.appendBatch.bind(provider)
+    let winnerStored = false
+    provider.appendBatch = async (batch, options) => {
+      if (!winnerStored && batch.screenshots?.length) {
+        winnerStored = true
+        await store.addGrant(designer, {
+          purposes: ["evaluation"],
+          sources: ["agent_screenshots"],
+          basis: "Another agreement.",
+        })
+        assert.notEqual(await provider.decisionFence(scope), options.expectedObservationFence.token)
+        assert.equal((await store.reportUsage(agent, winner)).stored, true)
+      }
+      return appendBatch(batch, options)
+    }
+
+    await assert.rejects(store.reportUsage(agent, report), { code: "conflict" })
+
+    assert.equal(winnerStored, true)
+    const reports = await provider.readRecords("usageReports", { scope })
+    assert.equal(reports.length, 1)
+    assert.equal(reports[0].commitSha, winner.commitSha)
+    assert.equal((await provider.readRecords("usedLearnings", { scope })).length, 1)
+    assert.deepEqual(await provider.readRecords("screenshots", { scope }), [])
+    assert.equal(await shots.read(screenshotDigest(PNG)), null)
+  })
+
+  it("refuses screenshots when the provider cannot guard the image write", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    const provider = createInMemoryProvider()
+    const shots = createScreenshotStore(directory)
+    const store = await createLearningStore({
+      provider,
+      screenshots: shots,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    t.after(async () => {
+      await store.close()
+      await rm(directory, { recursive: true, force: true })
+    })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const reviewGrant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Allow screenshot evaluation.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [reviewGrant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+    delete provider.atomicObservationCommit
+
+    await assert.rejects(
+      store.reportUsage(agent, {
+        reportId: "fail-closed",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "a".repeat(40),
+        consentGrantId: screenshotGrant.id,
+        used: [
+          {
+            deliveryId: recalled.memories[0].deliveryId,
+            after: {
+              route: "/checkout",
+              viewport: { width: 1280, height: 800 },
+              theme: "light",
+              capturedAt: "2026-10-09T12:00:00.000000Z",
+              bytes: PNG,
+            },
+          },
+        ],
+      }),
+      { code: "unsupported" },
+    )
+
+    for (const stream of ["usageReports", "usedLearnings", "screenshots"])
+      assert.deepEqual(await provider.readRecords(stream, { scope }), [])
+    assert.equal(await shots.read(screenshotDigest(PNG)), null)
+  })
+
+  it("refuses screenshots when consent expires before the report is saved", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    const provider = createInMemoryProvider()
+    const shots = createScreenshotStore(directory)
+    let now = Date.parse("2026-10-09T12:00:00Z")
+    const store = await createLearningStore({ provider, screenshots: shots, clock: () => now })
+    t.after(async () => {
+      await store.close()
+      await rm(directory, { recursive: true, force: true })
+    })
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const reviewGrant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const expiresAt = "2026-10-10T00:00:00.000000Z"
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Allow screenshot evaluation.",
+      expiresAt,
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [reviewGrant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+    const appendBatch = provider.appendBatch.bind(provider)
+    let commitAttempted = false
+    provider.appendBatch = async (batch, options) => {
+      if (batch.screenshots?.length) {
+        commitAttempted = true
+        now = Date.parse(expiresAt)
+      }
+      return appendBatch(batch, options)
+    }
+
+    await assert.rejects(
+      store.reportUsage(agent, {
+        reportId: "fail-closed",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "a".repeat(40),
+        consentGrantId: screenshotGrant.id,
+        used: [
+          {
+            deliveryId: recalled.memories[0].deliveryId,
+            after: {
+              route: "/checkout",
+              viewport: { width: 1280, height: 800 },
+              theme: "light",
+              capturedAt: "2026-10-09T12:00:00.000000Z",
+              bytes: PNG,
+            },
+          },
+        ],
+      }),
+      { code: "unavailable" },
+    )
+
+    assert.equal(commitAttempted, true)
+    for (const stream of ["usageReports", "usedLearnings", "screenshots"])
+      assert.deepEqual(await provider.readRecords(stream, { scope }), [])
+    assert.equal(await shots.read(screenshotDigest(PNG)), null)
+  })
+
   it("removes an image a renamed repository saved under its old name when it is deleted", async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
     t.after(() => rm(directory, { recursive: true, force: true }))
@@ -322,7 +706,12 @@ describe("screenshot store", () => {
   it("leaves no image for a failed report while preserving another repository's image", async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
     t.after(() => rm(directory, { recursive: true, force: true }))
-    const shots = createScreenshotStore(directory)
+    const shots = {
+      ...createScreenshotStore(directory),
+      // A store that asks for no consent saves images before the report, the path
+      // this test covers.
+      requiresGrant: false,
+    }
     const provider = createInMemoryProvider()
     const appendBatch = provider.appendBatch
     let fail = false
@@ -366,7 +755,6 @@ describe("screenshot store", () => {
     }
     const successful = {
       reportId: "successful",
-      consentGrantId: screenshotGrant.id,
       guidanceIds: [recalled.guidanceId],
       commitSha: "a".repeat(40),
       used: [{ deliveryId: recalled.memories[0].deliveryId, after: screenshot }],
@@ -376,7 +764,6 @@ describe("screenshot store", () => {
     const failed = {
       ...successful,
       reportId: "failed",
-      consentGrantId: screenshotGrant.id,
       used: [
         {
           deliveryId: recalled.memories[0].deliveryId,

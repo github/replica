@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { REPOSITORY } from "../conformance/fixtures.mjs"
 import { agent, designer, weekOneLabels, weekOneLog } from "../conformance/index.mjs"
 import { createRecurrenceConsolidator } from "../src/consolidators/recurrence.mjs"
 import { createInMemoryProvider } from "../src/providers/in-memory.mjs"
@@ -15,6 +16,9 @@ const LEARNING = {
 }
 
 const CURRENT = { superseded: false, conflicts: [] }
+const SCOPE = { repository: REPOSITORY }
+const DESIGNER = { scope: SCOPE, principal: { kind: "human", id: "github:ana-designer" } }
+const COPILOT = { scope: SCOPE, principal: { kind: "agent", id: "agent:copilot" } }
 
 function outcome(id, commit, fields = {}) {
   return {
@@ -30,6 +34,100 @@ function outcome(id, commit, fields = {}) {
     ...fields,
   }
 }
+
+describe("updatesFor()", () => {
+  it("withholds decision reasons when review consent ends or evidence is redacted", async (t) => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    t.after(() => store.close())
+    const grant = await store.addGrant(DESIGNER, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(COPILOT, weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(COPILOT, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(COPILOT, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    const [proposal] = proposals
+    const accepted = await store.acceptMemory(DESIGNER, proposal.id, {
+      expectedDigest: proposal.reviewDigest,
+    })
+    const recalled = await store.recall(COPILOT)
+    const commitSha = "f".repeat(40)
+    await store.reportUsage(COPILOT, {
+      reportId: "withheld-update",
+      guidanceIds: [recalled.guidanceId],
+      commitSha,
+      used: [{ deliveryId: recalled.memories[0].deliveryId }],
+    })
+    const [used] = (await store.usageForCommit(COPILOT, { commitSha }))[0].used
+    const score = await store.recordScore(COPILOT, {
+      usedLearningId: used.id,
+      operationId: "11111111-1111-4111-8111-111111111111",
+      efficiency: 2,
+      followed: "followed",
+      reasoning: "The label was still hard to find.",
+      issue: "Labels need a clearer position.",
+      inputs: ["build_diff"],
+      route: { kind: "fusion", fusionTier: "max" },
+    })
+    const secondScore = await store.recordScore(COPILOT, {
+      usedLearningId: used.id,
+      operationId: "22222222-2222-4222-8222-222222222222",
+      efficiency: 2,
+      followed: "followed",
+      reasoning: "The field label was still hard to find.",
+      issue: "Labels need a clearer position.",
+      inputs: ["build_diff"],
+      route: { kind: "fusion", fusionTier: "max" },
+    })
+    const update = await store.proposeUpdate(COPILOT, {
+      memoryId: proposal.id,
+      versionDigest: accepted.digest,
+      issueKey: "label-position",
+      issue: "Labels need a clearer position.",
+      content: "Put a visible label above every field.",
+      reasoning: "Naming the position removes the guess.",
+      support: [score.id, secondScore.id],
+      route: { kind: "fusion", fusionTier: "max" },
+    })
+    const reason = "The original review raised a private concern."
+    await store.dismissUpdate(DESIGNER, update.proposal.id, { reason })
+    async function read() {
+      return (await store.updatesFor(DESIGNER, { memoryId: proposal.id }))[0]
+    }
+    assert.equal((await read()).decision.reason, reason)
+    const evidenceIds = new Set(proposal.evidence.flatMap((ref) => ref.eventIds))
+    const { events } = await store.queryObservations(DESIGNER, { purpose: "review" })
+    const comment = events.find(
+      (event) => evidenceIds.has(event.id) && event.type === "human_comment",
+    )
+    assert.ok(comment)
+
+    await store.withdrawGrant(DESIGNER, grant.id, { purposes: ["review"] })
+    let withheld = await read()
+    assert.equal(withheld.withheld, true)
+    assert.equal(withheld.state, "dismissed")
+    assert.equal(withheld.decision.reason, undefined)
+
+    await store.addGrant(DESIGNER, {
+      purposes: ["review"],
+      sources: ["hub_review_comments"],
+      basis: "Review use was agreed again.",
+    })
+    assert.equal((await read()).decision.reason, reason)
+    await store.redactComment(DESIGNER, comment.id, { reason: "The author asked." })
+    withheld = await read()
+    assert.equal(withheld.withheld, true)
+    assert.equal(withheld.state, "dismissed")
+    assert.equal(withheld.decision.reason, undefined)
+  })
+})
 
 describe("proposeUpdates()", () => {
   it("removes known secrets from the evidence sent to the drafter", async () => {

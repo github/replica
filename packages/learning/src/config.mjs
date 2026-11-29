@@ -475,10 +475,11 @@ export async function placementProblem(
     return environment.hosted
       ? `${target} is inside the checkout at ${checkout} but Git does not ignore it. Choose a directory Git ignores so review evidence is never committed.`
       : `${target} is inside the checkout but Git does not ignore it. Add .replica/ to .gitignore so review evidence is never committed.`
+  // Ignoring a path doesn't stop Git committing files it already tracks there.
   const tracked = await tracksFilesIn(checkout, placement.relative)
   if (tracked !== false)
     return tracked
-      ? `Git already tracks files in ${target}. Remove them from the Git index so review evidence is never committed.`
+      ? `Git already tracks files in ${target}. Run git rm -r --cached ${JSON.stringify(placement.relative)} and commit that, so review evidence is never committed.`
       : `Git could not say whether it tracks files in ${target}.`
   return null
 }
@@ -652,6 +653,7 @@ export async function openLearningStore(environment, { clock = Date.now } = {}) 
         .filter((entry) => entry.kind === "memory" && entry.field === "digest")
         .map((entry) => [entry.oldDigest, entry.newDigest]),
     )
+    const screenshotsAvailable = environment.hosted || LOCAL_PROVIDERS.includes(source)
     return {
       store: await createLearningStore({
         provider,
@@ -671,6 +673,7 @@ export async function openLearningStore(environment, { clock = Date.now } = {}) 
               }),
       }),
       providerSource: source,
+      screenshotsAvailable,
       migrationRedactionFollowUps: migrations
         .map((item) => item.redactionFollowUps)
         .filter(Boolean),
