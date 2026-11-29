@@ -17,7 +17,7 @@ A writer copies every file first, then the manifest, then the policy. The share 
 ## What a viewer sees
 
 1. The viewer opens `https://<public-origin>/s/<shareId>`.
-2. For a password link, the reader asks for the password. Ten wrong attempts within 10 minutes pause that link's password checks on this replica.
+2. For a password link, the reader asks for the password. After 10 wrong attempts from one address within 10 minutes, that address must wait. Other viewers are not affected.
 3. The reader sets a cookie for the Build's mount and redirects to the start page.
 4. The prototype loads from its own mount, for example `/previews/github/901/1201/`.
 
@@ -30,10 +30,10 @@ Every page, asset and `HEAD` request passes these checks before the reader retur
 - The request uses HTTPS on the configured host.
 - The browser holds a cookie for an active, unexpired share whose mount matches the path. A password link's cookie must match its current password.
 - The manifest lists the requested file. Directory paths use their `index.html`; extensionless document navigations fall back to the root `index.html`; missing assets return 404.
-- The stored file has the recorded size, is at most 100 MiB, and fits the process's 100 MiB read allowance.
-- The share is still active after the file read.
+- The stored file has the recorded size, is at most 100 MiB, and fits the process's 100 MiB read allowance. Policy and manifest reads use the same allowance.
+- The share is still active, and its password unchanged, after the file read.
 
-Each replica keeps a policy for up to 5 seconds, so revocation reaches every replica within 5 seconds. Expiry is compared on every request. Bytes already sent cannot be recalled.
+The reader checks the newest 8 share cookies the browser sends. Each replica keeps a policy for up to 5 seconds from when it started reading it, so revocation reaches every replica within 5 seconds. Expiry is compared on every request. Bytes already sent cannot be recalled.
 
 Responses send a strict content security policy, deny framing, send `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy: no-referrer`, and set only the reader's own share cookies. Files use `Cache-Control: private, no-cache` with a content-hash ETag, so browsers revalidate each file and the checks still run. The reader does not support byte ranges, service workers or framing.
 

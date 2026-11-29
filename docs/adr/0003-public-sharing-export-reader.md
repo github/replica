@@ -101,6 +101,8 @@ Trade-offs of this choice:
 
 - After opening, the address bar shows the mount, which includes the numeric GitHub repository and workflow run IDs. These are not secret, but today's links reveal neither.
 - All shares share one origin and its browser storage. A shared prototype's script can read storage of other shares and fetch other shares' files only within a browser that has already opened those shares. The private reader accepts the same trade-off.
+- That includes password prompts. A shared prototype's script can open another share's password page in a same-origin window and read a password the viewer types there. A password therefore protects a link from people who only have the URL, not from other prototypes the same viewer opens.
+- Same-origin script can also set many share cookies and hide real ones. This only breaks viewing in that browser.
 - Public shares open top level. They cannot be framed and do not include Hub's Controls panel or review bridge.
 
 Rejected alternatives: serving the mount without an entry cannot tell two shares apart and leaks repository identity in the link itself. Accepting only root-relative packages would exclude every current `proto/*` Build.
@@ -113,7 +115,8 @@ The reader runs these checks for every request, including assets and `HEAD`:
 - The share ID, mount and file path are valid; files are read only by manifest key, never by request path, and storage is never listed.
 - The policy is `active` and `expiresAt` is in the future, checked again after the file read.
 - A password link has a valid cookie proof.
-- File, manifest and policy reads are size-bounded, time out, and share a 100 MiB in-memory allowance per process.
+- File, manifest and policy reads are size-bounded, time out, and share a 100 MiB in-memory allowance per process. A file's reservation lasts until both its read and its response end.
+- Wrong passwords are limited to 10 per caller address and link in 10 minutes, with at most 4 password checks running at once per replica.
 
 Exact files are served first, then a directory's `index.html`. An extensionless document navigation falls back to the export's `index.html`. Missing assets return 404.
 
@@ -138,7 +141,7 @@ PR 2 and PR 3 can proceed in parallel after PR 1. Enabling public sharing needs 
 | Decision | Recommended default |
 | --- | --- |
 | Can an active link's expiry be extended? | No. Create a new link. This matches today's rule that deadlines never grow. |
-| Password support | Optional per link, set at creation and replaceable or removable later. |
+| Password support | Optional per link, at least 8 characters, set at creation and replaceable or removable later. Accept the shared-origin exposure above. |
 | Copied data after revocation or expiry | Delete the export's files within 24 hours. Keep the Hub record for history. Re-sharing makes a new copy. |
 | Viewing during a Hub outage | Yes. The reader needs only storage. Revocations made during an outage wait until Hub returns. |
 | Public hostname | A registrable domain separate from Hub's, so public prototypes are never same-site with Hub. |

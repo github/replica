@@ -3,6 +3,7 @@ import { extname } from "node:path"
 import express, { type Request, type Response } from "express"
 import { z } from "zod"
 
+import { createPublicShareByteAllowance } from "../../domains/public-share-export/create-public-share-byte-allowance/index.ts"
 import { createPublicShareProof } from "../../domains/public-share-export/create-public-share-proof/index.ts"
 import { createPublicShareStateReader } from "../../domains/public-share-export/create-public-share-state-reader/index.ts"
 import { publicShareStorageKey } from "../../domains/public-share-export/public-share-storage-key/index.ts"
@@ -20,7 +21,6 @@ import { sendPublicSharePage } from "../../integrations/express/send-public-shar
 type ActiveShare = Extract<PublicShareState, { status: "active" }>
 
 const maximumBufferedBytes = 100 * 1024 * 1024
-const minimumReservationBytes = 64 * 1024
 const maximumShareCookies = 8
 const maximumPasswordFailures = 10
 const passwordFailureWindow = 10 * 60 * 1000
@@ -80,10 +80,12 @@ function isDocument(request: Request) {
   return (request.get("accept") ?? "").includes("text/html")
 }
 
-// The browser sends every share cookie whose path covers the request; each is checked in turn.
+// The browser sends every share cookie whose path covers the request. Browsers list older cookies
+// first, so checking the newest few keeps a just-opened link usable beside revoked ones.
 function readShareCookies(request: Request) {
   const found: { shareId: string; proof: string }[] = []
-  for (const pair of request.headers.cookie?.split(";") ?? []) {
+  const pairs = request.headers.cookie?.split(";") ?? []
+  for (const pair of pairs.reverse()) {
     const separator = pair.indexOf("=")
     const name = separator < 0 ? "" : pair.slice(0, separator).trim()
     if (!name.startsWith(publicShareCookiePrefix)) continue
@@ -124,22 +126,16 @@ export function createPublicShareReader({
 }: PublicShareReaderOptions) {
   const app = express()
   const host = new URL(origin).host
-  const readShare = createPublicShareStateReader({ readObject, policyCacheMilliseconds, now })
+  // Files, manifests and policies share one allowance so no kind of read can exhaust memory.
+  const reserve = createPublicShareByteAllowance(maximumBufferedBytes)
+  const readShare = createPublicShareStateReader({
+    readObject,
+    policyCacheMilliseconds,
+    reserve,
+    now,
+  })
   const passwordFailures = new Map<string, { count: number; resetAt: number }>()
   let passwordChecks = 0
-  let bufferedBytes = 0
-
-  function reserve(byteLength: number) {
-    const bytes = Math.max(byteLength, minimumReservationBytes)
-    if (bytes > maximumBufferedBytes - bufferedBytes) return null
-    bufferedBytes += bytes
-    let released = false
-    return () => {
-      if (released) return
-      released = true
-      bufferedBytes -= bytes
-    }
-  }
 
   function notFound(request: Request, response: Response) {
     if (isDocument(request)) return sendPublicSharePage(response, 404, { kind: "unavailable" })
@@ -226,8 +222,10 @@ export function createPublicShareReader({
       }
       const password = state.policy.password
       if (!password) return openShare(response, state)
-      const failures = passwordFailures.get(shareId)
-      if (failures && failures.resetAt <= now()) passwordFailures.delete(shareId)
+      // Failures count per caller, so one caller's guesses cannot lock out other viewers.
+      const caller = `${request.ip ?? ""} ${shareId}`
+      const failures = passwordFailures.get(caller)
+      if (failures && failures.resetAt <= now()) passwordFailures.delete(caller)
       if (
         (failures && failures.resetAt > now() && failures.count >= maximumPasswordFailures) ||
         passwordChecks >= maximumConcurrentPasswordChecks
@@ -244,25 +242,31 @@ export function createPublicShareReader({
         passwordChecks -= 1
       }
       if (!correct) {
-        const current = passwordFailures.get(shareId)
+        const current = passwordFailures.get(caller)
         if (!current && passwordFailures.size >= 10_000) {
           passwordFailures.delete(passwordFailures.keys().next().value!)
         }
-        passwordFailures.set(shareId, {
+        passwordFailures.set(caller, {
           count: (current?.count ?? 0) + 1,
           resetAt: current?.resetAt ?? now() + passwordFailureWindow,
         })
         return sendPublicSharePage(response, 401, { kind: "password", action, error: "incorrect" })
       }
-      passwordFailures.delete(shareId)
-      return openShare(response, state)
+      passwordFailures.delete(caller)
+      // The link can be revoked, expire or change password while the hash is checked.
+      const current = await readShare(shareId)
+      if (current.status === "unavailable") return temporarilyUnavailable(response)
+      if (current.status === "inactive" || current.policy.password?.hash !== password.hash) {
+        return sendPublicSharePage(response, 404, { kind: "unavailable" })
+      }
+      return openShare(response, current)
     },
   )
 
   app.get("/{*path}", async (request, response) => {
     const document = isDocument(request)
     let unavailable = false
-    let share: { shareId: string; state: ActiveShare } | null = null
+    let share: { shareId: string; proof: string; state: ActiveShare } | null = null
     for (const { shareId, proof } of readShareCookies(request)) {
       const state = await readShare(shareId)
       if (state.status === "unavailable") unavailable = true
@@ -271,13 +275,13 @@ export function createPublicShareReader({
         request.path.startsWith(state.manifest.mount) &&
         proofMatches(proof, createPublicShareProof(state.manifest, state.policy))
       ) {
-        share = { shareId, state }
+        share = { shareId, proof, state }
         break
       }
     }
     if (!share) return unavailable ? temporarilyUnavailable(response) : notFound(request, response)
 
-    const { shareId, state } = share
+    const { shareId, proof, state } = share
     let relative: string
     try {
       relative = decodeURIComponent(request.path.slice(state.manifest.mount.length))
@@ -306,20 +310,40 @@ export function createPublicShareReader({
 
     const release = reserve(file.size)
     if (!release) return temporarilyUnavailable(response)
-    response.once("close", release)
+    // Keep the reservation until both the read and the response end, so disconnecting cannot
+    // admit new reads while this one still holds its buffer.
+    const disconnected = new AbortController()
+    let reading = true
+    let closed = false
+    response.once("close", () => {
+      closed = true
+      disconnected.abort()
+      if (!reading) release()
+    })
     try {
-      const stored = await readObject(key, file.size, AbortSignal.timeout(fileReadTimeout))
-      if (response.destroyed) return
+      const stored = await readObject(
+        key,
+        file.size,
+        AbortSignal.any([AbortSignal.timeout(fileReadTimeout), disconnected.signal]),
+      )
+      if (closed) return
       if (stored.status === "not-found") return notFound(request, response)
       if (stored.status !== "ok" || stored.bytes.byteLength !== file.size) {
         return temporarilyUnavailable(response)
       }
-      // Revocation or expiry during a slow read stops this response too.
+      // Revocation, expiry or a password change during a slow read stops this response too.
       const current = await readShare(shareId)
-      if (current.status !== "active") return notFound(request, response)
+      if (
+        current.status !== "active" ||
+        !proofMatches(proof, createPublicShareProof(current.manifest, current.policy))
+      )
+        return notFound(request, response)
       return sendFileHeaders(200).end(stored.bytes)
     } catch {
       return temporarilyUnavailable(response)
+    } finally {
+      reading = false
+      if (closed) release()
     }
   })
 
