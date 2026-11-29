@@ -68,11 +68,11 @@ export interface DeletionResult {
 }
 
 export interface Scope {
-  /** lowercase Git or Hub host, such as github.com; the same owner/name on two hosts never shares records */
+  /** Lowercase Git or Hub host, such as github.com; hosts keep records separate. */
   host?: string
   organization?: string
   team?: string
-  /** owner/name in lowercase */
+  /** GitHub and local checkouts use repositories/<ID>; hosts may use other scopes. */
   repository?: string
   product?: string
 }
@@ -449,6 +449,7 @@ export interface UpdateDecisionRecord {
   reason: string
   decidedBy: Actor
   decidedAt: Timestamp
+  operationId?: string
   digest: Digest
 }
 
@@ -483,8 +484,12 @@ export type LearningUpdate = {
   | { withheld: true }
 )
 
-export type ScoreRoute =
-  { kind: "fusion"; fusionTier: string } | { kind: "auto"; model: string; reasoningEffort?: string }
+export interface ScoreRoute {
+  kind: "fusion" | "auto"
+  fusionTier?: string
+  model?: string
+  reasoningEffort?: string
+}
 
 /** Any record a provider stores in a stream. */
 export type StoredRecord =
@@ -641,6 +646,7 @@ export interface MemoryRecord {
     reviewedDigest: Digest
     edited: boolean
     decision?: "edit" | "reinstate"
+    requestedFields?: ("title" | "content")[]
     note?: string
     operationId?: string
   }
