@@ -117,9 +117,12 @@ Capture and propose
   consolidate --from <time> --to <time> [--max <n>] [--dry-run] [--actor <id>]
                                   --max caps the new or changed proposals a run
                                   stores (default 10); unchanged ones do not count
-  analyze [--commit <sha>]        Label, then consolidate the last 90 days; with
+  analyze [--commit <sha>] [--max-requests <n>]
+                                  Label, then consolidate the last 90 days; with
                                   --commit, also score the learnings an agent used
-                                  in it and suggest new wording; mcp starts this
+                                  in it and suggest new wording, sending at most
+                                  --max-requests (default 10) Copilot requests for
+                                  that; mcp starts this
 
 Review (a person decides; --by github:<login>)
   accept <memory-id> --digest <sha256:...> --by <id> [--content-file <file>] [--note <text>]
@@ -1650,6 +1653,9 @@ async function analyze(session) {
   const commitSha = session.values.commit
   if (commitSha !== undefined && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commitSha))
     throw new UsageError("Name the commit by its full SHA with --commit.")
+  // One report can name many uses, so scoring and drafting share a request cap per run.
+  // Work past the cap is left for the next run, which skips what is already done.
+  const maxRequests = positive(session.values["max-requests"], "--max-requests", 10)
   if (!session.environment.scope) await open(session)
   const failed = []
   // Each step is the command a person would run, so it keeps all the same checks.
@@ -1698,6 +1704,8 @@ async function analyze(session) {
     const scored = new Set()
     const toDraft = new Set()
     const updates = []
+    let requests = 0
+    let overBudget = false
     if (commitSha) {
       try {
         const reports = (await step("usage", ["usage", "--commit", commitSha]))?.reports ?? []
@@ -1718,6 +1726,10 @@ async function analyze(session) {
             )
           if (diff) await writeFile(diffFile, diff, { mode: 0o600 })
           for (const used of reports.flatMap((report) => report.used)) {
+            if (requests >= maxRequests) {
+              overBudget = true
+              break
+            }
             if (
               diff &&
               session.values["require-session-evaluation"] &&
@@ -1742,13 +1754,21 @@ async function analyze(session) {
               toDraft.add(used.memoryId)
               if (result.stored) scored.add(used.memoryId)
             }
+            // A new score or a failed step asked Copilot at least once; a kept score did not.
+            requests += !result ? 1 : result.stored ? Math.max(1, result.usage.requests) : 0
           }
         } finally {
           await rm(temporary, { recursive: true, force: true })
         }
         for (const memoryId of toDraft) {
+          if (requests >= maxRequests) {
+            overBudget = true
+            break
+          }
           const result = await step("propose-update", ["propose-update", memoryId])
           updates.push(...(result?.proposals ?? []))
+          const asked = !result || ["proposed", "no_change"].includes(result.state)
+          requests += asked ? Math.max(1, result?.usage.requests ?? 0) : 0
         }
       } catch (error) {
         if (!(error instanceof LearningError) || error.code !== "grant_inactive") throw error
@@ -1762,7 +1782,7 @@ async function analyze(session) {
       proposals: consolidated?.changed?.length ?? 0,
       scored: scored.size,
       updates: updates.length,
-      moreWork: (labeled?.remaining ?? 0) > 0 || (consolidated?.overBudget ?? 0) > 0,
+      moreWork: (labeled?.remaining ?? 0) > 0 || (consolidated?.overBudget ?? 0) > 0 || overBudget,
       failed,
     }
     localLearning.recordActivity(directory, {

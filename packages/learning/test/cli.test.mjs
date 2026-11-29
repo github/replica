@@ -827,6 +827,75 @@ describe("replica-learning CLI: labeling with a labeler", () => {
     }
   })
 
+  it("leaves scoring past the request cap for the next analysis run", async (t) => {
+    const repo = configured("analyze-request-cap")
+    let scores = 0
+    useCopilot(t, (system) => {
+      if (system.startsWith("You judge")) {
+        scores++
+        return { efficiency: 3, followed: "followed", reasoning: "Labels stayed visible." }
+      }
+      return { groups: [] }
+    })
+    const { proposal } = await learnFromReviews(repo)
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "evaluation",
+      "--basis",
+      "Test.",
+      "--by",
+      "github:ana-designer",
+    ])
+    await ok(repo, [
+      "accept",
+      proposal.id,
+      "--digest",
+      proposal.reviewDigest,
+      "--by",
+      "github:ana-designer",
+    ])
+    writeFileSync(path.join(repo, "build.txt"), "change")
+    execFileSync("git", ["-C", repo, "add", "build.txt"])
+    execFileSync("git", [
+      "-C",
+      repo,
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "-qm",
+      "change",
+    ])
+    const commit = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim()
+    // Two agents report using the learning in the same commit.
+    for (const reportId of ["report-1", "report-2"]) {
+      const recalled = (await ok(repo, ["recall", "--json"])).json()
+      writeFileSync(
+        path.join(repo, "report.json"),
+        JSON.stringify({
+          reportId,
+          guidanceIds: [recalled.guidanceId],
+          commitSha: commit,
+          used: [{ deliveryId: recalled.memories[0].deliveryId }],
+        }),
+      )
+      await ok(repo, ["report-usage", "report.json", "--actor", "agent:copilot"])
+    }
+    const analyze = ["analyze", "--commit", commit, "--max-requests", "1", "--json"]
+
+    const first = (await ok(repo, analyze)).json()
+    assert.equal(scores, 1)
+    assert.equal(first.moreWork, true)
+
+    await ok(repo, analyze)
+    assert.equal(scores, 2)
+  })
+
   it("does not redraft an unchanged result on the same evidence", async (t) => {
     const repo = configured("analyze-draft-no-change")
     const calls = { scores: 0, drafts: 0 }
