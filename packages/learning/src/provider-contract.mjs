@@ -82,8 +82,9 @@ import { sameScope } from "./policy.mjs"
  *
  * A provider with atomicObservationCommit === true also accepts a synchronous
  * beforeObservationCommit callback with an expectedObservationFence. After checking that
- * fence, it calls the callback under the same lock as the batch write. A callback error
- * aborts the batch. The callback must not call the provider or return a promise.
+ * fence, it calls the callback under the same lock as the batch write, as the last step
+ * before the batch commits, so a check that depends on the time covers the whole write. A
+ * callback error aborts the batch. The callback must not call the provider or return a promise.
  *
  * A provider that supports indexed learning decisions also implements
  * readDecisionMemoryIds(scope, ids). It returns the supplied IDs and the connected replacement

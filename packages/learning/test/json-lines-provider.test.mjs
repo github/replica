@@ -218,6 +218,36 @@ describe("JSON Lines provider", () => {
     assert.deepEqual(readFileSync(file), before)
   })
 
+  it("checks consent after writing a batch and cuts the batch back when it ends", async () => {
+    const directory = fresh()
+    const provider = createJsonLinesMemoryProvider({ directory })
+    const episode = sealRecord({
+      id: "ep_commitcheck1",
+      scope,
+      startedAt: "2026-10-01T00:00:00.000000Z",
+    })
+    const file = path.join(directory, "v1", "episodes.jsonl")
+    let writtenBeforeCheck = false
+
+    await assert.rejects(
+      provider.appendBatch(
+        { episodes: [episode] },
+        {
+          expectedObservationFence: { scope, token: await provider.decisionFence(scope) },
+          beforeObservationCommit() {
+            writtenBeforeCheck = readFileSync(file, "utf8").includes(episode.id)
+            throw new Error("Consent expired.")
+          },
+        },
+      ),
+      /Consent expired/,
+    )
+
+    assert.equal(writtenBeforeCheck, true)
+    assert.deepEqual(await provider.readRecords("episodes", { scope }), [])
+    assert.ok(!readFileSync(file, "utf8").includes(episode.id))
+  })
+
   it("makes a redaction durable once its copy is in place", { skip: !posix }, async (t) => {
     const directory = fresh()
     const provider = createJsonLinesMemoryProvider({ directory })
