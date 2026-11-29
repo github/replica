@@ -1,0 +1,335 @@
+import { timingSafeEqual } from "node:crypto"
+import { extname } from "node:path"
+import express, { type Request, type Response } from "express"
+import { z } from "zod"
+
+import { createPublicShareProof } from "../../domains/public-share-export/create-public-share-proof/index.ts"
+import { createPublicShareStateReader } from "../../domains/public-share-export/create-public-share-state-reader/index.ts"
+import { publicShareStorageKey } from "../../domains/public-share-export/public-share-storage-key/index.ts"
+import { resolvePublicShareFile } from "../../domains/public-share-export/resolve-public-share-file/index.ts"
+import {
+  maximumPublicShareCookieLifetime,
+  publicShareCookiePrefix,
+  publicShareIdPattern,
+  type PublicShareObjectReader,
+  type PublicShareState,
+} from "../../domains/public-share-export/types.ts"
+import { verifyPublicSharePassword } from "../../domains/public-share-export/verify-public-share-password/index.ts"
+import { sendPublicSharePage } from "../../integrations/express/send-public-share-page/index.ts"
+
+type ActiveShare = Extract<PublicShareState, { status: "active" }>
+
+const maximumBufferedBytes = 100 * 1024 * 1024
+const minimumReservationBytes = 64 * 1024
+const maximumShareCookies = 8
+const maximumPasswordFailures = 10
+const passwordFailureWindow = 10 * 60 * 1000
+const maximumConcurrentPasswordChecks = 4
+const fileReadTimeout = 15_000
+const passwordForm = z.strictObject({ password: z.string().max(256) })
+const contentPolicy = [
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+].join("; ")
+const contentTypes: Record<string, string> = {
+  ".avif": "image/avif",
+  ".css": "text/css; charset=utf-8",
+  ".gif": "image/gif",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4",
+  ".otf": "font/otf",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ttf": "font/ttf",
+  ".txt": "text/plain; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".webm": "video/webm",
+  ".webp": "image/webp",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+}
+
+interface PublicShareReaderOptions {
+  /** Exact HTTPS origin that serves shares, such as https://share.example.net. */
+  origin: string
+  trustedProxyHops: number
+  readObject: PublicShareObjectReader
+  policyCacheMilliseconds?: number
+  now?: () => number
+}
+
+function isDocument(request: Request) {
+  const destination = request.get("sec-fetch-dest")
+  if (destination !== undefined) return destination === "document"
+  return (request.get("accept") ?? "").includes("text/html")
+}
+
+// The browser sends every share cookie whose path covers the request; each is checked in turn.
+function readShareCookies(request: Request) {
+  const found: { shareId: string; proof: string }[] = []
+  for (const pair of request.headers.cookie?.split(";") ?? []) {
+    const separator = pair.indexOf("=")
+    const name = separator < 0 ? "" : pair.slice(0, separator).trim()
+    if (!name.startsWith(publicShareCookiePrefix)) continue
+    const shareId = name.slice(publicShareCookiePrefix.length)
+    const proof = pair.slice(separator + 1).trim()
+    if (!publicShareIdPattern.test(shareId) || proof.length > 128) continue
+    found.push({ shareId, proof })
+    if (found.length >= maximumShareCookies) break
+  }
+  return found
+}
+
+function proofMatches(actual: string, expected: string) {
+  const left = Buffer.from(actual)
+  const right = Buffer.from(expected)
+  return left.byteLength === right.byteLength && timingSafeEqual(left, right)
+}
+
+function matchesEntityTag(header: string | undefined, entityTag: string) {
+  if (!header) return false
+  return header
+    .split(",")
+    .map((value) => value.trim().replace(/^W\//, ""))
+    .some((value) => value === "*" || value === entityTag)
+}
+
+function temporarilyUnavailable(response: Response) {
+  return response.status(503).type("text").send("This shared prototype is temporarily unavailable.")
+}
+
+/** Serves exported shares read-only. It reads only export storage and never contacts Hub. */
+export function createPublicShareReader({
+  origin,
+  trustedProxyHops,
+  readObject,
+  policyCacheMilliseconds,
+  now = Date.now,
+}: PublicShareReaderOptions) {
+  const app = express()
+  const host = new URL(origin).host
+  const readShare = createPublicShareStateReader({ readObject, policyCacheMilliseconds, now })
+  const passwordFailures = new Map<string, { count: number; resetAt: number }>()
+  let passwordChecks = 0
+  let bufferedBytes = 0
+
+  function reserve(byteLength: number) {
+    const bytes = Math.max(byteLength, minimumReservationBytes)
+    if (bytes > maximumBufferedBytes - bufferedBytes) return null
+    bufferedBytes += bytes
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      bufferedBytes -= bytes
+    }
+  }
+
+  function notFound(request: Request, response: Response) {
+    if (isDocument(request)) return sendPublicSharePage(response, 404, { kind: "unavailable" })
+    return response.sendStatus(404)
+  }
+
+  function hasProof(request: Request, { manifest, policy }: ActiveShare) {
+    const expected = createPublicShareProof(manifest, policy)
+    return readShareCookies(request).some(
+      ({ shareId, proof }) => shareId === manifest.shareId && proofMatches(proof, expected),
+    )
+  }
+
+  // Sets the share cookie for its mount and for its entry link, then opens the start page.
+  function openShare(response: Response, { manifest, policy }: ActiveShare) {
+    const name = `${publicShareCookiePrefix}${manifest.shareId}`
+    const proof = createPublicShareProof(manifest, policy)
+    const maxAge = Math.min(Date.parse(policy.expiresAt) - now(), maximumPublicShareCookieLifetime)
+    for (const path of [manifest.mount, `/s/${manifest.shareId}`]) {
+      response.cookie(name, proof, { httpOnly: true, secure: true, sameSite: "lax", path, maxAge })
+    }
+    return response
+      .status(303)
+      .location(`${manifest.mount}${manifest.entry.slice(1)}`)
+      .end()
+  }
+
+  app.disable("x-powered-by")
+  app.disable("etag")
+  app.set("trust proxy", trustedProxyHops)
+  app.use((request, response, next) => {
+    response.setHeader("Cache-Control", "no-store")
+    response.setHeader("Referrer-Policy", "no-referrer")
+    response.setHeader("X-Content-Type-Options", "nosniff")
+    response.setHeader("X-Frame-Options", "DENY")
+    response.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive")
+    response.setHeader("Cross-Origin-Resource-Policy", "same-origin")
+    response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
+    response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.setHeader("Content-Security-Policy", contentPolicy)
+    if (!request.secure || request.get("host") !== host) return response.sendStatus(404)
+    if (request.get("service-worker") || request.get("sec-fetch-dest") === "serviceworker") {
+      return response.sendStatus(404)
+    }
+    next()
+  })
+
+  app.get("/health", (_request, response) => response.sendStatus(204))
+
+  app.get("/s/:shareId", async (request, response) => {
+    const { shareId } = request.params
+    if (!publicShareIdPattern.test(shareId)) return notFound(request, response)
+    const state = await readShare(shareId)
+    if (state.status === "unavailable") return temporarilyUnavailable(response)
+    if (state.status === "inactive")
+      return sendPublicSharePage(response, 404, { kind: "unavailable" })
+    if (state.policy.password && !hasProof(request, state)) {
+      return sendPublicSharePage(response, 200, { kind: "password", action: `/s/${shareId}` })
+    }
+    return openShare(response, state)
+  })
+
+  app.post(
+    "/s/:shareId",
+    (request, response, next) => {
+      if (
+        request.get("origin") !== origin ||
+        !request.is("application/x-www-form-urlencoded") ||
+        !publicShareIdPattern.test(request.params.shareId)
+      )
+        return response.sendStatus(404)
+      next()
+    },
+    express.urlencoded({ extended: false, limit: "1kb", parameterLimit: 1, inflate: false }),
+    async (request, response) => {
+      const { shareId } = request.params
+      const action = `/s/${shareId}`
+      const form = passwordForm.safeParse(request.body)
+      if (!form.success) return response.sendStatus(400)
+      const state = await readShare(shareId)
+      if (state.status === "unavailable") return temporarilyUnavailable(response)
+      if (state.status === "inactive") {
+        return sendPublicSharePage(response, 404, { kind: "unavailable" })
+      }
+      const password = state.policy.password
+      if (!password) return openShare(response, state)
+      const failures = passwordFailures.get(shareId)
+      if (failures && failures.resetAt <= now()) passwordFailures.delete(shareId)
+      if (
+        (failures && failures.resetAt > now() && failures.count >= maximumPasswordFailures) ||
+        passwordChecks >= maximumConcurrentPasswordChecks
+      ) {
+        return sendPublicSharePage(response, 429, { kind: "password", action, error: "busy" })
+      }
+      passwordChecks += 1
+      let correct: boolean
+      try {
+        correct = await verifyPublicSharePassword(form.data.password, password)
+      } catch {
+        return temporarilyUnavailable(response)
+      } finally {
+        passwordChecks -= 1
+      }
+      if (!correct) {
+        const current = passwordFailures.get(shareId)
+        if (!current && passwordFailures.size >= 10_000) {
+          passwordFailures.delete(passwordFailures.keys().next().value!)
+        }
+        passwordFailures.set(shareId, {
+          count: (current?.count ?? 0) + 1,
+          resetAt: current?.resetAt ?? now() + passwordFailureWindow,
+        })
+        return sendPublicSharePage(response, 401, { kind: "password", action, error: "incorrect" })
+      }
+      passwordFailures.delete(shareId)
+      return openShare(response, state)
+    },
+  )
+
+  app.get("/{*path}", async (request, response) => {
+    const document = isDocument(request)
+    let unavailable = false
+    let share: { shareId: string; state: ActiveShare } | null = null
+    for (const { shareId, proof } of readShareCookies(request)) {
+      const state = await readShare(shareId)
+      if (state.status === "unavailable") unavailable = true
+      if (
+        state.status === "active" &&
+        request.path.startsWith(state.manifest.mount) &&
+        proofMatches(proof, createPublicShareProof(state.manifest, state.policy))
+      ) {
+        share = { shareId, state }
+        break
+      }
+    }
+    if (!share) return unavailable ? temporarilyUnavailable(response) : notFound(request, response)
+
+    const { shareId, state } = share
+    let relative: string
+    try {
+      relative = decodeURIComponent(request.path.slice(state.manifest.mount.length))
+    } catch {
+      return notFound(request, response)
+    }
+    const file = resolvePublicShareFile(state.manifest, relative, document)
+    const key = file && publicShareStorageKey(shareId, { kind: "file", sha256: file.sha256 })
+    if (!file || !key) return notFound(request, response)
+
+    const entityTag = `"${file.sha256}"`
+    const contentType = contentTypes[extname(file.path).toLowerCase()] ?? "application/octet-stream"
+    const size = file.size
+    // Browsers revalidate every file, so each reuse still passes the policy checks above.
+    function sendFileHeaders(status: number) {
+      response.setHeader("Cache-Control", "private, no-cache")
+      response.setHeader("ETag", entityTag)
+      response.type(contentType)
+      if (status === 200) response.setHeader("Content-Length", size)
+      return response.status(status)
+    }
+    if (matchesEntityTag(request.get("if-none-match"), entityTag)) {
+      return sendFileHeaders(304).end()
+    }
+    if (request.method === "HEAD") return sendFileHeaders(200).end()
+
+    const release = reserve(file.size)
+    if (!release) return temporarilyUnavailable(response)
+    response.once("close", release)
+    try {
+      const stored = await readObject(key, file.size, AbortSignal.timeout(fileReadTimeout))
+      if (response.destroyed) return
+      if (stored.status === "not-found") return notFound(request, response)
+      if (stored.status !== "ok" || stored.bytes.byteLength !== file.size) {
+        return temporarilyUnavailable(response)
+      }
+      // Revocation or expiry during a slow read stops this response too.
+      const current = await readShare(shareId)
+      if (current.status !== "active") return notFound(request, response)
+      return sendFileHeaders(200).end(stored.bytes)
+    } catch {
+      return temporarilyUnavailable(response)
+    }
+  })
+
+  app.use((request, response) => notFound(request, response))
+  app.use((error: unknown, _request: Request, response: Response, next: express.NextFunction) => {
+    if (response.headersSent) return next(error)
+    const status =
+      typeof error === "object" && error !== null && "status" in error ? error.status : null
+    if (status === 400 || status === 413 || status === 415) return response.sendStatus(status)
+    return temporarilyUnavailable(response)
+  })
+  return app
+}

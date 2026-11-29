@@ -13,6 +13,7 @@ Hub is being rebuilt. The [Hub overview](../README.md) describes what the baseli
 - [GitHub Actions Builds](github-actions-builds.md): workflow events, dist and screenshot artifact contracts, and idempotent import.
 - [Build previews](build-previews.md): authenticated access, isolated Build origins, file behavior, screenshots, and bridge injection.
 - [Build share links](share-links.md): local and hosted opt-in, Build-pinned public links, revocation, and the separate public preview session.
+- [Public share reader](public-share-reader.md): export contract, per-request checks, and runtime settings for the isolated read-only reader.
 - [Database](database.md): Prisma schema conventions, migrations, and the shared client.
 - [Authentication and Hub sessions](authentication.md): provider-neutral proof, reusable administrator enrollment, admission, browser sessions, and existing-user administrator management.
 - [Copilot connection](copilot.md): operator token configuration, fresh administrator authorization, durable connection state, and credential safety.
