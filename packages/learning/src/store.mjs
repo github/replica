@@ -2771,17 +2771,24 @@ class LearningStore {
     if (!item) throw new LearningError("not_found", `No memory ${id} in this scope.`)
     const status = recall.items.find((entry) => entry.id === id).status
     const projected = this.#project(item)
-    const versions = item.versions.map((version) =>
-      !item.problems.length && this.#evidenceEligible(dependencies(version), view.eligible)
-        ? version
-        : { ...metadataOf(version), withheld: true },
-    )
     return {
       record: projected.record,
       status,
       withheld: projected.withheld,
-      ...(history ? { versions } : {}),
+      ...(history ? { versions: this.#visibleVersions(item, view.eligible) } : {}),
     }
+  }
+
+  /**
+   * A memory's versions, each reduced to lifecycle metadata when its evidence no longer
+   * permits the read or its history is damaged. One helper keeps every history read the same.
+   */
+  #visibleVersions(item, eligible) {
+    return item.versions.map((version) =>
+      !item.problems.length && this.#evidenceEligible(dependencies(version), eligible)
+        ? version
+        : { ...metadataOf(version), withheld: true },
+    )
   }
 
   /** Find one host decision marker in intact history without returning learning content. */
@@ -2814,18 +2821,11 @@ class LearningStore {
       )
       .map((item) => {
         const projected = this.#project(item)
-        const versions = history
-          ? item.versions.map((version) =>
-              !item.problems.length && this.#evidenceEligible(dependencies(version), view.eligible)
-                ? version
-                : { ...metadataOf(version), withheld: true },
-            )
-          : undefined
         return {
           record: projected.record,
           status: statuses.get(item.id),
           withheld: projected.withheld,
-          ...(history ? { versions } : {}),
+          ...(history ? { versions: this.#visibleVersions(item, view.eligible) } : {}),
         }
       })
   }
