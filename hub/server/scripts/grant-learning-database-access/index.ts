@@ -12,25 +12,22 @@ export async function grantLearningDatabaseAccess(databaseUrl: string) {
     await client.connect()
     await client.query("BEGIN")
     await client.query("REVOKE ALL ON SCHEMA replica_learning FROM PUBLIC")
-    await client.query("GRANT USAGE ON SCHEMA replica_learning TO replica_learning_runtime")
-    await client.query(
-      "GRANT SELECT, INSERT, UPDATE ON replica_learning.records TO replica_learning_runtime",
-    )
     await client.query(
       "REVOKE UPDATE ON replica_learning.memory_versions FROM replica_learning_runtime",
     )
-    await client.query(
-      "GRANT SELECT, INSERT ON replica_learning.memory_versions TO replica_learning_runtime",
-    )
-    await client.query(
-      "GRANT SELECT, INSERT ON replica_learning.scope_migrations, replica_learning.sqlite_imports TO replica_learning_runtime",
-    )
-    await client.query(
-      "GRANT USAGE ON ALL SEQUENCES IN SCHEMA replica_learning TO replica_learning_runtime",
-    )
-    await client.query(
-      "GRANT SELECT ON replica_learning.schema_migrations TO replica_learning_runtime",
-    )
+    // Match the runtime privileges in packages/learning/README.md#postgresql-storage.
+    // Writes fire triggers that maintain the decision tables, so those need grants too.
+    for (const statement of [
+      "GRANT USAGE ON SCHEMA replica_learning",
+      "GRANT SELECT ON replica_learning.schema_migrations",
+      "GRANT SELECT, INSERT, UPDATE, DELETE ON replica_learning.records",
+      "GRANT SELECT, INSERT, UPDATE ON replica_learning.decision_generations",
+      "GRANT SELECT, INSERT, DELETE ON replica_learning.memory_versions, replica_learning.decision_memory_targets, replica_learning.decision_grant_sources",
+      "GRANT SELECT, INSERT ON replica_learning.decision_withdrawal_targets, replica_learning.decision_migration_origins, replica_learning.scope_migrations, replica_learning.sqlite_imports",
+      "GRANT USAGE ON ALL SEQUENCES IN SCHEMA replica_learning",
+    ]) {
+      await client.query(`${statement} TO replica_learning_runtime`)
+    }
     await client.query("COMMIT")
   } finally {
     await client.end()
