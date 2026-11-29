@@ -491,6 +491,54 @@ describe("scoreUsedLearning()", () => {
     assert.deepEqual(attachments, [])
   })
 
+  it("does not send a commit's changes when chat evaluation consent ends while Copilot connects", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const sessionGrant = await store.addGrant(designer(), {
+      purposes: ["evaluation"],
+      sources: ["agent_session"],
+      basis: "Test agreement.",
+    })
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const sent = []
+    const evaluator = {
+      async evaluate({ prompt, authorizeSend }) {
+        await store.withdrawGrant(designer(), sessionGrant.id, { purposes: ["evaluation"] })
+        return authorizeSend(async () => {
+          sent.push(prompt)
+          return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+        })
+      },
+    }
+
+    await assert.rejects(
+      scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "44444444-4444-4444-8444-444444444444",
+        diff: "diff --git a/form.tsx b/form.tsx",
+        requireSessionEvaluation: true,
+      }),
+      { code: "unavailable" },
+    )
+    assert.deepEqual(sent, [])
+  })
+
   it("removes known secrets from scoring evidence before sending it to the evaluator", async () => {
     const token = "ghp_" + "a".repeat(36)
     const password = "example-password-123"

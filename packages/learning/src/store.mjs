@@ -3963,9 +3963,19 @@ class LearningStore {
     }
   }
 
-  /** Start an evaluator request only while its evidence and screenshots remain authorized. */
-  async authorizeEvaluation(context, { usedLearningId, screenshots }, start) {
+  /**
+   * Start an evaluator request only while its evidence and screenshots remain authorized.
+   * A request that carries a commit's changes also needs chats to allow evaluation, since
+   * those changes come from the agent's session.
+   */
+  async authorizeEvaluation(
+    context,
+    { usedLearningId, screenshots, requireSessionEvaluation = false },
+    start,
+  ) {
     return this.#startWhileConsented(context, "evaluation", start, async () => {
+      if (requireSessionEvaluation && !(await this.#allowsSessionEvaluation(context)))
+        throw new LearningError("unavailable", "Chat evaluation consent changed before evaluation.")
       const current = await this.evaluationInputs(context, { usedLearningId })
       function key({ sha256, role, route, viewport, theme, capturedAt }) {
         return canonicalJson({ sha256, role, route, viewport, theme, capturedAt })
@@ -3988,6 +3998,18 @@ class LearningStore {
       if (withheld || record.state !== "accepted" || record.digest !== versionDigest)
         throw new LearningError("unavailable", "Consent or the learning changed before drafting.")
     })
+  }
+
+  /** Whether an active grant lets agent sessions be evaluated now. */
+  async #allowsSessionEvaluation(context) {
+    const now = this.#now()
+    return (await this.listGrants(context)).some(
+      ({ grant, activePurposes }) =>
+        grant.sources.includes("agent_session") &&
+        activePurposes.includes("evaluation") &&
+        (!grant.evidenceFrom || now >= grant.evidenceFrom) &&
+        (!grant.evidenceUntil || now < grant.evidenceUntil),
+    )
   }
 
   /**

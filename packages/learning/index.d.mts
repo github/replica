@@ -1323,6 +1323,8 @@ export interface LearningStore {
     context: LearningContext,
     request: {
       usedLearningId: string
+      /** Also require chat evaluation consent, for a request that carries a commit's changes. */
+      requireSessionEvaluation?: boolean
       screenshots: Array<{
         sha256: string
         role: "before" | "after"
