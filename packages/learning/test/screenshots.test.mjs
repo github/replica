@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, it } from "node:test"
@@ -168,6 +168,37 @@ describe("screenshot store", () => {
     )
     await shots.remove(shared, [other])
     assert.deepEqual(await readdir(directory), [])
+  })
+
+  it("removes interrupted screenshot writes only for the deleted repository", async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const shots = createScreenshotStore(directory)
+    const scope = { repository: REPOSITORY }
+    const other = { repository: "acme/other-prototypes" }
+    await shots.put(PNG, scope)
+    const ownMarker = (await readdir(directory)).find((name) => name.endsWith(".owner"))
+    await shots.put(PNG, other)
+    const otherMarker = (await readdir(directory)).find(
+      (name) => name.endsWith(".owner") && name !== ownMarker,
+    )
+    const ownTemporary = `.${ownMarker.split(".")[1]}.0123456789abcdef.tmp`
+    const otherTemporary = `.${otherMarker.split(".")[1]}.0123456789abcdef.tmp`
+    await writeFile(path.join(directory, ownTemporary), PNG)
+    await writeFile(path.join(directory, otherTemporary), PNG)
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      screenshots: shots,
+    })
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+
+    await store.deleteRepository(designer)
+
+    assert.deepEqual(
+      (await readdir(directory)).filter((name) => name.endsWith(".tmp")),
+      [otherTemporary],
+    )
+    assert.deepEqual(await readFile(path.join(directory, otherTemporary)), PNG)
   })
 
   it("keeps an image still recorded under the old name when deleting the current scope", async (t) => {
