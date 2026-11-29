@@ -14,6 +14,9 @@ import {
 import { commentIdOf, hubThreadKey, stableReviewer } from "./sources/hub-review-comments.mjs"
 import { createLearningStore, sameCollectionSnapshot, scopeProblem } from "./store.mjs"
 
+// Audit operations whose subjects were removed on purpose.
+const REMOVALS = new Set(["memory.delete", "guidance.expire"])
+
 const KINDS = {
   episodes: "episode",
   events: "event",
@@ -139,12 +142,21 @@ export async function migrateRepositoryScope({
         changed.events.push(updated)
         remember("event", record, updated)
       }
+      // Deleting a learning or expiring guidance leaves a receipt naming what went, while
+      // older audit entries still name those records by digest. Those entries keep their
+      // old digests, since there is no new record to point to.
+      const removed = new Set(
+        records.audit
+          .filter((record) => REMOVALS.has(record.operation))
+          .flatMap((record) => record.subjects.map((subject) => `${subject.kind} ${subject.id}`)),
+      )
       function references(subjects) {
-        return subjects.map((subject) =>
-          subject.digest
-            ? { ...subject, digest: mapped(subject.kind, subject.id, subject.digest) }
-            : subject,
-        )
+        return subjects.map((subject) => {
+          if (!subject.digest) return subject
+          const key = `${subject.kind} ${subject.id}`
+          if (removed.has(key) && !lookup.has(`${key} ${subject.digest}`)) return subject
+          return { ...subject, digest: mapped(subject.kind, subject.id, subject.digest) }
+        })
       }
       for (const record of records.exports) {
         const updated = sealRecord({
