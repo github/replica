@@ -2567,7 +2567,8 @@ async function serveMcp(session) {
             })),
             updates: waiting.updates.map((update) => ({
               id: update.id,
-              inspect: `${command} updates ${shellQuote(update.memoryId)}`,
+              // JSON includes the suggested wording, which the plain list leaves out.
+              inspect: `${command} updates ${shellQuote(update.memoryId)} --json`,
               apply: `${command} apply-update ${shellQuote(update.id)} --by ${shellQuote("github:YOUR_LOGIN")} --operation-id ${localLearning.applyOperationId(update.id)} --reason ${shellQuote("REASON")}`,
               dismiss: `${command} dismiss-update ${shellQuote(update.id)} --by ${shellQuote("github:YOUR_LOGIN")} --reason ${shellQuote("REASON")}`,
             })),
