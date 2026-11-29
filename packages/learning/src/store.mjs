@@ -2272,6 +2272,17 @@ class LearningStore {
       }
     }
     let prepared = await prepare()
+    // A retry may only send what the first attempt planned. A new edit would mean someone
+    // changed the session meanwhile, and this older copy would undo their change. IDs can
+    // change on retry after a scope migration, so events are matched by what they say.
+    function planKey(event) {
+      return canonicalJson({
+        type: event.type,
+        payload: event.payload,
+        edit: Boolean(event.supersedes),
+      })
+    }
+    const planned = new Set(prepared.events.map(planKey))
     let added
     for (let attempt = 0; ; attempt++) {
       try {
@@ -2300,6 +2311,7 @@ class LearningStore {
         }
         expectedObservationFence = await authorize()
         prepared = await prepare()
+        if (prepared.events.some((event) => !planned.has(planKey(event)))) throw error
       }
     }
     return {

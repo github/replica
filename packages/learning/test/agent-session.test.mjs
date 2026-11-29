@@ -157,6 +157,55 @@ describe("agent sessions", () => {
     assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), audit)
   })
 
+  it("refuses a stale session instead of undoing a correction saved during its import", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "Allow review of agent sessions.",
+    })
+    const original = { role: "user", text: "Make the button blue." }
+    const corrected = { role: "user", text: "Make the button green." }
+    await store.importAgentSession(
+      COPILOT,
+      { sessionId: "correction-race", messages: [original] },
+      { grantIds: [grant.id] },
+    )
+    const appendBatch = provider.appendBatch.bind(provider)
+    let corrections = 0
+    provider.appendBatch = async (batch, options) => {
+      // A newer copy of the session corrects the first message while this one is saving.
+      if (corrections === 0 && batch.events?.length) {
+        corrections++
+        await store.importAgentSession(
+          COPILOT,
+          { sessionId: "correction-race", messages: [corrected] },
+          { grantIds: [grant.id] },
+        )
+      }
+      return appendBatch(batch, options)
+    }
+
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        {
+          sessionId: "correction-race",
+          messages: [original, { role: "agent", text: "Done." }],
+        },
+        { grantIds: [grant.id] },
+      ),
+      { code: "conflict" },
+    )
+    const events = await provider.readRecords("events", { scope: SCOPE })
+    const userMessages = events.filter((event) => event.type === "user_message")
+    assert.equal(userMessages.at(-1).payload.text, corrected.text)
+  })
+
   it("refuses session imports when the provider cannot guard the batch", async () => {
     const provider = { ...createInMemoryProvider() }
     delete provider.atomicObservationFence
