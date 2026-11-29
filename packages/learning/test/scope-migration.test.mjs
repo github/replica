@@ -185,6 +185,116 @@ it("preserves reviewed versions when migrating edited and reinstated learnings",
   assert.equal((await migrated.recall({ ...agent, scope })).memories[0].id, proposal.id)
 })
 
+// Copies the old scope's transformed records into target, as an atomic provider would.
+function copyingMigrator(source, target, oldScope) {
+  return {
+    ...source,
+    async migrateScope({ transform }) {
+      const records = Object.fromEntries(
+        await Promise.all(
+          Object.keys(STREAMS).map(async (stream) => [
+            stream,
+            await source.readRecords(stream, { scope: oldScope }),
+          ]),
+        ),
+      )
+      const memories = await source.readMemoryVersions({ scope: oldScope })
+      const changed = await transform({ records, memories })
+      await target.appendBatch(changed.records)
+      for (const version of changed.memories)
+        await target.appendMemoryVersion(version, {
+          expectedPreviousDigest: version.previousDigest ?? null,
+        })
+      return changed.metadata
+    },
+  }
+}
+
+async function reportedLearning(store, human, agent) {
+  const grant = await store.addGrant(human, {
+    purposes: ["review", "instruction"],
+    sources: ["hub_review_comments"],
+    basis: "Test agreement.",
+  })
+  await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
+  await store.annotate(agent, weekOneLabels().labels)
+  const { proposals } = await store.consolidate(agent, {
+    consolidator: createRecurrenceConsolidator(),
+    window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+  })
+  await store.acceptMemory(human, proposals[0].id, { expectedDigest: proposals[0].reviewDigest })
+  const recall = await store.recall(agent)
+  const report = {
+    reportId: "change-1",
+    guidanceIds: [recall.guidanceId],
+    commitSha: "a".repeat(40),
+    used: [{ deliveryId: recall.memories[0].deliveryId }],
+  }
+  await store.reportUsage(agent, report)
+  return { memoryId: proposals[0].id, report }
+}
+
+it("migrates a repository after one of its learnings was deleted", async () => {
+  const oldScope = { host: "github.com", repository: "acme/checkout-prototypes" }
+  const human = { scope: oldScope, principal: { kind: "human", id: "github:ana-designer" } }
+  const agent = { scope: oldScope, principal: { kind: "agent", id: "agent:copilot" } }
+  const source = createInMemoryProvider()
+  const target = createInMemoryProvider()
+  function clock() {
+    return Date.parse("2026-10-09T12:00:00Z")
+  }
+  const store = await createLearningStore({ provider: source, clock })
+  const { memoryId } = await reportedLearning(store, human, agent)
+  await store.deleteMemory(human, memoryId, { reason: "The team dropped this rule." })
+
+  await migrateRepositoryScope({
+    provider: copyingMigrator(source, target, oldScope),
+    oldScope,
+    newScope: scope,
+    clock,
+  })
+
+  const migrated = await createLearningStore({ provider: target, clock })
+  assert.equal((await migrated.verify({ ...human, scope })).ok, true)
+})
+
+it("treats a usage report resent after migration as the one already stored", async () => {
+  const oldScope = { host: "github.com", repository: "acme/checkout-prototypes" }
+  const human = { scope: oldScope, principal: { kind: "human", id: "github:ana-designer" } }
+  const agent = { scope: oldScope, principal: { kind: "agent", id: "agent:copilot" } }
+  const source = createInMemoryProvider()
+  const target = createInMemoryProvider()
+  function clock() {
+    return Date.parse("2026-10-09T12:00:00Z")
+  }
+  const store = await createLearningStore({ provider: source, clock })
+  const { report } = await reportedLearning(store, human, agent)
+  await migrateRepositoryScope({
+    provider: copyingMigrator(source, target, oldScope),
+    oldScope,
+    newScope: scope,
+    clock,
+  })
+  const migrated = await createLearningStore({
+    provider: target,
+    clock,
+    legacyScopes: [oldScope],
+  })
+  const migratedAgent = { ...agent, scope }
+
+  const resent = await migrated.reportUsage(migratedAgent, report)
+
+  assert.equal(resent.stored, false)
+  await assert.rejects(
+    migrated.reportUsage(migratedAgent, { ...report, commitSha: "b".repeat(40) }),
+    { code: "conflict" },
+  )
+  assert.equal(
+    (await migrated.usageForCommit(migratedAgent, { commitSha: report.commitSha })).length,
+    1,
+  )
+})
+
 it("uses a new custom-provider store after confirming it is empty", async () => {
   const repo = checkout("new-custom-provider")
   const directory = configureCustomProvider(repo)

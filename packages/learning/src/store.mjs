@@ -3513,8 +3513,13 @@ class LearningStore {
     // Checked before a retry returns too, so a host never keeps bytes after consent ends.
     if (grantId !== undefined || (shots.length && this.#screenshots.requiresGrant))
       await this.#assertScreenshotGrant(context, grantId, shots)
-    const id = derivedId("usage", { scope: context.scope, reportId })
-    const [stored] = await this.#read("usageReports", context, { ids: [id] })
+    // A migration keeps report IDs, so a report first sent before it has its old ID.
+    const { legacyScopes } = await this.#migrationContext(context.scope)
+    const candidates = [context.scope, ...legacyScopes].map((scope) =>
+      derivedId("usage", { scope, reportId }),
+    )
+    const [stored] = await this.#read("usageReports", context, { ids: candidates })
+    const id = stored?.id ?? candidates[0]
     if (stored) {
       if (stored.contentDigest !== contentDigest)
         throw new LearningError(
