@@ -17,7 +17,7 @@ const WRITE_FLAGS =
 
 /**
  * The topic file for one repository's learnings, relative to the memory repo root, such as
- * replica/github.com/acme/checkout-prototypes.md. Each repository gets its own file, so
+ * replica/github.com/repositories/123456.md. Each repository gets its own file, so
  * several projects can publish to one memory repo without overwriting each other.
  */
 export function learningsFile(scope) {
