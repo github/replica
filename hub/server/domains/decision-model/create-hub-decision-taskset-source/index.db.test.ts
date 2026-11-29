@@ -451,6 +451,43 @@ describe("createHubDecisionTasksetSource() training exports", () => {
     await expect(access(directory)).rejects.toMatchObject({ code: "ENOENT" })
   }, 60_000)
 
+  it("keeps a pre-upgrade checkpoint's snapshot when its reviews are unchanged", async () => {
+    const root = await workspace()
+    const databaseUrl = await learningDatabase(root)
+    const { repository } = await reviewedRepository()
+    await addGrant(root, repository.id, ["review", "training"])
+    const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+    const path = join(
+      root,
+      ".replica",
+      "learning",
+      "repositories",
+      repository.id,
+      "decision-review-snapshot.json",
+    )
+    const original = await source(root).exportTrainingEvidence(request)
+    const snapshot = await captureRepositoryReviewSnapshot(prisma, repository.id)
+    const { legacyDigest } = createHubReviewCollection(
+      snapshot,
+      "https://hub.example.test",
+      repositoryScope,
+    )
+    const checkpoint = readableLegacySnapshot(await readFile(path, "utf8"))
+    if (!checkpoint) throw new Error("Expected the initial SQLite checkpoint.")
+    await writeFile(path, `${JSON.stringify({ ...checkpoint, digest: legacyDigest })}\n`)
+    await importSqlite(root, repository.id, databaseUrl)
+
+    const upgraded = await source(root, databaseUrl).exportTrainingEvidence(request)
+
+    expect(exported(upgraded.bytes).collections).toEqual(exported(original.bytes).collections)
+    await expect(
+      prisma.decisionReviewSnapshot.findUniqueOrThrow({ where: { repositoryId: repository.id } }),
+    ).resolves.toMatchObject({
+      digest: original.repeatableReviewSnapshotDigest,
+      snapshotId: checkpoint.snapshotId,
+    })
+  }, 60_000)
+
   it("preserves a no-consent snapshot from the SQLite file during cutover", async () => {
     const root = await workspace()
     const databaseUrl = await learningDatabase(root)

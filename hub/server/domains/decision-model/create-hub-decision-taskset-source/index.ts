@@ -271,16 +271,35 @@ async function readLegacyReviewSnapshot(directory: string) {
   }
 }
 
+/**
+ * Picks the checkpoint to save for the current reviews. Files written before reviews
+ * were tied to a repository ID hold a review-only digest. When the reviews still match
+ * it, the old snapshot ID and capture time carry over, so the first run after an
+ * upgrade doesn't import the same reviews again.
+ */
+function nextReviewSnapshot(
+  previous: { digest: string; snapshotId: string; capturedAt: Date } | null,
+  digest: string,
+  legacyDigest: string,
+  capturedAt: Date,
+) {
+  if (previous?.digest === digest || previous?.digest === legacyDigest) {
+    return { digest, snapshotId: previous.snapshotId, capturedAt: previous.capturedAt }
+  }
+  return { digest, snapshotId: randomUUID(), capturedAt }
+}
+
 async function stabilizeLocalReviewSnapshot(
   directory: string,
   digest: string,
+  legacyDigest: string,
   capturedAt: Date,
   signal: AbortSignal,
 ): Promise<{ snapshotId: string; capturedAt: Date }> {
   const previous = await readLegacyReviewSnapshot(directory)
   signal.throwIfAborted()
   if (previous?.digest === digest) return previous
-  const next = { digest, snapshotId: randomUUID(), capturedAt }
+  const next = nextReviewSnapshot(previous, digest, legacyDigest, capturedAt)
   const temporary = join(directory, `.decision-review-snapshot-${randomUUID()}`)
   const handle = await open(
     temporary,
@@ -308,6 +327,7 @@ async function stabilizeReviewSnapshot(
   repositoryId: string,
   directory: string,
   digest: string,
+  legacyDigest: string,
   capturedAt: Date,
   signal: AbortSignal,
 ): Promise<{ snapshotId: string; capturedAt: Date }> {
@@ -316,8 +336,7 @@ async function stabilizeReviewSnapshot(
   const previous = stored ?? (await readLegacyReviewSnapshot(directory))
   signal.throwIfAborted()
   if (stored?.digest === digest) return stored
-  const next =
-    previous?.digest === digest ? previous : { digest, snapshotId: randomUUID(), capturedAt }
+  const next = nextReviewSnapshot(previous, digest, legacyDigest, capturedAt)
   if (!(await saveDecisionReviewSnapshot(lockClient, repositoryId, next, stored))) {
     throw new DecisionModelError(
       409,
@@ -1096,12 +1115,14 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                       repositoryId,
                       store.directory,
                       initialReview.digest,
+                      initialReview.legacyDigest,
                       snapshot.capturedAt,
                       signal,
                     )
                   : await stabilizeLocalReviewSnapshot(
                       store.directory,
                       initialReview.digest,
+                      initialReview.legacyDigest,
                       snapshot.capturedAt,
                       signal,
                     )
