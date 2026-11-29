@@ -3484,7 +3484,7 @@ describe("replica-learning CLI: guard rails", () => {
 
       assert.equal(review.error, undefined)
       assert.equal(review.data.formAvailable, false)
-      assert.match(pending.inspect, new RegExp(`updates ${proposal.id}`))
+      assert.match(pending.inspect, new RegExp(`updates ${proposal.id} .*--json`))
       assert.match(pending.apply, new RegExp(`apply-update ${update.proposal.id}`))
       assert.match(
         pending.apply,
