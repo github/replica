@@ -162,7 +162,10 @@ export async function getLearningOverview(input: {
     repositoryScope: input.repositoryScope,
   })
   const rawMemories = await runLearningCommand(["memories", ...commonArguments], commandOptions)
-  const rawStatus = await runLearningCommand(["status", ...commonArguments], commandOptions)
+  const rawStatus = await runLearningCommand(
+    ["status", "--follow-ups", ...commonArguments],
+    commandOptions,
+  )
   const rawRecall = await runLearningCommand(
     ["recall", "--preview", "--by", input.viewer, ...commonArguments],
     commandOptions,
