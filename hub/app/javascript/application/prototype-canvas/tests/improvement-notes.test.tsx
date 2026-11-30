@@ -1486,6 +1486,120 @@ describe("App()", () => {
     expect(JSON.parse(write[1].body)).not.toHaveProperty("sourceId")
   })
 
+  it.each(["delete-selected", "retry-selected"] as const)(
+    "sends one revision-checked %s request for the selected queued notes",
+    async (operation) => {
+      const { fetch, saved } = savedNotesFixture()
+      for (const body of ["First queued request", "Second queued request", "Unselected request"])
+        await fetch("/api/improvement-notes", {
+          method: "POST",
+          body: JSON.stringify({ anchor, body }),
+        })
+      for (const note of saved.notes) {
+        note.status = "sent"
+        note.thread.originalStatus = "sent"
+        note.revision++
+      }
+      saved.revision++
+      const selected = saved.notes.slice(0, 2).map(({ id, revision }) => ({ id, revision }))
+      let collectionRevision: number | undefined
+      const original = fetch.getMockImplementation()!
+      fetch.mockImplementation(async (path, options) => {
+        if (path === "/api/improvement-notes" && options?.method === "POST") {
+          if (typeof options.body !== "string") throw new Error("Expected a notes request.")
+          const input = JSON.parse(options.body) as {
+            operation: string
+            noteIds?: { id: number; revision: number }[]
+          }
+          if (input.operation === operation) {
+            collectionRevision = saved.revision
+            if (
+              !input.noteIds ||
+              input.noteIds.some(
+                ({ id, revision }) =>
+                  !saved.notes.some((note) => note.id === id && note.revision === revision),
+              )
+            )
+              return Response.json({ error: "The notes changed." }, { status: 409 })
+            const ids = input.noteIds.map(({ id }) => id)
+            if (operation === "delete-selected")
+              saved.notes = saved.notes.filter((note) => !ids.includes(note.id))
+            for (const note of saved.notes) {
+              note.status = "open"
+              note.thread.originalStatus = "open"
+              note.revision++
+            }
+            saved.revision++
+            return Response.json(saved)
+          }
+        }
+        return original(path, options)
+      })
+      const toolbarTarget = document.createElement("div")
+      document.body.append(toolbarTarget)
+      const view = render(
+        <ImprovementNotesPrototype
+          canvas={{
+            token: "local",
+            frameRef: { current: null },
+            toolbarTarget,
+            prototypeUrl: origin,
+            hubOpen: false,
+            onOpenNotes: vi.fn(),
+            onNavigate: vi.fn(),
+          }}
+        />,
+      )
+      try {
+        fireEvent.click(await screen.findByRole("button", { name: copy.openNotes(3) }))
+        for (const body of ["First queued request", "Second queued request"])
+          fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${body}` }))
+        fireEvent.click(screen.getByRole("button", { name: threadCopy.selectedActions }))
+        fireEvent.click(
+          screen.getByRole("menuitem", {
+            name: operation === "delete-selected" ? threadCopy.delete : threadCopy.returnToActive,
+          }),
+        )
+        if (operation === "delete-selected")
+          fireEvent.click(
+            within(screen.getByRole("dialog", { name: threadCopy.deleteSelectedTitle })).getByRole(
+              "button",
+              { name: threadCopy.delete },
+            ),
+          )
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("region", { name: threadCopy.selection }),
+          ).not.toBeInTheDocument(),
+        )
+        const writes = fetch.mock.calls.filter(([path, options]) => {
+          if (path !== "/api/improvement-notes" || options?.method !== "POST") return false
+          if (typeof options.body !== "string") return false
+          const input = JSON.parse(options.body) as { operation?: string }
+          return input.operation === operation
+        })
+        expect(writes).toHaveLength(1)
+        const body = writes[0]?.[1]?.body
+        if (typeof body !== "string") throw new Error("Expected a selected notes request.")
+        expect(JSON.parse(body)).toMatchObject({
+          identity: saved.identity,
+          revision: collectionRevision,
+          operation,
+          noteIds: selected,
+        })
+        expect(saved.notes.map((note) => note.body)).toEqual(
+          operation === "delete-selected"
+            ? ["Unselected request"]
+            : ["First queued request", "Second queued request", "Unselected request"],
+        )
+        expect(saved.notes.every((note) => note.status === "open")).toBe(true)
+      } finally {
+        view.unmount()
+        toolbarTarget.remove()
+      }
+    },
+  )
+
   it("keeps follow-up drafts while polling and protects a deletion against later revisions", async () => {
     vi.useFakeTimers()
     const { saved, fetch } = savedNotesFixture()
@@ -1523,8 +1637,7 @@ describe("App()", () => {
     try {
       await act(() => vi.advanceTimersByTimeAsync(0))
       fireEvent.click(screen.getByRole("button", { name: copy.openNotes(1) }))
-      expect(screen.queryByRole("button", { name: "Note actions: 1" })).not.toBeInTheDocument()
-      expect(screen.getByRole("button", { name: `${threadCopy.delete}: 1` })).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Note actions: 1" })).toBeInTheDocument()
       fireEvent.click(screen.getByRole("button", { name: "Open note: Original feedback." }))
       fireEvent.change(screen.getByRole("textbox", { name: threadCopy.comments.replyLabel }), {
         target: { value: "Older unsaved draft." },
@@ -1552,7 +1665,8 @@ describe("App()", () => {
       ])
       expect(fetch.mock.calls.at(-1)?.[1]?.body).toContain('"expectedNoteRevision":2')
       fireEvent.click(screen.getByRole("button", { name: threadCopy.back }))
-      fireEvent.click(screen.getByRole("button", { name: `${threadCopy.delete}: 1` }))
+      fireEvent.click(screen.getByRole("button", { name: "Note actions: 1" }))
+      fireEvent.click(screen.getByRole("menuitem", { name: threadCopy.delete }))
       serverNote.revision = 4
       saved.revision++
       await act(() => vi.advanceTimersByTimeAsync(3000))
