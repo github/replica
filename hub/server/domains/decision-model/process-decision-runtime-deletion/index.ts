@@ -7,14 +7,15 @@ export async function processDecisionRuntimeDeletion(
     repositoryId: string
     actorMembershipId: string
     actorLogin: string
-    authorization?: "recorded_training_withdrawal"
     selectors: DecisionRuntimeDeletionSelectors
     reason: string
     idempotencyKey: string
   },
   dependencies: DecisionModelDependencies,
+  authority?: "recorded_training_withdrawal",
 ) {
-  if (input.authorization !== "recorded_training_withdrawal") {
+  // Only the reconciliation worker supplies authority from a persisted withdrawal.
+  if (authority !== "recorded_training_withdrawal") {
     await dependencies.authorization.requireRepositoryAdministrator({
       membershipId: input.actorMembershipId,
       repositoryId: input.repositoryId,
