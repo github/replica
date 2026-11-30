@@ -299,9 +299,14 @@ export function App({ config }: Props) {
             onForward={() => travel(navigation.index + 1)}
             onNavigate={navigate}
             onOpenTab={async () => {
+              const status = hub.status ?? (await hub.waitForStatus())
               await prototypeCanvasRequest("/api/prototype/open", config.token, {
                 method: "POST",
-                body: JSON.stringify({ url: address }),
+                body: JSON.stringify({
+                  url: address,
+                  name:
+                    status?.state === "connected" ? status.prototype?.name || undefined : undefined,
+                }),
               })
             }}
             onReload={reload}

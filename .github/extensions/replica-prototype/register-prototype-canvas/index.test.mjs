@@ -335,6 +335,62 @@ describe("registerPrototypeCanvas()", () => {
     })
   })
 
+  it("updates the browser title when a hostname becomes an explicit name on reopening", async () => {
+    await withContext(async (context) => {
+      const previousPath = process.env.PATH
+      const previousOutput = process.env.REPLICA_TEST_BROWSER_OUTPUT
+      const output = path.join(context.sessionWorkspacePath, "browser-url")
+      const opener = process.platform === "darwin" ? "open" : "xdg-open"
+      const command = path.join(context.sessionWorkspacePath, opener)
+      await writeFile(command, '#!/bin/sh\nprintf "%s" "$1" > "$REPLICA_TEST_BROWSER_OUTPUT"\n')
+      await chmod(command, 0o755)
+      process.env.PATH = `${context.sessionWorkspacePath}${path.delimiter}${previousPath || ""}`
+      process.env.REPLICA_TEST_BROWSER_OUTPUT = output
+      const ctx = {
+        instanceId: "name-reopen",
+        sessionId: "test-session",
+        session: { workingDirectory: context.repositoryPath },
+      }
+      let canvas
+      try {
+        canvas = await register(context, [])
+        const prototypeUrl = "http://localhost:3000/"
+        const opened = await canvas.open({ ...ctx, input: { prototypeUrl } })
+        const html = await (await fetch(opened.url)).text()
+        const { token } = JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1])
+        async function browserTitle() {
+          const response = await fetch(new URL("/api/prototype/open", opened.url), {
+            method: "POST",
+            headers: { "X-Replica-Canvas-Token": token },
+            body: JSON.stringify({ url: prototypeUrl }),
+          })
+          assert.equal(response.status, 200)
+          const browserUrl = await readFile(output, "utf8")
+          return (await (await fetch(browserUrl)).text()).match(/<title>(.*?)<\/title>/)[1]
+        }
+
+        assert.equal(await browserTitle(), "Replica prototype")
+        const reopened = await canvas.open({
+          ...ctx,
+          input: { prototypeUrl, name: "localhost" },
+        })
+        assert.equal(reopened.url, opened.url)
+        assert.equal(await browserTitle(), "localhost")
+        await canvas.open({ ...ctx, input: { prototypeUrl } })
+        assert.equal(await browserTitle(), "Replica prototype")
+      } finally {
+        try {
+          await canvas?.onClose(ctx)
+        } finally {
+          if (previousPath === undefined) delete process.env.PATH
+          else process.env.PATH = previousPath
+          if (previousOutput === undefined) delete process.env.REPLICA_TEST_BROWSER_OUTPUT
+          else process.env.REPLICA_TEST_BROWSER_OUTPUT = previousOutput
+        }
+      }
+    })
+  })
+
   it("toggles isolated thread samples on the same panel without sending work", async () => {
     await withContext(async (context) => {
       const prompts = []

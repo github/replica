@@ -1,11 +1,140 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { publicationHub, publicationState } from "@utils/resolve-prototype-publication/fixtures"
+import {
+  importedPrototype,
+  publicationHub,
+  publicationState,
+} from "@utils/resolve-prototype-publication/fixtures"
 import { isHubStatusRequest } from "./is-hub-status-request"
 import { App } from ".."
 
 describe("App()", () => {
+  it.each([
+    ["connected", "Saved Hub name", "Saved Hub name"],
+    ["connected", null, undefined],
+    ["unavailable", null, undefined],
+  ])(
+    "opens the current route with the available Hub name for %s and %s",
+    async (state, hubName, expectedName) => {
+      const startPage = "/settings?view=compact#details"
+      const target = `http://localhost:4321${startPage}`
+      const hub = {
+        ...publicationHub,
+        state,
+        localStartPage: startPage,
+        ...(state === "connected" ? { prototype: { ...importedPrototype, name: hubName } } : {}),
+      }
+      const fetch = vi.fn<(input: RequestInfo | URL, options?: RequestInit) => Promise<Response>>(
+        (input) => {
+          const path =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+          if (path === "/api/hub/events") return Promise.reject(new Error("No live connection"))
+          const data = isHubStatusRequest(path)
+            ? hub
+            : path === "/api/prototype/open"
+              ? { opened: true }
+              : path === "/api/hub/comments"
+                ? { comments: [], hasMore: false, nextCursor: null }
+                : publicationState
+          return Promise.resolve(Response.json(data))
+        },
+      )
+      vi.stubGlobal("fetch", fetch)
+      const view = render(
+        <App
+          config={{ name: "localhost", prototypeUrl: "http://localhost:4321/", token: "local" }}
+        />,
+      )
+      await waitFor(() =>
+        expect(screen.getByRole("textbox", { name: "Prototype address" })).toHaveValue(target),
+      )
+
+      fireEvent.click(screen.getByRole("button", { name: "Open preview in browser" }))
+      await waitFor(() =>
+        expect(fetch.mock.calls.filter(([path]) => path === "/api/prototype/open")).toHaveLength(1),
+      )
+      const request = fetch.mock.calls.find(([path]) => path === "/api/prototype/open")?.[1]
+      if (!request || typeof request.body !== "string") throw new Error("Expected a JSON request.")
+      expect(request.method).toBe("POST")
+      const body = JSON.parse(request.body) as { url?: unknown; name?: unknown }
+      expect(body.url).toBe(target)
+      expect(body.name ?? undefined).toBe(expectedName)
+      view.unmount()
+    },
+  )
+
+  it.each([
+    ["a delayed Hub response", "connected", "Saved Hub name"],
+    ["a failed Hub response", "failed", undefined],
+  ])("waits for %s before opening the browser", async (_scenario, outcome, expectedName) => {
+    let finishHubStatus!: () => void
+    let hubStatusReads = 0
+    const pendingHubStatus = new Promise<void>((resolve) => {
+      finishHubStatus = resolve
+    })
+    const target = "http://localhost:4321/settings?view=compact#details"
+    const fetch = vi.fn<(input: RequestInfo | URL, options?: RequestInit) => Promise<Response>>(
+      (input) => {
+        const path =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+        if (path === "/api/hub/events") return Promise.reject(new Error("No live connection"))
+        if (isHubStatusRequest(path)) {
+          hubStatusReads += 1
+          if (outcome === "connected" && hubStatusReads > 1) {
+            return Promise.resolve(Response.json({ state: "unavailable" }))
+          }
+          return pendingHubStatus.then(() =>
+            outcome === "failed"
+              ? Response.json({ error: "Hub lookup failed." }, { status: 503 })
+              : Response.json({
+                  ...publicationHub,
+                  state: "connected",
+                  prototype: { ...importedPrototype, name: "Saved Hub name" },
+                }),
+          )
+        }
+        const data =
+          path === "/api/prototype/open"
+            ? { opened: true }
+            : path === "/api/hub/comments"
+              ? { comments: [], hasMore: false, nextCursor: null }
+              : publicationState
+        return Promise.resolve(Response.json(data))
+      },
+    )
+    vi.stubGlobal("fetch", fetch)
+    const view = render(
+      <App config={{ name: "localhost", prototypeUrl: target, token: "local" }} />,
+    )
+    await screen.findByRole("button", { name: "prototype/welcome" })
+    await waitFor(() =>
+      expect(fetch.mock.calls.some(([path]) => isHubStatusRequest(path))).toBe(true),
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Open preview in browser" }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(fetch.mock.calls.filter(([path]) => path === "/api/prototype/open")).toHaveLength(0)
+
+    await act(async () => {
+      finishHubStatus()
+      await pendingHubStatus
+    })
+    await waitFor(() =>
+      expect(fetch.mock.calls.filter(([path]) => path === "/api/prototype/open")).toHaveLength(1),
+    )
+    const request = fetch.mock.calls.find(([path]) => path === "/api/prototype/open")?.[1]
+    if (!request || typeof request.body !== "string") throw new Error("Expected a JSON request.")
+    const body = JSON.parse(request.body) as { url?: unknown; name?: unknown }
+    expect(body.url).toBe(target)
+    expect(body.name ?? undefined).toBe(expectedName)
+    if (outcome === "failed")
+      expect(await screen.findAllByText(/Hub lookup failed\./)).not.toHaveLength(0)
+    view.unmount()
+  })
+
   it.each([
     [
       "http://localhost:4321/",

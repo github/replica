@@ -1,13 +1,30 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { createServer } from "node:http"
 import { describe, it } from "node:test"
 
 import { MAX_BROWSER_PREVIEW_URL_LENGTH } from "../agent-commands/index.mjs"
+import { createCanvasContext, currentCanvasContext } from "../create-canvas-context/index.mjs"
 import { startCanvasServer } from "./index.mjs"
 import { withContext } from "../test-support/with-context/index.mjs"
 
 function config(html) {
   return JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1])
+}
+
+function title(html) {
+  const text = html.match(/<title>([\s\S]*?)<\/title>/i)?.[1]
+  assert.notEqual(text, undefined, "The page has a title")
+  const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }
+  return text.replace(
+    /&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi,
+    (_reference, decimal, hex, name) =>
+      decimal
+        ? String.fromCodePoint(Number(decimal))
+        : hex
+          ? String.fromCodePoint(Number.parseInt(hex, 16))
+          : named[name.toLowerCase()],
+  )
 }
 
 describe("browser prototype preview", () => {
@@ -25,7 +42,8 @@ describe("browser prototype preview", () => {
         },
       )
       try {
-        const canvasConfig = config(await (await fetch(canvas.url)).text())
+        const canvasHtml = await (await fetch(canvas.url)).text()
+        const canvasConfig = config(canvasHtml)
         const target = new URL("/settings?view=compact#details", context.normalizedUrl)
         target.searchParams.set("rc.page.title", JSON.stringify("A & B"))
         const response = await fetch(new URL("/api/prototype/open", canvas.url), {
@@ -75,11 +93,254 @@ describe("browser prototype preview", () => {
         }
         assert.equal(launched.length, 1)
         assert.equal((await fetch(canvas.url)).status, 200)
+        assert.equal(title(canvasHtml), "Demo · Replica")
+        assert.equal(title(html), "Demo")
       } finally {
         await canvas.close()
       }
     })
   })
+
+  it("keeps each launched Hub name through reloads and option edits", async () => {
+    await withContext(async (context) => {
+      const launched = []
+      const canvas = await startCanvasServer(
+        context,
+        { send: assert.fail },
+        {
+          openBrowser: async (url) => {
+            launched.push(url)
+            return { ok: true }
+          },
+        },
+      )
+      try {
+        const { token } = config(await (await fetch(canvas.url)).text())
+        async function open(name) {
+          const response = await fetch(new URL("/api/prototype/open", canvas.url), {
+            method: "POST",
+            headers: { "X-Replica-Canvas-Token": token },
+            body: JSON.stringify({ url: context.normalizedUrl, name }),
+          })
+          assert.equal(response.status, 200)
+          return new URL(launched.at(-1))
+        }
+
+        const first = await open("Hub prototype")
+        const firstPage = await fetch(first)
+        assert.equal(firstPage.status, 200)
+        const firstHtml = await firstPage.text()
+        assert.equal(title(firstHtml), "Hub prototype")
+        assert.equal(firstHtml.includes(token), false)
+        assert.equal("token" in config(firstHtml), false)
+
+        const second = await open("Renamed Hub prototype")
+        assert.equal(title(await (await fetch(second)).text()), "Renamed Hub prototype")
+
+        const updated = new URL("/next?view=list#item", context.normalizedUrl)
+        updated.searchParams.set("rc.page.title", JSON.stringify("Edited & saved"))
+        first.searchParams.set("url", updated.href)
+        for (let reload = 0; reload < 2; reload++) {
+          const response = await fetch(first)
+          assert.equal(response.status, 200)
+          const html = await response.text()
+          assert.equal(title(html), "Hub prototype")
+          assert.equal(config(html).prototypeUrl, updated.href)
+        }
+      } finally {
+        await canvas.close()
+      }
+    })
+  })
+
+  for (const source of ["Hub", "canvas"]) {
+    it(`renders a ${source} name with HTML metacharacters safely as the browser title`, async () => {
+      await withContext(async (fixture) => {
+        const name = `R&D </title></script><script>window.compromised=true</script> "quoted" and 'saved'`
+        const context =
+          source === "canvas"
+            ? await createCanvasContext({
+                prototypeUrl: fixture.normalizedUrl,
+                name,
+                sessionWorkspacePath: fixture.sessionWorkspacePath,
+                repositoryPath: fixture.repositoryPath,
+              })
+            : fixture
+        let launched
+        const canvas = await startCanvasServer(
+          context,
+          { send: assert.fail },
+          {
+            openBrowser: async (url) => {
+              launched = url
+              return { ok: true }
+            },
+          },
+        )
+        try {
+          const { token } = config(await (await fetch(canvas.url)).text())
+          const response = await fetch(new URL("/api/prototype/open", canvas.url), {
+            method: "POST",
+            headers: { "X-Replica-Canvas-Token": token },
+            body: JSON.stringify({
+              url: context.normalizedUrl,
+              ...(source === "Hub" ? { name } : {}),
+            }),
+          })
+          assert.equal(response.status, 200)
+          const page = await fetch(launched)
+          assert.equal(page.status, 200)
+          const html = await page.text()
+          assert.equal(title(html), name)
+          assert.equal(html.includes("<script>window.compromised=true</script>"), false)
+        } finally {
+          await canvas.close()
+        }
+      })
+    })
+  }
+
+  it("opens and reloads a maximum-length address with a 255-character Unicode Hub name", async () => {
+    await withContext(async (context) => {
+      let launched
+      const canvas = await startCanvasServer(
+        context,
+        { send: assert.fail },
+        {
+          openBrowser: async (url) => {
+            launched = url
+            return { ok: true }
+          },
+        },
+      )
+      try {
+        const { token } = config(await (await fetch(canvas.url)).text())
+        const name = "🧪".repeat(255)
+        const target = new URL("/settings?view=compact#details", context.normalizedUrl)
+        target.searchParams.set("rc.page.title", JSON.stringify("A"))
+        target.searchParams.set("padding", "")
+        target.searchParams.set(
+          "padding",
+          "x".repeat(MAX_BROWSER_PREVIEW_URL_LENGTH - target.href.length),
+        )
+        assert.equal(target.href.length, MAX_BROWSER_PREVIEW_URL_LENGTH)
+        const response = await fetch(new URL("/api/prototype/open", canvas.url), {
+          method: "POST",
+          headers: { "X-Replica-Canvas-Token": token },
+          body: JSON.stringify({ url: target.href, name }),
+        })
+        assert.equal(response.status, 200)
+        const wrapper = new URL(launched)
+        const page = await fetch(wrapper)
+        assert.equal(page.status, 200)
+        assert.equal(title(await page.text()), name)
+
+        target.searchParams.set("rc.page.title", JSON.stringify("B"))
+        wrapper.searchParams.set("url", target.href)
+        const reload = await fetch(wrapper)
+        assert.equal(reload.status, 200)
+        const html = await reload.text()
+        assert.equal(title(html), name)
+        assert.equal(config(html).prototypeUrl, target.href)
+        assert.equal(html.includes(token), false)
+      } finally {
+        await canvas.close()
+      }
+    })
+  })
+
+  it("rejects oversized or malformed names without granting browser-only launch access", async () => {
+    await withContext(async (context) => {
+      const launched = []
+      const canvas = await startCanvasServer(
+        context,
+        { send: assert.fail },
+        {
+          openBrowser: async (url) => {
+            launched.push(url)
+            return { ok: true }
+          },
+        },
+      )
+      try {
+        const { token } = config(await (await fetch(canvas.url)).text())
+        const endpoint = new URL("/api/prototype/open", canvas.url)
+        function open(capability, name) {
+          return fetch(endpoint, {
+            method: "POST",
+            headers: { "X-Replica-Canvas-Token": capability },
+            body: JSON.stringify({ url: context.normalizedUrl, name }),
+          })
+        }
+        assert.equal((await open(token, "Saved Hub name")).status, 200)
+        const browserCapability = new URL(launched[0]).searchParams.get("document")
+        assert.ok(browserCapability)
+        for (const [label, name] of [
+          ["too many characters", "🧪".repeat(256)],
+          ["non-string input", { text: "not a name" }],
+          ["unpaired high surrogate", "\ud800"],
+          ["unpaired low surrogate", "\udc00"],
+        ]) {
+          assert.equal((await open(browserCapability, name)).status, 403, label)
+          assert.equal((await open(token, name)).status, 422, label)
+        }
+        assert.equal(launched.length, 1)
+      } finally {
+        await canvas.close()
+      }
+    })
+  })
+
+  for (const [scenario, prototypeUrl, name, expected] of [
+    ["an unnamed IPv6 host", "http://[::1]:3000/", undefined, "Replica prototype"],
+    ["an unnamed localhost host", "http://localhost:3000/", undefined, "Replica prototype"],
+    ["an explicit name equal to the host", "http://localhost:3000/", "localhost", "localhost"],
+  ]) {
+    it(`uses the correct title for ${scenario}, including after a checkout change`, async () => {
+      await withContext(async (fixture) => {
+        const context = await createCanvasContext({
+          prototypeUrl,
+          ...(name === undefined ? {} : { name }),
+          sessionWorkspacePath: fixture.sessionWorkspacePath,
+          repositoryPath: fixture.repositoryPath,
+        })
+        let launched
+        const canvas = await startCanvasServer(
+          context,
+          { send: assert.fail },
+          {
+            openBrowser: async (url) => {
+              launched = url
+              return { ok: true }
+            },
+          },
+        )
+        try {
+          const { token } = config(await (await fetch(canvas.url)).text())
+          async function openTitle() {
+            const response = await fetch(new URL("/api/prototype/open", canvas.url), {
+              method: "POST",
+              headers: { "X-Replica-Canvas-Token": token },
+              body: JSON.stringify({ url: prototypeUrl }),
+            })
+            assert.equal(response.status, 200)
+            const page = await fetch(launched)
+            assert.equal(page.status, 200)
+            return title(await page.text())
+          }
+
+          assert.equal(await openTitle(), expected)
+          execFileSync("git", ["checkout", "-qb", "feature/another"], {
+            cwd: fixture.repositoryPath,
+          })
+          await canvas.setContext(await currentCanvasContext(context))
+          assert.equal(await openTitle(), expected)
+        } finally {
+          await canvas.close()
+        }
+      })
+    })
+  }
 
   it("rejects missing or wrong browser capabilities and targets outside the original origin", async () => {
     await withContext(async (context) => {

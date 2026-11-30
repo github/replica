@@ -5,6 +5,7 @@ export function renderCanvasHtml(
     previewUrl?: string
     monitorPrototype?: boolean
     browserPreview?: boolean
+    browserTitle?: string
   },
   token?: string,
 ) {
@@ -32,7 +33,7 @@ export function renderCanvasHtml(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(context.name)} · Replica</title>
+  <title>${escapeHtml(context.browserPreview ? (context.browserTitle ?? "Replica prototype") : `${context.name} · Replica`)}</title>
   <link rel="stylesheet" href="/assets/renderer.css">
 </head>
 <body class="renderer-loading">

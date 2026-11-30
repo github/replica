@@ -103,6 +103,7 @@ export const copy = {
   prototypeFrameTitle: (name: string) => `${name} prototype`,
   startPageOrigin: "Hub returned a start page outside the prototype.",
   hubStatusUnavailable: (message: string) => `Hub status unavailable: ${message}`,
+  hubStatusTimeout: "Hub status is taking too long. The browser preview will use a fallback name.",
   hubBuildImported: "Hub imported this Build.",
   hubBuildMissing: "Hub has not imported a successful registered Build.",
   hubPublicationUnavailable: "Connect to Hub to verify publication.",

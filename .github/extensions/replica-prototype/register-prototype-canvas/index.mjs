@@ -1156,6 +1156,7 @@ export async function registerPrototypeCanvas(
           entry.context.stateId !== context.stateId ||
           entry.context.normalizedUrl !== context.normalizedUrl ||
           entry.context.name !== context.name ||
+          entry.context.explicitName !== context.explicitName ||
           entry.context.improvementThreadsSample !== context.improvementThreadsSample)
       ) {
         await prototype.setContext(context)

@@ -50,8 +50,10 @@ export async function createCanvasContext({
     .digest("hex")
     .slice(0, 24)
   const stateDirectory = path.join(sessionWorkspacePath, "replica-prototype")
+  const resolvedName = normalizeName(name, normalizedUrl)
   return {
-    name: normalizeName(name, normalizedUrl),
+    name: resolvedName,
+    explicitName: name === undefined ? null : resolvedName,
     normalizedUrl,
     sessionId,
     repositoryPath: resolvedRepositoryPath,
@@ -82,7 +84,7 @@ export async function currentCanvasContext(context) {
     return context
   return createCanvasContext({
     prototypeUrl: context.normalizedUrl,
-    name: context.name,
+    name: context.explicitName ?? undefined,
     repository: currentRepository,
     branch: currentBranch,
     publishedUrl: context.target.publishedUrl,
