@@ -121,6 +121,7 @@ describe("learning routes", () => {
     const deps = dependencies({
       authorizeRepositoryAdministration: vi.fn().mockResolvedValue(false),
       getOverview: vi.fn().mockResolvedValue({
+        administratorFollowUp: "Review a private export destination.",
         loadError: null,
         identityReviewCount: 0,
         suggestions: [],
@@ -152,6 +153,8 @@ describe("learning routes", () => {
           rejected: [{ id: "mem_1", reason: "Too broad." }],
         })
         expect(listRuns).not.toHaveBeenCalled()
+        expect(body).not.toHaveProperty("administratorFollowUp")
+        expect(body).toHaveProperty("loadError", null)
       },
     )
   })
@@ -259,7 +262,8 @@ describe("learning routes", () => {
     const deps = dependencies({
       automaticRunsEnabled: true,
       getOverview: vi.fn().mockResolvedValue({
-        loadError,
+        administratorFollowUp: loadError,
+        loadError: null,
         identityReviewCount: 1,
         suggestions: [suggestion],
         learnings: [],

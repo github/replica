@@ -472,9 +472,10 @@ describe("getLearningOverview()", () => {
     const first = await getLearningOverview(input)
     const reloaded = await getLearningOverview(input)
     for (const result of [first, reloaded]) {
-      expect(result.loadError).toContain(learningId)
-      expect(result.loadError).toContain(exportId)
-      expect(result.loadError).toContain(destination)
+      expect(result.administratorFollowUp).toContain(learningId)
+      expect(result.administratorFollowUp).toContain(exportId)
+      expect(result.administratorFollowUp).toContain(destination)
+      expect(result.loadError).toBeNull()
     }
     const statusCalls = vi
       .mocked(runLearningCommand)

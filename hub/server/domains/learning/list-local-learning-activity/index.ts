@@ -3,7 +3,7 @@ import { open } from "node:fs/promises"
 import { resolve } from "node:path"
 import { z } from "zod"
 
-import type { LearningActivityDay } from "../../../routes/api/learnings/types.ts"
+import type { LearningActivityDay } from "../types.ts"
 
 const count = z.number().int().nonnegative()
 const runSchema = z
