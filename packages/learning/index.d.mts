@@ -32,7 +32,7 @@ export interface AgentSessionRef {
 }
 
 /**
- * A note a person left on the prototype in the Replica canvas, as its improvement_batch returns
+ * A note a person left on the prototype in the Replica canvas, as its improvement_results returns
  * it. Other fields the canvas returns are ignored.
  */
 export interface PickAndPolishNote {
@@ -41,6 +41,7 @@ export interface PickAndPolishNote {
   body?: string | null
   anchor?: { route?: { pathname?: string }; tagName?: string; accessibleName?: string }
   thread?: {
+    messageOffset?: number
     originalAuthor?: { login: string }
     messages?: Array<{
       id: string
@@ -875,8 +876,9 @@ export interface LabelingUsage {
 }
 
 /**
- * Labels review comments. It receives only comments the review purpose may use, grouped in
- * threads, without their authors, and the themes already in use. It records nothing itself.
+ * Labels review feedback. It receives only feedback the review purpose may use, grouped in
+ * threads, without its authors or agent replies, and the themes already in use. It records
+ * nothing itself. Before each external request, it must call authorizeSend after connecting.
  */
 export interface MemoryLabeler {
   manifest: {
@@ -888,6 +890,7 @@ export interface MemoryLabeler {
   label(request: {
     threads: Array<{ comments: LabelingComment[] }>
     themes: Array<{ key: string; statement: string }>
+    authorizeSend<T>(start: () => Promise<T>): Promise<T>
   }): Promise<{ labels: ProposedLabel[]; usage?: LabelingUsage[] }>
   status?(): Promise<{
     signedIn: boolean
@@ -1334,6 +1337,12 @@ export interface LearningStore {
         capturedAt: string
       }>
     },
+    start: () => Promise<T>,
+  ): Promise<T>
+  /** Start a labeler request only while every observation it will read still allows review. */
+  authorizeLabeling<T>(
+    context: LearningContext,
+    eventIds: string[],
     start: () => Promise<T>,
   ): Promise<T>
   /** Start a drafting request only while the learning's evidence allows evaluation. */

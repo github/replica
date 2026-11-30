@@ -14,10 +14,11 @@ const THEMES = 200
 
 /**
  * Label the review comments a labeler has not been asked about. Messages a person sent a coding
- * agent count as comments too, grouped by session. The labeler sees only comments the
- * review purpose may use now, grouped in their threads, without who wrote them, and the themes
- * already in use so it can reuse their keys. Each label it returns is checked, then recorded as
- * the labeler's judgment under context.principal. Only a person turns a theme into a learning.
+ * agent count as comments too, grouped by session. The labeler sees only feedback the review
+ * purpose may use now, grouped in their threads, without who wrote it, and the themes already in
+ * use so it can reuse their keys. Agent replies are not sent as context. Each label it returns is
+ * checked, then recorded as the labeler's judgment under context.principal. Only a person turns a
+ * theme into a learning.
  *
  * Every comment the labeler was asked about ends up labeled or marked as having nothing to
  * label, including one whose label the contract refused, so it is not asked about that comment
@@ -49,12 +50,7 @@ export async function labelComments(
   const { episodes, events } = await store.queryObservations(context, {
     purpose: "review",
   })
-  const { comments, waiting, agentReplies } = labelingView(
-    episodes,
-    events,
-    context.principal.id,
-    since,
-  )
+  const { comments, waiting } = labelingView(episodes, events, context.principal.id, since)
   const selected = relabel
     ? comments.filter((event) => since === undefined || event.at >= since)
     : waiting
@@ -62,7 +58,8 @@ export async function labelComments(
     (event) => event.type === "annotation" && event.payload !== undefined,
   )
   const chosen = new Set(selected.slice(0, limit).map((event) => event.id))
-  const themes = knownThemes(annotations)
+  const themeEntries = knownThemes(annotations)
+  const themes = themeEntries.map(({ key, statement }) => ({ key, statement }))
   const result = {
     considered: 0,
     labeled: 0,
@@ -72,7 +69,7 @@ export async function labelComments(
     models: [],
     usage: { requests: 0, inputTokens: 0, outputTokens: 0, nanoAiu: 0 },
   }
-  const groups = batches(threadsOf(comments, chosen, agentReplies))
+  const groups = batches(threadsOf(comments, chosen))
   const sent = new Set()
   let invocations = 0
   try {
@@ -88,7 +85,18 @@ export async function labelComments(
       result.considered += asked.size
       let answer
       try {
-        answer = await labeler.label({ threads: batch, themes })
+        const eventIds = [
+          ...new Set([
+            ...batch.flatMap((thread) => thread.comments.map((comment) => comment.id)),
+            ...themeEntries.map(({ eventId }) => eventId),
+          ]),
+        ]
+        function authorizeSend(start) {
+          return store.authorizeLabeling(context, eventIds, start)
+        }
+        answer = await store.authorizeLabeling(context, eventIds, () =>
+          labeler.label({ threads: batch, themes, authorizeSend }),
+        )
       } catch (error) {
         try {
           addUsage(error?.details?.usage ?? [])
@@ -294,15 +302,6 @@ function labelingView(episodes, events, principalId, since) {
   const comments = [...copies.values()]
   return {
     comments,
-    // An agent's replies are context only, so a person's "Yes, use that" can be read
-    // against what the agent proposed.
-    agentReplies: events.filter(
-      (event) =>
-        event.type === "agent_message" &&
-        typeof event.payload?.text === "string" &&
-        !retracted.has(event.id) &&
-        !superseded.has(event.id),
-    ),
     waiting: comments.filter(
       (event) => !done.has(keyOf(event)) && (since === undefined || event.at >= since),
     ),
@@ -341,25 +340,24 @@ function knownThemes(annotations) {
   const themes = new Map()
   for (const event of annotations) {
     const { key, statement } = event.payload.theme
-    const entry = themes.get(key) ?? { key, statement, uses: 0 }
+    const entry = themes.get(key) ?? { key, statement, uses: 0, eventId: event.id }
     entry.statement = statement
+    entry.eventId = event.id
     entry.uses++
     themes.set(key, entry)
   }
   return [...themes.values()]
     .sort((left, right) => right.uses - left.uses || (left.key < right.key ? -1 : 1))
     .slice(0, THEMES)
-    .map(({ key, statement }) => ({ key, statement }))
+    .map(({ key, statement, eventId }) => ({ key, statement, eventId }))
 }
 
 /**
- * Split long threads into bounded sections. Other comments provide context, marked
- * label: false, so a reply can be read against nearby feedback. An agent's replies are
- * context too, marked from: "agent".
+ * Split long threads into bounded sections. Other feedback provides context, marked label: false.
  */
-function threadsOf(comments, chosen, agentReplies = []) {
+function threadsOf(comments, chosen) {
   const threads = new Map()
-  for (const event of [...comments, ...agentReplies]) {
+  for (const event of comments) {
     const list = threads.get(event.episodeId) ?? []
     list.push(event)
     threads.set(event.episodeId, list)
@@ -375,21 +373,17 @@ function threadsOf(comments, chosen, agentReplies = []) {
       size = JSON.stringify({ comments: [] }).length
     }
     for (const event of inOrder(list)) {
-      const fromAgent = event.type === "agent_message"
       const comment = {
         id: event.id,
         label: chosen.has(event.id),
-        ...(fromAgent ? { from: "agent" } : {}),
-        text: withoutModelInstructions(
-          oneLine(fromAgent ? event.payload.text : feedbackText(event)),
-        ).slice(0, COMMENT_CHARS),
+        text: withoutModelInstructions(oneLine(feedbackText(event))).slice(0, COMMENT_CHARS),
         ...where(event.payload.context),
       }
       const length = JSON.stringify(comment).length + (section.length ? 1 : 0)
       if (section.length && size + length > BATCH_CHARS - 2) {
         const preceding = section
           .slice(-2)
-          .map(({ id, from, text }) => ({ id, label: false, ...(from ? { from } : {}), text }))
+          .map(({ id, text }) => ({ id, label: false, text }))
           .reverse()
         finish()
         for (const context of preceding) {
