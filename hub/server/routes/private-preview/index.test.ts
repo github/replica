@@ -313,6 +313,7 @@ describe("private preview Hub routes", () => {
     )
 
     const ticket = readAutoForm(handoff, `${readerOrigin}${address.exchange}`, "grant")
+    expect(handoff.body).not.toContain('name="resume"')
     const { id } = proof.read(continuation, address)!
     expect(ticket).toBe(`${id}.${grant}`)
     expect(authority.issue).toHaveBeenCalledExactlyOnceWith(digest(session), address, challenge, {
@@ -379,7 +380,13 @@ describe("private preview Hub routes", () => {
     const challenge = randomBytes(32).toString("hex")
     // A Reader clock behind the database must not make renewal fail.
     vi.spyOn(Date, "now").mockReturnValueOnce(Date.now() - 5 * 60_000)
-    const state = proof.startResume(address, buildId, challenge, "/checkout/?step=2")!
+    // A long Controls query no longer fits a reader cookie, so its signed state returns with the grant.
+    const state = proof.startResume(
+      address,
+      buildId,
+      challenge,
+      `/checkout/?step=2&controls=${"x".repeat(2000)}`,
+    )!
 
     const handoff = await request(
       address.launchReturn,
@@ -390,6 +397,7 @@ describe("private preview Hub routes", () => {
     expect(readAutoForm(handoff, `${readerOrigin}${address.exchange}`, "grant")).toBe(
       `${state.id}.${grant}`,
     )
+    expect(readAutoForm(handoff, `${readerOrigin}${address.exchange}`, "resume")).toBe(state.token)
     expect(authority.issue).toHaveBeenCalledExactlyOnceWith(digest(session), address, challenge, {
       id: state.id,
       buildId,

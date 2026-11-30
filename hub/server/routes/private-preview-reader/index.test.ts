@@ -131,11 +131,12 @@ async function startReader(startPage = "/", inline = false) {
     })
   }
 
-  function exchangeTicket(ticket: string, cookie?: string, target = address) {
+  // A renewal's signed state returns from Hub beside its grant.
+  function exchangeTicket(ticket: string, cookie?: string, target = address, resume?: string) {
     return request(target.exchange, {
       method: "POST",
       headers: { ...formHeaders, ...(cookie ? { cookie } : {}) },
-      body: new URLSearchParams({ grant: ticket }).toString(),
+      body: new URLSearchParams({ grant: ticket, ...(resume ? { resume } : {}) }).toString(),
     })
   }
 
@@ -497,6 +498,7 @@ describe("createPrivatePreviewReader()", () => {
       "/previews/github/0901/1201",
       "/previews/github/901/run",
       "/previews/github/901/1201%2F",
+      "/previews/github/901%2F1201",
     ]) {
       const response = await request(`${malformed}${query}`, { headers: reload })
       expect(response.status, malformed).toBe(404)
@@ -695,11 +697,71 @@ describe("createPrivatePreviewReader()", () => {
     expect(resume.challenge).toBe(digest(cookieValue(resumeCookie).split(".")[0]!))
 
     const grant = randomBytes(32).toString("base64url")
-    const renewed = await exchangeTicket(`${resume.id}.${grant}`, cookiePair(resumeCookie))
+    const renewed = await exchangeTicket(
+      `${resume.id}.${grant}`,
+      cookiePair(resumeCookie),
+      address,
+      token,
+    )
 
     expect(renewed.status).toBe(303)
     expect(renewed.headers.location).toBe(`${address.mount}${page.slice(1)}`)
     expect(exchange).toHaveBeenLastCalledWith(grant, address, resume.challenge)
+  })
+
+  it("renews a long route whose query a start page would refuse, keeping it out of the cookie", async () => {
+    const { request, exchangeTicket, signIn } = await startReader()
+    const { marker, browser } = await signIn()
+    const page = `/search/${"p".repeat(1500)}?q=C%3A%5CUsers&note=a%0Ab&controls=${"x".repeat(1900)}`
+
+    const navigation = await request(`${address.mount}${page.slice(1)}`, {
+      headers: { ...navigationHeaders(marker, browser), "sec-fetch-site": "none" },
+    })
+
+    expect(navigation.status).toBe(200)
+    const token = formValue(
+      navigation.body,
+      `${settings.hubOrigin}${address.launchReturn}`,
+      "resume",
+    )!
+    const resume = proof.readResume(token, address)!
+    expect(resume.page).toBe(page)
+    const resumeCookie = navigation.headers["set-cookie"]![0]!
+    expect(cookieValue(resumeCookie)).toMatch(/^[A-Za-z0-9_-]{43}$/)
+
+    const renewed = await exchangeTicket(
+      `${resume.id}.${randomBytes(32).toString("base64url")}`,
+      cookiePair(resumeCookie),
+      address,
+      token,
+    )
+    expect(renewed.status).toBe(303)
+    expect(renewed.headers.location).toBe(`${address.mount}${page.slice(1)}`)
+  })
+
+  it("does not exchange a renewal without its own signed state from Hub", async () => {
+    const { request, exchangeTicket, signIn, exchange } = await startReader()
+    const { marker, browser } = await signIn()
+    async function renewal() {
+      const navigation = await request(address.mount, {
+        headers: navigationHeaders(marker, browser),
+      })
+      const token = formValue(
+        navigation.body,
+        `${settings.hubOrigin}${address.launchReturn}`,
+        "resume",
+      )!
+      return { token, cookie: cookiePair(navigation.headers["set-cookie"]![0]!) }
+    }
+    const first = await renewal()
+    const second = await renewal()
+    const { id } = proof.readResume(first.token, address)!
+    const ticket = `${id}.${randomBytes(32).toString("base64url")}`
+    exchange.mockClear()
+
+    for (const resume of [undefined, second.token])
+      expect((await exchangeTicket(ticket, first.cookie, address, resume)).status).toBe(404)
+    expect(exchange).not.toHaveBeenCalled()
   })
 
   it("does not accept a launch route on a renewal", async () => {
@@ -723,6 +785,7 @@ describe("createPrivatePreviewReader()", () => {
       body: new URLSearchParams({
         grant: `${id}.${randomBytes(32).toString("base64url")}`,
         page: "/elsewhere",
+        resume: token,
       }).toString(),
     })
 
@@ -753,6 +816,8 @@ describe("createPrivatePreviewReader()", () => {
     const renewed = await exchangeTicket(
       `${id}.${randomBytes(32).toString("base64url")}`,
       cookiePair(navigation.headers["set-cookie"]![0]!),
+      address,
+      token,
     )
 
     expect(renewed.status).toBe(404)
@@ -777,6 +842,8 @@ describe("createPrivatePreviewReader()", () => {
     const renewed = await exchangeTicket(
       `${id}.${randomBytes(32).toString("base64url")}`,
       cookiePair(navigation.headers["set-cookie"]![0]!),
+      address,
+      token,
     )
 
     expect(exchange).toHaveBeenCalled()
@@ -828,6 +895,8 @@ describe("createPrivatePreviewReader()", () => {
     const renewed = await exchangeTicket(
       `${id}.${randomBytes(32).toString("base64url")}`,
       cookiePair(navigation.headers["set-cookie"]![0]!),
+      address,
+      token,
     )
 
     expect(renewed.status).toBe(404)
