@@ -64,6 +64,167 @@ it("reports an ordinary comment-loading failure outside the Comments sidebar", a
   expect(within(sidebar).queryByText("Comments could not be loaded.")).not.toBeInTheDocument()
 })
 
+it("reports background comment refresh failures after two consecutive failures", async () => {
+  vi.useFakeTimers()
+  let failedReads = 0
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+      if (path === "/api/hub/events")
+        return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+      if (path.startsWith("/api/hub/comments") && failedReads > 0) {
+        failedReads--
+        return Promise.reject(new Error("Offline"))
+      }
+      return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+    }),
+  )
+  render(<div id="canvas-review-controls" />)
+  const view = render(
+    <ThemeProvider>
+      <CanvasReviewFeedback>
+        <PrototypeCanvasHubPanel
+          config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+          frameRef={createRef<HTMLIFrameElement>()}
+          status={{ ...publicationHub, state: "connected", prototype: importedPrototype }}
+          onStatusChange={async () => {}}
+          onSelectHub={async () => {}}
+          onConnect={() => {}}
+          onClose={() => {}}
+          open
+        />
+      </CanvasReviewFeedback>
+    </ThemeProvider>,
+  )
+  try {
+    fireEvent.click(screen.getByRole("button", { name: /^Comments, 0/ }))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    failedReads = 2
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    const notifications = screen.getByRole("region", { name: "Comment notifications" })
+    expect(within(notifications).getByRole("alert")).toHaveTextContent(/load comments.*extension/i)
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it("reports lost comment access on the first background refresh", async () => {
+  vi.useFakeTimers()
+  let denyAccess = false
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+      if (path === "/api/hub/events")
+        return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+      return Promise.resolve(
+        denyAccess
+          ? Response.json({ error: "Access revoked." }, { status: 403 })
+          : Response.json({ comments: [], hasMore: false, nextCursor: null }),
+      )
+    }),
+  )
+  render(<div id="canvas-review-controls" />)
+  const view = render(
+    <ThemeProvider>
+      <CanvasReviewFeedback>
+        <PrototypeCanvasHubPanel
+          config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+          frameRef={createRef<HTMLIFrameElement>()}
+          status={{ ...publicationHub, state: "connected", prototype: importedPrototype }}
+          onStatusChange={async () => {}}
+          onSelectHub={async () => {}}
+          onConnect={() => {}}
+          onClose={() => {}}
+          open
+        />
+      </CanvasReviewFeedback>
+    </ThemeProvider>,
+  )
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    denyAccess = true
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(screen.getByRole("alert")).toHaveTextContent("Access revoked.")
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it.each(["closure", "error event"])(
+  "reports repeated live connection %s and clears the warning when events arrive",
+  async (failure) => {
+    vi.useFakeTimers()
+    let liveAttempts = 0
+    let sendEvent: ((chunk: Uint8Array) => void) | undefined
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+        if (path === "/api/hub/events") {
+          liveAttempts++
+          return Promise.resolve(
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start(controller) {
+                  if (liveAttempts <= 2) {
+                    if (failure === "error event")
+                      controller.enqueue(new TextEncoder().encode("event: error\ndata: {}\n\n"))
+                    controller.close()
+                  } else sendEvent = (chunk) => controller.enqueue(chunk)
+                },
+              }),
+            ),
+          )
+        }
+        return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+      }),
+    )
+    render(<div id="canvas-review-controls" />)
+    const view = render(
+      <ThemeProvider>
+        <CanvasReviewFeedback>
+          <PrototypeCanvasHubPanel
+            config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+            frameRef={createRef<HTMLIFrameElement>()}
+            status={{ ...publicationHub, state: "connected", prototype: importedPrototype }}
+            onStatusChange={async () => {}}
+            onSelectHub={async () => {}}
+            onConnect={() => {}}
+            onClose={() => {}}
+            open
+          />
+        </CanvasReviewFeedback>
+      </ThemeProvider>,
+    )
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(5_000))
+      expect(screen.getByRole("alert")).toHaveTextContent(/live updates paused/i)
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      expect(screen.getByRole("alert")).toHaveTextContent(/live updates paused/i)
+      await act(async () => {
+        if (!sendEvent) throw new Error("Expected the live connection to reopen.")
+        sendEvent(new TextEncoder().encode(": heartbeat\n\n"))
+        await Promise.resolve()
+      })
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  },
+)
+
 it("reports a comment sync failure externally without exposing local storage details", async () => {
   render(<div id="canvas-review-controls" />)
   vi.stubGlobal(

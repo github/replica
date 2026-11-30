@@ -35,7 +35,7 @@ function noteKey(note: SelectedNote) {
 export function useSavedNotes(token: string | undefined) {
   const [state, setState] = useState<SavedNotes | null>(null)
   const [error, setError] = useState("")
-  const [refreshError, setRefreshError] = useState("")
+  const [refreshErrors, setRefreshErrors] = useState({ read: "", sync: "" })
   const [busy, setBusy] = useState(false)
   const current = useRef<SavedNotes | null>(null)
   const pending = useRef(false)
@@ -45,6 +45,8 @@ export function useSavedNotes(token: string | undefined) {
   const backgroundSync = useRef<Promise<void> | null>(null)
   const mounted = useRef(false)
   const generation = useRef(0)
+  const readFailures = useRef(0)
+  const syncFailures = useRef(0)
 
   function accept(value: SavedNotes) {
     if (!mounted.current) return
@@ -65,6 +67,8 @@ export function useSavedNotes(token: string | undefined) {
       try {
         const value = await prototypeCanvasRequest<SavedNotes>("/api/improvement-notes", token!)
         if (pending.current || started !== generation.current || cancelled) return
+        readFailures.current = 0
+        setRefreshErrors((previous) => ({ ...previous, read: "" }))
         accept(value)
         if (Date.now() - lastSync > 15_000) {
           lastSync = Date.now()
@@ -75,25 +79,60 @@ export function useSavedNotes(token: string | undefined) {
               method: "POST",
               body: JSON.stringify({ identity: value.identity, revision: value.revision }),
             },
-          ).then((value) => {
-            if (!cancelled) accept(value)
-          })
+          )
+            .then((value) => {
+              if (!cancelled) {
+                syncFailures.current = 0
+                setRefreshErrors((previous) => ({ ...previous, sync: "" }))
+                accept(value)
+              }
+            })
+            .catch((problem: unknown) => {
+              if (!cancelled) {
+                syncFailures.current += 1
+                const accessDenied =
+                  problem instanceof Error &&
+                  "statusCode" in problem &&
+                  (problem.statusCode === 401 || problem.statusCode === 403)
+                if (accessDenied) {
+                  current.current = null
+                  setState(null)
+                  setError("")
+                }
+                if (accessDenied || syncFailures.current >= 2)
+                  setRefreshErrors((previous) => ({
+                    ...previous,
+                    sync: problem instanceof Error ? problem.message : String(problem),
+                  }))
+              }
+              throw problem
+            })
           backgroundSync.current = syncing
           try {
             await syncing
+          } catch {
+            // Foreground actions waiting for the sync receive the original failure.
           } finally {
             if (backgroundSync.current === syncing) backgroundSync.current = null
           }
         }
-        if (!cancelled) setRefreshError("")
       } catch (problem) {
         if (!cancelled) {
-          if (problem instanceof Error && "statusCode" in problem && problem.statusCode === 403) {
+          readFailures.current += 1
+          const forbidden =
+            problem instanceof Error &&
+            "statusCode" in problem &&
+            (problem.statusCode === 401 || problem.statusCode === 403)
+          if (forbidden) {
             current.current = null
             setState(null)
             setError("")
           }
-          setRefreshError(problem instanceof Error ? problem.message : String(problem))
+          if (!current.current || forbidden || readFailures.current >= 2)
+            setRefreshErrors((previous) => ({
+              ...previous,
+              read: problem instanceof Error ? problem.message : String(problem),
+            }))
         }
       } finally {
         refreshing = false
@@ -261,5 +300,12 @@ export function useSavedNotes(token: string | undefined) {
     }
   }
 
-  return { state, error: error || refreshError, busy, change, createAndFix, capture }
+  return {
+    state,
+    error: error || refreshErrors.read || refreshErrors.sync,
+    busy,
+    change,
+    createAndFix,
+    capture,
+  }
 }

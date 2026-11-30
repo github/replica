@@ -26,6 +26,7 @@ function PublicationDemo({
   catalogState = "ready",
   serverState = "empty",
   withPickAndPolish = false,
+  notesLoadFailed = false,
   withPendingFix = false,
   onImproveContext,
 }: {
@@ -37,6 +38,7 @@ function PublicationDemo({
   catalogState?: "ready" | "default" | "loading" | "failed" | "submission-failed"
   serverState?: string
   withPickAndPolish?: boolean
+  notesLoadFailed?: boolean
   withPendingFix?: boolean
   onImproveContext?: () => void
 }) {
@@ -272,6 +274,7 @@ function PublicationDemo({
           nextCursor: null,
         }
       else if (withPickAndPolish && path.startsWith("/api/improvement-notes")) {
+        if (notesLoadFailed) throw new TypeError("Load failed")
         const input = z
           .object({
             anchor: REVIEW_ANCHOR_SCHEMA.optional(),
@@ -363,6 +366,7 @@ function PublicationDemo({
     catalogState,
     serverState,
     withPickAndPolish,
+    notesLoadFailed,
     withPendingFix,
     onImproveContext,
   ])
@@ -665,6 +669,25 @@ export const CommentsAndPickAndPolish: Story = {
     await expect(
       canvas.queryByText("Annotation needs the updated Replica preview bridge."),
     ).toBeNull()
+  },
+}
+
+export const NotesConnectionFailed: Story = {
+  args: {
+    scenario: "Published",
+    withPickAndPolish: true,
+    notesLoadFailed: true,
+  },
+  render: (args) => (
+    <PublicationDemo
+      {...args}
+      prototypeUrl={new URL("/prototype-preview/index.html", window.location.href).href}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert", {}, { timeout: 5_000 })).toHaveTextContent(
+      /Could not load your notes.*extension.*Reopen/,
+    )
   },
 }
 

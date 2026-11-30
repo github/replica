@@ -97,6 +97,41 @@ describe("useHubStatus()", () => {
       branch: publicationHub.branch,
       hubOrigin: publicationHub.hubOrigin,
     })
-    expect(props.onError).toHaveBeenCalledWith("Offline")
+    expect(props.onError).toHaveBeenCalledWith(expect.stringMatching(/Hub connection.*extension/))
+  })
+
+  it("reports a background Hub failure only after two consecutive checks", async () => {
+    const connected = { ...publicationHub, state: "connected", prototype: importedPrototype }
+    const fetch = vi.fn((path: string) =>
+      path === "/api/hub/open"
+        ? Promise.resolve(Response.json(connected))
+        : Promise.reject(new Error("Offline")),
+    )
+    const { result, props } = mount(fetch)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(result.current.status).toEqual(connected)
+
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status).toEqual(connected)
+    expect(props.onError).not.toHaveBeenCalled()
+
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status?.state).toBe("unavailable")
+    expect(props.onError).toHaveBeenCalledOnce()
+  })
+
+  it("reports lost Hub access on the first background check", async () => {
+    const fetch = vi.fn((path: string) =>
+      Promise.resolve(
+        path === "/api/hub/open"
+          ? Response.json(publicationHub)
+          : Response.json({ error: "Access revoked." }, { status: 403 }),
+      ),
+    )
+    const { result, props } = mount(fetch)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status?.state).toBe("unavailable")
+    expect(props.onError).toHaveBeenCalledWith("Access revoked.")
   })
 })
