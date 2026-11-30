@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { z } from "zod"
 import { LearningError } from "./errors.mjs"
 
-// Agents see a code and message only for this exact class, so hosts need it too.
+// Agents see a safe code-specific message for this class, so hosts need it too.
 export { LearningError }
 
 const SUBMIT_AT_END =
@@ -12,6 +12,29 @@ const SUBMIT_AT_END =
 // conversation after every request instead. A resent session stores only what's new.
 const SUBMIT_EACH_REQUEST =
   "After you finish each request, call submit_session with the conversation so far, using the same sessionId each time, so feedback can become new learnings. For long conversations send chunks of at most 5,000 messages, setting messageOffset to the number of earlier messages. Do not wait for the session to end. If you completed a Pick & polish batch, also pass the notes returned by improvement_results unchanged as pickAndPolishNotes. Those notes include the confirmed Copilot replies; do not send the earlier immutable batch notes instead."
+
+const SAFE_LEARNING_ERROR_MESSAGES = Object.freeze({
+  invalid_input: "The request was invalid.",
+  invalid_record: "A learning record is invalid.",
+  scope_violation: "This operation is outside the configured repository scope.",
+  purpose_not_granted: "The required purpose is not covered by an active grant.",
+  grant_inactive:
+    "A person must add an active grant. For local MCP, run replica-learning grants add --purpose review --purpose instruction --purpose evaluation --source agent_session --basis 'Agreed to learn from chats in this repository.' --by github:YOUR_LOGIN. If this server has --grant, run replica-learning grants list to find an active grant, add --grant CHAT_GRANT_ID to its command, then restart Copilot. Hosted tools should use their grant controls.",
+  not_found: "The requested learning record was not found.",
+  conflict: "The data changed during this operation. Refresh it before retrying.",
+  stale_review: "This review is out of date. Refresh the learning before deciding.",
+  identity_revalidation_required: "The repository identity needs confirmation before continuing.",
+  invalid_transition: "This decision is not available for the learning's current state.",
+  human_required: "A human decision is required.",
+  provider_incompatible: "The configured provider does not support this operation.",
+  storage_corrupt: "The learning store is damaged and cannot complete this request.",
+  storage_outcome_unknown:
+    "The outcome could not be confirmed. Check stored state before retrying.",
+  unsupported:
+    "The configured provider does not support this operation. Review its capabilities and data destination; if its destination is unknown, a person can add an explicit grant with replica-learning grants add --purpose review --purpose instruction --purpose evaluation --source agent_session --basis 'Agreed to learn from chats in this repository.' --by github:YOUR_LOGIN. Hosted tools should use their grant controls.",
+  unauthorized: "The configured service rejected its credentials.",
+  unavailable: "The configured service is currently unavailable.",
+})
 
 function instructionsFor(submitEachRequest) {
   return `This server holds the learnings a team accepted from past reviews of its prototypes.
@@ -121,8 +144,8 @@ const pickAndPolishNote = z.object({
  *   onError?: (error: unknown) => void
  * }} [options]
  *   submitEachRequest asks the agent to submit after every request rather than when
- *   the session ends. onError receives any failure that is not a LearningError, so the
- *   host can log the cause the agent is not shown.
+ *   the session ends. onError receives the original failure for host-side diagnostics;
+ *   the agent sees only a safe summary.
  */
 export function createLearningMcpServer(
   backend,
@@ -138,13 +161,11 @@ export function createLearningMcpServer(
       try {
         return { content: [{ type: "text", text: JSON.stringify(await call(input), null, 2) }] }
       } catch (error) {
-        // Other errors may name local paths or internals, so the agent gets a plain
-        // message instead.
-        if (!(error instanceof LearningError)) onError?.(error)
-        const text =
-          error instanceof LearningError
-            ? `${error.code}: ${error.message}`
-            : "The learning store could not complete this request."
+        onError?.(error)
+        const code = error instanceof LearningError ? error.code : null
+        const text = Object.hasOwn(SAFE_LEARNING_ERROR_MESSAGES, code)
+          ? `${code}: ${SAFE_LEARNING_ERROR_MESSAGES[code]}`
+          : "The learning store could not complete this request."
         return { isError: true, content: [{ type: "text", text }] }
       }
     })

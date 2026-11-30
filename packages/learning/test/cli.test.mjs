@@ -3415,7 +3415,7 @@ describe("replica-learning CLI: guard rails", () => {
       const guidance = await mcp.call("get_guidance", { task: "Build the form" })
 
       assert.equal(guidance.error, true)
-      assert.match(guidance.data, /origin changed/i)
+      assert.match(guidance.data, /^conflict: The data changed during this operation\./)
       assert.equal(JSON.stringify(guidance).includes(proposal.content), false)
     } finally {
       assert.equal(await mcp.close(), 0)
@@ -4449,8 +4449,8 @@ describe("replica-learning CLI: guard rails", () => {
       used: [],
     })
 
-    assert.match(submitted.data, /Git already tracks files/)
-    assert.match(report.data, /Git already tracks files/)
+    assert.match(submitted.data, /^invalid_input: The request was invalid\./)
+    assert.match(report.data, /^invalid_input: The request was invalid\./)
     assert.deepEqual(readdirSync(path.join(repo, ".replica", "learning")).sort(), before)
     assert.equal(await mcp.close(), 0)
   })
@@ -4604,8 +4604,9 @@ describe("replica-learning CLI: guard rails", () => {
     const withoutForms = await connect(repo, ["--actor", "agent:copilot"])
     const unavailable = await withoutForms.call("submit_session", conversation)
     assert.equal(unavailable.error, true)
-    assert.match(unavailable.data, /client can't show the person a consent form/)
-    assert.match(unavailable.data, /grants add --purpose review --purpose instruction/)
+    assert.match(unavailable.data, /active grant/)
+    assert.match(unavailable.data, /replica-learning grants add/)
+    assert.match(unavailable.data, /--purpose review --purpose instruction/)
     assert.match(unavailable.data, /--source agent_session/)
     assert.equal(await withoutForms.close(), 0)
 
@@ -5418,7 +5419,10 @@ describe("replica-learning CLI: local learning setup", () => {
 
     assert.equal(refused.error, true)
     assert.equal(mcp.forms.length, 0)
-    assert.match(refused.data, /does not declare its destination/)
+    assert.match(
+      refused.data,
+      /^unsupported: The configured provider does not support this operation\./,
+    )
     assert.match(refused.data, /grants add --purpose review --purpose instruction/)
     assert.match(refused.data, /--source agent_session/)
     assert.equal(

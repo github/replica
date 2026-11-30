@@ -5,8 +5,8 @@ export { LearningError } from "./index.mjs"
 
 /**
  * What a host supplies to serve the learning tools. Each method receives the tool's
- * checked input and returns the JSON the agent sees. Throw a LearningError to give the
- * agent its code and message; any other error reaches the agent as a generic failure.
+ * checked input and returns the JSON the agent sees. A LearningError with a known code
+ * gives the agent a safe summary; all other errors produce a generic failure message.
  */
 export interface LearningMcpBackend {
   getGuidance(input: {
@@ -79,7 +79,7 @@ export function createLearningMcpServer(
     version?: string
     /** Asks the agent to submit after every request, not when the session ends. */
     submitEachRequest?: boolean
-    /** Gets failures the agent sees only as a generic error, so the host can log. */
+    /** Receives original failures for host-side diagnostics; details are not sent to agents. */
     onError?: (error: unknown) => void
   },
 ): McpServer
