@@ -119,7 +119,9 @@ Public sharing shares no cookies with Hub. In Production, Hub uses `replica.core
 
 - Links on the generated hostname break if the reader's app or Container Apps environment is recreated without a custom domain.
 - `azurecontainerapps.io` is not a public suffix, so browsers treat every generated Container Apps hostname as one site, including apps in other environments and other tenants. Those apps can send same-site requests to the reader and set cookies it receives. The reader serves nothing secret to such requests: responses are same-origin only, and a forged share cookie can open only a passwordless share whose link the sender already has, or hide real cookies in that browser.
-- The same applies in reverse to a Hub on its generated hostname: shared prototypes would be same-site with it. PR 3 therefore enables public sharing only when Hub uses a custom domain. Production meets this; Hub's cookies there are host-only on `replica.coreai.design`.
+- The same applies in reverse to a Hub on its generated hostname: shared prototypes would be same-site with it. By default, Hub and the setup wizard refuse to enable public sharing while Hub uses a generated hostname. Production uses a custom domain, so the default holds there; Hub's cookies are host-only on `replica.coreai.design`.
+
+A non-production installation, such as Staging, can opt in anyway with `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE=true`. The setup wizard offers this only for non-production installations and warns about the shared-site trade-off first. The risk is accepted there because a Hub on a generated hostname is already same-site with every Container App, shared or not. Its real protections are its host-only `__Host-` cookies and exact-origin request checks, which sharing does not change.
 
 ### Request checks
 
@@ -145,8 +147,8 @@ Hub revokes by overwriting `policy.json` with `state: "revoked"` during the user
 | PR | Scope | Depends on |
 | --- | --- | --- |
 | 1. Public reader and export contract | Reader, start command, manifest and policy schemas, storage keys, password hashing, adapters, tests and docs. Not deployed or enabled. | None |
-| 2. Hub export and share records | Additive `ShareLink` columns for backend, export state and password flag; export and revoke jobs; share API and **Share links** UI; eligibility message; legacy links unchanged | PR 1 contract |
-| 3. Terraform and setup wizard | Export storage account and container, reader Container App and identity, container-scoped grants, the reader's generated hostname with an optional custom domain setting, settings on Hub and reader, disabled by default and refused while Hub uses a generated hostname | PR 1 start command and settings |
+| 2. Hub export and share records | Additive `ShareLink` columns for backend, export state and password flag; export and revoke jobs; share API and **Share links** UI; eligibility message; refusal to enable while Hub's own hostname is a generated `azurecontainerapps.io` one, unless `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE=true`; legacy links unchanged | PR 1 contract |
+| 3. Terraform and setup wizard | Export storage account and container, reader Container App and identity, container-scoped grants, the reader's generated hostname with an optional custom domain setting, settings on Hub and reader, disabled by default and refused while Hub uses a generated hostname; the wizard sets the shared-site override only for non-production installations | PR 1 start command and settings |
 
 PR 2 and PR 3 can proceed in parallel after PR 1. Enabling public sharing needs all three, plus a non-production end-to-end check with a real framework-built `proto/*` Build.
 
@@ -163,3 +165,4 @@ The Replica maintainers accepted these on November 29, 2026:
 | Existing `ShareLink` rows | Left unchanged on the legacy backend. They are not converted or redirected to exports. |
 | Mount path in the address bar | Accepted. Hiding it would need response rewriting or rebuilds. |
 | Public hostname | The reader's generated Container Apps hostname, with an optional custom domain later. See [public hostname](#public-hostname). |
+| Hub on a generated hostname | Sharing is refused by default. Non-production installations, such as Staging, may opt in with an explicit shared-site override. |
