@@ -15,6 +15,7 @@ const agentErrorCodes = new Set([
   "not_found",
   "unsupported",
 ])
+const LEARNING_ID = /^mem_[0-9a-f]{24}$/
 
 interface LearningSettings {
   applicationRoot?: string
@@ -64,6 +65,16 @@ export function createLearningMcpBackend(input: {
 }) {
   const { learning, repository, toAgentError } = input
   const actor = `agent:hub-connection-${input.connectionId}`
+
+  // Preserve public codes but hide internal LearningCommandError details.
+  function safeLearningCommandError(error: unknown) {
+    if (!(error instanceof LearningCommandError)) return error
+    const safeCode = agentErrorCodes.has(error.code)
+    return toAgentError(
+      safeCode ? error.code : "internal_error",
+      safeCode ? error.message : "Learning command failed.",
+    )
+  }
 
   async function storeDirectory() {
     const applicationRoot = learning.applicationRoot ?? process.cwd()
@@ -118,11 +129,7 @@ export function createLearningMcpBackend(input: {
         throw toAgentError("access_denied", "This agent connection no longer has access.")
       return result
     } catch (error) {
-      // These codes describe the agent's own request. Other failures can name server
-      // paths or storage, so they reach the agent only as a plain message.
-      if (error instanceof LearningCommandError && agentErrorCodes.has(error.code))
-        throw toAgentError(error.code, error.message)
-      throw error
+      throw safeLearningCommandError(error)
     }
   }
 
@@ -130,9 +137,7 @@ export function createLearningMcpBackend(input: {
     try {
       return await input.serialize((signal) => runCommand(directory, arguments_, signal))
     } catch (error) {
-      if (error instanceof LearningCommandError && agentErrorCodes.has(error.code))
-        throw toAgentError(error.code, error.message)
-      throw error
+      throw safeLearningCommandError(error)
     }
   }
 
@@ -247,6 +252,7 @@ export function createLearningMcpBackend(input: {
     },
 
     async getLearning({ id }: { id: string }) {
+      if (!LEARNING_ID.test(id)) throw toAgentError("invalid_input", "The learning ID is invalid.")
       const directory = await storeDirectory()
       if (!directory) throw toAgentError("not_found", `Learning ${id} was not found.`)
       const item = (await run(directory, [

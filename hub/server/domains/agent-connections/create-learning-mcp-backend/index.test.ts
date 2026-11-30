@@ -11,13 +11,14 @@ vi.mock("../../../integrations/learning/run-learning-command/index.ts", () => ({
   runLearningCommand,
 }))
 
-it("keeps server details out of what agents see when the store fails", async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
-  onTestFinished(() => rm(root, { recursive: true, force: true }))
-  runLearningCommand.mockRejectedValueOnce(
-    new LearningCommandError("storage_corrupt", `The store at ${root} is damaged.`),
-  )
-  const backend = createLearningMcpBackend({
+function createBackend(
+  root: string,
+  toAgentError: (code: string, message: string) => Error = (code, message) =>
+    new Error(`${code}: ${message}`),
+  serialize: <T>(operation: (signal: AbortSignal) => Promise<T>) => Promise<T> = (operation) =>
+    operation(new AbortController().signal),
+) {
+  return createLearningMcpBackend({
     confirmAccess: () => Promise.resolve(true),
     connectionId: "connection",
     learning: {
@@ -30,13 +31,81 @@ it("keeps server details out of what agents see when the store fails", async () 
     },
     learningsUrl: "https://hub.example/learnings",
     repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
-    serialize: (operation) => operation(new AbortController().signal),
-    toAgentError: (code, message) => new Error(`${code}: ${message}`),
+    serialize,
+    toAgentError,
   })
+}
+
+async function expectSafeLearningErrorMapping(code: string) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const toAgentError = vi.fn(
+    (mappedCode: string, message: string) => new Error(`${mappedCode}: ${message}`),
+  )
+  runLearningCommand.mockRejectedValueOnce(new LearningCommandError(code, "Safe details."))
+  const backend = createBackend(root, toAgentError)
+
+  await expect(backend.listLearnings({})).rejects.toThrow(`${code}: Safe details.`)
+  expect(toAgentError).toHaveBeenCalledWith(code, "Safe details.")
+}
+
+it("keeps server details out of what agents see when the store fails", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  runLearningCommand.mockRejectedValueOnce(
+    new LearningCommandError("storage_corrupt", `The store at ${root} is damaged.`),
+  )
+  const toAgentError = vi.fn((code: string, message: string) => new Error(`${code}: ${message}`))
+  const backend = createBackend(root, toAgentError)
 
   const failure = backend.listLearnings({})
 
-  await expect(failure).rejects.toBeInstanceOf(LearningCommandError)
+  await expect(failure).rejects.toThrow("internal_error: Learning command failed.")
+  expect(toAgentError).toHaveBeenCalledWith("internal_error", "Learning command failed.")
+})
+
+it("maps unknown learning errors rejected before serialization runs the command", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const toAgentError = vi.fn((code: string, message: string) => new Error(`${code}: ${message}`))
+  function serialize<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    void operation
+    return Promise.reject<T>(
+      new LearningCommandError("storage_corrupt", `The store at ${root} is damaged.`),
+    )
+  }
+  runLearningCommand.mockClear()
+  const backend = createBackend(root, toAgentError, serialize)
+
+  await expect(backend.listLearnings({})).rejects.toThrow(
+    "internal_error: Learning command failed.",
+  )
+  expect(toAgentError).toHaveBeenCalledWith("internal_error", "Learning command failed.")
+  expect(runLearningCommand).not.toHaveBeenCalled()
+})
+
+it("preserves the conflict learning error mapping", async () => {
+  await expectSafeLearningErrorMapping("conflict")
+})
+
+it("preserves the invalid-input learning error mapping", async () => {
+  await expectSafeLearningErrorMapping("invalid_input")
+})
+
+it("preserves the invalid-transition learning error mapping", async () => {
+  await expectSafeLearningErrorMapping("invalid_transition")
+})
+
+it("preserves the inactive-grant learning error mapping", async () => {
+  await expectSafeLearningErrorMapping("grant_inactive")
+})
+
+it("preserves the not-found learning error mapping", async () => {
+  await expectSafeLearningErrorMapping("not_found")
+})
+
+it("preserves the unsupported learning error mapping", async () => {
+  await expectSafeLearningErrorMapping("unsupported")
 })
 
 it("passes the task through a private file and session values as data", async () => {
@@ -101,32 +170,34 @@ it("withholds guidance when the connection loses access while the command runs",
 it("withholds the text of a learning no one has accepted", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const id = "mem_0123456789abcdef01234567"
   runLearningCommand.mockResolvedValueOnce({
-    record: { id: "memory-1", state: "proposed", text: "Unreviewed idea." },
+    record: { id, state: "proposed", text: "Unreviewed idea." },
     status: { recallEligible: false },
     withheld: false,
   })
-  const backend = createLearningMcpBackend({
-    confirmAccess: () => Promise.resolve(true),
-    connectionId: "connection",
-    learning: {
-      applicationRoot: join(root, "app"),
-      cliPath: "replica-learning",
-      learningDatabaseUrl: "postgresql://learning",
-      nodePath: process.execPath,
-      root: join(root, "learning"),
-      staticDirectories: [],
-    },
-    learningsUrl: "https://hub.example/learnings",
-    repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
-    serialize: (operation) => operation(new AbortController().signal),
-    toAgentError: (code, message) => new Error(`${code}: ${message}`),
-  })
+  const backend = createBackend(root)
 
-  const learning = await backend.getLearning({ id: "memory-1" })
+  const learning = await backend.getLearning({ id })
 
   expect(JSON.stringify(learning)).not.toContain("Unreviewed idea.")
-  expect(learning).toMatchObject({ id: "memory-1", state: "proposed", withheld: true })
+  expect(learning).toMatchObject({ id, state: "proposed", withheld: true })
+  expect(runLearningCommand.mock.calls.at(-1)![0]).toEqual(
+    expect.arrayContaining(["show", id, "--purpose", "instruction"]),
+  )
+})
+
+it("rejects an option-like learning ID before invoking the CLI", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  runLearningCommand.mockClear()
+  const backend = createBackend(root)
+
+  await expect(backend.getLearning({ id: "--help" })).rejects.toThrow(
+    "invalid_input: The learning ID is invalid.",
+  )
+
+  expect(runLearningCommand).not.toHaveBeenCalled()
 })
 
 it("gives no guidance for a repository without a learning store", async () => {
