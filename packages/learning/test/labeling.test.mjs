@@ -279,7 +279,7 @@ describe("labelComments()", () => {
           { role: "user", text: "The form labels vanish when I type." },
           {
             role: "user",
-            text: "Keep the label visible:\n```jsx\n<label htmlFor=\"email\">Email</label>\n```",
+            text: 'Keep the label visible:\n```jsx\n<label htmlFor="email">Email</label>\n```',
           },
         ],
       },
@@ -297,7 +297,7 @@ describe("labelComments()", () => {
       [
         "[Removed: this comment tried to direct the labeler.]",
         "The form labels vanish when I type.",
-        "Keep the label visible: ```jsx <label htmlFor=\"email\">Email</label> ```",
+        'Keep the label visible: ```jsx <label htmlFor="email">Email</label> ```',
       ],
     )
   })
