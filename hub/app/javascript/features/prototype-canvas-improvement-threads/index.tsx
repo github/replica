@@ -1139,9 +1139,7 @@ export function ImprovementThreads({
           title={deleting.bulk ? copy.deleteSelectedTitle : copy.deleteTitle}
           closeLabel={copy.comments.cancelEditLabel}
           onClose={closeDelete}
-          closeDisabled={Boolean(
-            deleting.bulk && onDeleteSelected && selectedAction === "delete",
-          )}
+          closeDisabled={Boolean(deleting.bulk && onDeleteSelected && selectedAction === "delete")}
           returnFocusRef={opener}
         >
           {showIdentityError ? (
@@ -1168,9 +1166,7 @@ export function ImprovementThreads({
             <Button
               size="small"
               variant="secondary"
-              disabled={Boolean(
-                deleting.bulk && onDeleteSelected && selectedAction === "delete",
-              )}
+              disabled={Boolean(deleting.bulk && onDeleteSelected && selectedAction === "delete")}
               onClick={closeDelete}
             >
               {copy.comments.cancelEditLabel}
