@@ -28,10 +28,10 @@ const MODULE = import.meta.url
 const LAUNCH = `import(process.argv[1]).then(({runQueuedAnalysis}) =>
   runQueuedAnalysis(process.argv[2], process.argv[3], process.argv[4], process.argv.slice(5)))
   .then((code) => { process.exitCode = code })
-  .catch((error) => { console.error(error); process.exitCode = 1 })`
+  .catch(() => { console.error("Background learning analysis failed."); process.exitCode = 1 })`
 const LAUNCH_DEFERRED = `import(process.argv[1]).then(({runDeferredAnalysis}) =>
   runDeferredAnalysis(process.argv[2]))
-  .catch((error) => { console.error(error); process.exitCode = 1 })`
+  .catch(() => { console.error("The deferred learning scheduler failed."); process.exitCode = 1 })`
 
 /**
  * Starts `replica-learning analyze` as its own process, so it finishes even when the
@@ -416,8 +416,8 @@ export async function runDeferredAnalysis(directory) {
       pending.delete(key)
       try {
         await startAnalysis({ ...job, waitForSlot: true, alreadyQueued: true })
-      } catch (error) {
-        console.error(`Deferred analysis did not start: ${error.message}`)
+      } catch {
+        console.error("Deferred analysis did not start. A later submission can retry.")
       }
     }
     running = false

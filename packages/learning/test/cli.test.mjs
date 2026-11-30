@@ -6044,6 +6044,44 @@ describe("startAnalysis()", () => {
     }
   })
 
+  it("keeps a failed worker's private module path out of the analysis log", async (t) => {
+    const root = path.join(work, "private-worker-failure")
+    mkdirSync(root)
+    const originalSpawn = childProcess.spawn
+    const spawn = t.mock.method(childProcess, "spawn", (command, args, options) =>
+      originalSpawn(
+        command,
+        args.map((value) =>
+          value.endsWith("/src/local-learning.mjs")
+            ? pathToFileURL(path.join(root, "missing.mjs")).href
+            : value,
+        ),
+        options,
+      ),
+    )
+    syncBuiltinESMExports()
+    t.after(() => {
+      spawn.mock.restore()
+      syncBuiltinESMExports()
+    })
+    const worker = await startAnalysis({
+      cwd: root,
+      env: process.env,
+      dataDirectory: root,
+      args: [],
+    })
+    worker.ref()
+    const code = await new Promise((resolve, reject) => {
+      worker.once("error", reject)
+      worker.once("close", resolve)
+    })
+    assert.equal(code, 1)
+    assert.equal(
+      readFileSync(path.join(root, "analysis.log"), "utf8").trim(),
+      "Background learning analysis failed.",
+    )
+  })
+
   it("runs the analysis on its own and writes what happened to analysis.log", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "replica-learning-analysis-"))
     after(() => rmSync(root, { recursive: true, force: true }))
