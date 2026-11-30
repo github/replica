@@ -13,8 +13,11 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     labels: {
-      heading: "Share links",
-      description: "Share one fixed successful Build without exposing private review data.",
+      heading: "Share prototype",
+      description: "Share a published Build. Local and uncommitted changes are not included.",
+      externalHeading: "External links",
+      externalDescription:
+        "Anyone with a link can view its Build without signing in, but cannot view or add comments.",
       noBuildHeading: "No successful Build",
       noBuildLabel: "A successful Build is required before creating a share link.",
       emptyHeading: "No active share links",

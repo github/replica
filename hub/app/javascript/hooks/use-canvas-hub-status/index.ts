@@ -15,9 +15,11 @@ const BROWSER_TITLE_STATUS_TIMEOUT_MS = 3_000
 /** Applies only current Hub responses and keeps background polling from recording activity. */
 export function useHubStatus({ token, onStatus, onError }: Props) {
   const [status, setStatus] = useState<HubStatus | null>(null)
+  const currentStatus = useRef<HubStatus | null>(null)
   const latestRequest = useRef(0)
   const inFlight = useRef(0)
   const changingHub = useRef(false)
+  const periodicFailures = useRef(0)
   const pendingStatus = useRef<Promise<HubStatus | null> | null>(null)
   const pendingSelection = useRef<Promise<void> | null>(null)
 
@@ -41,6 +43,23 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
           )
           if (requestId !== latestRequest.current || changingHub.current) return null
 
+          const previous = currentStatus.current
+          const targetChanged =
+            previous &&
+            ((next.repository && next.repository !== previous.repository) ||
+              (next.branch && next.branch !== previous.branch) ||
+              (next.hubOrigin && next.hubOrigin !== previous.hubOrigin))
+          if (
+            periodic &&
+            next.state === "unavailable" &&
+            previous &&
+            !targetChanged &&
+            ++periodicFailures.current < 2
+          )
+            return previous
+          if (next.state !== "unavailable" || !periodic || targetChanged)
+            periodicFailures.current = 0
+          currentStatus.current = next
           setStatus(next)
           const startPageError = next.prototype?.startPageImportError || next.localStartPageError
           if (startPageError) onError(startPageError)
@@ -49,14 +68,24 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
         } catch (cause) {
           if (requestId !== latestRequest.current || changingHub.current) return null
 
+          const accessDenied =
+            cause instanceof Error &&
+            "statusCode" in cause &&
+            (cause.statusCode === 401 || cause.statusCode === 403)
+          if (periodic && !accessDenied && currentStatus.current && ++periodicFailures.current < 2)
+            return currentStatus.current
+          if (!periodic) periodicFailures.current = 0
           const message = cause instanceof Error ? cause.message : String(cause)
-          setStatus((previous) => ({
+          const previous = currentStatus.current
+          const unavailable: HubStatus = {
             state: "unavailable",
             repository: previous?.repository,
             branch: previous?.branch,
             hubOrigin: previous?.hubOrigin,
             message: copy.hubStatusUnavailable(message),
-          }))
+          }
+          currentStatus.current = unavailable
+          setStatus(unavailable)
           onError(message)
           return null
         } finally {
@@ -113,6 +142,7 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
       changingHub.current = true
       latestRequest.current += 1
       pendingStatus.current = null
+      currentStatus.current = null
       setStatus(null)
       const selection = (async () => {
         try {

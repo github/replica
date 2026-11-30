@@ -1117,6 +1117,118 @@ for (const operation of ["delete", "retry"]) {
   })
 }
 
+for (const operation of ["delete-selected", "retry-selected"]) {
+  it(`${operation} applies to queued siblings across batches and leaves other requests safe`, async () => {
+    await fixture(async ({ create, anchor, messages, directory }) => {
+      const store = create()
+      let state = await store.load()
+      for (const body of [
+        "Running",
+        "First selected",
+        "Second selected",
+        "Unselected sibling",
+        "Selected in another batch",
+        "Another unselected sibling",
+      ])
+        state = await store.save({
+          ...state,
+          operation: "create",
+          body,
+          anchor,
+        })
+      for (const ids of [[1], [2, 3, 4], [5, 6]])
+        state = await store.fix({
+          ...state,
+          noteIds: ids.map((id) => {
+            const note = state.notes.find((item) => item.id === id)
+            return { id, revision: note.revision }
+          }),
+        })
+      const { batches } = JSON.parse(
+        await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
+      )
+      assert.deepEqual(
+        batches.map(({ state }) => state),
+        ["requested", "queued", "queued"],
+      )
+      const selected = state.notes
+        .filter(({ id }) => [2, 3, 5].includes(id))
+        .map(({ id, revision }) => ({ id, revision }))
+      state = await store.save({
+        identity: state.identity,
+        revision: state.revision,
+        operation,
+        noteIds: selected,
+      })
+
+      assert.equal(state.notes.find(({ id }) => id === 1).status, "sent")
+      for (const id of [4, 6])
+        assert.equal(state.notes.find((note) => note.id === id).status, "open")
+      for (const { id } of selected) {
+        const note = state.notes.find((item) => item.id === id)
+        if (operation === "delete-selected") assert.equal(note, undefined)
+        else assert.equal(note.status, "open")
+      }
+      for (const batch of batches.slice(1))
+        assert.equal((await store.batch({ batchId: batch.id })).state, "cancelled")
+      assert.equal(messages.length, 1)
+      await store.results({
+        batchId: batches[0].id,
+        results: batches[0].notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: "Finished running work",
+        })),
+      })
+      assert.equal((await store.load()).activeBatch, null)
+      assert.equal(messages.length, 1)
+    })
+  })
+
+  it(`${operation} rejects a stale selected sibling without changing any notes or batches`, async () => {
+    await fixture(async ({ create, anchor, directory, messages }) => {
+      const store = create()
+      let state = await store.load()
+      for (const body of ["Running", "First selected", "Second selected"])
+        state = await store.save({
+          ...state,
+          operation: "create",
+          body,
+          anchor,
+        })
+      state = await store.fix({
+        ...state,
+        noteIds: [{ id: 1, revision: state.notes[0].revision }],
+      })
+      state = await store.fix(state)
+      const selected = state.notes
+        .filter(({ id }) => id !== 1)
+        .map(({ id, revision }) => ({ id, revision }))
+      state = await store.save({
+        ...state,
+        operation: "follow-up",
+        id: 3,
+        expectedNoteRevision: selected[1].revision,
+        body: "A newer request",
+      })
+      const filename = path.join(directory, "notes", `${state.identity}.json`)
+      const before = await readFile(filename, "utf8")
+      await assert.rejects(
+        store.save({
+          identity: state.identity,
+          revision: state.revision,
+          operation,
+          noteIds: selected,
+        }),
+        { statusCode: 409 },
+      )
+      assert.equal(await readFile(filename, "utf8"), before)
+      assert.equal(messages.length, 1)
+    })
+  })
+}
+
 it("does not enqueue or consume another conversation's pending work", async () => {
   await fixture(async ({ create, anchor, context, messages }) => {
     const store = create()
@@ -1660,6 +1772,7 @@ it("pauses queued fixes after uncertain dispatch without replaying the send on r
     assert.match((await create().load()).syncError, /outcome is unknown/)
     state = await store.sync(state)
     assert.match(state.syncError, /outcome is unknown/)
+    assert.equal(state.syncErrorTransient, false)
     const { batches } = JSON.parse(
       await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
     )
@@ -1862,6 +1975,33 @@ it("retains local notes when Hub cannot sync and rejects malformed note input", 
     state = await store.sync(state)
     assert.match(state.syncError, /saved locally/)
     assert.equal(state.notes.length, 1)
+  })
+})
+
+it("distinguishes unavailable Hub status from denied access in saved sync results", async () => {
+  await fixture(async ({ create, anchor }) => {
+    let status = "unavailable"
+    const hub = {
+      origin: "https://hub.example.com",
+      status: async () => ({
+        state: status,
+        message: "Hub connection failed.",
+      }),
+    }
+    const store = create(async () => hub)
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Keep this note",
+      anchor,
+    })
+    state = await store.sync(state)
+    assert.equal(state.syncErrorTransient, true)
+    assert.equal((await store.load()).syncErrorTransient, true)
+    status = "denied"
+    state = await store.sync(state)
+    assert.equal(state.syncErrorTransient, false)
+    assert.equal((await store.load()).syncErrorTransient, false)
   })
 })
 
@@ -2506,7 +2646,7 @@ it("keeps an offline original unattributed despite later attributed follow-ups",
   })
 })
 
-for (const statusCode of [409, 422, undefined, 401, 403, 429, 500]) {
+for (const statusCode of [409, 422, undefined, 401, 403, 408, 429, 500]) {
   it(`${[409, 422].includes(statusCode) ? "continues independent uploads after" : "stops uploads after"} ${statusCode ?? "a connection failure"} without clearing its error`, async () => {
     await fixture(async ({ createPublished: create, anchor }) => {
       const uploaded = []
@@ -2555,7 +2695,13 @@ for (const statusCode of [409, 422, undefined, 401, 403, 429, 500]) {
       assert.equal(state.notes[0].sync, "failed")
       assert.equal(state.notes[1].sync, continues ? "synced" : "local")
       assert.match(state.syncError, /First upload rejected/)
-      assert.equal((await store.load()).syncError, state.syncError)
+      assert.equal(
+        state.syncErrorTransient,
+        statusCode === undefined || statusCode === 408 || statusCode === 429 || statusCode >= 500,
+      )
+      const reloaded = await store.load()
+      assert.equal(reloaded.syncError, state.syncError)
+      assert.equal(reloaded.syncErrorTransient, state.syncErrorTransient)
     })
   })
 }

@@ -10,17 +10,19 @@ en:
       never: Never
     index:
       page_title: "%{branch} share links"
-      heading: Share links
-      description: Anyone with a link can view its Build without signing in, but cannot view or add comments. To collect comments, share the Hub prototype link with people who have repository access.
-      internal_heading: Internal prototype link
-      internal_description: People with repository access can view and comment on this prototype.
+      heading: Share prototype
+      description: Share a published Build. Local and uncommitted changes are not included.
+      external_heading: External links
+      external_description: Anyone with a link can view its Build without signing in, but cannot view or add comments.
+      internal_heading: Internal link
+      internal_description: People with GitHub sign-in and repository access can view and comment on the prototype.
       internal_copy: Copy internal prototype link
       internal_open: Open internal prototype link
       full_screen_preview: Full screen preview
       internal_unavailable: Internal prototype link unavailable.
       controls:
-        label: Include option settings
-        description: Include settings from all pages. Each page only uses its own options.
+        label: Include current option settings
+        description: When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants.
       build: "Build %{number}"
       form:
         label: Label

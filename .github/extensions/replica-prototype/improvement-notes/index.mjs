@@ -135,10 +135,19 @@ function readFixInput(value) {
     seen.add(item.id)
     return { id: item.id, revision: item.revision }
   })
-  return { ...mutation, noteIds, scope: value.scope === "all" ? "all" : "selected" }
+  return {
+    ...mutation,
+    noteIds,
+    scope: value.scope === "all" ? "all" : "selected",
+  }
 }
 function readSaveInput(value, mutation) {
   if (!isRecord(value)) fail("This improvement-note operation is not supported.")
+  if (value.operation === "delete-selected" || value.operation === "retry-selected") {
+    const selected = readFixInput({ ...value, scope: "selected" })
+    if (!selected.noteIds) fail("Invalid selected notes.")
+    return { ...mutation, operation: value.operation, noteIds: selected.noteIds }
+  }
   if (value.operation === "create") {
     if (value.sourceId !== undefined && typeof value.sourceId !== "string")
       fail("The selected source expired. Select the target again before saving.", 409)
@@ -236,6 +245,10 @@ function errorStatusCode(error) {
   if (!isRecord(error)) return undefined
   return typeof error.statusCode === "number" ? error.statusCode : undefined
 }
+function transientSyncError(error) {
+  const status = errorStatusCode(error)
+  return status === undefined || status === 408 || status === 429 || status >= 500
+}
 function pickAndPolishCommand(value) {
   if (!isRecord(value) || !isUnknownArray(value.skills))
     fail("Copilot returned an invalid skill catalog.")
@@ -325,6 +338,8 @@ function checkRecord(value) {
     typeof value.syncError !== "string"
   )
     fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
+  if (value.syncErrorTransient !== undefined && typeof value.syncErrorTransient !== "boolean")
+    fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
   const syncError = value.syncError
   return {
     revision: value.revision,
@@ -333,6 +348,9 @@ function checkRecord(value) {
     batches,
     owner,
     ...(syncError !== undefined ? { syncError } : {}),
+    ...(value.syncErrorTransient !== undefined
+      ? { syncErrorTransient: value.syncErrorTransient }
+      : {}),
   }
 }
 function fail(message, statusCode = 422) {
@@ -511,6 +529,9 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     return checkRecord(record)
   }
   function view(key, record, profile) {
+    const deliveryError = record.batches.find(
+      (batch) => batch.state === "delivery_unknown",
+    )?.deliveryError
     return {
       identity: key,
       revision: record.revision,
@@ -519,10 +540,8 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       currentAuthor: profile?.author
         ? { ...profile.owner, avatarUrl: profile.author.avatarUrl }
         : null,
-      syncError:
-        record.batches.find((batch) => batch.state === "delivery_unknown")?.deliveryError ??
-        record.syncError ??
-        null,
+      syncError: deliveryError ?? record.syncError ?? null,
+      syncErrorTransient: deliveryError === undefined && record.syncErrorTransient === true,
       activeBatch:
         record.batches.find((batch) =>
           ["queued", "requested", "delivery_unknown"].includes(batch.state),
@@ -763,7 +782,44 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
           checkNote(note, profile?.owner ?? record.owner)
           if (profile?.owner) record.owner = profile.owner
           record.notes.push(note)
-          if (!selected) record.syncError = missingSourceMessage
+          if (!selected) {
+            record.syncError = missingSourceMessage
+            record.syncErrorTransient = false
+          }
+          return
+        }
+        if ("noteIds" in input) {
+          const notes = input.noteIds.map(({ id, revision }) => {
+            const note = record.notes.find((item) => item.id === id && !item.deleted)
+            if (!note) fail("This improvement note no longer exists.", 404)
+            if (note.revision !== revision)
+              fail("This note changed while it was open. Reopen it before making changes.", 409)
+            if (!hasThread(note)) fail("Invalid improvement note.")
+            return note
+          })
+          if (input.operation === "retry-selected") {
+            const statuses = notes.map((note) =>
+              noteRequestIds(note, "sent").length
+                ? "sent"
+                : noteRequestIds(note, "blocked").length
+                  ? "blocked"
+                  : null,
+            )
+            if (!statuses[0] || statuses.some((status) => status !== statuses[0]))
+              fail("The selected notes no longer have the same retry action.", 409)
+          }
+          for (const note of notes) {
+            if (note.sync === "synced") note.syncedRevision ??= note.revision
+            if (input.operation === "delete-selected") note.deleted = true
+            else {
+              const retry = [...noteRequestIds(note, "sent"), ...noteRequestIds(note, "blocked")]
+              updateNoteRequests(note, retry, "open")
+            }
+            note.revision++
+            note.sync = "local"
+            checkNote(note, record.owner)
+          }
+          invalidateBatchRequests(record)
           return
         }
         const note = record.notes.find((item) => item.id === input.id && !item.deleted)
@@ -819,6 +875,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     async sync(value) {
       const mutation = readMutationInput(value)
       return mutate(mutation, async (record, context) => {
+        record.syncErrorTransient = false
         const hub = await getHub()
         if (!hub) {
           record.syncError = record.notes.length
@@ -840,6 +897,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
           record.syncError = record.notes.length
             ? status.message || "Notes are saved locally until Hub discovers this branch."
             : null
+          record.syncErrorTransient = status.state === "unavailable" && record.syncError !== null
           return
         }
         if (
@@ -958,6 +1016,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
           record.nextId = nextId
         } catch (error) {
           record.syncError = `Hub sync failed: ${errorMessage(error)}. Your notes remain saved locally.`
+          record.syncErrorTransient = transientSyncError(error)
           return
         }
         invalidateBatchRequests(record)
@@ -1046,6 +1105,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
           } catch (error) {
             note.sync = "failed"
             record.syncError = `Hub sync failed: ${errorMessage(error)}. Your notes remain saved locally.`
+            record.syncErrorTransient = transientSyncError(error)
             if (![409, 422].includes(errorStatusCode(error) ?? 0)) break
           }
         }

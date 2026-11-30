@@ -10,6 +10,7 @@ export function ShareLinksContent({
   headingRef,
   headingTrailing,
   feedback,
+  externalFeedback,
   form,
   formUnavailable,
   links,
@@ -29,35 +30,48 @@ export function ShareLinksContent({
         trailing={headingTrailing}
       />
       {feedback}
-      {form ||
-        (formUnavailable !== undefined ? (
-          formUnavailable
-        ) : (
-          <section className="share-links__empty">
+      <section className="share-links__external" aria-label={labels.externalHeading}>
+        <Stack gap="normal" padding="none">
+          <div>
             <Heading as="h2" size="5">
-              {labels.noBuildHeading}
+              {labels.externalHeading}
             </Heading>
-            <Text as="p" className="share-links__empty-description">
-              {labels.noBuildLabel}
+            <Text as="p" className="share-links__external-description">
+              {labels.externalDescription}
             </Text>
-          </section>
-        ))}
-      {beforeLinks}
-      {hasLinks ? (
-        <ul className="share-links__list" ref={listRef} aria-busy={listBusy}>
-          {links}
-        </ul>
-      ) : showEmpty ? (
-        <section className="share-links__empty">
-          <Heading as="h2" size="5">
-            {labels.emptyHeading}
-          </Heading>
-          <Text as="p" className="share-links__empty-description">
-            {labels.emptyLabel}
-          </Text>
-        </section>
-      ) : null}
-      {afterLinks}
+          </div>
+          {externalFeedback}
+          {form ||
+            (formUnavailable !== undefined ? (
+              formUnavailable
+            ) : (
+              <section className="share-links__empty">
+                <Heading as="h2" size="5">
+                  {labels.noBuildHeading}
+                </Heading>
+                <Text as="p" className="share-links__empty-description">
+                  {labels.noBuildLabel}
+                </Text>
+              </section>
+            ))}
+          {beforeLinks}
+          {hasLinks ? (
+            <ul className="share-links__list" ref={listRef} aria-busy={listBusy}>
+              {links}
+            </ul>
+          ) : showEmpty ? (
+            <section className="share-links__empty">
+              <Heading as="h2" size="5">
+                {labels.emptyHeading}
+              </Heading>
+              <Text as="p" className="share-links__empty-description">
+                {labels.emptyLabel}
+              </Text>
+            </section>
+          ) : null}
+          {afterLinks}
+        </Stack>
+      </section>
     </Stack>
   )
 }

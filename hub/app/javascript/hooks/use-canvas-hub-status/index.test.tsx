@@ -239,6 +239,78 @@ describe("useHubStatus()", () => {
       branch: publicationHub.branch,
       hubOrigin: publicationHub.hubOrigin,
     })
-    expect(props.onError).toHaveBeenCalledWith("Offline")
+    expect(props.onError).toHaveBeenCalledWith(expect.stringMatching(/Hub connection.*extension/))
+  })
+
+  it("reports a background Hub failure only after two consecutive checks", async () => {
+    const connected = { ...publicationHub, state: "connected", prototype: importedPrototype }
+    const fetch = vi.fn((path: string) =>
+      path === "/api/hub/open"
+        ? Promise.resolve(Response.json(connected))
+        : Promise.reject(new Error("Offline")),
+    )
+    const { result, props } = mount(fetch)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(result.current.status).toEqual(connected)
+
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status).toEqual(connected)
+    expect(props.onError).not.toHaveBeenCalled()
+    expect(await result.current.waitForStatus()).toEqual(connected)
+
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status?.state).toBe("unavailable")
+    expect(props.onError).toHaveBeenCalledOnce()
+  })
+
+  it("retains Hub state after one unavailable response and resets the count on recovery", async () => {
+    const connected = { ...publicationHub, state: "connected", prototype: importedPrototype }
+    let response: object = connected
+    const { result, props } = mount(() => Promise.resolve(Response.json(response)))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    response = { state: "unavailable", message: "Hub verification unavailable." }
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status).toEqual(connected)
+    expect(props.onStatus).toHaveBeenCalledTimes(1)
+    expect(await result.current.waitForStatus()).toEqual(connected)
+
+    response = connected
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    response = { state: "unavailable", message: "Hub verification unavailable." }
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status).toEqual(connected)
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status?.state).toBe("unavailable")
+
+    response = { state: "denied", message: "Access revoked." }
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status?.state).toBe("denied")
+  })
+
+  it("reports lost Hub access on the first background check", async () => {
+    const fetch = vi.fn((path: string) =>
+      Promise.resolve(
+        path === "/api/hub/open"
+          ? Response.json(publicationHub)
+          : Response.json({ error: "Access revoked." }, { status: 403 }),
+      ),
+    )
+    const { result, props } = mount(fetch)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status?.state).toBe("unavailable")
+    expect(props.onError).toHaveBeenCalledWith("Access revoked.")
+  })
+
+  it("does not retain another branch's status when an unavailable response changes identity", async () => {
+    const connected = { ...publicationHub, state: "connected", prototype: importedPrototype }
+    const unavailable = { state: "unavailable", branch: "another-branch" }
+    const { result } = mount((path) =>
+      Promise.resolve(Response.json(path === "/api/hub/open" ? connected : unavailable)),
+    )
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.status).toEqual(unavailable)
   })
 })
