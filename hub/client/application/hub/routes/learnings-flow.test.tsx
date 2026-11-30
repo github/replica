@@ -27,9 +27,13 @@ function learningsResponse() {
       defaultBranch: "main",
     },
     capabilities: { administerHub: false, administerRepository: true as const },
-    permissions: { viewEvidence: true, decide: true, requestRun: true, share: false },
+    permissions: { viewEvidence: true, decide: true, requestRun: true },
     copilot: { state: "connected" as const, connectedBy: "hub-admin" },
     automaticRunsEnabled: false,
+    solo: false,
+    localLearningSetupNeeded: false,
+    activity: [],
+    today: "2026-11-10",
     usageCredits: "0.0945",
     runAvailable: true,
     loadError: null,
@@ -82,9 +86,7 @@ function learningsResponse() {
         acceptedBy: "octocat",
         acceptedAt: "2026-11-08T20:00:00.000Z",
         edited: true,
-        lastDecision: "accepted",
         status: "recalled" as const,
-        shared: false,
       },
       {
         id: "mem_damaged",
@@ -94,13 +96,10 @@ function learningsResponse() {
         acceptedBy: null,
         acceptedAt: null,
         edited: false,
-        lastDecision: "accepted",
         status: "damaged" as const,
-        shared: false,
       },
     ],
     rejected: [],
-    shared: [],
     recall: {
       text: "Approved team learnings\n1. Use one primary button per form.",
       count: 1,
@@ -130,18 +129,6 @@ function learningsResponse() {
         usage: null,
       },
     ],
-    activity: [
-      {
-        date: "2026-11-10",
-        runState: "succeeded" as const,
-        startedAt: "2026-11-10T12:00:00.000Z",
-        startedBy: { type: "user" as const, login: "octocat" },
-        commentsAnalyzed: 4,
-        commentsTagged: 2,
-        suggestions: 1,
-      },
-    ],
-    today: "2026-11-10",
   }
 }
 
@@ -151,12 +138,6 @@ function emptyHistory() {
       decisions: [],
       evidence: [],
       otherEvidenceCount: 0,
-      contradictions: [],
-      otherContradictionsCount: 0,
-      outcomes: [],
-      earlierGuidance: [],
-      updates: [],
-      updateNeedsMoreEvidence: false,
     }),
   )
 }
@@ -221,12 +202,6 @@ describe("Learnings frontend integration", () => {
           ],
           evidence: [],
           otherEvidenceCount: 3,
-          contradictions: [],
-          otherContradictionsCount: 0,
-          outcomes: [],
-          earlierGuidance: [],
-          updates: [],
-          updateNeedsMoreEvidence: false,
         }),
       ),
       emptyHistory(),
@@ -238,8 +213,8 @@ describe("Learnings frontend integration", () => {
 
     expect(await screen.findByText("Raised by 2 reviewers on 2 prototypes")).toBeVisible()
     expect(screen.getByText("The email field needs a visible label.")).toBeVisible()
-    expect(screen.getByRole("region", { name: "What reviewers disagreed with" })).toHaveTextContent(
-      "2 more opposing comments that Hub cannot show here",
+    expect(screen.getByRole("region", { name: "Conflicting evidence" })).toHaveTextContent(
+      "2 more conflicting evidence sources that Hub cannot show here",
     )
     expect(screen.getByRole("region", { name: "Accepting this replaces" })).toHaveTextContent(
       "This learning's wording is not available for review.",
@@ -252,7 +227,7 @@ describe("Learnings frontend integration", () => {
     expect(screen.getByRole("region", { name: "Decision history" })).toHaveTextContent(
       "Accepted by @octocat",
     )
-    expect(screen.getByText("3 more comments that Hub cannot show here")).toBeVisible()
+    expect(screen.getByText("3 more evidence sources that Hub cannot show here")).toBeVisible()
   })
 
   it("restores the search field when going back to an earlier search", async () => {
@@ -369,9 +344,7 @@ describe("Learnings frontend integration", () => {
                     acceptedBy: "octocat",
                     acceptedAt: "2026-11-10T12:00:00Z",
                     edited: false,
-                    lastDecision: "accepted",
                     status: "recalled",
-                    shared: false,
                   },
                 ],
               }
@@ -477,9 +450,8 @@ describe("Learnings frontend integration", () => {
     await router.settle(() => fireEvent.submit(form))
 
     const dialog = screen.getByRole("dialog", { name: "Edit learning" })
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Decisions are temporarily unavailable.",
-    )
+    expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
+    expect(dialog).toBeVisible()
     expect(screen.getByRole("textbox", { name: "Why change it?" })).toHaveValue(
       "Say what to name it.",
     )
@@ -513,9 +485,8 @@ describe("Learnings frontend integration", () => {
     )
     await router.settle(() => fireEvent.submit(form))
 
-    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
-      "Decisions are temporarily unavailable.",
-    )
+    expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
+    expect(screen.getByRole("dialog", { name: "Reject learning" })).toBeVisible()
     expect(bodies).toEqual([{ decision: "retire", reason: "This guidance no longer applies." }])
   })
 
@@ -536,7 +507,6 @@ describe("Learnings frontend integration", () => {
               decidedBy: "hubot",
               decidedAt: "2026-11-08T20:00:00.000Z",
               reason: "It breaks the back button.",
-              shared: false,
             },
           ],
         }),
@@ -556,78 +526,19 @@ describe("Learnings frontend integration", () => {
     )
     await router.settle(() => fireEvent.submit(form))
 
-    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
-      "Decisions are temporarily unavailable.",
-    )
+    expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
+    expect(screen.getByRole("dialog", { name: "Accept learning" })).toBeVisible()
     expect(bodies).toEqual([{ decision: "reinstate", digest, reason: "External links only." }])
   })
 
-  it("asks to share a learning and shows why Hub could not save it", async () => {
-    const server = stubHubFetch(...learningsWorkspace())
-    const bodies: unknown[] = []
-    server.use(
-      http.get(`/api/repositories/2001/learnings`, () =>
-        Response.json({
-          ...learningsResponse(),
-          permissions: { viewEvidence: true, decide: true, requestRun: true, share: true },
-        }),
-      ),
-      emptyHistory(),
-      http.post(`/api/repositories/2001/learnings/mem_accepted/share`, async ({ request }) => {
-        bodies.push(await request.json())
-        return Response.json({ error: "Sharing is temporarily unavailable." }, { status: 503 })
-      }),
-    )
-    const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
-    const toggle = await screen.findByRole("switch", { name: "Share across Hub" })
-    await router.settle(() => fireEvent.click(toggle))
-
-    expect(await screen.findByText("Sharing is temporarily unavailable.")).toBeVisible()
-    expect(bodies).toEqual([{ shared: true }])
-  })
-
-  it("shows a learning another repository shared as read-only", async () => {
-    const historyRequests = vi.fn()
-    const server = stubHubFetch(
-      ...learningsWorkspace(),
-      http.get("/api/repositories/2001/learnings", () =>
-        Response.json({
-          ...learningsResponse(),
-          shared: [
-            {
-              id: "mem_shared",
-              title: "Keep labels visible",
-              content: "Show a label above every field.",
-              source: "github/design-guidelines",
-              sharedBy: "mona",
-              sharedAt: "2026-11-07T20:00:00.000Z",
-              status: "recalled",
-            },
-          ],
-        }),
-      ),
-      http.get("/api/repositories/2001/learnings/:learningId/history", historyRequests),
-    )
-    await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_shared")
-
-    expect(
-      await screen.findByText(
-        "Shared from github/design-guidelines · Read-only in this repository.",
-      ),
-    ).toBeVisible()
-    expect(screen.queryByRole("button", { name: "Edit learning" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("switch", { name: "Share across Hub" })).not.toBeInTheDocument()
-    expect(historyRequests).not.toHaveBeenCalled()
-  })
-
-  it("shows a Hub administrator without repository authority a read-only library with its activity", async () => {
+  it("shows a Hub administrator without repository authority a read-only library", async () => {
     const server = stubHubFetch(
       ...learningsWorkspace(),
       http.get("/api/repositories/2001/learnings", () =>
         Response.json({
           ...learningsResponse(),
           capabilities: { administerHub: true, administerRepository: false },
-          permissions: { viewEvidence: true, decide: false, requestRun: false, share: false },
+          permissions: { viewEvidence: true, decide: false, requestRun: false },
           usageCredits: null,
           runAvailable: false,
           runs: [],
@@ -639,8 +550,6 @@ describe("Learnings frontend integration", () => {
     expect(await screen.findByRole("heading", { name: "Browse learnings" })).toBeVisible()
     expect(screen.queryByRole("heading", { name: "Recent runs" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument()
-    // Runs stay private to repository administrators, but every member sees daily activity.
-    expect(screen.getByText(/Run completed · Started by @octocat/)).toBeVisible()
   })
 
   it("shows access denied without exposing learning data or decision controls", async () => {

@@ -1,4 +1,3 @@
-import type { LearningActivityDay } from "@features/learning-activity-grid/types"
 import type {
   LearningDetail,
   LearningEvidence,
@@ -48,7 +47,6 @@ const suggestion: LibraryLearning = {
   guidance:
     "Show a visible label above every form field; never use placeholder text as the only label.",
   updatedAt: null,
-  source: null,
   detailPath: `${learningsPath}?status=suggested&learning=${suggestionId}`,
 }
 
@@ -65,18 +63,12 @@ export const suggestionDetail: LearningDetail = {
   contradictions: [],
   otherContradictions: null,
   history: [{ label: "Suggested", at: "2026-10-09T04:07:00Z", by: null, reason: null }],
-  updates: [],
-  updateNeedsMoreEvidence: false,
-  earlierGuidance: [],
-  outcomes: null,
   decision: {
     path: decisionPath(suggestionId),
     digest: `sha256:${"a".repeat(64)}`,
     title: "",
     content: "",
   },
-  source: null,
-  share: null,
 }
 
 export const activeDetail: LearningDetail = {
@@ -88,7 +80,7 @@ export const activeDetail: LearningDetail = {
   reason: null,
   replaces: [],
   evidence: [checkoutEvidence],
-  otherEvidence: "1 more comment that Hub cannot show here",
+  otherEvidence: "1 more evidence source that Hub cannot show here",
   contradictions: [],
   otherContradictions: null,
   history: [
@@ -101,52 +93,12 @@ export const activeDetail: LearningDetail = {
       reason: "Name the action so the rule is easier to apply.",
     },
   ],
-  updates: [],
-  updateNeedsMoreEvidence: false,
-  earlierGuidance: [],
-  outcomes: [
-    {
-      id: "score-3",
-      result: "supports",
-      reviewerConfirmed: true,
-      summary: "The form kept a single primary button named for its action.",
-      buildLabel: "Checkout, Build 12",
-      buildPath: "/repositories/2001/prototypes/17?build=12",
-      evaluatedAt: "2026-10-09T10:00:00Z",
-      beforeScreenshotUrl: `/api/repositories/2001/learnings/screenshots/${"d".repeat(64)}`,
-      afterScreenshotUrl: `/api/repositories/2001/learnings/screenshots/${"e".repeat(64)}`,
-    },
-    {
-      id: "score-2",
-      result: "concern",
-      reviewerConfirmed: false,
-      summary: "The rule did not say which button wins when a form has two equal actions.",
-      buildLabel: "Signup, Build 4",
-      buildPath: "/repositories/2001/prototypes/18?build=4",
-      evaluatedAt: "2026-10-08T10:00:00Z",
-      beforeScreenshotUrl: null,
-      afterScreenshotUrl: null,
-    },
-    {
-      id: "score-1",
-      result: "inconclusive",
-      reviewerConfirmed: false,
-      summary: "The change did not touch a form, so the guidance did not apply.",
-      buildLabel: "Checkout, Build 11",
-      buildPath: "/repositories/2001/prototypes/17?build=11",
-      evaluatedAt: "2026-10-07T10:00:00Z",
-      beforeScreenshotUrl: null,
-      afterScreenshotUrl: null,
-    },
-  ],
   decision: {
     path: decisionPath(activeId),
     digest: `sha256:${"b".repeat(64)}`,
     title: "Use one primary button per form",
     content: "Use one primary button per form, labeled with the action it takes.",
   },
-  source: null,
-  share: { path: `${learningsPath}/${activeId}/share`, shared: false },
 }
 
 export const rejectedDetail: LearningDetail = {
@@ -173,50 +125,15 @@ export const rejectedDetail: LearningDetail = {
       reason: "Only external links should open a new tab. This rule would break the back button.",
     },
   ],
-  updates: [],
-  updateNeedsMoreEvidence: false,
-  earlierGuidance: [],
-  outcomes: null,
   decision: {
     path: decisionPath(rejectedId),
     digest: `sha256:${"c".repeat(64)}`,
     title: "Always open links in a new tab",
     content: "Always open links in a new tab so people keep their place.",
   },
-  source: null,
-  share: null,
-}
-
-/**
- * Builds weekday runs from Jan 1 to the story's today, with a few skipped days and one
- * failed run so the year grid shows the states people will meet.
- */
-function createActivity(): LearningActivityDay[] {
-  const dayMilliseconds = 24 * 60 * 60 * 1000
-  const start = Date.UTC(2026, 0, 1)
-  const end = Date.UTC(2026, 10, 20)
-  const days: LearningActivityDay[] = []
-  for (let time = start, index = 0; time <= end; time += dayMilliseconds, index += 1) {
-    const weekday = new Date(time).getUTCDay()
-    if (weekday === 0 || weekday === 6 || index % 9 === 4) continue
-    const date = new Date(time).toISOString().slice(0, 10)
-    const failed = date === "2026-10-19"
-    days.push({
-      date,
-      runState: failed ? "failed" : "succeeded",
-      startedAt: `${date}T16:30:00Z`,
-      startedBy: index % 10 === 3 ? "@mona" : "the daily schedule",
-      commentsAnalyzed: 2 + ((index * 7) % 13),
-      commentsTagged: failed ? 0 : (index * 5) % 6,
-      suggestions: failed || index % 4 ? 0 : 1 + (index % 3),
-    })
-  }
-  return days
 }
 
 export const learningsLibrary: LearningsLibraryData = {
-  activity: createActivity(),
-  today: "2026-11-20",
   status: "suggested",
   counts: { suggested: 1, active: 1, rejected: 1 },
   statusPaths: {
@@ -264,6 +181,10 @@ export const learningsPageData: Extract<LearningsPageData, { accessDenied: false
   selectedRepositoryId: "2001",
   selectedSection: "learnings",
   copilotWarning: null,
+  soloNotice: null,
+  localLearningSetupCommand: null,
+  activity: [],
+  today: "2026-11-27",
   run: null,
   agentsPath: "/repositories/2001/learnings/agents",
   evaluationsPath: "/repositories/2001/learnings/evaluations",

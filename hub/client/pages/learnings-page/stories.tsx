@@ -49,7 +49,6 @@ export const ManyLearnings: Story = {
           title: `Learning ${index + 26}: keep related settings on one page`,
           guidance: "Keep related settings on one page so people can compare them.",
           updatedAt: "2026-10-06T15:00:00Z",
-          source: index === 0 ? "github/design-guidelines" : null,
           detailPath: `${library.statusPaths.active}&page=2&learning=mem_active_${index + 26}`,
         })),
       },
@@ -97,23 +96,6 @@ export const FirstVisit: Story = {
         status: "active",
         counts: { suggested: 0, active: 0, rejected: 0 },
         learnings: [],
-        activity: [],
-      },
-    },
-  },
-}
-
-export const FailedLearningRun: Story = {
-  args: {
-    data: {
-      ...data,
-      library: {
-        ...library,
-        activity: library.activity.map((day, index) =>
-          index === library.activity.length - 1
-            ? { ...day, runState: "failed" as const, suggestions: 0 }
-            : day,
-        ),
       },
     },
   },
@@ -139,7 +121,6 @@ export const IdentityRevalidation: Story = {
             guidance:
               "This version's wording is withheld until its reviewer identities are revalidated.",
             updatedAt: "2026-10-06T15:00:00Z",
-            source: null,
             detailPath: `${library.statusPaths.active}&learning=${activeId}`,
           },
         ],
@@ -164,6 +145,61 @@ export const CopilotRefused: Story = {
 
 export const WithoutDailyRuns: Story = {
   args: { data: { ...data, run: { path: "/repositories/2001/learnings/runs" } } },
+}
+
+export const LocalLearning: Story = {
+  args: {
+    data: {
+      ...data,
+      agentsPath: null,
+      evaluationsPath: null,
+      soloNotice:
+        "These learnings come from Solo in this checkout. Solo looks for new ones after each agent session, and agents here get the ones you accept.",
+      activity: [
+        {
+          date: "2026-11-25",
+          runState: "succeeded",
+          startedAt: "2026-11-25T16:30:00Z",
+          startedBy: "your agent",
+          commentsAnalyzed: 3,
+          commentsTagged: 2,
+          suggestions: 0,
+        },
+        {
+          date: "2026-11-26",
+          runState: "succeeded",
+          startedAt: "2026-11-26T16:30:00Z",
+          startedBy: "your agent",
+          commentsAnalyzed: 4,
+          commentsTagged: 2,
+          suggestions: 1,
+        },
+      ],
+      library: {
+        ...library,
+        counts: { suggested: 0, active: 0, rejected: 0 },
+        learnings: [],
+      },
+    },
+  },
+}
+
+export const LocalLearningSetup: Story = {
+  args: {
+    data: {
+      ...data,
+      agentsPath: null,
+      evaluationsPath: null,
+      soloNotice: null,
+      localLearningSetupCommand:
+        "node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup",
+      library: {
+        ...library,
+        counts: { suggested: 0, active: 0, rejected: 0 },
+        learnings: [],
+      },
+    },
+  },
 }
 
 export const LoadError: Story = {

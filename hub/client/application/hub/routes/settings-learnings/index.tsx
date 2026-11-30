@@ -12,7 +12,6 @@ import {
   learningDecisionInputSchema,
   learningHistoryResponseSchema,
   learningMutationResponseSchema,
-  learningShareInputSchema,
   learningsResponseSchema,
 } from "@application/hub/learnings-contracts"
 import type { ProductActionResult } from "@application/hub/product-contracts/types"
@@ -142,7 +141,7 @@ function submitDecision(
   form: FormData,
 ) {
   const prefix = `${route}/`
-  const suffix = source.pathname.endsWith("/share") ? "/share" : "/decision"
+  const suffix = "/decision"
   if (!source.pathname.startsWith(prefix) || !source.pathname.endsWith(suffix)) {
     throw new Response("This learning action is not connected.", { status: 400 })
   }
@@ -156,19 +155,6 @@ function submitDecision(
     throw new Response("Invalid learning identifier.", { status: 400 })
   }
   const path = `/api/repositories/${repositoryId}/learnings/${encodeURIComponent(learningId)}`
-  if (suffix === "/share") {
-    const shared = form.get("shared")
-    const parsed = learningShareInputSchema.safeParse({
-      shared: shared === "true" ? true : shared === "false" ? false : shared,
-    })
-    if (!parsed.success) {
-      throw new Response("Choose whether to share this learning.", { status: 422 })
-    }
-    return requestProductJson(request, `${path}/share`, learningMutationResponseSchema, {
-      method: "POST",
-      body: parsed.data,
-    })
-  }
   const decision = form.get("decision")
   const title = form.get("title")
   const input =
@@ -193,17 +179,7 @@ function submitDecision(
               }
             : decision === "reinstate"
               ? { decision, digest: form.get("digest"), reason: form.get("reason") }
-              : decision === "apply_update"
-                ? {
-                    decision,
-                    proposalId: form.get("proposalId"),
-                    ...(typeof title === "string" && title.trim() ? { title } : {}),
-                    content: form.get("content"),
-                    reason: form.get("reason"),
-                  }
-                : decision === "dismiss_update"
-                  ? { decision, proposalId: form.get("proposalId"), reason: form.get("reason") }
-                  : { decision }
+              : { decision }
   const parsed = learningDecisionInputSchema.safeParse(input)
   if (!parsed.success) {
     throw new Response(parsed.error.issues.map(({ message }) => message).join(" "), { status: 422 })
@@ -260,7 +236,6 @@ function SettingsLearningsContent({
     >
       <LearningsPage
         data={settingsLearnings(workspace, loaderData, location, loaderData.history)}
-        actionError={result?.saved === false ? result : null}
       />
     </ProductFormBoundary>
   )

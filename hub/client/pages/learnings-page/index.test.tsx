@@ -8,10 +8,15 @@ import {
   Member,
   Rejected,
   Suggestion,
-  SuggestedUpdate,
   SuggestionWithOpposingEvidence,
 } from "./detail/stories"
-import story, { CopilotRefused, EmptyStatus, FirstVisit, IdentityRevalidation } from "./stories"
+import story, {
+  CopilotRefused,
+  EmptyStatus,
+  FirstVisit,
+  IdentityRevalidation,
+  LocalLearning,
+} from "./stories"
 import type { LearningsPageData } from "./types"
 
 function renderPage(data: LearningsPageData) {
@@ -91,19 +96,6 @@ describe("LearningsPage()", () => {
     )
   })
 
-  it("applies a suggested update by its id with the suggested wording", () => {
-    renderPage(SuggestedUpdate.args!.data!)
-    fireEvent.click(screen.getByRole("button", { name: "Apply update" }))
-    const form = screen.getByRole("textbox", { name: "Why apply it?" }).closest("form")
-
-    expect(form?.querySelector('[name="decision"]')).toHaveValue("apply_update")
-    expect(form?.querySelector('[name="proposalId"]')).toHaveValue("upd_two_equal_actions")
-    expect(form?.querySelector('[name="digest"]')).toBeNull()
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Guidance" }).value).toContain(
-      "Use one primary button for each form",
-    )
-  })
-
   it("requires a reason before rejecting a suggestion", () => {
     renderPage(Suggestion.args!.data!)
     fireEvent.click(screen.getByRole("button", { name: "Reject suggestion" }))
@@ -157,17 +149,19 @@ describe("LearningsPage()", () => {
 
     expect(within(history).getByText("Edited")).toBeVisible()
     expect(history).toHaveTextContent("Name the action so the rule is easier to apply.")
-    expect(screen.getByText("1 more comment that Hub cannot show here")).toBeVisible()
+    expect(screen.getByText("1 more evidence source that Hub cannot show here")).toBeVisible()
     expect(screen.queryByRole("button", { name: /learning/ })).not.toBeInTheDocument()
   })
 
-  it("separates opposing comments and lists the guidance a suggestion replaces", () => {
+  it("separates conflicting evidence and lists the guidance a suggestion replaces", () => {
     renderPage(SuggestionWithOpposingEvidence.args!.data!)
-    const support = screen.getByRole("region", { name: "Review comments" })
-    const dissent = screen.getByRole("region", { name: "What reviewers disagreed with" })
+    const support = screen.getByRole("region", { name: "Supporting evidence" })
+    const dissent = screen.getByRole("region", { name: "Conflicting evidence" })
 
     expect(dissent).toHaveTextContent("The existing visible labels already explain these fields.")
-    expect(dissent).toHaveTextContent("1 more opposing comment that Hub cannot show here")
+    expect(dissent).toHaveTextContent(
+      "1 more conflicting evidence source that Hub cannot show here",
+    )
     expect(support).not.toHaveTextContent("The existing visible labels")
     expect(support).toHaveTextContent("The user deleted this comment.")
     expect(screen.getByRole("region", { name: "Accepting this replaces" })).toHaveTextContent(
@@ -192,5 +186,12 @@ describe("LearningsPage()", () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Show a visible label/ })).toBeInTheDocument()
+  })
+
+  it("shows Solo activity even when the checkout has only a few runs", () => {
+    renderPage(LocalLearning.args!.data!)
+
+    expect(screen.getByRole("group", { name: "Daily learning activity for 2026" })).toBeVisible()
+    expect(screen.getByText(/Run completed · Started by your agent/)).toBeVisible()
   })
 })

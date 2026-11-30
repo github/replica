@@ -105,7 +105,7 @@ describe("learningsLibrary()", () => {
     expect(result.selected).toMatchObject({
       facts: ["Retired by @hubot on October 8, 2026"],
       reason: { heading: "Why it was retired", text: "It breaks the back button." },
-      otherEvidence: "2 more comments that Hub cannot show here",
+      otherEvidence: "2 more evidence sources that Hub cannot show here",
       history: [
         { label: "Suggested", by: null },
         { label: "Retired", by: "hubot" },

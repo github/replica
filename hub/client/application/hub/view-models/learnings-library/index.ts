@@ -181,7 +181,7 @@ function detail(
     evidence: evidence(history?.evidence ?? [], repositoryId),
     otherEvidence:
       history && history.otherEvidenceCount > 0
-        ? `${count(history.otherEvidenceCount, "more comment")} that Hub cannot show here`
+        ? `${count(history.otherEvidenceCount, "more evidence source")} that Hub cannot show here`
         : null,
     contradictions: [],
     otherContradictions: null,
@@ -212,12 +212,12 @@ function detail(
       evidence: evidence(suggestion.evidence, repositoryId),
       otherEvidence:
         suggestion.otherEvidenceCount > 0
-          ? `${count(suggestion.otherEvidenceCount, "more comment")} that Hub cannot show here`
+          ? `${count(suggestion.otherEvidenceCount, "more evidence source")} that Hub cannot show here`
           : null,
       contradictions: evidence(suggestion.contradictions, repositoryId),
       otherContradictions:
         suggestion.otherContradictionsCount > 0
-          ? `${count(suggestion.otherContradictionsCount, "more opposing comment")} that Hub cannot show here`
+          ? `${count(suggestion.otherContradictionsCount, "more conflicting evidence source")} that Hub cannot show here`
           : null,
       decision: canDecide
         ? { path, digest: suggestion.reviewDigest, title: "", content: "" }
