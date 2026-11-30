@@ -5,6 +5,6 @@ export async function listConnectedGitHubRepositories(
 ) {
   return database.repository.findMany({
     select: { defaultBranch: true, githubRepositoryId: true, nameWithOwner: true },
-    where: { githubRepositoryId: { not: null }, removedAt: null },
+    where: { githubRepositoryId: { not: null }, localPath: null, removedAt: null },
   })
 }

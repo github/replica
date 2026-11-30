@@ -226,6 +226,8 @@ docker compose -f hub/.devcontainer/compose.yaml exec -T \
 
 The seed resets only the dedicated local walkthrough repository. It refuses to run while a walkthrough job is active or after the dedicated fixture runtime has a promotion generation. To restart from the beginning, stop the worker and services, remove only `$REPLICA_RUNTIME_STATE_DIR`, recreate it with mode `0700`, and start the Compose bundle again before reseeding. The seed creates four reviewed prototypes with breaking and fixed Builds distributed across training, development, and test splits; 32 valid screenshots; two reviewer identities; one accepted learning; training consent; and local repository administrator authority. It uses the learning CLI to grant consent, import the real Hub review snapshot, label and consolidate the evidence, and accept the learning.
 
+The fixture remains local even though it stores the dedicated GitHub ID to scope Learnings. Keep that repository out of the Hub GitHub App installation. GitHub sync omits local repositories and rejects attempts to connect one.
+
 Start the on-demand worker in a third terminal:
 
 ```sh
