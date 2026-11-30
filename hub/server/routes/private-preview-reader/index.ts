@@ -309,7 +309,15 @@ export function createPrivatePreviewReader({
   )
   app.get("/{*path}", async (request, response) => {
     const matched = readPrivatePreviewAddress(request.path)
-    if (!matched) return response.sendStatus(404)
+    if (!matched) {
+      // A client router can show the mount root without its slash, but only the slashed mount is
+      // served and receives its path-scoped cookies. Redirect by syntax alone, before any lookup.
+      const root = readPrivatePreviewAddress(`${request.path}/`)
+      if (root?.relativePath !== "") return response.sendStatus(404)
+      const queryStart = request.originalUrl.indexOf("?")
+      const query = queryStart < 0 ? "" : request.originalUrl.slice(queryStart)
+      return response.status(308).location(`${root.address.mount}${query}`).end()
+    }
     const { address, relativePath } = matched
     const inFrame = framed(request)
     const document = request.get("sec-fetch-dest") === "document" || inFrame

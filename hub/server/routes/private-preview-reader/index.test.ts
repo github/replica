@@ -459,6 +459,51 @@ describe("createPrivatePreviewReader()", () => {
     expect(readArtifact).not.toHaveBeenCalled()
   })
 
+  it("redirects a reloaded mount root without its slash to the served mount before any lookup", async () => {
+    const { request, signIn, authorizeFile, readArtifact } = await startReader()
+    const { cookie, browser } = await signIn()
+    const reload = {
+      cookie: pairs(browser),
+      "sec-fetch-dest": "document",
+      "sec-fetch-site": "none",
+    }
+    const query = "?variant=kawaii-landing--original&a=%2F"
+
+    for (const target of [address, privatePreviewAddress("902", "1202")!]) {
+      const response = await request(`${target.mount.slice(0, -1)}${query}`, { headers: reload })
+      expect(response.status).toBe(308)
+      expect(response.headers.location).toBe(`${target.mount}${query}`)
+      expect(response.headers["set-cookie"]).toBeUndefined()
+    }
+    expect(authorizeFile).not.toHaveBeenCalled()
+
+    const bytes = Buffer.from("<!doctype html><title>Synthetic entry point</title>")
+    authorizeFile.mockResolvedValue({
+      path: "dist/index.html",
+      storageKey: "synthetic-entry",
+      byteLength: bytes.length,
+    })
+    readArtifact.mockResolvedValue({ status: "ok", bytes })
+    const served = await request(`${address.mount}${query}`, {
+      headers: { ...reload, cookie: pairs(cookie, browser) },
+    })
+    expect(served.status).toBe(200)
+    expect(served.body).toBe(bytes.toString())
+    expect(authorizeFile).toHaveBeenCalledOnce()
+    expect(readArtifact).toHaveBeenCalledOnce()
+
+    for (const malformed of [
+      "/previews/github/901",
+      "/previews/github/0901/1201",
+      "/previews/github/901/run",
+      "/previews/github/901/1201%2F",
+    ]) {
+      const response = await request(`${malformed}${query}`, { headers: reload })
+      expect(response.status, malformed).toBe(404)
+      expect(response.headers.location, malformed).toBeUndefined()
+    }
+  })
+
   it.each([
     { startPage: "/docs", candidate: "dist/docs" },
     { startPage: "/docs/", candidate: "dist/docs/index.html" },
