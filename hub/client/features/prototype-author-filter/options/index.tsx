@@ -26,7 +26,11 @@ export function PrototypeAuthorOptions({
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
   const input = useRef<HTMLInputElement>(null)
-  const copy = listing.copy
+  const { copy, viewer } = listing
+  const search = query.trim().toLowerCase()
+  const meMatches = [copy.me, viewer.loginLabel, viewer.name].some((value) =>
+    value?.toLowerCase().includes(search),
+  )
 
   useEffect(() => {
     input.current?.focus()
@@ -99,7 +103,9 @@ export function PrototypeAuthorOptions({
       </li>
 
       <ActionMenu.Item {...choiceProps} value="me" selected={listing.author === "me"}>
-        {copy.me}
+        <span className="prototype-author-filter__label" title={`${copy.me} ${viewer.loginLabel}`}>
+          {copy.me} <span className="prototype-author-filter__login">{viewer.loginLabel}</span>
+        </span>
       </ActionMenu.Item>
       <ActionMenu.Item {...choiceProps} value="" selected={!listing.author}>
         {copy.allAuthors}
@@ -129,7 +135,7 @@ export function PrototypeAuthorOptions({
             <span>{copy.loading}</span>
           </div>
         </li>
-      ) : !results.authors.length && query.trim() ? (
+      ) : !results.authors.length && search && !meMatches ? (
         <li role="presentation" className="prototype-author-filter__status">
           <p role="status">{copy.noAuthors}</p>
         </li>

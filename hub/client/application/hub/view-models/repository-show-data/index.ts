@@ -104,6 +104,13 @@ export function repositoryShowData(
       query: search.get("q") ?? "",
       author,
       authorLabel,
+      viewer: {
+        loginLabel:
+          !workspace.viewer.provider || workspace.viewer.provider === "github"
+            ? `@${workspace.viewer.login}`
+            : workspace.viewer.login,
+        name: workspace.viewer.name,
+      },
       matchingCount: count,
       page: data.pagination.page,
       pageCount: data.pagination.pageCount,

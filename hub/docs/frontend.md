@@ -10,7 +10,7 @@ Open `/` for sign-in. Signed-in members open the selected repository or an empty
 
 [Review and Inbox](review-collaboration.md) use saved records and repository access checks. [Public preview links](share-links.md) pin one Build and open without private Hub navigation. [Analytics](analytics.md) and repository audit require repository administration. Hub-wide sign-in, enrollment, administration, audit, and session revocation use separate authorization.
 
-`author=me` selects the signed-in viewer; other user selections use an ID returned by the authors endpoint. Search, author, pagination, and gallery/list changes are reflected in the URL. Draft text and pending form state remain local to the interaction.
+The **User** menu pins **Me** with the signed-in user's login. Searching that menu narrows the choices without filtering the gallery until a user is selected. A search that matches the signed-in login or name counts **Me** as a match without showing a duplicate. `author=me` selects the signed-in user; other user selections use an ID returned by the authors endpoint. Prototype search, user selection, pagination, and gallery/list changes are reflected in the URL. Draft text and pending form state remain local to the interaction.
 
 Review search and participant filters use `commentSearch` and `commentParticipant` in the URL. The following flags are enabled by a value of `1`:
 

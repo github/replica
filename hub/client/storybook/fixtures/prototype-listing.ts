@@ -1,9 +1,12 @@
 import type { PrototypeListing } from "@utils/prototype-listing/types"
 
+import { octocat } from "./users"
+
 export const prototypeListing: PrototypeListing = {
   query: "",
   author: "",
   authorLabel: "All users",
+  viewer: { loginLabel: `@${octocat.login}`, name: octocat.name },
   matchingCount: 1,
   page: 1,
   pageCount: 1,

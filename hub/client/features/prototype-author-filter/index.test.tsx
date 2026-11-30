@@ -22,7 +22,7 @@ describe("PrototypeAuthorFilter()", () => {
       within(menu).getByRole("menuitemradio", { name: "All users", checked: true }),
     ).toBeInTheDocument()
     fireEvent.keyDown(within(menu).getByRole("searchbox"), { key: "ArrowDown" })
-    const me = within(menu).getByRole("menuitemradio", { name: "Me" })
+    const me = within(menu).getByRole("menuitemradio", { name: "Me @octocat" })
     expect(me).toHaveFocus()
     fireEvent.keyDown(me, { key: " " })
     expect(onChange).toHaveBeenCalledExactlyOnceWith("me")
@@ -96,6 +96,25 @@ describe("PrototypeAuthorFilter()", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument()
   })
 
+  it("recognizes the signed-in username as the pinned Me choice", async () => {
+    const onSearch = vi.fn(() => Promise.resolve({ authors: [], nextCursor: null }))
+    const onChange = vi.fn()
+    render(
+      <PrototypeAuthorFilter listing={prototypeListing} onChange={onChange} onSearch={onSearch} />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "User: All users" }))
+    const menu = within(screen.getByRole("menu", { name: "User" }))
+    fireEvent.change(menu.getByRole("searchbox", { name: "Search users" }), {
+      target: { value: "@OCTOCAT" },
+    })
+
+    await waitFor(() => expect(menu.queryByRole("status")).not.toBeInTheDocument())
+    const me = menu.getByRole("menuitemradio", { name: "Me @octocat" })
+    expect(menu.getAllByRole("menuitemradio")).toHaveLength(2)
+    fireEvent.click(me)
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("me")
+  })
+
   it("reports lookup failures and retries without losing the pinned Me option", async () => {
     const onSearch = vi
       .fn(() => Promise.resolve({ authors: [], nextCursor: null }))
@@ -105,11 +124,11 @@ describe("PrototypeAuthorFilter()", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "User: All users" }))
     expect(await screen.findByRole("alert")).toHaveTextContent(prototypeListing.copy.authorsFailed)
-    expect(screen.getByRole("menuitemradio", { name: "Me" })).toBeInTheDocument()
+    expect(screen.getByRole("menuitemradio", { name: "Me @octocat" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     expect(await screen.findByRole("status")).toHaveTextContent(prototypeListing.copy.loading)
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument())
-    expect(screen.getByRole("menuitemradio", { name: "Me" })).toBeInTheDocument()
+    expect(screen.getByRole("menuitemradio", { name: "Me @octocat" })).toBeInTheDocument()
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "missing" } })
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("No matching users"))
   })

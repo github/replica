@@ -30,6 +30,7 @@ export interface PrototypeListing {
   query: string
   author: string
   authorLabel: string
+  viewer: { loginLabel: string; name: string | null }
   matchingCount: number
   page: number
   pageCount: number
