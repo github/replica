@@ -63,7 +63,7 @@ export async function resolveLearningReferences(
           "observations",
           "--purpose",
           "review",
-          ...batch.flatMap((eventId) => ["--event", eventId]),
+          ...batch.map((eventId) => `--event=${eventId}`),
           ...input.commonArguments,
         ],
         input.commandOptions,
