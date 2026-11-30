@@ -57,8 +57,6 @@ const RUNTIME_ENV = Object.freeze([
   "SSL_CERT_DIR",
   "CURL_CA_BUNDLE",
 ])
-const AUTH_ENV = Object.freeze(["GITHUB_TOKEN", "GH_TOKEN"])
-
 const SYSTEM = `You label design review comments that people left on software prototypes. A team uses your labels to find design problems that recur across prototypes, and a person decides what becomes team guidance.
 
 Some comments are messages a person sent a coding agent while building a prototype; a message that only directs the agent, with no design problem, preference, question, or praise, gets no label.
@@ -106,10 +104,9 @@ const RESPONSE = Object.freeze({
   parse: (value) => value,
 })
 
-function copilotEnvironment(tokenProvided) {
-  const keys = tokenProvided ? RUNTIME_ENV : [...RUNTIME_ENV, ...AUTH_ENV]
+function copilotEnvironment() {
   return Object.fromEntries(
-    keys.flatMap((key) => (process.env[key] === undefined ? [] : [[key, process.env[key]]])),
+    RUNTIME_ENV.flatMap((key) => (process.env[key] === undefined ? [] : [[key, process.env[key]]])),
   )
 }
 
@@ -217,7 +214,7 @@ export async function connectCopilot({ token, sdk } = {}) {
   const home = await mkdtemp(path.join(tmpdir(), "replica-learning-copilot-"))
   // A Copilot CLI session points its child processes at its own binary, which may speak
   // a newer protocol than this SDK. Leaving the path out uses the runtime the SDK ships.
-  const env = copilotEnvironment(Boolean(token))
+  const env = copilotEnvironment()
   const client = new sdk.CopilotClient({
     mode: "empty",
     env,
