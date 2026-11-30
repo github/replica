@@ -23,6 +23,10 @@ import { HubEmptyState } from "@components/hub-empty-state"
 import { HubUserAvatar } from "@components/hub-user-avatar"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { ReviewRelativeTime } from "@features/review-relative-time"
+import {
+  fitsLearningGuidanceLimit,
+  guidanceLimitMessage,
+} from "@utils/fits-learning-guidance-limit"
 
 import type {
   LearningDetail,
@@ -372,9 +376,9 @@ function LearningDetailView({
         >
           <p id="learning-decision-description">
             {dialog === "edit"
-              ? "Agents get the new wording. The decision history keeps your reason."
+              ? "This updates the stored guidance. The decision history keeps your reason."
               : dialog === "reinstate"
-                ? "Agents get this learning again."
+                ? "This moves the learning back to Active. The decision history keeps your reason."
                 : "Agents do not get rejected learnings. You can accept it later."}
           </p>
           <DecisionForm
@@ -394,7 +398,13 @@ function LearningDetailView({
                   <Textarea
                     name="content"
                     defaultValue={decision.content}
-                    maxLength={2000}
+                    onChange={({ currentTarget }) =>
+                      currentTarget.setCustomValidity(
+                        fitsLearningGuidanceLimit(currentTarget.value.trim())
+                          ? ""
+                          : guidanceLimitMessage,
+                      )
+                    }
                     rows={4}
                     fullWidth
                     resize="vertical"

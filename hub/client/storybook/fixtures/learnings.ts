@@ -186,6 +186,7 @@ export const learningsPageData: Extract<LearningsPageData, { accessDenied: false
   activity: [],
   today: "2026-11-27",
   run: null,
+  runHistory: null,
   agentsPath: "/repositories/2001/learnings/agents",
   settingsPath: "/repositories/2001/learnings/settings",
   loadError: null,

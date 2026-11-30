@@ -31,6 +31,7 @@ import {
 } from "./config.mjs"
 import { labelComments, labelingError } from "./labeling.mjs"
 import { setupLocalLearning } from "./setup.mjs"
+import { inspectSoloStore, withSoloStore } from "./solo-store.mjs"
 import { migratePostgres } from "./providers/postgres-database.mjs"
 import { FEEDBACK_TYPES, feedbackText, PRODUCER } from "./records.mjs"
 import { NO_FOLLOW } from "./providers/files.mjs"
@@ -62,6 +63,7 @@ Set up
                                   config there, then print how to start Copilot CLI
 
 Inspect
+  inspect-solo-store --dir <dir>  Get the cached scope and store key for local Hub without a network lookup
   status                          Counts and anything that needs attention
          [--follow-ups]           Only exports and learnings to revisit after merged
                                   histories removed comment text; skips record checks
@@ -223,6 +225,7 @@ const OPTIONS = {
   reason: { type: "string" },
   grant: { type: "string", multiple: true },
   "expected-origin": { type: "string" },
+  "solo-store": { type: "string" },
   wait: { type: "boolean" },
   "require-session-evaluation": { type: "boolean" },
   "automatic-analysis": { type: "boolean" },
@@ -389,6 +392,59 @@ export async function main(
           "This checkout's GitHub origin changed while learning was running. Restart the MCP server.",
         )
     }
+    const session = {
+      values,
+      positionals,
+      out,
+      clock,
+      cwd,
+      env,
+      stdin,
+      stdout,
+      stderr,
+      opened,
+      startAnalysis,
+      requestBudget,
+    }
+    if (positionals[0] === "inspect-solo-store") {
+      if (!values.dir) throw new UsageError("Inspect a Solo store with --dir.")
+      const identity = await inspectSoloStore(path.resolve(cwd, values.dir))
+      out(identity, identity.repositoryScope)
+      return 0
+    }
+    if (values["solo-store"] !== undefined) {
+      if (
+        !values.dir ||
+        !values.repository ||
+        values["legacy-repository"] ||
+        ![
+          "accept",
+          "edit",
+          "reject",
+          "retire",
+          "reinstate",
+          "operation-status",
+          "memories",
+          "status",
+          "recall",
+          "observations",
+          "show",
+        ].includes(positionals[0]) ||
+        !/^sha256:[a-f0-9]{64}$/.test(values["solo-store"])
+      )
+        throw new UsageError("Use the inspected Solo store key with --dir and --repository.")
+      return (
+        (await withSoloStore(
+          {
+            directory: path.resolve(cwd, values.dir),
+            repository: values.repository,
+            storeKey: values["solo-store"],
+            historical: positionals[0] === "operation-status",
+          },
+          (environment) => run({ ...session, environment }),
+        )) ?? 0
+      )
+    }
     const environment = await resolveEnvironment({
       cwd,
       env,
@@ -437,22 +493,7 @@ export async function main(
           ["hub-comments", "agent-session"].includes(positionals[1])) ||
         (positionals[0] === "decision" && positionals[1] === "questions"),
     })
-    const session = {
-      environment,
-      values,
-      positionals,
-      out,
-      clock,
-      cwd,
-      env,
-      stdin,
-      stdout,
-      stderr,
-      opened,
-      startAnalysis,
-      requestBudget,
-    }
-    return (await run(session)) ?? 0
+    return (await run({ ...session, environment })) ?? 0
   } catch (error) {
     if (error instanceof UsageError) {
       stderr.write(`${error.message}\n\nRun replica-learning --help for usage.\n`)

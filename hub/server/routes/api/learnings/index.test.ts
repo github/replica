@@ -51,7 +51,13 @@ function dependencies(
       learnings: [],
       recall: { text: "", count: 0 },
     }),
-    getHistory: vi.fn().mockResolvedValue({ decisions: [], evidence: [], otherEvidenceCount: 0 }),
+    getHistory: vi.fn().mockResolvedValue({
+      decisions: [],
+      evidence: [],
+      otherEvidenceCount: 0,
+      contradictions: [],
+      otherContradictionsCount: 0,
+    }),
     getLearningSettings: vi.fn().mockResolvedValue({
       notes: { allowed: false, changedBy: null, changedAt: null },
       reviewComments: { allowed: true, changedBy: null, changedAt: null },
@@ -273,6 +279,7 @@ describe("learning routes", () => {
     const deps = dependencies({
       authorizeRepositoryAdministration: vi.fn().mockResolvedValue(false),
       getOverview: vi.fn().mockResolvedValue({
+        administratorFollowUp: "Review a private export destination.",
         loadError: null,
         identityReviewCount: 0,
         suggestions: [],
@@ -304,6 +311,8 @@ describe("learning routes", () => {
           rejected: [{ id: "mem_1", reason: "Too broad." }],
         })
         expect(listRuns).not.toHaveBeenCalled()
+        expect(body).not.toHaveProperty("administratorFollowUp")
+        expect(body).toHaveProperty("loadError", null)
       },
     )
   })
@@ -411,7 +420,8 @@ describe("learning routes", () => {
     const deps = dependencies({
       automaticRunsEnabled: true,
       getOverview: vi.fn().mockResolvedValue({
-        loadError,
+        administratorFollowUp: loadError,
+        loadError: null,
         identityReviewCount: 1,
         suggestions: [suggestion],
         learnings: [],
@@ -756,6 +766,7 @@ describe("learning routes", () => {
   })
 
   it("passes edits and reinstatements to the decision boundary", async () => {
+    const content = "a".repeat(3999) + "🙂"
     const decide = vi.fn().mockResolvedValue({ notice: "Learning updated." })
     const deps = dependencies({ decide })
 
@@ -772,6 +783,7 @@ describe("learning routes", () => {
             decision: "edit",
             digest: `sha256:${"a".repeat(64)}`,
             title: "Keep labels visible",
+            content,
             reason: "Clarify the guidance.",
           }),
         })
@@ -794,6 +806,7 @@ describe("learning routes", () => {
               decision: "edit",
               digest: `sha256:${"a".repeat(64)}`,
               title: "Keep labels visible",
+              content,
               reason: "Clarify the guidance.",
             },
           }),
@@ -854,6 +867,8 @@ describe("learning routes", () => {
       ],
       evidence: [],
       otherEvidenceCount: 0,
+      contradictions: [],
+      otherContradictionsCount: 2,
     }
     const getHistory = vi.fn().mockResolvedValue(history)
     const deps = dependencies({
@@ -866,6 +881,12 @@ describe("learning routes", () => {
       "/api/repositories/:repositoryId/learnings/:learningId/history",
       getLearningHistory(deps),
       async (baseUrl) => {
+        const invalid = await fetch(
+          `${baseUrl}/api/repositories/${repositoryId}/learnings/-invalid/history`,
+          { headers },
+        )
+        expect(invalid.status).toBe(400)
+        expect(getHistory).not.toHaveBeenCalled()
         const response = await fetch(
           `${baseUrl}/api/repositories/${repositoryId}/learnings/mem_1/history`,
           { headers },

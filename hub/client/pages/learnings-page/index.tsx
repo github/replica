@@ -82,6 +82,26 @@ function LearningsContent({ data }: { data: Extract<LearningsPageData, { accessD
       {overview && data.identityNotice ? (
         <HubAlert title={data.identityNotice} variant="warning" />
       ) : null}
+      {overview && data.runHistory ? (
+        <details className="learnings-page__run-history">
+          <summary>Recent runs · {data.runHistory.runs[0]?.state}</summary>
+          {data.runHistory.credits !== null ? (
+            <p>Copilot usage: {data.runHistory.credits} AI credits</p>
+          ) : null}
+          <ul>
+            {data.runHistory.runs.map((run) => (
+              <li key={run.id}>
+                <strong>
+                  Run {run.id}: {run.state}
+                </strong>{" "}
+                · {run.started}
+                {run.result ? <p>{run.result}</p> : null}
+                {run.usage ? <p>{run.usage}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {overview && data.soloNotice ? (
         <LearningActivityGrid activity={data.activity} today={data.today} />
       ) : null}

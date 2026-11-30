@@ -1,6 +1,10 @@
 import { z } from "zod"
 
 import { recordIdentifierSchema, repositorySchema } from "@application/hub/contracts"
+import {
+  fitsLearningGuidanceLimit,
+  guidanceLimitMessage,
+} from "@utils/fits-learning-guidance-limit"
 
 import type {
   AcceptedLearningResponse,
@@ -40,17 +44,19 @@ export const learningEvidenceResponseSchema = z
   .strict() satisfies z.ZodType<LearningEvidenceResponse>
 
 const title = z.string().trim().min(1).max(120)
+const guidance = z.string().trim().min(1).refine(fitsLearningGuidanceLimit, guidanceLimitMessage)
+const replaces = z.array(
+  z.object({ id: learningIdentifier, content: z.string().nullable() }).strict(),
+)
 
 export const learningSuggestionResponseSchema = z
   .object({
     id: learningIdentifier,
     title: title.nullable(),
-    content: z.string().trim().min(1).max(2000),
+    content: guidance,
     reviewDigest: digest,
     support: z.object({ reviewers: count, prototypes: count }).strict().nullable(),
-    replaces: z.array(
-      z.object({ id: learningIdentifier, content: z.string().nullable() }).strict(),
-    ),
+    replaces,
     evidence: z.array(learningEvidenceResponseSchema),
     otherEvidenceCount: count,
     contradictions: z.array(learningEvidenceResponseSchema),
@@ -78,6 +84,7 @@ export const rejectedLearningResponseSchema = z
     content: z.string().nullable(),
     digest: digest.nullable(),
     state: z.enum(["rejected", "retired"]),
+    replaces,
     decidedBy: z.string().nullable(),
     decidedAt: timestamp.nullable(),
     reason: z.string().nullable(),
@@ -100,6 +107,8 @@ export const learningHistoryResponseSchema = z
     ),
     evidence: z.array(learningEvidenceResponseSchema),
     otherEvidenceCount: count,
+    contradictions: z.array(learningEvidenceResponseSchema),
+    otherContradictionsCount: count,
   })
   .strict() satisfies z.ZodType<LearningHistoryResponse>
 
@@ -212,7 +221,7 @@ export const learningDecisionInputSchema = z.discriminatedUnion("decision", [
     .object({
       decision: z.literal("accept"),
       digest,
-      content: z.string().trim().min(1).max(2000).optional(),
+      content: guidance.optional(),
     })
     .strict(),
   z
@@ -233,7 +242,7 @@ export const learningDecisionInputSchema = z.discriminatedUnion("decision", [
       decision: z.literal("edit"),
       digest,
       title: title.optional(),
-      content: z.string().trim().min(1).max(2000).optional(),
+      content: guidance.optional(),
       reason: z.string().trim().min(1).max(500),
     })
     .strict(),

@@ -1,11 +1,14 @@
 import { access } from "node:fs/promises"
 import { resolve } from "node:path"
+import { isDeepStrictEqual } from "node:util"
 import { z } from "zod"
 
 import { runLearningCommand } from "../../../integrations/learning/run-learning-command/index.ts"
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
 import { learningStoreArguments } from "../learning-store-arguments/index.ts"
+import { learningIdSchema } from "../learning-id/index.ts"
+import { referenceSchema, resolveLearningReferences } from "../resolve-learning-references/index.ts"
 import type { ReviewCommentLearningSource } from "../review-comment-learning-source/types.ts"
 import type { LearningDecisionRecord, LearningEvidence } from "../types.ts"
 
@@ -19,22 +22,6 @@ const decisionSchema = z
   })
   .loose()
   .optional()
-const referenceSchema = z
-  .object({
-    episodeId: z.string().min(1),
-    eventIds: z.array(z.string().min(1)),
-    source: z
-      .object({
-        kind: z.string().optional(),
-        hubOrigin: z.string().optional(),
-        repositoryId: z.string().optional(),
-        prototypeId: z.string().optional(),
-        threadId: z.number().int().positive().optional(),
-        commentId: z.number().int().positive().optional(),
-      })
-      .loose(),
-  })
-  .loose()
 const versionSchema = z
   .object({
     version: z.number().int().positive(),
@@ -56,45 +43,30 @@ const versionSchema = z
 const showSchema = z
   .object({
     withheld: z.boolean(),
-    record: z.object({ evidence: z.array(referenceSchema).optional() }).loose(),
+    record: z
+      .object({
+        evidence: z.array(referenceSchema).optional(),
+        contradictions: z.array(referenceSchema).optional(),
+      })
+      .loose(),
     versions: z.array(versionSchema).optional(),
   })
   .loose()
-const observationsSchema = z
-  .object({
-    events: z.array(
-      z
-        .object({
-          id: z.string().min(1),
-          episodeId: z.string().min(1),
-          at: z.string().min(1),
-          payload: z
-            .object({
-              commentId: z.number().int().positive().optional(),
-              body: z.string().nullable().optional(),
-            })
-            .loose(),
-        })
-        .loose(),
-    ),
-  })
-  .loose()
-const eventBatchSize = 100
 
 function login(identity: string | undefined) {
   return identity?.replace(/^(?:github|human):/, "") || null
 }
 
 /**
- * Turns stored versions into the decisions people made. An accepted version that
- * follows another accepted version is still a decision when it records an edit.
+ * A replacement can carry an earlier edit forward. Only a new acceptance decision
+ * belongs in the history.
  */
 function decisions(versions: z.infer<typeof versionSchema>[]) {
   const result: LearningDecisionRecord[] = []
-  let previous: string | null = null
+  let previous: z.infer<typeof versionSchema> | undefined
   for (const version of versions) {
     const accepted = version.accepted
-    if (version.state === "proposed" && previous === null) {
+    if (version.state === "proposed" && !previous) {
       result.push({
         version: version.version,
         state: "proposed",
@@ -105,7 +77,8 @@ function decisions(versions: z.infer<typeof versionSchema>[]) {
       })
     } else if (
       version.state === "accepted" &&
-      (previous !== "accepted" || accepted?.decision === "edit")
+      (previous?.state !== "accepted" ||
+        (accepted?.decision === "edit" && !isDeepStrictEqual(accepted, previous.accepted)))
     ) {
       result.push({
         version: version.version,
@@ -122,7 +95,7 @@ function decisions(versions: z.infer<typeof versionSchema>[]) {
       })
     } else if (
       (version.state === "rejected" || version.state === "retired") &&
-      previous !== version.state
+      previous?.state !== version.state
     ) {
       const decision = version.state === "rejected" ? version.rejected : version.retired
       result.push({
@@ -134,7 +107,7 @@ function decisions(versions: z.infer<typeof versionSchema>[]) {
         reason: version.withheld ? null : (decision?.reason ?? null),
       })
     }
-    previous = version.state
+    previous = version
   }
   return result
 }
@@ -155,12 +128,17 @@ export async function getLearningHistory(input: {
   root: string
   /** A Solo store in a local checkout, used in place of Hub's own. */
   soloDirectory?: string
+  soloStoreKey?: string
   staticDirectories: string[]
 }): Promise<{
   decisions: LearningDecisionRecord[]
   evidence: LearningEvidence[]
   otherEvidenceCount: number
+  contradictions: LearningEvidence[]
+  otherContradictionsCount: number
 }> {
+  if (!learningIdSchema.safeParse(input.learningId).success)
+    throw new LearningCommandError("invalid_input", "The learning ID is invalid.")
   const applicationRoot = input.applicationRoot ?? process.cwd()
   const directory =
     input.soloDirectory ??
@@ -187,6 +165,7 @@ export async function getLearningHistory(input: {
     directory,
     repositoryId: input.soloDirectory ? undefined : input.repositoryId,
     repositoryScope: input.repositoryScope,
+    soloStoreKey: input.soloStoreKey,
   })
   const shown = showSchema.parse(
     await runLearningCommand(
@@ -195,52 +174,21 @@ export async function getLearningHistory(input: {
     ),
   )
   const history = decisions(shown.versions ?? [])
-  const references = shown.withheld ? [] : (shown.record.evidence ?? [])
-  if (references.length === 0 || !input.evidenceSource) {
-    return { decisions: history, evidence: [], otherEvidenceCount: references.length }
-  }
-  const eventIds = [...new Set(references.flatMap((reference) => reference.eventIds))]
-  if (eventIds.length === 0) {
-    return { decisions: history, evidence: [], otherEvidenceCount: references.length }
-  }
-  const events: z.infer<typeof observationsSchema>["events"] = []
-  for (let offset = 0; offset < eventIds.length; offset += eventBatchSize) {
-    const { events: batch } = observationsSchema.parse(
-      await runLearningCommand(
-        [
-          "observations",
-          "--purpose",
-          "review",
-          ...eventIds
-            .slice(offset, offset + eventBatchSize)
-            .flatMap((eventId) => ["--event", eventId]),
-          ...commonArguments,
-        ],
-        commandOptions,
-      ),
-    )
-    events.push(...batch)
-  }
-  const commentEvents = events.flatMap((event) =>
-    event.payload.commentId === undefined
-      ? []
-      : [
-          {
-            id: event.id,
-            episodeId: event.episodeId,
-            at: event.at,
-            payload: { commentId: event.payload.commentId, body: event.payload.body ?? null },
-          },
-        ],
-  )
-  const resolved = await input.evidenceSource.resolveEvidence({
+  const supporting = shown.withheld ? [] : (shown.record.evidence ?? [])
+  const opposing = shown.withheld ? [] : (shown.record.contradictions ?? [])
+  const resolved = await resolveLearningReferences([...supporting, ...opposing], {
     repositoryId: input.repositoryId,
-    references,
-    events: commentEvents,
+    evidenceSource: input.evidenceSource,
+    commonArguments,
+    commandOptions,
   })
+  const evidence = resolved.slice(0, supporting.length)
+  const contradictions = resolved.slice(supporting.length)
   return {
     decisions: history,
-    evidence: resolved.flatMap((entry) => entry.evidence),
-    otherEvidenceCount: resolved.filter((entry) => entry.evidence.length === 0).length,
+    evidence: evidence.flat(),
+    otherEvidenceCount: evidence.filter((items) => items.length === 0).length,
+    contradictions: contradictions.flat(),
+    otherContradictionsCount: contradictions.filter((items) => items.length === 0).length,
   }
 }

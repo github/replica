@@ -69,7 +69,7 @@ export interface McpLearningSummary {
   decide?: { note: string; accept?: string; reject?: string; url?: string }
 }
 
-/** A screenshot an agent names by a PNG file's path, or sends as base64 PNG data. */
+/** A PNG inside the server directory, or base64 PNG data. Hosts must check links before opening files. */
 export type McpScreenshot = ({ file: string; data?: never } | { data: string; file?: never }) & {
   route: string
   viewport: { width: number; height: number }

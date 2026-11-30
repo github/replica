@@ -47,6 +47,7 @@ describe("executeLearningDecision()", () => {
 
   it("applies a local Hub decision to the Solo store", async () => {
     const soloDirectory = await mkdtemp(join(tmpdir(), "replica-solo-decision-test-"))
+    const soloStoreKey = `sha256:${"a".repeat(64)}`
     const repositoryScope = "local/repositories/11111111-2222-4333-8444-555555555555"
     try {
       await writeFile(
@@ -69,12 +70,20 @@ describe("executeLearningDecision()", () => {
         repositoryScope,
         root: "/private/learning",
         soloDirectory,
+        soloStoreKey,
         staticDirectories: [],
       })
 
       const [arguments_] = vi.mocked(runLearningCommand).mock.calls[0]!
       expect(arguments_).toEqual(
-        expect.arrayContaining(["--dir", soloDirectory, "--repository", repositoryScope]),
+        expect.arrayContaining([
+          "--dir",
+          soloDirectory,
+          "--repository",
+          repositoryScope,
+          "--solo-store",
+          soloStoreKey,
+        ]),
       )
       expect(arguments_).not.toContain("--legacy-repository")
     } finally {

@@ -46,7 +46,7 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         administrator ? dependencies.listRuns(repository.id) : null,
       ])
       const activity =
-        overview.solo && !overview.localLearningSetupNeeded
+        overview.solo && !overview.localLearningSetupNeeded && !overview.loadError
           ? await dependencies.listActivity(
               repository.id,
               new Date(`${today.slice(0, 4)}-01-01T00:00:00.000Z`),
@@ -75,6 +75,7 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         copilot.state === "connected" &&
         (runSummary.active === null ||
           (runSummary.active.scheduled && runSummary.active.state === "QUEUED"))
+      const { administratorFollowUp, ...publicOverview } = overview
       response.json({
         accessDenied: false,
         repository,
@@ -91,7 +92,11 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         automaticRunsEnabled: dependencies.automaticRunsEnabled,
         usageCredits: hubLearning && stillAdministrator ? runSummary.usageCredits : null,
         runAvailable,
-        ...overview,
+        ...publicOverview,
+        loadError:
+          [publicOverview.loadError, stillAdministrator && administratorFollowUp]
+            .filter(Boolean)
+            .join(" ") || null,
         runs: hubLearning && stillAdministrator ? runSummary.runs : [],
         activity: overview.solo ? activity : [],
         today,

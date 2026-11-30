@@ -22,6 +22,16 @@ export type LearningsPageData =
       activity: LearningActivityDay[]
       today: string
       run: { path: string; repositoryName: string } | null
+      runHistory: {
+        credits: string | null
+        runs: {
+          id: number
+          state: string
+          started: string
+          result: string | null
+          usage: string | null
+        }[]
+      } | null
       agentsPath: string | null
       /** Null for people who can change neither the budget nor this repository. */
       settingsPath: string | null

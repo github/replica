@@ -371,6 +371,69 @@ describe("replica-learning CLI: the first learning milestone", () => {
     assert.ok(themes.includes("summary-total-truncated"))
   })
 
+  it("refuses a decision after Solo switches scope but recovers an earlier decision in its original store", async () => {
+    const repo = realpathSync(checkout("solo-decision-recovery"))
+    const directory = path.join(repo, ".replica", "learning")
+    const configPath = path.join(directory, "config.json")
+    const config = JSON.parse(readFileSync(configPath, "utf8"))
+    config.memory = { provider: "jsonl" }
+    writeFileSync(configPath, JSON.stringify(config))
+    const { proposal } = await learnFromReviews(repo)
+    const { repositoryScope, storeKey } = (
+      await ok(repo, ["inspect-solo-store", "--dir", directory, "--json"])
+    ).json()
+    const store = ["--dir", directory, "--repository", repositoryScope, "--solo-store", storeKey]
+    const operationId = randomUUID()
+    const decision = [
+      "accept",
+      proposal.id,
+      "--digest",
+      proposal.reviewDigest,
+      "--by",
+      "github:ana-designer",
+    ]
+    let writing
+    const configLock = path.join(directory, ".config.lock")
+    await createFileLock({ path: path.join(directory, "v1", ".lock") }).run(async () => {
+      writing = cli(repo, [...decision, "--operation-id", operationId, ...store])
+      await waitFor(() => existsSync(configLock), "decision waiting for the provider")
+      await assert.rejects(
+        createFileLock({ path: configLock, timeoutMs: 200 }).run(() => {}),
+        { code: "conflict" },
+      )
+    })
+    const result = await writing
+    assert.equal(result.code, 0, result.stderr)
+
+    const switched = { ...config, localRepository: { id: randomUUID() } }
+    let lateDecision
+    const retirementId = randomUUID()
+    await createFileLock({ path: path.join(directory, ".config.lock") }).run(async () => {
+      lateDecision = cli(repo, [
+        "retire",
+        proposal.id,
+        "--reason",
+        "No longer in use",
+        "--by",
+        "github:ana-designer",
+        "--operation-id",
+        retirementId,
+        ...store,
+      ])
+      // The command cannot use a config read before this writer finished.
+      writeFileSync(configPath, JSON.stringify(switched))
+    })
+    assert.match((await lateDecision).stderr, /repository_scope_unavailable/)
+
+    function receipt(id) {
+      return ["operation-status", proposal.id, "--operation-id", id, "--json", ...store]
+    }
+    assert.deepEqual((await ok(repo, receipt(operationId))).json(), { state: "accepted" })
+    assert.deepEqual((await ok(repo, receipt(retirementId))).json(), { state: null })
+    writeFileSync(configPath, JSON.stringify({ ...switched, memory: { provider: "sqlite" } }))
+    assert.match((await cli(repo, receipt(operationId))).stderr, /repository_scope_unavailable/)
+  })
+
   it("runs the whole loop with the default provider", async () => {
     const repo = checkout("milestone")
 
@@ -6042,6 +6105,44 @@ describe("startAnalysis()", () => {
       syncBuiltinESMExports()
       await new Promise((resolve) => responder.close(resolve))
     }
+  })
+
+  it("keeps a failed worker's private module path out of the analysis log", async (t) => {
+    const root = path.join(work, "private-worker-failure")
+    mkdirSync(root)
+    const originalSpawn = childProcess.spawn
+    const spawn = t.mock.method(childProcess, "spawn", (command, args, options) =>
+      originalSpawn(
+        command,
+        args.map((value) =>
+          value.endsWith("/src/local-learning.mjs")
+            ? pathToFileURL(path.join(root, "missing.mjs")).href
+            : value,
+        ),
+        options,
+      ),
+    )
+    syncBuiltinESMExports()
+    t.after(() => {
+      spawn.mock.restore()
+      syncBuiltinESMExports()
+    })
+    const worker = await startAnalysis({
+      cwd: root,
+      env: process.env,
+      dataDirectory: root,
+      args: [],
+    })
+    worker.ref()
+    const code = await new Promise((resolve, reject) => {
+      worker.once("error", reject)
+      worker.once("close", resolve)
+    })
+    assert.equal(code, 1)
+    assert.equal(
+      readFileSync(path.join(root, "analysis.log"), "utf8").trim(),
+      "Background learning analysis failed.",
+    )
   })
 
   it("runs the analysis on its own and writes what happened to analysis.log", async () => {

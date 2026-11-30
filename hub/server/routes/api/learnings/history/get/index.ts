@@ -1,14 +1,10 @@
 import type { RequestHandler } from "express"
 import { z } from "zod"
 
+import { learningIdSchema } from "../../../../../domains/learning/learning-id/index.ts"
 import { readLearningSession } from "../../read-learning-session/index.ts"
 import { respondLearningError } from "../../respond-learning-error/index.ts"
 import type { LearningsRouteDependencies } from "../../types.ts"
-
-const learningIdSchema = z
-  .string()
-  .regex(/^[a-z0-9._~-]+$/i)
-  .refine((value) => value !== "." && value !== "..")
 
 /**
  * Serves one learning's decisions and evidence to anyone who can read the library.

@@ -81,6 +81,42 @@ export function settingsLearnings(
             repositoryName: repository.nameWithOwner,
           }
         : null,
+    runHistory:
+      !state.solo && state.capabilities.administerRepository && state.runs.length > 0
+        ? {
+            credits: state.usageCredits,
+            runs: state.runs.map((run) => ({
+              id: run.id,
+              state: {
+                queued: "Queued",
+                running: "Running",
+                succeeded: "Finished",
+                failed: "Failed",
+              }[run.state],
+              started: [
+                new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(
+                  new Date(run.startedAt),
+                ),
+                run.startedBy.type === "user"
+                  ? `@${run.startedBy.login}`
+                  : run.startedBy.type === "daily"
+                    ? "Daily run"
+                    : null,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+              result:
+                run.result?.type === "failed"
+                  ? run.result.summary
+                  : run.result
+                    ? `Comments analyzed: ${run.result.commentsConsidered}. Labeled: ${run.result.commentsLabeled}. Suggestions: ${run.result.suggestions}.`
+                    : null,
+              usage: run.usage
+                ? `${run.usage.credits} AI credits (${run.usage.requests} ${run.usage.requests === 1 ? "request" : "requests"})`
+                : null,
+            })),
+          }
+        : null,
     loadError: state.loadError,
     identityNotice:
       state.identityReviewCount > 0

@@ -591,6 +591,32 @@ describe("runLearningCommand()", () => {
     }
   })
 
+  it("refuses a successful report containing a database credential without returning its text", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "report.mjs")
+    await writeFile(
+      cliPath,
+      `console.log(JSON.stringify({ diagnostic: new URL(process.env.REPLICA_LEARNING_DATABASE_URL).password }))`,
+    )
+    const result = runLearningCommand(["doctor", "--dir", resolve(directory, "store")], {
+      cliPath,
+      learningDatabaseUrl: "postgresql://test:fixture-secret@localhost/example",
+    })
+    await expect(result).rejects.toMatchObject({
+      code: "unreadable_output",
+      message: "replica-learning returned output Hub could not read.",
+    })
+    await writeFile(cliPath, `console.log(JSON.stringify({ kind: "replica.learning-config/v1" }))`)
+    await expect(
+      runLearningCommand(["doctor", "--dir", resolve(directory, "store")], {
+        cliPath,
+        learningDatabaseUrl: "postgresql://test:replica@localhost/example",
+      }),
+    ).resolves.toEqual({ kind: "replica.learning-config/v1" })
+  })
+
   it("does not expose malformed successful output through the error or its cause", async () => {
     const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
     await mkdir(directory)

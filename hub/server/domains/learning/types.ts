@@ -41,6 +41,7 @@ export interface RejectedLearning {
   content: string | null
   digest: string | null
   state: "rejected" | "retired"
+  replaces: Array<{ id: string; content: string | null }>
   decidedBy: string | null
   decidedAt: string | null
   reason: string | null
@@ -62,3 +63,12 @@ export type LearningDecision =
   | { decision: "retire"; reason: string }
   | { decision: "edit"; digest: string; title?: string; content?: string; reason: string }
   | { decision: "reinstate"; digest: string; reason: string }
+export interface LearningActivityDay {
+  date: string
+  runState: "succeeded" | "failed"
+  startedAt: string
+  startedBy: { type: "agent" }
+  commentsAnalyzed: number
+  commentsTagged: number
+  suggestions: number
+}

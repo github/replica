@@ -120,6 +120,11 @@ describe("LearningsPage()", () => {
     expect(content).toHaveValue(
       "Use one primary button per form, labeled with the action it takes.",
     )
+    const fullGuidance = "a".repeat(3999) + "🙂"
+    fireEvent.change(content, { target: { value: fullGuidance + "!" } })
+    expect(content).toBeInvalid()
+    fireEvent.change(content, { target: { value: fullGuidance } })
+    expect(content).toBeValid()
     expect(screen.getByRole("textbox", { name: "Why change it?" })).toBeRequired()
     expect(form?.querySelector('[name="decision"]')).toHaveValue("edit")
     expect(form?.querySelector('[name="digest"]')).toHaveValue(`sha256:${"b".repeat(64)}`)

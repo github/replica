@@ -14,6 +14,51 @@ async function connect(backend, options) {
 }
 
 describe("createLearningMcpServer", () => {
+  it("only forwards relative screenshot paths inside the server directory", async () => {
+    const reports = []
+    const { client, server } = await connect({
+      reportUsage: async (input) => {
+        reports.push(input)
+        return {}
+      },
+    })
+    function report(file) {
+      return client.callTool({
+        name: "report_usage",
+        arguments: {
+          reportId: "report",
+          guidanceIds: ["guidance"],
+          commitSha: "a".repeat(40),
+          used: [
+            {
+              deliveryId: "delivery",
+              before: {
+                file,
+                route: "/",
+                viewport: { width: 800, height: 600 },
+                theme: "light",
+                capturedAt: "2026-10-09T12:00:00.000000Z",
+              },
+            },
+          ],
+        },
+      })
+    }
+    try {
+      for (const file of ["/outside.png", "../outside.png", "C:\\outside.png"]) {
+        assert.equal((await report(file)).isError, true)
+      }
+      assert.notEqual((await report("screenshots/before.png")).isError, true)
+      assert.deepEqual(
+        reports.map((input) => input.used[0].before.file),
+        ["screenshots/before.png"],
+      )
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
   it("omits review support when the backend cannot show review forms", async () => {
     const { client, server } = await connect({})
 
