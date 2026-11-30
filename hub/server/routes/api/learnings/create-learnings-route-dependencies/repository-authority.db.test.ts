@@ -427,3 +427,112 @@ describe("learning decision repository authority", () => {
     expect(JSON.stringify(audits[0])).not.toContain(privateReason)
   })
 })
+
+describe("learning settings repository authority", () => {
+  it("does not change review-comment consent after a Hub admin loses repository admin access", async () => {
+    const provider = await prisma.authenticationProvider.create({
+      data: { key: "github", enabled: false },
+    })
+    const revision = await prisma.authenticationProviderRevision.create({
+      data: {
+        configurationDigest: "d".repeat(64),
+        providerId: provider.id,
+        revision: 1,
+      },
+    })
+    await prisma.authenticationProvider.update({
+      data: { enabled: true, selectedRevisionId: revision.id },
+      where: { id: provider.id },
+    })
+    const user = await prisma.user.create({ data: {} })
+    const membership = await prisma.membership.create({ data: { userId: user.id } })
+    const identity = await prisma.externalIdentity.create({
+      data: {
+        issuer: "https://github.com",
+        provider: "github",
+        subject: "19",
+        userId: user.id,
+      },
+    })
+    await prisma.membershipAssignment.create({
+      data: {
+        externalIdentityId: identity.id,
+        membershipId: membership.id,
+        role: "ADMINISTRATOR",
+        source: "HUB_ADMINISTRATOR",
+      },
+    })
+    const revocation = await prisma.sessionRevocationState.findUniqueOrThrow({
+      where: { key: "global" },
+    })
+    const sessionDigest = "c".repeat(64)
+    await prisma.hubSession.create({
+      data: {
+        digest: sessionDigest,
+        expiresAt: new Date(Date.now() + 60_000),
+        externalIdentityId: identity.id,
+        membershipId: membership.id,
+        providerRevisionId: revision.id,
+        revocationRevision: revocation.revision,
+      },
+    })
+    const repository = await prisma.repository.create({
+      data: {
+        defaultBranch: "main",
+        githubRepositoryId: 19n,
+        nameWithOwner: "octo/consent",
+      },
+    })
+    const accessGrant = await prisma.repositoryAccessGrant.create({
+      data: {
+        accessLevel: "ADMIN",
+        membershipId: membership.id,
+        observedAt: new Date(),
+        repositoryId: repository.id,
+      },
+    })
+    await prisma.repositoryLearningSetting.create({
+      data: { repositoryId: repository.id, reviewCommentsTurnedOff: false },
+    })
+    const learnings = await createLearningsRouteDependencies(
+      {
+        HUB_APPLICATION_ORIGIN: "https://hub.example.test",
+        DATABASE_URL: getDatabaseUrl(),
+      },
+      { restore: vi.fn() },
+      pino({ level: "silent" }),
+    )
+    await prisma.repositoryAccessGrant.update({
+      data: { accessLevel: "READ" },
+      where: { id: accessGrant.id },
+    })
+
+    await expect(
+      learnings.changeLearningSettings({
+        actor: "human:mona",
+        actorMembershipId: membership.id,
+        repositoryId: repository.id,
+        reviewComments: false,
+        sessionDigest,
+      }),
+    ).rejects.toMatchObject({
+      code: "repository_administrator_required",
+      status: 403,
+    })
+
+    await expect(
+      prisma.repositoryLearningSetting.findUniqueOrThrow({
+        where: { repositoryId: repository.id },
+        select: {
+          reviewCommentsTurnedOff: true,
+          reviewCommentsChangedAt: true,
+          reviewCommentsChangedByMembershipId: true,
+        },
+      }),
+    ).resolves.toEqual({
+      reviewCommentsTurnedOff: false,
+      reviewCommentsChangedAt: null,
+      reviewCommentsChangedByMembershipId: null,
+    })
+  })
+})

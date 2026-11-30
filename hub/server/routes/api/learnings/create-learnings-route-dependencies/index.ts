@@ -7,6 +7,7 @@ import type { Prisma } from "../../../../generated/prisma/client.ts"
 import { getCopilotConnectionStatus } from "../../../../domains/copilot-connection/get-copilot-connection-status/index.ts"
 import { ReviewCommentError } from "../../../../domains/review-comments/errors.ts"
 import { executeLearningDecision } from "../../../../domains/learning/execute-learning-decision/index.ts"
+import { changePickAndPolishConsent } from "../../../../domains/learning/change-pick-and-polish-consent/index.ts"
 import { createReviewCommentLearningSource } from "../../../../domains/learning/create-review-comment-learning-source/index.ts"
 import { getLearningHistory } from "../../../../domains/learning/get-learning-history/index.ts"
 import { getLearningOverview } from "../../../../domains/learning/get-learning-overview/index.ts"
@@ -25,6 +26,8 @@ import { prisma } from "../../../../integrations/prisma/index.ts"
 import { classifyPrismaTransactionError } from "../../../../integrations/prisma/classify-transaction-error/index.ts"
 import { getCopilotConnectionState } from "../../../../repositories/copilot-connection-states/get-copilot-connection-state/index.ts"
 import { getCopilotConnection } from "../../../../repositories/copilot-connections/get-copilot-connection/index.ts"
+import { getRepositoryLearningSetting } from "../../../../repositories/learning-settings/get-repository-learning-setting/index.ts"
+import { saveRepositoryLearningSetting } from "../../../../repositories/learning-settings/save-repository-learning-setting/index.ts"
 import { createLearningRun } from "../../../../repositories/learning-runs/create-learning-run/index.ts"
 import { finishLearningRun } from "../../../../repositories/learning-runs/finish-learning-run/index.ts"
 import { listLearningRuns } from "../../../../repositories/learning-runs/list-learning-runs/index.ts"
@@ -51,10 +54,13 @@ export async function createLearningsRouteDependencies(
 ): Promise<LearningsRouteDependencies> {
   const configuration = await readLearningConfiguration(environment)
   const applicationOrigin = environment.HUB_APPLICATION_ORIGIN
-  const databaseUrl = environment.DATABASE_URL
-  if (!applicationOrigin || !databaseUrl) {
-    throw new Error("HUB_APPLICATION_ORIGIN and DATABASE_URL are required for the Learnings API.")
-  }
+  const requiredDatabaseUrl = ((): string => {
+    const databaseUrl = environment.DATABASE_URL
+    if (!applicationOrigin || !databaseUrl) {
+      throw new Error("HUB_APPLICATION_ORIGIN and DATABASE_URL are required for the Learnings API.")
+    }
+    return databaseUrl
+  })()
   const source = options.source ?? createReviewCommentLearningSource(prisma, applicationOrigin)
 
   async function runRepositoryAuthorityTransaction<Result>(
@@ -186,6 +192,109 @@ export async function createLearningsRouteDependencies(
     return result
   }
 
+  async function getLearningSettings(repositoryId: string) {
+    const setting = await getRepositoryLearningSetting(prisma, repositoryId)
+    return {
+      notes: {
+        allowed: Boolean(setting?.noteGrantId),
+        changedBy: setting?.notesChangedByMembership?.user.profile?.login ?? null,
+        changedAt: setting?.notesChangedAt?.toISOString() ?? null,
+      },
+      reviewComments: {
+        allowed: !(setting?.reviewCommentsTurnedOff ?? false),
+        changedBy: setting?.reviewCommentsChangedByMembership?.user.profile?.login ?? null,
+        changedAt: setting?.reviewCommentsChangedAt?.toISOString() ?? null,
+      },
+    }
+  }
+
+  async function changeLearningSettings(input: {
+    repositoryId: string
+    actor: string
+    actorMembershipId: string
+    sessionDigest: string
+    notes?: boolean
+    reviewComments?: boolean
+  }) {
+    async function deny(): Promise<never> {
+      await createSecurityAudit(prisma, {
+        id: randomUUID(),
+        type: "repository_administration_denied",
+        actorMembershipId: input.actorMembershipId,
+        operation: "learning_settings",
+        reason: "authority_missing",
+        repositoryId: input.repositoryId,
+      })
+      throw new LearningsError(
+        403,
+        "repository_administrator_required",
+        "Repository administrator access is required.",
+      )
+    }
+    function withAuthority<Result>(
+      operation: (transaction: Prisma.TransactionClient) => Promise<Result>,
+    ) {
+      return runRepositoryAuthorityTransaction(async (transaction) =>
+        (await lockRepositoryAdministratorSession(transaction, {
+          membershipId: input.actorMembershipId,
+          repositoryId: input.repositoryId,
+          sessionDigest: input.sessionDigest,
+        }))
+          ? { value: await operation(transaction) }
+          : null,
+      )
+    }
+
+    await withLearningExecutionLock({
+      databaseUrl: requiredDatabaseUrl,
+      protectSessionAuthority: true,
+      run: async (signal) => {
+        const access = await withAuthority(async (transaction) => ({
+          repositoryScope: await getLearningRepositoryScope(transaction, input.repositoryId),
+          setting: await getRepositoryLearningSetting(transaction, input.repositoryId),
+        }))
+        if (!access) return deny()
+        const { repositoryScope, setting } = access.value
+
+        if (
+          input.reviewComments !== undefined &&
+          input.reviewComments !== !(setting?.reviewCommentsTurnedOff ?? false)
+        ) {
+          const saved = await withAuthority((transaction) =>
+            saveRepositoryLearningSetting(transaction, input.repositoryId, {
+              reviewCommentsTurnedOff: !input.reviewComments,
+              reviewCommentsChangedAt: new Date(),
+              reviewCommentsChangedByMembershipId: input.actorMembershipId,
+            }),
+          )
+          if (!saved) return deny()
+        }
+
+        const grantId = setting?.noteGrantId ?? null
+        if (input.notes !== undefined && input.notes !== Boolean(grantId)) {
+          const nextGrantId = await changePickAndPolishConsent({
+            ...configuration,
+            actor: input.actor,
+            allowed: input.notes,
+            grantId,
+            repositoryId: input.repositoryId,
+            repositoryScope,
+            signal,
+          })
+          const saved = await withAuthority((transaction) =>
+            saveRepositoryLearningSetting(transaction, input.repositoryId, {
+              noteGrantId: nextGrantId,
+              notesChangedAt: new Date(),
+              notesChangedByMembershipId: input.actorMembershipId,
+            }),
+          )
+          if (!saved) return deny()
+        }
+      },
+    })
+    return getLearningSettings(input.repositoryId)
+  }
+
   return {
     applicationOrigin,
     automaticRunsEnabled: configuration.automaticRuns,
@@ -261,6 +370,8 @@ export async function createLearningsRouteDependencies(
         }),
       )
     },
+    getLearningSettings,
+    changeLearningSettings,
     getCopilot,
     listRuns: (repositoryId) => listLearningRuns(prisma, repositoryId, new Date()),
     listActivity: (repositoryId, from) =>
@@ -383,7 +494,7 @@ export async function createLearningsRouteDependencies(
         )
       }
       const { run, created, promoted } = requested
-      const queue = createJobQueue({ name: "on-demand", databaseUrl, logger })
+      const queue = createJobQueue({ name: "on-demand", databaseUrl: requiredDatabaseUrl, logger })
       try {
         await enqueueJob(
           queue,
@@ -424,7 +535,7 @@ export async function createLearningsRouteDependencies(
       }
     },
     redactComment: async ({ repositoryId, commentId, actorLogin }) => {
-      const queue = createJobQueue({ name: "on-demand", databaseUrl, logger })
+      const queue = createJobQueue({ name: "on-demand", databaseUrl: requiredDatabaseUrl, logger })
       try {
         await enqueueJob(
           queue,
@@ -451,7 +562,7 @@ export async function createLearningsRouteDependencies(
     },
     serializeReviewCommentDeletion: (operation) =>
       withLearningExecutionLock({
-        databaseUrl,
+        databaseUrl: requiredDatabaseUrl,
         run: () => operation(),
       }),
     decide: async ({ actorMembershipId, sessionDigest, ...input }) => {
@@ -464,7 +575,7 @@ export async function createLearningsRouteDependencies(
       let operationCreated = false
       try {
         const result = await withLearningExecutionLock({
-          databaseUrl,
+          databaseUrl: requiredDatabaseUrl,
           protectSessionAuthority: true,
           run: async (signal) => {
             if (!(await findRepository(viewer, input.repositoryId))) {

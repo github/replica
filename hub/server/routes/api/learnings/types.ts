@@ -65,7 +65,7 @@ export interface LearningsRouteDependencies {
   }): Promise<boolean>
   auditRepositoryAdministrationDenial(input: {
     actorMembershipId: string
-    operation: "learning_overview" | "learning_run" | "learning_decision"
+    operation: "learning_overview" | "learning_run" | "learning_decision" | "learning_settings"
     repositoryId: string
   }): Promise<void>
   getOverview(input: { repositoryId: string; viewer: string }): Promise<{
@@ -82,6 +82,21 @@ export interface LearningsRouteDependencies {
     decisions: LearningDecisionRecord[]
     evidence: LearningEvidence[]
     otherEvidenceCount: number
+  }>
+  getLearningSettings(repositoryId: string): Promise<{
+    notes: { allowed: boolean; changedBy: string | null; changedAt: string | null }
+    reviewComments: { allowed: boolean; changedBy: string | null; changedAt: string | null }
+  }>
+  changeLearningSettings(input: {
+    repositoryId: string
+    actor: string
+    actorMembershipId: string
+    sessionDigest: string
+    notes?: boolean
+    reviewComments?: boolean
+  }): Promise<{
+    notes: { allowed: boolean; changedBy: string | null; changedAt: string | null }
+    reviewComments: { allowed: boolean; changedBy: string | null; changedAt: string | null }
   }>
   getCopilot(): Promise<
     | { state: "connected"; connectedBy: string | null }

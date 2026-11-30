@@ -44,7 +44,7 @@ function LearningsContent({ data }: { data: Extract<LearningsPageData, { accessD
           headingAs="h1"
           title="Learnings"
           trailing={
-            data.evaluationsPath || data.run ? (
+            data.settingsPath || data.run ? (
               <div className="learnings-page__header-actions">
                 {data.run ? (
                   <form action={data.run.path} method="post">
@@ -54,9 +54,9 @@ function LearningsContent({ data }: { data: Extract<LearningsPageData, { accessD
                     </Button>
                   </form>
                 ) : null}
-                {data.evaluationsPath ? (
-                  <Button as="a" href={data.evaluationsPath} variant="subtle">
-                    Evaluation settings
+                {data.settingsPath ? (
+                  <Button as="a" href={data.settingsPath} variant="subtle">
+                    Learning settings
                   </Button>
                 ) : null}
               </div>

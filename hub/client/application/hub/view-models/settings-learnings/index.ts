@@ -69,9 +69,9 @@ export function settingsLearnings(
     agentsPath: workspace.repositories.find(({ id }) => id === repositoryId)?.capabilities?.local
       ? null
       : `/repositories/${repositoryId}/learnings/agents`,
-    evaluationsPath:
-      !state.solo && (state.capabilities.administerHub || state.capabilities.administerRepository)
-        ? `/repositories/${repositoryId}/learnings/evaluations`
+    settingsPath:
+      !state.solo && state.capabilities.administerRepository
+        ? `/repositories/${repositoryId}/learnings/settings`
         : null,
     // Daily runs keep the page to the library. A Hub without them still needs a way
     // to look for learnings.

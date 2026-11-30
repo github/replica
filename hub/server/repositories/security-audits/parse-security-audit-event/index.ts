@@ -314,7 +314,12 @@ const eventSchema = z.discriminatedUnion("type", [
     .object({
       actorMembershipId: z.uuid(),
       id: z.uuid(),
-      operation: z.enum(["learning_overview", "learning_run", "learning_decision"]),
+      operation: z.enum([
+        "learning_overview",
+        "learning_run",
+        "learning_decision",
+        "learning_settings",
+      ]),
       reason: z.literal("authority_missing"),
       repositoryId: z.uuid(),
       type: z.literal("repository_administration_denied"),

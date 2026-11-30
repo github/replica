@@ -35,6 +35,8 @@ import { advanceCopilotConnectionState } from "../../../repositories/copilot-con
 import { lockCopilotConnectionState } from "../../../repositories/copilot-connection-states/lock-copilot-connection-state/index.ts"
 import { recordCopilotCredentialRefusal } from "../../../repositories/copilot-connection-states/record-copilot-credential-refusal/index.ts"
 import { getCopilotConnection } from "../../../repositories/copilot-connections/get-copilot-connection/index.ts"
+import { getReviewCommentConsent } from "../../../repositories/learning-settings/get-review-comment-consent/index.ts"
+import { saveRepositoryLearningSetting } from "../../../repositories/learning-settings/save-repository-learning-setting/index.ts"
 import { claimLearningRun } from "../../../repositories/learning-runs/claim-learning-run/index.ts"
 import { createLearningRun } from "../../../repositories/learning-runs/create-learning-run/index.ts"
 import { deleteExpiredLearningRuns } from "../../../repositories/learning-runs/delete-expired-learning-runs/index.ts"
@@ -144,6 +146,10 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
       finish: (id, input) => finishLearningRun(prisma, id, input),
       getRun: (id) => getLearningRun(prisma, id),
       hasPendingUserRun: () => hasPendingUserLearningRun(prisma),
+      reviewCommentConsent: (repositoryId) =>
+        getReviewCommentConsent(prisma, repositoryId, configuration.reviewCommentConsent),
+      recordRepositoryReviewCommentGrant: (repositoryId, grantId) =>
+        saveRepositoryLearningSetting(prisma, repositoryId, { reviewCommentGrantId: grantId }),
       isRepositoryAvailable: (repositoryId) =>
         prisma.$transaction(async (transaction) => {
           await lockGitHubRepositoryAccessState(transaction)
@@ -376,7 +382,7 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
         now: () => new Date(),
       })
     }
-    const { databaseUrl, prisma, source } = await dependencies()
+    const { configuration, databaseUrl, prisma, source } = await dependencies()
     const queue = createJobQueue({ name: "scheduled", databaseUrl, logger })
     try {
       return await scheduleLearningRuns({
@@ -388,6 +394,7 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
             await lockGitHubRepositoryAccessState(transaction)
             return listDueLearningRepositories(transaction, {
               requireGitHubId: true,
+              hubReviewCommentConsentEnabled: configuration.reviewCommentConsent,
             })
           }),
         capture: async (repositoryId) => {

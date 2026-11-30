@@ -320,6 +320,91 @@ describe("listDueLearningRepositories()", () => {
     expect(new Set(due.map(({ id }) => id))).toEqual(new Set([supersededId, otherFailureId]))
   })
 
+  it("requires enabled deployment consent recorded after the latest automatic consent failure", async () => {
+    const consentedId = randomUUID()
+    const staleConsentId = randomUUID()
+    const sameTimeConsentId = randomUUID()
+    const membershipUser = await prisma.user.create({ data: {} })
+    const membership = await prisma.membership.create({
+      data: { userId: membershipUser.id },
+    })
+    const consentAt = new Date("2026-11-18T10:00:00Z")
+    await prisma.copilotConnection.create({
+      data: {
+        connectedByMembershipId: membership.id,
+        credentialProvider: "environment_token",
+        credentialDigest: "a".repeat(64),
+        verifiedAt: consentAt,
+        reviewCommentConsentAt: consentAt,
+      },
+    })
+    await prisma.repository.createMany({
+      data: [
+        { id: consentedId, nameWithOwner: "team/consented", defaultBranch: "main" },
+        { id: staleConsentId, nameWithOwner: "team/stale-consent", defaultBranch: "main" },
+        { id: sameTimeConsentId, nameWithOwner: "team/same-time-consent", defaultBranch: "main" },
+      ],
+    })
+    await Promise.all(
+      [consentedId, staleConsentId, sameTimeConsentId].map((repositoryId) =>
+        createReviewEvidence({
+          repositoryId,
+          updatedAt: new Date("2026-11-18T09:00:00Z"),
+        }),
+      ),
+    )
+    await prisma.learningRun.createMany({
+      data: [
+        {
+          repositoryId: consentedId,
+          scheduled: true,
+          state: "FAILED",
+          snapshotDigest: `sha256:${"a".repeat(64)}`,
+          failureCode: "grant_required",
+          failureSummary: "Review comment consent is required.",
+          createdAt: new Date("2026-11-18T09:00:00Z"),
+          finishedAt: new Date("2026-11-18T09:30:00Z"),
+        },
+        {
+          repositoryId: staleConsentId,
+          scheduled: true,
+          state: "FAILED",
+          snapshotDigest: `sha256:${"b".repeat(64)}`,
+          failureCode: "grant_required",
+          failureSummary: "Review comment consent is required.",
+          createdAt: new Date("2026-11-18T11:00:00Z"),
+          finishedAt: new Date("2026-11-18T11:30:00Z"),
+        },
+        {
+          repositoryId: sameTimeConsentId,
+          scheduled: true,
+          state: "FAILED",
+          snapshotDigest: `sha256:${"c".repeat(64)}`,
+          failureCode: "grant_required",
+          failureSummary: "Review comment consent is required.",
+          createdAt: consentAt,
+          finishedAt: new Date("2026-11-18T10:30:00Z"),
+        },
+      ],
+    })
+
+    await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual(
+      [],
+    )
+    await expect(
+      listDueLearningRepositories(prisma, {
+        requireGitHubId: false,
+        hubReviewCommentConsentEnabled: false,
+      }),
+    ).resolves.toEqual([])
+    await expect(
+      listDueLearningRepositories(prisma, {
+        requireGitHubId: false,
+        hubReviewCommentConsentEnabled: true,
+      }),
+    ).resolves.toEqual([{ id: consentedId }])
+  })
+
   it("finds review evidence committed after snapshot capture with an earlier timestamp", async () => {
     const repositoryId = randomUUID()
     await prisma.repository.create({

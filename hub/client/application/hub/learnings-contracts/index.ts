@@ -9,6 +9,8 @@ import type {
   LearningHistoryResponse,
   LearningMutationResponse,
   LearningRunResponse,
+  LearningSettingsInput,
+  LearningSettingsResponse,
   LearningSuggestionResponse,
   LearningsResponse,
   RejectedLearningResponse,
@@ -247,3 +249,27 @@ export const learningDecisionInputSchema = z.discriminatedUnion("decision", [
 export const learningMutationResponseSchema = z
   .object({ notice: z.string().min(1) })
   .strict() satisfies z.ZodType<LearningMutationResponse>
+
+const learningSettingsRecordSchema = z
+  .object({
+    allowed: z.boolean(),
+    changedBy: z.string().min(1).nullable(),
+    changedAt: timestamp.nullable(),
+  })
+  .strict()
+
+export const learningSettingsResponseSchema = z
+  .object({
+    repository: repositorySchema,
+    notes: learningSettingsRecordSchema,
+    reviewComments: learningSettingsRecordSchema,
+  })
+  .strict() satisfies z.ZodType<LearningSettingsResponse>
+
+export const learningSettingsInputSchema = z
+  .object({
+    notes: z.boolean().optional(),
+    reviewComments: z.boolean().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0) satisfies z.ZodType<LearningSettingsInput>

@@ -24,7 +24,7 @@ export async function configurePostSetup(
     onPrepared?(finish: () => Promise<void>): void
     onMutation?(): void
   },
-  action: "sign-in" | "github",
+  action: "sign-in" | "github" | "learning",
   inputs: PostInputs,
   deployment: PostDeployment,
 ): Promise<PostInputs> {
@@ -92,6 +92,27 @@ export async function configurePostSetup(
   }
   Object.assign(references, progress.references)
   context.onPrepared?.(() => progress.finish())
+  if (action === "learning") {
+    const key = "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"
+    const existing =
+      inputs.runtime_environment_variables?.[key] ?? deployment.environment[key] ?? "false"
+    if (!["true", "false"].includes(existing))
+      throw new Error(`${key} must be true or false before Learning setup can continue.`)
+    const savedAnswer = resume ? progress.answers.learningConsent : undefined
+    const consent =
+      savedAnswer ??
+      (await recoveryUI.select(
+        "Allow a Hub administrator who connects Copilot to consent to learning from review comments in every repository? Repository administrators can turn this off. Pick & Polish notes still need repository-specific consent in Learning settings.",
+        [
+          { label: "Enable deployment-wide review-comment consent", value: "true" },
+          { label: "Require each repository's administrator to start the first run", value: "false" },
+          { label: "Save and exit", value: "exit" },
+        ],
+      ))
+    await progress.saveAnswer("learningConsent", consent)
+    next.runtime_environment_variables[key] = consent
+    return next
+  }
   async function field(
     key: string,
     label: string,

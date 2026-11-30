@@ -55,6 +55,12 @@ function dependencies(overrides: Partial<Dependencies> = {}) {
     getRun: vi.fn().mockImplementation(() => Promise.resolve(run)),
     hasPendingUserRun: vi.fn().mockResolvedValue(false),
     isRepositoryAvailable: vi.fn().mockResolvedValue(true),
+    reviewCommentConsent: vi.fn().mockResolvedValue({
+      turnedOff: false,
+      hubAdministrator: null,
+      repositoryGrantId: null,
+    }),
+    recordRepositoryReviewCommentGrant: vi.fn().mockResolvedValue(undefined),
     now: vi.fn(() => new Date("2026-11-13T10:00:00Z")),
     authorizeRepositoryAdministration: vi.fn().mockResolvedValue(true),
     prepare: vi.fn().mockResolvedValue({
@@ -130,6 +136,10 @@ describe("processLearningRun()", () => {
     expect(
       deps.commands.find((arguments_) => arguments_[0] === "grants" && arguments_[1] === "add"),
     ).toEqual(expect.arrayContaining(["--by", "human:mona"]))
+    expect(deps.recordRepositoryReviewCommentGrant).toHaveBeenCalledWith(
+      deps.run.repositoryId,
+      "grant-1",
+    )
     expect(deps.progress.at(-1)).toEqual({
       id: "11111111-2222-4333-8444-555555555555",
       input: {
@@ -316,6 +326,11 @@ describe("processLearningRun()", () => {
           overBudget: 1,
         })
       }),
+      reviewCommentConsent: vi.fn().mockResolvedValue({
+        turnedOff: false,
+        hubAdministrator: "human:mona",
+        repositoryGrantId: null,
+      }),
     })
     deps.run.scheduled = true
     deps.run.requestedBy = null
@@ -396,6 +411,11 @@ describe("processLearningRun()", () => {
     const deps = dependencies({
       expectedScheduled: true,
       isRepositoryAvailable: vi.fn().mockResolvedValue(false),
+      reviewCommentConsent: vi.fn().mockResolvedValue({
+        turnedOff: false,
+        hubAdministrator: "human:admin",
+        repositoryGrantId: null,
+      }),
       runCommand: vi.fn((arguments_: string[]) => {
         if (arguments_[0] === "grants" && arguments_[1] === "list") {
           return Promise.resolve([
@@ -606,5 +626,129 @@ describe("processLearningRun()", () => {
         failureSummary: "The configured GitHub App installation is unavailable.",
       },
     })
+  })
+
+  it("uses Hub administrator consent for a scheduled run's first review-comment grant", async () => {
+    const deps = dependencies({
+      expectedScheduled: true,
+      reviewCommentConsent: vi.fn().mockResolvedValue({
+        turnedOff: false,
+        hubAdministrator: "human:mona",
+        repositoryGrantId: null,
+      }),
+    })
+    deps.run.scheduled = true
+    deps.run.requestedBy = null
+    deps.run.requestedByMembershipId = null
+
+    await processLearningRun("11111111-2222-4333-8444-555555555555", deps)
+
+    expect(
+      deps.commands.find((arguments_) => arguments_[0] === "grants" && arguments_[1] === "add"),
+    ).toContain("human:mona")
+    expect(deps.finished[0]).toMatchObject({ input: { state: "SUCCEEDED" } })
+  })
+
+  it("does not import review comments after a repository administrator turns them off", async () => {
+    const deps = dependencies({
+      reviewCommentConsent: vi.fn().mockResolvedValue({
+        turnedOff: true,
+        hubAdministrator: "human:mona",
+        repositoryGrantId: null,
+      }),
+    })
+
+    await processLearningRun("11111111-2222-4333-8444-555555555555", deps)
+
+    expect(deps.commands.some((arguments_) => arguments_[0] === "grants")).toBe(false)
+    expect(deps.commands.some((arguments_) => arguments_[0] === "import")).toBe(false)
+    expect(deps.commands.some((arguments_) => arguments_[0] === "consolidate")).toBe(true)
+    expect(deps.finished[0]).toMatchObject({ input: { state: "SUCCEEDED" } })
+  })
+
+  it("does not reuse a deployment-wide grant after deployment consent is disabled", async () => {
+    const deps = dependencies({
+      expectedScheduled: true,
+      reviewCommentConsent: vi.fn().mockResolvedValue({
+        turnedOff: false,
+        hubAdministrator: null,
+        repositoryGrantId: null,
+      }),
+      runCommand: vi.fn((arguments_: string[]) => {
+        if (arguments_[0] === "grants" && arguments_[1] === "list") {
+          return Promise.resolve([
+            {
+              grant: {
+                id: "global-grant",
+                sources: ["hub_review_comments"],
+                grantedBy: { kind: "human", id: "github:admin" },
+              },
+              activePurposes: ["review", "instruction"],
+              expired: false,
+            },
+          ])
+        }
+        return Promise.reject(new Error("An old deployment-wide grant must not be used."))
+      }),
+    })
+    deps.run.scheduled = true
+    deps.run.requestedBy = null
+    deps.run.requestedByMembershipId = null
+
+    await processLearningRun("11111111-2222-4333-8444-555555555555", deps)
+
+    expect(deps.commands.some((arguments_) => arguments_[0] === "import")).toBe(false)
+    expect(deps.finished[0]).toMatchObject({
+      input: { state: "FAILED", failureCode: "grant_required" },
+    })
+  })
+
+  it("reuses the repository grant established by an administrator's requested run", async () => {
+    const deps = dependencies({
+      reviewCommentConsent: vi.fn().mockResolvedValue({
+        turnedOff: false,
+        hubAdministrator: null,
+        repositoryGrantId: "repository-grant",
+      }),
+      runCommand: vi.fn((arguments_: string[]) => {
+        if (arguments_[0] === "grants" && arguments_[1] === "list") {
+          return Promise.resolve([
+            {
+              grant: {
+                id: "repository-grant",
+                sources: ["hub_review_comments"],
+                grantedBy: { kind: "human", id: "github:mona" },
+              },
+              activePurposes: ["review", "instruction"],
+              expired: false,
+            },
+          ])
+        }
+        if (arguments_[0] === "import") return Promise.resolve({ complete: true, problems: [] })
+        if (arguments_[0] === "label") {
+          return Promise.resolve({
+            considered: 4,
+            labeled: 3,
+            remaining: 1,
+            usage: { requests: 2, nanoAiu: 2_500_000 },
+          })
+        }
+        return Promise.resolve({
+          status: "complete",
+          proposals: [{ id: "proposal-1", updatedAt: "2026-11-13T10:00:00Z" }],
+          overBudget: 1,
+        })
+      }),
+    })
+
+    await processLearningRun("11111111-2222-4333-8444-555555555555", deps)
+
+    expect(
+      deps.commands.find((arguments_) => arguments_[0] === "grants" && arguments_[1] === "add"),
+    ).toBeUndefined()
+    expect(
+      vi.mocked(deps.runCommand).mock.calls.some(([arguments_]) => arguments_[0] === "import"),
+    ).toBe(true)
+    expect(deps.finished[0]).toMatchObject({ input: { state: "SUCCEEDED" } })
   })
 })

@@ -292,6 +292,44 @@ function expectNoCredentials(visible: string, values: readonly string[]) {
     for (const line of value.split(/\r?\n/).filter(Boolean)) expect(visible).not.toContain(line)
 }
 
+it("saves deployment-wide review-comment consent for the next Copilot connection", async () => {
+  const test = await scenario()
+  vi.mocked(test.ui.select).mockImplementation(async (_message, options) =>
+    choose(options, /Enable deployment-wide review-comment consent/),
+  )
+
+  const desired = await configurePostSetup(test.context, "learning", test.inputs, test.deployment)
+
+  expect(desired.runtime_environment_variables?.REPLICA_LEARNING_REVIEW_COMMENT_CONSENT).toBe(
+    "true",
+  )
+  expect(test.ui.select).toHaveBeenCalledWith(
+    expect.stringMatching(/Hub administrator who connects Copilot/i),
+    expect.any(Array),
+  )
+  expect(test.inputs.runtime_environment_variables).not.toHaveProperty(
+    "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT",
+  )
+  await test.finish()
+})
+
+it("saves an explicit repository-admin-first choice as deployment consent off", async () => {
+  const test = await scenario()
+  vi.mocked(test.ui.select).mockImplementation(async (_message, options) =>
+    choose(options, /Require each repository's administrator/),
+  )
+
+  const desired = await configurePostSetup(test.context, "learning", test.inputs, test.deployment)
+
+  expect(desired.runtime_environment_variables?.REPLICA_LEARNING_REVIEW_COMMENT_CONSENT).toBe(
+    "false",
+  )
+  expect(test.inputs.runtime_environment_variables).not.toHaveProperty(
+    "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT",
+  )
+  await test.finish()
+})
+
 it("validates the authoritative origin and explicit proxy hops while preserving shared keys and unrelated settings across repeats", async () => {
   const test = await scenario()
   const original = structuredClone(test.inputs)

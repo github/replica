@@ -16,8 +16,10 @@ model Membership {
   rejectedDecisionCandidates DecisionCandidate[]
   decisionRuntimeDeletions   DecisionRuntimeDeletion[]
   learningDecisionOperations LearningDecisionOperation[]
-  canvasGrants            CanvasGrant[]
-  agentConnections        AgentConnection[]
+  canvasGrants               CanvasGrant[]
+  agentConnections           AgentConnection[]
+  noteConsentChanges         RepositoryLearningSetting[] @relation("NoteConsentChangedBy")
+  reviewCommentSettingChanges RepositoryLearningSetting[] @relation("ReviewCommentConsentChangedBy")
 
   // Attribute columns
   lifecycle MembershipLifecycle @default(ACTIVE)

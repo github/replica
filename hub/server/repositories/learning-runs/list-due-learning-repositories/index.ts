@@ -2,7 +2,11 @@ import { Prisma } from "../../../generated/prisma/client.ts"
 
 export function listDueLearningRepositories(
   database: Pick<Prisma.TransactionClient, "$queryRaw">,
-  input: { requireGitHubId: boolean; limit?: number },
+  input: {
+    requireGitHubId: boolean
+    hubReviewCommentConsentEnabled?: boolean
+    limit?: number
+  },
 ) {
   const limit = input.limit ?? 2_000
   return database.$queryRaw<Array<{ id: string }>>(Prisma.sql`
@@ -18,6 +22,7 @@ export function listDueLearningRepositories(
     latest_successes AS (
       SELECT DISTINCT ON (repository_id)
         repository_id,
+        created_at,
         review_activity_snapshot,
         comments_remaining,
         suggestions_remaining
@@ -56,6 +61,10 @@ export function listDueLearningRepositories(
       ON latest_automatic_runs.repository_id = repositories.id
     LEFT JOIN latest_explicit_runs
       ON latest_explicit_runs.repository_id = repositories.id
+    LEFT JOIN repository_learning_settings settings
+      ON settings.repository_id = repositories.id
+    LEFT JOIN copilot_connections copilot
+      ON copilot.key = 'global'
     LEFT JOIN LATERAL (
       SELECT jsonb_object_agg(id::text, activity_version) AS snapshot
       FROM review_threads
@@ -78,6 +87,12 @@ export function listDueLearningRepositories(
           OR (latest_explicit_runs.created_at, latest_explicit_runs.number)
             < (latest_automatic_runs.created_at, latest_automatic_runs.number)
         )
+        AND (
+          ${input.hubReviewCommentConsentEnabled ?? false} = false
+          OR copilot.review_comment_consent_at IS NULL
+          OR copilot.review_comment_consent_at <= latest_automatic_runs.created_at
+        )
+        AND COALESCE(settings.review_comments_turned_off, false) = false
       )
       AND (
         COALESCE(latest_runs.comments_remaining, 0) > 0
@@ -85,8 +100,17 @@ export function listDueLearningRepositories(
         OR COALESCE(latest_successes.comments_remaining, 0) > 0
         OR COALESCE(latest_successes.suggestions_remaining, 0) > 0
         OR (
+          COALESCE(settings.review_comments_turned_off, false) = false
+          AND
           review_activity.snapshot IS NOT NULL
           AND review_activity.snapshot IS DISTINCT FROM latest_successes.review_activity_snapshot
+        )
+        OR (
+          settings.notes_received_at IS NOT NULL
+          AND (
+            latest_successes.repository_id IS NULL
+            OR settings.notes_received_at > latest_successes.created_at
+          )
         )
       )
     ORDER BY latest_runs.created_at ASC NULLS FIRST, repositories.id ASC

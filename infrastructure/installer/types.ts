@@ -21,7 +21,7 @@ export interface DeploymentConfig {
   }
 }
 
-export type PostSetupAction = "sign-in" | "github" | "restart"
+export type PostSetupAction = "sign-in" | "github" | "learning" | "restart"
 
 export interface CommandOptions {
   cwd?: string

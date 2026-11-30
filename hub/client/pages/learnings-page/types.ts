@@ -25,7 +25,7 @@ export type LearningsPageData =
       run: { path: string } | null
       agentsPath: string | null
       /** Null for people who can change neither the budget nor this repository. */
-      evaluationsPath: string | null
+      settingsPath: string | null
       loadError: string | null
       identityNotice: string | null
       library: LearningsLibraryData

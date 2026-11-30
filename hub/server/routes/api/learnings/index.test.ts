@@ -49,6 +49,14 @@ function dependencies(
       recall: { text: "", count: 0 },
     }),
     getHistory: vi.fn().mockResolvedValue({ decisions: [], evidence: [], otherEvidenceCount: 0 }),
+    getLearningSettings: vi.fn().mockResolvedValue({
+      notes: { allowed: false, changedBy: null, changedAt: null },
+      reviewComments: { allowed: true, changedBy: null, changedAt: null },
+    }),
+    changeLearningSettings: vi.fn().mockResolvedValue({
+      notes: { allowed: false, changedBy: null, changedAt: null },
+      reviewComments: { allowed: true, changedBy: null, changedAt: null },
+    }),
     getCopilot: vi.fn().mockResolvedValue({ state: "connected", connectedBy: "mona" }),
     listRuns: vi.fn().mockResolvedValue({ runs: [], usageCredits: "0", active: null }),
     listActivity: vi.fn().mockResolvedValue([]),

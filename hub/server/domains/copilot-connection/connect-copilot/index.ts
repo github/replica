@@ -25,6 +25,7 @@ export async function connectCopilot(
     authorizationId,
     credentialProvider,
     hubSessionId,
+    reviewCommentConsent = false,
     sessionDigest,
   }: {
     authorizationId?: string
@@ -34,6 +35,7 @@ export async function connectCopilot(
       key: CopilotCredentialProviderKey
     }
     hubSessionId?: string
+    reviewCommentConsent?: boolean
     sessionDigest: string
   },
   {
@@ -218,12 +220,14 @@ export async function connectCopilot(
       })
     }
     const connectionId = createId()
+    const verifiedAt = now()
     await repositories.replaceConnection({
       connectedByMembershipId: session.membershipId,
       credentialDigest,
       credentialProvider: credentialProvider.key,
       id: connectionId,
-      verifiedAt: now(),
+      reviewCommentConsentAt: reviewCommentConsent ? verifiedAt : null,
+      verifiedAt,
     })
     await repositories.clearRefusal()
     await repositories.advanceState()

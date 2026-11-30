@@ -110,7 +110,7 @@ describe("connectCopilot()", () => {
 
     await expect(
       connectCopilot(
-        { credentialProvider, sessionDigest: "session-digest" },
+        { credentialProvider, reviewCommentConsent: true, sessionDigest: "session-digest" },
         {
           check: vi.fn().mockResolvedValue({ signedIn: true, login: "octocat", models: ["gpt"] }),
           createId,
@@ -132,6 +132,7 @@ describe("connectCopilot()", () => {
       credentialDigest: credentialProvider.configurationDigest,
       credentialProvider: credentialProvider.key,
       id: connectionId,
+      reviewCommentConsentAt: verifiedAt,
       verifiedAt,
     })
     const savedConnection = vi.mocked(records.replaceConnection).mock.calls[0]?.[0]

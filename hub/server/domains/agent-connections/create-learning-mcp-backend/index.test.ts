@@ -1,0 +1,350 @@
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { expect, it, onTestFinished, vi } from "vitest"
+
+import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
+import { createLearningMcpBackend } from "."
+
+const runLearningCommand = vi.hoisted(() => vi.fn())
+vi.mock("../../../integrations/learning/run-learning-command/index.ts", () => ({
+  runLearningCommand,
+}))
+
+it("keeps server details out of what agents see when the store fails", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  runLearningCommand.mockRejectedValueOnce(
+    new LearningCommandError("storage_corrupt", `The store at ${root} is damaged.`),
+  )
+  const backend = createLearningMcpBackend({
+    confirmAccess: () => Promise.resolve(true),
+    connectionId: "connection",
+    learning: {
+      applicationRoot: join(root, "app"),
+      cliPath: "replica-learning",
+      learningDatabaseUrl: "postgresql://learning",
+      nodePath: process.execPath,
+      root: join(root, "learning"),
+      staticDirectories: [],
+    },
+    learningsUrl: "https://hub.example/learnings",
+    repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
+    serialize: (operation) => operation(new AbortController().signal),
+    toAgentError: (code, message) => new Error(`${code}: ${message}`),
+  })
+
+  const failure = backend.listLearnings({})
+
+  await expect(failure).rejects.toBeInstanceOf(LearningCommandError)
+})
+
+it("passes the task through a private file and session values as data", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  let task = ""
+  runLearningCommand.mockImplementationOnce(async (arguments_: string[]) => {
+    task = await readFile(arguments_[arguments_.indexOf("--task-file") + 1]!, "utf8")
+    return { guidanceId: "guidance", text: "Use tokens.", memories: [] }
+  })
+  const backend = createLearningMcpBackend({
+    confirmAccess: () => Promise.resolve(true),
+    connectionId: "connection",
+    learning: {
+      applicationRoot: join(root, "app"),
+      cliPath: "replica-learning",
+      learningDatabaseUrl: "postgresql://learning",
+      nodePath: process.execPath,
+      root: join(root, "learning"),
+      staticDirectories: [],
+    },
+    learningsUrl: "https://hub.example/learnings",
+    repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
+    serialize: (operation) => operation(new AbortController().signal),
+    toAgentError: (code, message) => new Error(`${code}: ${message}`),
+  })
+
+  await backend.getGuidance({ task: "-private task", session: { id: "-s", label: "-l" } })
+
+  const arguments_ = runLearningCommand.mock.calls.at(-1)![0] as string[]
+  expect(task).toBe("-private task")
+  expect(arguments_).not.toContain("-private task")
+  expect(arguments_).toEqual(expect.arrayContaining(["--session-id=-s", "--session-label=-l"]))
+})
+
+it("withholds guidance when the connection loses access while the command runs", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  runLearningCommand.mockResolvedValueOnce({ guidanceId: "g", text: "Secret.", memories: [] })
+  const backend = createLearningMcpBackend({
+    confirmAccess: () => Promise.resolve(false),
+    connectionId: "connection",
+    learning: {
+      applicationRoot: join(root, "app"),
+      cliPath: "replica-learning",
+      learningDatabaseUrl: "postgresql://learning",
+      nodePath: process.execPath,
+      root: join(root, "learning"),
+      staticDirectories: [],
+    },
+    learningsUrl: "https://hub.example/learnings",
+    repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
+    serialize: (operation) => operation(new AbortController().signal),
+    toAgentError: (code, message) => new Error(`${code}: ${message}`),
+  })
+
+  const guidance = backend.getGuidance({})
+
+  await expect(guidance).rejects.toThrow("access_denied")
+})
+
+it("withholds the text of a learning no one has accepted", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  runLearningCommand.mockResolvedValueOnce({
+    record: { id: "memory-1", state: "proposed", text: "Unreviewed idea." },
+    status: { recallEligible: false },
+    withheld: false,
+  })
+  const backend = createLearningMcpBackend({
+    confirmAccess: () => Promise.resolve(true),
+    connectionId: "connection",
+    learning: {
+      applicationRoot: join(root, "app"),
+      cliPath: "replica-learning",
+      learningDatabaseUrl: "postgresql://learning",
+      nodePath: process.execPath,
+      root: join(root, "learning"),
+      staticDirectories: [],
+    },
+    learningsUrl: "https://hub.example/learnings",
+    repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
+    serialize: (operation) => operation(new AbortController().signal),
+    toAgentError: (code, message) => new Error(`${code}: ${message}`),
+  })
+
+  const learning = await backend.getLearning({ id: "memory-1" })
+
+  expect(JSON.stringify(learning)).not.toContain("Unreviewed idea.")
+  expect(learning).toMatchObject({ id: "memory-1", state: "proposed", withheld: true })
+})
+
+it("gives no guidance for a repository without a learning store", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  runLearningCommand.mockClear()
+  const backend = createLearningMcpBackend({
+    confirmAccess: () => Promise.resolve(true),
+    connectionId: "connection",
+    learning: {
+      applicationRoot: join(root, "app"),
+      cliPath: "replica-learning",
+      nodePath: process.execPath,
+      root: join(root, "learning"),
+      staticDirectories: [],
+    },
+    learningsUrl: "https://hub.example/learnings",
+    repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
+    serialize: (operation) => operation(new AbortController().signal),
+    toAgentError: (code, message) => new Error(`${code}: ${message}`),
+  })
+
+  const guidance = await backend.getGuidance({ task: "Build a form" })
+
+  expect(guidance).toEqual({ guidanceId: null, text: "", learnings: [] })
+  expect(runLearningCommand).not.toHaveBeenCalled()
+})
+
+type SessionSubmission = Parameters<ReturnType<typeof createLearningMcpBackend>["submitSession"]>[0]
+
+function submitSession(backend: ReturnType<typeof createLearningMcpBackend>, submission: object) {
+  return backend.submitSession(submission as SessionSubmission)
+}
+
+function createSessionBackend(
+  root: string,
+  notes: { grantId(): Promise<string | null>; received(): Promise<void> },
+  events: string[] = [],
+) {
+  const input = {
+    confirmAccess: () => {
+      events.push("access")
+      return Promise.resolve(true)
+    },
+    connectionId: "connection",
+    notes,
+    learning: {
+      applicationRoot: join(root, "app"),
+      cliPath: "replica-learning",
+      learningDatabaseUrl: "postgresql://learning",
+      nodePath: process.execPath,
+      root: join(root, "learning"),
+      staticDirectories: [],
+    },
+    learningsUrl: "https://hub.example/learnings",
+    repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
+    serialize: async <T>(operation: (signal: AbortSignal) => Promise<T>) => {
+      events.push("serialize:start")
+      try {
+        return await operation(new AbortController().signal)
+      } finally {
+        events.push("serialize:end")
+      }
+    },
+    toAgentError: (code: string, message: string) => new Error(`${code}: ${message}`),
+    user: "ana-designer",
+  }
+  input.notes = {
+    grantId: async () => {
+      events.push("grant")
+      return notes.grantId()
+    },
+    received: async () => {
+      events.push("received")
+      await notes.received()
+    },
+  }
+  return createLearningMcpBackend(input)
+}
+
+async function createSessionTestRoot() {
+  const root = await realpath(await mkdtemp(join(process.cwd(), ".agent-session-test-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  return root
+}
+
+it("imports only supplied Pick & Polish notes as the connected GitHub user", async () => {
+  const root = await createSessionTestRoot()
+  let imported: Record<string, unknown> | undefined
+  let importArguments: string[] | undefined
+  const events: string[] = []
+  const received = vi.fn(async () => {})
+  runLearningCommand.mockImplementationOnce(async (arguments_: string[]) => {
+    events.push("import")
+    importArguments = arguments_
+    const file = arguments_[arguments_.indexOf("agent-session") + 1]!
+    const parsed: unknown = JSON.parse(await readFile(file, "utf8"))
+    imported = parsed as Record<string, unknown>
+    return { addedEpisodes: 1, addedEvents: 0 }
+  })
+  runLearningCommand.mockImplementationOnce(() => {
+    events.push("import")
+    return Promise.resolve({ addedEpisodes: 0, addedEvents: 1 })
+  })
+  const backend = createSessionBackend(
+    root,
+    {
+      grantId: () => Promise.resolve("pick-polish-grant"),
+      received,
+    },
+    events,
+  )
+  const note = {
+    localId: "note-1",
+    body: "Make the button easier to tap.",
+    thread: { messages: [{ id: "reply-1", role: "copilot" as const, body: "I enlarged it." }] },
+  }
+
+  await submitSession(backend, {
+    sessionId: "session-1",
+    task: "Do not store this private task.",
+    user: "github:untrusted-agent-input",
+    messages: [{ role: "user", text: "Do not store this private chat." }],
+    pickAndPolishNotes: [note],
+  })
+  await submitSession(backend, {
+    sessionId: "session-2",
+    pickAndPolishNotes: [note],
+  })
+
+  expect(imported).toMatchObject({
+    sessionId: "session-1",
+    user: "github:ana-designer",
+    messages: [],
+    pickAndPolishNotes: [note],
+  })
+  expect(imported).not.toHaveProperty("task")
+  expect(JSON.stringify(imported)).not.toContain("private")
+  expect(importArguments).toEqual(
+    expect.arrayContaining([
+      "--grant",
+      "pick-polish-grant",
+      "--repository",
+      "github.com/repositories/1",
+    ]),
+  )
+  expect(received).toHaveBeenCalledTimes(2)
+  expect(events).toEqual([
+    "serialize:start",
+    "grant",
+    "access",
+    "import",
+    "access",
+    "received",
+    "serialize:end",
+    "serialize:start",
+    "grant",
+    "access",
+    "import",
+    "access",
+    "received",
+    "serialize:end",
+  ])
+})
+
+it("does not mark notes received when the import adds no episodes or events", async () => {
+  const root = await createSessionTestRoot()
+  const received = vi.fn(async () => {})
+  runLearningCommand.mockImplementationOnce(() =>
+    Promise.resolve({ addedEpisodes: 0, addedEvents: 0 }),
+  )
+  const backend = createSessionBackend(root, {
+    grantId: () => Promise.resolve("pick-polish-grant"),
+    received,
+  })
+  const note = {
+    localId: "note-1",
+    body: "Make the button easier to tap.",
+    thread: { messages: [] },
+  }
+
+  await submitSession(backend, {
+    sessionId: "session-1",
+    task: "Build a checkout form.",
+    user: "github:untrusted-agent-input",
+    messages: [],
+    pickAndPolishNotes: [note],
+  })
+
+  expect(received).not.toHaveBeenCalled()
+})
+
+it("stores no notes and reports an inactive grant without note consent", async () => {
+  const root = await createSessionTestRoot()
+  const backend = createSessionBackend(root, {
+    grantId: () => Promise.resolve(null),
+    received: vi.fn(async () => {}),
+  })
+  const submission = {
+    sessionId: "session-1",
+    task: "Build a checkout form.",
+    user: "github:untrusted-agent-input",
+    messages: [],
+    pickAndPolishNotes: [
+      {
+        localId: "note-1",
+        body: "Make the button easier to tap.",
+        thread: { messages: [] },
+      },
+    ],
+  }
+
+  await expect(submitSession(backend, submission)).rejects.toThrow(
+    /grant_inactive.*repository.*Pick & Polish notes/i,
+  )
+  expect(
+    runLearningCommand.mock.calls.some(([arguments_]) =>
+      (arguments_ as string[]).includes("agent-session"),
+    ),
+  ).toBe(false)
+})

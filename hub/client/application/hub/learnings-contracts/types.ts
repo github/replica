@@ -129,3 +129,20 @@ export type LearningDecisionInput =
 export interface LearningMutationResponse {
   notice: string
 }
+
+export interface LearningSettingsRecord {
+  allowed: boolean
+  changedBy: string | null
+  changedAt: string | null
+}
+
+export interface LearningSettingsResponse {
+  repository: RepositoryRecord
+  notes: LearningSettingsRecord
+  reviewComments: LearningSettingsRecord
+}
+
+export interface LearningSettingsInput {
+  notes?: boolean
+  reviewComments?: boolean
+}

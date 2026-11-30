@@ -130,7 +130,7 @@ export const IdentityRevalidation: Story = {
 }
 
 export const ReadableMember: Story = {
-  args: { data: { ...data, evaluationsPath: null } },
+  args: { data: { ...data, settingsPath: null } },
 }
 
 export const CopilotRefused: Story = {
@@ -152,7 +152,7 @@ export const LocalLearning: Story = {
     data: {
       ...data,
       agentsPath: null,
-      evaluationsPath: null,
+      settingsPath: null,
       soloNotice:
         "These learnings come from Solo in this checkout. Solo looks for new ones after each agent session, and agents here get the ones you accept.",
       activity: [
@@ -189,7 +189,7 @@ export const LocalLearningSetup: Story = {
     data: {
       ...data,
       agentsPath: null,
-      evaluationsPath: null,
+      settingsPath: null,
       soloNotice: null,
       localLearningSetupCommand:
         "node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup",
