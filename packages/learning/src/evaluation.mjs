@@ -110,7 +110,7 @@ export async function scoreUsedLearning(
     diff,
     readScreenshot,
     reviewerVerifiedAt,
-    requireSessionEvaluation = false,
+    requireSessionEvaluation = diff !== undefined,
   },
 ) {
   if (reviewerVerifiedAt !== undefined && !isTimestamp(reviewerVerifiedAt))

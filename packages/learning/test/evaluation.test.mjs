@@ -78,6 +78,29 @@ function fakeSdk({ fusionTier, chosenModel = "gpt-test", refuse = () => false })
 }
 
 describe("connectCopilot().askBest()", () => {
+  it("authorizes a Copilot request after opening its session and before sending", async () => {
+    const { sdk, sessions } = fakeSdk({ fusionTier: "max" })
+    const connection = await connectCopilot({ sdk })
+    let authorized = false
+
+    const { result } = await connection.ask({
+      model: "gpt-test",
+      system: "Label comments.",
+      prompt: "Label this comment.",
+      authorizeSend: async (start) => {
+        authorized = true
+        assert.equal(sessions.length, 1)
+        assert.equal(sessions[0].sent.length, 0)
+        return start()
+      },
+    })
+    await connection.close()
+
+    assert.equal(authorized, true)
+    assert.deepEqual(result, ANSWER)
+    assert.equal(sessions[0].sent.length, 1)
+  })
+
   it("answers with Copilot Fusion at its max tier when the turn confirms it", async () => {
     const { sdk, sessions } = fakeSdk({ fusionTier: "max" })
     const connection = await connectCopilot({ sdk })
@@ -553,7 +576,6 @@ describe("scoreUsedLearning()", () => {
         usedLearningId: report.used[0].id,
         operationId: "44444444-4444-4444-8444-444444444444",
         diff: "diff --git a/form.tsx b/form.tsx",
-        requireSessionEvaluation: true,
       }),
       { code: "unavailable" },
     )
@@ -606,7 +628,6 @@ describe("scoreUsedLearning()", () => {
         usedLearningId: report.used[0].id,
         operationId: "55555555-5555-4555-8555-555555555555",
         diff: "diff --git a/form.tsx b/form.tsx",
-        requireSessionEvaluation: true,
       }),
       { code: "unavailable" },
     )

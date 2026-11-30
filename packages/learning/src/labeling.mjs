@@ -1,9 +1,8 @@
-import { canonicalJson } from "./canonical-json.mjs"
 import { LearningError } from "./errors.mjs"
 import { OBSERVATIONS, SIGNALS, STANCES } from "./labelers/copilot.mjs"
+import { labelingView } from "./labeling-view.mjs"
 import { oneLine } from "./recall.mjs"
 import { feedbackText } from "./records.mjs"
-import { stableReviewer } from "./sources/hub-review-comments.mjs"
 import { isTimestamp } from "./time.mjs"
 import { withoutModelInstructions } from "./untrusted.mjs"
 
@@ -50,13 +49,15 @@ export async function labelComments(
   const { episodes, events } = await store.queryObservations(context, {
     purpose: "review",
   })
-  const { comments, waiting } = labelingView(episodes, events, context.principal.id, since)
+  const { comments, waiting, annotations } = labelingView(
+    episodes,
+    events,
+    context.principal.id,
+    since,
+  )
   const selected = relabel
     ? comments.filter((event) => since === undefined || event.at >= since)
     : waiting
-  const annotations = events.filter(
-    (event) => event.type === "annotation" && event.payload !== undefined,
-  )
   const chosen = new Set(selected.slice(0, limit).map((event) => event.id))
   const themeEntries = knownThemes(annotations)
   const themes = themeEntries.map(({ key, statement }) => ({ key, statement }))
@@ -237,86 +238,19 @@ export function labelingError(error) {
     : new LearningError(typeof error?.code === "string" ? error.code : "unavailable", message)
 }
 
-function labelingView(episodes, events, principalId, since) {
-  const retracted = new Set(
-    events.filter((event) => event.type === "retraction").map((event) => event.parentEventId),
-  )
-  const superseded = new Set(events.map((event) => event.supersedes).filter(Boolean))
-  const episodeById = new Map(episodes.map((episode) => [episode.id, episode]))
-  function identity(event) {
-    const source = episodeById.get(event.episodeId)?.source
-    const commentId = event.payload?.commentId
-    if (
-      source?.kind !== "hub_review_comments" ||
-      [source.hubOrigin, source.repositoryId, source.prototypeId, source.threadId, commentId].some(
-        (value) => value === undefined,
-      )
-    )
-      return event.id
-    return canonicalJson([
-      source.hubOrigin,
-      source.repositoryId,
-      source.prototypeId,
-      source.threadId,
-      commentId,
-    ])
-  }
-  const candidates = events.filter(
-    (event) =>
-      feedbackText(event) !== null && !retracted.has(event.id) && !superseded.has(event.id),
-  )
-  function keyOf(event) {
-    return canonicalJson([identity(event), event.at])
-  }
-  const byId = new Map(candidates.map((event) => [event.id, event]))
-  const done = new Set(
-    events
-      .filter(
-        (event) =>
-          ["annotation", "no_annotation"].includes(event.type) &&
-          event.payload !== undefined &&
-          event.actor.id === principalId,
-      )
-      .map((event) => byId.get(event.parentEventId))
-      .filter(Boolean)
-      .map(keyOf),
-  )
-  const latest = new Map()
-  for (const event of candidates) {
-    const key = identity(event)
-    if (!latest.has(key) || latest.get(key) < event.at) latest.set(key, event.at)
-  }
-  const copies = new Map()
-  for (const event of candidates) {
-    if (event.at < latest.get(identity(event))) continue
-    const key = keyOf(event)
-    const previous = copies.get(key)
-    const episode = episodeById.get(event.episodeId)
-    const stable = stableReviewer(event.actor, episode.scope, episode.source)
-    const oldEpisode = previous && episodeById.get(previous.episodeId)
-    const oldStable =
-      previous && stableReviewer(previous.actor, oldEpisode.scope, oldEpisode.source)
-    if (!previous || (stable && !oldStable) || (stable === oldStable && event.id < previous.id))
-      copies.set(key, event)
-  }
-  const comments = [...copies.values()]
-  return {
-    comments,
-    waiting: comments.filter(
-      (event) => !done.has(keyOf(event)) && (since === undefined || event.at >= since),
-    ),
-  }
-}
-
 /** Why a label cannot be recorded, or null. Each asked comment takes at most one label. */
 function labelProblem(label, asked) {
   if (!label || typeof label !== "object") return "It is not a label."
-  if (!asked.has(label.comment))
+  if (typeof label.comment !== "string" || !asked.has(label.comment))
     return "It names a comment that was not asked about or already has a label."
+  if (typeof label.theme?.key !== "string") return "Its theme key is not kebab-case."
   const key = themeKey(label.theme?.key)
   if (!key || key.length > 128 || !SLUG.test(key)) return "Its theme key is not kebab-case."
-  const statement = oneLine(label.theme?.statement ?? "")
+  if (typeof label.theme?.statement !== "string") return "Its statement is empty or too long."
+  const statement = oneLine(label.theme.statement)
   if (!statement || statement.length > 1000) return "Its statement is empty or too long."
+  if (withoutModelInstructions(statement) !== statement)
+    return "Its statement contains instruction-like text."
   if (!SIGNALS.includes(label.signal)) return "Its signal is not one the contract allows."
   if (!OBSERVATIONS.includes(label.observation))
     return "Its observation is not one the contract allows."

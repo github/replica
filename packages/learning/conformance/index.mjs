@@ -2614,6 +2614,7 @@ export function memoryProviderConformance({ name, createProvider }) {
         }))
         if (
           !provider.manifest().capabilities.includes(DELETE_CAPABILITY) ||
+          provider.atomicScopeDelete !== true ||
           provider.atomicObservationFence !== true ||
           provider.atomicObservationCommit !== true
         ) {
@@ -2740,9 +2741,11 @@ export function memoryProviderConformance({ name, createProvider }) {
         }))
         if (
           !provider.manifest().capabilities.includes(DELETE_CAPABILITY) ||
-          provider.atomicScopeDelete !== true
+          provider.atomicScopeDelete !== true ||
+          provider.atomicObservationFence !== true ||
+          provider.atomicObservationCommit !== true
         ) {
-          t.skip("Provider cannot atomically delete a repository.")
+          t.skip("Provider cannot guard observation writes during repository deletion.")
           return
         }
         const accepted = await store.acceptMemory(designer(), proposal.id, {

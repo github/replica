@@ -98,6 +98,45 @@ const RESPONSE_SCHEMA = Object.freeze({
     },
   },
 })
+const THEME_KEY = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/
+const LABEL_FIELDS = Object.freeze([
+  "comment",
+  "themeKey",
+  "statement",
+  "signal",
+  "observation",
+  "stance",
+])
+
+function validLabels(labels, requested) {
+  const seen = new Set()
+  for (const label of labels) {
+    if (
+      !label ||
+      typeof label !== "object" ||
+      Array.isArray(label) ||
+      Object.keys(label).length !== LABEL_FIELDS.length ||
+      LABEL_FIELDS.some((field) => !Object.hasOwn(label, field)) ||
+      typeof label.comment !== "string" ||
+      !requested.has(label.comment) ||
+      seen.has(label.comment) ||
+      typeof label.themeKey !== "string" ||
+      label.themeKey.length > 128 ||
+      !THEME_KEY.test(label.themeKey) ||
+      withoutModelInstructions(label.themeKey) !== label.themeKey ||
+      typeof label.statement !== "string" ||
+      !label.statement.trim() ||
+      label.statement.length > 1000 ||
+      withoutModelInstructions(label.statement) !== label.statement ||
+      !SIGNALS.includes(label.signal) ||
+      !OBSERVATIONS.includes(label.observation) ||
+      !STANCES.includes(label.stance)
+    )
+      return false
+    seen.add(label.comment)
+  }
+  return true
+}
 
 // The SDK asks for a Zod-compatible schema: something that describes JSON and parses it. The
 // labeling module checks every label itself, so parsing only returns the value.
@@ -192,10 +231,25 @@ export function createCopilotLabeler({
             untrustedEvidence({ knownThemes: themes, threads: safeThreads }),
           schema: RESPONSE,
           timeoutMs,
+          authorizeSend,
         }),
       )
-      if (!result || !Array.isArray(result.labels))
+      if (
+        !result ||
+        typeof result !== "object" ||
+        Array.isArray(result) ||
+        !Array.isArray(result.labels)
+      )
         throw new LearningError("unavailable", "Copilot answered without a list of labels.", {
+          usage,
+        })
+      const requested = new Set(
+        threads.flatMap((thread) =>
+          thread.comments.filter((comment) => comment.label).map((comment) => comment.id),
+        ),
+      )
+      if (Object.keys(result).length !== 1 || !validLabels(result.labels, requested))
+        throw new LearningError("unavailable", "Copilot answered with invalid label data.", {
           usage,
         })
       return {
@@ -283,10 +337,13 @@ export async function connectCopilot({ token, sdk } = {}) {
       }
     },
 
-    async ask({ model, system, prompt, schema, timeoutMs }) {
+    async ask({ model, system, prompt, schema, timeoutMs, authorizeSend }) {
       const turn = await open({ model, system })
       try {
-        return { result: await turn.send({ prompt }, schema, timeoutMs), usage: turn.usage }
+        const result = authorizeSend
+          ? await authorizeSend(() => turn.send({ prompt }, schema, timeoutMs))
+          : await turn.send({ prompt }, schema, timeoutMs)
+        return { result, usage: turn.usage }
       } finally {
         await turn.close()
       }

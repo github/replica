@@ -773,6 +773,10 @@ describe("replica-learning CLI: labeling with a labeler", () => {
       "add",
       "--purpose",
       "evaluation",
+      "--source",
+      "hub_review_comments",
+      "--source",
+      "agent_session",
       "--basis",
       "Test.",
       "--by",
@@ -854,6 +858,10 @@ describe("replica-learning CLI: labeling with a labeler", () => {
       "add",
       "--purpose",
       "evaluation",
+      "--source",
+      "hub_review_comments",
+      "--source",
+      "agent_session",
       "--basis",
       "Test.",
       "--by",
@@ -929,6 +937,10 @@ describe("replica-learning CLI: labeling with a labeler", () => {
       "add",
       "--purpose",
       "evaluation",
+      "--source",
+      "hub_review_comments",
+      "--source",
+      "agent_session",
       "--basis",
       "Test.",
       "--by",
@@ -5211,7 +5223,7 @@ describe("replica-learning CLI: local learning setup", () => {
       dataDirectory: "/workspace/.replica/learning",
       env: {
         REPLICA_LEARNING_DATABASE_URL:
-          "postgresql://learning-user:private-password@learning.example:5432/replica?sslmode=require",
+          "postgresql://learning-user:private-password@learning.example:5432/replica?sslmode=verify-full",
       },
     })
 
@@ -5220,6 +5232,39 @@ describe("replica-learning CLI: local learning setup", () => {
       "PostgreSQL database replica at learning.example:5432 (replica_learning schema)",
     )
     assert.doesNotMatch(destination, /learning-user|private-password/)
+    assert.equal(
+      learningStorageLocation({
+        config: { memory: { provider: "postgres" } },
+        dataDirectory: "/workspace/.replica/learning",
+        env: {
+          REPLICA_LEARNING_DATABASE_URL:
+            "postgresql://learning-user:private-password@local.example/default_db?host=override.example&port=6543&dbname=override_db&sslmode=verify-full",
+        },
+      }),
+      "PostgreSQL database override_db at override.example:6543 (replica_learning schema)",
+    )
+    assert.equal(
+      learningStorageLocation({
+        config: { memory: { provider: "postgres" } },
+        dataDirectory: "/workspace/.replica/learning",
+        env: {
+          REPLICA_LEARNING_DATABASE_URL:
+            "postgresql://learning-user:private-password@/?sslmode=verify-full",
+          PGHOST: "environment.example",
+          PGPORT: "6432",
+          PGDATABASE: "environment_db",
+        },
+      }),
+      "PostgreSQL database environment_db at environment.example:6432 (replica_learning schema)",
+    )
+    assert.equal(
+      learningStorageLocation({
+        config: { memory: { provider: "postgres" } },
+        dataDirectory: "/workspace/.replica/learning",
+        env: { REPLICA_LEARNING_DATABASE_URL: "postgresql://localhost/" },
+      }),
+      undefined,
+    )
     const customProvider = {
       config: { memory: { provider: { module: "./tools/provider.mjs" } } },
       dataDirectory: "/workspace/.replica/learning",
