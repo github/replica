@@ -43,6 +43,8 @@ async function scenario() {
   const directory = await mkdtemp(join(process.cwd(), ".replica-pull-"))
   directories.push(directory)
   let etag = '"v3"'
+  let stateGroup = true
+  let readable = true
   let content: string | undefined = JSON.stringify({
     version: 1,
     revision: 3,
@@ -53,6 +55,8 @@ async function scenario() {
   })
   const azure = vi.fn(async (...args: string[]) => {
     const operation = args.slice(0, 3).join(" ")
+    if (operation.startsWith("group exists")) return JSON.stringify(stateGroup)
+    if (!readable) throw new CommandExecutionError("The storage account was not found", false, 1)
     if (operation === "storage blob exists") return JSON.stringify({ exists: content !== undefined })
     if (operation === "storage blob show") return JSON.stringify(etag)
     if (operation === "storage blob download") {
@@ -80,6 +84,8 @@ async function scenario() {
     unpublish: () => (content = undefined),
     // Another operator publishes a newer revision.
     republish: () => (etag = '"v4"'),
+    withoutStateGroup: () => (stateGroup = false),
+    unreadable: () => (readable = false),
   }
 }
 
@@ -161,4 +167,30 @@ it("keeps using an unpublished local installation and says how it will be shared
   expect(loaded).toEqual(config)
   expect(shared).toBeUndefined()
   expect(vi.mocked(s.ui.status).mock.calls.flat().join("\n")).toMatch(/successful Update publishes them/)
+})
+
+it("uses this machine's configuration for a first installation without state storage yet", async () => {
+  const s = await scenario()
+  await saveConfig(s.path, config)
+  s.withoutStateGroup()
+
+  expect(await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })).toEqual({ config })
+})
+
+it("uses this machine's configuration when the state account cannot be read yet", async () => {
+  const s = await scenario()
+  await saveConfig(s.path, config)
+  s.unreadable()
+
+  expect(await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })).toEqual({ config })
+  expect(vi.mocked(s.ui.status).mock.calls.flat().join("\n")).toMatch(/could not be read yet.*checks again/s)
+})
+
+it("fails when loading an installation that is only in Azure cannot read its shared inputs", async () => {
+  const s = await scenario()
+  s.unreadable()
+
+  await expect(pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })).rejects.toThrow(
+    /storage account was not found/,
+  )
 })

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 
+import { CommandExecutionError } from "../../../../installer/command/index.ts"
 import { loadConfig, saveConfig } from "../../../../installer/config/index.ts"
 import { readPrivateFile, writePrivateFile } from "../../../../installer/private-files/index.ts"
 import type { DeploymentConfig, InstallerUI } from "../../../../installer/types.ts"
@@ -9,6 +10,7 @@ import { openInstallationWorkspace } from "../../workspace/index.ts"
 import { sharedDifferences } from "../differences/index.ts"
 import { sharedInputs, type SharedTarget } from "../index.ts"
 import { sharedBase } from "../base/index.ts"
+import { installationNames } from "../../settings.ts"
 
 async function readLocalConfig(path: string): Promise<DeploymentConfig | undefined> {
   try {
@@ -34,7 +36,23 @@ export async function pullSharedInputs(
       `${path} belongs to installation ${local.name} in subscription ${local.azure.subscriptionId}, not the requested one. It was preserved; choose another config-file path.`,
     )
   const shared = sharedInputs(context, identity)
-  const loaded = await shared.read()
+  let loaded: Awaited<ReturnType<typeof shared.read>>
+  if (local) {
+    // A first installation may not have state storage, or this identity's access to it, yet.
+    // Deployment checks the shared inputs again under the installation lease before changing anything.
+    const notice = (message: string) => (ui.notice ? ui.notice("warning", message) : ui.status(message))
+    const group = installationNames(local).stateGroup
+    if (!JSON.parse(await context.azure("group", "exists", "--name", group))) return { config: local }
+    try {
+      loaded = await shared.read()
+    } catch (error) {
+      if (!(error instanceof CommandExecutionError) || error.aborted) throw error
+      notice(
+        `The shared inputs for ${local.name} at ${shared.location.account}/${shared.location.container}/${shared.location.blob} could not be read yet, so this machine's saved inputs are used. Setup checks again after preparing state access and stops before deploying if newer shared inputs exist.`,
+      )
+      return { config: local }
+    }
+  } else loaded = await shared.read()
   if (!loaded) {
     if (local) {
       const notice = `Installation ${local.name} has no shared inputs in Azure yet. This machine's saved inputs are used, and a successful Update publishes them so other operators can deploy it.`

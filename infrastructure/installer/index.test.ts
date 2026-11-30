@@ -357,3 +357,58 @@ it.each([
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+it("loads the shared inputs before resuming an unfinished setup", async () => {
+  vi.resetModules()
+  const directory = resolve(`.installer-cli-resume-test-${randomUUID()}`)
+  await mkdir(directory, { mode: 0o700 })
+  const path = join(directory, "saved.json")
+  const argv = process.argv
+  const exitCode = process.exitCode
+  const stdinTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY")
+  const stdoutTTY = Object.getOwnPropertyDescriptor(process.stdout, "isTTY")
+  const saved = {
+    version: 1 as const,
+    cloud: "azure" as const,
+    name: "test-hub",
+    owner: "test-team",
+    azure: {
+      subscriptionId: "00000000-0000-0000-0000-000000000001",
+      tenantId: "00000000-0000-0000-0000-000000000002",
+      location: "eastus2",
+      resourceGroup: "test-hub-group",
+    },
+  }
+  const published = { ...saved, npmRegistry: "https://proxy.example/npm/" }
+  try {
+    process.argv = [process.execPath, resolve("installer/index.tsx"), "--config", path, "--no-fullscreen"]
+    process.exitCode = undefined
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true })
+    Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: true })
+    const entry = await import("./entry/index.ts")
+    const session = await import("./session/index.ts")
+    const wizard = await import("./wizard/index.ts")
+    const pull = await import("../azure/install/shared-inputs/pull/index.ts")
+    vi.spyOn(entry, "selectInstallerEntry").mockResolvedValue({ action: "resume", path, existing: saved })
+    vi.spyOn(entry, "validateInstallerEntry").mockResolvedValue()
+    vi.spyOn(session, "openSession").mockResolvedValue({ close: async () => undefined } as never)
+    const load = vi.spyOn(pull, "pullSharedInputs").mockResolvedValue({ config: published })
+    const resumed = vi.spyOn(wizard, "runWizard").mockResolvedValue("Resumed.")
+    vi.spyOn(console, "log").mockImplementation(() => undefined)
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    await import("./index.tsx")
+
+    expect(load).toHaveBeenCalledWith(expect.anything(), { path })
+    expect(resumed).toHaveBeenCalledWith(expect.objectContaining({ entryAction: "resume", existing: published }))
+  } finally {
+    process.argv = argv
+    process.exitCode = exitCode
+    if (stdinTTY) Object.defineProperty(process.stdin, "isTTY", stdinTTY)
+    else Reflect.deleteProperty(process.stdin, "isTTY")
+    if (stdoutTTY) Object.defineProperty(process.stdout, "isTTY", stdoutTTY)
+    else Reflect.deleteProperty(process.stdout, "isTTY")
+    vi.restoreAllMocks()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
