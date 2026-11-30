@@ -22,8 +22,8 @@ describe("createLearningMcpServer", () => {
         return {}
       },
     })
-    const report = (file) =>
-      client.callTool({
+    function report(file) {
+      return client.callTool({
         name: "report_usage",
         arguments: {
           reportId: "report",
@@ -43,6 +43,7 @@ describe("createLearningMcpServer", () => {
           ],
         },
       })
+    }
     try {
       for (const file of ["/outside.png", "../outside.png", "C:\\outside.png"]) {
         assert.equal((await report(file)).isError, true)
