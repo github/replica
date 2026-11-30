@@ -1,6 +1,6 @@
 # Set up a prototype repository
 
-Use this guide when someone points an agent at `github/replica` and asks it to set up a prototyping repository. The first milestone is an independent starter app with a verified local preview. Product guidance, reference components, and a shared team baseline are separate milestones. Publishing and comments are not available in the [new Hub](../hub/README.md) yet.
+Use this guide when someone points an agent at `github/replica` and asks it to set up a prototyping repository. The first milestone is an independent starter app with a verified local preview. Product guidance, reference components, a shared team baseline, and connection to an operator-managed [Hub](../hub/README.md) are separate milestones.
 
 This guide uses the existing installer and starter workflows. It does not change `/setup-skills`, which drafts the full shared context library on plain setup.
 
