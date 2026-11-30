@@ -318,6 +318,125 @@ describe("ImprovementThreads()", () => {
     },
   )
 
+  it.each(["Cancel", "Escape", "close"] as const)(
+    "stops deleting remaining selected notes when the confirmation is dismissed with %s",
+    async (dismissal) => {
+      const first: ImprovementThread = {
+        id: 1,
+        revision: 1,
+        author: "You",
+        body: "First request",
+        target: "Save",
+        path: "/projects",
+        status: "open",
+        originalPending: true,
+        messages: [],
+      }
+      const second = { ...first, id: 2, body: "Second request" }
+      let finish: (value: boolean) => void
+      const onDelete = vi
+        .fn<(item: ImprovementThread) => Promise<boolean>>()
+        .mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve) => {
+              finish = resolve
+            }),
+        )
+        .mockResolvedValue(true)
+      render(
+        <ImprovementThreads
+          threads={[first, second]}
+          identity="branch"
+          open
+          onOpen={vi.fn()}
+          onClose={vi.fn()}
+          onFollowUp={vi.fn().mockResolvedValue(true)}
+          onResolve={vi.fn().mockResolvedValue(true)}
+          onDelete={onDelete}
+          onFix={vi.fn().mockResolvedValue(true)}
+        />,
+      )
+      for (const item of [first, second])
+        fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${item.body}` }))
+      fireEvent.click(screen.getByRole("button", { name: copy.selectedActions }))
+      fireEvent.click(screen.getByRole("menuitem", { name: copy.delete }))
+      const dialog = screen.getByRole("dialog", { name: copy.deleteSelectedTitle })
+      fireEvent.click(within(dialog).getByRole("button", { name: copy.delete }))
+      await waitFor(() => expect(onDelete).toHaveBeenCalledExactlyOnceWith(first))
+
+      if (dismissal === "Escape")
+        fireEvent(dialog, new Event("cancel", { bubbles: false, cancelable: true }))
+      else {
+        const buttons = within(dialog).getAllByRole("button", {
+          name: copy.comments.cancelEditLabel,
+        })
+        fireEvent.click(buttons[dismissal === "close" ? 0 : 1]!)
+      }
+      expect(
+        screen.queryByRole("dialog", { name: copy.deleteSelectedTitle }),
+      ).not.toBeInTheDocument()
+      await act(async () => {
+        finish(true)
+        await Promise.resolve()
+      })
+      expect(onDelete).toHaveBeenCalledExactlyOnceWith(first)
+      expect(screen.getByRole("checkbox", { name: `Select note: ${first.body}` })).not.toBeChecked()
+      expect(screen.getByRole("checkbox", { name: `Select note: ${second.body}` })).toBeChecked()
+    },
+  )
+
+  it("clears the selection when a dismissed atomic deletion succeeds", async () => {
+    const first: ImprovementThread = {
+      id: 1,
+      revision: 1,
+      author: "You",
+      body: "First request",
+      target: "Save",
+      path: "/projects",
+      status: "open",
+      originalPending: true,
+      messages: [],
+    }
+    const second = { ...first, id: 2, body: "Second request" }
+    let finish: (value: boolean) => void
+    const onDeleteSelected = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const onDelete = vi.fn().mockResolvedValue(true)
+    render(
+      <ImprovementThreads
+        threads={[first, second]}
+        identity="branch"
+        open
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
+        onFollowUp={vi.fn().mockResolvedValue(true)}
+        onResolve={vi.fn().mockResolvedValue(true)}
+        onDelete={onDelete}
+        onDeleteSelected={onDeleteSelected}
+        onFix={vi.fn().mockResolvedValue(true)}
+      />,
+    )
+    for (const item of [first, second])
+      fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${item.body}` }))
+    fireEvent.click(screen.getByRole("button", { name: copy.selectedActions }))
+    fireEvent.click(screen.getByRole("menuitem", { name: copy.delete }))
+    const dialog = screen.getByRole("dialog", { name: copy.deleteSelectedTitle })
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.delete }))
+    expect(onDeleteSelected).toHaveBeenCalledExactlyOnceWith([first, second])
+    fireEvent(dialog, new Event("cancel", { bubbles: false, cancelable: true }))
+    expect(screen.queryByRole("dialog", { name: copy.deleteSelectedTitle })).not.toBeInTheDocument()
+    await act(async () => {
+      finish(true)
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole("region", { name: copy.selection })).not.toBeInTheDocument()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
   it.each([
     ["blocked", "blocked", copy.retry],
     ["sent", "sent", copy.returnToActive],

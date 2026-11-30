@@ -62,11 +62,13 @@ export function ImprovementThreads({
   onFollowUp,
   onResolve,
   onDelete,
+  onDeleteSelected,
   onFixSelected,
   onFix,
   onSelect,
   onInteractionChange,
   onRetry,
+  onRetrySelected,
   identity,
   busy: saving = false,
   error = "",
@@ -136,6 +138,7 @@ export function ImprovementThreads({
     token: object
     items: ImprovementThread[]
   } | null>(null)
+  const deletionRun = useRef(0)
   const cardButtons = useRef(new Map<number, HTMLButtonElement>())
   const returnTo = useRef<number | null>(null)
   const closingSidebar = useRef(false)
@@ -488,6 +491,14 @@ export function ImprovementThreads({
     if (!captured || !onRetry || !selectedRetryStatus) return
     setSelectedAction("retry")
     try {
+      if (onRetrySelected) {
+        if ((await onRetrySelected(captured.items)) && captured.token === resolutionToken.current)
+          setNoteSelection((selection) => ({
+            ...selection,
+            ids: selection.ids.filter((id) => !captured.items.some((item) => item.id === id)),
+          }))
+        return
+      }
       for (const item of captured.items) {
         if (captured.token !== resolutionToken.current || !(await onRetry(item))) break
         if (captured.token !== resolutionToken.current) break
@@ -502,13 +513,39 @@ export function ImprovementThreads({
     }
   }
 
+  function closeDelete() {
+    deletionRun.current++
+    setDeleting(null)
+  }
+
   async function deleteNotes() {
     if (!deleting || busy || changedIdentity || deletionRemoved || deletionChanged) return
     const captured = deleting
+    const run = deletionRun.current
     setSelectedAction("delete")
     try {
+      if (captured.bulk && onDeleteSelected) {
+        if (!(await onDeleteSelected(captured.items)) || captured.token !== resolutionToken.current)
+          return
+        const next = visible.find(
+          (item) => !captured.items.some((deleted) => deleted.id === item.id),
+        )
+        opener.current = (next ? cardButtons.current.get(next.id) : null) ?? fallbackFocus.current
+        if (captured.items.some((item) => item.id === selected)) leave()
+        setNoteSelection((selection) => ({
+          ...selection,
+          ids: selection.ids.filter((id) => !captured.items.some((item) => item.id === id)),
+        }))
+        if (run === deletionRun.current) setDeleting(null)
+        return
+      }
       for (const item of captured.items) {
-        if (captured.token !== resolutionToken.current || !(await onDelete(item))) break
+        if (
+          run !== deletionRun.current ||
+          captured.token !== resolutionToken.current ||
+          !(await onDelete(item))
+        )
+          break
         if (captured.token !== resolutionToken.current) break
         const next = visible.find((remaining) => !captured.items.includes(remaining))
         opener.current = (next ? cardButtons.current.get(next.id) : null) ?? fallbackFocus.current
@@ -1101,7 +1138,7 @@ export function ImprovementThreads({
         <CanvasDialog
           title={deleting.bulk ? copy.deleteSelectedTitle : copy.deleteTitle}
           closeLabel={copy.comments.cancelEditLabel}
-          onClose={() => setDeleting(null)}
+          onClose={closeDelete}
           returnFocusRef={opener}
         >
           {showIdentityError ? (
@@ -1125,7 +1162,7 @@ export function ImprovementThreads({
             </blockquote>
           ))}
           <div className="thread-sample__delete-actions">
-            <Button size="small" variant="secondary" onClick={() => setDeleting(null)}>
+            <Button size="small" variant="secondary" onClick={closeDelete}>
               {copy.comments.cancelEditLabel}
             </Button>
             <Button

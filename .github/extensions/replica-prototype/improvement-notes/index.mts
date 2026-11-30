@@ -145,7 +145,13 @@ type StatusInput = {
   id: number
   status: "open" | "resolved"
 }
-type SaveInput = CreateInput | EditInput | DeleteInput | StatusInput
+type SelectedActionInput = {
+  operation: "delete-selected" | "retry-selected"
+  identity: string
+  revision: number
+  noteIds: { id: number; revision: number }[]
+}
+type SaveInput = CreateInput | EditInput | DeleteInput | StatusInput | SelectedActionInput
 type MutationInput = { identity: string; revision: number }
 type FixInput = MutationInput & {
   noteIds: { id: number; revision: number }[] | null
@@ -303,6 +309,11 @@ function readFixInput(value: unknown): FixInput {
 
 function readSaveInput(value: unknown, mutation: MutationInput): SaveInput {
   if (!isRecord(value)) fail("This improvement-note operation is not supported.")
+  if (value.operation === "delete-selected" || value.operation === "retry-selected") {
+    const selected = readFixInput({ ...value, scope: "selected" })
+    if (!selected.noteIds) fail("Invalid selected notes.")
+    return { ...mutation, operation: value.operation, noteIds: selected.noteIds }
+  }
   if (value.operation === "create") {
     if (value.sourceId !== undefined && typeof value.sourceId !== "string")
       fail("The selected source expired. Select the target again before saving.", 409)
@@ -988,6 +999,40 @@ export function createImprovementNotes(
           if (profile?.owner) record.owner = profile.owner
           record.notes.push(note)
           if (!selected) record.syncError = missingSourceMessage
+          return
+        }
+        if ("noteIds" in input) {
+          const notes = input.noteIds.map(({ id, revision }) => {
+            const note = record.notes.find((item) => item.id === id && !item.deleted)
+            if (!note) fail("This improvement note no longer exists.", 404)
+            if (note.revision !== revision)
+              fail("This note changed while it was open. Reopen it before making changes.", 409)
+            if (!hasThread(note)) fail("Invalid improvement note.")
+            return note
+          })
+          if (input.operation === "retry-selected") {
+            const statuses = notes.map((note) =>
+              noteRequestIds(note, "sent").length
+                ? "sent"
+                : noteRequestIds(note, "blocked").length
+                  ? "blocked"
+                  : null,
+            )
+            if (!statuses[0] || statuses.some((status) => status !== statuses[0]))
+              fail("The selected notes no longer have the same retry action.", 409)
+          }
+          for (const note of notes) {
+            if (note.sync === "synced") note.syncedRevision ??= note.revision
+            if (input.operation === "delete-selected") note.deleted = true
+            else {
+              const retry = [...noteRequestIds(note, "sent"), ...noteRequestIds(note, "blocked")]
+              updateNoteRequests(note, retry, "open")
+            }
+            note.revision++
+            note.sync = "local"
+            checkNote(note, record.owner)
+          }
+          invalidateBatchRequests(record)
           return
         }
         const note = record.notes.find((item) => item.id === input.id && !item.deleted)

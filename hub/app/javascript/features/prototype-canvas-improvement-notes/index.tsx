@@ -333,12 +333,22 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
             expectedNoteRevision: thread.revision,
           })
         }
+        onDeleteSelected={(threads) =>
+          saved.change("delete-selected", {
+            noteIds: threads.map(({ id, revision }) => ({ id, revision })),
+          })
+        }
         onFix={() => saved.change("fix")}
         onRetry={(thread) =>
           saved.change("status", {
             id: thread.id,
             expectedNoteRevision: thread.revision,
             status: "open",
+          })
+        }
+        onRetrySelected={(threads) =>
+          saved.change("retry-selected", {
+            noteIds: threads.map(({ id, revision }) => ({ id, revision })),
           })
         }
       />
