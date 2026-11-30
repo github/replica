@@ -364,6 +364,8 @@ describe("recurrence consolidator", () => {
         labels: [{ statement: "Labels stay visible.", trace: { kind: "skill", ref: "a" } }],
       },
       { by: "cy-engineer", prototype: 3, labels: [{ statement: "Keep labels visible." }] },
+      { by: "dee-researcher", prototype: 4, labels: [{ stance: "contradicts" }] },
+      { by: "eli-finance", prototype: 5, labels: [{ stance: "contradicts" }] },
     ])
     const first = await run({}, input)
     const reversed = await run(
