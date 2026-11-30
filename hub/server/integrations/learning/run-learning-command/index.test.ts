@@ -608,6 +608,13 @@ describe("runLearningCommand()", () => {
       code: "unreadable_output",
       message: "replica-learning returned output Hub could not read.",
     })
+    await writeFile(cliPath, `console.log(JSON.stringify({ kind: "replica.learning-config/v1" }))`)
+    await expect(
+      runLearningCommand(["doctor", "--dir", resolve(directory, "store")], {
+        cliPath,
+        learningDatabaseUrl: "postgresql://test:replica@localhost/example",
+      }),
+    ).resolves.toEqual({ kind: "replica.learning-config/v1" })
   })
 
   it("does not expose malformed successful output through the error or its cause", async () => {

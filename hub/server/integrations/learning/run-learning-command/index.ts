@@ -232,6 +232,22 @@ export async function runLearningCommand(
       }
     }
     secrets.sort((first, second) => second.length - first.length)
+    const passwords = secrets.filter(
+      (value) => value !== githubToken && value !== learningDatabaseUrl,
+    )
+    const passwordPattern = passwords.length
+      ? new RegExp(
+          `(?<![\\w./-])(?:${passwords.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w./-])`,
+          "u",
+        )
+      : null
+    function containsCredential(text: string) {
+      if (githubToken && text.includes(githubToken)) return true
+      if (learningDatabaseUrl && text.includes(learningDatabaseUrl)) return true
+      // Local installs can use "replica" as their password. A public schema name like
+      // "replica.learning-config/v1" is not a credential echoed in a diagnostic.
+      return passwordPattern?.test(text) ?? false
+    }
     function redact(value: string) {
       return secrets.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), value)
     }
@@ -399,11 +415,8 @@ export async function runLearningCommand(
             secrets.length
               ? (key, value: unknown) => {
                   if (
-                    secrets.some(
-                      (secret) =>
-                        key.includes(secret) ||
-                        (typeof value === "string" && value.includes(secret)),
-                    )
+                    containsCredential(key) ||
+                    (typeof value === "string" && containsCredential(value))
                   )
                     throw new Error()
                   return value
