@@ -21,33 +21,32 @@ describe("grantLearningDatabaseAccess()", () => {
     const adminUrl = process.env.TEST_DATABASE_URL
     if (!adminUrl) throw new Error("TEST_DATABASE_URL is required.")
     const name = `replica_learning_grants_${randomBytes(8).toString("hex")}`
+    const runtimeRole = `replica_learning_test_${randomBytes(8).toString("hex")}`
     const password = randomBytes(16).toString("hex")
-    const admin = new pg.Client({ connectionString: adminUrl })
+    const connectionUrl = new URL(adminUrl)
+    if (process.env.REPLICA_DEVCONTAINER === "true") {
+      connectionUrl.searchParams.set("host", "/var/run/postgresql")
+    }
+    const admin = new pg.Client({ connectionString: connectionUrl.toString() })
     await admin.connect()
     const directory = await mkdtemp(join(tmpdir(), "replica-learning-grants-"))
     try {
       await admin.query(`CREATE DATABASE ${pg.escapeIdentifier(name)}`)
       await admin.query(
-        `DO $$ BEGIN
-          CREATE ROLE replica_learning_runtime LOGIN;
-        EXCEPTION WHEN duplicate_object THEN NULL;
-        END $$`,
+        `CREATE ROLE ${pg.escapeIdentifier(runtimeRole)} LOGIN PASSWORD ${pg.escapeLiteral(password)}`,
       )
       await admin.query(
-        `ALTER ROLE replica_learning_runtime LOGIN PASSWORD ${pg.escapeLiteral(password)}`,
+        `GRANT CONNECT ON DATABASE ${pg.escapeIdentifier(name)} TO ${pg.escapeIdentifier(runtimeRole)}`,
       )
-      await admin.query(
-        `GRANT CONNECT ON DATABASE ${pg.escapeIdentifier(name)} TO replica_learning_runtime`,
-      )
-      const migrationUrl = new URL(adminUrl)
+      const migrationUrl = new URL(connectionUrl)
       migrationUrl.pathname = name
       await promisify(execFile)(process.execPath, [cliPath, "migrate"], {
         env: { ...process.env, REPLICA_LEARNING_MIGRATION_DATABASE_URL: migrationUrl.toString() },
         timeout: 60_000,
       })
-      await grantLearningDatabaseAccess(migrationUrl.toString())
+      await grantLearningDatabaseAccess(migrationUrl.toString(), runtimeRole)
       const runtimeUrl = new URL(migrationUrl)
-      runtimeUrl.username = "replica_learning_runtime"
+      runtimeUrl.username = runtimeRole
       runtimeUrl.password = password
       const store = learningStoreArguments({
         directory,
@@ -66,7 +65,7 @@ describe("grantLearningDatabaseAccess()", () => {
     } finally {
       await rm(directory, { force: true, recursive: true })
       await admin.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(name)} WITH (FORCE)`)
-      await admin.query("DROP ROLE IF EXISTS replica_learning_runtime")
+      await admin.query(`DROP ROLE IF EXISTS ${pg.escapeIdentifier(runtimeRole)}`)
       await admin.end()
     }
   }, 120_000)
