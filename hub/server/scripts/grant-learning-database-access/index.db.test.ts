@@ -59,14 +59,7 @@ describe("grantLearningDatabaseAccess()", () => {
       await expect(runLearningCommand(["memories", ...store], options)).resolves.toEqual([])
       await expect(
         runLearningCommand(
-          [
-            "delete-repository",
-            "--by",
-            "github:admin",
-            "--confirm",
-            "repositories/1",
-            ...store,
-          ],
+          ["delete-repository", "--by", "github:admin", "--confirm", "repositories/1", ...store],
           options,
         ),
       ).resolves.toBeDefined()
