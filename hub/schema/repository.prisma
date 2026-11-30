@@ -1,32 +1,33 @@
 model Repository {
   // ID columns
-  id String @id @default(uuid()) @db.Uuid
-  canvasId Int @unique @default(autoincrement()) @map("canvas_id")
+  id       String @id @default(uuid()) @db.Uuid
+  canvasId Int    @unique @default(autoincrement()) @map("canvas_id")
 
   // Relations
-  learningRuns               LearningRun[]
-  learningDecisionOperations LearningDecisionOperation[]
-  decisionModelConfiguration DecisionModelConfiguration?
-  decisionReviewSnapshot     DecisionReviewSnapshot?
-  decisionTrainingJobs       DecisionTrainingJob[]
-  decisionCandidates         DecisionCandidate[]
-  decisionModelPromotions    DecisionModelPromotion[]
-  decisionBuildEvaluations   DecisionBuildEvaluation[]
-  decisionAgentEvaluations   DecisionAgentEvaluation[]
-  decisionRuntimeCopies      DecisionRuntimeCopy[]
-  decisionRuntimeDeletions   DecisionRuntimeDeletion[]
-  prototypes                 Prototype[]
-  branchHeadObservations     BranchHeadObservation[]
-  reviewThreads              ReviewThread[]
-  accessGrants               RepositoryAccessGrant[]
-  securityAudits             SecurityAudit[]
-  canvasPairings             CanvasPairing[]
-  canvasGrants               CanvasGrant[]
-  analyticsEvents            AnalyticsEvent[]
-  analyticsDestinations      AnalyticsDestination[]
-  analyticsState             AnalyticsRepositoryState?
+  learningRuns                       LearningRun[]
+  learningDecisionOperations         LearningDecisionOperation[]
+  decisionModelConfiguration         DecisionModelConfiguration?
+  decisionReviewSnapshot             DecisionReviewSnapshot?
+  decisionTrainingJobs               DecisionTrainingJob[]
+  decisionCandidates                 DecisionCandidate[]
+  decisionModelPromotions            DecisionModelPromotion[]
+  decisionBuildEvaluations           DecisionBuildEvaluation[]
+  decisionAgentEvaluations           DecisionAgentEvaluation[]
+  decisionRuntimeCopies              DecisionRuntimeCopy[]
+  decisionRuntimeDeletions           DecisionRuntimeDeletion[]
+  prototypes                         Prototype[]
+  branchHeadObservations             BranchHeadObservation[]
+  reviewThreads                      ReviewThread[]
+  accessGrants                       RepositoryAccessGrant[]
+  securityAudits                     SecurityAudit[]
+  canvasPairings                     CanvasPairing[]
+  canvasGrants                       CanvasGrant[]
+  analyticsEvents                    AnalyticsEvent[]
+  analyticsDestinations              AnalyticsDestination[]
+  analyticsState                     AnalyticsRepositoryState?
   analyticsDestinationAuthorizations AnalyticsDestinationAuthorization[]
-  learningSetting            RepositoryLearningSetting?
+  learningSetting                    RepositoryLearningSetting?
+  pickAndPolishNoteReceipts          PickAndPolishNoteReceipt[]
 
   // Attribute columns
   githubRepositoryId BigInt?   @unique @map("github_repository_id")

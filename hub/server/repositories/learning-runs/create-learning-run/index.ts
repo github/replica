@@ -9,6 +9,7 @@ export async function createLearningRun(
         requestedById: string
         requestedByMembershipId: string
         scheduled?: false
+        reviewCommentsDue?: true
         snapshotDigest: string
         reviewActivitySnapshot: Prisma.InputJsonValue
       }
@@ -17,13 +18,14 @@ export async function createLearningRun(
         requestedById?: never
         requestedByMembershipId?: never
         scheduled: true
-        snapshotDigest: string
-        reviewActivitySnapshot: Prisma.InputJsonValue
+        reviewCommentsDue: boolean
+        snapshotDigest: string | null
+        reviewActivitySnapshot: Prisma.InputJsonValue | typeof Prisma.DbNull
       },
 ) {
   const id = randomUUID()
   const created = await database.learningRun.createMany({
-    data: { id, ...input },
+    data: { id, ...input, reviewCommentsDue: input.reviewCommentsDue ?? true },
     skipDuplicates: true,
   })
   let run = await database.learningRun.findFirst({
@@ -44,6 +46,7 @@ export async function createLearningRun(
         requestedById: input.requestedById,
         requestedByMembershipId: input.requestedByMembershipId,
         scheduled: false,
+        reviewCommentsDue: true,
         snapshotDigest: input.snapshotDigest,
         reviewActivitySnapshot: input.reviewActivitySnapshot,
       },

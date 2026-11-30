@@ -13,6 +13,9 @@ const SUBMIT_AT_END =
 const SUBMIT_EACH_REQUEST =
   "After you finish each request, call submit_session with the conversation so far, using the same sessionId each time, so feedback can become new learnings. For long conversations send chunks of at most 5,000 messages, setting messageOffset to the number of earlier messages. Do not wait for the session to end. If you completed a Pick & polish batch, also pass the notes returned by improvement_results unchanged as pickAndPolishNotes. Those notes include the confirmed Copilot replies; do not send the earlier immutable batch notes instead."
 
+const SUBMIT_NOTES_ONLY =
+  "After completing a Pick & polish batch, call submit_session with the same sessionId and the notes returned by improvement_results unchanged as pickAndPolishNotes. Do not send conversations or chat messages."
+
 const SAFE_LEARNING_ERROR_MESSAGES = Object.freeze({
   invalid_input: "The request was invalid.",
   invalid_record: "A learning record is invalid.",
@@ -36,14 +39,14 @@ const SAFE_LEARNING_ERROR_MESSAGES = Object.freeze({
   unavailable: "The configured service is currently unavailable.",
 })
 
-function instructionsFor(submitEachRequest) {
+function instructionsFor(submitEachRequest, submitSessionMode) {
   return `This server holds the learnings a team accepted from past reviews of its prototypes.
 
 Before you start a task, call get_guidance with a short description of the task and follow the learnings it returns. Keep its guidanceId and each learning's deliveryId.
 
 When a learning may change something visible, capture a screenshot before you edit and another once the change is in place, but only when get_guidance returned screenshotsAllowed: true. After you commit, call report_usage with the commit SHA and only the learnings you actually applied.
 
-${submitEachRequest ? SUBMIT_EACH_REQUEST : SUBMIT_AT_END}
+${submitSessionMode === "notes-only" ? SUBMIT_NOTES_ONLY : submitEachRequest ? SUBMIT_EACH_REQUEST : SUBMIT_AT_END}
 
 Only a person can accept, reject, edit, or delete a learning. get_learning tells you how a person can decide on a proposed one.`
 }
@@ -141,30 +144,46 @@ const pickAndPolishNote = z.object({
  *   name?: string
  *   version?: string
  *   submitEachRequest?: boolean
+ *   submitSessionMode?: "conversation" | "notes-only"
  *   onError?: (error: unknown) => void
  * }} [options]
  *   submitEachRequest asks the agent to submit after every request rather than when
- *   the session ends. onError receives the original failure for host-side diagnostics;
- *   the agent sees only a safe summary.
+ *   the session ends. notes-only limits submit_session to Pick & Polish notes.
+ *   onError receives the original failure for host-side diagnostics; the agent sees
+ *   only a safe summary.
  */
 export function createLearningMcpServer(
   backend,
-  { name = "replica-learning", version = "0.0.0", submitEachRequest = false, onError } = {},
+  {
+    name = "replica-learning",
+    version = "0.0.0",
+    submitEachRequest = false,
+    submitSessionMode = "conversation",
+    onError,
+  } = {},
 ) {
   const canReview = typeof backend.reviewLearnings === "function"
-  const base = instructionsFor(submitEachRequest)
+  const base = instructionsFor(submitEachRequest, submitSessionMode)
   const instructions = canReview ? base + REVIEW_INSTRUCTIONS : base
   const reviewOffer = canReview ? ` When waitingForReview is above 0, ${REVIEW_OFFER}` : ""
   const server = new McpServer({ name, version }, { instructions })
   function tool(id, config, call) {
     server.registerTool(id, config, async (input) => {
       try {
-        return { content: [{ type: "text", text: JSON.stringify(await call(input), null, 2) }] }
+        return {
+          content: [{ type: "text", text: JSON.stringify(await call(input), null, 2) }],
+        }
       } catch (error) {
         onError?.(error)
         const code = error instanceof LearningError ? error.code : null
-        const text = Object.hasOwn(SAFE_LEARNING_ERROR_MESSAGES, code)
-          ? `${code}: ${SAFE_LEARNING_ERROR_MESSAGES[code]}`
+        const safeMessage =
+          error instanceof LearningError && error.details?.safeForAgent === true
+            ? error.message
+            : Object.hasOwn(SAFE_LEARNING_ERROR_MESSAGES, code)
+              ? SAFE_LEARNING_ERROR_MESSAGES[code]
+              : null
+        const text = safeMessage
+          ? `${code}: ${safeMessage}`
           : "The learning store could not complete this request."
         return { isError: true, content: [{ type: "text", text }] }
       }
@@ -215,39 +234,50 @@ export function createLearningMcpServer(
     "submit_session",
     {
       title: "Submit session",
-      description: `Stores this session's user and agent messages and its outcome, so feedback in it can become learnings. ${submitEachRequest ? "Call it after you finish each request, not only when the session ends. " : SUBMIT_AT_END + " "}When available, waitingForReview says how many suggestions are waiting for a person's decision. Messages are matched by position. Send the conversation in order, with each tool call or output as an empty tool message, and keep each earlier message's user and time unchanged. For long conversations send chunks of at most 5,000 messages with the same sessionId, setting messageOffset to the number of earlier messages. Resend a chunk if its messages change.${reviewOffer}`,
-      inputSchema: {
-        sessionId: z.string(),
-        task: z.string().optional(),
-        user: z.string().optional().describe("The person, as github:<login>, if known."),
-        startedAt: z.string().optional().describe("An ISO 8601 time."),
-        messageOffset: z
-          .number()
-          .int()
-          .nonnegative()
-          .safe()
-          .optional()
-          .describe("The number of earlier messages when sending a conversation in chunks."),
-        messages: z.array(
-          z.object({
-            role: z.enum(["user", "agent", "tool"]),
-            text: z.string().describe("Leave empty for a tool message; it is not stored."),
-            at: z.string().optional().describe("An ISO 8601 time."),
-          }),
-        ),
-        outcome: z
-          .object({
-            status: z.enum(["success", "failure", "partial", "unknown"]),
-            summary: z.string().optional(),
-          })
-          .optional(),
-        pickAndPolishNotes: z
-          .array(pickAndPolishNote)
-          .optional()
-          .describe(
-            "The notes array returned by improvement_results after you complete a Pick & polish batch, unchanged. It includes the confirmed Copilot replies. Each note is stored once and resending it adds only new replies.",
-          ),
-      },
+      description:
+        submitSessionMode === "notes-only"
+          ? `Stores only Pick & Polish notes for this session. Do not send conversation messages. ${SUBMIT_NOTES_ONLY}`
+          : `Stores this session's user and agent messages and its outcome, so feedback in it can become learnings. ${submitEachRequest ? "Call it after you finish each request, not only when the session ends. " : SUBMIT_AT_END + " "}When available, waitingForReview says how many suggestions are waiting for a person's decision. Messages are matched by position. Send the conversation in order, with each tool call or output as an empty tool message, and keep each earlier message's user and time unchanged. For long conversations send chunks of at most 5,000 messages with the same sessionId, setting messageOffset to the number of earlier messages. Resend a chunk if its messages change.${reviewOffer}`,
+      inputSchema:
+        submitSessionMode === "notes-only"
+          ? z
+              .object({
+                sessionId: z.string(),
+                pickAndPolishNotes: z.array(pickAndPolishNote).optional(),
+              })
+              .strict()
+          : {
+              sessionId: z.string(),
+              task: z.string().optional(),
+              user: z.string().optional().describe("The person, as github:<login>, if known."),
+              startedAt: z.string().optional().describe("An ISO 8601 time."),
+              messageOffset: z
+                .number()
+                .int()
+                .nonnegative()
+                .safe()
+                .optional()
+                .describe("The number of earlier messages when sending a conversation in chunks."),
+              messages: z.array(
+                z.object({
+                  role: z.enum(["user", "agent", "tool"]),
+                  text: z.string().describe("Leave empty for a tool message; it is not stored."),
+                  at: z.string().optional().describe("An ISO 8601 time."),
+                }),
+              ),
+              outcome: z
+                .object({
+                  status: z.enum(["success", "failure", "partial", "unknown"]),
+                  summary: z.string().optional(),
+                })
+                .optional(),
+              pickAndPolishNotes: z
+                .array(pickAndPolishNote)
+                .optional()
+                .describe(
+                  "The notes array returned by improvement_results after you complete a Pick & polish batch, unchanged. It includes the confirmed Copilot replies. Each note is stored once and resending it adds only new replies.",
+                ),
+            },
       annotations: { idempotentHint: true },
     },
     (input) => backend.submitSession(input),

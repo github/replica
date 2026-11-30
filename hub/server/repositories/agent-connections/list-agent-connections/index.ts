@@ -7,7 +7,12 @@ export function listAgentConnections(
 ) {
   const now = new Date()
   return database.agentConnection.findMany({
-    where: { ...owner, revokedAt: null, inactiveAt: { gt: now } },
+    where: {
+      ...owner,
+      revokedAt: null,
+      inactiveAt: { gt: now },
+      session: { is: { endedAt: null, expiresAt: { gt: now } } },
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: {
       id: true,

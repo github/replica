@@ -10,8 +10,7 @@ import {
   type GetCanvasRepositoryPermission,
 } from "../../domains/canvas/authorization/index.ts"
 import { canvasDigest } from "../../domains/canvas/credentials/index.ts"
-import { hubSessionCookieName } from "../../integrations/express/hub-session-cookie-name/index.ts"
-import { readCookie } from "../../integrations/express/read-cookie/index.ts"
+import { readHubSessionCookie } from "../../integrations/express/read-hub-session-cookie/index.ts"
 import { requireOrigin } from "../../integrations/express/require-origin/index.ts"
 import { GitHubProviderRequestError } from "../../integrations/github/errors.ts"
 import { loadLearningMcp } from "../../integrations/learning/load-learning-mcp/index.ts"
@@ -89,7 +88,7 @@ export function agentConnectionRoutes(
   }
 
   async function browser(request: Request) {
-    const cookie = readCookie(request, hubSessionCookieName)
+    const cookie = readHubSessionCookie(request)
     return cookie ? (await load()).authority.browser(canvasDigest(cookie)) : null
   }
 
@@ -205,33 +204,23 @@ export function agentConnectionRoutes(
         notes: {
           grantId: async () =>
             (await getRepositoryLearningSetting(prisma, repository.id))?.noteGrantId ?? null,
-          received: () => recordPickAndPolishNotesReceived(prisma, repository.id),
+          received: (receiptId) =>
+            recordPickAndPolishNotesReceived(prisma, repository.id, receiptId),
         },
         repository: { id: repository.id, githubRepositoryId: repository.githubRepositoryId },
-        async serialize(operation) {
-          try {
-            return await withLearningExecutionLock({
-              databaseUrl,
-              protectSessionAuthority: true,
-              run: operation,
-            })
-          } catch (error) {
-            if (
-              error instanceof Error &&
-              error.message === "Another learning operation is still running."
-            )
-              throw new mcp.LearningError(
-                "busy",
-                "Hub is busy with other learning work. Try again in a minute.",
-              )
-            throw error
-          }
-        },
-        toAgentError: (code, message) => new mcp.LearningError(code, message),
+        serialize: (operation) =>
+          withLearningExecutionLock({
+            databaseUrl,
+            protectSessionAuthority: true,
+            run: operation,
+          }),
+        toAgentError: (code, message, safeForAgent = false) =>
+          new mcp.LearningError(code, message, { safeForAgent }),
         user: result.viewer.login,
       })
       const server = mcp.createLearningMcpServer(backend, {
         name: "replica-hub-learning",
+        submitSessionMode: "notes-only",
         onError: (error) => logger?.error({ err: error }, "Agent learning tool failed"),
       })
       await handleMcpRequest(server, request, response)

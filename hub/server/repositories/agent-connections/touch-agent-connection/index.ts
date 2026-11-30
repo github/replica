@@ -8,7 +8,13 @@ export async function touchAgentConnection(
 ) {
   const now = new Date()
   const [connection] = await database.agentConnection.updateManyAndReturn({
-    where: { tokenDigest, revokedAt: null, expiresAt: { gt: now }, inactiveAt: { gt: now } },
+    where: {
+      tokenDigest,
+      revokedAt: null,
+      expiresAt: { gt: now },
+      inactiveAt: { gt: now },
+      session: { is: { endedAt: null, expiresAt: { gt: now } } },
+    },
     data: { lastUsedAt: now, inactiveAt },
     select: {
       id: true,

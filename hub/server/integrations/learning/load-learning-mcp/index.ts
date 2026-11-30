@@ -9,9 +9,15 @@ export interface LearningMcpServer {
 export interface LearningMcp {
   createLearningMcpServer(
     backend: Record<string, (input: never) => Promise<unknown>>,
-    options?: { name?: string; version?: string; onError?: (error: unknown) => void },
+    options?: {
+      name?: string
+      version?: string
+      submitEachRequest?: boolean
+      submitSessionMode?: "conversation" | "notes-only"
+      onError?: (error: unknown) => void
+    },
   ): LearningMcpServer
-  LearningError: new (code: string, message: string) => Error
+  LearningError: new (code: string, message: string, details?: Record<string, unknown>) => Error
 }
 
 const loaded = new Map<string, Promise<LearningMcp>>()

@@ -1,4 +1,5 @@
 import { Client } from "pg"
+import { LearningExecutionBusyError } from "./errors.ts"
 
 export async function withLearningExecutionLock<T>({
   databaseUrl,
@@ -43,7 +44,7 @@ export async function withLearningExecutionLock<T>({
     const result = await client.query<{ locked: boolean }>(
       "SELECT pg_try_advisory_lock(1919242348, 2) AS locked",
     )
-    if (!result.rows[0]?.locked) throw new Error("Another learning operation is still running.")
+    if (!result.rows[0]?.locked) throw new LearningExecutionBusyError()
     await client.query("SELECT pg_advisory_lock_shared(1919242348, 3)")
     if (protectSessionAuthority) {
       await client.query("SELECT pg_advisory_lock_shared(1919242348, 4)")

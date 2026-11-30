@@ -31,6 +31,7 @@ CREATE TABLE "agent_clients" (
 CREATE TABLE "agent_connections" (
     "id" UUID NOT NULL,
     "client_id" UUID NOT NULL,
+    "session_id" UUID NOT NULL,
     "membership_id" UUID NOT NULL,
     "external_identity_id" UUID NOT NULL,
     "provider_revision_id" UUID NOT NULL,
@@ -69,6 +70,9 @@ CREATE UNIQUE INDEX "agent_connections_refresh_digest_key" ON "agent_connections
 CREATE INDEX "agent_connections_client_id_idx" ON "agent_connections"("client_id");
 
 -- CreateIndex
+CREATE INDEX "agent_connections_session_id_idx" ON "agent_connections"("session_id");
+
+-- CreateIndex
 CREATE INDEX "agent_connections_external_identity_id_idx" ON "agent_connections"("external_identity_id");
 
 -- CreateIndex
@@ -85,6 +89,9 @@ ALTER TABLE "agent_authorizations" ADD CONSTRAINT "agent_authorizations_session_
 
 -- AddForeignKey
 ALTER TABLE "agent_connections" ADD CONSTRAINT "agent_connections_client_id_fkey" FOREIGN KEY ("client_id") REFERENCES "agent_clients"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "agent_connections" ADD CONSTRAINT "agent_connections_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "hub_sessions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "agent_connections" ADD CONSTRAINT "agent_connections_membership_id_fkey" FOREIGN KEY ("membership_id") REFERENCES "memberships"("id") ON DELETE CASCADE ON UPDATE CASCADE;

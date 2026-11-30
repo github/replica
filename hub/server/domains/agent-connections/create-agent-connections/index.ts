@@ -138,6 +138,7 @@ export function createAgentConnections(database: PrismaClient) {
         const tokens = issueTokens()
         await createAgentConnection(transaction, {
           clientId,
+          sessionId: session.id,
           membershipId: viewer.membershipId,
           externalIdentityId: viewer.externalIdentityId,
           providerRevisionId: viewer.providerRevisionId,

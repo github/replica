@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto"
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 import { runLearningCommand } from "../../../integrations/learning/run-learning-command/index.ts"
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
+import { LearningExecutionBusyError } from "../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
 import { learningStoreArguments } from "../../learning/learning-store-arguments/index.ts"
 
@@ -56,11 +58,11 @@ export function createLearningMcpBackend(input: {
   learningsUrl: string
   notes?: {
     grantId(): Promise<string | null>
-    received(): Promise<void>
+    received(receiptId: string): Promise<void>
   }
   repository: { id: string; githubRepositoryId: bigint }
   serialize<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T>
-  toAgentError: (code: string, message: string) => Error
+  toAgentError: (code: string, message: string, safeForAgent?: boolean) => Error
   user?: string
 }) {
   const { learning, repository, toAgentError } = input
@@ -74,6 +76,12 @@ export function createLearningMcpBackend(input: {
       safeCode ? error.code : "internal_error",
       safeCode ? error.message : "Learning command failed.",
     )
+  }
+
+  function safeLearningError(error: unknown) {
+    if (error instanceof LearningExecutionBusyError)
+      return toAgentError("busy", "Another learning operation is still running. Try again.", true)
+    return safeLearningCommandError(error)
   }
 
   async function storeDirectory() {
@@ -137,7 +145,7 @@ export function createLearningMcpBackend(input: {
     try {
       return await input.serialize((signal) => runCommand(directory, arguments_, signal))
     } catch (error) {
-      throw safeLearningCommandError(error)
+      throw safeLearningError(error)
     }
   }
 
@@ -193,6 +201,7 @@ export function createLearningMcpBackend(input: {
         throw toAgentError(
           "unsupported",
           "Hub does not accept screenshots yet. Report usage without them.",
+          true,
         )
       const directory = await storeDirectory()
       if (!directory)
@@ -213,31 +222,37 @@ export function createLearningMcpBackend(input: {
         }
 
       const notesConsent = input.notes
-      return input.serialize(async (signal) => {
-        const grantId = (await notesConsent?.grantId()) ?? null
-        if (!grantId)
-          throw toAgentError(
-            "grant_inactive",
-            `This repository doesn't let Hub learn from Pick & Polish notes, so nothing was stored. A repository administrator can turn on "Learn from Pick & Polish notes" in Learnings settings at ${input.learningsUrl}.`,
-          )
+      try {
+        return await input.serialize(async (signal) => {
+          const grantId = (await notesConsent?.grantId()) ?? null
+          if (!grantId)
+            throw toAgentError(
+              "grant_inactive",
+              `This repository doesn't let Hub learn from Pick & Polish notes, so nothing was stored. A repository administrator can turn on "Learn from Pick & Polish notes" in Learnings settings at ${input.learningsUrl}.`,
+              true,
+            )
 
-        const directory = await storeDirectory()
-        if (!directory)
-          throw toAgentError("not_found", "This repository has no learning store yet.")
-        const kept = {
-          sessionId: session.sessionId,
-          ...(input.user ? { user: `github:${input.user}` } : {}),
-          messages: [],
-          pickAndPolishNotes: notes,
-        }
-        const result = await withPrivateFile(JSON.stringify(kept), (file) =>
-          runCommand(directory, ["import", "agent-session", file, "--grant", grantId], signal),
-        )
-        const imported = result as { addedEpisodes?: number; addedEvents?: number }
-        if ((imported.addedEpisodes ?? 0) + (imported.addedEvents ?? 0) > 0)
-          await notesConsent?.received()
-        return result
-      })
+          const directory = await storeDirectory()
+          if (!directory)
+            throw toAgentError("not_found", "This repository has no learning store yet.")
+          const kept = {
+            sessionId: session.sessionId,
+            ...(input.user ? { user: `github:${input.user}` } : {}),
+            messages: [],
+            pickAndPolishNotes: notes,
+          }
+          const content = JSON.stringify(kept)
+          if (content === undefined) throw new Error("Could not serialize Pick & Polish notes.")
+          const receiptId = createHash("sha256").update(content).digest("hex")
+          const result = await withPrivateFile(content, (file) =>
+            runCommand(directory, ["import", "agent-session", file, "--grant", grantId], signal),
+          )
+          await notesConsent?.received(receiptId)
+          return result
+        })
+      } catch (error) {
+        throw safeLearningError(error)
+      }
     },
 
     async listLearnings({ state }: { state?: string[] }) {
@@ -262,12 +277,19 @@ export function createLearningMcpBackend(input: {
         "instruction",
       ])) as StoredLearning
       const { record } = item
-      if (record.state === "accepted" && !item.withheld && item.status.recallEligible) return item
+      const summary = {
+        id: record.id,
+        state: record.state,
+        recalled: item.status.recallEligible,
+        withheld: item.withheld,
+      }
+      if (record.state === "accepted" && !item.withheld && item.status.recallEligible)
+        return summary
       // A learning no one accepted is not guidance, so its text stays with people.
-      const summary = { id: record.id, state: record.state, withheld: true }
-      if (record.state !== "proposed") return summary
+      const withheld = { ...summary, withheld: true }
+      if (record.state !== "proposed") return withheld
       return {
-        ...summary,
+        ...withheld,
         decide: {
           note: "Only a person can decide. Ask a repository administrator to accept or reject it on the Hub Learnings page.",
           url: input.learningsUrl,

@@ -10,18 +10,19 @@ import { prisma } from "../../integrations/prisma"
 import { createAuthenticationRouteDependencies } from "../api/auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../api/product/create-product-route-dependencies"
 
-it("connects an agent with the person's approval and stops it after they revoke it", async () => {
+it("connects an agent with a protected Hub session and ends access on sign-out", async () => {
   const server = createServer()
   try {
     server.listen(0, "127.0.0.1")
     await once(server, "listening")
-    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const requestOrigin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const applicationOrigin = requestOrigin.replace("http:", "https:")
     const authentication = await createAuthenticationRouteDependencies(
       {
         NODE_ENV: "development",
         DATABASE_URL: process.env.DATABASE_URL,
         HUB_LOCAL_SIGN_IN: "true",
-        HUB_APPLICATION_ORIGIN: origin,
+        HUB_APPLICATION_ORIGIN: applicationOrigin,
         HUB_AUTHENTICATION_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
         HUB_BOOTSTRAP_SECRET: "synthetic-bootstrap-secret-for-agent-test",
       },
@@ -43,10 +44,11 @@ it("connects an agent with the person's approval and stops it after they revoke 
     server.on(
       "request",
       createApp({
+        trustedProxyHops: 1,
         authentication,
         product,
         agentConnections: {
-          applicationOrigin: origin,
+          applicationOrigin,
           databaseUrl: process.env.DATABASE_URL!,
           learning: {
             cliPath: "/missing/cli.mjs",
@@ -58,7 +60,7 @@ it("connects an agent with the person's approval and stops it after they revoke 
         logger: createLogger({ level: "silent" }),
       }),
     )
-    const mcpUrl = `${origin}/mcp/repositories/${repository.id}`
+    const mcpUrl = `${requestOrigin}/mcp/repositories/${repository.id}`
     function callMcp(token?: string) {
       return fetch(mcpUrl, {
         method: "POST",
@@ -74,16 +76,19 @@ it("connects an agent with the person's approval and stops it after they revoke 
     const unauthenticated = await callMcp()
     expect(unauthenticated.status).toBe(401)
     expect(unauthenticated.headers.get("www-authenticate")).toContain(
-      `${origin}/.well-known/oauth-protected-resource/mcp`,
+      `${applicationOrigin}/.well-known/oauth-protected-resource/mcp`,
     )
 
     expect(
-      await (await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`)).json(),
-    ).toMatchObject({ resource: `${origin}/mcp`, authorization_servers: [`${origin}/`] })
+      await (await fetch(`${requestOrigin}/.well-known/oauth-protected-resource/mcp`)).json(),
+    ).toMatchObject({
+      resource: `${applicationOrigin}/mcp`,
+      authorization_servers: [`${applicationOrigin}/`],
+    })
 
     const redirectUri = "http://127.0.0.1:9/callback"
     const registered = (await (
-      await fetch(`${origin}/register`, {
+      await fetch(`${requestOrigin}/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ client_name: "Test agent", redirect_uris: [redirectUri] }),
@@ -93,7 +98,7 @@ it("connects an agent with the person's approval and stops it after they revoke 
 
     const verifier = randomBytes(32).toString("base64url")
     const authorize = await fetch(
-      `${origin}/authorize?${new URLSearchParams({
+      `${requestOrigin}/authorize?${new URLSearchParams({
         response_type: "code",
         client_id: registered.client_id,
         redirect_uri: redirectUri,
@@ -107,17 +112,19 @@ it("connects an agent with the person's approval and stops it after they revoke 
     expect(approvalPath).toMatch(/^\/agents\/approve\/[0-9a-f-]{36}$/)
     const authorizationId = approvalPath.split("/").at(-1)!
     const authorizationPath = `/api/agent-connections/authorizations/${authorizationId}`
-    expect((await fetch(origin + authorizationPath)).status).toBe(401)
+    expect((await fetch(requestOrigin + authorizationPath)).status).toBe(401)
 
-    const start = await fetch(`${origin}/api/auth/local/start`, {
+    const start = await fetch(`${requestOrigin}/api/auth/local/start`, {
       method: "POST",
       redirect: "manual",
-      headers: { Origin: origin },
+      headers: { Origin: applicationOrigin },
       body: new URLSearchParams({ return_to: approvalPath }),
     })
-    const callback = await fetch(new URL(start.headers.get("location")!, origin), {
+    const callbackUrl = new URL(start.headers.get("location")!, applicationOrigin)
+    const callback = await fetch(`${requestOrigin}${callbackUrl.pathname}${callbackUrl.search}`, {
       redirect: "manual",
       headers: {
+        "X-Forwarded-Proto": "https",
         Cookie: start.headers
           .getSetCookie()
           .map((cookie) => cookie.split(";", 1)[0])
@@ -127,14 +134,14 @@ it("connects an agent with the person's approval and stops it after they revoke 
     expect(callback.headers.get("location")).toBe(approvalPath)
     const session = callback.headers
       .getSetCookie()
-      .find((cookie) => cookie.startsWith("hub_session="))!
+      .find((cookie) => cookie.startsWith("__Host-hub_session="))!
       .split(";", 1)[0]!
     function browser(path: string, method = "GET", body?: unknown) {
-      return fetch(origin + path, {
+      return fetch(requestOrigin + path, {
         method,
         headers: {
           Cookie: session,
-          Origin: origin,
+          Origin: applicationOrigin,
           ...(body ? { "Content-Type": "application/json" } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
@@ -160,7 +167,10 @@ it("connects an agent with the person's approval and stops it after they revoke 
     ).toBe(410)
 
     function requestTokens(fields: Record<string, string>) {
-      return fetch(`${origin}/token`, { method: "POST", body: new URLSearchParams(fields) })
+      return fetch(`${requestOrigin}/token`, {
+        method: "POST",
+        body: new URLSearchParams(fields),
+      })
     }
     const codeExchange = {
       grant_type: "authorization_code",
@@ -175,7 +185,7 @@ it("connects an agent with the person's approval and stops it after they revoke 
     expect((await requestTokens({ ...codeExchange, code_verifier: verifier })).status).toBe(400)
 
     const otherClient = (await (
-      await fetch(`${origin}/register`, {
+      await fetch(`${requestOrigin}/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ client_name: "Other agent", redirect_uris: [redirectUri] }),
@@ -209,7 +219,7 @@ it("connects an agent with the person's approval and stops it after they revoke 
 
     // An agent can also give up its own access through the standard revocation endpoint.
     const again = await fetch(
-      `${origin}/authorize?${new URLSearchParams({
+      `${requestOrigin}/authorize?${new URLSearchParams({
         response_type: "code",
         client_id: registered.client_id,
         redirect_uri: redirectUri,
@@ -229,7 +239,68 @@ it("connects an agent with the person's approval and stops it after they revoke 
         code_verifier: verifier,
       })
     ).json()) as { access_token: string }
-    const revoked = await fetch(`${origin}/revoke`, {
+
+    const pendingClient = (await (
+      await fetch(`${requestOrigin}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_name: "Pending agent", redirect_uris: [redirectUri] }),
+      })
+    ).json()) as { client_id: string }
+    const pendingAuthorization = await fetch(
+      `${requestOrigin}/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: pendingClient.client_id,
+        redirect_uri: redirectUri,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+      })}`,
+      { redirect: "manual" },
+    )
+    expect(pendingAuthorization.status).toBe(302)
+    const pendingAuthorizationId = pendingAuthorization.headers.get("location")!.split("/").at(-1)!
+    const staleAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)
+    await prisma.agentClient.update({
+      where: { id: registered.client_id },
+      data: { createdAt: staleAt },
+    })
+    await prisma.agentClient.update({
+      where: { id: pendingClient.client_id },
+      data: { createdAt: staleAt },
+    })
+    const staleClient = await prisma.agentClient.create({
+      data: {
+        name: "Expired registration",
+        redirectUris: [redirectUri],
+        createdAt: staleAt,
+      },
+    })
+    const cleanupRegistration = await fetch(`${requestOrigin}/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: "New agent", redirect_uris: [redirectUri] }),
+    })
+    expect(cleanupRegistration.status).toBe(201)
+    expect(await prisma.agentClient.findUnique({ where: { id: staleClient.id } })).toBeNull()
+    expect(
+      await prisma.agentClient.findUnique({ where: { id: registered.client_id } }),
+    ).not.toBeNull()
+    expect(
+      await prisma.agentConnection.findFirst({
+        where: {
+          clientId: registered.client_id,
+          revokedAt: null,
+          inactiveAt: { gt: new Date() },
+        },
+      }),
+    ).not.toBeNull()
+    expect(
+      await prisma.agentAuthorization.findUnique({
+        where: { id: pendingAuthorizationId },
+      }),
+    ).toMatchObject({ clientId: pendingClient.client_id, consumedAt: null })
+
+    const revoked = await fetch(`${requestOrigin}/revoke`, {
       method: "POST",
       body: new URLSearchParams({
         client_id: registered.client_id,
@@ -238,11 +309,47 @@ it("connects an agent with the person's approval and stops it after they revoke 
     })
     expect(revoked.status).toBe(200)
     expect((await callMcp(agentTokens.access_token)).status).toBe(401)
+
+    const sessionBoundAuthorization = await fetch(
+      `${requestOrigin}/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: registered.client_id,
+        redirect_uri: redirectUri,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+      })}`,
+      { redirect: "manual" },
+    )
+    expect(sessionBoundAuthorization.status).toBe(302)
+    const sessionBoundPath = `/api/agent-connections/authorizations/${sessionBoundAuthorization.headers.get("location")!.split("/").at(-1)}`
+    const sessionBoundPending = (await (await browser(sessionBoundPath)).json()) as {
+      session: string
+    }
+    const sessionBoundApproval = (await (
+      await browser(`${sessionBoundPath}/approve`, "POST", {
+        session: sessionBoundPending.session,
+      })
+    ).json()) as { redirectUrl: string }
+    const sessionBoundTokens = (await (
+      await requestTokens({
+        ...codeExchange,
+        code: new URL(sessionBoundApproval.redirectUrl).searchParams.get("code")!,
+        code_verifier: verifier,
+      })
+    ).json()) as { access_token: string; refresh_token: string }
+    expect((await callMcp(sessionBoundTokens.access_token)).status).toBe(403)
+
+    const signedOut = await browser("/api/auth/session/sign-out", "POST")
+    expect(signedOut.status).toBe(204)
+    expect((await callMcp(sessionBoundTokens.access_token)).status).toBe(401)
+    expect((await refreshWith(registered.client_id, sessionBoundTokens.refresh_token)).status).toBe(
+      400,
+    )
     expect(
       await prisma.securityAudit.count({
         where: { action: { in: ["agent_connection.approve", "agent_connection.revoke"] } },
       }),
-    ).toBe(4)
+    ).toBe(5)
   } finally {
     if (server.listening) {
       await new Promise<void>((resolve, reject) => {

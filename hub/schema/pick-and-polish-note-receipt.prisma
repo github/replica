@@ -1,0 +1,13 @@
+model PickAndPolishNoteReceipt {
+  // Relations
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  // Attribute columns
+  repositoryId String   @map("repository_id") @db.Uuid
+  receiptId    String   @map("receipt_id") @db.VarChar(64)
+  receivedAt   DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@id([repositoryId, receiptId])
+  @@index([repositoryId, receivedAt])
+  @@map("pick_and_polish_note_receipts")
+}

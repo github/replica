@@ -402,7 +402,72 @@ describe("listDueLearningRepositories()", () => {
         requireGitHubId: false,
         hubReviewCommentConsentEnabled: true,
       }),
-    ).resolves.toEqual([{ id: consentedId }])
+    ).resolves.toEqual([{ id: consentedId, reviewCommentsDue: true }])
+  })
+
+  it("schedules notes without consuming review comments that still need consent", async () => {
+    const repositoryId = randomUUID()
+    const notesReceivedAt = new Date("2026-11-18T10:00:00Z")
+    await prisma.repository.create({
+      data: {
+        id: repositoryId,
+        nameWithOwner: "team/notes-and-comments",
+        defaultBranch: "main",
+        learningSetting: {
+          create: {
+            noteGrantId: "pick-polish-grant",
+            notesReceivedAt,
+          },
+        },
+      },
+    })
+    await createReviewEvidence({
+      repositoryId,
+      updatedAt: new Date("2026-11-18T09:00:00Z"),
+    })
+
+    await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual([
+      { id: repositoryId, reviewCommentsDue: false },
+    ])
+
+    const noteRun = await prisma.learningRun.create({
+      data: {
+        repositoryId,
+        scheduled: true,
+        reviewCommentsDue: false,
+        state: "SUCCEEDED",
+        commentsRemaining: 1,
+        snapshotDigest: null,
+        reviewActivitySnapshot: {},
+        createdAt: new Date("2026-11-18T11:00:00Z"),
+        startedAt: new Date("2026-11-18T11:00:00Z"),
+        finishedAt: new Date("2026-11-18T11:30:00Z"),
+      },
+    })
+    await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual([
+      { id: repositoryId, reviewCommentsDue: false },
+    ])
+    await prisma.learningRun.update({ where: { id: noteRun.id }, data: { commentsRemaining: 0 } })
+    await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual([
+      { id: repositoryId, reviewCommentsDue: true },
+    ])
+
+    await prisma.learningRun.create({
+      data: {
+        repositoryId,
+        scheduled: true,
+        reviewCommentsDue: true,
+        state: "FAILED",
+        snapshotDigest: `sha256:${"a".repeat(64)}`,
+        failureCode: "grant_required",
+        failureSummary: "Review comment consent is required.",
+        createdAt: new Date("2026-11-18T12:00:00Z"),
+        finishedAt: new Date("2026-11-18T12:30:00Z"),
+      },
+    })
+    await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual(
+      [],
+    )
   })
 
   it("finds review evidence committed after snapshot capture with an earlier timestamp", async () => {
@@ -462,7 +527,7 @@ describe("listDueLearningRepositories()", () => {
     }
 
     await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual([
-      { id: repositoryId },
+      { id: repositoryId, reviewCommentsDue: true },
     ])
   })
 })

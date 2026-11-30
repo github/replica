@@ -1,7 +1,11 @@
 import type { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js"
 
 export interface AgentOAuthService {
-  registerClient(client: { id: string; name: string; redirectUris: string[] }): Promise<unknown>
+  registerClient(client: {
+    id: string
+    name: string
+    redirectUris: string[]
+  }): Promise<{ id: string } | null>
   getClient(id: string): Promise<{ id: string; name: string; redirectUris: string[] } | null>
   startAuthorization(input: {
     clientId: string

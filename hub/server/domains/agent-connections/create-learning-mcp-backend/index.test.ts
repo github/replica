@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { expect, it, onTestFinished, vi } from "vitest"
 
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
+import { LearningExecutionBusyError } from "../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { createLearningMcpBackend } from "."
 
 const runLearningCommand = vi.hoisted(() => vi.fn())
@@ -82,6 +83,19 @@ it("maps unknown learning errors rejected before serialization runs the command"
   )
   expect(toAgentError).toHaveBeenCalledWith("internal_error", "Learning command failed.")
   expect(runLearningCommand).not.toHaveBeenCalled()
+})
+
+it("returns a retryable agent error when learning work is already running", async () => {
+  const backend = createBackend("/private/learning", undefined, () =>
+    Promise.reject(new LearningExecutionBusyError()),
+  )
+
+  await expect(
+    submitSession(backend, {
+      sessionId: "session-1",
+      pickAndPolishNotes: [{ localId: "note-1", body: "Keep the labels visible." }],
+    }),
+  ).rejects.toThrow("busy: Another learning operation is still running. Try again.")
 })
 
 it("preserves the conflict learning error mapping", async () => {
@@ -187,6 +201,23 @@ it("withholds the text of a learning no one has accepted", async () => {
   )
 })
 
+it("returns flat metadata without the text of an accepted learning", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const id = "mem_0123456789abcdef01234567"
+  runLearningCommand.mockResolvedValueOnce({
+    record: { id, state: "accepted", text: "Private learning text." },
+    status: { recallEligible: true },
+    withheld: false,
+  })
+  const backend = createBackend(root)
+
+  const learning = await backend.getLearning({ id })
+
+  expect(learning).toEqual({ id, state: "accepted", recalled: true, withheld: false })
+  expect(JSON.stringify(learning)).not.toContain("Private learning text.")
+})
+
 it("rejects an option-like learning ID before invoking the CLI", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
@@ -234,7 +265,7 @@ function submitSession(backend: ReturnType<typeof createLearningMcpBackend>, sub
 
 function createSessionBackend(
   root: string,
-  notes: { grantId(): Promise<string | null>; received(): Promise<void> },
+  notes: { grantId(): Promise<string | null>; received(receiptId: string): Promise<void> },
   events: string[] = [],
 ) {
   const input = {
@@ -270,9 +301,9 @@ function createSessionBackend(
       events.push("grant")
       return notes.grantId()
     },
-    received: async () => {
+    received: async (receiptId: string) => {
       events.push("received")
-      await notes.received()
+      await notes.received(receiptId)
     },
   }
   return createLearningMcpBackend(input)
@@ -363,12 +394,12 @@ it("imports only supplied Pick & Polish notes as the connected GitHub user", asy
   ])
 })
 
-it("does not mark notes received when the import adds no episodes or events", async () => {
+it("retries the receipt after an idempotent notes import", async () => {
   const root = await createSessionTestRoot()
-  const received = vi.fn(async () => {})
-  runLearningCommand.mockImplementationOnce(() =>
-    Promise.resolve({ addedEpisodes: 0, addedEvents: 0 }),
-  )
+  const received = vi.fn<(receiptId: string) => Promise<void>>().mockResolvedValue(undefined)
+  runLearningCommand
+    .mockImplementationOnce(() => Promise.resolve({ addedEpisodes: 1, addedEvents: 0 }))
+    .mockImplementationOnce(() => Promise.resolve({ addedEpisodes: 0, addedEvents: 0 }))
   const backend = createSessionBackend(root, {
     grantId: () => Promise.resolve("pick-polish-grant"),
     received,
@@ -379,15 +410,19 @@ it("does not mark notes received when the import adds no episodes or events", as
     thread: { messages: [] },
   }
 
-  await submitSession(backend, {
+  const submission = {
     sessionId: "session-1",
     task: "Build a checkout form.",
     user: "github:untrusted-agent-input",
     messages: [],
     pickAndPolishNotes: [note],
-  })
+  }
+  await submitSession(backend, submission)
+  await submitSession(backend, submission)
 
-  expect(received).not.toHaveBeenCalled()
+  expect(received).toHaveBeenCalledTimes(2)
+  expect(received.mock.calls[0]?.[0]).toMatch(/^[a-f0-9]{64}$/)
+  expect(received.mock.calls[1]?.[0]).toBe(received.mock.calls[0]?.[0])
 })
 
 it("stores no notes and reports an inactive grant without note consent", async () => {

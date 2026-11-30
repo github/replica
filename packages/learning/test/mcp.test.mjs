@@ -59,6 +59,77 @@ describe("createLearningMcpServer", () => {
     }
   })
 
+  it("keeps conversation submission enabled by default for local Solo", async () => {
+    const submitted = []
+    const { client, server } = await connect({
+      submitSession: async (input) => {
+        submitted.push(input)
+        return { stored: true }
+      },
+    })
+
+    try {
+      const { tools } = await client.listTools()
+      const submit = tools.find(({ name }) => name === "submit_session")
+      assert.ok(submit.inputSchema.properties.messages)
+      assert.match(client.getInstructions(), /call submit_session with the conversation/)
+
+      const submission = {
+        sessionId: "solo-session",
+        messages: [{ role: "user", text: "Keep the labels visible." }],
+      }
+      const result = await client.callTool({
+        name: "submit_session",
+        arguments: submission,
+      })
+      assert.notEqual(result.isError, true)
+      assert.deepEqual(submitted, [submission])
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
+  it("limits hosted session submissions to Pick & Polish notes", async () => {
+    const submitted = []
+    const { client, server } = await connect(
+      {
+        submitSession: async (input) => {
+          submitted.push(input)
+          return { stored: true }
+        },
+      },
+      { submitSessionMode: "notes-only" },
+    )
+
+    try {
+      const { tools } = await client.listTools()
+      const submit = tools.find(({ name }) => name === "submit_session")
+      assert.deepEqual(Object.keys(submit.inputSchema.properties).sort(), [
+        "pickAndPolishNotes",
+        "sessionId",
+      ])
+      const transcriptInstructions =
+        /call submit_session with (?:the )?conversation|submit the conversation|send the conversation|messages are matched by position|for long conversations/i
+      assert.doesNotMatch(client.getInstructions(), transcriptInstructions)
+      assert.doesNotMatch(submit.description, transcriptInstructions)
+
+      const submission = {
+        sessionId: "hosted-session",
+        pickAndPolishNotes: [{ localId: "note-one", body: "Keep the labels visible." }],
+      }
+      const result = await client.callTool({
+        name: "submit_session",
+        arguments: submission,
+      })
+      assert.notEqual(result.isError, true)
+      assert.deepEqual(submitted, [submission])
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
   it("preserves and validates Pick & Polish thread offsets", async () => {
     const submitted = []
     const { client, server } = await connect({
@@ -123,7 +194,10 @@ describe("createLearningMcpServer", () => {
     )
 
     try {
-      const result = await client.callTool({ name: "get_guidance", arguments: {} })
+      const result = await client.callTool({
+        name: "get_guidance",
+        arguments: {},
+      })
       assert.equal(result.isError, true)
       assert.equal(result.content[0].text, "The learning store could not complete this request.")
       assert.strictEqual(reportedError, backendError)
@@ -158,14 +232,47 @@ describe("createLearningMcpServer", () => {
     )
 
     try {
-      const known = await client.callTool({ name: "get_guidance", arguments: {} })
+      const known = await client.callTool({
+        name: "get_guidance",
+        arguments: {},
+      })
       assert.equal(known.content[0].text, "invalid_input: The request was invalid.")
       assert.strictEqual(reportedErrors[0], knownError)
 
-      const unknown = await client.callTool({ name: "get_guidance", arguments: {} })
+      const unknown = await client.callTool({
+        name: "get_guidance",
+        arguments: {},
+      })
       assert.equal(unknown.content[0].text, "The learning store could not complete this request.")
       assert.strictEqual(reportedErrors[1], unknownError)
       assert.equal(reportedErrors.length, 2)
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
+  it("preserves an explicitly safe host recovery message", async () => {
+    const recovery = new LearningError(
+      "grant_inactive",
+      "A repository administrator can enable Pick & Polish notes in Hub settings.",
+      { safeForAgent: true },
+    )
+    const { client, server } = await connect({
+      getGuidance: async () => {
+        throw recovery
+      },
+    })
+
+    try {
+      const result = await client.callTool({
+        name: "get_guidance",
+        arguments: {},
+      })
+      assert.equal(
+        result.content[0].text,
+        "grant_inactive: A repository administrator can enable Pick & Polish notes in Hub settings.",
+      )
     } finally {
       await client.close()
       await server.close()

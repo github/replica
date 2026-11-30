@@ -1,6 +1,8 @@
 import {
+  InvalidClientMetadataError,
   InvalidGrantError,
   InvalidTokenError,
+  TooManyRequestsError,
 } from "@modelcontextprotocol/sdk/server/auth/errors.js"
 import type { OAuthServerProvider } from "@modelcontextprotocol/sdk/server/auth/provider.js"
 
@@ -29,12 +31,18 @@ export function agentOAuthProvider(service: AgentOAuthService): OAuthServerProvi
       // Agents run on people's machines and cannot keep a secret, so every client is
       // public and relies on PKCE.
       registerClient: async (metadata) => {
+        const redirectUris = metadata.redirect_uris.map(String)
+        if (redirectUris.length > 10 || redirectUris.some((uri) => Buffer.byteLength(uri) > 2048))
+          throw new InvalidClientMetadataError(
+            "Use at most 10 redirect URIs of up to 2048 bytes each.",
+          )
         const client = {
           id: (metadata as { client_id?: string }).client_id ?? crypto.randomUUID(),
           name: (metadata.client_name ?? "Coding agent").slice(0, 200),
-          redirectUris: metadata.redirect_uris.map(String),
+          redirectUris,
         }
-        await service.registerClient(client)
+        if (!(await service.registerClient(client)))
+          throw new TooManyRequestsError("Hub has reached its agent registration limit.")
         return {
           ...clientInformation(client),
           client_id_issued_at: Math.floor(Date.now() / 1000),

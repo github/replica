@@ -14,6 +14,7 @@ function dependencies(overrides: Partial<Dependencies> = {}) {
     id: "11111111-2222-4333-8444-555555555555",
     repositoryId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     snapshotDigest: "sha256:snapshot",
+    reviewCommentsDue: true,
     scheduled: false,
     state: "QUEUED",
     startedAt: new Date("2026-11-13T09:59:00Z"),
@@ -104,6 +105,24 @@ function dependencies(overrides: Partial<Dependencies> = {}) {
 }
 
 describe("processLearningRun()", () => {
+  it("processes scheduled notes without reading review comments or asking for their consent", async () => {
+    const deps = dependencies({ expectedScheduled: true })
+    deps.run.scheduled = true
+    deps.run.requestedBy = null
+    deps.run.requestedByMembershipId = null
+    deps.run.snapshotDigest = null
+    deps.run.reviewCommentsDue = false
+
+    await processLearningRun("11111111-2222-4333-8444-555555555555", deps)
+
+    expect(deps.capture).not.toHaveBeenCalled()
+    expect(deps.reviewCommentConsent).not.toHaveBeenCalled()
+    expect(deps.commands.some((arguments_) => arguments_[0] === "grants")).toBe(false)
+    expect(deps.commands.some((arguments_) => arguments_[0] === "import")).toBe(false)
+    expect(deps.commands.some((arguments_) => arguments_[0] === "label")).toBe(true)
+    expect(deps.finished[0]).toMatchObject({ input: { state: "SUCCEEDED" } })
+  })
+
   it("runs for a Hub member with repository administrator authority", async () => {
     const deps = dependencies()
 
@@ -701,6 +720,75 @@ describe("processLearningRun()", () => {
     expect(deps.finished[0]).toMatchObject({
       input: { state: "FAILED", failureCode: "grant_required" },
     })
+  })
+
+  it("adopts a legacy repository-admin grant when deployment consent is off", async () => {
+    const repositoryId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const deps = dependencies({
+      expectedScheduled: true,
+      reviewCommentConsent: vi.fn().mockResolvedValue({
+        turnedOff: false,
+        hubAdministrator: null,
+        repositoryGrantId: null,
+      }),
+      runCommand: vi.fn((arguments_: string[]) => {
+        if (arguments_[0] === "grants" && arguments_[1] === "list") {
+          return Promise.resolve([
+            {
+              grant: {
+                id: "legacy-repository-grant",
+                sources: ["hub_review_comments"],
+                purposes: ["review", "instruction"],
+                basis: "A repository administrator explicitly requested this learning run.",
+                grantedBy: { kind: "human", id: "github:mona" },
+              },
+              activePurposes: ["review", "instruction"],
+              expired: false,
+            },
+          ])
+        }
+        if (arguments_[0] === "import") return Promise.resolve({ complete: true, problems: [] })
+        if (arguments_[0] === "label") {
+          return Promise.resolve({
+            considered: 4,
+            labeled: 3,
+            remaining: 1,
+            usage: { requests: 2, nanoAiu: 2_500_000 },
+          })
+        }
+        return Promise.resolve({
+          status: "complete",
+          proposals: [{ id: "proposal-1", updatedAt: "2026-11-13T10:00:00Z" }],
+          overBudget: 1,
+        })
+      }),
+    })
+    deps.run.scheduled = true
+    deps.run.requestedBy = null
+    deps.run.requestedByMembershipId = null
+
+    await processLearningRun("11111111-2222-4333-8444-555555555555", deps)
+
+    expect(deps.recordRepositoryReviewCommentGrant).toHaveBeenCalledWith(
+      repositoryId,
+      "legacy-repository-grant",
+    )
+    expect(
+      vi
+        .mocked(deps.runCommand)
+        .mock.calls.some(([arguments_]) => arguments_[0] === "grants" && arguments_[1] === "add"),
+    ).toBe(false)
+    expect(
+      vi
+        .mocked(deps.runCommand)
+        .mock.calls.some(
+          ([arguments_]) =>
+            arguments_[0] === "import" &&
+            arguments_.includes("--grant") &&
+            arguments_.includes("legacy-repository-grant"),
+        ),
+    ).toBe(true)
+    expect(deps.finished[0]).toMatchObject({ input: { state: "SUCCEEDED" } })
   })
 
   it("reuses the repository grant established by an administrator's requested run", async () => {

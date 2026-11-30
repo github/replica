@@ -1,17 +1,18 @@
 model HubSession {
   // ID columns
-  id           String @id @default(uuid()) @db.Uuid
-  membershipId String @map("membership_id") @db.Uuid
+  id                 String  @id @default(uuid()) @db.Uuid
+  membershipId       String  @map("membership_id") @db.Uuid
   externalIdentityId String? @map("external_identity_id") @db.Uuid
   providerRevisionId String? @map("provider_revision_id") @db.Uuid
 
   // Relations
-  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
-  externalIdentity ExternalIdentity? @relation(fields: [externalIdentityId], references: [id], onDelete: Restrict)
-  providerRevision AuthenticationProviderRevision? @relation(fields: [providerRevisionId], references: [id], onDelete: Restrict)
-  sensitiveAuthorizations SensitiveAuthorization[]
-  canvasPairings CanvasPairing[]
-  agentAuthorizations AgentAuthorization[]
+  membership                        Membership                         @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  externalIdentity                  ExternalIdentity?                  @relation(fields: [externalIdentityId], references: [id], onDelete: Restrict)
+  providerRevision                  AuthenticationProviderRevision?    @relation(fields: [providerRevisionId], references: [id], onDelete: Restrict)
+  sensitiveAuthorizations           SensitiveAuthorization[]
+  canvasPairings                    CanvasPairing[]
+  agentAuthorizations               AgentAuthorization[]
+  agentConnections                  AgentConnection[]
   analyticsDestinationAuthorization AnalyticsDestinationAuthorization?
 
   // Attribute columns

@@ -19,6 +19,7 @@ export async function rotateAgentConnection(
       refreshDigest: input.refreshDigest,
       revokedAt: null,
       inactiveAt: { gt: now },
+      session: { is: { endedAt: null, expiresAt: { gt: now } } },
     },
     data: {
       tokenDigest: input.tokenDigest,

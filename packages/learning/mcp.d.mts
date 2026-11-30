@@ -34,8 +34,15 @@ export interface LearningMcpBackend {
     /** The number of earlier messages when sending a conversation in chunks. */
     messageOffset?: number
     /** Messages in order; a tool message keeps its place, empty. */
-    messages: Array<{ role: "user" | "agent" | "tool"; text: string; at?: string }>
-    outcome?: { status: "success" | "failure" | "partial" | "unknown"; summary?: string }
+    messages: Array<{
+      role: "user" | "agent" | "tool"
+      text: string
+      at?: string
+    }>
+    outcome?: {
+      status: "success" | "failure" | "partial" | "unknown"
+      summary?: string
+    }
     /** The notes improvement_results returned, so they become evidence too. */
     pickAndPolishNotes?: PickAndPolishNote[]
   }): Promise<unknown>
@@ -79,6 +86,8 @@ export function createLearningMcpServer(
     version?: string
     /** Asks the agent to submit after every request, not when the session ends. */
     submitEachRequest?: boolean
+    /** Limits hosted session submissions to explicitly entered notes. */
+    submitSessionMode?: "conversation" | "notes-only"
     /** Receives original failures for host-side diagnostics; details are not sent to agents. */
     onError?: (error: unknown) => void
   },
