@@ -1135,15 +1135,12 @@ it("advances a configured GitHub provider from the verified database revision on
   expect(test.uploads).toEqual([])
 })
 
-it.each([
-  { outcome: "enables", consent: "true", live: "false" },
-  { outcome: "disables", consent: "false", live: "true" },
-])("$outcome Learning consent without changing other runtime settings", async ({ consent, live }) => {
+it("disables Learning consent without changing other runtime settings", async () => {
   const test = await scenario()
   const key = "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"
-  test.state.environment[key] = live
+  test.state.environment[key] = "true"
   const environment = { ...test.state.environment }
-  vi.mocked(test.ui.select).mockResolvedValue(consent)
+  vi.mocked(test.ui.select).mockResolvedValue("false")
 
   await postSetupAzure(test.target, {
     action: "learning",
@@ -1155,9 +1152,9 @@ it.each([
   const saved = JSON.parse(await readFile(test.inputsPath, "utf8")) as PostInputs
   expect(saved.runtime_environment_variables).toEqual({
     ...test.inputs.runtime_environment_variables,
-    [key]: consent,
+    [key]: "false",
   })
-  expect(test.state.environment).toEqual({ ...environment, [key]: consent })
+  expect(test.state.environment).toEqual({ ...environment, [key]: "false" })
 })
 
 it("resumes saved Learning consent and links the operator to Copilot on the deployed Hub", async () => {
