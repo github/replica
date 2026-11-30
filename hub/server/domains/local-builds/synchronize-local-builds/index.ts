@@ -9,11 +9,8 @@ import { completeLocalBuildFailure } from "../../../repositories/local-builds/co
 import { completeLocalBuildSuccess } from "../../../repositories/local-builds/complete-local-build-success/index.ts"
 import { findLocalDeveloper } from "../../../repositories/local-builds/find-local-developer/index.ts"
 import { markLocalBuildRunning } from "../../../repositories/local-builds/mark-local-build-running/index.ts"
-import { prepareLocalBuild } from "../../../repositories/local-builds/prepare-local-build/index.ts"
-import {
-  recordAnalyticsEvent,
-  recordSuccessfulBuildAnalytics,
-} from "../../analytics/record-event/index.ts"
+import { prepareLocalBuild } from "../prepare-local-build/index.ts"
+import { recordSuccessfulBuildAnalytics } from "../../analytics/record-event/index.ts"
 import { LocalBuildPreconditionError } from "../errors.ts"
 import type { LocalBuildSynchronizationSummary, SynchronizeLocalBuildsInput } from "./types.ts"
 
@@ -60,22 +57,17 @@ export async function synchronizeLocalBuilds({
       summary.branches += 1
       let prepared
       try {
-        prepared = await prepareLocalBuild(
-          database,
-          {
-            repositoryPath: repository.path,
-            repositoryName: repository.name,
-            defaultBranch: repository.defaultBranch,
-            branchName: branch.name,
-            commitSha: branch.commitSha,
-            authorName: branch.authorName,
-            authorEmail: branch.authorEmail,
-            authoredAt: branch.authoredAt,
-            localUserId: localDeveloper.userId,
-          },
-          (tx, activity) =>
-            recordAnalyticsEvent(tx, { ...activity, eventName: "prototype_registered" }),
-        )
+        prepared = await prepareLocalBuild(database, {
+          repositoryPath: repository.path,
+          repositoryName: repository.name,
+          defaultBranch: repository.defaultBranch,
+          branchName: branch.name,
+          commitSha: branch.commitSha,
+          authorName: branch.authorName,
+          authorEmail: branch.authorEmail,
+          authoredAt: branch.authoredAt,
+          localUserId: localDeveloper.userId,
+        })
       } catch (error) {
         summary.failed += 1
         logger.error(

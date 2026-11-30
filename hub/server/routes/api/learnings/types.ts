@@ -2,6 +2,7 @@ import type { CurrentSessionDependencies } from "../auth/types.ts"
 import type { ProductViewer } from "../product/types.ts"
 import type {
   AcceptedLearning,
+  LearningActivityDay,
   LearningDecision,
   LearningDecisionRecord,
   LearningEvidence,
@@ -37,16 +38,6 @@ export interface LearningRun {
   usage: { credits: string; requests: number } | null
 }
 
-export interface LearningActivityDay {
-  date: string
-  runState: "succeeded" | "failed"
-  startedAt: string
-  startedBy: { type: "agent" }
-  commentsAnalyzed: number
-  commentsTagged: number
-  suggestions: number
-}
-
 export interface LearningsRouteDependencies {
   applicationOrigin: string
   automaticRunsEnabled: boolean
@@ -69,6 +60,7 @@ export interface LearningsRouteDependencies {
     repositoryId: string
   }): Promise<void>
   getOverview(input: { repositoryId: string; viewer: string }): Promise<{
+    administratorFollowUp?: string | null
     loadError: string | null
     solo: boolean
     localLearningSetupNeeded: boolean
@@ -82,6 +74,8 @@ export interface LearningsRouteDependencies {
     decisions: LearningDecisionRecord[]
     evidence: LearningEvidence[]
     otherEvidenceCount: number
+    contradictions: LearningEvidence[]
+    otherContradictionsCount: number
   }>
   getCopilot(): Promise<
     | { state: "connected"; connectedBy: string | null }
