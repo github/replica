@@ -307,6 +307,10 @@ it("saves deployment-wide review-comment consent for the next Copilot connection
     expect.stringMatching(/Hub administrator who connects Copilot/i),
     expect.any(Array),
   )
+  expect(test.ui.select).toHaveBeenCalledWith(
+    expect.stringMatching(/reconnect Copilot while disabled to clear it/i),
+    expect.any(Array),
+  )
   expect(test.inputs.runtime_environment_variables).not.toHaveProperty(
     "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT",
   )
