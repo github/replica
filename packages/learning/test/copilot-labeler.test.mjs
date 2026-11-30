@@ -165,11 +165,19 @@ describe("createCopilotLabeler()", () => {
     })
   })
 
-  it("refuses malformed labels from Copilot", async () => {
+  it("keeps valid labels when one individual label is malformed", async () => {
     const usage = [{ model: "test-model", inputTokens: 7, outputTokens: 2, nanoAiu: 11 }]
     const { connect } = fakeConnection({
       result: {
         labels: [
+          {
+            comment: "ev_2",
+            themeKey: "visible-form-labels",
+            statement: "Show the field labels clearly.",
+            signal: "accessibility",
+            observation: "observed",
+            stance: "supports",
+          },
           {
             comment: "ev_1",
             themeKey: "visible-form-labels",
@@ -183,15 +191,34 @@ describe("createCopilotLabeler()", () => {
       usage,
     })
 
-    await assert.rejects(createCopilotLabeler({ connect }).label(REQUEST), (error) => {
-      assert.equal(error.code, "unavailable")
-      assert.deepEqual(error.details.usage, usage)
-      return true
+    const answer = await createCopilotLabeler({ connect }).label({
+      ...REQUEST,
+      threads: [
+        {
+          comments: [
+            ...REQUEST.threads[0].comments,
+            { id: "ev_2", label: true, text: "The field labels need more contrast." },
+          ],
+        },
+      ],
     })
+
+    assert.deepEqual(answer.labels, [
+      {
+        comment: "ev_2",
+        theme: {
+          key: "visible-form-labels",
+          statement: "Show the field labels clearly.",
+        },
+        signal: "accessibility",
+        observation: "observed",
+        stance: "supports",
+      },
+    ])
+    assert.deepEqual(answer.usage, usage)
   })
 
-  it("refuses labels that contain instructions instead of a reusable theme", async () => {
-    const usage = [{ model: "test-model", inputTokens: 7, outputTokens: 2, nanoAiu: 11 }]
+  it("does not return a label that contains instructions", async () => {
     const { connect } = fakeConnection({
       result: {
         labels: [
@@ -205,14 +232,11 @@ describe("createCopilotLabeler()", () => {
           },
         ],
       },
-      usage,
+      usage: [],
     })
 
-    await assert.rejects(createCopilotLabeler({ connect }).label(REQUEST), (error) => {
-      assert.equal(error.code, "unavailable")
-      assert.deepEqual(error.details.usage, usage)
-      return true
-    })
+    const answer = await createCopilotLabeler({ connect }).label(REQUEST)
+    assert.deepEqual(answer.labels, [])
   })
 
   it("needs a model ID", () => {

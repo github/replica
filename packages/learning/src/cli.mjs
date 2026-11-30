@@ -2602,7 +2602,7 @@ async function serveMcp(session) {
                 thread: {
                   ...note.thread,
                   messages: replies.slice(offset, offset + 200),
-                  messageOffset: offset,
+                  messageOffset: (note.thread.messageOffset ?? 0) + offset,
                 },
               })
               addBatch()

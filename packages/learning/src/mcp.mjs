@@ -194,7 +194,7 @@ export function createLearningMcpServer(
     "submit_session",
     {
       title: "Submit session",
-      description: `Stores this session's user and agent messages and its outcome, so feedback in it can become learnings. ${submitEachRequest ? "Call it after you finish each request, not only when the session ends. " : ""}When available, waitingForReview says how many suggestions are waiting for a person's decision. Messages are matched by position. Send the conversation in order, with each tool call or output as an empty tool message, and keep each earlier message's user and time unchanged. For long conversations send chunks of at most 5,000 messages with the same sessionId, setting messageOffset to the number of earlier messages. Resend a chunk if its messages change.${reviewOffer}`,
+      description: `Stores this session's user and agent messages and its outcome, so feedback in it can become learnings. ${submitEachRequest ? "Call it after you finish each request, not only when the session ends. " : SUBMIT_AT_END + " "}When available, waitingForReview says how many suggestions are waiting for a person's decision. Messages are matched by position. Send the conversation in order, with each tool call or output as an empty tool message, and keep each earlier message's user and time unchanged. For long conversations send chunks of at most 5,000 messages with the same sessionId, setting messageOffset to the number of earlier messages. Resend a chunk if its messages change.${reviewOffer}`,
       inputSchema: {
         sessionId: z.string(),
         task: z.string().optional(),

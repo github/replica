@@ -105,7 +105,7 @@ export async function resolveEnvironment({
     configPath,
     configFound: config !== null,
     config: config ?? {},
-    env: { REPLICA_LEARNING_DATABASE_URL: env.REPLICA_LEARNING_DATABASE_URL },
+    env: learningDatabaseEnvironment(env),
     scope: null,
     sourceRepository: originScope?.repository ?? null,
     legacyScope: originScope,
@@ -139,6 +139,14 @@ export async function resolveEnvironment({
   environment.config = identity.config
   environment.configFound = true
   return environment
+}
+
+function learningDatabaseEnvironment(env) {
+  return Object.fromEntries(
+    ["REPLICA_LEARNING_DATABASE_URL", "PGHOST", "PGPORT", "PGDATABASE"].flatMap((key) =>
+      env[key] === undefined ? [] : [[key, env[key]]],
+    ),
+  )
 }
 
 /** The environment for a store a host names, with no checkout behind it. */
@@ -209,7 +217,7 @@ async function resolveHostedEnvironment({
     configPath,
     configFound: config !== null,
     config: selectedConfig,
-    env: { REPLICA_LEARNING_DATABASE_URL: env.REPLICA_LEARNING_DATABASE_URL },
+    env: learningDatabaseEnvironment(env),
     scope,
     legacyScope,
     explicitLegacyScope: legacyRepository !== undefined,
