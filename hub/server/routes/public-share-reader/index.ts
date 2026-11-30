@@ -22,9 +22,11 @@ type ActiveShare = Extract<PublicShareState, { status: "active" }>
 
 const maximumBufferedFileBytes = 100 * 1024 * 1024
 // Separate from files so a large file read cannot block the policy checks it depends on.
-const maximumBufferedMetadataBytes = 24 * 1024 * 1024
+// Room for two of the largest manifests loading at once.
+const maximumBufferedMetadataBytes = 40 * 1024 * 1024
 const maximumShareCookies = 8
-const maximumPasswordFailures = 10
+// A temporary cooldown per visitor and link; it never locks or turns off the link.
+const maximumPasswordFailures = 5
 const passwordFailureWindow = 10 * 60 * 1000
 const maximumConcurrentPasswordChecks = 4
 const fileReadTimeout = 15_000
@@ -73,6 +75,8 @@ interface PublicShareReaderOptions {
   trustedProxyHops: number
   readObject: PublicShareObjectReader
   policyCacheMilliseconds?: number
+  /** A download that makes no progress for this long is dropped, releasing its allowance. */
+  responseIdleMilliseconds?: number
   now?: () => number
 }
 
@@ -124,6 +128,7 @@ export function createPublicShareReader({
   trustedProxyHops,
   readObject,
   policyCacheMilliseconds,
+  responseIdleMilliseconds = 30_000,
   now = Date.now,
 }: PublicShareReaderOptions) {
   const app = express()
@@ -227,37 +232,43 @@ export function createPublicShareReader({
       }
       const password = state.policy.password
       if (!password) return openShare(response, state)
-      // Failures count per caller, so one caller's guesses cannot lock out other viewers.
+      // Attempts count per caller, so one caller's guesses cannot lock out other viewers. Each
+      // attempt is counted before its check, so concurrent guesses cannot exceed the limit.
+      // Each replica keeps its own count.
       const caller = `${request.ip ?? ""} ${shareId}`
-      const failures = passwordFailures.get(caller)
-      if (failures && failures.resetAt <= now()) passwordFailures.delete(caller)
-      if (
-        (failures && failures.resetAt > now() && failures.count >= maximumPasswordFailures) ||
-        passwordChecks >= maximumConcurrentPasswordChecks
-      ) {
+      let attempts = passwordFailures.get(caller)
+      if (attempts && attempts.resetAt <= now()) {
+        passwordFailures.delete(caller)
+        attempts = undefined
+      }
+      if (attempts && attempts.count >= maximumPasswordFailures) {
+        return sendPublicSharePage(response, 429, { kind: "password", action, error: "throttled" })
+      }
+      if (passwordChecks >= maximumConcurrentPasswordChecks) {
         return sendPublicSharePage(response, 429, { kind: "password", action, error: "busy" })
       }
+      if (!attempts) {
+        if (passwordFailures.size >= 10_000) {
+          passwordFailures.delete(passwordFailures.keys().next().value!)
+        }
+        attempts = { count: 0, resetAt: now() + passwordFailureWindow }
+        passwordFailures.set(caller, attempts)
+      }
+      attempts.count += 1
       passwordChecks += 1
       let correct: boolean
       try {
         correct = await verifyPublicSharePassword(form.data.password, password)
       } catch {
+        attempts.count -= 1
         return temporarilyUnavailable(response)
       } finally {
         passwordChecks -= 1
       }
       if (!correct) {
-        const current = passwordFailures.get(caller)
-        if (!current && passwordFailures.size >= 10_000) {
-          passwordFailures.delete(passwordFailures.keys().next().value!)
-        }
-        passwordFailures.set(caller, {
-          count: (current?.count ?? 0) + 1,
-          resetAt: current?.resetAt ?? now() + passwordFailureWindow,
-        })
         return sendPublicSharePage(response, 401, { kind: "password", action, error: "incorrect" })
       }
-      passwordFailures.delete(caller)
+      if (passwordFailures.get(caller) === attempts) passwordFailures.delete(caller)
       // The link can be revoked, expire or change password while the hash is checked.
       const current = await readShare(shareId)
       if (current.status === "unavailable") return temporarilyUnavailable(response)
@@ -269,6 +280,14 @@ export function createPublicShareReader({
   )
 
   app.get("/{*path}", async (request, response) => {
+    // Track disconnects from the start, so one during the metadata reads below is not missed.
+    const disconnected = new AbortController()
+    let release: (() => void) | null = null
+    let reading = false
+    response.once("close", () => {
+      disconnected.abort()
+      if (!reading) release?.()
+    })
     const document = isDocument(request)
     let unavailable = false
     let share: { shareId: string; proof: string; state: ActiveShare } | null = null
@@ -296,6 +315,20 @@ export function createPublicShareReader({
     const file = resolvePublicShareFile(state.manifest, relative, document)
     const key = file && publicShareStorageKey(shareId, { kind: "file", sha256: file.sha256 })
     if (!file || !key) return notFound(request, response)
+    // A directory requested without a literal trailing slash would resolve its relative URLs one
+    // level up. Build the redirect from the path alone, never from an absolute-form request target.
+    const directoryIndex =
+      relative !== "" &&
+      file.path === (relative.endsWith("/") ? `${relative}index.html` : `${relative}/index.html`)
+    if (directoryIndex && !request.path.endsWith("/")) {
+      const query = request.originalUrl.includes("?")
+        ? request.originalUrl.slice(request.originalUrl.indexOf("?"))
+        : ""
+      return response
+        .status(302)
+        .location(`${request.path.replace(/%2f$/i, "")}/${query}`)
+        .end()
+    }
 
     const entityTag = `"${file.sha256}"`
     const contentType = contentTypes[extname(file.path).toLowerCase()] ?? "application/octet-stream"
@@ -313,25 +346,20 @@ export function createPublicShareReader({
     }
     if (request.method === "HEAD") return sendFileHeaders(200).end()
 
-    const release = reserve(file.size)
-    if (!release) return temporarilyUnavailable(response)
+    if (disconnected.signal.aborted) return
     // Keep the reservation until both the read and the response end, so disconnecting cannot
     // admit new reads while this one still holds its buffer.
-    const disconnected = new AbortController()
-    let reading = true
-    let closed = false
-    response.once("close", () => {
-      closed = true
-      disconnected.abort()
-      if (!reading) release()
-    })
+    release = reserve(file.size)
+    if (!release) return temporarilyUnavailable(response)
+    response.setTimeout(responseIdleMilliseconds, () => response.destroy())
+    reading = true
     try {
       const stored = await readObject(
         key,
         file.size,
         AbortSignal.any([AbortSignal.timeout(fileReadTimeout), disconnected.signal]),
       )
-      if (closed) return
+      if (disconnected.signal.aborted) return
       if (stored.status === "not-found") return notFound(request, response)
       if (stored.status !== "ok" || stored.bytes.byteLength !== file.size) {
         return temporarilyUnavailable(response)
@@ -349,7 +377,7 @@ export function createPublicShareReader({
       return temporarilyUnavailable(response)
     } finally {
       reading = false
-      if (closed) release()
+      if (disconnected.signal.aborted) release()
     }
   })
 

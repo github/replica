@@ -9,7 +9,7 @@ Hub will write each share as a self-contained copy. The reader only reads these 
 | Object | Contents |
 | --- | --- |
 | `shares/<shareId>/files/<sha256>` | One served `dist/` file, named by the SHA-256 of its bytes |
-| `shares/<shareId>/manifest.json` | Version 1 index: `shareId`, the Build's `mount`, start page `entry`, and each package path's `sha256` and `size` |
+| `shares/<shareId>/manifest.json` | Version 1 index: `shareId`, the Build's `mount`, start page `entry` (normalized as Hub normalizes start pages), and each package path's `sha256` and `size`, for at most 2,000 files |
 | `shares/<shareId>/policy.json` | Version 1 policy: `state` (`active` or `revoked`), `expiresAt`, and an optional scrypt `password` hash |
 
 A writer copies every file first, then the manifest, then the policy. The share stays unavailable until the policy exists. To revoke a share, overwrite its policy with `state: "revoked"`. The schemas live in `server/domains/public-share-export/types.ts`; use `hashPublicSharePassword()` to create a policy's password hash from a password of at least 8 characters.
@@ -17,7 +17,7 @@ A writer copies every file first, then the manifest, then the policy. The share 
 ## What a viewer sees
 
 1. The viewer opens `https://<public-hostname>/s/<shareId>`.
-2. For a password link, the reader asks for the password. After 10 wrong attempts from one address within 10 minutes, that address must wait. Other viewers are not affected.
+2. For a password link, the reader asks for the password. After 5 attempts from one address within 10 minutes, that address must wait for the rest of the 10 minutes. The link keeps working, and other viewers are not affected. Each replica counts separately, so the limit grows with the number of replicas.
 3. The reader sets a cookie for the Build's mount and redirects to the start page.
 4. The prototype loads from its own mount, for example `/previews/github/901/1201/`.
 
@@ -29,17 +29,17 @@ Every page, asset and `HEAD` request passes these checks before the reader retur
 
 - The request uses HTTPS on the generated or custom hostname.
 - The browser holds a cookie for an active, unexpired share whose mount matches the path. A password link's cookie must match its current password.
-- The manifest lists the requested file. Directory paths use their `index.html`; extensionless document navigations fall back to the root `index.html`; missing assets return 404.
-- The stored file has the recorded size, is at most 100 MiB, and fits the process's 100 MiB file read allowance. Policy and manifest reads use a separate 24 MiB allowance, so a large file cannot block the checks it depends on.
+- The manifest lists the requested file. A directory path with a trailing slash uses its `index.html`; without the slash, the reader redirects to add it. Extensionless document navigations fall back to the root `index.html`; missing assets return 404.
+- The stored file has the recorded size, is at most 100 MiB, and fits the process's 100 MiB file read allowance. Policy and manifest reads use a separate 40 MiB allowance, so a large file cannot block the checks it depends on. A download that makes no progress for 30 seconds is dropped and releases its allowance.
 - The share is still active, and its password unchanged, after the file read.
 
 The reader checks the newest 8 share cookies the browser sends; opening a link makes its cookie the newest. Each replica keeps a policy for up to 5 seconds from when it started reading it, so revocation reaches every replica within 5 seconds. Expiry is compared on every request. Bytes already sent cannot be recalled.
 
-Responses send a strict content security policy, deny framing, send `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy: no-referrer`, and set only the reader's own share cookies. Files use `Cache-Control: private, no-cache` with a content-hash ETag, so browsers revalidate each file and the checks still run. The reader does not support byte ranges, service workers or framing.
+Responses send a strict content security policy, deny framing, send `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy: no-referrer` (`same-origin` on the password page, so its form keeps its origin), and set only the reader's own share cookies. Files use `Cache-Control: private, no-cache` with a content-hash ETag, so browsers revalidate each file and the checks still run. The reader does not support byte ranges, service workers or framing.
 
 ## Runtime settings
 
-The reader refuses to start when any `HUB_*`, `ARTIFACT_STORAGE_*`, `AZURE_STORAGE_*`, `DATABASE_URL` or `TEST_DATABASE_URL` setting is present, so it cannot receive Hub credentials or private storage coordinates by mistake.
+The reader accepts only the settings below and the managed-identity variables Azure sets. It refuses to start when any other setting in a Replica, Hub, GitHub, Entra, Copilot, Azure, artifact storage, private preview or database family is present, or when a setting's name marks it as a secret, token, password, key or connection string. It therefore cannot receive Hub credentials or private storage coordinates by mistake. The Hub image's own fixed settings are allowed. For local runs, start it with only these settings, for example with `env -i`, because developer tokens such as `GH_TOKEN` also stop it.
 
 | Setting | Value |
 | --- | --- |
@@ -54,4 +54,4 @@ The reader refuses to start when any `HUB_*`, `ARTIFACT_STORAGE_*`, `AZURE_STORA
 
 Run `npm run start:public-share-reader` from the built image, or `npm run dev:public-share-reader` from source. Give the reader's own managed identity `Storage Blob Data Reader` on the export container only, conditioned to deny listing. Give it no access to Hub's database, Key Vault or private storage. Both origins must be exact HTTPS origins and must differ. Keep the generated origin after adding a custom domain so existing links keep working. Every generated `azurecontainerapps.io` hostname is the same site, so enable sharing only when Hub uses a custom domain, except in a non-production installation that explicitly accepts the shared-site override; see [public hostname](../../docs/adr/0003-public-sharing-export-reader.md#public-hostname).
 
-The reader imports only its own modules, Node built-ins, Express, zod and the Azure SDK. A test in `server/scripts/start-public-share-reader/` enforces this boundary.
+The reader imports only its own modules, Hub's dependency-free start-page rule, Node built-ins, Express, zod and the Azure SDK. A test in `server/scripts/start-public-share-reader/` enforces this boundary.

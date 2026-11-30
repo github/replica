@@ -12,6 +12,8 @@ const allowedDirectories = [
   "server/integrations/filesystem/create-public-share-object-reader/",
   "server/integrations/express/send-public-share-page/",
   "server/scripts/start-public-share-reader/",
+  // A dependency-free utility, shared so exported start pages match Hub's rule exactly.
+  "server/utils/normalize-start-page/",
 ]
 const allowedPackages = new Set(["express", "zod", "@azure/identity", "@azure/storage-blob"])
 const importPattern = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g
@@ -41,7 +43,7 @@ function readImportGraph() {
 }
 
 describe("start-public-share-reader", () => {
-  it("reaches only public share modules, Node built-ins and allowed packages", () => {
+  it("reaches only public share modules, the start-page rule, Node built-ins and allowed packages", () => {
     const { modules, packages } = readImportGraph()
 
     expect(modules).toEqual(

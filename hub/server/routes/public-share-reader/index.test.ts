@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from "node:crypto"
 import { once } from "node:events"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http"
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+} from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -73,6 +78,7 @@ function passwordHeaders(headers: Record<string, string> = {}) {
 async function startReader(
   options: {
     policyCacheMilliseconds?: number
+    responseIdleMilliseconds?: number
     now?: () => number
     wrapRead?: (read: PublicShareObjectReader) => PublicShareObjectReader
   } = {},
@@ -87,6 +93,7 @@ async function startReader(
     trustedProxyHops: 1,
     readObject,
     policyCacheMilliseconds: options.policyCacheMilliseconds,
+    responseIdleMilliseconds: options.responseIdleMilliseconds,
     now: options.now,
   })
   const server = createServer(app).listen(0, "127.0.0.1")
@@ -203,7 +210,7 @@ async function startReader(
     return { shareId, mount: shareMount, root, hashes, writePolicy, open }
   }
 
-  return { request, writeShare, readObject }
+  return { server, request, writeShare, readObject }
 }
 
 describe("createPublicShareReader()", () => {
@@ -214,14 +221,14 @@ describe("createPublicShareReader()", () => {
     const script = "console.log('shared')"
     const { shareId } = await writeShare(
       { "index.html": html, "assets/app.js": script },
-      { entry: "/welcome?tab=1", expiresAt: start + hour },
+      { entry: "/welcome%20back/100%25?tab=first#/details", expiresAt: start + hour },
     )
 
     const opened = await request(`/s/${shareId}`, {
       headers: { "sec-fetch-dest": "document", cookie: "hub_session=signed-in" },
     })
     expect(opened.status).toBe(303)
-    expect(opened.headers.location).toBe(`${mount}welcome?tab=1`)
+    expect(opened.headers.location).toBe(`${mount}welcome%20back/100%25?tab=first#/details`)
     // Each path's cookie is cleared, then set, so a reopened cookie becomes the newest.
     const cookies = opened.headers["set-cookie"]!
     expect(cookies).toHaveLength(4)
@@ -242,7 +249,9 @@ describe("createPublicShareReader()", () => {
     }
     const cookie = `hub_session=signed-in; ${cookiePair(cookies[1]!)}`
 
-    const page = await request(`${mount}welcome?tab=1`, { headers: documentHeaders(cookie) })
+    const page = await request(`${mount}welcome%20back/100%25?tab=first`, {
+      headers: documentHeaders(cookie),
+    })
     const asset = await request(`${mount}assets/app.js`, { headers: assetHeaders(cookie) })
     expect(page.status).toBe(200)
     expect(page.body.toString()).toBe(html)
@@ -289,16 +298,29 @@ describe("createPublicShareReader()", () => {
     expect(missingAsset.body.toString()).not.toContain("App shell")
   })
 
-  it("serves a directory's own index.html for its slash and extensionless paths", async () => {
+  it("serves a directory's index.html at its slash path and redirects its slashless path", async () => {
     const { request, writeShare } = await startReader()
     const docs = "<!doctype html><title>Docs</title>"
     const { open } = await writeShare({ "index.html": "root", "docs/index.html": docs })
     const cookie = await open()
 
-    for (const path of ["docs/", "docs"]) {
-      const response = await request(`${mount}${path}`, { headers: assetHeaders(cookie) })
-      expect(response.status).toBe(200)
-      expect(response.body.toString()).toBe(docs)
+    const withSlash = await request(`${mount}docs/`, { headers: documentHeaders(cookie) })
+    const withoutSlash = await request(`${mount}docs?x=1`, { headers: documentHeaders(cookie) })
+
+    expect(withSlash.status).toBe(200)
+    expect(withSlash.body.toString()).toBe(docs)
+    expect(withoutSlash.status).toBe(302)
+    expect(withoutSlash.headers.location).toBe(`${mount}docs/?x=1`)
+
+    // An encoded slash is not a literal one for relative URLs, and an absolute-form request
+    // target must not move the redirect to another host.
+    for (const [path, location] of [
+      [`${mount}docs%2F`, `${mount}docs/`],
+      [`http://evil.example${mount}docs?x=1`, `${mount}docs/?x=1`],
+    ] as const) {
+      const response = await request(path, { headers: documentHeaders(cookie) })
+      expect(response.status, path).toBe(302)
+      expect(response.headers.location, path).toBe(location)
     }
   })
 
@@ -329,12 +351,13 @@ describe("createPublicShareReader()", () => {
     }
   })
 
-  it("serves a share with thousands of files and a large asset", async () => {
+  it("serves a share with 2,000 long file paths and a large asset", async () => {
     const { request, writeShare } = await startReader()
     const large = Buffer.alloc(8 * 1024 * 1024, "a")
+    // Paths near the 2,048-byte limit make the manifest about 4 MiB.
     const extraManifestFiles = Object.fromEntries(
-      Array.from({ length: 9_998 }, (_, index) => [
-        `assets/chunk-${index}.js`,
+      Array.from({ length: 1_998 }, (_, index) => [
+        `assets/${"a".repeat(2_000)}/chunk-${index}.js`,
         { sha256: digest(Buffer.from(String(index))), size: 1 },
       ]),
     )
@@ -388,6 +411,95 @@ describe("createPublicShareReader()", () => {
 
     expect(whileReading.status).toBe(303)
     expect(afterDisconnect.status).toBe(503)
+  })
+
+  it("does not hold the file allowance for a client that leaves while the link loads", async () => {
+    let heldPolicy: (() => void) | null = null
+    let holdNextPolicy = false
+    const { server, request, writeShare } = await startReader({
+      policyCacheMilliseconds: 0,
+      wrapRead: (read) => async (key, maximumBytes, signal) => {
+        if (!holdNextPolicy || !key.endsWith("policy.json")) return read(key, maximumBytes, signal)
+        holdNextPolicy = false
+        await new Promise<void>((resolve) => (heldPolicy = resolve))
+        return read(key, maximumBytes, signal)
+      },
+    })
+    const { open } = await writeShare(
+      { "index.html": "root", "assets/app.js": "app()" },
+      {
+        extraManifestFiles: {
+          "assets/large.bin": { sha256: digest(Buffer.from("large")), size: 100 * 1024 * 1024 },
+        },
+      },
+    )
+    const cookie = await open()
+    let left = false
+    server.once("request", (_request, response) => response.once("close", () => (left = true)))
+    const client = new AbortController()
+
+    holdNextPolicy = true
+    const abandoned = request(`${mount}assets/large.bin`, {
+      headers: assetHeaders(cookie),
+      signal: client.signal,
+    }).catch(() => null)
+    await vi.waitFor(() => expect(heldPolicy).not.toBeNull())
+    client.abort()
+    await abandoned
+    await vi.waitFor(() => expect(left).toBe(true))
+    heldPolicy!()
+
+    await vi.waitFor(async () =>
+      expect(
+        (await request(`${mount}assets/app.js`, { headers: assetHeaders(cookie) })).status,
+      ).toBe(200),
+    )
+  })
+
+  it("drops a file response that stops making progress and releases its allowance", async () => {
+    const large = Buffer.alloc(64 * 1024 * 1024, "a")
+    const largeSha = digest(large)
+    const { server, request, writeShare } = await startReader({
+      responseIdleMilliseconds: 200,
+      wrapRead: (read) => (key, maximumBytes, signal) => {
+        if (!key.endsWith(largeSha)) return read(key, maximumBytes, signal)
+        return Promise.resolve({ status: "ok", bytes: large })
+      },
+    })
+    const { open } = await writeShare(
+      { "index.html": "root" },
+      { extraManifestFiles: { "assets/large.bin": { sha256: largeSha, size: large.byteLength } } },
+    )
+    const cookie = await open()
+    const path = `${mount}assets/large.bin`
+    const client = new AbortController()
+    onTestFinished(() => client.abort())
+
+    // The client never reads the body, so the server's writes stall once socket buffers fill.
+    const stalled = httpRequest({
+      host: "127.0.0.1",
+      port: (server.address() as AddressInfo).port,
+      path,
+      signal: client.signal,
+      headers: {
+        host: new URL(origin).host,
+        "x-forwarded-proto": "https",
+        ...assetHeaders(cookie),
+      },
+    })
+    stalled.on("error", () => {})
+    stalled.end()
+    const [stalledResponse] = (await once(stalled, "response")) as [IncomingMessage]
+    expect(stalledResponse.statusCode).toBe(200)
+
+    await vi.waitFor(
+      async () => {
+        const response = await request(path, { headers: assetHeaders(cookie) })
+        expect(response.status).toBe(200)
+        expect(response.body.byteLength).toBe(large.byteLength)
+      },
+      { timeout: 3_000 },
+    )
   })
 
   it("serves a 100 MiB file whose read outlasts the policy cache", async () => {
@@ -560,6 +672,8 @@ describe("createPublicShareReader()", () => {
     const form = await request(link, { headers: { "sec-fetch-dest": "document" } })
     expect(form.status).toBe(200)
     expect(form.body.toString()).toContain(`<form method="post" action="${link}">`)
+    // Under no-referrer, browsers post the form with Origin: null, which the origin check refuses.
+    expect(form.headers["referrer-policy"]).toBe("same-origin")
     expect(form.headers["set-cookie"]).toBeUndefined()
     const forged = `__Secure-replica-share-${shareId}=open`
     expect((await request(asset, { headers: assetHeaders(forged) })).status).toBe(404)
@@ -583,6 +697,7 @@ describe("createPublicShareReader()", () => {
     expect(wrong.status).toBe(401)
     expect(wrong.body.toString()).toContain("That password isn't correct.")
     expect(wrong.headers["set-cookie"]).toBeUndefined()
+    expect(wrong.headers["referrer-policy"]).toBe("same-origin")
 
     const correct = await request(link, {
       method: "POST",
@@ -591,6 +706,7 @@ describe("createPublicShareReader()", () => {
     })
     expect(correct.status).toBe(303)
     expect(correct.headers.location).toBe(mount)
+    expect(correct.headers["referrer-policy"]).toBe("no-referrer")
     const cookie = openedCookie(correct.headers)
     expect(cookie).not.toBe(forged)
     expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200)
@@ -610,7 +726,7 @@ describe("createPublicShareReader()", () => {
     expect(relocked.body.toString()).toContain(`<form method="post" action="${link}">`)
   })
 
-  it("limits one caller to 10 failed password attempts in 10 minutes", async () => {
+  it("limits one caller to 5 password attempts in 10 minutes, even when they arrive together", async () => {
     let clock = Date.parse("2026-11-29T08:00:00.000Z")
     const { request, writeShare } = await startReader({ now: () => clock })
     const { shareId } = await writeShare(
@@ -624,17 +740,52 @@ describe("createPublicShareReader()", () => {
         body: new URLSearchParams({ password }).toString(),
       })
     }
-    for (let failure = 0; failure < 10; failure += 1) {
-      expect((await attempt("wrong", "203.0.113.1")).status).toBe(401)
+    async function fail(times: number) {
+      for (let failure = 0; failure < times; failure += 1) {
+        expect((await attempt("wrong", "203.0.113.1")).status).toBe(401)
+      }
     }
+    await fail(4)
+    // The correct password clears earlier failures.
+    expect((await attempt("correct horse", "203.0.113.1")).status).toBe(303)
+    await fail(4)
+
+    // Three guesses stay below the concurrent check limit, so only the attempt count refuses them.
+    let verified = 0
+    let refused = 0
+    let finishChecks!: () => void
+    const checksHeld = new Promise<void>((resolve) => (finishChecks = resolve))
+    passwordCheck.after = () => {
+      verified += 1
+      return checksHeld
+    }
+    onTestFinished(() => {
+      finishChecks()
+      passwordCheck.after = null
+    })
+    const together = Array.from({ length: 3 }, async () => {
+      const response = await attempt("wrong", "203.0.113.1")
+      if (response.status === 429) refused += 1
+      return response
+    })
+    await vi.waitFor(() => expect(verified + refused).toBe(3))
+    finishChecks()
+    const togetherStatuses = (await Promise.all(together)).map(({ status }) => status)
+    passwordCheck.after = null
 
     const limited = await attempt("correct horse", "203.0.113.1")
     const otherCaller = await attempt("correct horse", "203.0.113.2")
     clock += 10 * 60 * 1000
     const afterWindow = await attempt("correct horse", "203.0.113.1")
 
+    expect(verified).toBe(1)
+    expect(togetherStatuses.sort()).toEqual([401, 429, 429])
     expect(limited.status).toBe(429)
     expect(limited.headers["set-cookie"]).toBeUndefined()
+    expect(limited.headers["referrer-policy"]).toBe("same-origin")
+    expect(limited.body.toString()).toContain(
+      "Too many attempts. Wait 10 minutes and try again, or ask the person who shared it for the password.",
+    )
     expect(otherCaller.status).toBe(303)
     expect(afterWindow.status).toBe(303)
   })

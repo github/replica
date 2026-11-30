@@ -6,7 +6,7 @@ const pageStyle =
   "h1{margin:0 0 .5rem;font-size:1.25rem}p{margin:0 0 1rem}label{display:block;font-weight:600}" +
   "input{box-sizing:border-box;width:100%;margin:.25rem 0 1rem;padding:.5rem;font:inherit}" +
   "button{padding:.5rem 1rem;font:inherit}[role=alert]{color:#d1242f}" +
-  "@media (prefers-color-scheme:dark){body{color:#f0f6fc;background:#0d1117}main{background:#151b23;border-color:#3d444d}}"
+  "@media (prefers-color-scheme:dark){body{color:#f0f6fc;background:#0d1117}main{background:#151b23;border-color:#3d444d}[role=alert]{color:#ff7b72}}"
 const pagePolicy = [
   "default-src 'none'",
   "style-src 'unsafe-inline'",
@@ -16,7 +16,8 @@ const pagePolicy = [
 ].join("; ")
 
 type Page =
-  { kind: "unavailable" } | { kind: "password"; action: string; error?: "incorrect" | "busy" }
+  | { kind: "unavailable" }
+  | { kind: "password"; action: string; error?: "incorrect" | "throttled" | "busy" }
 
 /** Sends one of the public reader's own pages. None of them include share or Hub details. */
 export function sendPublicSharePage(response: Response, status: number, page: Page) {
@@ -29,9 +30,11 @@ export function sendPublicSharePage(response: Response, status: number, page: Pa
     const message =
       page.error === "incorrect"
         ? '<p role="alert">That password isn\'t correct.</p>'
-        : page.error === "busy"
-          ? '<p role="alert">Too many attempts. Wait a few minutes and try again.</p>'
-          : ""
+        : page.error === "throttled"
+          ? '<p role="alert">Too many attempts. Wait 10 minutes and try again, or ask the person who shared it for the password.</p>'
+          : page.error === "busy"
+            ? '<p role="alert">This page is busy. Try again in a moment.</p>'
+            : ""
     content =
       "<h1>Enter the password</h1><p>This shared prototype is password protected.</p>" +
       message +
@@ -41,6 +44,8 @@ export function sendPublicSharePage(response: Response, status: number, page: Pa
       '<button type="submit">Open prototype</button></form>'
   }
   response.setHeader("Content-Security-Policy", pagePolicy)
+  // Browsers send Origin: null for a form posted under no-referrer, which fails the origin check.
+  if (page.kind === "password") response.setHeader("Referrer-Policy", "same-origin")
   response.setHeader("Cache-Control", "no-store")
   return response
     .status(status)

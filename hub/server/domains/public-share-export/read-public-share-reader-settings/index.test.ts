@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 import { describe, expect, it } from "vitest"
 
 import { readPublicShareReaderSettings } from "."
@@ -102,8 +104,37 @@ describe("readPublicShareReaderSettings()", () => {
     "TEST_DATABASE_URL",
     "ARTIFACT_STORAGE_PROVIDER",
     "AZURE_STORAGE_CONNECTION_STRING",
-  ])("refuses to start with the Hub setting %s", (name) => {
+    "GITHUB_APP_PRIVATE_KEY_BASE64",
+    "GITHUB_CLIENT_SECRET",
+    "ENTRA_OIDC_CLIENT_SECRET",
+    "REPLICA_COPILOT_TOKEN",
+    "AZURE_CLIENT_SECRET",
+    "PUBLIC_SHARE_ORIGIN",
+    "SOME_API_TOKEN",
+    "SIGNING_KEY",
+    "SESSION_KEYS",
+  ])("refuses to start with the Hub, unknown or credential setting %s", (name) => {
     expect(() => readPublicShareReaderSettings({ ...environment, [name]: "" })).toThrow(name)
+  })
+
+  it("starts beside system settings and the variables Azure sets for managed identities", () => {
+    const system = {
+      PATH: "/usr/local/bin:/usr/bin",
+      HOME: "/home/node",
+      NODE_VERSION: "24.11.0",
+      CONTAINER_APP_NAME: "replica-share-reader",
+      KUBERNETES_SERVICE_HOST: "10.0.0.1",
+      IDENTITY_ENDPOINT: "http://localhost:42356/msi/token",
+      IDENTITY_HEADER: "identity-header",
+      MSI_ENDPOINT: "http://localhost:42356/msi/token",
+      MSI_SECRET: "identity-secret",
+      PORT: "8080",
+      HOST: "0.0.0.0",
+    }
+
+    expect(readPublicShareReaderSettings({ ...environment, ...system })).toEqual(
+      readPublicShareReaderSettings(environment),
+    )
   })
 
   it.each([
@@ -116,5 +147,16 @@ describe("readPublicShareReaderSettings()", () => {
     for (const name of ["PUBLIC_SHARE_GENERATED_ORIGIN", "PUBLIC_SHARE_CUSTOM_ORIGIN"]) {
       expect(() => readPublicShareReaderSettings({ ...environment, [name]: origin })).toThrow(name)
     }
+  })
+
+  it("starts with the settings the Hub image sets for every process", () => {
+    const dockerfile = readFileSync(new URL("../../../../Dockerfile", import.meta.url), "utf8")
+    const image = Object.fromEntries(
+      [...dockerfile.replaceAll("\\\n", " ").matchAll(/^ENV (.+)$/gm)].flatMap(([, line]) =>
+        [...line!.matchAll(/([A-Z_][A-Z0-9_]*)=(\S*)/g)].map(([, name, value]) => [name!, value!]),
+      ),
+    )
+    expect(Object.keys(image)).toContain("REPLICA_LEARNING_CLI")
+    expect(() => readPublicShareReaderSettings({ ...image, ...environment })).not.toThrow()
   })
 })

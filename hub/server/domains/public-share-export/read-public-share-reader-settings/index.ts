@@ -16,9 +16,31 @@ export type PublicShareReaderSettings = {
       }
 }
 
-// The reader must never hold Hub credentials or private storage coordinates.
+// The reader's own settings, identity variables Azure sets for managed identities, and the Hub
+// image's fixed settings.
+const permittedSettings = new Set([
+  "PUBLIC_SHARE_GENERATED_ORIGIN",
+  "PUBLIC_SHARE_CUSTOM_ORIGIN",
+  "PUBLIC_SHARE_TRUSTED_PROXY_HOPS",
+  "PUBLIC_SHARE_STORAGE_PROVIDER",
+  "PUBLIC_SHARE_STORAGE_DIRECTORY",
+  "PUBLIC_SHARE_STORAGE_ACCOUNT",
+  "PUBLIC_SHARE_STORAGE_CONTAINER",
+  "AZURE_CLIENT_ID",
+  "IDENTITY_ENDPOINT",
+  "IDENTITY_HEADER",
+  "MSI_ENDPOINT",
+  "MSI_SECRET",
+  "PORT",
+  "HOST",
+  // Set by the Hub image the reader runs from; it is a file path, not a credential.
+  "REPLICA_LEARNING_CLI",
+])
+// The reader must never hold Hub settings, credentials or private storage coordinates. Any other
+// setting in a Replica, Hub, provider or Azure family, or named like a credential, stops startup,
+// so a new Hub secret is refused without updating a list. Unrelated system settings are ignored.
 const forbiddenSetting =
-  /^(?:HUB_|ARTIFACT_STORAGE_|AZURE_STORAGE_|DATABASE_URL$|TEST_DATABASE_URL$)/
+  /^(?:PUBLIC_SHARE_|HUB_|REPLICA_|GITHUB_|ENTRA_|COPILOT_|AZURE_|ARTIFACT_STORAGE_|PRIVATE_PREVIEW_|DATABASE_|TEST_DATABASE_|LOCAL_|DOTENV_)|(?:^|_)(?:SECRETS?|TOKENS?|PASSWORDS?|PASSPHRASE|KEYS?|SALT|CONNECTION_STRING|CREDENTIALS?)(?:_|$)/
 
 function readOrigin(name: string, value = "") {
   const parsed = URL.canParse(value) ? new URL(value) : null
@@ -31,11 +53,16 @@ function readOrigin(name: string, value = "") {
 /** Reads the public reader's own settings and refuses to start beside any Hub setting. */
 export function readPublicShareReaderSettings(environment: Environment): PublicShareReaderSettings {
   const forbidden = Object.keys(environment)
-    .filter((name) => environment[name] !== undefined && forbiddenSetting.test(name))
+    .filter(
+      (name) =>
+        environment[name] !== undefined &&
+        !permittedSettings.has(name) &&
+        forbiddenSetting.test(name),
+    )
     .sort()
   if (forbidden.length) {
     throw new Error(
-      `The public share reader must not receive Hub settings: ${forbidden.join(", ")}.`,
+      `The public share reader accepts only its own settings; remove ${forbidden.join(", ")}.`,
     )
   }
 

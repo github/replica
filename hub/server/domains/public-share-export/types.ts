@@ -1,10 +1,17 @@
 import { z } from "zod"
 
+import { normalizeStartPage } from "../../utils/normalize-start-page/index.ts"
+
 /** Largest served file, matching the largest file a Build may contain. */
 export const maximumPublicShareFileBytes = 100 * 1024 * 1024
-export const maximumPublicShareManifestBytes = 2 * 1024 * 1024
+// Matches a Build's dist limits: at most 2,000 files with package paths of up to 2,048 bytes.
+export const maximumPublicShareFiles = 2_000
+const maximumPublicSharePathBytes = 2_048
+// Each entry needs at most twice its path (JSON escapes quotes) plus about 100 bytes of digest,
+// size and punctuation.
+export const maximumPublicShareManifestBytes =
+  maximumPublicShareFiles * (2 * maximumPublicSharePathBytes + 128) + 4 * 1024
 export const maximumPublicSharePolicyBytes = 4 * 1024
-export const maximumPublicShareFiles = 10_000
 export const maximumPublicShareCookieLifetime = 30 * 24 * 60 * 60 * 1000
 export const publicShareCookiePrefix = "__Secure-replica-share-"
 export const openPublicShareProof = "open"
@@ -39,32 +46,17 @@ const mount = z
     )
   })
 
-// The entry is a start page inside the mount. Percent escapes are excluded so the reader never
-// has to decide whether an encoded segment leaves the mount.
-const entrySegment = /^[A-Za-z0-9_~!$&'()*+,;=:@-][A-Za-z0-9._~!$&'()*+,;=:@-]*$/
-const entryPattern =
-  /^\/([^?#]*)(\?[A-Za-z0-9._~!$&'()*+,;=:@/?-]*)?(#[A-Za-z0-9._~!$&'()*+,;=:@/?-]*)?$/
+// The entry is a start page inside the mount, accepted exactly as Hub normalizes start pages.
 const entry = z
   .string()
-  .max(1024)
-  .refine((value) => {
-    const path = entryPattern.exec(value)?.[1]
-    if (path === undefined) return false
-    return (
-      !path ||
-      path
-        .replace(/\/$/, "")
-        .split("/")
-        .every((segment) => entrySegment.test(segment))
-    )
-  })
+  .refine((value) => value.startsWith("/") && normalizeStartPage(value) === value)
 
 // Paths are relative to the Build's dist directory, such as index.html or assets/app.js.
 const filePath = z
   .string()
   .refine(
     (value) =>
-      Buffer.byteLength(value) <= 2048 &&
+      Buffer.byteLength(value) <= maximumPublicSharePathBytes &&
       !value.includes("\\") &&
       value
         .split("/")
@@ -94,7 +86,7 @@ export const publicShareManifestSchema = z
   .refine(
     ({ files }) =>
       Object.keys(files).length <= maximumPublicShareFiles && Object.hasOwn(files, "index.html"),
-    { message: "A manifest lists at most 10,000 files and includes index.html." },
+    { message: "A manifest lists at most 2,000 files and includes index.html." },
   )
 
 export const publicSharePasswordSchema = z.strictObject({
