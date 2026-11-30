@@ -99,6 +99,8 @@ The prototype response keeps Build selection on `/repositories/:repositoryId/pro
 
 Build screenshots do not need the isolated origin. When Hub has artifact storage, prototype tiles and prototype details receive screenshot URLs at `/api/repositories/:repositoryId/prototypes/:prototypeId/builds/:buildNumber/screenshots/:size` on the Hub origin. Hub checks the live session and repository visibility, then serves the stored bytes as `image/png`. Import checks only the PNG signature, so the response headers provide the isolation: `private, no-store`, `nosniff`, a same-origin resource policy, and a sandboxing content security policy. Screenshots therefore appear in installations, such as Azure Container Apps, that do not configure wildcard preview hosts.
 
+The endpoint accepts `desktop` and `narrow` for light images and `desktop-dark` and `narrow-dark` for dark images. A URL serves only that variant for the named Build. A missing variant returns 404. Gallery cards keep their existing Build selection and use its desktop capture; the saved preview fallback and its **Open saved screenshot** link also use the narrow capture on small screens. These surfaces follow Hub's active theme, including an explicit override of the system preference. If that Build has no dark capture at the needed width, Hub uses its light capture at the same width. Hub never substitutes a screenshot from another Build.
+
 Preview access follows these steps:
 
 1. The browser requests the access URL on the Hub origin with its Hub session.

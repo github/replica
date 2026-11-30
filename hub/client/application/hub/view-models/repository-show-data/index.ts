@@ -92,6 +92,7 @@ export function repositoryShowData(
               number: reviewBuild.number,
               screenshotAlt: `${prototype.name}, Build ${reviewBuild.number}`,
               screenshotSrc: reviewBuild.desktopScreenshotUrl,
+              darkScreenshotSrc: reviewBuild.desktopDarkScreenshotUrl,
             }
           : undefined,
       }
@@ -104,6 +105,13 @@ export function repositoryShowData(
       query: search.get("q") ?? "",
       author,
       authorLabel,
+      viewer: {
+        loginLabel:
+          !workspace.viewer.provider || workspace.viewer.provider === "github"
+            ? `@${workspace.viewer.login}`
+            : workspace.viewer.login,
+        name: workspace.viewer.name,
+      },
       matchingCount: count,
       page: data.pagination.page,
       pageCount: data.pagination.pageCount,

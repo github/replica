@@ -1,6 +1,11 @@
 import { Prisma, type Build } from "../../../generated/prisma/client.ts"
 import { trimPrototypeMetadata } from "../../../utils/trim-prototype-metadata/index.ts"
 import { privatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
+import {
+  buildScreenshotSizes,
+  type BuildArtifactUrl,
+  type BuildScreenshotSize,
+} from "../../build-artifacts/types.ts"
 import { type RepositoryScope, visibleRepositoryWhere } from "../visible-repository-where/index.ts"
 
 const hiddenBranches = ["replica/install-workflow"]
@@ -18,13 +23,7 @@ export async function findPrototypeDetail(
   buildNumber?: number,
   buildPage?: { page: number; pageSize: number },
   scope: RepositoryScope = null,
-  buildArtifactUrl?: (
-    buildId: string,
-    repositoryId: string,
-    prototypeId: string,
-    buildNumber: number,
-    target: "preview" | "desktop" | "narrow",
-  ) => string | null,
+  buildArtifactUrl?: BuildArtifactUrl,
   privatePreviewHubOrigin?: string,
   privatePreviewInline = false,
 ) {
@@ -114,8 +113,7 @@ export async function findPrototypeDetail(
                   "dist/index.html",
                   "dist/controls.replica.json",
                   "dist/replica-preview-base.json",
-                  "screenshots/desktop.png",
-                  "screenshots/narrow.png",
+                  ...buildScreenshotSizes.map((size) => `screenshots/${size}.png`),
                 ],
               },
             },
@@ -182,6 +180,14 @@ export async function findPrototypeDetail(
           : [],
       )
       const buildRecords = builds.map((build) => {
+        function screenshotUrl(size: BuildScreenshotSize) {
+          return buildArtifactUrl &&
+            build.artifacts.some(({ path }) => path === `screenshots/${size}.png`)
+            ? buildArtifactUrl(build.id, repositoryId, prototypeId, build.number, size)
+            : null
+        }
+        const desktopDarkScreenshotUrl = screenshotUrl("desktop-dark")
+        const narrowDarkScreenshotUrl = screenshotUrl("narrow-dark")
         const privateAddress =
           build.privatePreviewState === "ready" &&
           uniquePreviewRunIds.has(build.githubWorkflowRunId) &&
@@ -231,28 +237,10 @@ export async function findPrototypeDetail(
                   "preview",
                 )
               : null,
-          desktopScreenshotUrl:
-            build.artifacts.some(({ path }) => path === "screenshots/desktop.png") &&
-            buildArtifactUrl
-              ? buildArtifactUrl(
-                  build.id,
-                  prototype.repositoryId,
-                  prototype.id,
-                  build.number,
-                  "desktop",
-                )
-              : null,
-          narrowScreenshotUrl:
-            build.artifacts.some(({ path }) => path === "screenshots/narrow.png") &&
-            buildArtifactUrl
-              ? buildArtifactUrl(
-                  build.id,
-                  prototype.repositoryId,
-                  prototype.id,
-                  build.number,
-                  "narrow",
-                )
-              : null,
+          desktopScreenshotUrl: screenshotUrl("desktop"),
+          narrowScreenshotUrl: screenshotUrl("narrow"),
+          ...(desktopDarkScreenshotUrl ? { desktopDarkScreenshotUrl } : {}),
+          ...(narrowDarkScreenshotUrl ? { narrowDarkScreenshotUrl } : {}),
         }
       })
       const selectedBuildRecord = selectedBuild

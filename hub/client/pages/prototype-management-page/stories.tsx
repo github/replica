@@ -117,7 +117,27 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Multiple: Story = {}
+export const Multiple: Story = {
+  args: {
+    data: {
+      ...data,
+      management: {
+        ...data.management,
+        registered: [
+          ...data.management.registered,
+          ...Array.from({ length: 20 }, (_, index) => ({
+            id: String(index + 5),
+            branchName: `prototype/listing-example-${index + 1}`,
+            name: `Listing example ${index + 1}`,
+            description: null,
+            startPage: null,
+            path: `/repositories/2001/prototypes/${index + 5}/registration`,
+          })),
+        ],
+      },
+    },
+  },
+}
 
 export const Loading: Story = {
   args: {

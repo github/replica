@@ -121,6 +121,12 @@ export async function seedLocalWorkspace(root: string, artifactDirectory: string
           },
           { id: randomUUID(), branchName: "prototype/no-build", name: "No Build", registeredAt },
           { id: randomUUID(), branchName: "prototype/listing-draft" },
+          ...Array.from({ length: 20 }, (_, index) => ({
+            id: randomUUID(),
+            branchName: `prototype/listing-example-${index + 1}`,
+            name: `Listing example ${index + 1}`,
+            registeredAt: new Date("2025-12-31T00:00:00Z"),
+          })),
         ],
       },
     },

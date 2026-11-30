@@ -56,7 +56,13 @@ export const Empty: Story = {
 export const Single: Story = {}
 
 export const Me: Story = {
-  args: { listing: { ...prototypeListing, author: "me", authorLabel: "Me" } },
+  args: {
+    listing: { ...prototypeListing, author: "me", authorLabel: "Me" },
+    onSearch: fn(() => Promise.resolve({ authors: [], nextCursor: null })),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "User: Me" }))
+  },
 }
 
 export const LongAuthor: Story = {
