@@ -295,6 +295,7 @@ class NotificationDeliveryTest < ActiveSupport::TestCase
   end
 
   test "transient provider failures preserve the same notification for retry without persisting raw errors" do
+    travel_to Time.current.beginning_of_hour + 5.seconds
     configure
     create_comment(@build, actor: @actor)
     delivery = NotificationDelivery.sole
@@ -305,12 +306,14 @@ class NotificationDeliveryTest < ActiveSupport::TestCase
     travel_to delivery.due_at + 1.second do
       delivery.deliver!
       assert_equal "retryable", delivery.reload.state
+      assert_equal "service_unavailable", delivery.failure_code
       assert_operator delivery.due_at, :>, Time.current
       assert_not_includes delivery.to_json, "secret-token"
       assert_not_includes delivery.to_json, "internal.example.test"
     end
     @provider.failure = nil
     travel_to delivery.due_at + 1.second do
+      stub_github_installation_token
       NotificationDelivery.recover!
       perform_enqueued_jobs
     end
