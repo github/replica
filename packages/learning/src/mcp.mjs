@@ -145,6 +145,7 @@ const pickAndPolishNote = z.object({
  *   version?: string
  *   submitEachRequest?: boolean
  *   submitSessionMode?: "conversation" | "notes-only"
+ *   errorMessages?: Readonly<Record<string, string>>
  *   onError?: (error: unknown) => void
  * }} [options]
  *   submitEachRequest asks the agent to submit after every request rather than when
@@ -159,10 +160,12 @@ export function createLearningMcpServer(
     version = "0.0.0",
     submitEachRequest = false,
     submitSessionMode = "conversation",
+    errorMessages,
     onError,
   } = {},
 ) {
   const canReview = typeof backend.reviewLearnings === "function"
+  const safeMessages = { ...SAFE_LEARNING_ERROR_MESSAGES, ...errorMessages }
   const base = instructionsFor(submitEachRequest, submitSessionMode)
   const instructions = canReview ? base + REVIEW_INSTRUCTIONS : base
   const reviewOffer = canReview ? ` When waitingForReview is above 0, ${REVIEW_OFFER}` : ""
@@ -176,12 +179,7 @@ export function createLearningMcpServer(
       } catch (error) {
         onError?.(error)
         const code = error instanceof LearningError ? error.code : null
-        const safeMessage =
-          error instanceof LearningError && error.details?.safeForAgent === true
-            ? error.message
-            : Object.hasOwn(SAFE_LEARNING_ERROR_MESSAGES, code)
-              ? SAFE_LEARNING_ERROR_MESSAGES[code]
-              : null
+        const safeMessage = code && Object.hasOwn(safeMessages, code) ? safeMessages[code] : null
         const text = safeMessage
           ? `${code}: ${safeMessage}`
           : "The learning store could not complete this request."

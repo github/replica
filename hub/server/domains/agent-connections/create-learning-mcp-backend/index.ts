@@ -62,7 +62,7 @@ export function createLearningMcpBackend(input: {
   }
   repository: { id: string; githubRepositoryId: bigint }
   serialize<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T>
-  toAgentError: (code: string, message: string, safeForAgent?: boolean) => Error
+  toAgentError: (code: string, message: string) => Error
   user?: string
 }) {
   const { learning, repository, toAgentError } = input
@@ -80,7 +80,7 @@ export function createLearningMcpBackend(input: {
 
   function safeLearningError(error: unknown) {
     if (error instanceof LearningExecutionBusyError)
-      return toAgentError("busy", "Another learning operation is still running. Try again.", true)
+      return toAgentError("busy", "Another learning operation is still running. Try again.")
     return safeLearningCommandError(error)
   }
 
@@ -201,7 +201,6 @@ export function createLearningMcpBackend(input: {
         throw toAgentError(
           "unsupported",
           "Hub does not accept screenshots yet. Report usage without them.",
-          true,
         )
       const directory = await storeDirectory()
       if (!directory)
@@ -229,7 +228,6 @@ export function createLearningMcpBackend(input: {
             throw toAgentError(
               "grant_inactive",
               `This repository doesn't let Hub learn from Pick & Polish notes, so nothing was stored. A repository administrator can turn on "Learn from Pick & Polish notes" in Learnings settings at ${input.learningsUrl}.`,
-              true,
             )
 
           const directory = await storeDirectory()

@@ -190,6 +190,8 @@ export function agentConnectionRoutes(
         return status(response, 403, "Repository access was denied.")
       const mcp = await loadLearningMcp(learning.cliPath)
       const token = request.auth!.token
+      const learningsUrl = new URL(`/repositories/${repository.id}/learnings`, applicationOrigin)
+        .href
       const backend = createLearningMcpBackend({
         async confirmAccess() {
           const current = await (await load()).connections.verify(token)
@@ -200,7 +202,7 @@ export function agentConnectionRoutes(
         },
         connectionId: result.connection.id,
         learning,
-        learningsUrl: new URL(`/repositories/${repository.id}/learnings`, applicationOrigin).href,
+        learningsUrl,
         notes: {
           grantId: async () =>
             (await getRepositoryLearningSetting(prisma, repository.id))?.noteGrantId ?? null,
@@ -214,14 +216,19 @@ export function agentConnectionRoutes(
             protectSessionAuthority: true,
             run: operation,
           }),
-        toAgentError: (code, message, safeForAgent = false) =>
-          new mcp.LearningError(code, message, { safeForAgent }),
+        toAgentError: (code, message) => new mcp.LearningError(code, message),
         user: result.viewer.login,
       })
       const server = mcp.createLearningMcpServer(backend, {
         name: "replica-hub-learning",
         submitSessionMode: "notes-only",
-        onError: (error) => logger?.error({ err: error }, "Agent learning tool failed"),
+        errorMessages: {
+          access_denied: "This agent connection no longer has access. Reconnect in Hub.",
+          busy: "Another learning operation is still running. Try again.",
+          grant_inactive: `An active repository grant is required. For Pick & Polish notes, ask a repository administrator to enable them in Learning settings at ${learningsUrl}.`,
+          unsupported: "Hub does not support this operation. For usage reports, omit screenshots.",
+        },
+        onError: () => logger?.error("Agent learning tool failed"),
       })
       await handleMcpRequest(server, request, response)
     }),

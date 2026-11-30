@@ -14,10 +14,11 @@ export interface LearningMcp {
       version?: string
       submitEachRequest?: boolean
       submitSessionMode?: "conversation" | "notes-only"
+      errorMessages?: Readonly<Record<string, string>>
       onError?: (error: unknown) => void
     },
   ): LearningMcpServer
-  LearningError: new (code: string, message: string, details?: Record<string, unknown>) => Error
+  LearningError: new (code: string, message: string) => Error
 }
 
 const loaded = new Map<string, Promise<LearningMcp>>()

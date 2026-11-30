@@ -88,6 +88,8 @@ export function createLearningMcpServer(
     submitEachRequest?: boolean
     /** Limits hosted session submissions to explicitly entered notes. */
     submitSessionMode?: "conversation" | "notes-only"
+    /** Fixed recovery instructions keyed by error code. Never use request or error text. */
+    errorMessages?: Readonly<Record<string, string>>
     /** Receives original failures for host-side diagnostics; details are not sent to agents. */
     onError?: (error: unknown) => void
   },

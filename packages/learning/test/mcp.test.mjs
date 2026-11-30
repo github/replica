@@ -252,17 +252,25 @@ describe("createLearningMcpServer", () => {
     }
   })
 
-  it("preserves an explicitly safe host recovery message", async () => {
+  it("uses the host's fixed recovery message instead of the thrown error text", async () => {
     const recovery = new LearningError(
       "grant_inactive",
-      "A repository administrator can enable Pick & Polish notes in Hub settings.",
+      "Private note body that must not reach the agent.",
       { safeForAgent: true },
     )
-    const { client, server } = await connect({
-      getGuidance: async () => {
-        throw recovery
+    const { client, server } = await connect(
+      {
+        getGuidance: async () => {
+          throw recovery
+        },
       },
-    })
+      {
+        errorMessages: {
+          grant_inactive:
+            "A repository administrator can enable Pick & Polish notes in Hub settings.",
+        },
+      },
+    )
 
     try {
       const result = await client.callTool({
