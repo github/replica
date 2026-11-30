@@ -27,7 +27,7 @@ export async function reconcileLearningDecisionOperation(
     prepare(repositoryId: string): Promise<{
       directory: string
       repositoryScope: string
-      repositoryId: string
+      repositoryId?: string
     }>
     runCommand(arguments_: string[], options: { signal: AbortSignal }): Promise<unknown>
     withLock<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T>
@@ -35,6 +35,8 @@ export async function reconcileLearningDecisionOperation(
 ) {
   const expected = {
     accept: "accepted",
+    edit: "accepted",
+    reinstate: "accepted",
     reject: "rejected",
     retire: "retired",
   }[operation.decision]

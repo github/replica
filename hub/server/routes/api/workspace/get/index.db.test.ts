@@ -2,15 +2,28 @@ import { createHash, generateKeyPairSync, randomUUID } from "node:crypto"
 import { once } from "node:events"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
+import pino from "pino"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { createApp } from "../../../../create-app"
+import { registerLocalRepositories as registerLocalCheckouts } from "../../../../domains/local-development/register-local-repositories"
 import { createReviewDirectory } from "../../../../integrations/github/create-review-directory"
 import { prisma } from "../../../../integrations/prisma"
 import { createAuthenticationRouteDependencies } from "../../auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../../product/create-product-route-dependencies"
 
-async function openNavigation(provider: "local" | "github") {
+const logger = pino({ level: "silent" })
+
+async function openNavigation(
+  provider: "local" | "github",
+  {
+    role = "ADMINISTRATOR",
+    registerLocalRepositories,
+  }: {
+    role?: "MEMBER" | "ADMINISTRATOR"
+    registerLocalRepositories?: () => Promise<void>
+  } = {},
+) {
   const requestGitHub = vi
     .fn<typeof fetch>()
     .mockRejectedValue(new Error("Navigation must not call GitHub."))
@@ -37,7 +50,7 @@ async function openNavigation(provider: "local" | "github") {
     },
     requestGitHub,
   )
-  const subject = provider === "github" ? "501" : "local-viewer"
+  const subject = provider === "github" ? "501" : "local-developer"
   const user = await prisma.user.create({
     data: { profile: { create: { provider, login: "renamed-viewer" } } },
   })
@@ -45,21 +58,27 @@ async function openNavigation(provider: "local" | "github") {
     data: {
       userId: user.id,
       provider,
-      issuer: provider === "github" ? "https://github.com" : "http://localhost",
+      issuer: provider === "github" ? "https://github.com" : "local",
       subject,
     },
   })
   const membership = await prisma.membership.create({ data: { userId: user.id } })
+  const { selectedRevisionId } = await prisma.authenticationProvider.findUniqueOrThrow({
+    where: { key: provider },
+  })
+  if (role === "MEMBER" && !selectedRevisionId) {
+    throw new Error("The authentication provider must be selected for member fixtures.")
+  }
   await prisma.membershipAssignment.create({
     data: {
       membershipId: membership.id,
       externalIdentityId: identity.id,
-      source: "BOOTSTRAP",
-      role: "ADMINISTRATOR",
+      source: role === "MEMBER" ? "AUTHENTICATION_PROVIDER" : "BOOTSTRAP",
+      role,
+      ...(role === "MEMBER"
+        ? { providerRevisionId: selectedRevisionId, providerAssignmentSubject: subject }
+        : {}),
     },
-  })
-  const { selectedRevisionId } = await prisma.authenticationProvider.findUniqueOrThrow({
-    where: { key: provider },
   })
   const { revision } = await prisma.sessionRevocationState.findUniqueOrThrow({
     where: { key: "global" },
@@ -81,6 +100,8 @@ async function openNavigation(provider: "local" | "github") {
       authentication,
       product: createProductRouteDependencies({
         scopeGitHubMembers: provider === "github",
+        localAnalyticsAdministration: registerLocalRepositories !== undefined,
+        registerLocalRepositories,
         getRepositoryPermission,
         githubReviewDirectory: privateKey
           ? createReviewDirectory(
@@ -125,6 +146,92 @@ async function openNavigation(provider: "local" | "github") {
     getRepositoryPermission,
   }
 }
+
+describe("first local workspace listing", () => {
+  it("registers checkouts before returning the first authenticated local workspace", async () => {
+    const prototypeRoot = "/prototypes"
+    const discover = vi.fn().mockResolvedValue({
+      failures: [],
+      repositories: [
+        {
+          path: `${prototypeRoot}/learning-demo`,
+          name: "learning-demo",
+          defaultBranch: "main",
+          branches: [],
+        },
+      ],
+    })
+
+    await expect(
+      registerLocalCheckouts({ database: prisma, prototypeRoot, logger, discover }),
+    ).resolves.toEqual({ registered: 0 })
+    expect(discover).not.toHaveBeenCalled()
+
+    const registerLocalRepositories = vi.fn(() =>
+      registerLocalCheckouts({ database: prisma, prototypeRoot, logger, discover }).then(
+        () => undefined,
+      ),
+    )
+    const viewer = await openNavigation("local", { registerLocalRepositories })
+    const response = await viewer.snapshot()
+
+    expect(response.repositories).toEqual([
+      expect.objectContaining({ nameWithOwner: "local/learning-demo" }),
+    ])
+    expect(registerLocalRepositories).toHaveBeenCalledOnce()
+    expect(discover).toHaveBeenCalledOnce()
+  })
+
+  it("does not register local checkouts for a local member", async () => {
+    const registerLocalRepositories = vi.fn().mockResolvedValue(undefined)
+    const viewer = await openNavigation("local", { role: "MEMBER", registerLocalRepositories })
+
+    expect((await viewer.snapshot()).repositories).toEqual([])
+    expect(registerLocalRepositories).not.toHaveBeenCalled()
+  })
+
+  it("does not register local checkouts for a Hub administrator signed in with GitHub", async () => {
+    const registerLocalRepositories = vi.fn().mockResolvedValue(undefined)
+    const viewer = await openNavigation("github", {
+      role: "ADMINISTRATOR",
+      registerLocalRepositories,
+    })
+
+    expect((await viewer.snapshot()).repositories).toEqual([])
+    expect(registerLocalRepositories).not.toHaveBeenCalled()
+  })
+
+  it("retries local checkout registration after a failed workspace read", async () => {
+    const prototypeRoot = "/prototypes"
+    const discover = vi.fn().mockResolvedValue({
+      failures: [],
+      repositories: [
+        {
+          path: `${prototypeRoot}/learning-demo`,
+          name: "learning-demo",
+          defaultBranch: "main",
+          branches: [],
+        },
+      ],
+    })
+    const registerLocalRepositories = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("Registration is temporarily unavailable."))
+      .mockImplementationOnce(() =>
+        registerLocalCheckouts({ database: prisma, prototypeRoot, logger, discover }).then(
+          () => undefined,
+        ),
+      )
+    const viewer = await openNavigation("local", { registerLocalRepositories })
+
+    expect((await viewer.navigate()).status).toBe(500)
+    expect((await viewer.snapshot()).repositories).toEqual([
+      expect.objectContaining({ nameWithOwner: "local/learning-demo" }),
+    ])
+    expect(registerLocalRepositories).toHaveBeenCalledTimes(2)
+    expect(discover).toHaveBeenCalledOnce()
+  })
+})
 
 async function saveNotice({
   repositoryId,

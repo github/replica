@@ -18,6 +18,7 @@ import { processReviewCommentRedaction } from "../process-review-comment-redacti
 import { redactLegacyReviewComment } from "../redact-legacy-review-comment/index.ts"
 import { recoverLearningRunJobs } from "../recover-learning-run-jobs/index.ts"
 import { reconcileLearningDecisionOperation } from "../reconcile-learning-decision-operation/index.ts"
+import { findSoloLearningStore } from "../find-solo-learning-store/index.ts"
 import { readAutomaticLearningRunsEnabled } from "../read-automatic-learning-runs-enabled/index.ts"
 import { readLearningConfiguration } from "../read-learning-configuration/index.ts"
 import { scheduleLearningRuns } from "../schedule-learning-runs/index.ts"
@@ -317,7 +318,8 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
                   id: input.auditId,
                   type: "learning_decision",
                   actorMembershipId: operation.actorMembershipId,
-                  decision: operation.decision as "accept" | "reject" | "retire",
+                  decision: operation.decision as
+                    "accept" | "reject" | "retire" | "edit" | "reinstate",
                   learningId: operation.learningId,
                   operationId: operation.id,
                   outcome: input.outcome,
@@ -325,15 +327,20 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
                   repositoryId: operation.repositoryId,
                 })
               }),
-            prepare: async (repositoryId) =>
-              prepareLearningStore({
+            prepare: async (repositoryId) => {
+              if (!configuration.learningDatabaseUrl) {
+                const solo = await findSoloLearningStore(prisma, repositoryId)
+                if (solo) return solo
+              }
+              return prepareLearningStore({
                 applicationRoot: process.cwd(),
                 learningDatabaseUrl: configuration.learningDatabaseUrl,
                 repositoryKey: repositoryId,
                 repositoryScope: await getLearningRepositoryScope(prisma, repositoryId),
                 root: configuration.root,
                 staticDirectories: configuration.staticDirectories,
-              }),
+              })
+            },
             runCommand: (arguments_, options) =>
               runLearningCommand(arguments_, {
                 cliPath: configuration.cliPath,

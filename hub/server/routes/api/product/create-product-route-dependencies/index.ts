@@ -67,6 +67,7 @@ import { canViewPrivatePreview } from "../../../../domains/private-preview/can-v
 interface CreateProductRouteDependenciesOptions {
   analyticsSettings?: AnalyticsSettings
   localAnalyticsAdministration?: boolean
+  registerLocalRepositories?: () => Promise<void>
   applicationOrigin?: string
   /** Lets Hub serve Build screenshots from its own origin. */
   artifactStorage?: ArtifactStorage
@@ -96,6 +97,7 @@ interface CreateProductRouteDependenciesOptions {
 export function createProductRouteDependencies({
   analyticsSettings,
   localAnalyticsAdministration = false,
+  registerLocalRepositories,
   applicationOrigin,
   artifactStorage,
   githubRepositoryCredentials,
@@ -111,6 +113,25 @@ export function createProductRouteDependencies({
   getRepositoryPermission: permissionOverride,
   withReviewCommentDeleteLock,
 }: CreateProductRouteDependenciesOptions = {}): WorkspaceProductRouteDependencies {
+  let localRepositoryRegistration: Promise<void> | null = null
+  async function registerLocalRepositoriesForViewer(viewer: ProductViewer) {
+    if (
+      !localAnalyticsAdministration ||
+      viewer.sessionProvider !== "local" ||
+      viewer.role !== "ADMINISTRATOR" ||
+      !registerLocalRepositories
+    ) {
+      return
+    }
+    const registration = localRepositoryRegistration ?? registerLocalRepositories()
+    localRepositoryRegistration = registration
+    try {
+      await registration
+    } catch (error) {
+      if (localRepositoryRegistration === registration) localRepositoryRegistration = null
+      throw error
+    }
+  }
   function scope(
     viewer: Parameters<typeof resolveRepositoryScope>[0],
     database: Pick<Prisma.TransactionClient, "gitHubRepositoryAccessState"> = prisma,
@@ -433,8 +454,10 @@ export function createProductRouteDependencies({
     },
     isRepositoryVisible: (viewer, repositoryId) =>
       repositoryIsVisible(prisma, repositoryId, viewer),
-    listRepositories: (viewer) =>
-      readScoped(viewer, (repositoryScope) => listRepositories(prisma, repositoryScope)),
+    listRepositories: async (viewer) => {
+      await registerLocalRepositoriesForViewer(viewer)
+      return readScoped(viewer, (repositoryScope) => listRepositories(prisma, repositoryScope))
+    },
     findLocalPrototypeManagement: async (viewer, repositoryId) =>
       viewer.sessionProvider === "local" && viewer.role === "ADMINISTRATOR"
         ? findLocalPrototypeManagement(prisma, repositoryId)

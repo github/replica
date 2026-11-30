@@ -37,6 +37,16 @@ export interface LearningRun {
   usage: { credits: string; requests: number } | null
 }
 
+export interface LearningActivityDay {
+  date: string
+  runState: "succeeded" | "failed"
+  startedAt: string
+  startedBy: { type: "agent" }
+  commentsAnalyzed: number
+  commentsTagged: number
+  suggestions: number
+}
+
 export interface LearningsRouteDependencies {
   applicationOrigin: string
   automaticRunsEnabled: boolean
@@ -60,6 +70,8 @@ export interface LearningsRouteDependencies {
   }): Promise<void>
   getOverview(input: { repositoryId: string; viewer: string }): Promise<{
     loadError: string | null
+    solo: boolean
+    localLearningSetupNeeded: boolean
     identityReviewCount: number
     suggestions: LearningSuggestion[]
     learnings: AcceptedLearning[]
@@ -81,6 +93,7 @@ export interface LearningsRouteDependencies {
     usageCredits: string
     active: { scheduled: boolean; state: "QUEUED" | "RUNNING" } | null
   }>
+  listActivity(repositoryId: string, from: Date): Promise<LearningActivityDay[]>
   requestRun?: (input: {
     actorMembershipId: string
     repositoryId: string

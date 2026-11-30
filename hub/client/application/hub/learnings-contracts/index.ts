@@ -130,6 +130,18 @@ export const learningRunResponseSchema = z
   })
   .strict() satisfies z.ZodType<LearningRunResponse>
 
+const learningActivityDayResponseSchema = z
+  .object({
+    date: z.iso.date(),
+    runState: z.enum(["succeeded", "failed"]),
+    startedAt: timestamp,
+    startedBy: z.object({ type: z.literal("agent") }).strict(),
+    commentsAnalyzed: count,
+    commentsTagged: count,
+    suggestions: count,
+  })
+  .strict()
+
 export const learningsResponseSchema = z.discriminatedUnion("accessDenied", [
   z
     .object({
@@ -176,6 +188,10 @@ export const learningsResponseSchema = z.discriminatedUnion("accessDenied", [
           .strict(),
       ]),
       automaticRunsEnabled: z.boolean(),
+      solo: z.boolean(),
+      localLearningSetupNeeded: z.boolean(),
+      activity: z.array(learningActivityDayResponseSchema).max(366),
+      today: z.iso.date(),
       usageCredits: credits.nullable(),
       runAvailable: z.boolean(),
       loadError: z.string().min(1).nullable(),
