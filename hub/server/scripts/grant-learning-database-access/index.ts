@@ -5,16 +5,18 @@ import pg from "pg"
 
 import { logger } from "../../integrations/pino/index.ts"
 
-export async function grantLearningDatabaseAccess(databaseUrl: string) {
+export async function grantLearningDatabaseAccess(
+  databaseUrl: string,
+  runtimeRoleName = "replica_learning_runtime",
+) {
   if (!databaseUrl) throw new Error("Learning grants require a migration database URL.")
   const client = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5_000 })
+  const runtimeRole = pg.escapeIdentifier(runtimeRoleName)
   try {
     await client.connect()
     await client.query("BEGIN")
     await client.query("REVOKE ALL ON SCHEMA replica_learning FROM PUBLIC")
-    await client.query(
-      "REVOKE UPDATE ON replica_learning.memory_versions FROM replica_learning_runtime",
-    )
+    await client.query(`REVOKE UPDATE ON replica_learning.memory_versions FROM ${runtimeRole}`)
     // Match the runtime privileges in packages/learning/README.md#postgresql-storage.
     // Writes fire triggers that maintain the decision tables, so those need grants too.
     for (const statement of [
@@ -26,7 +28,7 @@ export async function grantLearningDatabaseAccess(databaseUrl: string) {
       "GRANT SELECT, INSERT ON replica_learning.decision_withdrawal_targets, replica_learning.decision_migration_origins, replica_learning.scope_migrations, replica_learning.sqlite_imports",
       "GRANT USAGE ON ALL SEQUENCES IN SCHEMA replica_learning",
     ]) {
-      await client.query(`${statement} TO replica_learning_runtime`)
+      await client.query(`${statement} TO ${runtimeRole}`)
     }
     await client.query("COMMIT")
   } finally {
