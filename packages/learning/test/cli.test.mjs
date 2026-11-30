@@ -697,23 +697,34 @@ describe("replica-learning CLI: labeling with a labeler", () => {
   }
 
   // Keep the real scoring and drafting paths while replacing only the paid SDK.
-  function useCopilot(t, answer) {
+  function useCopilot(t, answer, { fusionTier = "max" } = {}) {
     globalThis.replicaCliTestSdk = class {
       async start() {}
       async stop() {}
       async getAuthStatus() {
         return { isAuthenticated: true }
       }
+      async listModels() {
+        return [{ id: "fixture-model", supportedReasoningEfforts: ["xhigh"] }]
+      }
       async createSession({ systemMessage }) {
+        const handlers = []
         return {
-          on() {
+          on(handler) {
+            handlers.push(handler)
             return () => {}
           },
+          async setModel() {},
           async setFusionTier() {
             return { status: "applied" }
           },
-          rpc: { model: { getCurrent: async () => ({ fusionTier: "max" }) } },
+          rpc: { model: { getCurrent: async () => ({ fusionTier }) } },
           async sendAndWait({ prompt }) {
+            for (const handler of handlers)
+              handler({
+                type: "session.auto_mode_resolved",
+                data: { chosenModel: "fixture-model" },
+              })
             return answer(systemMessage.content, prompt)
           },
           async disconnect() {},
@@ -914,6 +925,84 @@ describe("replica-learning CLI: labeling with a labeler", () => {
 
     await ok(repo, analyze)
     assert.equal(scores, 2)
+  })
+
+  it("counts failed and fallback sends against the analysis request limit", async (t) => {
+    const repo = configured("analyze-fallback-request-limit")
+    let requests = 0
+    useCopilot(
+      t,
+      (system) => {
+        requests++
+        if (requests === 1) throw new Error("Fusion request failed.")
+        if (system.startsWith("You judge"))
+          return {
+            efficiency: 3,
+            followed: "followed",
+            reasoning: "Labels stayed visible.",
+          }
+        return { groups: [] }
+      },
+      { fusionTier: undefined },
+    )
+    const { proposal } = await learnFromReviews(repo)
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "evaluation",
+      "--source",
+      "hub_review_comments",
+      "--source",
+      "agent_session",
+      "--basis",
+      "Test.",
+      "--by",
+      "github:ana-designer",
+    ])
+    await ok(repo, [
+      "accept",
+      proposal.id,
+      "--digest",
+      proposal.reviewDigest,
+      "--by",
+      "github:ana-designer",
+    ])
+    writeFileSync(path.join(repo, "build.txt"), "change")
+    execFileSync("git", ["-C", repo, "add", "build.txt"])
+    execFileSync("git", [
+      "-C",
+      repo,
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "-qm",
+      "change",
+    ])
+    const commit = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim()
+    const recalled = (await ok(repo, ["recall", "--json"])).json()
+    writeFileSync(
+      path.join(repo, "report.json"),
+      JSON.stringify({
+        reportId: "report-1",
+        guidanceIds: [recalled.guidanceId],
+        commitSha: commit,
+        used: [{ deliveryId: recalled.memories[0].deliveryId }],
+      }),
+    )
+    await ok(repo, ["report-usage", "report.json", "--actor", "agent:copilot"])
+
+    const result = (
+      await ok(repo, ["analyze", "--commit", commit, "--max-requests", "2", "--json"])
+    ).json()
+
+    assert.equal(requests, 2)
+    assert.equal(result.scored, 0)
+    assert.equal(result.moreWork, true)
   })
 
   it("does not redraft an unchanged result on the same evidence", async (t) => {

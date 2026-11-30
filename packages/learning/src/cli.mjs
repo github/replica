@@ -268,6 +268,11 @@ const OPTIONS = {
 }
 
 class UsageError extends Error {}
+class RequestBudgetExceeded extends Error {
+  constructor() {
+    super("Analysis request budget exhausted.")
+  }
+}
 
 /**
  * Run the CLI. Returns the exit code: 0 on success, 1 when the store refuses or a check
@@ -285,6 +290,7 @@ export async function main(
     stdin = process.stdin,
     clock = Date.now,
     startAnalysis = localLearning.startAnalysis,
+    requestBudget,
   } = {},
 ) {
   let parsed
@@ -441,6 +447,7 @@ export async function main(
       stderr,
       opened,
       startAnalysis,
+      requestBudget,
     }
     return (await run(session)) ?? 0
   } catch (error) {
@@ -1698,19 +1705,27 @@ async function score(session) {
   const { store } = await open(session)
   const verifiedAt = time(session, session.values["reviewer-verified-at"], "--reviewer-verified-at")
   const evaluator = createCopilotEvaluator({ token: session.env.COPILOT_GITHUB_TOKEN || undefined })
-  const result = await withCopilot(session, evaluator, async (copilotContext) => {
-    if (diff !== undefined) await verifyCheckoutOrigin(session)
-    return scoreUsedLearning(store, copilotContext, {
-      evaluator,
-      usedLearningId,
-      operationId,
-      diff,
-      requireSessionEvaluation:
-        diff !== undefined || Boolean(session.values["require-session-evaluation"]),
-      ...(kept ? { readScreenshot: (sha256) => kept.read(sha256) } : {}),
-      ...(verifiedAt !== undefined ? { reviewerVerifiedAt: verifiedAt } : {}),
+  let result
+  try {
+    result = await withCopilot(session, evaluator, async (copilotContext) => {
+      if (diff !== undefined) await verifyCheckoutOrigin(session)
+      return scoreUsedLearning(store, copilotContext, {
+        evaluator,
+        usedLearningId,
+        operationId,
+        diff,
+        requestBudget: session.requestBudget,
+        requireSessionEvaluation:
+          diff !== undefined || Boolean(session.values["require-session-evaluation"]),
+        ...(kept ? { readScreenshot: (sha256) => kept.read(sha256) } : {}),
+        ...(verifiedAt !== undefined ? { reviewerVerifiedAt: verifiedAt } : {}),
+      })
     })
-  })
+  } catch (error) {
+    if (!(error instanceof RequestBudgetExceeded)) throw error
+    session.out({ budgetExhausted: true }, "Analysis stopped at its request limit.")
+    return 0
+  }
   const usage = totals(result.usage)
   session.out(
     { score: result.score, stored: result.stored, route: result.route, usage },
@@ -1730,9 +1745,20 @@ async function proposeUpdate(session) {
   const memoryId = argument(session, 1, "memory ID")
   const { store } = await open(session)
   const drafter = createCopilotDrafter({ token: session.env.COPILOT_GITHUB_TOKEN || undefined })
-  const result = await withCopilot(session, drafter, (copilotContext) =>
-    proposeUpdates(store, copilotContext, { drafter, memoryId }),
-  )
+  let result
+  try {
+    result = await withCopilot(session, drafter, (copilotContext) =>
+      proposeUpdates(store, copilotContext, {
+        drafter,
+        memoryId,
+        requestBudget: session.requestBudget,
+      }),
+    )
+  } catch (error) {
+    if (!(error instanceof RequestBudgetExceeded)) throw error
+    session.out({ budgetExhausted: true }, "Analysis stopped at its request limit.")
+    return 0
+  }
   const usage = totals(result.usage)
   const ids = result.proposals.map((item) => item.id).join(", ")
   const summary = {
@@ -1763,6 +1789,15 @@ async function analyze(session) {
   const maxRequests = positive(session.values["max-requests"], "--max-requests", 10)
   if (!session.environment.scope) await open(session)
   const failed = []
+  const requestBudget = {
+    used: 0,
+    authorize(start) {
+      if (this.used >= maxRequests) throw new RequestBudgetExceeded()
+      // Failed sends still consume the cap, so count before calling the sender.
+      this.used++
+      return start()
+    },
+  }
   // Each step is the command a person would run, so it keeps all the same checks.
   async function step(name, arguments_) {
     let output = ""
@@ -1774,6 +1809,7 @@ async function analyze(session) {
       stderr: session.stderr,
       clock: session.clock,
       startAnalysis: session.startAnalysis,
+      requestBudget,
     })
     if (code !== 0) failed.push(name)
     try {
@@ -1809,7 +1845,6 @@ async function analyze(session) {
     const scored = new Set()
     const toDraft = new Set()
     const updates = []
-    let requests = 0
     let overBudget = false
     if (commitSha) {
       try {
@@ -1826,7 +1861,7 @@ async function analyze(session) {
             )
           if (diff) await writeFile(diffFile, diff, { mode: 0o600 })
           for (const used of reports.flatMap((report) => report.used)) {
-            if (requests >= maxRequests) {
+            if (requestBudget.used >= maxRequests) {
               overBudget = true
               break
             }
@@ -1846,25 +1881,29 @@ async function analyze(session) {
                 ? ["--require-session-evaluation"]
                 : []),
             ])
+            if (result?.budgetExhausted) {
+              overBudget = true
+              break
+            }
             if (result) {
               toDraft.add(used.memoryId)
               if (result.stored) scored.add(used.memoryId)
             }
-            // A new score or a failed step asked Copilot at least once; a kept score did not.
-            requests += !result ? 1 : result.stored ? Math.max(1, result.usage.requests) : 0
           }
         } finally {
           await rm(temporary, { recursive: true, force: true })
         }
         for (const memoryId of toDraft) {
-          if (requests >= maxRequests) {
+          if (requestBudget.used >= maxRequests) {
             overBudget = true
             break
           }
           const result = await step("propose-update", ["propose-update", memoryId])
+          if (result?.budgetExhausted) {
+            overBudget = true
+            break
+          }
           updates.push(...(result?.proposals ?? []))
-          const asked = !result || ["proposed", "no_change"].includes(result.state)
-          requests += asked ? Math.max(1, result?.usage.requests ?? 0) : 0
         }
       } catch (error) {
         if (!(error instanceof LearningError) || error.code !== "grant_inactive") throw error
