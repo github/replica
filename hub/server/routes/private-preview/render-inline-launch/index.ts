@@ -42,7 +42,7 @@ export function renderInlineLaunch(
 <p id="status" role="status" hidden></p>
 <iframe name="prototype" title="Prototype" sandbox="allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts"></iframe>
 <form hidden method="post" target="prototype" action="${readerOrigin}${address.begin}"><input type="hidden" name="intent" value="${intent}"></form>
-<form hidden method="post" target="prototype" action="${readerOrigin}${address.exchange}"><input type="hidden" name="grant"><input type="hidden" name="page"></form>
+<form hidden method="post" target="prototype" action="${readerOrigin}${address.exchange}"><input type="hidden" name="grant"><input type="hidden" name="page"><input type="hidden" name="resume"></form>
 <script nonce="${nonce}">
   const frame = document.querySelector("iframe");
   const [begin, exchange] = document.forms;
@@ -109,8 +109,12 @@ export function renderInlineLaunch(
       // Only the first launch opens a requested route; a renewal keeps its signed route.
       exchange.elements.page.disabled = name !== "continuation" || !page;
       exchange.elements.page.value = page;
+      // Hub keeps a renewal's signed route out of the reader cookie, so it returns with the grant.
+      exchange.elements.resume.disabled = name !== "resume";
+      exchange.elements.resume.value = name === "resume" ? data.resume : "";
       exchange.submit();
       exchange.elements.grant.value = "";
+      exchange.elements.resume.value = "";
       page = "";
     } catch {
       fail("This prototype cannot open here. Open it in a new tab.");
