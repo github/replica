@@ -53,6 +53,7 @@ export function createApp({
     [
       "/api/canvas",
       "/api/agent-connections",
+      "/mcp",
       "/api/auth",
       "/canvas/pair",
       "/agents/approve",
