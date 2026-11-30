@@ -151,8 +151,14 @@ export function createRecurrenceConsolidator(options = {}) {
         const bucket =
           themes.get(key)[label.payload.stance === "contradicts" ? "contradicts" : "supports"]
         const comment = commentKey(target, episodes)
-        if (!bucket.has(comment)) bucket.set(comment, { target, labels: [] })
-        bucket.get(comment).labels.push(label)
+        const existing = bucket.get(comment)
+        if (existing) {
+          // Pin the same retained copy regardless of which labeler was read first.
+          if (compare(target.id, existing.target.id) < 0) existing.target = target
+          existing.labels.push(label)
+        } else {
+          bucket.set(comment, { target, labels: [label] })
+        }
       }
       if (edited)
         diagnostics.push({
