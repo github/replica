@@ -1,7 +1,6 @@
+import { ThemeProvider } from "@primer/react-brand"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
-
-import { HubThemeProvider } from "@hooks/use-hub-theme"
 
 import { AgentConnectionsPage } from "."
 
@@ -20,7 +19,7 @@ describe("AgentConnectionsPage()", () => {
           connections: [],
         }}
       />,
-      { wrapper: HubThemeProvider },
+      { wrapper: ThemeProvider },
     )
 
     const config = screen.getByLabelText("Hub MCP configuration")
@@ -61,7 +60,7 @@ describe("AgentConnectionsPage()", () => {
           ],
         }}
       />,
-      { wrapper: HubThemeProvider },
+      { wrapper: ThemeProvider },
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke Local MCP client access" }))
