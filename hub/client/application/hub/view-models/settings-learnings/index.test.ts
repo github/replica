@@ -206,6 +206,18 @@ function mockState(administerHub: boolean) {
 }
 
 describe("settingsLearnings()", () => {
+  it("preserves successful follow-up messages without describing them as read failures", () => {
+    const administrator = mockState(true)
+    const message = "Rebuild the learning because its review evidence was removed."
+    const state = { ...administrator.learnings, loadError: message }
+
+    const result = settingsLearnings(administrator.workspace, state, null)
+
+    expect(result.accessDenied).toBe(false)
+    if (result.accessDenied) throw new Error("The administrator must receive Learnings.")
+    expect(result.loadError).toBe(message)
+  })
+
   it("uses repository permissions for learning actions and Hub administration for navigation", () => {
     const state: LearningsResponse = {
       accessDenied: false,
