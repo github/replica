@@ -322,12 +322,14 @@ export function createPrivatePreviewReader({
     const inFrame = framed(request)
     const document = request.get("sec-fetch-dest") === "document" || inFrame
     const browser = readBrowser(request)
-    // Only a prototype's own navigation renews a Build this browser already opened.
+    // Only a prototype's own navigation, or the viewer's reload, typed address or bookmark in a
+    // top-level tab, renews a Build this browser already opened. Other sites never renew.
     function renew() {
+      const site = request.get("sec-fetch-site")
       if (
         !document ||
         request.method !== "GET" ||
-        request.get("sec-fetch-site") !== "same-origin" ||
+        !(site === "same-origin" || (site === "none" && !inFrame)) ||
         request.get("sec-fetch-mode") !== "navigate" ||
         !request.originalUrl.startsWith(address.mount) ||
         countCookies(request, `${resumeCookie}-`) >= maximumPendingResumes ||

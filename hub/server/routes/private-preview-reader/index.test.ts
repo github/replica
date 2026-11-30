@@ -504,6 +504,26 @@ describe("createPrivatePreviewReader()", () => {
     }
   })
 
+  it("renews a reloaded slashless root after its session expired, keeping the query", async () => {
+    const { request, signIn, authorizeFile } = await startReader()
+    const { marker, browser } = await signIn()
+    const reload = { ...navigationHeaders(marker, browser), "sec-fetch-site": "none" }
+    const query = "?variant=kawaii-landing--original"
+
+    const redirected = await request(`${address.mount.slice(0, -1)}${query}`, { headers: reload })
+    expect(redirected.status).toBe(308)
+    const navigation = await request(redirected.headers.location!, { headers: reload })
+
+    expect(navigation.status).toBe(200)
+    const token = formValue(
+      navigation.body,
+      `${settings.hubOrigin}${address.launchReturn}`,
+      "resume",
+    )!
+    expect(proof.readResume(token, address)).toMatchObject({ buildId, page: `/${query}` })
+    expect(authorizeFile).not.toHaveBeenCalled()
+  })
+
   it.each([
     { startPage: "/docs", candidate: "dist/docs" },
     { startPage: "/docs/", candidate: "dist/docs/index.html" },
@@ -622,46 +642,65 @@ describe("createPrivatePreviewReader()", () => {
   })
 
   it.each([
-    { reason: "access cookie is missing", ended: false },
-    { reason: "Hub reports the session ended", ended: true },
-  ])(
-    "silently renews a prototype navigation to its route and query when the $reason",
-    async ({ ended }) => {
-      const { request, exchangeTicket, signIn, exchange, authorizeFile } = await startReader()
-      const { cookie, marker, browser } = await signIn()
-      if (ended) authorizeFile.mockResolvedValueOnce("session-ended")
-      const page = "/checkout/?step=2"
-
-      const navigation = await request(`${address.mount}${page.slice(1)}`, {
-        headers: {
-          cookie: ended ? pairs(cookie, marker, browser) : pairs(marker, browser),
-          "sec-fetch-dest": "document",
-          "sec-fetch-mode": "navigate",
-          "sec-fetch-site": "same-origin",
-        },
-      })
-
-      expect(navigation.status).toBe(200)
-      const token = formValue(
-        navigation.body,
-        `${settings.hubOrigin}${address.launchReturn}`,
-        "resume",
-      )!
-      const resume = proof.readResume(token, address)!
-      expect(resume).toMatchObject({ buildId, page })
-      const resumeCookie = navigation.headers["set-cookie"]![0]!
-      expect(resumeCookie).toMatch(new RegExp(`^__Host-replica-preview-resume-${resume.id}=`))
-      expect(resumeCookie).toMatch(/;\s*SameSite=Lax\b/i)
-      expect(resume.challenge).toBe(digest(cookieValue(resumeCookie).split(".")[0]!))
-
-      const grant = randomBytes(32).toString("base64url")
-      const renewed = await exchangeTicket(`${resume.id}.${grant}`, cookiePair(resumeCookie))
-
-      expect(renewed.status).toBe(303)
-      expect(renewed.headers.location).toBe(`${address.mount}${page.slice(1)}`)
-      expect(exchange).toHaveBeenLastCalledWith(grant, address, resume.challenge)
+    {
+      source: "a prototype navigation",
+      site: "same-origin",
+      reason: "access cookie is missing",
+      ended: false,
     },
-  )
+    {
+      source: "a prototype navigation",
+      site: "same-origin",
+      reason: "Hub reports the session ended",
+      ended: true,
+    },
+    {
+      source: "a reload, typed address or bookmark",
+      site: "none",
+      reason: "access cookie is missing",
+      ended: false,
+    },
+    {
+      source: "a reload, typed address or bookmark",
+      site: "none",
+      reason: "Hub reports the session ended",
+      ended: true,
+    },
+  ])("silently renews $source to its route and query when the $reason", async ({ site, ended }) => {
+    const { request, exchangeTicket, signIn, exchange, authorizeFile } = await startReader()
+    const { cookie, marker, browser } = await signIn()
+    if (ended) authorizeFile.mockResolvedValueOnce("session-ended")
+    const page = "/checkout/?step=2"
+
+    const navigation = await request(`${address.mount}${page.slice(1)}`, {
+      headers: {
+        cookie: ended ? pairs(cookie, marker, browser) : pairs(marker, browser),
+        "sec-fetch-dest": "document",
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-site": site,
+      },
+    })
+
+    expect(navigation.status).toBe(200)
+    const token = formValue(
+      navigation.body,
+      `${settings.hubOrigin}${address.launchReturn}`,
+      "resume",
+    )!
+    const resume = proof.readResume(token, address)!
+    expect(resume).toMatchObject({ buildId, page })
+    const resumeCookie = navigation.headers["set-cookie"]![0]!
+    expect(resumeCookie).toMatch(new RegExp(`^__Host-replica-preview-resume-${resume.id}=`))
+    expect(resumeCookie).toMatch(/;\s*SameSite=Lax\b/i)
+    expect(resume.challenge).toBe(digest(cookieValue(resumeCookie).split(".")[0]!))
+
+    const grant = randomBytes(32).toString("base64url")
+    const renewed = await exchangeTicket(`${resume.id}.${grant}`, cookiePair(resumeCookie))
+
+    expect(renewed.status).toBe(303)
+    expect(renewed.headers.location).toBe(`${address.mount}${page.slice(1)}`)
+    expect(exchange).toHaveBeenLastCalledWith(grant, address, resume.challenge)
+  })
 
   it("does not accept a launch route on a renewal", async () => {
     const { request, signIn, exchange } = await startReader()
@@ -796,27 +835,39 @@ describe("createPrivatePreviewReader()", () => {
   })
 
   it.each([
-    { reason: "an outside navigation", site: "cross-site", destination: "document", marker: true },
-    { reason: "a typed address", site: "none", destination: "document", marker: true },
-    { reason: "an asset request", site: "same-origin", destination: "style", marker: true },
+    { reason: "an outside navigation", site: "cross-site", destination: "document" },
+    { reason: "a same-site navigation", site: "same-site", destination: "document" },
+    { reason: "a navigation without Fetch Metadata", site: undefined, destination: "document" },
+    { reason: "a request without its destination", site: "none", destination: undefined },
+    { reason: "an asset request", site: "same-origin", destination: "style" },
+    { reason: "a user-initiated asset request", site: "none", destination: "style" },
+    { reason: "a user-initiated frame", site: "none", destination: "iframe", inline: true },
+    { reason: "a frame outside inline playback", site: "same-origin", destination: "iframe" },
+    {
+      reason: "a user-initiated HEAD request",
+      site: "none",
+      destination: "document",
+      method: "HEAD",
+    },
     {
       reason: "a Build this browser never opened",
-      site: "same-origin",
+      site: "none",
       destination: "document",
       marker: false,
     },
   ])(
     "does not renew or show an interstitial for $reason",
-    async ({ site, destination, marker }) => {
-      const { request, signIn, authorizeFile } = await startReader()
+    async ({ site, destination, marker = true, inline = false, method }) => {
+      const { request, signIn, authorizeFile } = await startReader("/", inline)
       const { marker: markerCookie, browser } = await signIn()
 
       const response = await request(address.mount, {
+        method,
         headers: {
           ...(marker ? { cookie: pairs(markerCookie, browser) } : {}),
-          "sec-fetch-dest": destination,
+          ...(destination ? { "sec-fetch-dest": destination } : {}),
           "sec-fetch-mode": "navigate",
-          "sec-fetch-site": site,
+          ...(site ? { "sec-fetch-site": site } : {}),
         },
       })
 
