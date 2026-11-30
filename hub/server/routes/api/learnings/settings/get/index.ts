@@ -2,6 +2,7 @@ import type { RequestHandler } from "express"
 import { z } from "zod"
 
 import { readLearningSession } from "../../read-learning-session/index.ts"
+import { respondLearningError } from "../../respond-learning-error/index.ts"
 import type { LearningsRouteDependencies } from "../../types.ts"
 
 export function get(dependencies: LearningsRouteDependencies): RequestHandler {
@@ -30,6 +31,11 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
           repositoryId: repository.id,
         }))
       ) {
+        await dependencies.auditRepositoryAdministrationDenial({
+          actorMembershipId: initial.membershipId,
+          operation: "learning_settings",
+          repositoryId: repository.id,
+        })
         response.status(403).json({
           code: "repository_administrator_required",
           error: "Repository administrator access is required.",
@@ -65,7 +71,7 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
       }
       response.json({ repository, ...settings })
     } catch (error) {
-      next(error)
+      if (!respondLearningError(response, error)) next(error)
     }
   }
 }

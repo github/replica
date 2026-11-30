@@ -94,6 +94,10 @@ export async function configurePostSetup(
   context.onPrepared?.(() => progress.finish())
   if (action === "learning") {
     const key = "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"
+    if (Object.hasOwn(inputs.runtime_secret_references ?? {}, key))
+      throw new Error(
+        `${key} is stored as a Key Vault secret reference. Change it through the authorized Key Vault process before configuring Learning consent.`,
+      )
     const existing =
       inputs.runtime_environment_variables?.[key] ?? deployment.environment[key] ?? "false"
     if (!["true", "false"].includes(existing))
@@ -104,8 +108,14 @@ export async function configurePostSetup(
       (await recoveryUI.select(
         "Allow a Hub administrator who connects Copilot to consent to learning from review comments in every repository? Repository administrators can turn it off for their repository. Pick & Polish notes still need repository-specific consent in Learning settings. Disabling this switch stops deployment-wide consent immediately but keeps the saved consent; reconnect Copilot while disabled to clear it, or re-enabling later will reactivate it.",
         [
-          { label: "Enable deployment-wide review-comment consent", value: "true" },
-          { label: "Require each repository's administrator to start the first run", value: "false" },
+          {
+            label: "Require each repository's administrator to start the first run",
+            value: "false",
+          },
+          {
+            label: "Enable deployment-wide review-comment consent",
+            value: "true",
+          },
           { label: "Save and exit", value: "exit" },
         ],
       ))

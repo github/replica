@@ -117,7 +117,7 @@ describe("settingsLearnings()", () => {
     expect(result).not.toHaveProperty("run")
   })
 
-  it("leaves finding learnings to the daily run when Hub has one", () => {
+  it("keeps an explicit run available when Hub has daily runs", () => {
     const state = mockState(false)
 
     const result = settingsLearnings(
@@ -128,6 +128,6 @@ describe("settingsLearnings()", () => {
     )
 
     if (result.accessDenied) throw new Error("Expected repository learning access.")
-    expect(result.run).toBeNull()
+    expect(result.run).toEqual({ path: "/repositories/2001/learnings/runs" })
   })
 })

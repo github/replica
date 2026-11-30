@@ -75,7 +75,7 @@ export function LearningSettingsPage({
   onChange: (change: LearningSettingsChange) => void
 }) {
   return (
-    <main className="learning-settings">
+    <section aria-labelledby="learning-settings-title" className="learning-settings">
       <header className="learning-settings__header">
         <HubIconButton
           as="a"
@@ -85,7 +85,7 @@ export function LearningSettingsPage({
           variant="invisible"
         />
         <div>
-          <Heading as="h1" size="6">
+          <Heading as="h1" id="learning-settings-title" size="6">
             Learning settings
           </Heading>
           <Text as="p" variant="muted">
@@ -113,6 +113,6 @@ export function LearningSettingsPage({
         onChange={(allowed) => onChange({ notes: allowed })}
         setting={data.notes}
       />
-    </main>
+    </section>
   )
 }

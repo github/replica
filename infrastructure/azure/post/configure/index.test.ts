@@ -311,9 +311,28 @@ it("saves deployment-wide review-comment consent for the next Copilot connection
     expect.stringMatching(/reconnect Copilot while disabled to clear it/i),
     expect.any(Array),
   )
+  expect(vi.mocked(test.ui.select).mock.calls[0]?.[1].map(({ value }) => value)).toEqual([
+    "false",
+    "true",
+    "exit",
+  ])
   expect(test.inputs.runtime_environment_variables).not.toHaveProperty(
     "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT",
   )
+  await test.finish()
+})
+
+it("does not replace Key Vault-backed Learning consent with a plain runtime setting", async () => {
+  const test = await scenario()
+  const key = "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"
+  test.inputs.runtime_secret_references![key] = test.reference("learning-review-comment-consent")
+
+  await expect(
+    configurePostSetup(test.context, "learning", test.inputs, test.deployment),
+  ).rejects.toThrow(`${key} is stored as a Key Vault secret reference`)
+
+  expect(test.ui.select).not.toHaveBeenCalled()
+  expect(test.inputs.runtime_environment_variables).not.toHaveProperty(key)
   await test.finish()
 })
 

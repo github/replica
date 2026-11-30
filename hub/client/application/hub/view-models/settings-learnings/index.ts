@@ -73,13 +73,9 @@ export function settingsLearnings(
       !state.solo && state.capabilities.administerRepository
         ? `/repositories/${repositoryId}/learnings/settings`
         : null,
-    // Daily runs keep the page to the library. A Hub without them still needs a way
-    // to look for learnings.
+    // Keep an explicit run available so repository admins can establish first-run consent.
     run:
-      !state.solo &&
-      !state.automaticRunsEnabled &&
-      state.permissions.requestRun &&
-      state.runAvailable
+      !state.solo && state.permissions.requestRun && state.runAvailable
         ? { path: `/repositories/${repositoryId}/learnings/runs` }
         : null,
     loadError: state.loadError,

@@ -7,11 +7,14 @@ import { describe, expect, it, vi } from "vitest"
 
 import { hashAuthenticationValue } from "../../../domains/authentication/hash-authentication-value"
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
+import { LearningExecutionBusyError } from "../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { LearningsError } from "./errors.ts"
 import { post as postDecision } from "./decision/post/index.ts"
 import { get as getLearnings } from "./get/index.ts"
 import { get as getLearningHistory } from "./history/get/index.ts"
 import { post as postRun } from "./runs/post/index.ts"
+import { get as getLearningSettings } from "./settings/get/index.ts"
+import { patch as patchLearningSettings } from "./settings/patch/index.ts"
 import type { LearningsRouteDependencies } from "./types.ts"
 
 const repositoryId = "11111111-2222-4333-8444-555555555555"
@@ -68,7 +71,7 @@ function dependencies(
 }
 
 async function withRoute(
-  method: "get" | "post",
+  method: "get" | "post" | "patch",
   path: string,
   handler: RequestHandler,
   operation: (baseUrl: string) => Promise<void>,
@@ -76,7 +79,8 @@ async function withRoute(
   const app = express()
   app.use(express.json())
   if (method === "get") app.get(path, handler)
-  else app.post(path, handler)
+  else if (method === "post") app.post(path, handler)
+  else app.patch(path, handler)
   const server = createServer(app)
   server.listen(0, "127.0.0.1")
   await once(server, "listening")
@@ -93,6 +97,125 @@ async function withRoute(
 const headers = { cookie: "hub_session=current-session" }
 
 describe("learning routes", () => {
+  it("audits a denied initial Learning settings request", async () => {
+    const auditRepositoryAdministrationDenial = vi.fn().mockResolvedValue(undefined)
+    const deps = dependencies({
+      authorizeRepositoryAdministration: vi.fn().mockResolvedValue(false),
+      auditRepositoryAdministrationDenial,
+    })
+
+    await withRoute(
+      "get",
+      "/api/repositories/:repositoryId/learnings/settings",
+      getLearningSettings(deps),
+      async (baseUrl) => {
+        const response = await fetch(
+          `${baseUrl}/api/repositories/${repositoryId}/learnings/settings`,
+          { headers },
+        )
+
+        expect(response.status).toBe(403)
+        expect(auditRepositoryAdministrationDenial).toHaveBeenCalledWith({
+          actorMembershipId: session.membershipId,
+          operation: "learning_settings",
+          repositoryId,
+        })
+      },
+    )
+  })
+
+  it("maps Learning settings read conflicts through the shared error responder", async () => {
+    const deps = dependencies({
+      getLearningSettings: vi
+        .fn()
+        .mockRejectedValue(
+          new LearningsError(
+            503,
+            "repository_authority_unavailable",
+            "Repository access is temporarily unavailable. Try again.",
+          ),
+        ),
+    })
+
+    await withRoute(
+      "get",
+      "/api/repositories/:repositoryId/learnings/settings",
+      getLearningSettings(deps),
+      async (baseUrl) => {
+        const response = await fetch(
+          `${baseUrl}/api/repositories/${repositoryId}/learnings/settings`,
+          { headers },
+        )
+
+        expect(response.status).toBe(503)
+        expect(await response.json()).toEqual({
+          code: "repository_authority_unavailable",
+          error: "Repository access is temporarily unavailable. Try again.",
+        })
+      },
+    )
+  })
+
+  it("returns the repository with saved Learning settings", async () => {
+    const deps = dependencies({
+      changeLearningSettings: vi.fn().mockResolvedValue({
+        notes: { allowed: true, changedBy: "mona", changedAt: "2026-11-18T10:00:00Z" },
+        reviewComments: { allowed: true, changedBy: null, changedAt: null },
+      }),
+    })
+
+    await withRoute(
+      "patch",
+      "/api/repositories/:repositoryId/learnings/settings",
+      patchLearningSettings(deps),
+      async (baseUrl) => {
+        const response = await fetch(
+          `${baseUrl}/api/repositories/${repositoryId}/learnings/settings`,
+          {
+            method: "PATCH",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify({ notes: true }),
+          },
+        )
+
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+          repository,
+          notes: { allowed: true, changedBy: "mona" },
+          reviewComments: { allowed: true },
+        })
+      },
+    )
+  })
+
+  it("returns retryable feedback when a Learning settings update is busy", async () => {
+    const deps = dependencies({
+      changeLearningSettings: vi.fn().mockRejectedValue(new LearningExecutionBusyError()),
+    })
+
+    await withRoute(
+      "patch",
+      "/api/repositories/:repositoryId/learnings/settings",
+      patchLearningSettings(deps),
+      async (baseUrl) => {
+        const response = await fetch(
+          `${baseUrl}/api/repositories/${repositoryId}/learnings/settings`,
+          {
+            method: "PATCH",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify({ notes: true }),
+          },
+        )
+
+        expect(response.status).toBe(409)
+        expect(await response.json()).toEqual({
+          code: "learning_busy",
+          error: "Learning work is already running. Try again shortly.",
+        })
+      },
+    )
+  })
+
   it("returns retryable feedback when repository authority cannot be read", async () => {
     const deps = dependencies({
       authorizeRepositoryAdministration: vi

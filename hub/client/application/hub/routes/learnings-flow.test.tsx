@@ -262,7 +262,7 @@ describe("Learnings frontend integration", () => {
     expect(screen.queryByText(/Accepted by @octocat/)).not.toBeInTheDocument()
   })
 
-  it("leaves finding learnings to the daily run when Hub has one", async () => {
+  it("keeps the first-run consent action available when Hub has daily runs", async () => {
     const server = stubHubFetch(...learningsWorkspace())
     server.use(
       http.get(`/api/repositories/2001/learnings`, () =>
@@ -274,7 +274,7 @@ describe("Learnings frontend integration", () => {
     expect(
       await screen.findByRole("link", { name: "Show a visible label above every form field." }),
     ).toBeVisible()
-    expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Find learnings now" })).toBeVisible()
   })
 
   it("shows migration redaction follow-ups to the repository administrator after reload", async () => {

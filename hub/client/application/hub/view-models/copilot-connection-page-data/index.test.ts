@@ -51,6 +51,8 @@ describe("copilotConnectionPageData()", () => {
     if (data.accessDenied) throw new Error("The administrator must receive connection controls.")
     expect(data.credentialLabel).toBeNull()
     expect(data.connect?.label).toBe("Connect Copilot")
+    expect(data.connect?.consequence).toMatch(/deployment-wide review-comment consent is enabled/)
+    expect(data.connect?.confirmLabel).toMatch(/connecting or checking Copilot/)
     expect([data.description, data.connect?.consequence].join(" ")).not.toMatch(
       /operator-provided token|configured token/i,
     )

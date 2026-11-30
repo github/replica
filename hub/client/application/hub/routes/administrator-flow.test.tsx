@@ -663,7 +663,7 @@ describe("administrator frontend integration", () => {
 
       fireEvent.click(
         await screen.findByRole("checkbox", {
-          name: /confirm connecting Copilot for this Hub/i,
+          name: /confirm connecting or checking Copilot for this Hub/i,
         }),
       )
       fireEvent.click(screen.getByRole("button", { name: "Connect Copilot" }))

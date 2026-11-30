@@ -90,7 +90,7 @@ export function patch(dependencies: LearningsRouteDependencies): RequestHandler 
         response.status(403).json(denied)
         return
       }
-      response.json(updated)
+      response.json({ repository, ...updated })
     } catch (error) {
       if (!respondLearningError(response, error)) next(error)
     }
