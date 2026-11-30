@@ -218,6 +218,12 @@ it.each(["closure", "error event"])(
         sendEvent(new TextEncoder().encode(": heartbeat\n\n"))
         await Promise.resolve()
       })
+      expect(screen.getByRole("alert")).toHaveTextContent(/live updates paused/i)
+      await act(async () => {
+        if (!sendEvent) throw new Error("Expected the live connection to remain open.")
+        sendEvent(new TextEncoder().encode("event: comments\ndata: {}\n\n"))
+        await Promise.resolve()
+      })
       expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     } finally {
       view.unmount()
