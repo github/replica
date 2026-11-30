@@ -21,8 +21,18 @@ export type LearningsPageData =
       localLearningSetupCommand: string | null
       activity: LearningActivityDay[]
       today: string
-      /** Only for Hubs without daily runs, which otherwise could never find learnings. */
+      /** An explicit run can establish first-run consent even when daily runs are on. */
       run: { path: string } | null
+      runHistory: {
+        credits: string | null
+        runs: {
+          id: number
+          state: string
+          started: string
+          result: string | null
+          usage: string | null
+        }[]
+      } | null
       agentsPath: string | null
       /** Null for people who can change neither the budget nor this repository. */
       evaluationsPath: string | null
