@@ -338,7 +338,8 @@ export async function connectCopilot({ token, sdk } = {}) {
       const usage = []
       const message = { prompt, ...(attachments?.length ? { attachments } : {}) }
       let authorizationFailed = false
-      async function send(turn, request = message, responseSchema = schema) {
+      async function send(turn, request = message, ...schemaArgument) {
+        const responseSchema = schemaArgument.length ? schemaArgument[0] : schema
         if (!authorizeSend) return turn.send(request, responseSchema, timeoutMs)
         let sendFailed = false
         try {
@@ -398,7 +399,11 @@ export async function connectCopilot({ token, sdk } = {}) {
           usage: [...usage, ...auto.usage],
         }
       } catch (error) {
-        if (authorizationFailed) throw error
+        if (authorizationFailed) {
+          if (error instanceof LearningError)
+            error.details = { ...error.details, usage: [...usage, ...(auto?.usage ?? [])] }
+          throw error
+        }
         const failure = copilotError(error)
         failure.details = { ...failure.details, usage: [...usage, ...(auto?.usage ?? [])] }
         throw failure
