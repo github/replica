@@ -345,6 +345,31 @@ describe("labelComments()", () => {
         if (comment.label) assert.ok(!asked.includes(comment.id))
   })
 
+  it("refreshes theme annotations while relabeling multiple batches", async (t) => {
+    const store = await storeWith({ log: lengthened(weekOneLog()) })
+    t.after(() => store.close())
+    const initial = await labelComments(store, COPILOT, {
+      labeler: fakeLabeler(),
+      maxRequests: 1,
+    })
+    assert.ok(initial.labeled > 0)
+    assert.ok(initial.remaining > 0)
+
+    const labeler = fakeLabeler({
+      label: () => ({
+        theme: {
+          key: "visible-form-labels-v2",
+          statement: "Show a visible label above every form field.",
+        },
+      }),
+    })
+    const result = await labelComments(store, COPILOT, { labeler, relabel: true })
+
+    assert.ok(labeler.requests.length > 1)
+    assert.equal(result.remaining, 0)
+    assert.equal(result.labeled, result.considered)
+  })
+
   it("keeps uncapped multi-group labeling as the default", async () => {
     const log = weekOneLog()
     for (const call of log.calls)

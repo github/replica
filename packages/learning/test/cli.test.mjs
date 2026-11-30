@@ -24,6 +24,7 @@ import { PassThrough, Readable } from "node:stream"
 import { after, describe, it } from "node:test"
 import { setTimeout } from "node:timers/promises"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import pg from "pg"
 import {
   REMOTE,
   weekOneLabels,
@@ -3750,7 +3751,7 @@ describe("replica-learning CLI: guard rails", () => {
     }
   })
 
-  it("keeps a long note thread and its chat across repeated submissions", async () => {
+  it("keeps incoming offsets when splitting a long note thread across submissions", async () => {
     const repo = checkout("mcp-long-note-thread")
     const grant = (
       await ok(repo, [
@@ -3777,7 +3778,11 @@ describe("replica-learning CLI: guard rails", () => {
       sessionId: "long-note",
       messages: [{ role: "user", text: "Review this note." }],
       pickAndPolishNotes: [
-        { localId: "note-1", body: "Original note", thread: { messages: replies } },
+        {
+          localId: "note-1",
+          body: "Original note",
+          thread: { messageOffset: 5000, messages: replies },
+        },
       ],
     }
     try {
@@ -3804,6 +3809,16 @@ describe("replica-learning CLI: guard rails", () => {
       assert.deepEqual(
         events.map((event) => event.payload.text),
         ["Original note", ...Array.from({ length: 202 }, (_, index) => `Reply ${index}`)],
+      )
+      assert.deepEqual(
+        events
+          .filter((event) => /^Reply (0|199|200)$/.test(event.payload?.text ?? ""))
+          .map((event) => [event.payload.text, event.payload.sequence]),
+        [
+          ["Reply 0", 5001],
+          ["Reply 199", 5200],
+          ["Reply 200", 5201],
+        ],
       )
       assert.ok(after.events.some((event) => event.payload.text === "Review this note."))
       for (const event of before.events)
@@ -5278,6 +5293,47 @@ describe("replica-learning CLI: local learning setup", () => {
       "Remote learning provider stores data at the team's learning cluster and sends data to learning.example:443",
     )
     assert.equal(learningStorageLocation(customProvider), undefined)
+  })
+
+  it("shows the PostgreSQL driver destination after resolving the environment", async (t) => {
+    const repo = checkout("postgres-consent-environment")
+    const configPath = path.join(repo, ".replica", "learning", "config.json")
+    const config = JSON.parse(readFileSync(configPath, "utf8"))
+    writeFileSync(configPath, JSON.stringify({ ...config, memory: { provider: "postgres" } }))
+    const env = {
+      REPLICA_LEARNING_DATABASE_URL:
+        "postgresql://learning-user:private-password@/replica?sslmode=verify-full",
+      PGHOST: "learning.example",
+      PGPORT: "6432",
+      PGDATABASE: "learning_store",
+    }
+    const previous = Object.fromEntries(
+      ["PGHOST", "PGPORT", "PGDATABASE"].map((key) => [key, process.env[key]]),
+    )
+    Object.assign(process.env, {
+      PGHOST: env.PGHOST,
+      PGPORT: env.PGPORT,
+      PGDATABASE: env.PGDATABASE,
+    })
+    t.after(() => {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    })
+
+    const driver = new pg.Client({ connectionString: env.REPLICA_LEARNING_DATABASE_URL })
+    const environment = await resolveEnvironment({ cwd: repo, env })
+    const destination = learningStorageLocation(environment)
+
+    assert.deepEqual(
+      { host: driver.host, port: driver.port, database: driver.database },
+      { host: env.PGHOST, port: Number(env.PGPORT), database: "replica" },
+    )
+    assert.equal(
+      destination,
+      `PostgreSQL database ${driver.database} at ${driver.host}:${driver.port} (replica_learning schema)`,
+    )
   })
 
   it("shows a custom provider's declared destination before asking to learn from chats", async () => {

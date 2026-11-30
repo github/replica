@@ -45,6 +45,10 @@ describe("createLearningMcpServer", () => {
         eachRequest.client.getInstructions(),
         /When the session ends, call submit_session/,
       )
+      const atEndSubmit = (await atEnd.client.listTools()).tools.find(
+        ({ name }) => name === "submit_session",
+      )
+      assert.match(atEndSubmit.description, /When the session ends, call submit_session/)
     } finally {
       await Promise.all([
         atEnd.client.close(),

@@ -59,8 +59,7 @@ export async function labelComments(
     ? comments.filter((event) => since === undefined || event.at >= since)
     : waiting
   const chosen = new Set(selected.slice(0, limit).map((event) => event.id))
-  const themeEntries = knownThemes(annotations)
-  const themes = themeEntries.map(({ key, statement }) => ({ key, statement }))
+  let themeEntries = knownThemes(annotations)
   const result = {
     considered: 0,
     labeled: 0,
@@ -76,6 +75,13 @@ export async function labelComments(
   try {
     for (const batch of groups) {
       if (maxRequests !== undefined && invocations >= maxRequests) break
+      if (relabel && result.considered > 0) {
+        const current = await store.queryObservations(context, { purpose: "review" })
+        themeEntries = knownThemes(
+          labelingView(current.episodes, current.events, context.principal.id, since).annotations,
+        )
+      }
+      const themes = themeEntries.map(({ key, statement }) => ({ key, statement }))
       const asked = new Set(
         batch.flatMap((thread) =>
           thread.comments.filter((comment) => comment.label).map((comment) => comment.id),

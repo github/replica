@@ -110,7 +110,7 @@ const LABEL_FIELDS = Object.freeze([
 
 function validLabels(labels, requested) {
   const seen = new Set()
-  for (const label of labels) {
+  return labels.filter((label) => {
     if (
       !label ||
       typeof label !== "object" ||
@@ -134,8 +134,8 @@ function validLabels(labels, requested) {
     )
       return false
     seen.add(label.comment)
-  }
-  return true
+    return true
+  })
 }
 
 // The SDK asks for a Zod-compatible schema: something that describes JSON and parses it. The
@@ -248,12 +248,12 @@ export function createCopilotLabeler({
           thread.comments.filter((comment) => comment.label).map((comment) => comment.id),
         ),
       )
-      if (Object.keys(result).length !== 1 || !validLabels(result.labels, requested))
+      if (Object.keys(result).length !== 1)
         throw new LearningError("unavailable", "Copilot answered with invalid label data.", {
           usage,
         })
       return {
-        labels: result.labels.map((label) => ({
+        labels: validLabels(result.labels, requested).map((label) => ({
           comment: label?.comment,
           theme: { key: label?.themeKey, statement: label?.statement },
           signal: label?.signal,
