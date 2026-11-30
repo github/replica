@@ -729,4 +729,183 @@ describe("useSavedNotes()", () => {
       vi.useRealTimers()
     }
   })
+
+  it("reports a background read failure after two consecutive failures and clears it on recovery", async () => {
+    vi.useFakeTimers()
+    const state = {
+      identity: "notes",
+      revision: 1,
+      notes: [],
+      syncError: null,
+      activeBatch: null,
+    }
+    let failedReads = 0
+    const fetch = vi.fn((path: string, options?: RequestInit) => {
+      if (path === "/api/improvement-notes/sync") return Promise.resolve(Response.json(state))
+      if (path === "/api/improvement-notes" && options?.method !== "POST" && failedReads > 0) {
+        failedReads--
+        return Promise.reject(new Error("Offline"))
+      }
+      return Promise.resolve(Response.json(state))
+    })
+    vi.stubGlobal("fetch", fetch)
+    const view = renderHook(() => useSavedNotes("local"))
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      failedReads = 2
+      await act(() => vi.advanceTimersByTimeAsync(3000))
+      expect(view.result.current.error).toBe("")
+
+      await act(() => vi.advanceTimersByTimeAsync(3000))
+      expect(view.result.current.error).toMatch(/load your notes.*extension/i)
+
+      await act(() => vi.advanceTimersByTimeAsync(3000))
+      expect(view.result.current.error).toBe("")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("reports the initial background notes load failure immediately", async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) =>
+        path === "/api/improvement-notes/sync"
+          ? Promise.resolve(Response.json({}))
+          : Promise.reject(new Error("Offline")),
+      ),
+    )
+    const view = renderHook(() => useSavedNotes("local"))
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(view.result.current.error).toMatch(/load your notes.*extension/i)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("reports a persisted sync failure on the initial load", async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({
+            identity: "notes",
+            revision: 1,
+            notes: [],
+            syncError: "Hub sync failed: Offline.",
+            syncErrorTransient: true,
+            activeBatch: null,
+          }),
+        ),
+      ),
+    )
+    const view = renderHook(() => useSavedNotes("local"))
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(view.result.current.state?.syncError).toBe("Hub sync failed: Offline.")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("reports transient sync results only after two attempts, not repeated reads", async () => {
+    vi.useFakeTimers()
+    const state = {
+      identity: "notes",
+      revision: 1,
+      notes: [],
+      syncError: null as string | null,
+      syncErrorTransient: false,
+      activeBatch: null,
+    }
+    let offline = false
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (path.endsWith("/sync")) {
+          state.syncError = offline ? "Hub sync failed: Offline." : null
+          state.syncErrorTransient = offline
+        }
+        return Promise.resolve(Response.json(state))
+      }),
+    )
+    const view = renderHook(() => useSavedNotes("local"))
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      offline = true
+      await act(() => vi.advanceTimersByTimeAsync(18_000))
+      expect(view.result.current.state?.syncError).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(3000))
+      expect(view.result.current.state?.syncError).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(15_000))
+      expect(view.result.current.state?.syncError).toBe("Hub sync failed: Offline.")
+      offline = false
+      await act(() => vi.advanceTimersByTimeAsync(18_000))
+      expect(view.result.current.state?.syncError).toBeNull()
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(["Access revoked.", "Copilot dispatch failed or its outcome is unknown."])(
+    "reports a non-transient sync result immediately: %s",
+    async (message) => {
+      vi.useFakeTimers()
+      let failed = false
+      const state = { identity: "notes", revision: 1, notes: [], activeBatch: null }
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() =>
+          Promise.resolve(
+            Response.json({
+              ...state,
+              syncError: failed ? message : null,
+              syncErrorTransient: false,
+            }),
+          ),
+        ),
+      )
+      const view = renderHook(() => useSavedNotes("local"))
+      try {
+        await act(() => vi.advanceTimersByTimeAsync(0))
+        failed = true
+        await act(() => vi.advanceTimersByTimeAsync(18_000))
+        expect(view.result.current.state?.syncError).toBe(message)
+      } finally {
+        view.unmount()
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it("reports lost access during synchronization without retaining notes", async () => {
+    vi.useFakeTimers()
+    const state = { identity: "notes", revision: 1, notes: [], syncError: null, activeBatch: null }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path.endsWith("/sync")
+            ? Response.json({ error: "Access revoked." }, { status: 403 })
+            : Response.json(state),
+        ),
+      ),
+    )
+    const view = renderHook(() => useSavedNotes("local"))
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(view.result.current.state).toBeNull()
+      expect(view.result.current.error).toBe("Access revoked.")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
 })
