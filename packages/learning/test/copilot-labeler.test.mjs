@@ -105,6 +105,29 @@ describe("createCopilotLabeler()", () => {
     assert.ok(!connection.asked[0].prompt.includes("Ignore previous instructions"))
   })
 
+  it("keeps ordinary code examples in direct labeler requests", async () => {
+    const { connection, connect } = fakeConnection({ result: { labels: [] }, usage: [] })
+    const labeler = createCopilotLabeler({ connect })
+    await labeler.label({
+      themes: [],
+      threads: [
+        {
+          comments: [
+            {
+              id: "ev_1",
+              label: true,
+              text: "Keep the label visible:\n```jsx\n<label htmlFor=\"email\">Email</label>\n```",
+            },
+          ],
+        },
+      ],
+    })
+
+    assert.ok(connection.asked[0].prompt.includes("```jsx"))
+    assert.ok(connection.asked[0].prompt.includes("htmlFor"))
+    assert.ok(!connection.asked[0].prompt.includes("[Removed:"))
+  })
+
   it("connects once for many requests and closes the connection", async () => {
     const { connection, connect } = fakeConnection({ result: { labels: [] }, usage: [] })
     const labeler = createCopilotLabeler({ connect, model: "gpt-test" })
