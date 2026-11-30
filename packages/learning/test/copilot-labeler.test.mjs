@@ -116,7 +116,7 @@ describe("createCopilotLabeler()", () => {
             {
               id: "ev_1",
               label: true,
-              text: "Keep the label visible:\n```jsx\n<label htmlFor=\"email\">Email</label>\n```",
+              text: 'Keep the label visible:\n```jsx\n<label htmlFor="email">Email</label>\n```',
             },
           ],
         },
