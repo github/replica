@@ -663,6 +663,10 @@ class NotificationDeliveryConcurrencyTest < ActiveSupport::TestCase
     Repository.where(id: @repository.id).delete_all if @repository
     GithubIdentity.where(id: @identity.id).delete_all if @identity
     User.where(id: [ @recipient&.id, @actor&.id ].compact).delete_all
+    if @configuration
+      SecurityAuditEvent.where(action: "github_app_setup.exchange")
+        .where("json_extract(context, '$.github_app_configuration_id') = ?", @configuration.id).delete_all
+    end
     GithubAppConfiguration.where(id: @configuration.id).delete_all if @configuration
   end
 
