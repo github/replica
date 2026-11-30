@@ -14,9 +14,18 @@
   gap: var(--hub-space-8);
 }
 
-.share-links__internal-description {
+.share-links__internal-description,
+.share-links__external-description {
   margin: 0;
   color: var(--hub-fg-muted);
+}
+
+.share-links__external {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hub-space-8);
+  padding-block-start: var(--hub-space-24);
+  border-top: 1px solid var(--hub-border-muted);
 }
 
 .share-links__internal .share-link-item__actions {

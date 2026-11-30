@@ -1,4 +1,4 @@
-import { InfoIcon, LinkExternalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
+import { LinkExternalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
 import { Button, Checkbox, FormControl, Heading, Tooltip } from "@primer/react-brand/esm"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
@@ -176,12 +176,9 @@ export function ShareLinksPage({
         <ShareLinksContent
           labels={{
             heading: shareCopy.title,
-            description: (
-              <span className="canvas-share-description">
-                <InfoIcon aria-hidden="true" />
-                {shareCopy.description}
-              </span>
-            ),
+            description: shareCopy.description,
+            externalHeading: shareCopy.public,
+            externalDescription: shareCopy.warning,
             noBuildHeading: shareCopy.noBuildHeading,
             noBuildLabel: shareCopy.noBuild,
             emptyHeading: shareCopy.emptyHeading,
@@ -210,11 +207,11 @@ export function ShareLinksPage({
                   error={controlSettings.error}
                 />
               ) : null}
-              <section className="canvas-share-internal" aria-label={shareCopy.internal}>
-                <Heading as="h2" size="6">
+              <section className="share-links__internal" aria-label={shareCopy.internal}>
+                <Heading as="h2" size="5">
                   {shareCopy.internal}
                 </Heading>
-                <p>{shareCopy.internalDescription}</p>
+                <p className="share-links__internal-description">{shareCopy.internalDescription}</p>
                 {internalShareUrl && build ? (
                   <>
                     {prototype?.supportsLatestBuildLinks !== true ? (
@@ -251,12 +248,10 @@ export function ShareLinksPage({
                   <p role="status">{shareCopy.internalUnavailable}</p>
                 ) : null}
               </section>
-              <div className="canvas-share-public-header">
-                <Heading as="h2" size="6">
-                  {shareCopy.public}
-                </Heading>
-                <p>{shareCopy.warning}</p>
-              </div>
+            </>
+          }
+          externalFeedback={
+            <>
               {prototype && !canManage ? (
                 <p role="status">
                   {prototype.canManageShareLinks === false

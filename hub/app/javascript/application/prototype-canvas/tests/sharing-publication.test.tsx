@@ -7,6 +7,7 @@ import {
   publicationState,
 } from "@utils/resolve-prototype-publication/fixtures"
 import { sharingFixture } from "./sharing-fixture"
+import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import { isHubStatusRequest } from "./is-hub-status-request"
 import { App } from ".."
 
@@ -23,9 +24,9 @@ describe("App()", () => {
     await screen.findByRole("button", { name: "Published" })
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     const page = await screen.findByRole("main", { name: "Share prototype" })
-    expect(
-      await within(page).findByRole("textbox", { name: "Internal prototype link" }),
-    ).toHaveValue(`${importedPrototype.build!.url}?build=latest&view=minimized`)
+    expect(await within(page).findByRole("textbox", { name: shareCopy.internal })).toHaveValue(
+      `${importedPrototype.build!.url}?build=latest&view=minimized`,
+    )
     expect(
       within(page).queryByRole("button", { name: "Create share link" }),
     ).not.toBeInTheDocument()

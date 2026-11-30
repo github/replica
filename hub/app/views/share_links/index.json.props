@@ -10,6 +10,8 @@ json.branchName @prototype.branch_name
 json.branchPath repository_prototype_path(@repository.route_id, @prototype)
 json.heading t("share_links.index.heading")
 json.description t("share_links.index.description")
+json.externalHeading t("share_links.index.external_heading")
+json.externalDescription t("share_links.index.external_description")
 json.internalHeading t("share_links.index.internal_heading")
 json.internalDescription t("share_links.index.internal_description")
 json.internalCopyLabel t("share_links.index.internal_copy")

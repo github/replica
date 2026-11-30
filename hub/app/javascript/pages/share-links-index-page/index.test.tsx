@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import type { ComponentProps } from "react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -54,8 +54,6 @@ const PAGE_DATA: ShareLinksIndexPageData = {
       url: "http://replica.localhost:19500/share/12345678-1234-1234-1234-123456789abc",
     },
   ],
-  internalHeading: "Internal prototype link",
-  internalDescription: "People with repository access can open this prototype.",
   internalCopyLabel: "Copy internal prototype link",
   internalOpenLabel: "Open internal prototype link",
   fullScreenPreviewLabel: "Full screen preview",
@@ -65,10 +63,18 @@ const PAGE_DATA: ShareLinksIndexPageData = {
 describe("ShareLinksIndexPage()", () => {
   it("explains public access and commenting before creation", () => {
     render(<ShareLinksIndexPage data={PAGE_DATA} />, { wrapper: HubThemeProvider })
+    const internal = screen.getByRole("region", { name: PAGE_DATA.internalHeading })
+    const external = screen.getByRole("region", { name: PAGE_DATA.externalHeading })
     expect(
-      screen.getByText(/Anyone with a link can view its Build without signing in/),
+      within(external).getByText(/Anyone with a link can view its Build without signing in/),
     ).toHaveTextContent("cannot view or add comments")
-    expect(screen.getByRole("button", { name: "Create share link" })).toBeInTheDocument()
+    expect(
+      within(internal).getByRole("textbox", { name: PAGE_DATA.internalHeading }),
+    ).toBeInTheDocument()
+    expect(within(external).getByRole("button", { name: "Create share link" })).toBeInTheDocument()
+    expect(internal.compareDocumentPosition(external) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it("explains disabled sharing without a create form or remembered public links", () => {
@@ -83,7 +89,7 @@ describe("ShareLinksIndexPage()", () => {
     const internalUrl = new URL(PAGE_DATA.closePath!, window.location.href)
     internalUrl.searchParams.set("build", "latest")
     internalUrl.searchParams.append("view", "minimized")
-    expect(screen.getByRole("textbox", { name: "Internal prototype link" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: PAGE_DATA.internalHeading })).toHaveValue(
       internalUrl.toString(),
     )
   })
@@ -107,7 +113,7 @@ describe("ShareLinksIndexPage()", () => {
       { wrapper: HubThemeProvider },
     )
     const checkbox = screen.getByRole("checkbox", { name: "Full screen preview" })
-    const input = screen.getByRole("textbox", { name: "Internal prototype link" })
+    const input = screen.getByRole("textbox", { name: PAGE_DATA.internalHeading })
     const open = screen.getByRole("link", { name: "Open internal prototype link" })
     const expected = new URL(PAGE_DATA.closePath!, window.location.href)
     expected.searchParams.set("build", "latest")
@@ -159,7 +165,7 @@ describe("ShareLinksIndexPage()", () => {
     expect(screen.queryByRole("combobox", { name: "Build" })).not.toBeInTheDocument()
     const restored = new URL(PAGE_DATA.closePath!, window.location.href)
     restored.searchParams.set("build", "latest")
-    expect(screen.getByRole("textbox", { name: "Internal prototype link" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: PAGE_DATA.internalHeading })).toHaveValue(
       restored.toString(),
     )
   })
@@ -178,7 +184,7 @@ describe("ShareLinksIndexPage()", () => {
     const expected = new URL(data.branchPath, window.location.href)
     expected.searchParams.set("build", "latest")
     expected.searchParams.append("view", "minimized")
-    expect(screen.getByRole("textbox", { name: "Internal prototype link" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: PAGE_DATA.internalHeading })).toHaveValue(
       expected.toString(),
     )
     expect(screen.getByRole("link", { name: "Open internal prototype link" })).toHaveAttribute(
@@ -197,7 +203,7 @@ describe("ShareLinksIndexPage()", () => {
     )
     expect(screen.queryByRole("checkbox", { name: "Full screen preview" })).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("textbox", { name: "Internal prototype link" }),
+      screen.queryByRole("textbox", { name: PAGE_DATA.internalHeading }),
     ).not.toBeInTheDocument()
 
     rerender(
@@ -276,7 +282,7 @@ describe("ShareLinksIndexPage()", () => {
       "/repositories/2001/prototypes/1",
     )
     expect(
-      screen.getByRole("heading", { name: "Share links", level: 2 }).closest("header"),
+      screen.getByRole("heading", { name: PAGE_DATA.heading, level: 2 }).closest("header"),
     ).toHaveClass("hub-content-page-header")
     expect(screen.getByRole("button", { name: "Choose build, v2" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
@@ -296,7 +302,7 @@ describe("ShareLinksIndexPage()", () => {
       wrapper: HubThemeProvider,
     })
 
-    expect(screen.getByRole("heading", { name: "Share links" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: PAGE_DATA.heading })).toBeInTheDocument()
     expect(screen.getByLabelText("Label")).toHaveAttribute("maxlength", "100")
     expect(screen.getByLabelText("Expires after")).toHaveValue("seven_days")
     expect(container.querySelector('input[name="share_link[build_number]"]')).toHaveValue("2")
@@ -368,7 +374,7 @@ describe("ShareLinksIndexPage()", () => {
     expect(screen.getByRole("heading", { name: "No successful Build" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("textbox", { name: "Internal prototype link" }),
+      screen.queryByRole("textbox", { name: PAGE_DATA.internalHeading }),
     ).not.toBeInTheDocument()
   })
 
