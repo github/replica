@@ -1135,6 +1135,71 @@ it("advances a configured GitHub provider from the verified database revision on
   expect(test.uploads).toEqual([])
 })
 
+it.each([
+  { outcome: "enables", consent: "true", live: "false" },
+  { outcome: "disables", consent: "false", live: "true" },
+])("$outcome Learning consent without changing other runtime settings", async ({ consent, live }) => {
+  const test = await scenario()
+  const key = "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"
+  test.state.environment[key] = live
+  const environment = { ...test.state.environment }
+  vi.mocked(test.ui.select).mockResolvedValue(consent)
+
+  await postSetupAzure(test.target, {
+    action: "learning",
+    run: test.run,
+    ui: test.ui,
+    request: test.request,
+  })
+
+  const saved = JSON.parse(await readFile(test.inputsPath, "utf8")) as PostInputs
+  expect(saved.runtime_environment_variables).toEqual({
+    ...test.inputs.runtime_environment_variables,
+    [key]: consent,
+  })
+  expect(test.state.environment).toEqual({ ...environment, [key]: consent })
+})
+
+it("resumes saved Learning consent and links the operator to Copilot on the deployed Hub", async () => {
+  const test = await scenario()
+  const progress = await postSetupProgress(
+    { config: test.target.config, directory: test.directory, ui: test.ui },
+    "learning",
+    test.inputs,
+  )
+  await progress.saveAnswer("learningConsent", "true")
+  test.state.recovery = "resume"
+
+  const result = await postSetupAzure(test.target, {
+    action: "learning",
+    run: test.run,
+    ui: test.ui,
+    request: test.request,
+  })
+
+  expect(test.ui.select).toHaveBeenCalledOnce()
+  expect(test.state.environment.REPLICA_LEARNING_REVIEW_COMMENT_CONSENT).toBe("true")
+  expect(result).toContain(`${test.origin}/settings/copilot`)
+  expect(result).not.toContain("/settings/github/setup")
+})
+
+it("rejects an unrelated change to proxy settings before applying Learning consent", async () => {
+  const test = await scenario()
+  test.state.environment.HUB_TRUSTED_PROXY_HOPS = "3"
+
+  await expect(
+    postSetupAzure(test.target, {
+      action: "learning",
+      run: test.run,
+      ui: test.ui,
+      request: test.request,
+    }),
+  ).rejects.toThrow(/unrelated deployed runtime settings/i)
+
+  expectNoDeploymentMutation(test)
+  expect(await readFile(test.inputsPath, "utf8")).toBe(test.original)
+})
+
 it("does not apply an unrelated stale proxy setting during GitHub configuration", async () => {
   const test = await scenario()
   await configuredGithub(test)
