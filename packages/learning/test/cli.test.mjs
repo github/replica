@@ -5392,7 +5392,7 @@ describe("replica-learning CLI: local learning setup", () => {
     writeFileSync(configPath, JSON.stringify({ ...config, memory: { provider: "postgres" } }))
     const env = {
       REPLICA_LEARNING_DATABASE_URL:
-        "postgresql://learning-user:private-password@/replica?sslmode=verify-full",
+        "postgresql://learning-user:private-password@/?sslmode=verify-full",
       PGHOST: "learning.example",
       PGPORT: "6432",
       PGDATABASE: "learning_store",
@@ -5418,7 +5418,7 @@ describe("replica-learning CLI: local learning setup", () => {
 
     assert.deepEqual(
       { host: driver.host, port: driver.port, database: driver.database },
-      { host: env.PGHOST, port: Number(env.PGPORT), database: "replica" },
+      { host: env.PGHOST, port: Number(env.PGPORT), database: env.PGDATABASE },
     )
     assert.equal(
       destination,
