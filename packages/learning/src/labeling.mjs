@@ -5,6 +5,7 @@ import { oneLine } from "./recall.mjs"
 import { feedbackText } from "./records.mjs"
 import { stableReviewer } from "./sources/hub-review-comments.mjs"
 import { isTimestamp } from "./time.mjs"
+import { withoutModelInstructions } from "./untrusted.mjs"
 
 const SLUG = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/
 const BATCH_CHARS = 16_000
@@ -294,19 +295,6 @@ function labelingView(episodes, events, principalId, since) {
   }
 }
 
-// Phrases that address the model rather than describe a design. Design feedback has no
-// reason to use them, so matching comments are replaced instead of partly cleaned.
-const DIRECTIVE =
-  /\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:instructions?|rules|prompts?)\b|\bsystem prompt\b|\b(?:system|developer) message\b|<\/?(?:system|assistant|user|untrusted_evidence)\b/i
-
-/**
- * Comment text the labeler may read. A comment that tries to give the labeler orders is
- * replaced with a fixed note, so it cannot steer the themes a person later reviews.
- */
-function withoutDirectives(text) {
-  return DIRECTIVE.test(text) ? "[Removed: this comment tried to direct the labeler.]" : text
-}
-
 /** Why a label cannot be recorded, or null. Each asked comment takes at most one label. */
 function labelProblem(label, asked) {
   if (!label || typeof label !== "object") return "It is not a label."
@@ -367,7 +355,7 @@ function threadsOf(comments, chosen) {
       comments: inOrder(list).map((event) => ({
         id: event.id,
         label: chosen.has(event.id),
-        text: withoutDirectives(oneLine(feedbackText(event))).slice(0, COMMENT_CHARS),
+        text: withoutModelInstructions(oneLine(feedbackText(event))).slice(0, COMMENT_CHARS),
         ...where(event.payload.context),
       })),
     }))
