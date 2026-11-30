@@ -47,7 +47,7 @@ const labelSchema = z
   .loose()
 const consolidateSchema = z
   .object({
-    status: z.string(),
+    status: z.enum(["complete", "incomplete"]),
     proposals: z.array(z.object({ updatedAt: z.string().optional() }).loose()),
     overBudget: z.number().int().nonnegative().optional(),
   })
@@ -76,6 +76,7 @@ export async function processLearningRun(
       input:
         | {
             state: "SUCCEEDED"
+            reviewCommentsImported: boolean
             suggestions: number
             suggestionsRemaining: number
             finishedAt: Date
@@ -105,6 +106,7 @@ export async function processLearningRun(
       turnedOff: boolean
       hubAdministrator: string | null
       repositoryGrantId: string | null
+      noteGrantId: string | null
     }>
     recordRepositoryReviewCommentGrant(repositoryId: string, grantId: string): Promise<unknown>
     prepare(repositoryId: string): Promise<{
@@ -182,9 +184,11 @@ export async function processLearningRun(
         }
         actor = `human:${requester}`
       }
-      const snapshot = current.reviewCommentsDue
-        ? await dependencies.capture(current.repositoryId)
-        : null
+      const consent = await dependencies.reviewCommentConsent(current.repositoryId)
+      const snapshot =
+        current.reviewCommentsDue && !consent.turnedOff
+          ? await dependencies.capture(current.repositoryId)
+          : null
       if (
         snapshot &&
         (!current.snapshotDigest ||
@@ -204,129 +208,149 @@ export async function processLearningRun(
         )
       }
       const common = learningStoreArguments(store)
+      let reviewGrantIds: string[] = []
+      async function recheckDeploymentConsent(ids: string[]) {
+        if (!ids.length || !consent.hubAdministrator) return
+        const latest = await dependencies.reviewCommentConsent(store.repositoryId)
+        if (
+          latest.turnedOff ||
+          (!latest.hubAdministrator && ids.some((id) => id !== latest.repositoryGrantId))
+        ) {
+          throw new LearningCommandError(
+            "grant_inactive",
+            "Consent to use this repository's review comments ended.",
+          )
+        }
+      }
       if (snapshot) {
-        const consent = await dependencies.reviewCommentConsent(current.repositoryId)
-        if (!consent.turnedOff) {
-          const grants = grantListSchema.parse(
-            await dependencies.runCommand(["grants", "list", ...common], { signal }),
+        const grants = grantListSchema.parse(
+          await dependencies.runCommand(["grants", "list", ...common], { signal }),
+        )
+        const sourceGrants = grants.filter(
+          (entry) =>
+            entry.grant.sources.length === 1 && entry.grant.sources[0] === "hub_review_comments",
+        )
+        const humanSourceGrants = sourceGrants.filter(
+          (entry) => entry.grant.grantedBy.kind === "human",
+        )
+        let consentedGrants = consent.hubAdministrator
+          ? humanSourceGrants
+          : humanSourceGrants.filter((entry) => entry.grant.id === consent.repositoryGrantId)
+        if (!consent.hubAdministrator && !consent.repositoryGrantId) {
+          const legacyGrants = humanSourceGrants.filter(
+            (entry) =>
+              entry.grant.basis ===
+                "A repository administrator explicitly requested this learning run." &&
+              entry.grant.purposes.includes("review") &&
+              entry.grant.purposes.includes("instruction"),
           )
-          const sourceGrants = grants.filter((entry) =>
-            entry.grant.sources.includes("hub_review_comments"),
-          )
-          const humanSourceGrants = sourceGrants.filter(
-            (entry) => entry.grant.grantedBy.kind === "human",
-          )
-          let consentedGrants = consent.hubAdministrator
-            ? humanSourceGrants
-            : humanSourceGrants.filter((entry) => entry.grant.id === consent.repositoryGrantId)
-          if (!consent.hubAdministrator && !consent.repositoryGrantId) {
-            const legacyGrants = humanSourceGrants.filter(
-              (entry) =>
-                entry.grant.basis ===
-                  "A repository administrator explicitly requested this learning run." &&
-                entry.grant.purposes.includes("review") &&
-                entry.grant.purposes.includes("instruction"),
-            )
-            const legacyGrant =
-              legacyGrants.find(
-                (entry) =>
-                  !entry.expired &&
-                  entry.activePurposes.includes("review") &&
-                  entry.activePurposes.includes("instruction"),
-              ) ?? legacyGrants[0]
-            if (legacyGrant) {
-              await dependencies.recordRepositoryReviewCommentGrant(
-                current.repositoryId,
-                legacyGrant.grant.id,
-              )
-              consentedGrants = [legacyGrant]
-            }
-          }
-          let grantIds = consentedGrants
-            .filter(
+          const legacyGrant =
+            legacyGrants.find(
               (entry) =>
                 !entry.expired &&
                 entry.activePurposes.includes("review") &&
                 entry.activePurposes.includes("instruction"),
+            ) ?? legacyGrants[0]
+          if (legacyGrant) {
+            await dependencies.recordRepositoryReviewCommentGrant(
+              current.repositoryId,
+              legacyGrant.grant.id,
             )
-            .map((entry) => entry.grant.id)
-          if (grantIds.length === 0) {
-            if (
-              !consent.hubAdministrator &&
-              consentedGrants.some((entry) =>
-                entry.grant.purposes.some(
-                  (purpose) => purpose === "review" || purpose === "instruction",
-                ),
-              )
-            ) {
-              throw new LearningCommandError(
-                "grant_inactive",
-                "Consent to use this repository's review comments ended.",
-              )
-            }
-            const consenter = current.scheduled ? consent.hubAdministrator : actor
-            if (!consenter) {
-              throw new LearningCommandError(
-                "grant_required",
-                "A Hub administrator must reconnect Copilot, or a repository administrator must request the first learning run.",
-              )
-            }
-            const grant = addedGrantSchema.parse(
-              await dependencies.runCommand(
-                [
-                  "grants",
-                  "add",
-                  "--purpose",
-                  "review",
-                  "--purpose",
-                  "instruction",
-                  "--source",
-                  "hub_review_comments",
-                  "--basis",
-                  current.scheduled
-                    ? "A Hub administrator agreed to learn from every repository's review comments when connecting Copilot."
-                    : "A repository administrator explicitly requested this learning run.",
-                  "--by",
-                  consenter,
-                  ...common,
-                ],
-                { signal },
+            consentedGrants = [legacyGrant]
+          }
+        }
+        let grantIds = consentedGrants
+          .filter(
+            (entry) =>
+              !entry.expired &&
+              entry.activePurposes.includes("review") &&
+              entry.activePurposes.includes("instruction"),
+          )
+          .map((entry) => entry.grant.id)
+        if (grantIds.length === 0) {
+          if (
+            !consent.hubAdministrator &&
+            consentedGrants.some((entry) =>
+              entry.grant.purposes.some(
+                (purpose) => purpose === "review" || purpose === "instruction",
               ),
             )
-            grantIds = [grant.id]
-            if (!current.scheduled) {
-              await dependencies.recordRepositoryReviewCommentGrant(current.repositoryId, grant.id)
-            }
+          ) {
+            throw new LearningCommandError(
+              "grant_inactive",
+              "Consent to use this repository's review comments ended.",
+            )
           }
+          const deployment =
+            current.scheduled && consent.hubAdministrator
+              ? await dependencies.reviewCommentConsent(current.repositoryId)
+              : null
+          const consenter = current.scheduled
+            ? deployment && !deployment.turnedOff && deployment.hubAdministrator
+            : actor
+          if (!consenter) {
+            throw new LearningCommandError(
+              "grant_required",
+              "A Hub administrator must reconnect Copilot, or a repository administrator must request the first learning run.",
+            )
+          }
+          const grant = addedGrantSchema.parse(
+            await dependencies.runCommand(
+              [
+                "grants",
+                "add",
+                "--purpose",
+                "review",
+                "--purpose",
+                "instruction",
+                "--source",
+                "hub_review_comments",
+                "--basis",
+                current.scheduled
+                  ? "A Hub administrator agreed to learn from every repository's review comments when connecting Copilot."
+                  : "A repository administrator explicitly requested this learning run.",
+                "--by",
+                consenter,
+                ...common,
+              ],
+              { signal },
+            ),
+          )
+          grantIds = [grant.id]
+          if (!current.scheduled) {
+            await dependencies.recordRepositoryReviewCommentGrant(current.repositoryId, grant.id)
+          }
+        }
 
-          const temporary = await mkdtemp(resolve(tmpdir(), "replica-learning-run-"))
-          try {
-            const collectionPath = resolve(temporary, "review-collection.json")
-            await writeFile(collectionPath, JSON.stringify(snapshot.collection), { mode: 0o600 })
-            const imported = importSchema.parse(
-              await dependencies.runCommand(
-                [
-                  "import",
-                  "hub-comments",
-                  collectionPath,
-                  ...grantIds.flatMap((grantId) => ["--grant", grantId]),
-                  "--actor",
-                  "system:replica-hub",
-                  "--redact-deleted",
-                  ...common,
-                ],
-                { signal },
-              ),
+        const temporary = await mkdtemp(resolve(tmpdir(), "replica-learning-run-"))
+        try {
+          const collectionPath = resolve(temporary, "review-collection.json")
+          await writeFile(collectionPath, JSON.stringify(snapshot.collection), { mode: 0o600 })
+          await recheckDeploymentConsent(grantIds)
+          const imported = importSchema.parse(
+            await dependencies.runCommand(
+              [
+                "import",
+                "hub-comments",
+                collectionPath,
+                ...grantIds.flatMap((grantId) => ["--grant", grantId]),
+                "--actor",
+                "system:replica-hub",
+                "--redact-deleted",
+                ...common,
+              ],
+              { signal },
+            ),
+          )
+          if (!imported.complete) {
+            throw new LearningCommandError(
+              "incomplete_collection",
+              `The repository review snapshot is incomplete: ${imported.problems.join(" ")}`,
             )
-            if (!imported.complete) {
-              throw new LearningCommandError(
-                "incomplete_collection",
-                `The repository review snapshot is incomplete: ${imported.problems.join(" ")}`,
-              )
-            }
-          } finally {
-            await rm(temporary, { recursive: true })
           }
+          reviewGrantIds = grantIds
+        } finally {
+          await rm(temporary, { recursive: true })
         }
       }
 
@@ -334,17 +358,41 @@ export async function processLearningRun(
       if (!credential) {
         throw new LearningCommandError("copilot_not_connected", "Copilot is not connected.")
       }
+      const grantIds = [...reviewGrantIds, ...(consent.noteGrantId ? [consent.noteGrantId] : [])]
+      if (!grantIds.length) {
+        // An omitted --grant means all grants to the package, not none.
+        await dependencies.finish(runId, {
+          state: "SUCCEEDED",
+          reviewCommentsImported: false,
+          suggestions: 0,
+          suggestionsRemaining: 0,
+          finishedAt: dependencies.now(),
+        })
+        return
+      }
+      const grantArguments = grantIds.flatMap((id) => ["--grant", id])
       const asOf = snapshot?.capturedAt ?? current.startedAt ?? dependencies.now()
       const since = new Date(asOf.getTime() - 90 * 24 * 60 * 60 * 1_000).toISOString()
       let labeled: z.infer<typeof labelSchema>
       try {
         labeled = labelSchema.parse(
-          await runWithoutRepositoryAuthorityLock(() =>
-            dependencies.runCommand(
-              ["label", "--since", since, "--limit", "400", "--max-requests", "10", ...common],
+          await runWithoutRepositoryAuthorityLock(async () => {
+            await recheckDeploymentConsent(reviewGrantIds)
+            return dependencies.runCommand(
+              [
+                "label",
+                "--since",
+                since,
+                "--limit",
+                "400",
+                "--max-requests",
+                "10",
+                ...grantArguments,
+                ...common,
+              ],
               { ...credential, signal, timeoutMs: 30 * 60 * 1000 },
-            ),
-          ),
+            )
+          }),
         )
       } catch (error) {
         if (error instanceof LearningCommandError && error.result) {
@@ -392,6 +440,7 @@ export async function processLearningRun(
           "The repository learning scope changed during this run. Request another run.",
         )
       }
+      await recheckDeploymentConsent(reviewGrantIds)
       const consolidated = consolidateSchema.parse(
         await dependencies.runCommand(
           [
@@ -404,12 +453,14 @@ export async function processLearningRun(
             "system:replica-hub",
             "--max",
             "10",
+            ...grantArguments,
             ...common,
           ],
           { signal },
         ),
       )
-      if (consolidated.status !== "complete") {
+      // The package's window coverage describes Hub reviews, not delivered notes.
+      if (reviewGrantIds.length && consolidated.status === "incomplete") {
         throw new LearningCommandError(
           "incomplete_collection",
           "The learning store did not collect the complete review window.",
@@ -417,6 +468,7 @@ export async function processLearningRun(
       }
       await dependencies.finish(runId, {
         state: "SUCCEEDED",
+        reviewCommentsImported: reviewGrantIds.length > 0,
         suggestions: consolidated.proposals.filter((proposal) => {
           if (!proposal.updatedAt || !current.startedAt) return false
           const updatedAt = Date.parse(proposal.updatedAt)

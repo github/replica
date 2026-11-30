@@ -1,4 +1,5 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import { effectiveAdministratorFilter } from "../../../utils/effective-administrator-filter/index.ts"
 
 export async function getReviewCommentConsent(
   database: Pick<Prisma.TransactionClient, "copilotConnection" | "repositoryLearningSetting">,
@@ -8,27 +9,28 @@ export async function getReviewCommentConsent(
   const [setting, connection] = await Promise.all([
     database.repositoryLearningSetting.findUnique({
       where: { repositoryId },
-      select: { reviewCommentsTurnedOff: true, reviewCommentGrantId: true },
+      select: { reviewCommentsTurnedOff: true, reviewCommentGrantId: true, noteGrantId: true },
     }),
-    database.copilotConnection.findUnique({
-      where: { key: "global" },
-      select: {
-        reviewCommentConsentAt: true,
-        connectedByMembership: {
-          select: { lifecycle: true, user: { select: { profile: { select: { login: true } } } } },
-        },
-      },
-    }),
+    deploymentConsentEnabled
+      ? database.copilotConnection.findFirst({
+          where: {
+            key: "global",
+            reviewCommentConsentAt: { not: null },
+            connectedByMembership: effectiveAdministratorFilter,
+          },
+          select: {
+            connectedByMembership: {
+              select: { user: { select: { profile: { select: { login: true } } } } },
+            },
+          },
+        })
+      : null,
   ])
-  const administrator =
-    deploymentConsentEnabled && connection?.reviewCommentConsentAt
-      ? connection.connectedByMembership
-      : null
-  const login =
-    administrator?.lifecycle === "ACTIVE" ? administrator.user.profile?.login : undefined
+  const login = connection?.connectedByMembership.user.profile?.login
   return {
     turnedOff: setting?.reviewCommentsTurnedOff ?? false,
     hubAdministrator: login ? `human:${login}` : null,
     repositoryGrantId: setting?.reviewCommentGrantId ?? null,
+    noteGrantId: setting?.noteGrantId ?? null,
   }
 }

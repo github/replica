@@ -1,14 +1,19 @@
 import { once } from "node:events"
+import { randomUUID } from "node:crypto"
+import { rm } from "node:fs/promises"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
+import { resolve } from "node:path"
 import pino from "pino"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { createApp } from "../../../../create-app"
 import { hashAuthenticationValue } from "../../../../domains/authentication/hash-authentication-value"
+import { createCopilotCredentialProvider } from "../../../../domains/copilot-credentials/create-copilot-credential-provider"
 import { executeLearningDecision } from "../../../../domains/learning/execute-learning-decision"
 import { findSoloLearningStore } from "../../../../domains/learning/find-solo-learning-store"
 import { getLearningOverview } from "../../../../domains/learning/get-learning-overview"
+import { runLearningCommand } from "../../../../integrations/learning/run-learning-command"
 import { prisma } from "../../../../integrations/prisma"
 import { getDatabaseUrl } from "../../../../../test/database/get-database-url"
 import { createLearningsRouteDependencies } from "."
@@ -429,7 +434,7 @@ describe("learning decision repository authority", () => {
 })
 
 describe("learning settings repository authority", () => {
-  it("does not change review-comment consent after a Hub admin loses repository admin access", async () => {
+  async function consentFixture(environment: NodeJS.ProcessEnv = {}) {
     const provider = await prisma.authenticationProvider.create({
       data: { key: "github", enabled: false },
     })
@@ -494,14 +499,23 @@ describe("learning settings repository authority", () => {
     await prisma.repositoryLearningSetting.create({
       data: { repositoryId: repository.id, reviewCommentsTurnedOff: false },
     })
+    const root = resolve(`storage/.consent-test-${randomUUID()}`)
+    onTestFinished(() => rm(root, { force: true, recursive: true }))
     const learnings = await createLearningsRouteDependencies(
       {
         HUB_APPLICATION_ORIGIN: "https://hub.example.test",
         DATABASE_URL: getDatabaseUrl(),
+        REPLICA_LEARNING_ROOT: root,
+        ...environment,
       },
       { restore: vi.fn() },
       pino({ level: "silent" }),
     )
+    return { accessGrant, membership, repository, sessionDigest, learnings, root }
+  }
+
+  it("does not change review-comment consent after a Hub admin loses repository admin access", async () => {
+    const { accessGrant, membership, repository, sessionDigest, learnings } = await consentFixture()
     await prisma.repositoryAccessGrant.update({
       data: { accessLevel: "READ" },
       where: { id: accessGrant.id },
@@ -533,6 +547,89 @@ describe("learning settings repository authority", () => {
       reviewCommentsTurnedOff: false,
       reviewCommentsChangedAt: null,
       reviewCommentsChangedByMembershipId: null,
+    })
+  })
+
+  it.each([true, false])(
+    "reconciles an unsaved note grant when retrying notes=%s",
+    async (notes) => {
+      const { membership, repository, sessionDigest, learnings, root } = await consentFixture()
+      const request = {
+        actor: "human:mona",
+        actorMembershipId: membership.id,
+        repositoryId: repository.id,
+        sessionDigest,
+      }
+      await prisma.$executeRaw`ALTER TABLE repository_learning_settings ADD CONSTRAINT test_failed_grant_save CHECK (note_grant_id IS NULL)`
+      try {
+        await expect(
+          learnings.changeLearningSettings({ ...request, notes: true }),
+        ).rejects.toThrow()
+      } finally {
+        await prisma.$executeRaw`ALTER TABLE repository_learning_settings DROP CONSTRAINT test_failed_grant_save`
+      }
+      function listGrants() {
+        return runLearningCommand(
+          [
+            "grants",
+            "list",
+            "--dir",
+            resolve(root, "repositories", repository.id),
+            "--repository",
+            "github.com/repositories/19",
+          ],
+          { cliPath: resolve("../packages/learning/bin/replica-learning.mjs") },
+        )
+      }
+      await expect(listGrants()).resolves.toEqual([
+        expect.objectContaining({
+          activePurposes: ["review", "instruction"],
+        }),
+      ])
+      await expect(learnings.changeLearningSettings({ ...request, notes })).resolves.toMatchObject({
+        notes: { allowed: notes },
+      })
+      await learnings.changeLearningSettings({ ...request, notes: false })
+      await expect(listGrants()).resolves.toEqual([expect.objectContaining({ activePurposes: [] })])
+    },
+  )
+
+  it("promotes a queued run without a review snapshot when review imports are off", async () => {
+    const environment = { REPLICA_COPILOT_AUTHENTICATION: "ambient-cli" }
+    const { membership, repository, sessionDigest, learnings } = await consentFixture(environment)
+    const credential = createCopilotCredentialProvider(environment)
+    await prisma.copilotConnection.create({
+      data: {
+        connectedByMembershipId: membership.id,
+        credentialDigest: credential.configurationDigest!,
+        credentialProvider: credential.key,
+        verifiedAt: new Date(),
+      },
+    })
+    await prisma.repositoryLearningSetting.update({
+      where: { repositoryId: repository.id },
+      data: { reviewCommentsTurnedOff: true },
+    })
+    const scheduled = await prisma.learningRun.create({
+      data: {
+        repositoryId: repository.id,
+        scheduled: true,
+        snapshotDigest: `sha256:${"a".repeat(64)}`,
+        reviewActivitySnapshot: { queued: 1 },
+      },
+    })
+    await learnings.requestRun!({
+      actorMembershipId: membership.id,
+      repositoryId: repository.id,
+      requestedById: membership.userId,
+      sessionDigest,
+    })
+    await expect(
+      prisma.learningRun.findUniqueOrThrow({ where: { id: scheduled.id } }),
+    ).resolves.toMatchObject({
+      scheduled: false,
+      reviewCommentsDue: false,
+      snapshotDigest: null,
     })
   })
 })

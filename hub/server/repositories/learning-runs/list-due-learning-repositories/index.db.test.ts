@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { createReviewCommentLearningSource } from "../../../domains/learning/create-review-comment-learning-source"
 import { prisma } from "../../../integrations/prisma"
+import { finishLearningRun } from "../finish-learning-run"
 import { listDueLearningRepositories } from "."
 
 async function createReviewEvidence(input: { repositoryId: string; updatedAt: Date }) {
@@ -468,6 +469,117 @@ describe("listDueLearningRepositories()", () => {
     await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual(
       [],
     )
+  })
+
+  it.each([
+    {
+      source: "explicit notes",
+      scheduled: false,
+      imported: false,
+      commentsRemaining: 2,
+      suggestionsRemaining: 0,
+    },
+    {
+      source: "mixed",
+      scheduled: true,
+      imported: true,
+      commentsRemaining: 0,
+      suggestionsRemaining: 1,
+    },
+    {
+      source: "partially failed",
+      scheduled: true,
+      imported: true,
+      commentsRemaining: 1,
+      suggestionsRemaining: 0,
+    },
+  ])("resumes unfinished notes from a $source run with review imports off", async (run) => {
+    const repositoryId = randomUUID()
+    const beforeRun = new Date("2026-11-18T10:00:00Z")
+    await prisma.repository.create({
+      data: {
+        id: repositoryId,
+        nameWithOwner: "team/capped-notes",
+        defaultBranch: "main",
+        learningSetting: {
+          create: {
+            noteGrantId: "note-grant",
+            notesReceivedAt: beforeRun,
+            reviewCommentsTurnedOff: true,
+          },
+        },
+      },
+    })
+    const thread = await createReviewEvidence({ repositoryId, updatedAt: beforeRun })
+    await prisma.learningRun.create({
+      data: {
+        repositoryId,
+        state: "SUCCEEDED",
+        reviewCommentsDue: false,
+        createdAt: new Date("2026-11-18T10:15:00Z"),
+        startedAt: new Date("2026-11-18T10:15:00Z"),
+        finishedAt: new Date("2026-11-18T10:30:00Z"),
+      },
+    })
+    const active = await prisma.learningRun.create({
+      data: {
+        repositoryId,
+        scheduled: run.scheduled,
+        state: "RUNNING",
+        createdAt: new Date("2026-11-18T11:00:00Z"),
+        startedAt: new Date("2026-11-18T11:00:00Z"),
+        reviewCommentsDue: true,
+        reviewActivitySnapshot: { [thread.id]: thread.activityVersion },
+        commentsRemaining: run.commentsRemaining,
+      },
+    })
+    await finishLearningRun(
+      prisma,
+      active.id,
+      run.source === "partially failed"
+        ? {
+            state: "FAILED",
+            failureCode: "failed",
+            failureSummary: "Labeling was interrupted.",
+            finishedAt: new Date("2026-11-18T11:30:00Z"),
+          }
+        : {
+            state: "SUCCEEDED",
+            reviewCommentsImported: run.imported,
+            suggestions: 0,
+            suggestionsRemaining: run.suggestionsRemaining,
+            finishedAt: new Date("2026-11-18T11:30:00Z"),
+          },
+    )
+    await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual([
+      { id: repositoryId, reviewCommentsDue: false },
+    ])
+  })
+
+  it("still discovers unchanged reviews after a successful run skipped their import", async () => {
+    const repositoryId = randomUUID()
+    await prisma.repository.create({
+      data: { id: repositoryId, nameWithOwner: "team/skipped-reviews", defaultBranch: "main" },
+    })
+    const thread = await createReviewEvidence({ repositoryId, updatedAt: new Date() })
+    const run = await prisma.learningRun.create({
+      data: {
+        repositoryId,
+        state: "RUNNING",
+        startedAt: new Date(),
+        reviewActivitySnapshot: { [thread.id]: thread.activityVersion },
+      },
+    })
+    await finishLearningRun(prisma, run.id, {
+      state: "SUCCEEDED",
+      reviewCommentsImported: false,
+      suggestions: 0,
+      suggestionsRemaining: 0,
+      finishedAt: new Date(),
+    })
+    await expect(listDueLearningRepositories(prisma, { requireGitHubId: false })).resolves.toEqual([
+      { id: repositoryId, reviewCommentsDue: true },
+    ])
   })
 
   it("finds review evidence committed after snapshot capture with an earlier timestamp", async () => {

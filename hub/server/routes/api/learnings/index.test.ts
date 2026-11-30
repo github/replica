@@ -188,11 +188,32 @@ describe("learning routes", () => {
     )
   })
 
+  it("rejects a combined consent change before applying either setting", async () => {
+    const changeLearningSettings = vi.fn()
+    const deps = dependencies({ changeLearningSettings })
+    await withRoute(
+      "patch",
+      "/api/repositories/:repositoryId/learnings/settings",
+      patchLearningSettings(deps),
+      async (baseUrl) => {
+        const response = await fetch(
+          `${baseUrl}/api/repositories/${repositoryId}/learnings/settings`,
+          {
+            method: "PATCH",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify({ notes: false, reviewComments: true }),
+          },
+        )
+        expect(response.status).toBe(422)
+        expect(changeLearningSettings).not.toHaveBeenCalled()
+      },
+    )
+  })
+
   it("returns retryable feedback when a Learning settings update is busy", async () => {
     const deps = dependencies({
       changeLearningSettings: vi.fn().mockRejectedValue(new LearningExecutionBusyError()),
     })
-
     await withRoute(
       "patch",
       "/api/repositories/:repositoryId/learnings/settings",

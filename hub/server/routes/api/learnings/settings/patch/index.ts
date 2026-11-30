@@ -12,7 +12,7 @@ const changeSchema = z
     reviewComments: z.boolean().optional(),
   })
   .strict()
-  .refine((value) => Object.keys(value).length > 0)
+  .refine((value) => Object.keys(value).length === 1)
 
 const denied = {
   code: "repository_administrator_required",
@@ -33,7 +33,7 @@ export function patch(dependencies: LearningsRouteDependencies): RequestHandler 
       if (!change.success) {
         response.status(422).json({
           code: "invalid_learning_settings",
-          error: "Choose at least one Learning setting to change.",
+          error: "Choose one Learning setting to change at a time.",
         })
         return
       }

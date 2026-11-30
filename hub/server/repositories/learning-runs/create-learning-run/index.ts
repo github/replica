@@ -9,8 +9,8 @@ export async function createLearningRun(
         requestedById: string
         requestedByMembershipId: string
         scheduled?: false
-        reviewCommentsDue?: true
-        snapshotDigest: string
+        reviewCommentsDue?: boolean
+        snapshotDigest: string | null
         reviewActivitySnapshot: Prisma.InputJsonValue
       }
     | {
@@ -46,7 +46,7 @@ export async function createLearningRun(
         requestedById: input.requestedById,
         requestedByMembershipId: input.requestedByMembershipId,
         scheduled: false,
-        reviewCommentsDue: true,
+        reviewCommentsDue: input.reviewCommentsDue ?? true,
         snapshotDigest: input.snapshotDigest,
         reviewActivitySnapshot: input.reviewActivitySnapshot,
       },

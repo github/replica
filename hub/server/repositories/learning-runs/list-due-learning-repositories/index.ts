@@ -13,7 +13,9 @@ export function listDueLearningRepositories(
     WITH latest_runs AS (
       SELECT DISTINCT ON (repository_id)
         repository_id,
-        created_at
+        created_at,
+        comments_remaining,
+        suggestions_remaining
       FROM learning_runs
       ORDER BY repository_id, created_at DESC, number DESC
     ),
@@ -42,7 +44,6 @@ export function listDueLearningRepositories(
       SELECT DISTINCT ON (repository_id)
         repository_id,
         created_at,
-        review_comments_due,
         comments_remaining,
         suggestions_remaining
       FROM learning_runs
@@ -74,6 +75,7 @@ export function listDueLearningRepositories(
     due_sources AS (
       SELECT
         repositories.id,
+        latest_runs.created_at AS last_run_at,
         (
           NOT COALESCE(settings.review_comments_turned_off, false)
           AND (
@@ -88,14 +90,15 @@ export function listDueLearningRepositories(
           )
         ) AS review_comments_due,
         (
-          settings.notes_received_at IS NOT NULL
+          settings.note_grant_id IS NOT NULL
+          AND settings.notes_received_at IS NOT NULL
           AND (
             latest_any_successes.repository_id IS NULL
             OR settings.notes_received_at > latest_any_successes.created_at
-            OR (
-              NOT latest_any_successes.review_comments_due
-              AND (latest_any_successes.comments_remaining > 0 OR latest_any_successes.suggestions_remaining > 0)
-            )
+            OR latest_any_successes.comments_remaining > 0
+            OR latest_any_successes.suggestions_remaining > 0
+            OR latest_runs.comments_remaining > 0
+            OR latest_runs.suggestions_remaining > 0
           )
         ) AS notes_due,
         (
@@ -122,6 +125,8 @@ export function listDueLearningRepositories(
           AND COALESCE(settings.review_comments_turned_off, false) = false
         ) AS review_comment_consent_blocked
       FROM repositories
+      LEFT JOIN latest_runs
+        ON latest_runs.repository_id = repositories.id
       LEFT JOIN latest_review_runs
         ON latest_review_runs.repository_id = repositories.id
       LEFT JOIN latest_successes
@@ -155,8 +160,6 @@ export function listDueLearningRepositories(
       ) AS "reviewCommentsDue"
     FROM repositories
     JOIN due_sources ON due_sources.id = repositories.id
-    LEFT JOIN latest_runs
-      ON latest_runs.repository_id = repositories.id
     WHERE repositories.removed_at IS NULL
       AND (${input.requireGitHubId} = false OR repositories.github_repository_id > 0)
       AND NOT EXISTS (
@@ -173,7 +176,7 @@ export function listDueLearningRepositories(
         due_sources.review_comment_consent_blocked
         AND NOT due_sources.notes_due
       )
-    ORDER BY latest_runs.created_at ASC NULLS FIRST, repositories.id ASC
+    ORDER BY due_sources.last_run_at ASC NULLS FIRST, repositories.id ASC
     LIMIT ${limit}
   `)
 }

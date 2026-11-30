@@ -5,6 +5,16 @@ import { learningStoreArguments } from "../learning-store-arguments/index.ts"
 import { prepareLearningStore } from "../prepare-learning-store/index.ts"
 
 const grantSchema = z.object({ id: z.string().min(1).max(255) }).loose()
+const listedGrants = z.array(
+  z.object({
+    grant: grantSchema.extend({
+      basis: z.string(),
+      grantedBy: z.object({ kind: z.string() }),
+      sources: z.array(z.string()),
+    }),
+    activePurposes: z.array(z.string()),
+  }),
+)
 const purposes = ["review", "instruction"] as const
 const basis =
   "A repository administrator allowed Hub to learn from Pick & Polish notes agents send."
@@ -37,6 +47,41 @@ export async function changePickAndPolishConsent(input: {
   }
   const common = learningStoreArguments(store)
   const purposeArguments = purposes.flatMap((purpose) => ["--purpose", purpose])
+  // The package may have committed even if Hub never saved the returned ID.
+  const managed = listedGrants
+    .parse(await runLearningCommand(["grants", "list", ...common], options))
+    .filter(
+      ({ grant }) =>
+        grant.basis === basis &&
+        grant.grantedBy.kind === "human" &&
+        grant.sources.length === 1 &&
+        grant.sources[0] === "agent_session",
+    )
+  const usable = managed.filter(({ activePurposes }) =>
+    purposes.every((purpose) => activePurposes.includes(purpose)),
+  )
+  const retained = input.allowed
+    ? (usable.find(({ grant }) => grant.id === input.grantId) ?? usable[0])
+    : undefined
+  for (const { grant, activePurposes } of managed) {
+    if (grant.id === retained?.grant.id) continue
+    const ending = purposes.filter((purpose) => activePurposes.includes(purpose))
+    if (ending.length) {
+      await runLearningCommand(
+        [
+          "grants",
+          "withdraw",
+          grant.id,
+          ...ending.flatMap((p) => ["--purpose", p]),
+          "--by",
+          input.actor,
+          ...common,
+        ],
+        options,
+      )
+    }
+  }
+  if (retained) return retained.grant.id
   if (input.allowed) {
     const grant = grantSchema.parse(
       await runLearningCommand(
@@ -56,12 +101,6 @@ export async function changePickAndPolishConsent(input: {
       ),
     )
     return grant.id
-  }
-  if (input.grantId) {
-    await runLearningCommand(
-      ["grants", "withdraw", input.grantId, ...purposeArguments, "--by", input.actor, ...common],
-      options,
-    )
   }
   return null
 }

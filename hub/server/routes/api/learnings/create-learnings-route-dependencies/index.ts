@@ -271,7 +271,7 @@ export async function createLearningsRouteDependencies(
         }
 
         const grantId = setting?.noteGrantId ?? null
-        if (input.notes !== undefined && input.notes !== Boolean(grantId)) {
+        if (input.notes !== undefined) {
           const nextGrantId = await changePickAndPolishConsent({
             ...configuration,
             actor: input.actor,
@@ -281,6 +281,7 @@ export async function createLearningsRouteDependencies(
             repositoryScope,
             signal,
           })
+          if (nextGrantId === grantId) return
           const saved = await withAuthority((transaction) =>
             saveRepositoryLearningSetting(transaction, input.repositoryId, {
               noteGrantId: nextGrantId,
@@ -411,7 +412,7 @@ export async function createLearningsRouteDependencies(
           "Repository administrator access is required.",
         )
       }
-      await getLearningRepositoryScope(prisma, repositoryId)
+      const repositoryScope = await getLearningRepositoryScope(prisma, repositoryId)
       if ((await getCopilot()).state !== "connected") {
         throw new LearningsError(
           409,
@@ -419,9 +420,14 @@ export async function createLearningsRouteDependencies(
           "Connect Copilot before looking for learnings.",
         )
       }
-      let snapshot
+      const setting = await getRepositoryLearningSetting(prisma, repositoryId)
+      let snapshot: Awaited<
+        ReturnType<ReviewCommentLearningSource["captureCompleteSnapshot"]>
+      > | null
       try {
-        snapshot = await source.captureCompleteSnapshot({ repositoryId })
+        snapshot = setting?.reviewCommentsTurnedOff
+          ? null
+          : await source.captureCompleteSnapshot({ repositoryId })
       } catch (error) {
         if (
           error instanceof LearningCommandError &&
@@ -460,7 +466,8 @@ export async function createLearningsRouteDependencies(
           return null
         }
         if (
-          snapshot.repositoryScope !== (await getLearningRepositoryScope(transaction, repositoryId))
+          (snapshot?.repositoryScope ?? repositoryScope) !==
+          (await getLearningRepositoryScope(transaction, repositoryId))
         ) {
           throw new LearningCommandError(
             "repository_scope_unavailable",
@@ -471,8 +478,9 @@ export async function createLearningsRouteDependencies(
           repositoryId,
           requestedById,
           requestedByMembershipId: actorMembershipId,
-          snapshotDigest: snapshot.digest,
-          reviewActivitySnapshot: snapshot.reviewActivitySnapshot,
+          reviewCommentsDue: snapshot !== null,
+          snapshotDigest: snapshot?.digest ?? null,
+          reviewActivitySnapshot: snapshot?.reviewActivitySnapshot ?? {},
         })
         if (result.created || result.promoted) {
           await createSecurityAudit(transaction, {
