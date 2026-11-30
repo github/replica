@@ -36,6 +36,7 @@ import {
 import { CommandExecutionError } from "../../installer/command/index.ts"
 import { sharedInputs } from "./shared-inputs/index.ts"
 import { sharedDifferences } from "./shared-inputs/differences/index.ts"
+import { sharedBase } from "./shared-inputs/base/index.ts"
 import { findMissingAccess } from "./operator-access/index.ts"
 import { operatorIdentity } from "./operator/index.ts"
 import { startDeploymentRecord } from "./deployment-record/index.ts"
@@ -163,7 +164,9 @@ async function install(
   context.runId = randomUUID()
   const operator = await operatorIdentity(context)
   const shared = sharedInputs(context, { name: config.name, subscriptionId: config.azure.subscriptionId })
-  const loaded = await loadSharedInputs(context, shared)
+  const { loaded, unreadable } = await loadSharedInputs(context, shared)
+  const base = sharedBase(directory)
+  let localChanges: string[] = []
   if (loaded) {
     const differences = sharedDifferences(
       loaded.record,
@@ -175,10 +178,12 @@ async function install(
       throw new Error(
         `Installation ${config.name} already has shared inputs in Azure (revision ${loaded.record.revision}, updated by ${loaded.record.updatedBy} at ${loaded.record.updatedAt}). Choose Update and load it from Azure instead of creating it again. No cloud changes were started.`,
       )
-    if (differences.length)
+    // Changes made on top of the current shared revision are this operator's edits; anything else is stale.
+    if (differences.length && (await base.read())?.etag !== loaded.etag)
       throw new Error(
         `This machine's saved inputs for ${config.name} differ from the shared inputs in Azure (revision ${loaded.record.revision}, updated by ${loaded.record.updatedBy} at ${loaded.record.updatedAt}): ${differences.join(", ")}. Run Update again to load the shared inputs; the wizard asks before replacing local files and keeps a backup. No cloud changes were started.`,
       )
+    localChanges = differences
     while (true) {
       const missing = await findMissingAccess(context)
       if (!missing.length) break
@@ -188,7 +193,10 @@ async function install(
     }
   }
   await ui.phase?.("review")
-  context.approval = await approveDeployment(context, postgres, loaded?.record.lastDeployment)
+  context.approval = await approveDeployment(context, postgres, {
+    lastDeployment: loaded?.record.lastDeployment,
+    localChanges: loaded && localChanges.length ? { revision: loaded.record.revision, names: localChanges } : undefined,
+  })
   signal?.throwIfAborted()
   await ui.phase?.("provision")
   for (const namespace of [
@@ -233,7 +241,9 @@ async function install(
       // Nothing has changed yet, so the lock is not retained for recovery.
       await lock.release()
       throw new Error(
-        `The shared inputs for ${config.name} changed after this run loaded them; another operator may have deployed. Nothing was deployed. Restart Update to load the current inputs.`,
+        unreadable && !loaded
+          ? `${config.name} has shared inputs that could not be read before the review, so this run has not compared them with this machine's copy. Nothing was deployed. Restart Update to load and review them.`
+          : `The shared inputs for ${config.name} changed after this run loaded them; another operator may have deployed. Nothing was deployed. Restart Update to load the current inputs.`,
       )
     }
     record = await startDeploymentRecord(context, {
@@ -441,7 +451,7 @@ async function install(
     const lastDeployment = await record.succeed(image)
     let unpublished: unknown
     try {
-      await shared.publish(
+      const published = await shared.publish(
         {
           config,
           terraformInputs: JSON.parse((await readPrivateFile(variables))!) as Record<string, unknown>,
@@ -450,6 +460,7 @@ async function install(
         },
         loaded,
       )
+      await base.write(published.etag, published.record.revision)
     } catch (error) {
       unpublished = error
     }
@@ -469,22 +480,22 @@ async function install(
   }
 }
 
-// Reads the shared inputs before approval; an installation without a state group has none yet.
+// Reads the shared inputs before approval. A partly created installation may not grant this identity Blob access until
+// the backend is prepared, so an unreadable record is checked again under the installation lease instead of blocking here.
 async function loadSharedInputs(
   context: AzureInstallation,
   shared: ReturnType<typeof sharedInputs>,
-) {
+): Promise<{ loaded?: Awaited<ReturnType<typeof shared.read>>; unreadable: boolean }> {
   const { azure, ui, config } = context
   if (!JSON.parse(await azure("group", "exists", "--name", installationNames(config).stateGroup)))
-    return undefined
-  while (true) {
-    try {
-      return await shared.read()
-    } catch (error) {
-      if (!(error instanceof CommandExecutionError) || error.aborted) throw error
-      await ui.wait(
-        `${error.message}\nThe shared inputs at ${shared.location.account}/${shared.location.container}/${shared.location.blob} could not be read. Every operator needs Storage Blob Data Contributor on that state account, directly or through a group. Get or activate that access, then continue to recheck. No cloud changes were started.`,
-      )
-    }
+    return { unreadable: false }
+  try {
+    return { loaded: await shared.read(), unreadable: false }
+  } catch (error) {
+    if (!(error instanceof CommandExecutionError) || error.aborted) throw error
+    const notice = `The shared inputs at ${shared.location.account}/${shared.location.container}/${shared.location.blob} could not be read yet. Every operator needs Storage Blob Data Contributor on that state account, directly or through a group. Setup checks again after preparing state access and stops before deploying if they exist.`
+    if (ui.notice) ui.notice("warning", notice)
+    else ui.status(notice)
+    return { unreadable: true }
   }
 }

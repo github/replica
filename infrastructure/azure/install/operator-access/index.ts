@@ -62,9 +62,14 @@ export async function findMissingAccess(context: Pick<AzureInstallation, "azure"
       actions: ["Microsoft.Storage/storageAccounts/blobServices/write"],
     },
     {
+      // Terraform grants Hub and setup read access to individual secrets and the registry.
       scope: group(names.foundationGroup),
-      role: "Contributor",
-      actions: ["Microsoft.ContainerRegistry/registries/write", "Microsoft.KeyVault/vaults/write"],
+      role: appRole,
+      actions: [
+        "Microsoft.ContainerRegistry/registries/write",
+        "Microsoft.KeyVault/vaults/write",
+        "Microsoft.Authorization/roleAssignments/write",
+      ],
     },
     {
       scope: `${group(names.foundationGroup)}/providers/Microsoft.KeyVault/vaults/${names.vault}`,

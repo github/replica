@@ -269,8 +269,9 @@ async function scenario({
       const overwrite = args[args.indexOf("--overwrite") + 1] === "true"
       if ((!overwrite && current?.content !== undefined) || (overwrite && current?.etag !== args[args.indexOf("--if-match") + 1]))
         throw new CommandExecutionError("ConditionNotMet")
-      blobs.set(blobKey(args), { content: await readFile(args[args.indexOf("--file") + 1]!, "utf8"), etag: `"v${++versions}"` })
-      return "{}"
+      const etag = `"v${++versions}"`
+      blobs.set(blobKey(args), { content: await readFile(args[args.indexOf("--file") + 1]!, "utf8"), etag })
+      return JSON.stringify({ etag })
     }
     if (operation === "storage blob metadata") {
       const metadata = Object.fromEntries(
@@ -2237,4 +2238,74 @@ it("records a failed deployment without publishing its inputs", async () => {
 
   expect(s.deploymentRecords()).toEqual([expect.objectContaining({ result: "failed" })])
   expect(s.shared()).toBeUndefined()
+})
+
+it("deploys and publishes this machine's edits made on top of the current shared revision", async () => {
+  const s = await scenario()
+  await installAzure(s.config, s)
+  const filename = join(installationWorkspace(s.config, s.directory), "installation.tfvars.json")
+  await writeFile(filename, JSON.stringify({ ...JSON.parse(await readFile(filename, "utf8")), backup_retention_days: 21 }), { mode: 0o600 })
+  const confirm = vi.spyOn(s.ui, "confirm")
+
+  await installAzure(s.config, s)
+
+  expect(confirm.mock.calls[0]![0]).toMatch(/changed these shared settings on top of shared revision 1: Terraform input backup_retention_days/)
+  expect(s.shared()).toMatchObject({ revision: 2, terraformInputs: { backup_retention_days: 21 } })
+})
+
+it("retries after a failed release without treating regenerated inputs as conflicting edits", async () => {
+  const s = await scenario()
+  await installAzure(s.config, s)
+  let fail = true
+  const run: RunCommand = async (executable, args, options) => {
+    if (executable === process.execPath && fail) {
+      fail = false
+      throw new CommandExecutionError("Release failed")
+    }
+    return s.run(executable, args, options)
+  }
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/Release failed/)
+  const failedRecord = JSON.parse(
+    await readFile(join(installationWorkspace(s.config, s.directory), "installation.tfvars.json"), "utf8"),
+  ).release_record
+  expect(failedRecord).not.toEqual(s.shared()!.terraformInputs.release_record)
+  // The failed run retained its own leases; a later run from this machine resumes them.
+  s.ui.select = undefined
+
+  await installAzure(s.config, { ...s, run })
+
+  expect(s.shared()!.revision).toBe(2)
+  expect(s.deploymentRecords().map(({ result }) => result).sort()).toEqual(["failed", "succeeded", "succeeded"])
+})
+
+it("stops under the lease when shared inputs that were unreadable before the review exist", async () => {
+  const s = await scenario()
+  await installAzure(s.config, s)
+  s.events.length = 0
+  let denied = true
+  const run: RunCommand = async (executable, args, options) => {
+    if (denied && args.slice(0, 3).join(" ") === "storage blob exists" && args.some((part) => part.endsWith("/installation.json"))) {
+      denied = false
+      throw new CommandExecutionError("AuthorizationPermissionMismatch", false, 1)
+    }
+    return s.run(executable, args, options)
+  }
+
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/could not be read before the review/)
+
+  expect(s.events.some(({ command }) => command[0] === "docker" || command.includes("apply"))).toBe(false)
+})
+
+it("refuses an unattended deployment when the last deployed commit is missing from this checkout's history", async () => {
+  const s = await scenario()
+  await installAzure(s.config, s)
+  s.events.length = 0
+  const run: RunCommand = async (executable, args, options) => {
+    if (executable === "git" && args[0] === "cat-file") throw new CommandExecutionError("missing object", false, 128)
+    return s.run(executable, args, options)
+  }
+
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/rollback cannot be ruled out/)
+
+  expect(cloudWrites(s.events)).toEqual([])
 })

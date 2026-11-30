@@ -113,26 +113,24 @@ The wizard only reuses resources owned by this installation and matching its Ter
 
 ### Deploying someone else's installation
 
-Any authorized operator can update an installation that someone else created, from a clean checkout and their own `az login`. A GitHub Actions identity can do the same. The [shared deployments design](docs/shared-deployments.md) explains the storage format, locking, required access and migration in detail.
+Any authorized operator can update an installation that someone else created, from a clean checkout and their own `az login`. A GitHub Actions identity can do the same. Setup stores each installation's configuration and Terraform inputs in Azure as shared inputs, which contain no secret values. It also records every deployment run and who holds each lock. The [shared deployments guide](docs/shared-deployments.md) explains these records, the lock rules, the required access and the automation contract.
 
-**Shared inputs.** Each installation's configuration and complete `installation.tfvars.json` are stored as `terraform/INSTALLATION_NAME/installation.json` in its Terraform state account. Only public settings and Key Vault references are stored there, never secret values; loading the file runs the normal input validation. Writes are conditional on the version that was read, so two operators can't overwrite each other, and Blob versioning keeps earlier copies. A successful Create, Update, or post-setup configuration publishes the inputs it applied.
-
-**Who deployed what.** Each run writes a record under `terraform/INSTALLATION_NAME/deployments/` with the operator, start and finish times, source commit and image, including failed runs. Terraform also tags the Hub app with `replica_source_commit`, `replica_deployed_by` and `replica_deployed_at`. To see the last deployment, recent runs, both locks and whether your identity has the required access, run this read-only command:
+To see the last deployment, recent runs, both locks and whether your identity has the required access, run this read-only command:
 
 ```sh
 npm run setup:server -- --status --subscription SUBSCRIPTION_ID --installation INSTALLATION_NAME
 ```
 
-**Taking over an installation:**
+To update someone else's installation:
 
-1. Ask an administrator for the [required access](docs/shared-deployments.md#required-access), preferably through the environment's operators group. Activate eligible roles, then check access with `--status`.
-2. Update your checkout to the commit you intend to deploy. The review warns when the checkout doesn't contain the last deployed commit, and unattended runs refuse that rollback.
-3. Run `npm run setup:server`, choose **Update existing installation**, then **Load an installation from Azure (shared inputs)**, and pick the subscription and installation. The wizard writes the shared configuration and inputs under `infrastructure/.local/` and continues as a normal Update with the usual review.
-4. If a lock is retained, the recovery screen shows its holder, activity, start time and last activity. A holder that reported activity in the last 15 minutes may still be running, so the wizard won't clear its lock: ask that person to exit setup, or wait. After 15 quiet minutes, the usual [interrupted-installation checks](#interrupted-installation) decide whether the lock can be cleared.
+1. Ask an administrator for the [required access](docs/shared-deployments.md#required-access), preferably through the installation's operators group. Activate eligible roles, then check them with `--status`.
+2. Update your checkout to the commit you intend to deploy. The review warns when the checkout doesn't contain the last deployed commit.
+3. Run `npm run setup:server`, choose **Update existing installation**, then **Load an installation from Azure (shared inputs)**, and pick the subscription and installation. Setup saves the shared configuration and inputs under `infrastructure/.local/` and continues as a normal Update.
+4. If a lock is retained, the recovery screen shows its holder, activity, start time and last activity. Setup won't clear a lock whose holder was active in the last 15 minutes: ask that person to exit setup, or wait. After that, the usual [interrupted-installation checks](#interrupted-installation) apply.
 
-On a machine that already has a copy, Update compares it with the shared inputs first. If they differ, the wizard lists the differing settings by name and asks before replacing the local copy, keeping a private `.bak` copy of each replaced file. If another operator deploys while your run waits, for example at the review, your run stops before building or applying anything.
+To change a setting by hand, such as the custom domain or backup retention, edit `installation.tfvars.json` after Update has loaded the current shared inputs. The next Update lists your changes in the review and publishes them after it succeeds. If someone else has published since, Update lists the differing settings and asks before replacing your copy, keeping a `.bak` copy of it.
 
-**Automation** uses the same contract without local files. With a missing `--config` file, unattended runs load the shared inputs. They never replace a differing local copy, never clear locks, and refuse a rollback:
+Automation uses the same contract without local files: with a missing `--config` file, an unattended run loads the shared inputs.
 
 ```sh
 npm run setup:server -- --config .local/staging.json \
@@ -140,15 +138,13 @@ npm run setup:server -- --config .local/staging.json \
   --non-interactive --approve-deployment
 ```
 
-**Migrating an installation deployed before shared inputs.** Its current operator runs this once, from the machine that has its saved inputs:
+An installation deployed before shared inputs existed has none until its operator publishes them. That operator runs this once, from the machine that has the saved inputs:
 
 ```sh
 npm run setup:server -- --config .local/YOUR_CONFIG.json --publish-inputs
 ```
 
-The command compares the saved inputs with the running Hub: its image, each runtime setting and each secret reference. It also checks that no installation lock is held, then publishes with a create-only write. A mismatch stops the command and names the differing settings without printing their values. Alternatively, the next successful Update publishes the inputs it deployed.
-
-Terraform keeps the deployment grants that the first operator's run created (`Key Vault Secrets Officer`, `AcrPush`, and the installation storage grant). A different signed-in operator therefore no longer plans their replacement. Each operator's own access comes from the role assignments above.
+The command checks that no installation lock is held. It checks that the saved image, runtime settings and secret references match the running Hub, then publishes the inputs with a create-only write. It doesn't compare database, backup retention or custom-domain settings, so review those first. A mismatch stops the command and names the differing settings without printing their values. Alternatively, the next successful Update publishes the inputs it deployed.
 
 ### Deployment result
 
@@ -278,7 +274,7 @@ The wizard holds an infinite lease on `terraform/INSTALLATION_NAME/installer.loc
 
 New acquisitions save a private proposed lease ID bound to the exact installation and blob before requesting the lease. A later run can reuse a retained lease only when renewal proves that same saved ID still owns it; a different, finite, or unknown lease remains blocked. This does not grant permission to break another owner's lease.
 
-While a wizard holds the installation lock, it records its operator, activity, run ID and start time in the lock blob's metadata and refreshes it every five minutes. Recovery shows that holder. It refuses to clear a lock whose holder refreshed it in the last 15 minutes, because Azure can't otherwise see a run that is building an image or waiting at a prompt. The age comes from Azure's `Last-Modified` time, not the holder's clock. Locks from earlier installer versions and from the release command show their holder as not recorded.
+While a wizard holds a lock, it records its operator, activity, run ID and start time in the lock blob's metadata and refreshes them every five minutes. Recovery shows that holder and refuses to clear a lock whose holder was active in the last 15 minutes; see [Locks and takeover](docs/shared-deployments.md#locks-and-takeover).
 
 Interactive setup offers **Recheck without clearing the lock**, **Clear lock and continue (after safety checks)**, or **Exit and keep saved progress** when it finds a retained operational lock. Choose **Clear lock and continue (after safety checks)** to run the safety checks and then confirm clearing only the selected lock. Resources and saved progress are kept. **Recheck without clearing the lock** only checks whether its owner has released it.
 
@@ -615,7 +611,9 @@ Set `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, and `ARM_USE_OIDC=t
 
 The deployment identity needs resource creation/update rights for the installation, role-assignment rights for the artifact container, referenced Key Vault secrets and optional registry, and Blob data-plane rights on the installation's account for the lock blob. Resource `Contributor` alone does not grant data access or role assignment. An administrator must authorize initial resource-group creation and inherited Blob data access for bootstrap, then narrow ongoing deployment grants to the installation resource group, referenced secrets, existing registry, and backend container. Precreated/imported infrastructure needs a separately reviewed initial plan rather than the empty-state bootstrap command. Do not grant either workload identity deployment or state access.
 
-The main module's optional `grant_deployment_storage_access=true` grants the authenticated Terraform deployment identity `Storage Blob Data Contributor` on the installation account. Later runs by another identity keep the original grant's principal. The foundation module's `Key Vault Secrets Officer` and `AcrPush` grants behave the same way. The optional `release_record` input tags the Hub app with the source commit, deploying identity and start time. It defaults to `false`; use it only when this account-level grant matches the deployment policy. It does not grant access to the separate state backend.
+The main module's optional `grant_deployment_storage_access=true` grants the authenticated Terraform deployment identity `Storage Blob Data Contributor` on the installation account. It defaults to `false`; use it only when this account-level grant matches the deployment policy. It does not grant access to the separate state backend. Later runs by another identity keep the original grant's principal. The foundation module's `Key Vault Secrets Officer` and `AcrPush` grants behave the same way.
+
+The optional `release_record` input tags the Hub app with the source commit, deploying identity and start time. Guided setup sets it on every Update.
 
 Register `Microsoft.App`, `Microsoft.OperationalInsights`, `Microsoft.Network`, `Microsoft.Storage`, `Microsoft.DBforPostgreSQL`, and `Microsoft.ManagedIdentity` beforehand. Before applying the optional foundation module, also register `Microsoft.ContainerRegistry` and `Microsoft.KeyVault`. The providers do not register services across the subscription. Allow time for newly assigned RBAC roles to propagate before setup.
 

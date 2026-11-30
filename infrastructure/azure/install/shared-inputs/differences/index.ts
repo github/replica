@@ -2,7 +2,36 @@ import { canonicalJson } from "../../../../installer/canonical-json/index.ts"
 import type { DeploymentConfig } from "../../../../installer/types.ts"
 import type { SharedRecord } from "../../types.ts"
 
-// Names, never values, of the settings where this machine's copy differs from the shared inputs.
+// Setup regenerates these on every run, so a failed run's local values are not operator changes.
+const generated = new Set([
+  "subscription_id",
+  "name",
+  "owner",
+  "location",
+  "resource_group_name",
+  "grant_deployment_storage_access",
+  "image",
+  "deploy_hub",
+  "acr_id",
+  "runtime_database_secret",
+  "setup_database_secret",
+  "release_record",
+])
+
+// Update derives the private prototype service settings from the saved choice, so they are compared through that choice.
+function operatorInputs(inputs: Record<string, unknown>): Record<string, unknown> {
+  const owned = Object.fromEntries(Object.entries(inputs).filter(([key]) => !generated.has(key)))
+  for (const key of ["runtime_environment_variables", "runtime_secret_references"]) {
+    const map = owned[key]
+    if (typeof map !== "object" || map === null || Array.isArray(map)) continue
+    const kept = Object.entries(map).filter(([name]) => !name.startsWith("HUB_PRIVATE_PREVIEW_"))
+    if (kept.length) owned[key] = Object.fromEntries(kept)
+    else delete owned[key]
+  }
+  return owned
+}
+
+// Names, never values, of the operator-owned settings where this machine's copy differs from the shared inputs.
 export function sharedDifferences(
   record: SharedRecord,
   local: { config?: DeploymentConfig; inputs?: string },
@@ -40,9 +69,10 @@ export function sharedDifferences(
     differences.push("Terraform inputs (unreadable on this machine)")
     return differences
   }
-  const mine = inputs as Record<string, unknown>
-  for (const key of [...new Set([...Object.keys(mine), ...Object.keys(record.terraformInputs)])].sort())
-    if (canonicalJson(mine[key] ?? null) !== canonicalJson(record.terraformInputs[key] ?? null))
+  const mine = operatorInputs(inputs as Record<string, unknown>)
+  const shared = operatorInputs(record.terraformInputs)
+  for (const key of [...new Set([...Object.keys(mine), ...Object.keys(shared)])].sort())
+    if (canonicalJson(mine[key] ?? null) !== canonicalJson(shared[key] ?? null))
       differences.push(`Terraform input ${key}`)
   return differences
 }

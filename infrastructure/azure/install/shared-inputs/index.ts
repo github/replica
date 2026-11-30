@@ -32,7 +32,7 @@ export function sharedInputs(context: Pick<AzureInstallation, "azure">, target: 
         lastDeployment?: DeploymentSummary
       },
       expected: { record: SharedRecord; etag: string } | undefined,
-    ): Promise<SharedRecord> {
+    ): Promise<{ record: SharedRecord; etag?: string }> {
       const record: SharedRecord = {
         version: 1,
         revision: (expected?.record.revision ?? 0) + 1,
@@ -46,8 +46,9 @@ export function sharedInputs(context: Pick<AzureInstallation, "azure">, target: 
       }
       // Validate exactly what will be stored, so no other operator receives inputs that setup would reject.
       await parseSharedRecord(JSON.parse(canonicalJson(record)), target)
+      let etag: string | undefined
       try {
-        await store.write(record, expected?.etag)
+        etag = await store.write(record, expected?.etag)
       } catch (error) {
         if (
           (error instanceof CommandExecutionError && error.aborted) ||
@@ -70,7 +71,7 @@ export function sharedInputs(context: Pick<AzureInstallation, "azure">, target: 
           { cause: error },
         )
       }
-      return record
+      return { record, etag }
     },
   }
 }

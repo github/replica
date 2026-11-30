@@ -24,6 +24,7 @@ import { publishLocalInputs } from "../azure/install/shared-inputs/publish/index
 import { chooseSharedInstallation } from "../azure/install/shared-inputs/discover/index.ts"
 import { describeInstallation } from "../azure/install/status/index.ts"
 import { sharePostSetupInputs } from "../azure/post/share/index.ts"
+import { sharedInputs } from "../azure/install/shared-inputs/index.ts"
 import type { SharedRecord } from "../azure/install/types.ts"
 
 // Azure CLI calls scoped to one subscription, matching the installer's own command form.
@@ -215,7 +216,22 @@ if (values.help) {
           if (!existing) throw new Error("Post-setup requires an existing saved installation.")
           message = await postSetupAzure(
             { path, config: existing },
-            { action: entry.postAction, run, ui, signal: abort.signal },
+            {
+              action: entry.postAction,
+              run,
+              ui,
+              signal: abort.signal,
+              async verifyShared() {
+                const current = await sharedInputs(
+                  { azure: azureFor(run, existing!.azure.subscriptionId) },
+                  { name: existing!.name, subscriptionId: existing!.azure.subscriptionId },
+                ).etag()
+                if (current !== shared?.etag)
+                  throw new Error(
+                    "The shared inputs changed after post-setup loaded them; another operator may have deployed. No further changes were started. Restart post-setup to load the current inputs.",
+                  )
+              },
+            },
           )
           try {
             message += `\n${await sharePostSetupInputs(

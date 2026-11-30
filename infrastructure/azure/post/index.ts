@@ -34,12 +34,15 @@ export async function postSetupAzure(
     ui,
     signal,
     request,
+    verifyShared,
   }: {
     action: PostSetupAction
     run: RunCommand
     ui: WizardUI
     signal?: AbortSignal
     request?: typeof fetch
+    // Rechecked under the leases, so a deployment by someone else since the inputs were loaded stops post-setup.
+    verifyShared?: () => Promise<void>
   },
 ): Promise<string> {
   signal?.throwIfAborted()
@@ -339,6 +342,7 @@ export async function postSetupAzure(
           "Saved desired inputs changed during post-setup. No further changes were started.",
         )
       for (const lock of locks) await lock.verify()
+      await verifyShared?.()
     }
     await verify()
     const fresh = await readPostDeployment(context, { allowStopped: action !== "restart" })

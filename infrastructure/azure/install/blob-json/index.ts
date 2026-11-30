@@ -61,10 +61,11 @@ export function blobJson({ azure }: Pick<AzureInstallation, "azure">, location: 
       })
     },
     // expected: the version this run read, or undefined to create a document that must not exist yet.
-    async write(value: unknown, expected: string | undefined): Promise<void> {
-      await withFile(async (path) => {
+    // Returns the new version when Azure reports it.
+    async write(value: unknown, expected: string | undefined): Promise<string | undefined> {
+      return withFile(async (path) => {
         await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: "wx" })
-        await azure(
+        const output = await azure(
           "storage",
           "blob",
           "upload",
@@ -76,6 +77,14 @@ export function blobJson({ azure }: Pick<AzureInstallation, "azure">, location: 
           "--no-progress",
           ...(expected === undefined ? ["--overwrite", "false"] : ["--overwrite", "true", "--if-match", expected]),
         )
+        try {
+          const result: unknown = JSON.parse(output)
+          return typeof result === "object" && result !== null && "etag" in result && typeof result.etag === "string"
+            ? result.etag
+            : undefined
+        } catch {
+          return undefined
+        }
       })
     },
   }

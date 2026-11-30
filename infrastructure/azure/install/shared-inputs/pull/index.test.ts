@@ -42,6 +42,7 @@ const target = { name: config.name, subscriptionId: config.azure.subscriptionId 
 async function scenario() {
   const directory = await mkdtemp(join(process.cwd(), ".replica-pull-"))
   directories.push(directory)
+  let etag = '"v3"'
   let content: string | undefined = JSON.stringify({
     version: 1,
     revision: 3,
@@ -53,7 +54,7 @@ async function scenario() {
   const azure = vi.fn(async (...args: string[]) => {
     const operation = args.slice(0, 3).join(" ")
     if (operation === "storage blob exists") return JSON.stringify({ exists: content !== undefined })
-    if (operation === "storage blob show") return JSON.stringify('"v3"')
+    if (operation === "storage blob show") return JSON.stringify(etag)
     if (operation === "storage blob download") {
       await writeFile(args[args.indexOf("--file") + 1]!, content!)
       return "{}"
@@ -70,7 +71,16 @@ async function scenario() {
   }
   const path = join(directory, "installation.json")
   const inputsPath = () => join(installationWorkspace(config, directory), "installation.tfvars.json")
-  return { directory, path, inputsPath, azure, ui, unpublish: () => (content = undefined) }
+  return {
+    directory,
+    path,
+    inputsPath,
+    azure,
+    ui,
+    unpublish: () => (content = undefined),
+    // Another operator publishes a newer revision.
+    republish: () => (etag = '"v4"'),
+  }
 }
 
 it("writes the shared configuration and inputs on a machine that has neither", async () => {
@@ -84,16 +94,44 @@ it("writes the shared configuration and inputs on a machine that has neither", a
   expect(JSON.parse(await readFile(s.inputsPath(), "utf8"))).toEqual(terraformInputs)
 })
 
-it("replaces a differing local copy only with consent, and keeps a private backup of it", async () => {
+it("keeps this machine's edits made on top of the current shared revision", async () => {
+  const s = await scenario()
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
+  const edited = JSON.stringify({ ...terraformInputs, backup_retention_days: 21 })
+  await writeFile(s.inputsPath(), edited, { mode: 0o600 })
+
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })
+
+  expect(s.ui.select).not.toHaveBeenCalled()
+  expect(await readFile(s.inputsPath(), "utf8")).toBe(edited)
+})
+
+it("ignores values that setup regenerates on every run, such as after a failed run", async () => {
+  const s = await scenario()
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
+  s.republish()
+  await writeFile(
+    s.inputsPath(),
+    JSON.stringify({ ...terraformInputs, image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}` }),
+    { mode: 0o600 },
+  )
+
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })
+
+  expect(s.ui.select).not.toHaveBeenCalled()
+})
+
+it("replaces a copy based on an older revision only with consent, and keeps a private backup of it", async () => {
   const s = await scenario()
   await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
   const stale = JSON.stringify({ ...terraformInputs, runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "2" } })
   await writeFile(s.inputsPath(), stale, { mode: 0o600 })
+  s.republish()
 
   await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })
 
   expect(vi.mocked(s.ui.select!).mock.calls[0]![0]).toMatch(
-    /differ from this machine's copy: Terraform input runtime_environment_variables/,
+    /based on an older revision.*: Terraform input runtime_environment_variables\./,
   )
   expect(JSON.parse(await readFile(s.inputsPath(), "utf8"))).toEqual(terraformInputs)
   const workspace = installationWorkspace(config, s.directory)

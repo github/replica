@@ -8,6 +8,7 @@ import type { AzureInstallation, SharedRecord } from "../../types.ts"
 import { openInstallationWorkspace } from "../../workspace/index.ts"
 import { sharedDifferences } from "../differences/index.ts"
 import { sharedInputs, type SharedTarget } from "../index.ts"
+import { sharedBase } from "../base/index.ts"
 
 async function readLocalConfig(path: string): Promise<DeploymentConfig | undefined> {
   try {
@@ -50,10 +51,12 @@ export async function pullSharedInputs(
   try {
     const inputsPath = join(workspace.directory, "installation.tfvars.json")
     const inputs = await readPrivateFile(inputsPath)
+    const base = sharedBase(workspace.directory)
     const summary = `revision ${record.revision}, updated by ${record.updatedBy} at ${record.updatedAt}`
     if (!local && inputs === undefined) {
       await saveConfig(path, record.config, { exclusive: true })
       await writePrivateFile(inputsPath, JSON.stringify(record.terraformInputs), { exclusive: true })
+      await base.write(loaded.etag, record.revision)
       ui.status(`Loaded the shared inputs for ${record.config.name} (${summary}) into ${path}.`)
       return { config: record.config, shared: loaded }
     }
@@ -65,9 +68,16 @@ export async function pullSharedInputs(
       )
     if (!differences.length) {
       if (!local) await saveConfig(path, record.config, { exclusive: true })
+      await base.write(loaded.etag, record.revision)
       return { config: record.config, shared: loaded }
     }
-    const explanation = `The shared inputs for ${record.config.name} in Azure (${summary}) differ from this machine's copy: ${differences.join(", ")}. The shared copy is what the last successful deployment or configuration used.`
+    if (local && inputs !== undefined && (await base.read())?.etag === loaded.etag) {
+      const notice = `This machine has changes on top of shared revision ${record.revision}: ${differences.join(", ")}. Update lists them in the deployment review and publishes them after it succeeds.`
+      if (ui.notice) ui.notice("info", notice)
+      else ui.status(notice)
+      return { config: local, shared: loaded }
+    }
+    const explanation = `The shared inputs for ${record.config.name} in Azure (${summary}) differ from this machine's copy, which is based on an older revision or was never loaded from Azure: ${differences.join(", ")}. The shared copy is what the last successful deployment or configuration used.`
     if (!ui.select)
       throw new Error(
         `${explanation} Unattended setup does not replace local files. Run setup interactively to load the shared inputs, or, if this machine's copy is newer and already deployed, publish it with --publish-inputs. Nothing was changed.`,
@@ -83,6 +93,7 @@ export async function pullSharedInputs(
     if (inputs !== undefined) await writePrivateFile(`${inputsPath}.${suffix}`, inputs, { exclusive: true })
     await saveConfig(path, record.config, local ? undefined : { exclusive: true })
     await writePrivateFile(inputsPath, JSON.stringify(record.terraformInputs))
+    await base.write(loaded.etag, record.revision)
     ui.status(
       `Loaded the shared inputs for ${record.config.name} (${summary}). This machine's previous copy is kept beside each file with the suffix .${suffix}.`,
     )

@@ -34,7 +34,13 @@ export async function approveDeployment(
     "config" | "directory" | "run" | "ui" | "signal"
   >,
   postgres: PostgresProfile = guidedPostgresProfile,
-  lastDeployment?: DeploymentSummary,
+  {
+    lastDeployment,
+    localChanges,
+  }: {
+    lastDeployment?: DeploymentSummary
+    localChanges?: { revision: number; names: string[] }
+  } = {},
 ): Promise<DeploymentApproval> {
   const repository = resolve(import.meta.dirname, "../../../..")
   const sourceRevision = await run("git", ["rev-parse", "HEAD"], { cwd: repository })
@@ -50,6 +56,10 @@ export async function approveDeployment(
   if (ancestry === "older" && !ui.select)
     throw new Error(
       `This checkout does not contain the last deployed commit ${deployed}. Unattended deployment refuses to roll back. Update the checkout, or run setup interactively to review a deliberate rollback. No cloud changes were started.`,
+    )
+  if (ancestry === "unknown" && !ui.select)
+    throw new Error(
+      `The last deployed commit ${deployed} is not in this checkout's history, so a rollback cannot be ruled out. Unattended deployment needs that history: fetch it, for example with a full clone. If the commit was never pushed, run one interactive Update from a pushed commit. No cloud changes were started.`,
     )
   const lineage =
     ancestry === "older"
@@ -84,6 +94,11 @@ export async function approveDeployment(
     "",
     `Source: ${sourceRevision}${sourceStatus ? " with uncommitted changes" : " (clean checkout)"}.`,
     ...(lineage ? [lineage] : []),
+    ...(localChanges
+      ? [
+          `This machine changed these shared settings on top of shared revision ${localChanges.revision}: ${localChanges.names.join(", ")}. They are deployed and published for other operators after success.`,
+        ]
+      : []),
     `Hub build context fingerprint: ${sourceFingerprint}.`,
     `Build and publish this local working tree to ${names.registry}.azurecr.io, including its uncommitted Hub and learning runtime changes when present.`,
     `Container npm registry: ${config.npmRegistry ?? "npm default; public npm access is required"}.`,

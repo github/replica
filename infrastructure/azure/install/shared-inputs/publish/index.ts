@@ -2,7 +2,6 @@ import { dirname, join } from "node:path"
 
 import { loadConfig } from "../../../../installer/config/index.ts"
 import { readPrivateFile } from "../../../../installer/private-files/index.ts"
-import { readSession } from "../../../../installer/session/index.ts"
 import type { InstallerUI } from "../../../../installer/types.ts"
 import { readPostDeployment } from "../../../post/deployment/index.ts"
 import { readInstallationInputs } from "../../inputs/index.ts"
@@ -13,6 +12,7 @@ import type { AzureInstallation } from "../../types.ts"
 import { openInstallationWorkspace } from "../../workspace/index.ts"
 import { sharedDifferences } from "../differences/index.ts"
 import { sharedInputs } from "../index.ts"
+import { sharedBase } from "../base/index.ts"
 
 // Settings the deployment owns or derives; they are not operator inputs.
 const deploymentSettings = new Set([
@@ -29,7 +29,7 @@ const deploymentSettings = new Set([
   "AZURE_KEY_VAULT_SECRET_REFERENCES",
 ])
 
-// Publishes this machine's saved inputs as the shared inputs, once they are proven to match the running Hub.
+// Publishes this machine's saved inputs as the shared inputs once their image, runtime settings, and secret references match the running Hub.
 // This is the one-time migration for installations deployed before shared inputs existed.
 export async function publishLocalInputs(
   context: Pick<AzureInstallation, "azure" | "run" | "env"> & { ui: InstallerUI },
@@ -37,11 +37,6 @@ export async function publishLocalInputs(
 ): Promise<string> {
   const { ui } = context
   const config = await loadConfig(path)
-  const session = await readSession(path)
-  if (session.problem || session.draft)
-    throw new Error(
-      `Finish or review the unfinished setup at ${path} before publishing its inputs. Nothing was published.`,
-    )
   const workspace = await openInstallationWorkspace(config, dirname(path))
   try {
     const installation: AzureInstallation = { ...context, config, directory: workspace.directory }
@@ -115,17 +110,18 @@ export async function publishLocalInputs(
       if (
         !ui.select ||
         !(await ui.confirm(
-          `Shared inputs already exist for ${config.name} (revision ${existing.record.revision}, updated by ${existing.record.updatedBy} at ${existing.record.updatedAt}) and differ from this machine's copy: ${differences.join(", ")}.\nThis machine's copy matches the running Hub. Replace the shared inputs with it? Earlier versions stay recoverable as blob versions.`,
+          `Shared inputs already exist for ${config.name} (revision ${existing.record.revision}, updated by ${existing.record.updatedBy} at ${existing.record.updatedAt}) and differ from this machine's copy: ${differences.join(", ")}.\nThis machine's image, runtime settings, and secret references match the running Hub; database, backup retention, and custom-domain settings are not compared. Replace the shared inputs with it? Earlier versions stay recoverable as blob versions.`,
         ))
       )
         throw new Error(
           "The existing shared inputs were not replaced. Load them with Update, or rerun interactively to confirm replacing them. Nothing was published.",
         )
     }
-    const record = await shared.publish(
+    const { record, etag } = await shared.publish(
       { config, terraformInputs: inputs, updatedBy: await operatorIdentity(installation) },
       existing,
     )
+    await sharedBase(workspace.directory).write(etag, record.revision)
     return `Published the inputs for ${config.name} as shared revision ${record.revision} at ${shared.location.account}/${shared.location.container}/${shared.location.blob}. Other authorized operators can now deploy it from a clean checkout.`
   } finally {
     await workspace.close()
