@@ -144,9 +144,9 @@ export function createDecisionModelJobProcessors(input: {
   const reconcileDeletions = createJobProcessor(reconcileRuntimeDeletionsJob, async () => {
     const discovery = await (input.dependencies.listTrainingWithdrawals?.() ??
       Promise.resolve({ withdrawals: [], failedRepositoryIds: [] }))
-    for (const withdrawal of discovery.withdrawals) {
+    for (const { authorization, ...withdrawal } of discovery.withdrawals) {
       try {
-        await processDecisionRuntimeDeletion(withdrawal, input.dependencies)
+        await processDecisionRuntimeDeletion(withdrawal, input.dependencies, authorization)
       } catch (error) {
         input.logger.warn(
           {

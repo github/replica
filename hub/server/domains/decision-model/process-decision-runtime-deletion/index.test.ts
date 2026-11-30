@@ -128,12 +128,12 @@ describe("processDecisionRuntimeDeletion()", () => {
           repositoryId: "22222222-2222-4222-8222-222222222222",
           actorMembershipId: "33333333-3333-4333-8333-333333333333",
           actorLogin: "former-member",
-          authorization: "recorded_training_withdrawal",
           selectors,
           reason: "training consent withdrawn",
           idempotencyKey: "withdrawal:withdrawal-1:grant",
         },
         dependencies,
+        "recorded_training_withdrawal",
       ),
     ).resolves.toMatchObject({ state: "complete", pending: 0 })
 
