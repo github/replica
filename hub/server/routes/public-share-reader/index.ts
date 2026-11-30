@@ -17,6 +17,7 @@ import {
 } from "../../domains/public-share-export/types.ts"
 import { verifyPublicSharePassword } from "../../domains/public-share-export/verify-public-share-password/index.ts"
 import { sendPublicSharePage } from "../../integrations/express/send-public-share-page/index.ts"
+import { privatePreviewAddress } from "../../utils/private-preview-address/index.ts"
 
 type ActiveShare = Extract<PublicShareState, { status: "active" }>
 
@@ -193,6 +194,16 @@ export function createPublicShareReader({
   })
 
   app.get("/health", (_request, response) => response.sendStatus(204))
+
+  // Share cookies cover only the slash-terminated mount, and routers that use a basename can show
+  // the mount without its slash. Add the slash from the path alone, before reading any share.
+  app.get("/previews/github/:repositoryId/:runId", (request, response, next) => {
+    const address = privatePreviewAddress(request.params.repositoryId, request.params.runId)
+    if (!address || request.path !== address.mount.slice(0, -1)) return next()
+    const separator = request.originalUrl.indexOf("?")
+    const query = separator < 0 ? "" : request.originalUrl.slice(separator)
+    return response.status(302).location(`${address.mount}${query}`).end()
+  })
 
   app.get("/s/:shareId", async (request, response) => {
     const { shareId } = request.params

@@ -14,6 +14,7 @@ const allowedDirectories = [
   "server/scripts/start-public-share-reader/",
   // A dependency-free utility, shared so exported start pages match Hub's rule exactly.
   "server/utils/normalize-start-page/",
+  "server/utils/private-preview-address/",
 ]
 const allowedPackages = new Set(["express", "zod", "@azure/identity", "@azure/storage-blob"])
 const importPattern = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g

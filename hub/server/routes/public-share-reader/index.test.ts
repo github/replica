@@ -324,6 +324,21 @@ describe("createPublicShareReader()", () => {
     }
   })
 
+  it("adds the slash to a slashless mount root before reading any share", async () => {
+    const { request, readObject } = await startReader()
+    const root = mount.slice(0, -1)
+
+    // Browsers send no share cookie here, because each cookie's path ends with the slash.
+    for (const path of [`${root}?tab=1&x=%2F`, `http://evil.example${root}?tab=1&x=%2F`]) {
+      const response = await request(path, { headers: { "sec-fetch-dest": "document" } })
+      expect(response.status, path).toBe(302)
+      expect(response.headers.location, path).toBe(`${mount}?tab=1&x=%2F`)
+    }
+    expect((await request(root, { method: "HEAD" })).headers.location).toBe(mount)
+    expect((await request("/previews/github/0901/1201")).status).toBe(404)
+    expect(readObject).not.toHaveBeenCalled()
+  })
+
   it("serves only files listed in an opened share's manifest", async () => {
     const { request, writeShare } = await startReader()
     const { shareId, hashes, open } = await writeShare({

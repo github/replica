@@ -9,7 +9,7 @@ Hub will write each share as a self-contained copy. The reader only reads these 
 | Object | Contents |
 | --- | --- |
 | `shares/<shareId>/files/<sha256>` | One served `dist/` file, named by the SHA-256 of its bytes |
-| `shares/<shareId>/manifest.json` | Version 1 index: `shareId`, the Build's `mount`, start page `entry` (normalized as Hub normalizes start pages), and each package path's `sha256` and `size`, for at most 2,000 files |
+| `shares/<shareId>/manifest.json` | Version 1 index: `shareId`, the Build's private prototype `mount` (`/previews/github/<repositoryId>/<runId>/`), start page `entry` (normalized as Hub normalizes start pages), and each package path's `sha256` and `size`, for at most 2,000 files |
 | `shares/<shareId>/policy.json` | Version 1 policy: `state` (`active` or `revoked`), `expiresAt`, and an optional scrypt `password` hash |
 
 A writer copies every file first, then the manifest, then the policy. The share stays unavailable until the policy exists. To revoke a share, overwrite its policy with `state: "revoked"`. The schemas live in `server/domains/public-share-export/types.ts`; use `hashPublicSharePassword()` to create a policy's password hash from a password of at least 8 characters.
@@ -19,7 +19,7 @@ A writer copies every file first, then the manifest, then the policy. The share 
 1. The viewer opens `https://<public-hostname>/s/<shareId>`.
 2. For a password link, the reader asks for the password. After 5 attempts from one address within 10 minutes, that address must wait for the rest of the 10 minutes. The link keeps working, and other viewers are not affected. Each replica counts separately, so the limit grows with the number of replicas.
 3. The reader sets a cookie for the Build's mount and redirects to the start page.
-4. The prototype loads from its own mount, for example `/previews/github/901/1201/`.
+4. The prototype loads from its own mount, for example `/previews/github/901/1201/`. A request for the mount without its final slash, which routers with a base path can produce on reload, redirects to add the slash and keeps the query. The redirect depends only on the path, because the browser sends no share cookie there.
 
 Only Builds compiled for their mount work. See [private prototype service](build-previews.md#private-prototype-service) for the base-path requirement.
 
@@ -65,4 +65,4 @@ The reader listens on `127.0.0.1:3003` and answers only HTTPS requests for its c
 
 Run `npm run start:public-share-reader` from the built image, or `npm run dev:public-share-reader` from source. Give the reader's own managed identity `Storage Blob Data Reader` on the export container only, conditioned to deny listing. Give it no access to Hub's database, Key Vault or private storage. Both origins must be exact HTTPS origins and must differ. Keep the generated origin after adding a custom domain so existing links keep working. Every generated `azurecontainerapps.io` hostname is the same site, so enable sharing only when Hub uses a custom domain, except in a non-production installation that explicitly accepts the shared-site override; see [public hostname](../../docs/adr/0003-public-sharing-export-reader.md#public-hostname).
 
-The reader imports only its own modules, Hub's dependency-free start-page rule, Node built-ins, Express, zod and the Azure SDK. A test in `server/scripts/start-public-share-reader/` enforces this boundary.
+The reader imports only its own modules, Hub's dependency-free start-page and private-preview address rules, Node built-ins, Express, zod and the Azure SDK. A test in `server/scripts/start-public-share-reader/` enforces this boundary.

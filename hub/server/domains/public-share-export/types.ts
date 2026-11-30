@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { normalizeStartPage } from "../../utils/normalize-start-page/index.ts"
+import { privatePreviewAddress } from "../../utils/private-preview-address/index.ts"
 
 /** Largest served file, matching the largest file a Build may contain. */
 export const maximumPublicShareFileBytes = 100 * 1024 * 1024
@@ -31,20 +32,13 @@ function base64url(minimumBytes: number, maximumBytes: number) {
     })
 }
 
-// A mount is the absolute path a Build was compiled for, such as /previews/github/1/2/.
-const mountSegment = /^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/
-const reservedMountRoots = new Set(["s", "health", "__replica-share"])
-const mount = z
-  .string()
-  .max(512)
-  .refine((value) => {
-    if (!value.startsWith("/") || !value.endsWith("/") || value === "/") return false
-    const segments = value.slice(1, -1).split("/")
-    return (
-      segments.every((segment) => mountSegment.test(segment)) &&
-      !reservedMountRoots.has(segments[0]!)
-    )
-  })
+// Only Builds the private prototype service can serve are exported, so a mount is always that
+// service's path for one Build, such as /previews/github/1/2/.
+const mount = z.string().refine((value) => {
+  const [, repositoryId = "", runId = ""] =
+    /^\/previews\/github\/([^/]+)\/([^/]+)\/$/.exec(value) ?? []
+  return privatePreviewAddress(repositoryId, runId)?.mount === value
+})
 
 // The entry is a start page inside the mount, accepted exactly as Hub normalizes start pages.
 const entry = z
