@@ -20,7 +20,36 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Default: Story = {}
+export const Default: Story = {
+  args: { data: { ...data, run: { path: "/repositories/2001/learnings/runs" } } },
+}
+
+export const RecentRuns: Story = {
+  args: {
+    data: {
+      ...data,
+      runHistory: {
+        credits: "0.021",
+        runs: [
+          {
+            id: 8,
+            state: "Running",
+            started: "Nov 10, 2026 · @octocat",
+            result: null,
+            usage: null,
+          },
+          {
+            id: 7,
+            state: "Finished",
+            started: "Nov 9, 2026 · Daily run",
+            result: "Comments analyzed: 4. Labeled: 2. Suggestions: 1.",
+            usage: "0.021 AI credits (1 request)",
+          },
+        ],
+      },
+    },
+  },
+}
 
 export const AccessDenied: Story = {
   args: {
@@ -141,10 +170,6 @@ export const CopilotRefused: Story = {
         "Copilot refused Hub's Copilot token on October 9, 2026, so Hub stopped looking for learnings until the token is replaced or checked again on the Copilot page. You can still decide on suggestions, and agents still get accepted learnings.",
     },
   },
-}
-
-export const WithoutDailyRuns: Story = {
-  args: { data: { ...data, run: { path: "/repositories/2001/learnings/runs" } } },
 }
 
 export const LocalLearning: Story = {

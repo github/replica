@@ -12,6 +12,20 @@
   gap: 0.5rem;
 }
 
+.learnings-page__run-history summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.learnings-page__run-history li + li {
+  margin-block-start: 0.75rem;
+}
+
+.learnings-page__run-history li p {
+  margin: 0.25rem 0 0;
+  color: var(--hub-fg-muted);
+}
+
 .learnings-page__agent-connection {
   display: flex;
   align-items: flex-start;
