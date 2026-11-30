@@ -790,6 +790,104 @@ describe("createPublicShareReader()", () => {
     expect(afterWindow.status).toBe(303)
   })
 
+  it("does not count a password check that fails to run against the caller", async () => {
+    const { request, writeShare } = await startReader()
+    const { shareId } = await writeShare(
+      { "index.html": "root" },
+      { password: await hashPublicSharePassword("correct horse") },
+    )
+    function attempt() {
+      return request(`/s/${shareId}`, {
+        method: "POST",
+        headers: passwordHeaders({ "x-forwarded-for": "203.0.113.1" }),
+        body: "password=wrong",
+      })
+    }
+    for (let failure = 0; failure < 4; failure += 1) expect((await attempt()).status).toBe(401)
+
+    passwordCheck.after = () => Promise.reject(new Error("scrypt failed"))
+    onTestFinished(() => {
+      passwordCheck.after = null
+    })
+    const failedCheck = await attempt()
+    passwordCheck.after = null
+
+    expect(failedCheck.status).toBe(503)
+    expect((await attempt()).status).toBe(401)
+    expect((await attempt()).status).toBe(429)
+  })
+
+  it("asks a visitor to retry while 4 password checks are already running", async () => {
+    const { request, writeShare } = await startReader()
+    const { shareId } = await writeShare(
+      { "index.html": "root" },
+      { password: await hashPublicSharePassword("correct horse") },
+    )
+    function attempt(address: string) {
+      return request(`/s/${shareId}`, {
+        method: "POST",
+        headers: passwordHeaders({ "x-forwarded-for": address }),
+        body: "password=wrong",
+      })
+    }
+    let running = 0
+    let finishChecks!: () => void
+    const checksHeld = new Promise<void>((resolve) => (finishChecks = resolve))
+    passwordCheck.after = () => {
+      running += 1
+      return checksHeld
+    }
+    onTestFinished(() => {
+      finishChecks()
+      passwordCheck.after = null
+    })
+
+    // Each check comes from a different address, so only the concurrency limit applies.
+    const held = ["1", "2", "3", "4"].map((host) => attempt(`203.0.113.${host}`))
+    await vi.waitFor(() => expect(running).toBe(4))
+    const busy = await attempt("203.0.113.5")
+    finishChecks()
+    passwordCheck.after = null
+    const heldStatuses = (await Promise.all(held)).map(({ status }) => status)
+
+    expect(busy.status).toBe(429)
+    expect(busy.body.toString()).toContain("This page is busy. Try again in a moment.")
+    expect(busy.body.toString()).not.toContain("Too many attempts")
+    expect(heldStatuses).toEqual([401, 401, 401, 401])
+    expect((await attempt("203.0.113.5")).status).toBe(401)
+  })
+
+  it("loads two of the largest manifests at once and refuses a third until one finishes", async () => {
+    let holding = true
+    const held: (() => void)[] = []
+    const { request, writeShare } = await startReader({
+      wrapRead: (read) => async (key, maximumBytes, signal) => {
+        if (holding && key.endsWith("manifest.json")) {
+          await new Promise<void>((resolve) => held.push(resolve))
+        }
+        return read(key, maximumBytes, signal)
+      },
+    })
+    const shares = [
+      await writeShare({ "index.html": "one" }),
+      await writeShare({ "index.html": "two" }),
+      await writeShare({ "index.html": "three" }),
+    ]
+
+    const first = request(`/s/${shares[0]!.shareId}`)
+    const second = request(`/s/${shares[1]!.shareId}`)
+    await vi.waitFor(() => expect(held).toHaveLength(2))
+    const third = await request(`/s/${shares[2]!.shareId}`)
+    holding = false
+    held.forEach((resolve) => resolve())
+
+    // Each manifest read reserves room for the largest possible manifest, about 16 MiB.
+    expect(third.status).toBe(503)
+    expect((await first).status).toBe(303)
+    expect((await second).status).toBe(303)
+    expect((await request(`/s/${shares[2]!.shareId}`)).status).toBe(303)
+  })
+
   it("serves the newest active share of a mount, including a reopened older one", async () => {
     const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
     const shares: { shareId: string; cookie: string; writePolicy: WritePolicy }[] = []

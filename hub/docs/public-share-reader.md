@@ -39,7 +39,18 @@ Responses send a strict content security policy, deny framing, send `X-Robots-Ta
 
 ## Runtime settings
 
-The reader accepts only the settings below and the managed-identity variables Azure sets. It refuses to start when any other setting in a Replica, Hub, GitHub, Entra, Copilot, Azure, artifact storage, private preview or database family is present, or when a setting's name marks it as a secret, token, password, key or connection string. It therefore cannot receive Hub credentials or private storage coordinates by mistake. The Hub image's own fixed settings are allowed. For local runs, start it with only these settings, for example with `env -i`, because developer tokens such as `GH_TOKEN` also stop it.
+The reader accepts only the settings below and the managed-identity variables Azure sets. It refuses to start when any other setting in a Replica, Hub, GitHub, Entra, Copilot, Azure, artifact storage, private preview or database family is present, or when a setting's name marks it as a secret, token, password, key or connection string. It therefore cannot receive Hub credentials or private storage coordinates by mistake. The Hub image's own fixed settings are allowed. Developer tokens such as `GH_TOKEN` also stop it, so for a local run, start it from `hub/` with only the settings it needs:
+
+```sh
+env -i PATH="$PATH" HOME="$HOME" \
+  PUBLIC_SHARE_GENERATED_ORIGIN=https://share.example.net \
+  PUBLIC_SHARE_TRUSTED_PROXY_HOPS=1 \
+  PUBLIC_SHARE_STORAGE_PROVIDER=filesystem \
+  PUBLIC_SHARE_STORAGE_DIRECTORY=/absolute/path/to/exports \
+  npm run dev:public-share-reader
+```
+
+The reader listens on `127.0.0.1:3003` and answers only HTTPS requests for its configured host, so put a local TLS proxy that sets `X-Forwarded-Proto` in front of it.
 
 | Setting | Value |
 | --- | --- |
