@@ -726,8 +726,10 @@ class _MemoryExecution:
     name = "contract"
     production_eligible = True
     supports_hard_credit_budget = True
+    persists_results = False
 
-    def __init__(self):
+    def __init__(self, scope=RuntimeScope("tenant-one", "octo/example")):
+        self.scope = scope
         self.training_contexts = []
         self.inference_contexts = []
 
@@ -781,10 +783,36 @@ class _MemoryExecution:
     def delete(self, reference, context):
         del reference
         _check_context(context)
+        if context.scope != self.scope:
+            raise ConnectorError(
+                "inference_result_not_found",
+                "The inference result was not found.",
+                category="not_found",
+            )
         return True
+
+    def reference(self, idempotency_key):
+        return f"inference:{self.name}:{idempotency_key}"
+
+    def has_result(self, reference, context):
+        del reference
+        _check_context(context)
+        if context.scope != self.scope:
+            raise ConnectorError(
+                "inference_result_not_found",
+                "The inference result was not found.",
+                category="not_found",
+            )
+        return False
 
     def list_results(self, context):
         _check_context(context)
+        if context.scope != self.scope:
+            raise ConnectorError(
+                "inference_result_not_found",
+                "The inference result was not found.",
+                category="not_found",
+            )
         return ()
 
 
@@ -867,7 +895,7 @@ class _MemoryBundle:
             digest=self.taskset_digest,
         )
         self.taskset_reference = f"taskset:{self.taskset_digest.value}"
-        self.execution = _MemoryExecution()
+        self.execution = _MemoryExecution(self.scope)
         self.observability = _MemoryObservability()
         self.connectors = RuntimeConnectors(
             tasksets=_MemoryTasksets(

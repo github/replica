@@ -447,6 +447,48 @@ class RuntimeDeletionTest(unittest.TestCase):
         self.assertEqual(runtime._tasksets, {})
         self.assertEqual(runtime._verified_taskset_directories, {})
 
+    def test_unkeyed_inference_is_inventoried_and_deleted(self):
+        runtime = self._runtime()
+        finished = self._train(runtime)
+        runtime.promote(
+            finished["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=0,
+            idempotency_key="promote-unkeyed-inference",
+        )
+        runtime.evaluate(self._evaluation())
+        disclosed = runtime.disclose({"exportId": EXPORT_ID})
+        retry = next(item for item in disclosed["items"] if item["kind"] == "inference")
+        self.assertTrue(retry["storage"]["reference"].startswith("inference:"))
+
+        receipt = runtime.request_deletion(
+            {"exportId": EXPORT_ID},
+            requested_by="privacy-operator",
+            reason="delete unkeyed inference",
+            idempotency_key="delete-unkeyed-inference",
+        )
+
+        self.assertEqual(receipt["state"], "completed")
+        self.assertFalse(any((self.state_dir / "inference" / ".idempotency").iterdir()))
+
+    def test_retention_offsets_are_normalized_to_utc(self):
+        runtime = self._runtime()
+        receipt = runtime.request_deletion(
+            {"exportId": "export-no-copies"},
+            requested_by="privacy-operator",
+            reason="normalize retention",
+            retention={
+                "mode": "retain",
+                "legalReason": "A documented hold applies.",
+                "expiresAt": "2027-01-01T02:00:00+02:00",
+            },
+            idempotency_key="normalize-retention",
+        )
+        self.assertEqual(
+            receipt["retention"]["expiresAt"],
+            "2027-01-01T00:00:00.000000Z",
+        )
+
     def test_restart_backfills_existing_tasksets_candidates_and_reports(self):
         runtime = self._runtime()
         finished = self._train(runtime)
@@ -957,6 +999,54 @@ class RuntimeDeletionTest(unittest.TestCase):
 
         self.assertTrue((self.state_dir / "tasksets" / digest).is_dir())
 
+    def test_failed_upload_rollback_is_recovered_before_disclosure_or_deletion(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(runtime.close)
+        inventory_failure = ConnectorError(
+            "privacy_unavailable",
+            "Privacy inventory is unavailable.",
+            category="unavailable",
+            retryable=True,
+        )
+        delete_failure = ConnectorError(
+            "taskset_delete_unavailable",
+            "Taskset storage is unavailable.",
+            category="unavailable",
+            retryable=True,
+        )
+
+        with mock.patch.object(
+            runtime.connectors.privacy,
+            "put_copy",
+            side_effect=inventory_failure,
+        ), mock.patch.object(
+            runtime.connectors.tasksets,
+            "delete",
+            side_effect=delete_failure,
+        ), self.assertRaises(RuntimeFailure):
+            runtime.register_taskset(
+                digest,
+                upload,
+                idempotency_key="failed-upload-rollback",
+            )
+
+        disclosed = runtime.disclose({"tasksetDigest": f"sha256:{digest}"})
+        self.assertEqual(len(disclosed["items"]), 1)
+        receipt = runtime.request_deletion(
+            {"tasksetDigest": f"sha256:{digest}"},
+            requested_by="privacy-operator",
+            reason="delete recovered upload",
+            idempotency_key="delete-recovered-upload",
+        )
+        self.assertEqual(receipt["state"], "completed")
+        self.assertFalse((self.state_dir / "tasksets" / digest).exists())
+
     def test_successful_taskset_retry_reactivates_failed_registration_inventory(self):
         digest, upload = taskset_upload(self.taskset_dir)
         runtime = LocalRuntime(
@@ -1192,6 +1282,34 @@ class RuntimeDeletionTest(unittest.TestCase):
         self.assertEqual(calls.read_text(encoding="utf-8").splitlines(), ["predict"])
         self.assertEqual(runtime._inference_idempotency_locks, {})
 
+    def test_conflicting_inference_retry_preserves_first_result(self):
+        runtime = self._runtime()
+        finished = self._train(runtime)
+        runtime.promote(
+            finished["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=0,
+            idempotency_key="promote-conflicting-retry",
+        )
+        first = runtime.evaluate(
+            self._evaluation(),
+            idempotency_key="stable-inference-result",
+        )
+        changed = self._evaluation()
+        changed["images"] = ["data:image/png;base64,AA=="]
+
+        with self.assertRaises(RuntimeFailure) as conflict:
+            runtime.evaluate(changed, idempotency_key="stable-inference-result")
+
+        self.assertEqual(conflict.exception.code, "idempotency_conflict")
+        self.assertEqual(
+            runtime.evaluate(
+                self._evaluation(),
+                idempotency_key="stable-inference-result",
+            ),
+            first,
+        )
+
     def test_inference_work_directory_failure_releases_retry_and_cancellation_state(self):
         runtime = self._runtime()
         finished = self._train(runtime)
@@ -1285,6 +1403,15 @@ class RuntimeDeletionTest(unittest.TestCase):
             list((self.state_dir / "inference" / ".idempotency").iterdir()),
             [],
         )
+        with self.assertRaises(RuntimeFailure):
+            runtime.evaluate(
+                self._evaluation(),
+                idempotency_key="invalid-response-retry",
+            )
+        self.assertEqual(
+            list((self.state_dir / "inference" / ".idempotency").iterdir()),
+            [],
+        )
 
     def test_failed_inference_cleanup_remains_inventoried_for_deletion_retry(self):
         runtime = LocalRuntime(
@@ -1350,6 +1477,52 @@ class RuntimeDeletionTest(unittest.TestCase):
                 environment="test",
                 scope=RuntimeScope("tenant-one", "github/example"),
             )
+
+    def test_changed_mounted_taskset_fails_immutable_reference_check(self):
+        runtime = self._runtime()
+        reference = runtime.local_connectors.taskset_reference
+        tasks = self.taskset_dir / "tasks.jsonl"
+        tasks.write_text(
+            tasks.read_text(encoding="utf-8").replace(
+                "Put a visible label above every form field.",
+                "A changed mounted taskset.",
+            ),
+            encoding="utf-8",
+        )
+
+        with self.assertRaises(ConnectorError) as damaged:
+            runtime.connectors.tasksets.resolve(
+                reference,
+                runtime._operation_context(
+                    "resolve-changed-mounted",
+                    max_seconds=30,
+                    owner=RuntimeOwner("service", "test"),
+                ),
+            )
+
+        self.assertEqual(damaged.exception.code, "taskset_damaged")
+
+    def test_completed_receipt_is_not_rewritten_without_new_active_copies(self):
+        runtime = self._runtime()
+        receipt = runtime.request_deletion(
+            {"exportId": EXPORT_ID},
+            requested_by="privacy-operator",
+            reason="complete once",
+            idempotency_key="complete-once",
+        )
+        runtime.close()
+
+        reopened = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(reopened.close)
+        unchanged = reopened.deletion(receipt["id"])
+
+        self.assertEqual(unchanged["version"], receipt["version"])
+        self.assertEqual(unchanged["completedAt"], receipt["completedAt"])
 
     def _runtime(self):
         runtime = LocalRuntime(

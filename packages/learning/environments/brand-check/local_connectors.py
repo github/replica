@@ -413,7 +413,14 @@ class LocalTasksetConnector(_ScopedConnector):
                     "The taskset no longer matches its immutable identity.",
                     category="integrity",
                 ) from None
-            return TasksetArtifact(reference, taskset_digest(mounted), mounted)
+            digest = taskset_digest(mounted)
+            if reference != f"mounted-taskset:{digest.value}":
+                raise ConnectorError(
+                    "taskset_damaged",
+                    "The mounted taskset no longer matches its immutable identity.",
+                    category="integrity",
+                )
+            return TasksetArtifact(reference, digest, mounted)
         if not reference.startswith(("taskset:", "uploaded-taskset:")):
             raise ConnectorError(
                 "taskset_not_found",
@@ -512,6 +519,36 @@ class LocalTasksetConnector(_ScopedConnector):
             )
         for reference in sorted(self._mounted):
             records.append(self.resolve(reference, context))
+        return tuple(records)
+
+    def list_manifests(self, context: OperationContext) -> Sequence[Mapping[str, Any]]:
+        self._check(context)
+        records = []
+        for directory in sorted(self.root.iterdir()):
+            if not directory.is_dir() or directory.name.startswith("."):
+                continue
+            manifest = _read_object(
+                directory / "taskset.json",
+                code="taskset_not_found",
+                message="The taskset was not found.",
+            )
+            records.append(
+                {
+                    "reference": f"uploaded-taskset:{directory.name}",
+                    "digest": f"sha256:{directory.name}",
+                    "manifest": manifest,
+                    "mounted": False,
+                }
+            )
+        for reference, taskset in sorted(self._mounted.items()):
+            records.append(
+                {
+                    "reference": reference,
+                    "digest": str(taskset_digest(taskset)),
+                    "manifest": dict(taskset.metadata),
+                    "mounted": True,
+                }
+            )
         return tuple(records)
 
 
@@ -1474,6 +1511,21 @@ class LocalCandidateConnector(_ScopedConnector):
             if directory.is_dir() and not directory.name.startswith(".")
         )
 
+    def list_manifests(self, context: OperationContext) -> Sequence[Mapping[str, Any]]:
+        self._check(context)
+        records = []
+        for directory in sorted(self.candidates.iterdir()):
+            if not directory.is_dir() or directory.name.startswith("."):
+                continue
+            records.append(
+                _read_object(
+                    directory / "manifest.json",
+                    code="candidate_not_found",
+                    message="The candidate was not found.",
+                )
+            )
+        return tuple(records)
+
     def artifact_path(
         self,
         candidate_id: str,
@@ -2023,10 +2075,13 @@ class LocalTrainingConnector:
         )
 
 
-class LocalInferenceConnector:
+class LocalInferenceConnector(_ScopedConnector):
     """Project an existing trusted local backend onto bounded inference."""
 
-    def __init__(self, root: Path, backend: Any):
+    persists_results = True
+
+    def __init__(self, root: Path, backend: Any, scope: RuntimeScope):
+        super().__init__(scope)
         self.backend = backend
         self.name = backend.name
         self.requires_credential = getattr(backend, "requires_credential", True)
@@ -2086,7 +2141,7 @@ class LocalInferenceConnector:
         credential: Credential | None,
     ) -> Mapping[str, Any]:
         del credential
-        check_context(context)
+        self._check(context)
         request_digest = str(
             _digest(
                 _json_bytes(
@@ -2151,7 +2206,7 @@ class LocalInferenceConnector:
         return f"inference:{self.name}:{hashlib.sha256(idempotency_key.encode()).hexdigest()}"
 
     def delete(self, reference: str, context: OperationContext) -> bool:
-        check_context(context)
+        self._check(context, hide=True)
         prefix = f"inference:{self.name}:"
         if not reference.startswith(prefix):
             raise ConnectorError(
@@ -2184,7 +2239,7 @@ class LocalInferenceConnector:
     def list_results(
         self, context: OperationContext
     ) -> Sequence[Mapping[str, Any]]:
-        check_context(context)
+        self._check(context)
         records = []
         for path in sorted(self.idempotency.iterdir()):
             if not path.is_file():
@@ -2216,6 +2271,16 @@ class LocalInferenceConnector:
                 }
             )
         return tuple(records)
+
+    def has_result(self, reference: str, context: OperationContext) -> bool:
+        self._check(context, hide=True)
+        prefix = f"inference:{self.name}:"
+        if not reference.startswith(prefix):
+            return False
+        digest = reference.removeprefix(prefix)
+        return bool(re.fullmatch(r"[0-9a-f]{64}", digest)) and (
+            self.idempotency / digest
+        ).is_file()
 
 
 class LocalCredentialConnector(_ScopedConnector):
@@ -2304,7 +2369,15 @@ class LocalPrivacyConnector(_ScopedConnector):
                         category="conflict",
                     )
                 return existing
-            _write_immutable(path, _json_bytes(saved))
+            try:
+                _write_immutable(path, _json_bytes(saved))
+            except OSError as error:
+                raise ConnectorError(
+                    "privacy_inventory_unavailable",
+                    "Runtime copy inventory could not be stored.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
         return saved
 
     def get_copy(
@@ -2402,7 +2475,15 @@ class LocalPrivacyConnector(_ScopedConnector):
             saved["updatedAt"] = _timestamp()
             if retention is not None:
                 saved["retention"] = _json_data(retention)
-            _write_json_atomic(path, saved)
+            try:
+                _write_json_atomic(path, saved)
+            except OSError as error:
+                raise ConnectorError(
+                    "privacy_inventory_unavailable",
+                    "Runtime copy inventory could not be updated.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
             return self._validated_copy(saved)
 
     def create_deletion(
@@ -2780,7 +2861,7 @@ def create_local_connector_bundle(
             for name, backend in backends.items()
         }
         inference = {
-            name: LocalInferenceConnector(root, backend)
+            name: LocalInferenceConnector(root, backend, scope)
             for name, backend in backends.items()
         }
         local_credentials = LocalCredentialConnector(root, scope)

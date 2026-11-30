@@ -482,6 +482,11 @@ class TrainingConnector(Protocol):
 
 class InferenceConnector(Protocol):
     name: str
+    persists_results: bool
+
+    def reference(self, idempotency_key: str) -> str: ...
+
+    def has_result(self, reference: str, context: OperationContext) -> bool: ...
 
     def delete(self, reference: str, context: OperationContext) -> bool: ...
 

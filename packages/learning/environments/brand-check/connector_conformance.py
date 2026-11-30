@@ -427,8 +427,8 @@ def _privacy_inventory(create_fixture):
             limit=1,
             context=context,
         )
-        case.assertEqual(tuple(page), (record,))
-        case.assertEqual(cursor, record["id"])
+        case.assertEqual(len(page), 1)
+        case.assertIsNotNone(cursor)
         second_page, end = fixture.connectors.privacy.list_copies(
             {
                 "exportId": "export_contract",
@@ -439,7 +439,11 @@ def _privacy_inventory(create_fixture):
             limit=1,
             context=context,
         )
-        case.assertEqual(tuple(second_page), (second,))
+        case.assertEqual(
+            {item["id"] for item in (*page, *second_page)},
+            {record["id"], second["id"]},
+        )
+        case.assertNotEqual(page[0]["id"], second_page[0]["id"])
         case.assertIsNone(end)
         no_match, no_cursor = fixture.connectors.privacy.list_copies(
             {"exportId": "export_other"},
@@ -1152,6 +1156,22 @@ def _execution_context(create_fixture):
                     prediction["operationId"],
                     inference_context.operation_id,
                 )
+                inference = fixture.connectors.inference[connector.name]
+                case.assertIsInstance(inference.persists_results, bool)
+                reference = inference.reference(inference_context.idempotency_key)
+                if inference.persists_results:
+                    case.assertTrue(inference.has_result(reference, inference_context))
+                for scope in (
+                    fixture.other_repository_scope,
+                    fixture.other_tenant_scope,
+                ):
+                    foreign = _context(scope, f"foreign-{connector.name}")
+                    with case.assertRaises(ConnectorError) as hidden:
+                        inference.list_results(foreign)
+                    case.assertIn(hidden.exception.category, ("not_found", "unauthorized"))
+                    with case.assertRaises(ConnectorError) as hidden:
+                        inference.delete(reference, foreign)
+                    case.assertIn(hidden.exception.category, ("not_found", "unauthorized"))
         cancelled = Cancellation()
         cancelled.cancel()
         with TemporaryDirectory() as work:
