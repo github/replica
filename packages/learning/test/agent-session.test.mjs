@@ -233,6 +233,33 @@ describe("agent sessions", () => {
     assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), audit)
   })
 
+  it("refuses session imports when the provider cannot commit behind its fence", async () => {
+    const provider = { ...createInMemoryProvider() }
+    delete provider.atomicObservationCommit
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "Allow review of agent sessions.",
+    })
+    const audit = await provider.readRecords("audit", { scope: SCOPE })
+
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        { sessionId: "uncommittable", messages: [{ role: "user", text: "Private session." }] },
+        { grantIds: [grant.id] },
+      ),
+      { code: "provider_incompatible" },
+    )
+    assert.deepEqual(await provider.readRecords("episodes", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("events", { scope: SCOPE }), [])
+    assert.deepEqual(await provider.readRecords("audit", { scope: SCOPE }), audit)
+  })
+
   it("refuses a whole import when a retained message is outside the named grants", async () => {
     const provider = createInMemoryProvider()
     const store = await createLearningStore({
@@ -971,13 +998,6 @@ describe("agent sessions", () => {
           element: 'button "Pay"',
         },
         {
-          label: false,
-          from: "agent",
-          text: "Made it 44 pixels tall.",
-          page: undefined,
-          element: undefined,
-        },
-        {
           label: true,
           from: undefined,
           text: "Still too small on mobile.",
@@ -1036,5 +1056,71 @@ describe("agent sessions", () => {
         .map((event) => event.payload.text),
       ["Use the brand blue.", "The darker blue."],
     )
+  })
+
+  it("does not revert a concurrent correction to another Pick & polish note", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "The team agreed to review agent sessions.",
+    })
+    function notes(alpha, bravo) {
+      return [
+        { localId: "note-a", body: alpha, thread: { messages: [] } },
+        { localId: "note-b", body: bravo, thread: { messages: [] } },
+      ]
+    }
+    await store.importAgentSession(
+      COPILOT,
+      { sessionId: "note-retry", messages: [], pickAndPolishNotes: notes("Alpha", "Bravo") },
+      { grantIds: [grant.id] },
+    )
+    const initial = await store.queryObservations(designer(), { purpose: "review" })
+    const noteAId = initial.events.find((event) => event.payload.text === "Alpha").episodeId
+    const noteBId = initial.events.find((event) => event.payload.text === "Bravo").episodeId
+    const appendBatch = provider.appendBatch.bind(provider)
+    let injectedCorrection = false
+    provider.appendBatch = async (batch, options) => {
+      if (!injectedCorrection && batch.events?.length) {
+        injectedCorrection = true
+        await store.importAgentSession(
+          COPILOT,
+          {
+            sessionId: "note-retry",
+            messages: [],
+            pickAndPolishNotes: notes("Alpha", "Better"),
+          },
+          { grantIds: [grant.id] },
+        )
+      }
+      return appendBatch(batch, options)
+    }
+
+    await assert.rejects(
+      store.importAgentSession(
+        COPILOT,
+        {
+          sessionId: "note-retry",
+          messages: [],
+          pickAndPolishNotes: notes("Bravo", "Bravo"),
+        },
+        { grantIds: [grant.id] },
+      ),
+      { code: "conflict" },
+    )
+    assert.equal(injectedCorrection, true)
+    const { events } = await store.queryObservations(designer(), { purpose: "review" })
+    const superseded = new Set(events.map((event) => event.supersedes).filter(Boolean))
+    function latestFor(episodeId) {
+      return events.find((event) => event.episodeId === episodeId && !superseded.has(event.id))
+        ?.payload.text
+    }
+    assert.equal(latestFor(noteAId), "Alpha")
+    assert.equal(latestFor(noteBId), "Better")
   })
 })

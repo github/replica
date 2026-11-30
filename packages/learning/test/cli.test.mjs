@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { createHash, createHmac } from "node:crypto"
+import { createHash, createHmac, randomUUID } from "node:crypto"
 import childProcess, { execFileSync, spawnSync } from "node:child_process"
 import {
   chmodSync,
@@ -144,6 +144,7 @@ async function stopTestScheduler(directory, signal = "SIGTERM") {
     typeof state.token !== "string"
   )
     return false
+  const clientNonce = randomUUID()
   const authenticated = await new Promise((resolve) => {
     const socket = createConnection({ host: "127.0.0.1", port: state.port })
     let response = ""
@@ -157,13 +158,23 @@ async function stopTestScheduler(directory, signal = "SIGTERM") {
     socket.setTimeout(1000, () => finish(false))
     socket.on("error", () => finish(false))
     socket.on("end", () => finish(false))
+    socket.on("connect", () => socket.write(`${JSON.stringify({ clientNonce })}\n`))
     socket.on("data", (chunk) => {
       response += chunk.toString()
       const newline = response.indexOf("\n")
-      if (newline < 0 && response.length <= 256) return
-      const [nonce, proof] = response.slice(0, newline).split(" ")
-      const expected = createHmac("sha256", state.token).update(`server ${nonce}`).digest("hex")
-      finish(/^[0-9a-f-]{36}$/.test(nonce) && proof === expected)
+      if (newline < 0) return
+      let challenge
+      try {
+        challenge = JSON.parse(response.slice(0, newline))
+      } catch {
+        return finish(false)
+      }
+      if (challenge?.clientNonce !== clientNonce || !/^[0-9a-f-]{36}$/.test(challenge.serverNonce))
+        return finish(false)
+      const expected = createHmac("sha256", state.token)
+        .update(`server ${clientNonce} ${challenge.serverNonce}`)
+        .digest("hex")
+      finish(challenge.proof === expected)
     })
   })
   if (!authenticated || !existsSync(file)) return false
@@ -1444,7 +1455,7 @@ describe("replica-learning CLI: labeling with a labeler", () => {
       const log = path.join(directory, "analysis.log")
       assert.match(
         readFileSync(log, "utf8"),
-        /Agent-session evaluation consent was withdrawn before commit analysis started/,
+        /Agent-session evaluation needs an active unbounded grant because commit evidence time is unknown/,
       )
       assert.doesNotMatch(readFileSync(log, "utf8"), /No one is signed in to Copilot here/)
       const activity = readFileSync(path.join(directory, "activity.jsonl"), "utf8")
@@ -1640,6 +1651,86 @@ describe("replica-learning CLI: labeling with a labeler", () => {
       writeFileSync(release, "")
       if (mcp) await mcp.stop()
       await stopTestScheduler(directory)
+    }
+  })
+
+  it("waits for labeling to finish before redacting its evidence", async () => {
+    const repo = configured("label-redaction-lock")
+    const started = path.join(repo, "labeling-started")
+    const release = path.join(repo, "release-labeling")
+    writeFileSync(
+      path.join(repo, "tools", "labeler.mjs"),
+      `import { existsSync, writeFileSync } from "node:fs"\n${LABELER.replace(
+        "async label({ threads }) {",
+        `async label({ threads }) {
+          writeFileSync(${JSON.stringify(started)}, "")
+          while (!existsSync(${JSON.stringify(release)}))
+            await new Promise((resolve) => setTimeout(resolve, 10))
+        `,
+      )}`,
+    )
+    const grant = (
+      await ok(repo, [
+        "grants",
+        "add",
+        "--purpose",
+        "review",
+        "--purpose",
+        "instruction",
+        "--source",
+        "hub_review_comments",
+        "--basis",
+        "The team agreed to review Hub comments.",
+        "--by",
+        "github:ana-designer",
+        "--json",
+      ])
+    ).json()
+    await ok(repo, [
+      "import",
+      "hub-comments",
+      "week-1.json",
+      "--grant",
+      grant.id,
+      "--actor",
+      "agent:copilot",
+    ])
+    const comment = (await ok(repo, ["observations", "--json"]))
+      .json()
+      .events.find((event) => event.type === "human_comment")
+    let labelResult
+    const labeling = cli(repo, ["label", "--json"]).then((result) => {
+      labelResult = result
+      return result
+    })
+
+    try {
+      await waitFor(
+        () => existsSync(started) || labelResult !== undefined,
+        "labeling to start or finish",
+      )
+      assert.ok(existsSync(started), `Labeling ended early: ${labelResult?.stderr}`)
+      let redactionFinished = false
+      const redaction = cli(repo, [
+        "redact",
+        comment.id,
+        "--by",
+        "github:ana-designer",
+        "--reason",
+        "The author asked.",
+      ]).then((result) => {
+        redactionFinished = true
+        return result
+      })
+      await setTimeout(50)
+      assert.equal(redactionFinished, false)
+      writeFileSync(release, "")
+      const [labeled, redacted] = await Promise.all([labeling, redaction])
+      assert.equal(labeled.code, 0, labeled.stderr)
+      assert.equal(redacted.code, 0, redacted.stderr)
+    } finally {
+      if (!existsSync(release)) writeFileSync(release, "")
+      await labeling
     }
   })
 
@@ -4405,6 +4496,15 @@ describe("replica-learning CLI: guard rails", () => {
         { action: "accept", content: { decision: "accept" } },
         { action: "accept", content: { content: wording, login: "ana-designer" } },
       ],
+      onForm: (form, index) => {
+        if (index === 1) {
+          assert.match(form.message, /Labeling: Copilot sends feedback to GitHub Copilot/)
+          assert.match(
+            form.message,
+            /Consolidation: built-in recurrence runs locally and sends nothing externally/,
+          )
+        }
+      },
     })
     assert.match(mcp.instructions, /review_learnings/)
     assert.match(mcp.instructions, /submit_session or get_guidance returns waitingForReview/)
@@ -4547,6 +4647,125 @@ describe("replica-learning CLI: guard rails", () => {
       ).json()
       assert.ok(
         observations.events.some((event) => event.payload?.text === conversation.messages[0].text),
+      )
+    } finally {
+      assert.equal(await mcp.close(), 0)
+    }
+  })
+
+  it("imports a session with only the smallest covering grant subset", async () => {
+    const repo = checkout("mcp-session-grant-subset")
+    async function addGrant(from, until, basis) {
+      return (
+        await ok(repo, [
+          "grants",
+          "add",
+          "--purpose",
+          "review",
+          "--source",
+          "agent_session",
+          "--evidence-from",
+          from,
+          "--evidence-until",
+          until,
+          "--basis",
+          basis,
+          "--by",
+          "github:ana-designer",
+          "--json",
+        ])
+      ).json()
+    }
+    const first = [
+      await addGrant("2026-10-01T00:00:00Z", "2026-10-04T00:00:00Z", "First period."),
+      await addGrant("2026-10-02T00:00:00Z", "2026-10-03T00:00:00Z", "First day only."),
+    ]
+    const second = [
+      await addGrant("2026-10-05T00:00:00Z", "2026-10-08T00:00:00Z", "Second period."),
+      await addGrant("2026-10-06T00:00:00Z", "2026-10-07T00:00:00Z", "Second day only."),
+    ]
+    const mcp = await connect(repo, ["--actor", "agent:copilot"])
+
+    try {
+      const imported = await mcp.call("submit_session", {
+        sessionId: "minimum-grant-set",
+        messages: [
+          { role: "user", text: "The labels are hard to see.", at: "2026-10-02T12:00:00Z" },
+          { role: "user", text: "The labels still disappear.", at: "2026-10-06T12:00:00Z" },
+        ],
+      })
+      assert.equal(imported.error, undefined, imported.data)
+    } finally {
+      assert.equal(await mcp.close(), 0)
+    }
+
+    const environment = await resolveEnvironment({ cwd: repo, env: {} })
+    const { store } = await openLearningStore(environment, { clock: () => CLOCK })
+    try {
+      const { episodes } = await store.queryObservations(
+        { scope: environment.scope, principal: { kind: "human", id: "github:ana-designer" } },
+        { purpose: "review" },
+      )
+      const episode = episodes.find((item) => item.source.sessionId === "minimum-grant-set")
+      assert.equal(episode.grants.length, 2)
+      assert.equal(
+        episode.grants.some((id) => first.some((grant) => grant.id === id)),
+        true,
+      )
+      assert.equal(
+        episode.grants.some((id) => second.some((grant) => grant.id === id)),
+        true,
+      )
+    } finally {
+      await store.close()
+    }
+  })
+
+  it("refuses a session when more than twenty grants are needed", async () => {
+    const repo = checkout("mcp-session-too-many-grants")
+    const messages = []
+    for (let index = 0; index < 21; index++) {
+      const minute = String(index).padStart(2, "0")
+      const nextMinute = String(index + 1).padStart(2, "0")
+      const from = `2026-10-09T10:${minute}:00Z`
+      const until = `2026-10-09T10:${nextMinute}:00Z`
+      const grant = (
+        await ok(repo, [
+          "grants",
+          "add",
+          "--purpose",
+          "review",
+          "--source",
+          "agent_session",
+          "--evidence-from",
+          from,
+          "--evidence-until",
+          until,
+          "--basis",
+          `Period ${index}.`,
+          "--by",
+          "github:ana-designer",
+          "--json",
+        ])
+      ).json()
+      messages.push({
+        role: "user",
+        text: `Feedback ${index}.`,
+        at: `2026-10-09T10:${minute}:30Z`,
+      })
+      assert.ok(grant.id)
+    }
+    const mcp = await connect(repo, ["--actor", "agent:copilot"])
+
+    try {
+      const refused = await mcp.call("submit_session", {
+        sessionId: "requires-twenty-one-grants",
+        messages,
+      })
+      assert.equal(refused.error, true)
+      assert.equal(
+        (await ok(repo, ["observations", "--purpose", "review", "--json"])).json().events.length,
+        0,
       )
     } finally {
       assert.equal(await mcp.close(), 0)
@@ -5065,6 +5284,74 @@ describe("replica-learning CLI: local learning setup", () => {
     assert.equal(await mcp.close(), 0)
   })
 
+  it("requires an explicit grant when a custom processor has an unknown destination", async () => {
+    const repo = checkout("unknown-processor-consent")
+    const previousConsent = await connect(repo, ["--actor", "agent:copilot"], {
+      formAnswers: [{ action: "accept", content: { allow: true, login: "ana-designer" } }],
+    })
+    const prior = await previousConsent.call("submit_session", {
+      sessionId: "known-processor-consent",
+      messages: [{ role: "user", text: "The team agreed while destinations were known." }],
+    })
+    assert.equal(prior.error, undefined, prior.data)
+    assert.equal(await previousConsent.close(), 0)
+
+    const configPath = path.join(repo, ".replica", "learning", "config.json")
+    const config = JSON.parse(readFileSync(configPath, "utf8"))
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        ...config,
+        labeling: { labeler: { module: "./tools/custom-labeler.mjs" } },
+      }),
+    )
+    const mcp = await connect(repo, ["--actor", "agent:copilot"], {
+      capabilities: { elicitation: { form: {} } },
+      formAnswers: [],
+    })
+
+    const refused = await mcp.call("submit_session", {
+      sessionId: "unknown-processor-destination",
+      messages: [{ role: "user", text: "Keep the labels visible." }],
+    })
+
+    assert.equal(refused.error, true)
+    assert.equal(mcp.forms.length, 0)
+    assert.match(refused.data, /does not declare its destination/)
+    assert.match(refused.data, /grants add --purpose review --purpose instruction/)
+    assert.match(refused.data, /--source agent_session/)
+    assert.equal(
+      (await ok(repo, ["observations", "--purpose", "review", "--json"]))
+        .json()
+        .events.some((event) => event.payload?.text === "Keep the labels visible."),
+      false,
+    )
+
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "review",
+      "--purpose",
+      "instruction",
+      "--purpose",
+      "evaluation",
+      "--source",
+      "agent_session",
+      "--basis",
+      "The person explicitly reviewed the custom processor destination.",
+      "--by",
+      "github:ana-designer",
+    ])
+    const imported = await mcp.call("submit_session", {
+      sessionId: "unknown-processor-destination",
+      messages: [{ role: "user", text: "Keep the labels visible." }],
+    })
+    assert.equal(imported.error, undefined, imported.data)
+    assert.equal(mcp.forms.length, 0)
+    assert.equal(await mcp.close(), 0)
+  })
+
   it("keeps chats out of Git and writes a private MCP config, even when run twice", async () => {
     const repo = checkout("local-learning-setup")
     writeFileSync(path.join(repo, ".gitignore"), "node_modules/")
@@ -5477,12 +5764,14 @@ describe("startAnalysis()", () => {
     }
   })
 
-  it("replaces an unrelated scheduler without disclosing the job or credentials", async (t) => {
+  it("rejects a scheduler replaying an old greeting without disclosing the job", async (t) => {
     const directory = path.join(work, "unrelated-scheduler")
     mkdirSync(directory)
     assert.equal(await reserveAnalysisStart(directory, Date.now()), 0)
     const host = createHash("sha256").update(hostname()).digest("hex")
     const token = "11111111-1111-4111-8111-111111111111"
+    const staleNonce = "22222222-2222-4222-8222-222222222222"
+    const staleProof = createHmac("sha256", token).update(`server ${staleNonce}`).digest("hex")
     const closed = Promise.withResolvers()
     const children = []
     const realSpawn = childProcess.spawn
@@ -5493,10 +5782,24 @@ describe("startAnalysis()", () => {
     })
     syncBuiltinESMExports()
     let received = ""
+    let receivedJob = false
     const responder = createServer((socket) => {
-      socket.on("data", (chunk) => (received += chunk.toString()))
+      socket.on("data", (chunk) => {
+        received += chunk.toString()
+        for (const line of received.split("\n").filter(Boolean)) {
+          try {
+            const message = JSON.parse(line)
+            if (message.payload) {
+              receivedJob = true
+              socket.write("queued\n")
+            }
+          } catch {
+            continue
+          }
+        }
+      })
       socket.on("close", closed.resolve)
-      socket.write(`22222222-2222-4222-8222-222222222222 ${"0".repeat(64)}\nqueued\n`)
+      socket.write(`${staleNonce} ${staleProof}\n`)
     })
     await new Promise((resolve) => responder.listen(0, "127.0.0.1", resolve))
     try {
@@ -5521,7 +5824,8 @@ describe("startAnalysis()", () => {
       )
       assert.ok(started)
       await promptly(closed.promise, "the unrelated connection to close")
-      assert.equal(received, "")
+      assert.equal(receivedJob, false)
+      assert.ok(received.length > 0, "The client should issue a fresh challenge.")
       assert.equal(children.length, 1)
       const replacement = JSON.parse(
         readFileSync(
