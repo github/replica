@@ -21,7 +21,20 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  args: { data: { ...data, run: { path: "/repositories/2001/learnings/runs" } } },
+  args: {
+    data: {
+      ...data,
+      run: { path: "/repositories/2001/learnings/runs", repositoryName: "github/prototype" },
+    },
+  },
+}
+
+export const RunConfirmation: Story = {
+  ...Default,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Find learnings now" }))
+    await canvas.findByRole("dialog", { name: "Find learnings now?" })
+  },
 }
 
 export const AccessDenied: Story = {

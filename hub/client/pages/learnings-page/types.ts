@@ -21,8 +21,7 @@ export type LearningsPageData =
       localLearningSetupCommand: string | null
       activity: LearningActivityDay[]
       today: string
-      /** Only for Hubs without daily runs, which otherwise could never find learnings. */
-      run: { path: string } | null
+      run: { path: string; repositoryName: string } | null
       agentsPath: string | null
       /** Null for people who can change neither the budget nor this repository. */
       settingsPath: string | null

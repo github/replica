@@ -42,8 +42,10 @@ export function AgentConnectionsPage({
           )}
           <Text as="p">
             You are signed in as <strong>@{data.signedInAs}</strong>. This agent can read guidance
-            and report which learnings it applied for repositories you can access. Hub checks access
-            on every request; only people can accept or change learnings.
+            and report which learnings it applied for repositories you can access. It can also
+            submit Pick &amp; Polish notes. Hub stores those notes only for repositories where an
+            administrator has allowed note storage. Hub checks access on every request; only people
+            can accept or change learnings.
           </Text>
           <Text as="p">
             This does not allow session-message storage, screenshot storage, or automated screenshot

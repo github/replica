@@ -69,7 +69,9 @@ export async function clientAction({ request, params }: Route.ClientActionArgs) 
     // The agent listens on its own address, so the browser leaves Hub to finish.
     return redirect(redirectUrl)
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 401) return redirect(browserPath)
+    if (error instanceof ApiRequestError && [401, 409].includes(error.status)) {
+      return redirect(browserPath)
+    }
     return canvasActionError(error)
   }
 }

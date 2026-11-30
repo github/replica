@@ -75,7 +75,7 @@ describe("settingsLearnings()", () => {
 
     expect(result.accessDenied).toBe(false)
     if (result.accessDenied) throw new Error("Expected repository learning access.")
-    expect(result.run).toEqual({ path: "/repositories/2001/learnings/runs" })
+    expect(result.run?.path).toBe("/repositories/2001/learnings/runs")
     expect(result.administrationLinks).toEqual([])
   })
 
@@ -128,6 +128,6 @@ describe("settingsLearnings()", () => {
     )
 
     if (result.accessDenied) throw new Error("Expected repository learning access.")
-    expect(result.run).toEqual({ path: "/repositories/2001/learnings/runs" })
+    expect(result.run?.path).toBe("/repositories/2001/learnings/runs")
   })
 })

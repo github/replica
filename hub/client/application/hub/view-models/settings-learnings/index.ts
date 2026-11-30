@@ -76,7 +76,10 @@ export function settingsLearnings(
     // Keep an explicit run available so repository admins can establish first-run consent.
     run:
       !state.solo && state.permissions.requestRun && state.runAvailable
-        ? { path: `/repositories/${repositoryId}/learnings/runs` }
+        ? {
+            path: `/repositories/${repositoryId}/learnings/runs`,
+            repositoryName: repository.nameWithOwner,
+          }
         : null,
     loadError: state.loadError,
     identityNotice:

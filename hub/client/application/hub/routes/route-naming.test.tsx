@@ -158,7 +158,8 @@ describe("Hub primary route names", () => {
       }),
     )
     const router = await renderHubFlow(api, `${path}?repositoryId=${first.id}`)
-    const run = screen.getByRole("button", { name: "Find learnings now" })
+    fireEvent.click(screen.getByRole("button", { name: "Find learnings now" }))
+    const run = within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm and run" })
     expect(new URL(run.closest("form")!.action).pathname).toBe(`${path}/runs`)
     await router.settle(() => fireEvent.click(run))
     await router.settle(async () =>

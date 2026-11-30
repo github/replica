@@ -299,7 +299,7 @@ describe("Learnings frontend integration", () => {
     expect(screen.getByText(notice)).toBeVisible()
   })
 
-  it("posts a run only to the dedicated repository endpoint", async () => {
+  it("asks before allowing current and future review-comment imports", async () => {
     const server = stubHubFetch(...learningsWorkspace())
     const runRequests = vi.fn()
     server.use(
@@ -314,11 +314,24 @@ describe("Learnings frontend integration", () => {
     )
     const router = await renderHubFlow(server, "/repositories/2001/learnings")
 
+    const run = screen.getByRole("button", { name: "Find learnings now" })
+    fireEvent.click(run)
+    const confirmation = screen.getByRole("dialog")
+    expect(confirmation).toHaveTextContent("github/prototype")
+    expect(confirmation).toHaveTextContent(/review comments.*this run and future runs/i)
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }))
+    await router.settle()
+    expect(runRequests).not.toHaveBeenCalled()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+    fireEvent.click(run)
     await router.settle(() =>
-      fireEvent.click(screen.getByRole("button", { name: "Find learnings now" })),
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm and run" }),
+      ),
     )
 
-    expect(runRequests).toHaveBeenCalledWith({ contentType: null, text: "" })
+    expect(runRequests).toHaveBeenCalledExactlyOnceWith({ contentType: null, text: "" })
     expect(await screen.findByText("Hub will look for learnings shortly.")).toBeVisible()
   })
 

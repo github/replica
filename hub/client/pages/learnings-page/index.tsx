@@ -9,6 +9,7 @@ import { LearningActivityGrid } from "@features/learning-activity-grid"
 import { LearningsLibrary } from "@features/learnings-library"
 import { RepositoryWorkspace } from "@features/repository-workspace"
 
+import { RequestLearningRun } from "./request-learning-run"
 import type { LearningsPageData } from "./types"
 import "./styles.css"
 
@@ -47,12 +48,7 @@ function LearningsContent({ data }: { data: Extract<LearningsPageData, { accessD
             data.settingsPath || data.run ? (
               <div className="learnings-page__header-actions">
                 {data.run ? (
-                  <form action={data.run.path} method="post">
-                    <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
-                    <Button type="submit" variant="secondary">
-                      Find learnings now
-                    </Button>
-                  </form>
+                  <RequestLearningRun {...data.run} authenticityToken={data.authenticityToken} />
                 ) : null}
                 {data.settingsPath ? (
                   <Button as="a" href={data.settingsPath} variant="subtle">
