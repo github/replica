@@ -127,11 +127,11 @@ describe("connectCopilot().askBest()", () => {
 })
 
 describe("connectCopilot()", () => {
-  it("uses the SDK's own runtime inside a Copilot CLI session", async () => {
-    let options
+  it("passes only runtime settings and ambient auth to the Copilot SDK", async () => {
+    const options = []
     class CopilotClient {
       constructor(given) {
-        options = given
+        options.push(given)
       }
       async start() {}
       async stop() {}
@@ -139,17 +139,34 @@ describe("connectCopilot()", () => {
         return { isAuthenticated: true }
       }
     }
-    const previous = process.env.COPILOT_CLI_PATH
+    const keys = ["COPILOT_CLI_PATH", "GITHUB_TOKEN", "GH_TOKEN", "REPLICA_LEARNING_TEST_SECRET"]
+    const previous = new Map(keys.map((key) => [key, process.env[key]]))
     process.env.COPILOT_CLI_PATH = "/usr/local/bin/copilot"
+    process.env.GITHUB_TOKEN = "ambient-github-token"
+    process.env.GH_TOKEN = "ambient-gh-token"
+    process.env.REPLICA_LEARNING_TEST_SECRET = "unrelated-secret"
     try {
       const connection = await connectCopilot({ sdk: { CopilotClient } })
       await connection.close()
+      const explicit = await connectCopilot({ sdk: { CopilotClient }, token: "host-token" })
+      await explicit.close()
     } finally {
-      if (previous === undefined) delete process.env.COPILOT_CLI_PATH
-      else process.env.COPILOT_CLI_PATH = previous
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
     }
 
-    assert.equal(options.env.COPILOT_CLI_PATH, undefined)
+    const [ambient, explicit] = options
+    assert.equal(ambient.env.PATH, process.env.PATH)
+    assert.equal(ambient.env.HOME, process.env.HOME)
+    assert.equal(ambient.env.COPILOT_CLI_PATH, undefined)
+    assert.equal(ambient.env.REPLICA_LEARNING_TEST_SECRET, undefined)
+    assert.equal(ambient.env.GITHUB_TOKEN, "ambient-github-token")
+    assert.equal(ambient.env.GH_TOKEN, "ambient-gh-token")
+    assert.equal(explicit.gitHubToken, "host-token")
+    assert.equal(explicit.env.GITHUB_TOKEN, undefined)
+    assert.equal(explicit.env.GH_TOKEN, undefined)
   })
 })
 
