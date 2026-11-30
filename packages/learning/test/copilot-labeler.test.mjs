@@ -84,7 +84,7 @@ describe("createCopilotLabeler()", () => {
   it("passes the send authorization through to Copilot", async () => {
     const { connection, connect } = fakeConnection({ result: { labels: [] }, usage: [] })
     let authorized = 0
-    const authorizeSend = async (start) => {
+    async function authorizeSend(start) {
       authorized++
       return start()
     }

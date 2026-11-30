@@ -728,11 +728,6 @@ describe("screenshot store", () => {
       sources: ["hub_review_comments"],
       basis: "Test agreement.",
     })
-    const screenshotGrant = await store.addGrant(designer, {
-      purposes: ["evaluation"],
-      sources: ["agent_screenshots"],
-      basis: "Test agreement.",
-    })
     await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
     await store.annotate(agent, weekOneLabels().labels)
     const { proposals } = await store.consolidate(agent, {
