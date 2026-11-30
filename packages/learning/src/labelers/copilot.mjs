@@ -138,7 +138,7 @@ function validLabels(labels, requested) {
   })
 }
 
-// Keep per-label checks in the labeling module so one bad item cannot reject its valid siblings.
+// Validate labels individually so one bad item cannot reject its valid siblings.
 const RESPONSE = Object.freeze({
   toJSONSchema: () => RESPONSE_SCHEMA,
   parse: (value) => value,
