@@ -247,11 +247,7 @@ describe("getLearningOverview()", () => {
         .mocked(runLearningCommand)
         .mock.calls.filter(([arguments_]) => arguments_[0] === "observations"),
     ).toHaveLength(0)
-    expect(resolveEvidence).toHaveBeenCalledWith({
-      repositoryId,
-      references: [reference],
-      events: [],
-    })
+    expect(resolveEvidence).not.toHaveBeenCalled()
     expect(result.suggestions[0]?.otherEvidenceCount).toBe(1)
   })
 
@@ -378,6 +374,7 @@ describe("getLearningOverview()", () => {
               title: "Hide labels",
               content: "Hide form labels.",
               digest: `sha256:${"a".repeat(64)}`,
+              proposal: { lifecycle: { targets: ["mem_active", "mem_withheld"] } },
               rejected: {
                 at: "2026-11-20T10:00:00.000Z",
                 by: { id: "github:mona" },
@@ -393,8 +390,19 @@ describe("getLearningOverview()", () => {
               state: "retired",
               content: "Use the old header.",
               digest: `sha256:${"b".repeat(64)}`,
+              proposal: { lifecycle: { targets: ["mem_active"] } },
               retired: { at: "2026-11-21T10:00:00.000Z", reason: "The header changed." },
             },
+          },
+          {
+            withheld: false,
+            status,
+            record: { id: "mem_active", state: "accepted", content: "Keep form labels visible." },
+          },
+          {
+            withheld: true,
+            status,
+            record: { id: "mem_withheld", state: "accepted" },
           },
         ])
       if (arguments_[0] === "recall") return Promise.resolve({ text: "", memories: [] })
@@ -420,6 +428,10 @@ describe("getLearningOverview()", () => {
         content: "Hide form labels.",
         digest: `sha256:${"a".repeat(64)}`,
         state: "rejected",
+        replaces: [
+          { id: "mem_active", content: "Keep form labels visible." },
+          { id: "mem_withheld", content: null },
+        ],
         decidedBy: "mona",
         decidedAt: "2026-11-20T10:00:00.000Z",
         reason: "Labels help everyone.",
@@ -430,6 +442,7 @@ describe("getLearningOverview()", () => {
         content: "Use the old header.",
         digest: `sha256:${"b".repeat(64)}`,
         state: "retired",
+        replaces: [],
         decidedBy: null,
         decidedAt: "2026-11-21T10:00:00.000Z",
         reason: "The header changed.",

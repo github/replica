@@ -59,13 +59,38 @@ function recallFact(status: Overview["learnings"][number]["status"]) {
         ? "Agents do not get this learning because it failed integrity checks."
         : status === "identity-review"
           ? "Agents do not get this version until its reviewer identities are revalidated."
-          : "Eligible. An agent's task decides whether it fits."
+          : "Agents do not currently get this learning."
 }
 
 function evidence(items: LearningEvidenceResponse[], repositoryId: string): LearningEvidence[] {
   return items.map(({ prototypeId, ...item }) => ({
     ...item,
     prototypePath: `/repositories/${repositoryId}/prototypes/${prototypeId}`,
+  }))
+}
+
+function detailEvidence(
+  source: Omit<LearningHistoryResponse, "decisions"> | null,
+  repositoryId: string,
+) {
+  return {
+    evidence: evidence(source?.evidence ?? [], repositoryId),
+    otherEvidence:
+      source && source.otherEvidenceCount > 0
+        ? `${count(source.otherEvidenceCount, "more evidence source")} that Hub cannot show here`
+        : null,
+    contradictions: evidence(source?.contradictions ?? [], repositoryId),
+    otherContradictions:
+      source && source.otherContradictionsCount > 0
+        ? `${count(source.otherContradictionsCount, "more conflicting evidence source")} that Hub cannot show here`
+        : null,
+  }
+}
+
+function replacements(targets: Overview["rejected"][number]["replaces"]) {
+  return targets.map((target) => ({
+    id: target.id,
+    content: target.content ?? "This learning's wording is not available for review.",
   }))
 }
 
@@ -171,6 +196,7 @@ function detail(
   const repositoryId = state.repository.id
   const path = `/repositories/${repositoryId}/learnings/${encodeURIComponent(record.id)}/decision`
   const canDecide = state.permissions.decide
+  const suggestion = state.suggestions.find((item) => item.id === record.id)
   const shared = {
     id: record.id,
     status: record.status,
@@ -178,13 +204,7 @@ function detail(
     guidance: record.guidance,
     reason: null,
     replaces: [],
-    evidence: evidence(history?.evidence ?? [], repositoryId),
-    otherEvidence:
-      history && history.otherEvidenceCount > 0
-        ? `${count(history.otherEvidenceCount, "more evidence source")} that Hub cannot show here`
-        : null,
-    contradictions: [],
-    otherContradictions: null,
+    ...detailEvidence(suggestion ?? history, repositoryId),
     history: (history?.decisions ?? []).map((entry) => ({
       label: changeLabels[entry.change],
       at: entry.at,
@@ -193,7 +213,6 @@ function detail(
       reason: entry.reason,
     })),
   }
-  const suggestion = state.suggestions.find((item) => item.id === record.id)
   if (record.status === "suggested" && suggestion) {
     return {
       ...shared,
@@ -205,20 +224,7 @@ function detail(
             )}`,
           ]
         : [],
-      replaces: suggestion.replaces.map((target) => ({
-        id: target.id,
-        content: target.content ?? "This learning's wording is not available for review.",
-      })),
-      evidence: evidence(suggestion.evidence, repositoryId),
-      otherEvidence:
-        suggestion.otherEvidenceCount > 0
-          ? `${count(suggestion.otherEvidenceCount, "more evidence source")} that Hub cannot show here`
-          : null,
-      contradictions: evidence(suggestion.contradictions, repositoryId),
-      otherContradictions:
-        suggestion.otherContradictionsCount > 0
-          ? `${count(suggestion.otherContradictionsCount, "more conflicting evidence source")} that Hub cannot show here`
-          : null,
+      replaces: replacements(suggestion.replaces),
       decision: canDecide
         ? { path, digest: suggestion.reviewDigest, title: "", content: "" }
         : null,
@@ -260,13 +266,14 @@ function detail(
     reason: rejected?.reason
       ? { heading: `Why it was ${verb.toLowerCase()}`, text: rejected.reason }
       : null,
+    replaces: replacements(rejected?.replaces ?? []),
     decision:
-      canDecide && rejected?.digest
+      canDecide && rejected?.digest && rejected.content !== null
         ? {
             path,
             digest: rejected.digest,
             title: rejected.title ?? "",
-            content: rejected.content ?? "",
+            content: rejected.content,
           }
         : null,
   }

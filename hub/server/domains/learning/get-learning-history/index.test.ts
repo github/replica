@@ -20,6 +20,13 @@ describe("getLearningHistory()", () => {
   })
 
   it("lists each decision people made, including edits and reinstatements", async () => {
+    const edit = {
+      at: "2026-11-03T00:00:00.000Z",
+      by: { id: "github:mona" },
+      decision: "edit",
+      reviewedDigest: `sha256:${"a".repeat(64)}`,
+      note: "Clearer wording.",
+    }
     vi.mocked(runLearningCommand).mockResolvedValue({
       withheld: false,
       record: { evidence: [] },
@@ -37,19 +44,25 @@ describe("getLearningHistory()", () => {
         {
           version: 3,
           state: "accepted",
-          accepted: {
-            at: "2026-11-03T00:00:00.000Z",
-            by: { id: "github:mona" },
-            decision: "edit",
-            note: "Clearer wording.",
-          },
+          accepted: edit,
         },
         {
           version: 4,
+          state: "accepted",
+          accepted: edit,
+          supersedes: ["mem_other"],
+        },
+        {
+          version: 5,
+          state: "accepted",
+          accepted: { ...edit, reviewedDigest: `sha256:${"b".repeat(64)}` },
+        },
+        {
+          version: 6,
           state: "retired",
           retired: { at: "2026-11-04T00:00:00.000Z", reason: "No longer true." },
         },
-        { version: 5, state: "accepted", withheld: true },
+        { version: 7, state: "accepted", withheld: true },
       ],
     })
 
@@ -64,12 +77,13 @@ describe("getLearningHistory()", () => {
       staticDirectories: [],
     })
 
-    expect(result.decisions.map((decision) => [decision.change, decision.by])).toEqual([
-      ["proposed", "agent:x"],
-      ["accepted", "mona"],
-      ["edited", "mona"],
-      ["retired", null],
-      ["accepted", null],
+    expect(result.decisions.map(({ version, change, by }) => [version, change, by])).toEqual([
+      [1, "proposed", "agent:x"],
+      [2, "accepted", "mona"],
+      [3, "edited", "mona"],
+      [5, "edited", "mona"],
+      [6, "retired", null],
+      [7, "accepted", null],
     ])
     expect(result.decisions[2]?.reason).toBe("Clearer wording.")
     expect(vi.mocked(runLearningCommand).mock.calls[0]?.[0]).toEqual(
@@ -137,7 +151,11 @@ describe("getLearningHistory()", () => {
       })),
     )
     vi.mocked(runLearningCommand)
-      .mockResolvedValueOnce({ withheld: false, record: { evidence: references }, versions: [] })
+      .mockResolvedValueOnce({
+        withheld: false,
+        record: { evidence: [references[0]], contradictions: [references[1]] },
+        versions: [],
+      })
       .mockResolvedValueOnce({ events: eventsByBatch[0] })
       .mockResolvedValueOnce({ events: eventsByBatch[1] })
       .mockResolvedValueOnce({ events: eventsByBatch[2] })
@@ -201,7 +219,8 @@ describe("getLearningHistory()", () => {
         events: eventsByBatch.flat(),
       }),
     )
-    expect(result.evidence.map(({ eventId }) => eventId)).toEqual([eventIds[0], eventIds[1]])
+    expect(result.evidence.map(({ eventId }) => eventId)).toEqual([eventIds[0]])
+    expect(result.contradictions.map(({ eventId }) => eventId)).toEqual([eventIds[1]])
   })
 
   it("counts Solo references without passing session observations to Hub evidence resolution", async () => {
@@ -224,7 +243,11 @@ describe("getLearningHistory()", () => {
       payload: { commentId: 101, body: "A reviewed comment." },
     }
     vi.mocked(runLearningCommand)
-      .mockResolvedValueOnce({ withheld: false, record: { evidence: references }, versions: [] })
+      .mockResolvedValueOnce({
+        withheld: false,
+        record: { evidence: [references[1]], contradictions: [references[0]] },
+        versions: [],
+      })
       .mockResolvedValueOnce({
         events: [
           reviewEvent,
@@ -246,10 +269,9 @@ describe("getLearningHistory()", () => {
       prototypeName: "Prototype",
       createdAt: "2026-11-01T00:00:00.000Z",
     }
-    const resolveEvidence = vi.fn().mockResolvedValue([
-      { referenceIndex: 0, evidence: [] },
-      { referenceIndex: 1, evidence: [resolvedEvidence] },
-    ])
+    const resolveEvidence = vi
+      .fn()
+      .mockResolvedValue([{ referenceIndex: 0, evidence: [resolvedEvidence] }])
 
     const result = await getLearningHistory({
       applicationRoot: "/app",
@@ -265,13 +287,15 @@ describe("getLearningHistory()", () => {
 
     expect(resolveEvidence).toHaveBeenCalledWith(
       expect.objectContaining({
-        references,
+        references: [references[1], references[0]],
         events: [reviewEvent],
       }),
     )
     expect(result).toMatchObject({
       evidence: [resolvedEvidence],
-      otherEvidenceCount: 1,
+      otherEvidenceCount: 0,
+      contradictions: [],
+      otherContradictionsCount: 1,
     })
     expect(JSON.stringify(result)).not.toContain("Private session text.")
   })

@@ -8,12 +8,18 @@ import { respondLearningError } from "../../respond-learning-error/index.ts"
 import type { LearningsRouteDependencies } from "../../types.ts"
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/)
+// JSON Schema measures Solo guidance in Unicode characters, not UTF-16 code units.
+const guidance = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((value) => Array.from(value).length <= 4000)
 const decisionSchema = z.discriminatedUnion("decision", [
   z
     .object({
       decision: z.literal("accept"),
       digest,
-      content: z.string().trim().min(1).max(2000).optional(),
+      content: guidance.optional(),
     })
     .strict(),
   z
@@ -34,7 +40,7 @@ const decisionSchema = z.discriminatedUnion("decision", [
       decision: z.literal("edit"),
       digest,
       title: z.string().trim().min(1).max(120).optional(),
-      content: z.string().trim().min(1).max(2000).optional(),
+      content: guidance.optional(),
       reason: z.string().trim().min(1).max(500),
     })
     .strict()

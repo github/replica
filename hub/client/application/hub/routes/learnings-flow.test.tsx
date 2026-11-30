@@ -138,6 +138,8 @@ function emptyHistory() {
       decisions: [],
       evidence: [],
       otherEvidenceCount: 0,
+      contradictions: [],
+      otherContradictionsCount: 0,
     }),
   )
 }
@@ -202,6 +204,8 @@ describe("Learnings frontend integration", () => {
           ],
           evidence: [],
           otherEvidenceCount: 3,
+          contradictions: learningsResponse().suggestions[0]!.contradictions,
+          otherContradictionsCount: 1,
         }),
       ),
       emptyHistory(),
@@ -228,6 +232,9 @@ describe("Learnings frontend integration", () => {
       "Accepted by @octocat",
     )
     expect(screen.getByText("3 more evidence sources that Hub cannot show here")).toBeVisible()
+    const opposing = screen.getByRole("region", { name: "Conflicting evidence" })
+    expect(opposing).toHaveTextContent("The existing visible labels already explain these fields.")
+    expect(opposing).toHaveTextContent("1 more conflicting evidence source")
   })
 
   it("restores the search field when going back to an earlier search", async () => {
@@ -431,9 +438,12 @@ describe("Learnings frontend integration", () => {
 
   it("sends the exact edit and keeps it visible when the save fails", async () => {
     const server = stubHubFetch(...learningsWorkspace())
+    const guidance = "a".repeat(3999) + "🙂"
+    const response = learningsResponse()
+    response.learnings[0]!.content = guidance
     const bodies: unknown[] = []
     server.use(
-      http.get(`/api/repositories/2001/learnings`, () => Response.json(learningsResponse())),
+      http.get(`/api/repositories/2001/learnings`, () => Response.json(response)),
       emptyHistory(),
       http.post(`/api/repositories/2001/learnings/:learningId/decision`, async ({ request }) => {
         bodies.push(await request.json())
@@ -445,7 +455,6 @@ describe("Learnings frontend integration", () => {
       "Edit learning",
       {
         Title: "One primary button",
-        Guidance: "Use one primary button per form, named for its action.",
         "Why change it?": "Say what to name it.",
       },
       "Save changes",
@@ -463,7 +472,7 @@ describe("Learnings frontend integration", () => {
         decision: "edit",
         digest,
         title: "One primary button",
-        content: "Use one primary button per form, named for its action.",
+        content: guidance,
         reason: "Say what to name it.",
       },
     ])
@@ -507,6 +516,7 @@ describe("Learnings frontend integration", () => {
               content: "Open every link in a new tab.",
               digest,
               state: "rejected",
+              replaces: [{ id: "mem_links", content: "Open links in the same tab." }],
               decidedBy: "hubot",
               decidedAt: "2026-11-08T20:00:00.000Z",
               reason: "It breaks the back button.",
@@ -522,6 +532,9 @@ describe("Learnings frontend integration", () => {
     )
     const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_rejected")
     expect(await screen.findByText("It breaks the back button.")).toBeVisible()
+    expect(screen.getByRole("region", { name: "Accepting this replaces" })).toHaveTextContent(
+      "Open links in the same tab.",
+    )
     const form = await submitDialog(
       "Accept learning",
       { "Why accept it now?": "External links only." },

@@ -65,6 +65,21 @@ export const Active: Story = {
   args: { data: { ...data, library: showing(activeDetail) } },
 }
 
+export const NotRecalled: Story = {
+  args: {
+    data: {
+      ...data,
+      library: showing({
+        ...activeDetail,
+        facts: [
+          "Accepted by @mona on October 6, 2026, with edits",
+          "Agents do not currently get this learning.",
+        ],
+      }),
+    },
+  },
+}
+
 export const EditingLearning: Story = {
   args: { data: { ...data, library: showing(activeDetail) } },
   play: async ({ canvas, userEvent }) => {
@@ -73,7 +88,42 @@ export const EditingLearning: Story = {
 }
 
 export const Rejected: Story = {
-  args: { data: { ...data, library: showing(rejectedDetail) } },
+  args: {
+    data: {
+      ...data,
+      library: showing({
+        ...rejectedDetail,
+        replaces: [{ id: "mem_link_target", content: "Open external links in a new tab." }],
+        contradictions: [
+          {
+            ...checkoutEvidence,
+            body: "After opening the receipt I couldn't use Back to return to checkout.",
+          },
+        ],
+        otherContradictions: "1 more conflicting evidence source that Hub cannot show here",
+      }),
+    },
+  },
+}
+
+export const UnavailableRejectedWording: Story = {
+  args: {
+    data: {
+      ...data,
+      library: showing({
+        ...rejectedDetail,
+        title: "This learning's wording is not available for review.",
+        guidance: "This learning's wording is not available for review.",
+        facts: [],
+        reason: null,
+        history: [
+          { label: "Suggested", at: null, by: null, reason: null },
+          { label: "Rejected", at: null, by: null, reason: null },
+        ],
+        decision: null,
+      }),
+    },
+  },
 }
 
 export const Member: Story = {

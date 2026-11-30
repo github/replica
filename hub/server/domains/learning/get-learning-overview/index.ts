@@ -203,7 +203,6 @@ export async function getLearningOverview(input: {
         content: item.record.content,
         reviewDigest: item.record.reviewDigest,
         evidenceReferences,
-        contradictionReferences,
         references: [...evidenceReferences, ...contradictionReferences],
       }
     })

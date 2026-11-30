@@ -69,6 +69,7 @@ describe("learningsLibrary()", () => {
         content: "Open every link in a new tab.",
         digest,
         state: "retired",
+        replaces: [],
         decidedBy: "hubot",
         decidedAt: "2026-10-08T11:00:00Z",
         reason: "It breaks the back button.",
@@ -99,6 +100,8 @@ describe("learningsLibrary()", () => {
         ],
         evidence: [],
         otherEvidenceCount: 2,
+        contradictions: [],
+        otherContradictionsCount: 0,
       },
     )
 
@@ -116,5 +119,42 @@ describe("learningsLibrary()", () => {
         title: "Open links in a new tab",
       },
     })
+  })
+
+  it("does not offer to accept unavailable guidance even when its digest is intact", () => {
+    const state = emptyLearnings()
+    state.rejected = [
+      {
+        id: "mem_unavailable",
+        title: null,
+        content: null,
+        digest,
+        state: "rejected",
+        replaces: [],
+        decidedBy: null,
+        decidedAt: null,
+        reason: null,
+      },
+    ]
+    const result = learningsLibrary(state, { pathname, search: "?learning=mem_unavailable" }, null)
+    expect(result.selected?.decision).toBeNull()
+  })
+
+  it("does not describe excluded guidance as eligible for another task", () => {
+    const state = emptyLearnings()
+    state.learnings = [
+      {
+        id: "mem_excluded",
+        title: null,
+        content: "Use the old header.",
+        digest,
+        acceptedBy: null,
+        acceptedAt: null,
+        edited: false,
+        status: "not-recalled",
+      },
+    ]
+    const result = learningsLibrary(state, { pathname, search: "?learning=mem_excluded" }, null)
+    expect(result.selected?.facts).toContain("Agents do not currently get this learning.")
   })
 })
