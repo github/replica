@@ -912,17 +912,20 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             const matchingJobs = repository.decisionTrainingJobs.filter(
               (candidate) => candidate.consentGrantId === withdrawal.grantId,
             )
+            const fallbackJob = matchingJobs[0] ?? repository.decisionTrainingJobs[0]
             const matchingActorGrant = repository.accessGrants.find(
               (grant) => grant.membership.user.profile?.login === login,
             )
             const actorMembershipId =
-              matchingActorGrant?.membershipId ?? repository.accessGrants[0]?.membershipId
+              matchingActorGrant?.membershipId ??
+              repository.accessGrants[0]?.membershipId ??
+              fallbackJob?.requestedByMembershipId
             if (!actorMembershipId) {
               if (!failedRepositoryIds.includes(repository.id))
                 failedRepositoryIds.push(repository.id)
               options.logger?.warn(
                 { repositoryId: repository.id },
-                "Decision training withdrawal needs an active repository administrator",
+                "Decision training withdrawal has no saved job actor for its deletion record",
               )
               continue
             }
@@ -931,6 +934,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                 repositoryId: repository.id,
                 actorMembershipId,
                 actorLogin: login,
+                authorization: "recorded_training_withdrawal" as const,
                 selectors: { grantId: withdrawal.grantId },
                 reason: withdrawal.reason ?? "Training consent was withdrawn.",
                 idempotencyKey: `withdrawal:${withdrawal.id}:grant`,
@@ -942,6 +946,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                 repositoryId: repository.id,
                 actorMembershipId,
                 actorLogin: login,
+                authorization: "recorded_training_withdrawal" as const,
                 selectors: {
                   exportId: job.trainingExportId,
                   grantId: withdrawal.grantId,

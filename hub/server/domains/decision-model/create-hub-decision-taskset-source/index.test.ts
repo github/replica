@@ -368,29 +368,32 @@ describe("createHubDecisionTasksetSource()", () => {
     expect(runLearningCommand).not.toHaveBeenCalled()
   })
 
-  it("retries a training withdrawal after a repository administrator returns", async () => {
+  it("uses persisted training-job context to process withdrawals after repository access is gone", async () => {
     const trainingJob = {
       consentGrantId: "grant-training",
       trainingExportId: "export-1",
       evidenceDigest: `sha256:${"e".repeat(64)}`,
       tasksetDigest: `sha256:${"d".repeat(64)}`,
+      requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
+      requestedByMembership: {
+        user: { profile: { login: "mona" } },
+      },
     }
-    vi.mocked(listDecisionWithdrawalSources)
-      .mockResolvedValueOnce([
-        { id: repositoryId, decisionTrainingJobs: [trainingJob], accessGrants: [] },
-      ] as never)
-      .mockResolvedValueOnce([
-        {
-          id: repositoryId,
-          decisionTrainingJobs: [trainingJob],
-          accessGrants: [
-            {
-              membershipId: "99999999-9999-4999-8999-999999999999",
-              membership: { user: { profile: { login: "active-admin" } } },
-            },
-          ],
-        },
-      ] as never)
+    vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
+      {
+        id: repositoryId,
+        decisionTrainingJobs: [
+          trainingJob,
+          {
+            consentGrantId: "unrelated-grant",
+            trainingExportId: "unrelated-export",
+            evidenceDigest: `sha256:${"u".repeat(64)}`,
+            tasksetDigest: `sha256:${"v".repeat(64)}`,
+          },
+        ],
+        accessGrants: [],
+      },
+    ] as never)
     vi.mocked(prepareLearningStore).mockResolvedValue({
       directory: "/private/learning/repository",
       repositoryScope: "github.com/repositories/123",
@@ -407,15 +410,12 @@ describe("createHubDecisionTasksetSource()", () => {
     const taskset = source(storage({}))
 
     await expect(taskset.listTrainingWithdrawals()).resolves.toEqual({
-      withdrawals: [],
-      failedRepositoryIds: [repositoryId],
-    })
-    await expect(taskset.listTrainingWithdrawals()).resolves.toEqual({
       withdrawals: [
         {
           repositoryId,
-          actorMembershipId: "99999999-9999-4999-8999-999999999999",
+          actorMembershipId: trainingJob.requestedByMembershipId,
           actorLogin: "mona",
+          authorization: "recorded_training_withdrawal",
           selectors: {
             exportId: trainingJob.trainingExportId,
             grantId: trainingJob.consentGrantId,
@@ -428,6 +428,7 @@ describe("createHubDecisionTasksetSource()", () => {
       ],
       failedRepositoryIds: [],
     })
+    expect(listDecisionWithdrawalSources).toHaveBeenCalledOnce()
   })
 
   it("maps training grant withdrawals to idempotent runtime deletion selectors", async () => {
@@ -475,6 +476,7 @@ describe("createHubDecisionTasksetSource()", () => {
           repositoryId,
           actorMembershipId: "99999999-9999-4999-8999-999999999999",
           actorLogin: "mona",
+          authorization: "recorded_training_withdrawal",
           selectors: { grantId: "grant-secondary" },
           reason: "The repository administrator withdrew training consent.",
           idempotencyKey: "withdrawal:withdrawal-1:grant",
