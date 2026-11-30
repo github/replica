@@ -1,6 +1,7 @@
 import { canonicalJson, digestOf } from "./canonical-json.mjs"
 import { LearningError } from "./errors.mjs"
 import { derivedId, randomId } from "./ids.mjs"
+import { labelingView } from "./labeling-view.mjs"
 import { PURPOSES, createEligibility, sameScope } from "./policy.mjs"
 import {
   DELETE_CAPABILITY,
@@ -4030,6 +4031,17 @@ class LearningStore {
         })
         if (current.events.length !== batch.length)
           throw new LearningError("unavailable", "Consent or feedback changed before labeling.")
+        const episodeIds = unique(current.events.map((event) => event.episodeId))
+        const latest = await this.queryObservations(context, {
+          purpose: "review",
+          episodeIds,
+        })
+        const view = labelingView(latest.episodes, latest.events, context.principal.id)
+        if (batch.some((id) => !view.currentEventIds.has(id)))
+          throw new LearningError(
+            "conflict",
+            "Feedback changed before labeling. Run labeling again to use the current feedback.",
+          )
       }
     })
   }

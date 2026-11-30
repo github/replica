@@ -384,7 +384,7 @@ export async function assertPostgresSchema(pool) {
 }
 
 /** Describe the destination without including credentials or local socket paths. */
-export function postgresDestination(connectionString) {
+export function postgresDestination(connectionString, environment = process.env) {
   try {
     let url
     let emptyHost = false
@@ -398,8 +398,21 @@ export function postgresDestination(connectionString) {
     if (!["postgres:", "postgresql:"].includes(url.protocol)) throw new Error()
     const hostname = emptyHost ? "" : decodeURIComponent(url.hostname).replace(/^\[|\]$/g, "")
     const host =
-      url.searchParams.getAll("host").at(-1) || hostname || process.env.PGHOST || "localhost"
-    if (host.startsWith("/")) return { socket: true, externalCalls: [] }
+      url.searchParams.getAll("host").at(-1) || hostname || environment.PGHOST || "localhost"
+    const databaseValue =
+      url.searchParams.getAll("dbname").at(-1) ||
+      decodeURIComponent(url.pathname.slice(1)) ||
+      environment.PGDATABASE
+    const database =
+      typeof databaseValue === "string" &&
+      databaseValue.length > 0 &&
+      ![...databaseValue].some((character) => {
+        const code = character.charCodeAt(0)
+        return code < 0x20 || code === 0x7f
+      })
+        ? databaseValue
+        : undefined
+    if (host.startsWith("/")) return { socket: true, externalCalls: [], database }
     const local =
       host.toLowerCase() === "localhost" ||
       host === "::1" ||
@@ -409,7 +422,7 @@ export function postgresDestination(connectionString) {
         "invalid_input",
         "Remote PostgreSQL connections require sslmode=verify-full.",
       )
-    const port = url.searchParams.getAll("port").at(-1) || url.port || process.env.PGPORT || ""
+    const port = url.searchParams.getAll("port").at(-1) || url.port || environment.PGPORT || "5432"
     const address = isIP(host) === 6 ? `[${host}]` : domainToASCII(host)
     const destination = `${address}${port ? `:${port}` : ""}`
     if (
@@ -419,7 +432,7 @@ export function postgresDestination(connectionString) {
       )
     )
       throw new Error()
-    return { socket: false, externalCalls: [destination] }
+    return { socket: false, externalCalls: [destination], database }
   } catch (error) {
     if (error instanceof LearningError) throw error
     throw new LearningError("invalid_input", "A valid PostgreSQL connection URL is required.")

@@ -136,8 +136,8 @@ describe("updatesFor()", () => {
     const firstScores = scoresByMemory.get(acceptedFirst.id)
     const secondScores = scoresByMemory.get(acceptedSecond.id)
     await propose(acceptedFirst, [firstScores.get("a"), firstScores.get("b")])
-    await propose(acceptedFirst, [firstScores.get("b"), firstScores.get("c")])
     await propose(acceptedSecond, [secondScores.get("a"), secondScores.get("b")])
+    await propose(acceptedFirst, [firstScores.get("b"), firstScores.get("c")])
 
     const updates = await store.updatesFor(DESIGNER, { memoryIds: [first.id, second.id] })
 
@@ -145,9 +145,13 @@ describe("updatesFor()", () => {
       updates.map(({ memoryId, state }) => [memoryId, state]),
       [
         [acceptedFirst.id, "stale"],
-        [acceptedFirst.id, "open"],
         [acceptedSecond.id, "open"],
+        [acceptedFirst.id, "open"],
       ],
+    )
+    assert.deepEqual(
+      updates.map(({ proposedAt }) => proposedAt),
+      ["2026-10-09T12:00:00.000000Z", "2026-10-09T12:00:01.000000Z", "2026-10-09T12:00:02.000000Z"],
     )
     await assert.rejects(
       store.updatesFor(DESIGNER, {

@@ -10,6 +10,7 @@ import { promisify } from "node:util"
 import { LearningError } from "./errors.mjs"
 import { NO_FOLLOW } from "./providers/files.mjs"
 import { createFileLock } from "./providers/lock.mjs"
+import { postgresDestination } from "./providers/postgres-database.mjs"
 
 const SCRIPT = fileURLToPath(new URL("../bin/replica-learning.mjs", import.meta.url))
 // Enterprise Managed Users have logins like jdoe_acme, so an underscore is allowed.
@@ -681,17 +682,25 @@ export function recordActivity(dataDirectory, run) {
 export function learningStorageLocation(environment, manifest) {
   const choice = environment.config.memory?.provider ?? "sqlite"
   if (choice === "postgres") {
+    let destination
     try {
-      const url = new URL(environment.env.REPLICA_LEARNING_DATABASE_URL)
-      const host = decodeURIComponent(url.hostname)
-      const endpoint = host.startsWith("/")
-        ? `Unix socket ${host}`
-        : `${host}${url.port ? `:${url.port}` : ""}`
-      const database = decodeURIComponent(url.pathname.slice(1)) || "unnamed database"
-      return `PostgreSQL database ${database} at ${endpoint} (replica_learning schema)`
-    } catch {
-      return "the configured PostgreSQL database (replica_learning schema)"
+      destination = postgresDestination(
+        environment.env?.REPLICA_LEARNING_DATABASE_URL,
+        environment.env ?? process.env,
+      )
+    } catch (error) {
+      if (error instanceof LearningError && error.code === "invalid_input") return undefined
+      throw error
     }
+    if (!destination.database) return undefined
+    const endpoint = destination.socket
+      ? "through a local Unix socket"
+      : destination.externalCalls[0]
+        ? `at ${destination.externalCalls[0]}`
+        : null
+    return endpoint
+      ? `PostgreSQL database ${destination.database} ${endpoint} (replica_learning schema)`
+      : undefined
   }
   if (choice === "jsonl")
     return `JSON Lines files under ${path.join(environment.dataDirectory, "v1")}`

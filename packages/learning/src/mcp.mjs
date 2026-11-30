@@ -83,6 +83,7 @@ const pickAndPolishNote = z.object({
   thread: z
     .object({
       originalAuthor: login.optional(),
+      messageOffset: z.number().int().nonnegative().safe().optional(),
       messages: z
         .array(
           z.object({

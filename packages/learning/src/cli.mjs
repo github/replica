@@ -1706,7 +1706,7 @@ async function score(session) {
       operationId,
       diff,
       requireSessionEvaluation:
-        diff !== undefined && Boolean(session.values["require-session-evaluation"]),
+        diff !== undefined || Boolean(session.values["require-session-evaluation"]),
       ...(kept ? { readScreenshot: (sha256) => kept.read(sha256) } : {}),
       ...(verifiedAt !== undefined ? { reviewerVerifiedAt: verifiedAt } : {}),
     })
@@ -1819,12 +1819,7 @@ async function analyze(session) {
           const diffFile = path.join(temporary, "commit.diff")
           await verifyCheckoutOrigin(session)
           const diff = await commitDiff(session.cwd, commitSha)
-          if (
-            diff &&
-            reports.length &&
-            session.values["require-session-evaluation"] &&
-            !(await hasAgentSessionEvaluationGrant(session))
-          )
+          if (diff && reports.length && !(await hasAgentSessionEvaluationGrant(session)))
             throw new LearningError(
               "grant_inactive",
               "Agent-session evaluation needs an active unbounded grant because commit evidence time is unknown.",
@@ -1835,11 +1830,7 @@ async function analyze(session) {
               overBudget = true
               break
             }
-            if (
-              diff &&
-              session.values["require-session-evaluation"] &&
-              !(await hasAgentSessionEvaluationGrant(session))
-            )
+            if (diff && !(await hasAgentSessionEvaluationGrant(session)))
               throw new LearningError(
                 "grant_inactive",
                 "Agent-session evaluation needs an active unbounded grant because commit evidence time is unknown.",

@@ -55,6 +55,53 @@ describe("createLearningMcpServer", () => {
     }
   })
 
+  it("preserves and validates Pick & Polish thread offsets", async () => {
+    const submitted = []
+    const { client, server } = await connect({
+      submitSession: async (input) => {
+        submitted.push(input)
+        return { stored: true }
+      },
+    })
+
+    try {
+      const result = await client.callTool({
+        name: "submit_session",
+        arguments: {
+          sessionId: "pick-polish-session",
+          messages: [],
+          pickAndPolishNotes: [
+            {
+              localId: "note-one",
+              thread: { messageOffset: 5000, messages: [] },
+            },
+          ],
+        },
+      })
+      assert.notEqual(result.isError, true)
+      assert.equal(submitted[0].pickAndPolishNotes[0].thread.messageOffset, 5000)
+
+      const invalid = await client.callTool({
+        name: "submit_session",
+        arguments: {
+          sessionId: "pick-polish-session",
+          messages: [],
+          pickAndPolishNotes: [
+            {
+              localId: "note-two",
+              thread: { messageOffset: -1, messages: [] },
+            },
+          ],
+        },
+      })
+      assert.equal(invalid.isError, true)
+      assert.equal(submitted.length, 1)
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
   it("masks unexpected backend errors and passes the original error to onError", async () => {
     const backendError = new Error("database credentials at /private/store.db")
     let reportedError
