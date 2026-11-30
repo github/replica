@@ -1,9 +1,11 @@
 import { PlugIcon } from "@primer/octicons-react"
 import { Button } from "@primer/react-brand"
 
+import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
 import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { HubToast } from "@components/hub-toast"
+import { LearningActivityGrid } from "@features/learning-activity-grid"
 import { LearningsLibrary } from "@features/learnings-library"
 import { RepositoryWorkspace } from "@features/repository-workspace"
 
@@ -14,14 +16,7 @@ import "./styles.css"
  * Shows a repository's learnings. Members browse; repository administrators also decide
  * which learnings agents get.
  */
-export function LearningsPage({
-  data,
-  actionError = null,
-}: {
-  data: LearningsPageData
-  /** A failed learning decision, which an open dialog must show itself. */
-  actionError?: { error: string } | null
-}) {
+export function LearningsPage({ data }: { data: LearningsPageData }) {
   return (
     <RepositoryWorkspace data={data}>
       {data.accessDenied ? (
@@ -30,19 +25,13 @@ export function LearningsPage({
           <HubAlert title={data.accessDeniedLabel} variant="warning" />
         </div>
       ) : (
-        <LearningsContent data={data} actionError={actionError} />
+        <LearningsContent data={data} />
       )}
     </RepositoryWorkspace>
   )
 }
 
-function LearningsContent({
-  data,
-  actionError,
-}: {
-  data: Extract<LearningsPageData, { accessDenied: false }>
-  actionError: { error: string } | null
-}) {
+function LearningsContent({ data }: { data: Extract<LearningsPageData, { accessDenied: false }> }) {
   // A selected learning replaces the overview so its decisions have the page's focus.
   // The library keeps one position in the tree so React does not remount it, which
   // would lose the focus handling when someone opens or closes a learning.
@@ -81,10 +70,26 @@ function LearningsContent({
       {overview && data.copilotWarning ? (
         <HubAlert title={data.copilotWarning} variant="warning" />
       ) : null}
+      {overview && data.soloNotice ? <HubAlert title={data.soloNotice} variant="info" /> : null}
+      {overview && data.localLearningSetupCommand ? (
+        <HubAlert
+          title="Set up local learning mode to find learnings in this checkout."
+          description="From your prototype checkout, replace <replica-checkout> with your Replica checkout path, then run this command. Start Copilot CLI with the command it prints."
+          variant="info"
+        >
+          <CopyableCodeBlock
+            code={data.localLearningSetupCommand}
+            label="Local learning mode setup command"
+          />
+        </HubAlert>
+      ) : null}
       {overview && data.identityNotice ? (
         <HubAlert title={data.identityNotice} variant="warning" />
       ) : null}
-      {overview ? (
+      {overview && data.soloNotice ? (
+        <LearningActivityGrid activity={data.activity} today={data.today} />
+      ) : null}
+      {overview && !data.soloNotice && !data.localLearningSetupCommand ? (
         <section
           className="learnings-page__agent-connection"
           aria-label="Using learnings with agents"
@@ -103,11 +108,7 @@ function LearningsContent({
         </section>
       ) : null}
 
-      <LearningsLibrary
-        data={data.library}
-        authenticityToken={data.authenticityToken}
-        error={actionError}
-      />
+      <LearningsLibrary data={data.library} authenticityToken={data.authenticityToken} />
     </div>
   )
 }

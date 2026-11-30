@@ -4,6 +4,7 @@ import type {
   LearningHistoryResponse,
   LearningsResponse,
 } from "@application/hub/learnings-contracts/types"
+import type { LearningActivityDay } from "@features/learning-activity-grid/types"
 
 import { learningsLibrary } from "../learnings-library"
 import { repositoryWorkspace } from "../repository-workspace"
@@ -34,8 +35,9 @@ export function settingsLearnings(
     accessDeniedLabel: "You do not have permission to view this repository's learnings.",
   }
   if (state.accessDenied) return { ...shared, accessDenied: true }
-  const copilotWarning =
-    state.copilot.state === "not-connected"
+  const copilotWarning = state.solo
+    ? null
+    : state.copilot.state === "not-connected"
       ? "Learnings stays off until a Hub administrator connects Copilot."
       : state.copilot.state === "refused"
         ? `Copilot refused Hub's Copilot token${
@@ -46,22 +48,38 @@ export function settingsLearnings(
               : ""
           }, so Hub stopped looking for learnings until the token is replaced or checked again on the Copilot page. You can still decide on suggestions, and agents still get accepted learnings.`
         : null
+  const activity: LearningActivityDay[] = state.activity.map(({ startedBy, ...day }) => ({
+    ...day,
+    startedBy: startedBy.type === "agent" ? "your agent" : null,
+  }))
   return {
     ...shared,
     accessDenied: false,
     copilotWarning,
+    soloNotice:
+      state.solo && !state.localLearningSetupNeeded
+        ? "These learnings come from Solo in this checkout. Solo looks for new ones after each agent session, and agents here get the ones you accept."
+        : null,
+    localLearningSetupCommand: state.localLearningSetupNeeded
+      ? "node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup"
+      : null,
+    activity,
+    today: state.today,
     // Hub serves agents only for GitHub repositories, so local ones offer no setup.
     agentsPath: workspace.repositories.find(({ id }) => id === repositoryId)?.capabilities?.local
       ? null
       : `/repositories/${repositoryId}/learnings/agents`,
     evaluationsPath:
-      state.capabilities.administerHub || state.capabilities.administerRepository
+      !state.solo && (state.capabilities.administerHub || state.capabilities.administerRepository)
         ? `/repositories/${repositoryId}/learnings/evaluations`
         : null,
     // Daily runs keep the page to the library. A Hub without them still needs a way
     // to look for learnings.
     run:
-      !state.automaticRunsEnabled && state.permissions.requestRun && state.runAvailable
+      !state.solo &&
+      !state.automaticRunsEnabled &&
+      state.permissions.requestRun &&
+      state.runAvailable
         ? { path: `/repositories/${repositoryId}/learnings/runs` }
         : null,
     loadError: state.loadError,

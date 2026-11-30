@@ -41,7 +41,7 @@ describe("settingsLearnings()", () => {
     const message = "Rebuild the learning because its review evidence was removed."
     const state = { ...administrator.learnings, loadError: message }
 
-    const result = settingsLearnings(administrator.workspace, state, null)
+    const result = settingsLearnings(administrator.workspace, state, location, null)
 
     expect(result.accessDenied).toBe(false)
     if (result.accessDenied) throw new Error("The administrator must receive Learnings.")
@@ -56,6 +56,10 @@ describe("settingsLearnings()", () => {
       permissions: { viewEvidence: true, decide: true, requestRun: true },
       copilot: { state: "connected", connectedBy: null },
       automaticRunsEnabled: false,
+      solo: false,
+      localLearningSetupNeeded: false,
+      activity: [],
+      today: "2026-11-10",
       usageCredits: "0",
       runAvailable: true,
       loadError: null,
@@ -73,6 +77,29 @@ describe("settingsLearnings()", () => {
     if (result.accessDenied) throw new Error("Expected repository learning access.")
     expect(result.run).toEqual({ path: "/repositories/2001/learnings/runs" })
     expect(result.administrationLinks).toEqual([])
+  })
+
+  it("maps Solo activity to runs started by your agent", () => {
+    const state = mockState(false)
+    const activity = {
+      date: "2026-11-18",
+      runState: "succeeded" as const,
+      startedAt: "2026-11-18T16:30:00Z",
+      startedBy: { type: "agent" as const },
+      commentsAnalyzed: 3,
+      commentsTagged: 2,
+      suggestions: 1,
+    }
+
+    const result = settingsLearnings(
+      state.workspace,
+      { ...state.learnings, solo: true, activity: [activity] },
+      location,
+      null,
+    )
+
+    if (result.accessDenied) throw new Error("Expected repository learning access.")
+    expect(result.activity).toEqual([{ ...activity, startedBy: "your agent" }])
   })
 
   it("keeps Hub administration navigation for a denied repository", () => {

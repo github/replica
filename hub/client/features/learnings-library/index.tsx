@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   ArrowLeftIcon,
   CheckCircleIcon,
@@ -76,6 +76,21 @@ export function LearningsLibrary({
   data: LearningsLibraryData
   authenticityToken: string
 }) {
+  const previousSelectedId = useRef<string | null>(null)
+  const selectedId = data.selected?.id ?? null
+
+  useEffect(() => {
+    if (selectedId) {
+      previousSelectedId.current = selectedId
+      document.getElementById("learning-detail-heading")?.focus()
+      return
+    }
+    if (previousSelectedId.current) {
+      document.getElementById(`learning-${previousSelectedId.current}`)?.focus()
+      previousSelectedId.current = null
+    }
+  }, [selectedId])
+
   return data.selected ? (
     <LearningDetailView
       // A decision changes the status or digest, which closes any open dialog. A failed
@@ -86,11 +101,13 @@ export function LearningsLibrary({
       authenticityToken={authenticityToken}
     />
   ) : (
-    <LearningList data={data} />
+    <LearningList data={data} key={data.query} />
   )
 }
 
 function LearningList({ data }: { data: LearningsLibraryData }) {
+  const [query, setQuery] = useState(data.query)
+
   function pageHref(page: number) {
     const url = new URL(data.listPath, window.location.origin)
     if (page > 1) url.searchParams.set("page", String(page))
@@ -123,13 +140,14 @@ function LearningList({ data }: { data: LearningsLibraryData }) {
           <FormControl fullWidth id="learning-search">
             <FormControl.Label visuallyHidden>Search learnings</FormControl.Label>
             <TextInput
-              defaultValue={data.query}
               fullWidth
               leadingVisual={<SearchIcon />}
               maxLength={200}
               name="q"
+              onChange={(event) => setQuery(event.target.value)}
               placeholder="Search learnings"
               type="search"
+              value={query}
             />
           </FormControl>
         </form>
@@ -153,7 +171,11 @@ function LearningList({ data }: { data: LearningsLibraryData }) {
                         status={learning.status}
                       />
                       <div>
-                        <a className="learning-library__learning-link" href={learning.detailPath}>
+                        <a
+                          className="learning-library__learning-link"
+                          href={learning.detailPath}
+                          id={`learning-${learning.id}`}
+                        >
                           {learning.title}
                         </a>
                         <p>{learning.guidance}</p>
@@ -213,7 +235,13 @@ function LearningDetailView({
           >
             {statusLabels[learning.status]}
           </Label>
-          <Heading as="h1" className="learning-library__title" size="6">
+          <Heading
+            as="h1"
+            className="learning-library__title"
+            id="learning-detail-heading"
+            size="6"
+            tabIndex={-1}
+          >
             {learning.title}
           </Heading>
           <Text as="p" className="learning-library__guidance">
@@ -314,15 +342,15 @@ function LearningDetailView({
 
       {learning.evidence.length || learning.otherEvidence ? (
         <DetailSection
-          heading="Review comments"
-          description="The feedback this learning came from."
+          heading="Supporting evidence"
+          description="Feedback and notes that support this learning."
         >
           <EvidenceList evidence={learning.evidence} other={learning.otherEvidence} />
         </DetailSection>
       ) : null}
 
       {learning.contradictions.length || learning.otherContradictions ? (
-        <DetailSection heading="What reviewers disagreed with">
+        <DetailSection heading="Conflicting evidence">
           <EvidenceList evidence={learning.contradictions} other={learning.otherContradictions} />
         </DetailSection>
       ) : null}

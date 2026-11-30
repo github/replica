@@ -1,4 +1,5 @@
 import type { RepositoryWorkspaceData } from "@features/repository-workspace/types"
+import type { LearningActivityDay } from "@features/learning-activity-grid/types"
 import type { LearningsLibraryData } from "@features/learnings-library/types"
 
 type SharedLearningsPageData = RepositoryWorkspaceData & {
@@ -14,6 +15,12 @@ export type LearningsPageData =
       accessDenied: false
       /** Why Hub cannot look for learnings right now, such as a refused Copilot token. */
       copilotWarning: string | null
+      /** Explains that a local checkout's learnings come from Solo rather than Hub. */
+      soloNotice: string | null
+      /** Setup command for a local checkout that does not have Solo configured yet. */
+      localLearningSetupCommand: string | null
+      activity: LearningActivityDay[]
+      today: string
       /** Only for Hubs without daily runs, which otherwise could never find learnings. */
       run: { path: string } | null
       agentsPath: string | null
