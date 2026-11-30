@@ -366,7 +366,15 @@ describe("recurrence consolidator", () => {
       { by: "cy-engineer", prototype: 3, labels: [{ statement: "Keep labels visible." }] },
       { by: "dee-researcher", prototype: 4, labels: [{ stance: "contradicts" }] },
       { by: "eli-finance", prototype: 5, labels: [{ stance: "contradicts" }] },
+      { by: "ana-designer", prototype: 1, labels: [{ by: "agent:second" }] },
     ])
+    const original = input.events[0]
+    const retained = input.events.find(
+      (event) => event.episodeId === input.episodes.at(-1).id && event.type === "human_comment",
+    )
+    input.episodes[0].source.repositoryId = 42
+    input.episodes.at(-1).source = { ...input.episodes[0].source }
+    retained.payload.commentId = original.payload.commentId
     const first = await run({}, input)
     const reversed = await run(
       {},
