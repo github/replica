@@ -203,8 +203,8 @@ if (values.help) {
       } else {
         if (!terminal || !entry) throw new Error("Select a setup action before continuing.")
         const ui = telemetry.observe(terminal)
-        if (entry.action === "update" && existing) {
-          // Another operator may have deployed since this machine last ran; load their inputs first.
+        if ((entry.action === "update" || entry.action === "resume") && existing) {
+          // Another operator may have deployed since this machine last ran, including while a draft waited to resume; load their inputs first.
           const pulled = await pullSharedInputs(
             { azure: azureFor(run, existing.azure.subscriptionId), ui },
             { path },
