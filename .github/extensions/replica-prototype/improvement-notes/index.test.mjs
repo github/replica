@@ -1660,6 +1660,7 @@ it("pauses queued fixes after uncertain dispatch without replaying the send on r
     assert.match((await create().load()).syncError, /outcome is unknown/)
     state = await store.sync(state)
     assert.match(state.syncError, /outcome is unknown/)
+    assert.equal(state.syncErrorTransient, false)
     const { batches } = JSON.parse(
       await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
     )
@@ -1862,6 +1863,33 @@ it("retains local notes when Hub cannot sync and rejects malformed note input", 
     state = await store.sync(state)
     assert.match(state.syncError, /saved locally/)
     assert.equal(state.notes.length, 1)
+  })
+})
+
+it("distinguishes unavailable Hub status from denied access in saved sync results", async () => {
+  await fixture(async ({ create, anchor }) => {
+    let status = "unavailable"
+    const hub = {
+      origin: "https://hub.example.com",
+      status: async () => ({
+        state: status,
+        message: "Hub connection failed.",
+      }),
+    }
+    const store = create(async () => hub)
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Keep this note",
+      anchor,
+    })
+    state = await store.sync(state)
+    assert.equal(state.syncErrorTransient, true)
+    assert.equal((await store.load()).syncErrorTransient, true)
+    status = "denied"
+    state = await store.sync(state)
+    assert.equal(state.syncErrorTransient, false)
+    assert.equal((await store.load()).syncErrorTransient, false)
   })
 })
 
@@ -2506,7 +2534,7 @@ it("keeps an offline original unattributed despite later attributed follow-ups",
   })
 })
 
-for (const statusCode of [409, 422, undefined, 401, 403, 429, 500]) {
+for (const statusCode of [409, 422, undefined, 401, 403, 408, 429, 500]) {
   it(`${[409, 422].includes(statusCode) ? "continues independent uploads after" : "stops uploads after"} ${statusCode ?? "a connection failure"} without clearing its error`, async () => {
     await fixture(async ({ createPublished: create, anchor }) => {
       const uploaded = []
@@ -2555,7 +2583,13 @@ for (const statusCode of [409, 422, undefined, 401, 403, 429, 500]) {
       assert.equal(state.notes[0].sync, "failed")
       assert.equal(state.notes[1].sync, continues ? "synced" : "local")
       assert.match(state.syncError, /First upload rejected/)
-      assert.equal((await store.load()).syncError, state.syncError)
+      assert.equal(
+        state.syncErrorTransient,
+        statusCode === undefined || statusCode === 408 || statusCode === 429 || statusCode >= 500,
+      )
+      const reloaded = await store.load()
+      assert.equal(reloaded.syncError, state.syncError)
+      assert.equal(reloaded.syncErrorTransient, state.syncErrorTransient)
     })
   })
 }

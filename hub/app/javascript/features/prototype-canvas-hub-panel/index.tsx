@@ -577,11 +577,10 @@ export function PrototypeCanvasHubPanel({
           const events = text.split("\n\n")
           text = events.pop() || ""
           for (const event of events) {
+            if (event === ": connected") continue
             if (event.startsWith("event: comments\n")) void loadComments(true)
             if (event.startsWith("event: error\n"))
               throw new Error("Live review connection failed.")
-          }
-          if (events.length) {
             failures = 0
             setLiveError(false)
           }

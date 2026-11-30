@@ -175,6 +175,7 @@ it.each(["closure", "error event"])(
             new Response(
               new ReadableStream<Uint8Array>({
                 start(controller) {
+                  controller.enqueue(new TextEncoder().encode(": connected\n\n"))
                   if (liveAttempts <= 2) {
                     if (failure === "error event")
                       controller.enqueue(new TextEncoder().encode("event: error\ndata: {}\n\n"))

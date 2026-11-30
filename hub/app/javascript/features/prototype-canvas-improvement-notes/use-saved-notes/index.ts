@@ -9,6 +9,7 @@ type SavedNotes = {
   revision: number
   notes: Note[]
   syncError: string | null
+  syncErrorTransient?: boolean
   activeBatch: string | null
   profileError?: string | null
 }
@@ -48,8 +49,17 @@ export function useSavedNotes(token: string | undefined) {
   const readFailures = useRef(0)
   const syncFailures = useRef(0)
 
-  function accept(value: SavedNotes) {
+  function accept(value: SavedNotes, background = false) {
     if (!mounted.current) return
+    if (
+      background &&
+      value.syncErrorTransient &&
+      value.syncError &&
+      current.current &&
+      !current.current.syncError &&
+      syncFailures.current < 2
+    )
+      value = { ...value, syncError: null }
     current.current = value
     setState(value)
   }
@@ -69,7 +79,7 @@ export function useSavedNotes(token: string | undefined) {
         if (pending.current || started !== generation.current || cancelled) return
         readFailures.current = 0
         setRefreshErrors((previous) => ({ ...previous, read: "" }))
-        accept(value)
+        accept(value, true)
         if (Date.now() - lastSync > 15_000) {
           lastSync = Date.now()
           const syncing = prototypeCanvasRequest<SavedNotes>(
@@ -82,9 +92,10 @@ export function useSavedNotes(token: string | undefined) {
           )
             .then((value) => {
               if (!cancelled) {
-                syncFailures.current = 0
+                if (value.syncError && value.syncErrorTransient) syncFailures.current += 1
+                else syncFailures.current = 0
                 setRefreshErrors((previous) => ({ ...previous, sync: "" }))
-                accept(value)
+                accept(value, true)
               }
             })
             .catch((problem: unknown) => {

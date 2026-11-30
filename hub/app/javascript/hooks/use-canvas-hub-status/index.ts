@@ -38,7 +38,21 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
         )
         if (requestId !== latestRequest.current || changingHub.current) return
 
-        periodicFailures.current = 0
+        const previous = currentStatus.current
+        const targetChanged =
+          previous &&
+          ((next.repository && next.repository !== previous.repository) ||
+            (next.branch && next.branch !== previous.branch) ||
+            (next.hubOrigin && next.hubOrigin !== previous.hubOrigin))
+        if (
+          periodic &&
+          next.state === "unavailable" &&
+          previous &&
+          !targetChanged &&
+          ++periodicFailures.current < 2
+        )
+          return
+        if (next.state !== "unavailable" || !periodic || targetChanged) periodicFailures.current = 0
         currentStatus.current = next
         setStatus(next)
         const startPageError = next.prototype?.startPageImportError || next.localStartPageError
