@@ -8,12 +8,13 @@ type Props = {
   token: string
   onStatus: (status: HubStatus) => void
   onError: (message: string) => void
+  onTimeout: (message: string) => void
 }
 
 const BROWSER_TITLE_STATUS_TIMEOUT_MS = 3_000
 
 /** Applies only current Hub responses and keeps background polling from recording activity. */
-export function useHubStatus({ token, onStatus, onError }: Props) {
+export function useHubStatus({ token, onStatus, onError, onTimeout }: Props) {
   const [status, setStatus] = useState<HubStatus | null>(null)
   const currentStatus = useRef<HubStatus | null>(null)
   const latestRequest = useRef(0)
@@ -103,7 +104,7 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
     let timer = 0
     const deadline = new Promise<typeof timedOut>((resolve) => {
       timer = window.setTimeout(() => {
-        onError(copy.hubStatusTimeout)
+        onTimeout(copy.hubStatusTimeout)
         resolve(timedOut)
       }, BROWSER_TITLE_STATUS_TIMEOUT_MS)
     })
@@ -135,7 +136,7 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
     } finally {
       window.clearTimeout(timer)
     }
-  }, [onError, refresh])
+  }, [onError, onTimeout, refresh])
 
   const select = useCallback(
     (origin: string) => {

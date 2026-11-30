@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from "vitest"
 
 import {
   importedPrototype,
+  publishPreparation,
   publicationHub,
   publicationState,
 } from "@utils/resolve-prototype-publication/fixtures"
+import { copy } from "@utils/prototype-canvas/en"
 import { isHubStatusRequest } from "./is-hub-status-request"
 import { App } from ".."
 
@@ -132,6 +134,102 @@ describe("App()", () => {
     expect(body.name ?? undefined).toBe(expectedName)
     if (outcome === "failed")
       expect(await screen.findAllByText(/Hub lookup failed\./)).not.toHaveLength(0)
+    view.unmount()
+  })
+
+  it("opens with a fallback and announces a slow Hub without interrupting publication", async () => {
+    vi.useFakeTimers()
+    let finishHub!: () => void
+    let finishPrototype!: () => void
+    const pendingHub = new Promise<void>((resolve) => {
+      finishHub = resolve
+    })
+    const pendingPrototype = new Promise<void>((resolve) => {
+      finishPrototype = resolve
+    })
+    const target = "http://localhost:4321/settings?view=compact#details"
+    const state = {
+      ...publicationState,
+      stats: {
+        ...publicationState.stats,
+        remoteBranch: {
+          ...publicationState.stats.remoteBranch!,
+          state: "absent" as const,
+          remoteSha: null,
+        },
+      },
+    }
+    const hub = {
+      ...publicationHub,
+      state: "connected",
+      prototype: {
+        ...importedPrototype,
+        name: "Saved Hub name",
+        registered: false,
+        published: false,
+        build: null,
+      },
+    }
+    const fetch = vi.fn<(input: RequestInfo | URL, options?: RequestInit) => Promise<Response>>(
+      (input) => {
+        const path =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+        if (path === "/api/hub/events") return Promise.reject(new Error("No live connection"))
+        if (isHubStatusRequest(path)) return pendingHub.then(() => Response.json(hub))
+        if (path === "/api/refresh" || path === "/api/state")
+          return pendingPrototype.then(() => Response.json(state))
+        if (path === "/api/prototype/open") return Promise.resolve(Response.json({ opened: true }))
+        if (path === "/api/publish/prepare")
+          return Promise.resolve(Response.json(publishPreparation(state)))
+        if (path === "/api/publish")
+          return Promise.resolve(Response.json({ message: "Publish requested." }))
+        return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+      },
+    )
+    vi.stubGlobal("fetch", fetch)
+    const view = render(
+      <App config={{ name: "localhost", prototypeUrl: target, token: "local" }} />,
+    )
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(fetch.mock.calls.filter(([path]) => isHubStatusRequest(path))).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "Checking..." })).toBeDisabled()
+
+    const open = screen.getByRole("button", { name: "Open preview in browser" })
+    fireEvent.click(open)
+    await act(() => vi.advanceTimersByTimeAsync(3_000))
+
+    const firstOpen = fetch.mock.calls.filter(([path]) => path === "/api/prototype/open")
+    expect(firstOpen).toHaveLength(1)
+    const firstBody = firstOpen[0]?.[1]?.body
+    if (typeof firstBody !== "string") throw new Error("Expected a JSON request.")
+    expect(JSON.parse(firstBody)).toEqual({ url: target })
+    expect(screen.getByRole("button", { name: "Checking..." })).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Retry status" })).not.toBeInTheDocument()
+    const notice = screen.getByText(copy.hubStatusTimeout)
+    expect(notice).toHaveAttribute("role", "status")
+    expect(notice).toHaveAttribute("aria-live", "polite")
+    expect(notice).toHaveClass("visually-hidden")
+    expect(screen.getByRole("textbox", { name: "Prototype address" })).not.toBeInvalid()
+
+    await act(async () => {
+      finishHub()
+      finishPrototype()
+      await Promise.all([pendingHub, pendingPrototype])
+    })
+    expect(screen.getByRole("button", { name: "Saved Hub name" })).toBeInTheDocument()
+    fireEvent.click(open)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const secondOpen = fetch.mock.calls.filter(([path]) => path === "/api/prototype/open")[1]
+    const secondBody = secondOpen?.[1]?.body
+    if (typeof secondBody !== "string") throw new Error("Expected a JSON request.")
+    expect(JSON.parse(secondBody)).toEqual({ url: target, name: "Saved Hub name" })
+    expect(screen.queryByText(copy.hubStatusTimeout)).not.toBeInTheDocument()
+
+    const publish = screen.getByRole("button", { name: "Publish" })
+    expect(publish).toBeEnabled()
+    fireEvent.click(publish)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1)
     view.unmount()
   })
 

@@ -11,6 +11,7 @@ function mount(fetch: (path: string) => Promise<Response>) {
     token: "local",
     onStatus: vi.fn(),
     onError: vi.fn(),
+    onTimeout: vi.fn(),
   }
   return { ...renderHook(useHubStatus, { initialProps: props }), props }
 }
@@ -53,7 +54,7 @@ describe("useHubStatus()", () => {
         })
       throw new Error(`Unexpected Hub request: ${path}`)
     })
-    const { result } = mount(fetch)
+    const { result, props } = mount(fetch)
     let waiting!: ReturnType<typeof result.current.waitForStatus>
     act(() => {
       waiting = result.current.waitForStatus()
@@ -71,9 +72,10 @@ describe("useHubStatus()", () => {
       expect(await waiting).toEqual(latest)
     })
     expect(result.current.status).toEqual(latest)
+    expect(props.onTimeout).not.toHaveBeenCalled()
   })
 
-  it("uses a fallback when a Hub status request does not finish in time", async () => {
+  it("announces a timeout without reporting an error and applies the late Hub status", async () => {
     let finish!: (response: Response) => void
     const { result, props } = mount(
       () =>
@@ -84,16 +86,19 @@ describe("useHubStatus()", () => {
     await act(() => vi.advanceTimersByTimeAsync(0))
 
     let waiting!: ReturnType<typeof result.current.waitForStatus>
+    const settled = vi.fn()
     act(() => {
       waiting = result.current.waitForStatus()
+      void waiting.then(settled)
     })
     await act(() => vi.advanceTimersByTimeAsync(2_999))
+    expect(settled).not.toHaveBeenCalled()
+    expect(props.onTimeout).not.toHaveBeenCalled()
     expect(props.onError).not.toHaveBeenCalled()
     await act(() => vi.advanceTimersByTimeAsync(1))
     expect(await waiting).toBeNull()
-    expect(props.onError).toHaveBeenCalledWith(
-      "Hub status is taking too long. The browser preview will use a fallback name.",
-    )
+    expect(props.onTimeout).toHaveBeenCalledOnce()
+    expect(props.onError).not.toHaveBeenCalled()
 
     const status = { ...publicationHub, state: "connected", prototype: importedPrototype }
     await act(async () => {
@@ -101,6 +106,8 @@ describe("useHubStatus()", () => {
       await Promise.resolve()
     })
     expect(result.current.status).toEqual(status)
+    expect(props.onStatus).toHaveBeenCalledWith(status)
+    expect(props.onError).not.toHaveBeenCalled()
   })
 
   it("waits for a Hub selection before returning its status", async () => {
@@ -155,11 +162,18 @@ describe("useHubStatus()", () => {
 
   it("uses a fallback when a Hub selection does not finish in time", async () => {
     let finishSelection!: (response: Response) => void
+    const selected = {
+      ...publicationHub,
+      state: "connected" as const,
+      hubOrigin: "https://new.example.com",
+      prototype: { ...importedPrototype, name: "Selected" },
+    }
     const { result, props } = mount((path) => {
       if (path === "/api/hub/origin")
         return new Promise<Response>((resolve) => {
           finishSelection = resolve
         })
+      if (path === "/api/hub/status") return Promise.resolve(Response.json(selected))
       return Promise.resolve(Response.json(publicationHub))
     })
     await act(() => vi.advanceTimersByTimeAsync(0))
@@ -172,13 +186,14 @@ describe("useHubStatus()", () => {
     })
     await act(() => vi.advanceTimersByTimeAsync(3_000))
     expect(await waiting).toBeNull()
-    expect(props.onError).toHaveBeenCalledWith(
-      "Hub status is taking too long. The browser preview will use a fallback name.",
-    )
+    expect(props.onTimeout).toHaveBeenCalledOnce()
+    expect(props.onError).not.toHaveBeenCalled()
     await act(async () => {
       finishSelection(Response.json({ hubOrigin: "https://new.example.com" }))
       await selecting
     })
+    expect(result.current.status).toEqual(selected)
+    expect(props.onError).not.toHaveBeenCalled()
   })
 
   it("ignores a pending response after unmount", async () => {
@@ -232,7 +247,11 @@ describe("useHubStatus()", () => {
       .mockRejectedValueOnce(new Error("Offline"))
     const { result, props } = mount(fetch)
     await act(() => vi.advanceTimersByTimeAsync(0))
-    await act(async () => result.current.refresh())
+    await act(async () => {
+      const refreshing = result.current.refresh()
+      expect(await result.current.waitForStatus()).toBeNull()
+      await refreshing
+    })
     expect(result.current.status).toMatchObject({
       state: "unavailable",
       repository: publicationHub.repository,
@@ -240,6 +259,7 @@ describe("useHubStatus()", () => {
       hubOrigin: publicationHub.hubOrigin,
     })
     expect(props.onError).toHaveBeenCalledWith(expect.stringMatching(/Hub connection.*extension/))
+    expect(props.onTimeout).not.toHaveBeenCalled()
   })
 
   it("reports a background Hub failure only after two consecutive checks", async () => {

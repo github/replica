@@ -68,6 +68,7 @@ export function App({ config }: Props) {
   const [improvementInteraction, setImprovementInteraction] = useState(false)
   const [improvementControls, setImprovementControls] = useState<HTMLDivElement | null>(null)
   const [buildDetailsOpen, setBuildDetailsOpen] = useState(false)
+  const [browserOpenNotice, setBrowserOpenNotice] = useState("")
   const feedbackInFlight = useRef(false)
   const [improvingContext, setImprovingContext] = useState(false)
   const [feedbackMessage, setFeedbackMessage] = useState<{
@@ -118,6 +119,7 @@ export function App({ config }: Props) {
     token: config.token,
     onStatus: initialize,
     onError: setError,
+    onTimeout: setBrowserOpenNotice,
   })
   const connection = useHubConnection({
     token: config.token,
@@ -299,6 +301,7 @@ export function App({ config }: Props) {
             onForward={() => travel(navigation.index + 1)}
             onNavigate={navigate}
             onOpenTab={async () => {
+              setBrowserOpenNotice("")
               const status = hub.status ?? (await hub.waitForStatus())
               await prototypeCanvasRequest("/api/prototype/open", config.token, {
                 method: "POST",
@@ -456,6 +459,9 @@ export function App({ config }: Props) {
 
       <div role="status" aria-live="polite" className="visually-hidden">
         {error || publication.notice}
+      </div>
+      <div role="status" aria-live="polite" className="visually-hidden">
+        {browserOpenNotice}
       </div>
 
       <AppDialogs
