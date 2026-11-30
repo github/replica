@@ -290,6 +290,7 @@ export interface DecisionTrainingWithdrawalDiscovery {
     repositoryId: string
     actorMembershipId: string
     actorLogin: string
+    authorization: "recorded_training_withdrawal"
     selectors: DecisionRuntimeDeletionSelectors
     reason: string
     idempotencyKey: string
