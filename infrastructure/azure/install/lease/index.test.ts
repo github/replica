@@ -57,6 +57,8 @@ function scenario({ existing = false, release = false, canonical = false } = {})
     appTags: { ...ownedTags } as Record<string, unknown> | undefined,
     accountTags: { ...ownedTags } as Record<string, unknown>,
     appExists: existing,
+    // Lock holder metadata by blob name, with Azure's Last-Modified time.
+    holders: {} as Record<string, { metadata: Record<string, string>; lastModified: string }>,
     stateBlobs: [
       {
         name: `${config.name}/foundation.tfstate`,
@@ -136,6 +138,19 @@ function scenario({ existing = false, release = false, canonical = false } = {})
     commands.push([...args])
     onCommand?.(args)
     const operation = args.slice(0, 3).join(" ")
+    if (operation === "storage blob show" && option(args, "--query")?.startsWith("{metadata")) {
+      const holder = evidence.holders[option(args, "--name")!]
+      return JSON.stringify(holder ?? { metadata: null, lastModified: new Date(0).toISOString() })
+    }
+    if (operation === "storage blob metadata" && args[3] === "update") {
+      const metadata = Object.fromEntries(
+        args.slice(args.indexOf("--metadata") + 1).map((pair) => pair.split("=", 2) as [string, string]),
+      )
+      evidence.holders[option(args, "--name")!] = { metadata, lastModified: new Date().toISOString() }
+      return "{}"
+    }
+    if (args.slice(0, 2).join(" ") === "account show")
+      return JSON.stringify({ user: { name: "operator@example.com", type: "user" } })
     if (operation === "storage blob show") {
       expect(option(args, "--query")).toBe("properties.lease")
       const name = option(args, "--name")
@@ -469,6 +484,7 @@ it("routes a recorded lease that Azure reports another owner holds to guarded re
       throw new CommandExecutionError("Failed", false, 1, "(LeaseIdMismatchWithLeaseOperation)")
     return azure(...args)
   }
+  s.evidence.holders[s.target.blob]!.lastModified = new Date(Date.now() - 20 * 60 * 1000).toISOString()
   s.choices.push("recover")
 
   await s.acquire()
@@ -1435,4 +1451,52 @@ it("does not coerce a non-string lease state into an unlocked operational lock",
   expect(s.menus.flat()).not.toContain("recover")
   expect(s.breaks()).toHaveLength(0)
   expect(s.ui.confirm).not.toHaveBeenCalled()
+})
+
+it("records who holds an acquired lock so another operator can see it", async () => {
+  const s = scenario()
+  s.unlock()
+  await acquireLease(s.context, s.target.account, s.target.container, s.target.blob, false, {
+    activity: "deployment",
+    run: "run-1",
+  })
+
+  expect(s.evidence.holders[s.target.blob]?.metadata).toMatchObject({
+    replica_operator: "operator@example.com",
+    replica_activity: "deployment",
+    replica_run: "run-1",
+  })
+})
+
+it("refuses to clear a lock whose holder reported activity recently, and names the holder", async () => {
+  const s = scenario()
+  s.evidence.holders[s.target.blob] = {
+    metadata: {
+      replica_operator: "first@example.com",
+      replica_activity: "deployment",
+      replica_run: "other-run",
+      replica_started: "2026-11-29T10:00:00.000Z",
+    },
+    lastModified: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
+  }
+  s.choices.push("recover", "exit")
+
+  await expect(s.acquire()).rejects.toThrow(/reported activity in the last 15 minutes/)
+
+  expect(s.messages.join("\n")).toMatch(/Holder: first@example\.com; activity: deployment; run other-run/)
+  expect(s.breaks()).toHaveLength(0)
+})
+
+it("clears a lock after its holder has been quiet for 15 minutes and the other checks pass", async () => {
+  const s = scenario()
+  s.evidence.holders[s.target.blob] = {
+    metadata: { replica_operator: "first@example.com", replica_run: "other-run" },
+    lastModified: new Date(Date.now() - 16 * 60 * 1000).toISOString(),
+  }
+  s.choices.push("recover")
+
+  await s.acquire()
+
+  expect(s.breaks()).toHaveLength(1)
+  expect(s.evidence.holders[s.target.blob]?.metadata.replica_operator).toBe("operator@example.com")
 })

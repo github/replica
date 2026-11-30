@@ -348,6 +348,15 @@ async function scenario() {
       uploads.push({ name, id })
       return JSON.stringify(id)
     }
+    // This installation has no shared inputs yet; lock holder metadata is accepted.
+    if (operation === "storage blob exists") return JSON.stringify({ exists: false })
+    if (operation === "storage blob metadata") return "{}"
+    if (operation === "storage blob upload") {
+      expect(flag(args, "--name")).toBe(`${config.name}/installation.json`)
+      return "{}"
+    }
+    if (operation === "storage blob show" && flag(args, "--query")?.startsWith("{metadata"))
+      return JSON.stringify({ metadata: null, lastModified: new Date(0).toISOString() })
     if (operation === "storage blob show") {
       const key = `${flag(args, "--account-name")}/${flag(args, "--container-name")}/${flag(args, "--name")}`
       return JSON.stringify(

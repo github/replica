@@ -4,7 +4,7 @@
 
 Interactive setup starts with **Create a new installation**, **Update existing installation**, **Resume in progress setup** when a compatible unfinished draft is known, and **Exit and do nothing**. The menu uses read-only local discovery before creating diagnostics, drafts, directories, or writer locks, and before running Azure or prerequisite commands. Choosing Exit performs no additional local writes or Azure operations.
 
-Create starts with fresh answers and a fresh configuration/draft path. It does not load or discard an earlier installation's answers. Update lists local configurations and lets you enter a config-file path. Resume selects the associated unfinished draft and configuration. Picker labels show the installation name, subscription, region, and file path; saved configuration is not proof of an Azure deployment. Invalid, untrusted, or conflicting files remain visible as needing attention and are preserved.
+Create starts with fresh answers and a fresh configuration/draft path. It does not load or discard an earlier installation's answers. Update lists local configurations, lets you enter a config-file path, and can load an installation from Azure when this machine has never deployed it. See [Deploying someone else's installation](#deploying-someone-elses-installation). Resume selects the associated unfinished draft and configuration. Picker labels show the installation name, subscription, region, and file path; saved configuration is not proof of an Azure deployment. Invalid, untrusted, or conflicting files remain visible as needing attention and are preserved.
 
 New setups then ask which cloud to use. Azure is available; AWS is shown as unavailable with "Coming soon". The themed Ink interface lives in `installer/`, above the cloud-specific directories. Azure configuration and orchestration live in `azure/install/`; reusable Terraform execution lives in `terraform/`. Terraform resources are grouped into separate Azure root modules: `azure/foundation/` owns the registry and vault, `azure/` owns the running installation, and `azure/provision/` owns temporary database provisioning. None of these Terraform modules depends on Ink or React.
 
@@ -69,7 +69,7 @@ The final release stops old revisions, runs migrations and schedule setup, start
 
 Create saves non-secret choices in a uniquely named ignored `infrastructure/.local/installation-UUID.json`. If `--config FILE` names an unused configuration/draft path, Create uses it; if that path is occupied, Create uses a new uniquely named file beside it. Exclusive first saves refuse a file that appears after selection rather than overwriting it. Previous configurations, drafts, and local writer records are kept. Creating a new configuration does not authorize adopting or overwriting Azure resources; normal collision and ownership guards still apply.
 
-Update and Resume discover JSON configurations and companion drafts directly under `infrastructure/.local/`, including older `installation.json` files. Use the config-file path option for files stored elsewhere; `--config FILE` adds that path to the picker. If Update discovers an unfinished draft at an explicit path, it returns to the entry menu with Resume available. Update does not discard or consume an unfinished draft: resume it instead. Repair an invalid or conflicting file, or preserve and move it out of the selected path after reviewing it, before reusing that path. Create can start independently without changing any of those files.
+The canonical copy of an installation's configuration and Terraform inputs is stored in Azure as [shared inputs](#deploying-someone-elses-installation); the files described here are this machine's cache of them. Update and Resume discover JSON configurations and companion drafts directly under `infrastructure/.local/`, including older `installation.json` files. Use the config-file path option for files stored elsewhere; `--config FILE` adds that path to the picker. If Update discovers an unfinished draft at an explicit path, it returns to the entry menu with Resume available. Update does not discard or consume an unfinished draft: resume it instead. Repair an invalid or conflicting file, or preserve and move it out of the selected path after reviewing it, before reusing that path. Create can start independently without changing any of those files.
 
 Private generated inputs and Terraform working directories live beside the configuration in `INSTALLATION_NAME-TARGET_HASH/`. The hash identifies the cloud, normalized tenant and subscription IDs, installation name, region, and case-normalized app resource group. Interactive and unattended runs use the same path. Separate targets cannot share generated files; adjacent configurations for the same target share a local workspace writer lock in addition to the Azure leases.
 
@@ -110,6 +110,45 @@ The local `<config path>.draft.json.lock` allows one interactive writer per conf
 Older version-1 configuration files may contain `azure.stateAllowedIp`. That obsolete setting is accepted but ignored, and is omitted when the configuration is saved again.
 
 The wizard only reuses resources owned by this installation and matching its Terraform state. It does not automatically adopt existing shared registries, vaults, or unrelated resource groups. Use the manual reference below when connecting an externally managed registry, vault, backend, or an existing installation not created by this wizard.
+
+### Deploying someone else's installation
+
+Any authorized operator can update an installation that someone else created, from a clean checkout and their own `az login`. A GitHub Actions identity can do the same. The [shared deployments design](docs/shared-deployments.md) explains the storage format, locking, required access and migration in detail.
+
+**Shared inputs.** Each installation's configuration and complete `installation.tfvars.json` are stored as `terraform/INSTALLATION_NAME/installation.json` in its Terraform state account. Only public settings and Key Vault references are stored there, never secret values; loading the file runs the normal input validation. Writes are conditional on the version that was read, so two operators can't overwrite each other, and Blob versioning keeps earlier copies. A successful Create, Update, or post-setup configuration publishes the inputs it applied.
+
+**Who deployed what.** Each run writes a record under `terraform/INSTALLATION_NAME/deployments/` with the operator, start and finish times, source commit and image, including failed runs. Terraform also tags the Hub app with `replica_source_commit`, `replica_deployed_by` and `replica_deployed_at`. To see the last deployment, recent runs, both locks and whether your identity has the required access, run this read-only command:
+
+```sh
+npm run setup:server -- --status --subscription SUBSCRIPTION_ID --installation INSTALLATION_NAME
+```
+
+**Taking over an installation:**
+
+1. Ask an administrator for the [required access](docs/shared-deployments.md#required-access), preferably through the environment's operators group. Activate eligible roles, then check access with `--status`.
+2. Update your checkout to the commit you intend to deploy. The review warns when the checkout doesn't contain the last deployed commit, and unattended runs refuse that rollback.
+3. Run `npm run setup:server`, choose **Update existing installation**, then **Load an installation from Azure (shared inputs)**, and pick the subscription and installation. The wizard writes the shared configuration and inputs under `infrastructure/.local/` and continues as a normal Update with the usual review.
+4. If a lock is retained, the recovery screen shows its holder, activity, start time and last activity. A holder that reported activity in the last 15 minutes may still be running, so the wizard won't clear its lock: ask that person to exit setup, or wait. After 15 quiet minutes, the usual [interrupted-installation checks](#interrupted-installation) decide whether the lock can be cleared.
+
+On a machine that already has a copy, Update compares it with the shared inputs first. If they differ, the wizard lists the differing settings by name and asks before replacing the local copy, keeping a private `.bak` copy of each replaced file. If another operator deploys while your run waits, for example at the review, your run stops before building or applying anything.
+
+**Automation** uses the same contract without local files. With a missing `--config` file, unattended runs load the shared inputs. They never replace a differing local copy, never clear locks, and refuse a rollback:
+
+```sh
+npm run setup:server -- --config .local/staging.json \
+  --subscription SUBSCRIPTION_ID --installation INSTALLATION_NAME \
+  --non-interactive --approve-deployment
+```
+
+**Migrating an installation deployed before shared inputs.** Its current operator runs this once, from the machine that has its saved inputs:
+
+```sh
+npm run setup:server -- --config .local/YOUR_CONFIG.json --publish-inputs
+```
+
+The command compares the saved inputs with the running Hub: its image, each runtime setting and each secret reference. It also checks that no installation lock is held, then publishes with a create-only write. A mismatch stops the command and names the differing settings without printing their values. Alternatively, the next successful Update publishes the inputs it deployed.
+
+Terraform keeps the deployment grants that the first operator's run created (`Key Vault Secrets Officer`, `AcrPush`, and the installation storage grant). A different signed-in operator therefore no longer plans their replacement. Each operator's own access comes from the role assignments above.
 
 ### Deployment result
 
@@ -238,6 +277,8 @@ Check sign-in and subscription access if Azure reports an authentication or auth
 The wizard holds an infinite lease on `terraform/INSTALLATION_NAME/installer.lock` in the state account across provisioning and release. A failed or cancelled installation retains that lease. Fresh-database provisioning additionally holds the normal `releases/deployment.lock`; a failed release retains its existing release lease too. These locks are deliberately not cleared automatically.
 
 New acquisitions save a private proposed lease ID bound to the exact installation and blob before requesting the lease. A later run can reuse a retained lease only when renewal proves that same saved ID still owns it; a different, finite, or unknown lease remains blocked. This does not grant permission to break another owner's lease.
+
+While a wizard holds the installation lock, it records its operator, activity, run ID and start time in the lock blob's metadata and refreshes it every five minutes. Recovery shows that holder. It refuses to clear a lock whose holder refreshed it in the last 15 minutes, because Azure can't otherwise see a run that is building an image or waiting at a prompt. The age comes from Azure's `Last-Modified` time, not the holder's clock. Locks from earlier installer versions and from the release command show their holder as not recorded.
 
 Interactive setup offers **Recheck without clearing the lock**, **Clear lock and continue (after safety checks)**, or **Exit and keep saved progress** when it finds a retained operational lock. Choose **Clear lock and continue (after safety checks)** to run the safety checks and then confirm clearing only the selected lock. Resources and saved progress are kept. **Recheck without clearing the lock** only checks whether its owner has released it.
 
@@ -385,7 +426,7 @@ Store these non-secret values as Environment variables:
 | `AZURE_RESOURCE_GROUP` | Existing application resource group. |
 | `AZURE_ACR_ID` | Full resource ID of the installation ACR. |
 | `AZURE_KEY_VAULT_ID` | Full resource ID of the RBAC-enabled installation vault. |
-| `AZURE_DEPLOYMENT_STORAGE_PRINCIPAL_ID` | Object ID of the deployment principal already recorded by Terraform for the installation storage grant. Preserve this value so a release does not replace that grant. |
+| `AZURE_DEPLOYMENT_STORAGE_PRINCIPAL_ID` | Object ID of the deployment principal already recorded by Terraform for the installation storage grant. Terraform keeps the recorded principal on later plans; this value matters only if the grant has to be created. |
 | `AZURE_RUNTIME_DATABASE_SECRET_URL` | Versioned or unversioned Key Vault URL for the runtime database URL. |
 | `AZURE_SETUP_DATABASE_SECRET_URL` | Different Key Vault URL for the migration database URL. |
 | `AZURE_HUB_APPLICATION_ORIGIN` | Optional exact public HTTPS origin. Use the named input instead of the generic runtime map. |
@@ -476,7 +517,7 @@ The deployment identity needs:
 - Resource metadata read permission on the installation Key Vault. This does not grant secret-value access.
 - Permission to create and remove role assignments at the application resource group, ACR, and each referenced Key Vault secret scope. Use a custom role when available; otherwise scope `Role Based Access Control Administrator` to only those resources.
 
-Grant the workflow identity state, installation Blob, and ACR access before its first run; it needs those permissions before Terraform can initialize, acquire the release lease, or publish an image. Keep the installer's Terraform-managed installation storage grant unchanged. Read its non-secret principal with `terraform -chdir=infrastructure/azure state show 'azurerm_role_assignment.deployment_storage[0]'` against the protected application backend, then set `AZURE_DEPLOYMENT_STORAGE_PRINCIPAL_ID` to that `principal_id`. A mismatched value plans a replacement and the release guard stops before setup. Migrating or removing the original grant requires a separately reviewed access change outside the release.
+Grant the workflow identity state, installation Blob, and ACR access before its first run; it needs those permissions before Terraform can initialize, acquire the release lease, or publish an image. Keep the installer's Terraform-managed installation storage grant unchanged. Read its non-secret principal with `terraform -chdir=infrastructure/azure state show 'azurerm_role_assignment.deployment_storage[0]'` against the protected application backend, then set `AZURE_DEPLOYMENT_STORAGE_PRINCIPAL_ID` to that `principal_id`. Terraform ignores changes to an existing grant's principal, so a different value doesn't replace it. Migrating or removing the original grant requires a separately reviewed access change outside the release.
 
 The deployment identity does not need Key Vault secret data access. Terraform records secret URLs, creates secret-scoped `Key Vault Secrets User` assignments for the Hub or setup identity, and configures the Container Apps reference. Hub receives artifact storage and runtime-secret access. Setup receives only its migration URL and image pull. The temporary provisioning identity remains owned by the first-installation flow and is removed before release. Do not grant workload identities access to Terraform state, image publication, deployment control, or unrelated vault secrets.
 
@@ -574,7 +615,7 @@ Set `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, and `ARM_USE_OIDC=t
 
 The deployment identity needs resource creation/update rights for the installation, role-assignment rights for the artifact container, referenced Key Vault secrets and optional registry, and Blob data-plane rights on the installation's account for the lock blob. Resource `Contributor` alone does not grant data access or role assignment. An administrator must authorize initial resource-group creation and inherited Blob data access for bootstrap, then narrow ongoing deployment grants to the installation resource group, referenced secrets, existing registry, and backend container. Precreated/imported infrastructure needs a separately reviewed initial plan rather than the empty-state bootstrap command. Do not grant either workload identity deployment or state access.
 
-The main module's optional `grant_deployment_storage_access=true` grants the authenticated Terraform deployment identity `Storage Blob Data Contributor` on the installation account. It defaults to `false`; use it only when this account-level grant matches the deployment policy. It does not grant access to the separate state backend.
+The main module's optional `grant_deployment_storage_access=true` grants the authenticated Terraform deployment identity `Storage Blob Data Contributor` on the installation account. Later runs by another identity keep the original grant's principal. The foundation module's `Key Vault Secrets Officer` and `AcrPush` grants behave the same way. The optional `release_record` input tags the Hub app with the source commit, deploying identity and start time. It defaults to `false`; use it only when this account-level grant matches the deployment policy. It does not grant access to the separate state backend.
 
 Register `Microsoft.App`, `Microsoft.OperationalInsights`, `Microsoft.Network`, `Microsoft.Storage`, `Microsoft.DBforPostgreSQL`, and `Microsoft.ManagedIdentity` beforehand. Before applying the optional foundation module, also register `Microsoft.ContainerRegistry` and `Microsoft.KeyVault`. The providers do not register services across the subscription. Allow time for newly assigned RBAC roles to propagate before setup.
 

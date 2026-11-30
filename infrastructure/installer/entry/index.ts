@@ -133,10 +133,13 @@ export async function selectInstallerEntry(
     directory,
     configPath: explicitPath,
     postSetup = false,
+    fromCloud,
   }: {
     directory: string
     configPath?: string
     postSetup?: boolean
+    // Loads an installation's shared inputs from the cloud into a local config file and returns its path.
+    fromCloud?: (ui: WizardUI, configurations: { path: string; existing?: DeploymentConfig }[]) => Promise<string | undefined>
   },
 ): Promise<InstallerEntry | undefined> {
   directory = resolve(directory)
@@ -198,13 +201,20 @@ export async function selectInstallerEntry(
           ...candidates
             .filter(({ draft, problem }) => action === "update" || draft || problem)
             .map((candidate) => ({ label: label(candidate), value: candidate.path })),
+          ...(action === "update" && fromCloud
+            ? [{ label: "Load an installation from Azure (shared inputs)", value: "cloud" }]
+            : []),
           { label: "Enter a config-file path", value: "config-file" },
           { label: "Back to entry menu", value: "back" },
         ],
       )
       if (choice === "back") break
       let path: string
-      if (choice === "config-file") {
+      if (choice === "cloud" && fromCloud) {
+        const loaded = await fromCloud(ui, candidates)
+        if (!loaded) continue
+        path = loaded
+      } else if (choice === "config-file") {
         const definition = {
           id: "config-path",
           label: "Config-file path",

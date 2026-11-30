@@ -317,7 +317,9 @@ export async function postSetupAzure(
     await checkConfig()
     const strict = { ...context, ui: { ...ui, select: undefined } }
     locks.push(
-      await acquireLease(strict, names.stateAccount, "terraform", `${config.name}/installer.lock`),
+      await acquireLease(strict, names.stateAccount, "terraform", `${config.name}/installer.lock`, false, {
+        activity: "post-setup",
+      }),
     )
     locks.push(
       await acquireLease(
@@ -325,6 +327,8 @@ export async function postSetupAzure(
         `${config.name.replaceAll("-", "")}hub`,
         "releases",
         "deployment.lock",
+        false,
+        { activity: "post-setup" },
       ),
     )
     let expectedInputs = original

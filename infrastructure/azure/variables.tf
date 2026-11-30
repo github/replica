@@ -86,6 +86,25 @@ variable "deployment_storage_principal_id" {
   }
 }
 
+variable "release_record" {
+  type = object({
+    source_commit = string
+    deployed_by   = string
+    deployed_at   = string
+  })
+  default     = null
+  description = "Optional public record of the release, added as tags on the Hub app: source commit, deploying identity and start time."
+
+  validation {
+    condition = var.release_record == null || (
+      can(regex("^[a-f0-9]{40}([a-f0-9]{24})?$", var.release_record.source_commit)) &&
+      can(regex("^[\\x21-\\x7e]{1,128}$", var.release_record.deployed_by)) &&
+      can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$", var.release_record.deployed_at))
+    )
+    error_message = "Supply a full lowercase commit ID, a printable identity of at most 128 characters without spaces, and a UTC RFC 3339 time."
+  }
+}
+
 variable "postgres_sku" {
   type        = string
   default     = "B_Standard_B1ms"
