@@ -38,7 +38,6 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
     previewTheme,
     review,
     reviewUnavailableLabel,
-    initialInfoOpen = data.showPrototypeInfo || Boolean(data.alert),
     initialComposerExpanded = false,
     onNotificationMessageOpened,
     onOpenApp,
@@ -62,7 +61,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   // Inline private playback has no minimized view, so it always stays expanded.
   const minimized = !data.inlinePreviewUrl && (controlledMinimized ?? localMinimized)
   const [infoMode, setInfoMode] = useState<"view" | "edit" | null>(
-    initialInfoOpen ? (data.alert && canEditDetails ? "edit" : "view") : null,
+    data.alert ? (canEditDetails ? "edit" : "view") : null,
   )
   const infoOpen = infoMode !== null
   const [composerExpanded, setComposerExpanded] = useState(initialComposerExpanded)

@@ -39,7 +39,6 @@ export function prototypeShowData(
     prototypeName: data.prototype.name,
     prototypeDescription: data.prototype.description,
     startPage: data.prototype.startPage ?? "/",
-    showPrototypeInfo: !search.has("notification") && (data.showPrototypeInfo ?? false),
     editDetailsLabel: "Edit details",
     editDetailsHeading: "Edit prototype details",
     nameLabel: "Name",

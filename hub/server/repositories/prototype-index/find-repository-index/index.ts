@@ -1,6 +1,8 @@
 import { Prisma, type BuildState, type PrismaClient } from "../../../generated/prisma/client.ts"
 import { containsText } from "../contains-text/index.ts"
 import { reviewablePrototypeWhere } from "../reviewable-prototype-where/index.ts"
+import { selectGalleryAttribution } from "../select-gallery-attribution/index.ts"
+import { selectGalleryBuild } from "../select-gallery-build/index.ts"
 import { type RepositoryScope, visibleRepositoryWhere } from "../visible-repository-where/index.ts"
 
 const pageSize = 24
@@ -35,77 +37,62 @@ export async function findRepositoryIndex(
   if (!repository) return null
 
   const eligible = reviewablePrototypeWhere(repository)
-  const search = filters.query ? containsText(filters.query) : null
-  const where: Prisma.PrototypeWhereInput = {
-    ...eligible,
-    ...(filters.authorId ? { authorId: filters.authorId } : {}),
-  }
+  const search = filters.query ? `%${containsText(filters.query).contains}%` : null
+  const attribution = selectGalleryAttribution(repository)
+  // Prisma cannot filter by the same COALESCE-ordered Build used by the card.
+  const filteredFrom =
+    search || filters.authorId
+      ? Prisma.sql`
+          FROM (${attribution}) AS attribution
+          ${search ? Prisma.sql`LEFT JOIN user_profiles AS owner ON owner.user_id = attribution.owner_id` : Prisma.empty}
+          WHERE ${filters.authorId ? Prisma.sql`attribution.user_id = ${filters.authorId}::uuid` : Prisma.sql`TRUE`}
+          ${
+            search
+              ? Prisma.sql`AND (
+            attribution.name ILIKE ${search}
+            OR attribution.description ILIKE ${search}
+            OR attribution.branch_name ILIKE ${search}
+            OR owner.login ILIKE ${search}
+            OR owner.name ILIKE ${search}
+            OR attribution.build_login ILIKE ${search}
+          )`
+              : Prisma.empty
+          }
+        `
+      : null
   // Keep the count, page, and cards from the same database snapshot.
   const {
     records,
     totalCount,
     page,
-    selectedAuthor,
+    selectedAuthors,
     latestBuilds: buildSummaries,
     reviewBuilds,
   } = await database.$transaction(
     async (transaction) => {
-      // Prisma cannot filter by the same COALESCE-ordered Build used by the card.
-      const searchFrom = search
-        ? Prisma.sql`
-            FROM prototypes AS prototype
-            LEFT JOIN user_profiles AS profile ON profile.user_id = prototype.author_id
-            LEFT JOIN LATERAL (
-              SELECT builds.author_provider, builds.author_login
-              FROM builds
-              WHERE builds.prototype_id = prototype.id
-                AND (prototype.current_build_id IS NULL OR builds.id = prototype.current_build_id)
-              ORDER BY COALESCE(builds.workflow_created_at, builds.created_at) DESC,
-                builds.number DESC
-              LIMIT 1
-            ) AS author_build ON prototype.author_id IS NULL
-            WHERE prototype.repository_id = ${repository.id}::uuid
-              AND prototype.registered_at IS NOT NULL
-              AND prototype.branch_deleted_at IS NULL
-              AND NOT prototype.replica
-              AND prototype.branch_name NOT IN (${repository.defaultBranch}, 'replica/install-workflow')
-              ${filters.authorId ? Prisma.sql`AND prototype.author_id = ${filters.authorId}::uuid` : Prisma.empty}
-              AND (
-                prototype.name ILIKE ${`%${search.contains}%`}
-                OR prototype.description ILIKE ${`%${search.contains}%`}
-                OR prototype.branch_name ILIKE ${`%${search.contains}%`}
-                OR profile.login ILIKE ${`%${search.contains}%`}
-                OR profile.name ILIKE ${`%${search.contains}%`}
-                OR (
-                  prototype.author_id IS NULL AND author_build.author_provider = 'github'
-                  AND author_build.author_login ILIKE ${`%${search.contains}%`}
-                )
-              )
-          `
-        : null
       let totalCount: number
-      if (searchFrom) {
+      if (filteredFrom) {
         const [count] = await transaction.$queryRaw<{ count: number }[]>(
-          Prisma.sql`SELECT COUNT(*)::int AS count ${searchFrom}`,
+          Prisma.sql`SELECT COUNT(*)::int AS count ${filteredFrom}`,
         )
         if (!count) throw new Error("The prototype search count was not returned.")
         totalCount = count.count
       } else {
-        totalCount = await transaction.prototype.count({ where })
+        totalCount = await transaction.prototype.count({ where: eligible })
       }
       // A page past the end shows the last page, as a shared link may outlive results.
       const page = Math.min(filters.page, Math.max(1, Math.ceil(totalCount / pageSize)))
-      const matchingIds = searchFrom
+      const matchingIds = filteredFrom
         ? (
             await transaction.$queryRaw<{ id: string }[]>(Prisma.sql`
-              SELECT prototype.id ${searchFrom}
-              ORDER BY prototype.registered_at DESC, prototype.id DESC
+              SELECT attribution.id ${filteredFrom}
+              ORDER BY attribution.registered_at DESC, attribution.id DESC
               LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
             `)
           ).map(({ id }) => id)
         : null
       const records = await transaction.prototype.findMany({
-        where: { ...where, ...(matchingIds ? { id: { in: matchingIds } } : {}) },
+        where: { ...eligible, ...(matchingIds ? { id: { in: matchingIds } } : {}) },
         orderBy: [{ registeredAt: "desc" }, { id: "desc" }],
         skip: matchingIds ? 0 : (page - 1) * pageSize,
         take: pageSize,
@@ -130,27 +117,14 @@ export async function findRepositoryIndex(
                 authorLogin: string | null
               }[]
             >(Prisma.sql`
-              SELECT prototypes.id AS "prototypeId", latest_build.number, latest_build.state,
+              SELECT prototype.id AS "prototypeId", latest_build.number, latest_build.state,
                 latest_build.author_provider AS "authorProvider",
                 latest_build.author_login AS "authorLogin"
-              FROM prototypes
-              LEFT JOIN LATERAL (
-                SELECT builds.number, builds.state, builds.author_provider, builds.author_login
-                FROM builds
-                WHERE builds.prototype_id = prototypes.id
-                  AND (
-                    prototypes.current_build_id IS NULL
-                    OR builds.id = prototypes.current_build_id
-                  )
-                ORDER BY
-                  COALESCE(builds.workflow_created_at, builds.created_at) DESC,
-                  builds.number DESC
-                LIMIT 1
-              ) AS latest_build ON TRUE
-              WHERE prototypes.id IN (${Prisma.join(
+              FROM prototypes AS prototype
+              JOIN LATERAL (${selectGalleryBuild()}) AS latest_build ON TRUE
+              WHERE prototype.id IN (${Prisma.join(
                 records.map(({ id }) => Prisma.sql`${id}::uuid`),
               )})
-                AND latest_build.number IS NOT NULL
             `)
           : []
       // Select one preview per card, preferring a saved screenshot over a newer Build without one.
@@ -180,13 +154,20 @@ export async function findRepositoryIndex(
             `)
           : []
       // Name the selected user even when no card on this page belongs to them.
-      const selectedAuthor = filters.authorId
-        ? await transaction.user.findFirst({
-            where: { id: filters.authorId, prototypes: { some: eligible } },
-            select: authorSelect,
-          })
-        : null
-      return { records, totalCount, page, selectedAuthor, latestBuilds, reviewBuilds }
+      const selectedAuthors = filters.authorId
+        ? await transaction.$queryRaw<
+            { id: string; login: string; name: string | null; provider: string }[]
+          >(Prisma.sql`
+            SELECT profile.user_id AS id, profile.login, profile.name, profile.provider
+            FROM user_profiles AS profile
+            WHERE profile.user_id = ${filters.authorId}::uuid
+              AND EXISTS (
+                SELECT 1 FROM (${attribution}) AS attribution
+                WHERE attribution.user_id = profile.user_id
+              )
+          `)
+        : []
+      return { records, totalCount, page, selectedAuthors, latestBuilds, reviewBuilds }
     },
     { isolationLevel: "RepeatableRead" },
   )
@@ -199,27 +180,19 @@ export async function findRepositoryIndex(
     select: { id: true },
   })
   if (!currentRepository) return null
-  const authors = new Map<
-    string,
-    { id: string; login: string; name: string | null; provider: string; avatarUrl: null }
-  >()
-  function addAuthor(
-    author: {
-      id: string
-      profile: { login: string; name: string | null; provider: string } | null
-    } | null,
-  ) {
-    if (!author?.profile) return
-    authors.set(author.id, { id: author.id, ...author.profile, avatarUrl: null })
-  }
-  addAuthor(selectedAuthor)
+  const authors = new Map(
+    selectedAuthors.map((author) => [author.id, { ...author, avatarUrl: null }]),
+  )
   const latestBuilds = new Map(
     buildSummaries.map(({ prototypeId, ...build }) => [prototypeId, build] as const),
   )
   const previews = new Map(reviewBuilds.map(({ prototypeId, ...build }) => [prototypeId, build]))
   const prototypes = records.map((record) => {
     if (!record.name) throw new Error("A registered prototype must have a name.")
-    addAuthor(record.author)
+    if (record.author?.profile) {
+      const { id, profile } = record.author
+      authors.set(id, { id, ...profile, avatarUrl: null })
+    }
     const latestBuild = latestBuilds.get(record.id)
     const preview = previews.get(record.id)
     function previewUrl(target: "preview" | "desktop") {

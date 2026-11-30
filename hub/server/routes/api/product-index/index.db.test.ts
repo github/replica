@@ -11,6 +11,7 @@ import { syncGitHubInstallationRepositories } from "../../../domains/admission/s
 import { createGitHubAuthenticationContext } from "../../../domains/authentication/create-github-authentication-context"
 import { activateGitHubRepositoryScoping } from "../../../domains/identity/activate-github-repository-scoping"
 import { createReviewCommentService } from "../../../domains/review-comments/create-review-comment-service"
+import type { Prisma } from "../../../generated/prisma/client"
 import { listInstallationRepositories } from "../../../integrations/github/list-installation-repositories"
 import { prisma } from "../../../integrations/prisma"
 import { findRepositoryIndex } from "../../../repositories/prototype-index/find-repository-index"
@@ -909,6 +910,121 @@ describe("real product index", () => {
         { headers },
       )
       expect(badCursor.status).toBe(400)
+    })
+  })
+
+  it("filters unowned gallery cards by the linked author of the displayed GitHub Build", async () => {
+    const { id: repositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main" },
+    })
+    const github = { provider: "github", issuer: "https://github.com" }
+    function createAuthor(login: string, name: string, subject?: string) {
+      return prisma.user.create({
+        data: {
+          profile: { create: { provider: github.provider, login, name } },
+          ...(subject ? { externalIdentities: { create: { ...github, subject } } } : {}),
+        },
+      })
+    }
+    const [viewer, contributor, owner] = await Promise.all([
+      createAuthor("viewer", "Viewer", "101"),
+      createAuthor("contributor", "Contributor", "202"),
+      createAuthor("owner", "Owner"),
+    ])
+    await prisma.externalIdentity.create({
+      data: { ...github, userId: viewer.id, provider: "entra", subject: "101" },
+    })
+
+    function snapshot(subject: string, login: string) {
+      return {
+        authorProvider: github.provider,
+        authorIssuer: github.issuer,
+        authorProviderUserId: subject,
+        authorLogin: login,
+      }
+    }
+    const viewerSnapshot = snapshot("101", "viewer-before-rename")
+    const contributorSnapshot = snapshot("202", "contributor-before-rename")
+    const older = new Date("2026-10-01")
+    const newer = new Date("2026-10-02")
+    const currentBuildId = randomUUID()
+    function createPrototype(
+      branch: string,
+      builds: Prisma.BuildCreateWithoutPrototypeInput[],
+      authorId?: string,
+    ) {
+      return prisma.prototype.create({
+        data: {
+          repositoryId,
+          branchName: `prototype/${branch}`,
+          name: branch,
+          registeredAt: older,
+          authorId,
+          builds: { create: builds.map((build) => ({ state: "successful", ...build })) },
+        },
+      })
+    }
+    const [current, latest] = await Promise.all([
+      createPrototype("checkout", [
+        { ...viewerSnapshot, id: currentBuildId, number: 1, createdAt: older },
+        { ...contributorSnapshot, number: 2, createdAt: newer },
+      ]),
+      createPrototype("onboarding", [
+        {
+          ...contributorSnapshot,
+          number: 1,
+          createdAt: older,
+          workflowCreatedAt: new Date("2026-10-03"),
+        },
+        { ...viewerSnapshot, number: 2, createdAt: newer },
+      ]),
+      createPrototype("owned", [{ ...viewerSnapshot, number: 1 }], owner.id),
+      createPrototype("unlinked", [{ ...snapshot("999", "viewer"), number: 1 }]),
+      createPrototype("another-issuer", [
+        { ...viewerSnapshot, authorIssuer: "https://github.example.test", number: 1 },
+      ]),
+      createPrototype("another-provider", [
+        { ...viewerSnapshot, authorProvider: "entra", number: 1 },
+      ]),
+    ])
+    await prisma.prototype.update({ where: { id: current.id }, data: { currentBuildId } })
+
+    const restore = vi.fn().mockResolvedValue({
+      membershipId: randomUUID(),
+      userId: viewer.id,
+      provider: "github",
+      sessionProvider: "github",
+      login: "viewer",
+      name: "Viewer",
+      role: "MEMBER",
+    })
+    await withServer(restore, createProductRouteDependencies(), async (baseUrl) => {
+      async function read(suffix: string) {
+        const response = await fetch(`${baseUrl}/api/repositories/${repositoryId}${suffix}`, {
+          headers: { cookie: "hub_session=member-session" },
+        })
+        expect(response.status).toBe(200)
+        const body: unknown = await response.json()
+        return body
+      }
+
+      expect(await read("?author=me")).toMatchObject({
+        prototypes: [{ id: current.id, authorId: null, authorLogin: "viewer-before-rename" }],
+        pagination: { totalCount: 1 },
+      })
+      const contributorChoice = { id: contributor.id, login: "contributor", name: "Contributor" }
+      expect(await read("/authors")).toMatchObject({
+        authors: [contributorChoice, { id: owner.id, login: "owner" }],
+      })
+      expect(await read(`?author=${contributorChoice.id}&q=before-rename&page=9`)).toMatchObject({
+        prototypes: [{ id: latest.id, authorId: null, authorLogin: "contributor-before-rename" }],
+        pagination: { page: 1, totalCount: 1, pageCount: 1 },
+      })
+      expect(await read(`?author=${contributorChoice.id}&q=checkout`)).toMatchObject({
+        authors: [contributorChoice],
+        prototypes: [],
+        pagination: { totalCount: 0 },
+      })
     })
   })
 

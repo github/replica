@@ -34,29 +34,24 @@ describe("findRepositoryAuthors()", () => {
       next: null,
     })
 
-    let observedAuthors: unknown[] = []
+    let observedAuthors: unknown
     const observedDatabase = prisma.$extends({
       query: {
-        user: {
-          async findMany({ args, query }) {
-            const rows = await query(args)
-            observedAuthors = rows
-            await prisma.repositoryAccessGrant.delete({ where: { id: grant.id } })
-            return rows
-          },
+        async $queryRaw({ args, query }) {
+          const rows: unknown = await query(args)
+          observedAuthors = rows
+          await prisma.repositoryAccessGrant.delete({ where: { id: grant.id } })
+          return rows
         },
       },
     })
-    const user: typeof prisma.user = new Proxy(prisma.user, {
+    const database = new Proxy(prisma, {
       get(target, property, receiver) {
-        if (property === "findMany") {
-          return observedDatabase.user.findMany.bind(observedDatabase.user)
-        }
+        if (property === "$queryRaw") return observedDatabase.$queryRaw.bind(observedDatabase)
         const value: unknown = Reflect.get(target, property, receiver)
         return value
       },
     })
-    const database = { repository: prisma.repository, user }
 
     await expect(findRepositoryAuthors(database, repository.id, filters, scope)).resolves.toBeNull()
     expect(observedAuthors).toMatchObject([{ id: author.id }])
