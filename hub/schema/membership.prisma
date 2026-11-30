@@ -17,6 +17,7 @@ model Membership {
   decisionRuntimeDeletions   DecisionRuntimeDeletion[]
   learningDecisionOperations LearningDecisionOperation[]
   canvasGrants            CanvasGrant[]
+  agentConnections        AgentConnection[]
 
   // Attribute columns
   lifecycle MembershipLifecycle @default(ACTIVE)
