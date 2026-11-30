@@ -5323,7 +5323,9 @@ class LearningStore {
    */
   async redactionFollowUps(context) {
     assertContext(context)
-    const migrations = (await this.#provider.scopeMigrations?.(context.scope)) ?? []
+    const migrations =
+      (await (this.#provider.scopeMigrationSummaries?.(context.scope) ??
+        this.#provider.scopeMigrations?.(context.scope))) ?? []
     return {
       memoriesNeedingRebuild: unique(
         migrations.flatMap(

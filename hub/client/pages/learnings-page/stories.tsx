@@ -852,8 +852,7 @@ export const LoadError: Story = {
       suggestions: [],
       learnings: [],
       recall: { text: "", count: 0 },
-      loadError:
-        "Hub could not read this repository's learnings: The learning store failed its integrity checks; run verify.",
+      loadError: "The learning store failed its integrity checks; run verify.",
     },
   },
 }
