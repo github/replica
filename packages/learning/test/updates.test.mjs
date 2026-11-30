@@ -316,6 +316,45 @@ describe("proposeUpdates()", () => {
     assert.equal(result.state, "insufficient_evidence")
   })
 
+  it("keeps drafting within the request budget", async () => {
+    const store = {
+      getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
+      outcomesFor: async () => [outcome("score_a", "a"), outcome("score_b", "b")],
+      updatesFor: async () => [],
+    }
+    const budgetExceeded = new Error("Request budget exhausted.")
+    const requestBudget = {
+      used: 0,
+      authorize(start) {
+        if (this.used >= 1) throw budgetExceeded
+        this.used++
+        return start()
+      },
+    }
+    let sent = 0
+    const drafter = {
+      async draft({ authorizeSend }) {
+        await authorizeSend(async () => {
+          sent++
+        })
+        await assert.rejects(
+          authorizeSend(async () => {
+            sent++
+          }),
+          budgetExceeded,
+        )
+        return { result: { groups: [] }, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+      },
+    }
+
+    const result = await proposeUpdates(store, {}, { drafter, memoryId: "memory_1", requestBudget })
+
+    assert.equal(result.state, "no_change")
+    assert.equal(sent, 1)
+    assert.equal(requestBudget.used, 1)
+  })
+
   it("keeps an issue seen in more Builds than went well, with the wording Copilot drafted", async () => {
     const kept = []
     const store = {

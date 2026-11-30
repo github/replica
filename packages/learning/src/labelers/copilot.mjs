@@ -339,12 +339,12 @@ export async function connectCopilot({ token, sdk } = {}) {
       const usage = []
       const message = { prompt, ...(attachments?.length ? { attachments } : {}) }
       let authorizationFailed = false
-      async function send(turn) {
-        if (!authorizeSend) return turn.send(message, schema, timeoutMs)
+      async function send(turn, request = message, responseSchema = schema) {
+        if (!authorizeSend) return turn.send(request, responseSchema, timeoutMs)
         let sendFailed = false
         try {
           return await authorizeSend(() =>
-            turn.send(message, schema, timeoutMs).catch((error) => {
+            turn.send(request, responseSchema, timeoutMs).catch((error) => {
               sendFailed = true
               throw error
             }),
@@ -383,7 +383,7 @@ export async function connectCopilot({ token, sdk } = {}) {
       let auto = null
       try {
         auto = await open({ model: "auto", system })
-        await auto.send({ prompt: "Reply with OK." }, undefined, timeoutMs)
+        await send(auto, { prompt: "Reply with OK." }, undefined)
         const model = auto.chosenModel
         if (!model)
           throw new LearningError("unavailable", "Copilot Auto did not name the model it chose.")
@@ -399,6 +399,7 @@ export async function connectCopilot({ token, sdk } = {}) {
           usage: [...usage, ...auto.usage],
         }
       } catch (error) {
+        if (authorizationFailed) throw error
         const failure = copilotError(error)
         failure.details = { ...failure.details, usage: [...usage, ...(auto?.usage ?? [])] }
         throw failure
