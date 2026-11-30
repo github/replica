@@ -8,6 +8,8 @@ const operation = {
   decision: "accept",
   learningId: "mem_1",
   repositoryId: "33333333-3333-4333-8333-333333333333",
+  repositoryScope: "github.com/repositories/123",
+  soloStoreKey: null,
 }
 
 describe("reconcileLearningDecisionOperation()", () => {
@@ -54,6 +56,52 @@ describe("reconcileLearningDecisionOperation()", () => {
         withLock: async (run) => await run(new AbortController().signal),
       }),
     ).rejects.toMatchObject({ code: "EACCES" })
+    expect(finish).not.toHaveBeenCalled()
+  })
+
+  it("checks a Solo receipt in the scope and provider recorded before interruption", async () => {
+    const soloStoreKey = `sha256:${"c".repeat(64)}`
+    const runCommand = vi.fn().mockResolvedValue({ state: "accepted" })
+    const finish = vi.fn()
+    await reconcileLearningDecisionOperation(
+      { ...operation, soloStoreKey },
+      {
+        prepare: vi.fn().mockResolvedValue({ directory: "/checkout/.replica/learning" }),
+        finish,
+        runCommand,
+        withLock: (run) => run(new AbortController().signal),
+      },
+    )
+    expect(runCommand.mock.calls[0]?.[0]).toEqual([
+      "operation-status",
+      operation.learningId,
+      "--operation-id",
+      operation.id,
+      "--dir",
+      "/checkout/.replica/learning",
+      "--repository",
+      operation.repositoryScope,
+      "--solo-store",
+      soloStoreKey,
+    ])
+    expect(finish).toHaveBeenCalledWith(expect.objectContaining({ outcome: "succeeded" }))
+  })
+
+  it("keeps a legacy operation pending when its original scope is unknown", async () => {
+    const finish = vi.fn()
+    const runCommand = vi.fn()
+    await expect(
+      reconcileLearningDecisionOperation(
+        { ...operation, repositoryScope: null },
+        {
+          prepare: vi.fn(),
+          finish,
+          runCommand,
+          withLock: (run) => run(new AbortController().signal),
+        },
+      ),
+    ).rejects.toThrow("original learning decision scope")
+    expect(runCommand).not.toHaveBeenCalled()
     expect(finish).not.toHaveBeenCalled()
   })
 

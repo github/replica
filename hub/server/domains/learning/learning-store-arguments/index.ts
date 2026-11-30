@@ -7,6 +7,7 @@ export function learningStoreArguments(store: {
   directory: string
   repositoryScope: string
   repositoryId?: string
+  soloStoreKey?: string
 }) {
   if (
     !/^github\.com\/repositories\/[1-9][0-9]*$/.test(store.repositoryScope) &&
@@ -16,13 +17,9 @@ export function learningStoreArguments(store: {
   ) {
     throw new Error("The repository learning scope must contain a GitHub or local Solo ID.")
   }
-  return [
-    "--dir",
-    store.directory,
-    "--repository",
-    store.repositoryScope,
-    ...(store.repositoryId
-      ? ["--legacy-repository", `github.com/repositories/${store.repositoryId}`]
-      : []),
-  ]
+  const args = ["--dir", store.directory, "--repository", store.repositoryScope]
+  if (store.repositoryId)
+    return [...args, "--legacy-repository", `github.com/repositories/${store.repositoryId}`]
+  if (!store.soloStoreKey) throw new Error("A Solo store needs its inspected identity.")
+  return [...args, "--solo-store", store.soloStoreKey]
 }

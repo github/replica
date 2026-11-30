@@ -104,6 +104,7 @@ export async function getLearningOverview(input: {
   root: string
   /** A Solo store in a local checkout, used in place of Hub's own. */
   soloDirectory?: string
+  soloStoreKey?: string
   staticDirectories: string[]
   viewer: string
 }) {
@@ -141,6 +142,7 @@ export async function getLearningOverview(input: {
     directory,
     repositoryId: input.soloDirectory ? undefined : input.repositoryId,
     repositoryScope: input.repositoryScope,
+    soloStoreKey: input.soloStoreKey,
   })
   const rawMemories = await runLearningCommand(["memories", ...commonArguments], commandOptions)
   const rawStatus = await runLearningCommand(
