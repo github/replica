@@ -266,9 +266,12 @@ export function createRecurrenceConsolidator(options = {}) {
               `${label.payload.trace.kind}\u0000${label.payload.trace.ref}`,
               label.payload.trace,
             )
-        const contradictions = [...theme.contradicts.values()].map(({ target }) =>
-          evidence(target, episodes),
-        )
+        const contradictions = [...theme.contradicts.values()]
+          .map(({ target }) => evidence(target, episodes))
+          .sort(
+            (a, b) =>
+              compare(a.episodeId, b.episodeId) || compare(a.eventIds[0], b.eventIds[0]),
+          )
         proposals.push({
           schemaVersion: SCHEMA_VERSIONS.memoryProposal,
           kind: mostCommon(labels.map((label) => label.payload.proposedKind ?? "rule")),
