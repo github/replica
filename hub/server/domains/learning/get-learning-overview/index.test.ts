@@ -197,6 +197,156 @@ describe("getLearningOverview()", () => {
     }
   })
 
+  it("does not request unfiltered observations when evidence references have no event IDs", async () => {
+    const repositoryId = "11111111-2222-4333-8444-555555555555"
+    const reference = {
+      episodeId: "episode-1",
+      eventIds: [],
+      source: { kind: "hub_review_comments", repositoryId, commentId: 17 },
+    }
+    vi.mocked(runLearningCommand).mockImplementation((arguments_) => {
+      if (arguments_[0] === "memories") {
+        return Promise.resolve([
+          {
+            withheld: false,
+            record: {
+              id: "mem_1",
+              state: "proposed",
+              content: "Use visible labels.",
+              reviewDigest: `sha256:${"a".repeat(64)}`,
+              evidence: [reference],
+              contradictions: [],
+              support: { distinctReviewers: 1, distinctPrototypes: 1 },
+              proposal: { lifecycle: { targets: [] } },
+            },
+            status: { recallEligible: false, problems: [], conflicts: [] },
+          },
+        ])
+      }
+      if (arguments_[0] === "status") return Promise.resolve({})
+      if (arguments_[0] === "recall") return Promise.resolve({ text: "", memories: [] })
+      if (arguments_[0] === "observations") return Promise.resolve({ events: [] })
+      throw new Error(`Unexpected learning command: ${arguments_[0]}`)
+    })
+    const resolveEvidence = vi.fn().mockResolvedValue([{ referenceIndex: 0, evidence: [] }])
+
+    const result = await getLearningOverview({
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      evidenceSource: { resolveEvidence },
+      nodePath: "/node",
+      repositoryId,
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+      viewer: "github:mona",
+    })
+
+    expect(
+      vi
+        .mocked(runLearningCommand)
+        .mock.calls.filter(([arguments_]) => arguments_[0] === "observations"),
+    ).toHaveLength(0)
+    expect(resolveEvidence).toHaveBeenCalledWith({
+      repositoryId,
+      references: [reference],
+      events: [],
+    })
+    expect(result.suggestions[0]?.otherEvidenceCount).toBe(1)
+  })
+
+  it("ignores Solo observations without Hub comment data when resolving evidence", async () => {
+    const repositoryId = "11111111-2222-4333-8444-555555555555"
+    const references = [
+      {
+        episodeId: "solo-episode",
+        eventIds: ["solo-event"],
+        source: { kind: "solo_agent_chat" },
+      },
+      {
+        episodeId: "review-episode",
+        eventIds: ["review-event"],
+        source: { kind: "hub_review_comments", repositoryId, commentId: 17 },
+      },
+    ]
+    const reviewEvent = {
+      id: "review-event",
+      episodeId: "review-episode",
+      at: "2026-11-01T10:00:00.000Z",
+      payload: { commentId: 17, body: "A reviewed comment." },
+    }
+    vi.mocked(runLearningCommand).mockImplementation((arguments_) => {
+      if (arguments_[0] === "memories") {
+        return Promise.resolve([
+          {
+            withheld: false,
+            record: {
+              id: "mem_1",
+              state: "proposed",
+              content: "Use visible labels.",
+              reviewDigest: `sha256:${"a".repeat(64)}`,
+              evidence: references,
+              contradictions: [],
+              support: { distinctReviewers: 1, distinctPrototypes: 1 },
+              proposal: { lifecycle: { targets: [] } },
+            },
+            status: { recallEligible: false, problems: [], conflicts: [] },
+          },
+        ])
+      }
+      if (arguments_[0] === "status") return Promise.resolve({})
+      if (arguments_[0] === "recall") return Promise.resolve({ text: "", memories: [] })
+      if (arguments_[0] === "observations") {
+        return Promise.resolve({
+          events: [
+            reviewEvent,
+            {
+              id: "solo-event",
+              episodeId: "solo-episode",
+              at: "2026-11-01T10:00:00.000Z",
+              payload: { text: "Private session text." },
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected learning command: ${arguments_[0]}`)
+    })
+    const reviewEvidence = {
+      eventId: "review-event",
+      commentId: 17,
+      body: "A reviewed comment.",
+      authorLogin: "reviewer",
+      authorAvatarUrl: null,
+      prototypeId: "prototype-1",
+      prototypeName: "Signup",
+      createdAt: "2026-11-01T10:00:00.000Z",
+    }
+    const resolveEvidence = vi.fn().mockResolvedValue([
+      { referenceIndex: 0, evidence: [] },
+      { referenceIndex: 1, evidence: [reviewEvidence] },
+    ])
+
+    const result = await getLearningOverview({
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      evidenceSource: { resolveEvidence },
+      nodePath: "/node",
+      repositoryId,
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+      viewer: "github:mona",
+    })
+
+    expect(resolveEvidence).toHaveBeenCalledWith({
+      repositoryId,
+      references,
+      events: [reviewEvent],
+    })
+    expect(result.suggestions[0]?.evidence).toEqual([reviewEvidence])
+    expect(result.suggestions[0]?.otherEvidenceCount).toBe(1)
+  })
+
   it("propagates an inaccessible store instead of reporting an empty overview", async () => {
     vi.mocked(access).mockRejectedValue(Object.assign(new Error("denied"), { code: "EACCES" }))
 

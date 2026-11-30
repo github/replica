@@ -7,9 +7,9 @@ import { findLocalDeveloper } from "../../../repositories/local-builds/find-loca
 import { registerLocalRepository } from "../../../repositories/local-repositories/register-local-repository/index.ts"
 
 /**
- * Lists every checkout under the local prototype root in Hub when the development API
- * starts. People can then open Learnings for a checkout without running local Builds
- * first. Builds stay opt-in because they can be slow.
+ * Lists every checkout under the local prototype root in Hub. People can then open
+ * Learnings for a checkout without running local Builds first. Builds stay opt-in
+ * because they can be slow.
  */
 export async function registerLocalRepositories({
   database,
@@ -24,7 +24,7 @@ export async function registerLocalRepositories({
 }) {
   const localDeveloper = await findLocalDeveloper(database)
   if (!localDeveloper) {
-    logger.info("Sign in as the local developer, then restart to list local checkouts")
+    logger.info("Local checkouts will be listed after the local developer signs in")
     return { registered: 0 }
   }
   const discovery = await discover(prototypeRoot)

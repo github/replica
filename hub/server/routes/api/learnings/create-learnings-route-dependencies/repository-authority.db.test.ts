@@ -20,6 +20,92 @@ vi.mock("../../../../domains/learning/get-learning-overview", () => ({
 }))
 
 describe("learning overview repository visibility", () => {
+  it("lets a Hub administrator read an identified repository without decision authority", async () => {
+    const user = await prisma.user.create({ data: {} })
+    const membership = await prisma.membership.create({ data: { userId: user.id } })
+    const repository = await prisma.repository.create({
+      data: {
+        defaultBranch: "main",
+        githubRepositoryId: 17n,
+        nameWithOwner: "octo/private",
+      },
+    })
+    const repositoryMember = await prisma.user.create({ data: {} })
+    const repositoryMembership = await prisma.membership.create({
+      data: { userId: repositoryMember.id },
+    })
+    await prisma.repositoryAccessGrant.create({
+      data: {
+        accessLevel: "READ",
+        membershipId: repositoryMembership.id,
+        observedAt: new Date(),
+        repositoryId: repository.id,
+      },
+    })
+    const restore = vi.fn().mockResolvedValue({
+      membershipId: membership.id,
+      userId: user.id,
+      provider: "github",
+      sessionProvider: "github",
+      login: "mona",
+      name: "Mona",
+      role: "ADMINISTRATOR",
+    })
+    const origin = "https://hub.example.test"
+    const learnings = await createLearningsRouteDependencies(
+      { HUB_APPLICATION_ORIGIN: origin, DATABASE_URL: getDatabaseUrl() },
+      { restore },
+      pino({ level: "silent" }),
+      { scopeGitHubMembers: true },
+    )
+    const overview = vi.spyOn(learnings, "getOverview").mockResolvedValue({
+      loadError: null,
+      solo: false,
+      localLearningSetupNeeded: false,
+      identityReviewCount: 0,
+      suggestions: [],
+      learnings: [],
+      rejected: [],
+      recall: { text: "private learning data", count: 1 },
+    })
+    vi.spyOn(learnings, "getCopilot").mockResolvedValue({ state: "not-connected" })
+    const server = createServer(
+      createApp({
+        authentication: {
+          currentSession: { restore },
+          signOut: { applicationOrigin: origin, secureCookie: false, end: vi.fn() },
+        },
+        learnings,
+      }),
+    )
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    try {
+      const { port } = server.address() as AddressInfo
+      const response = await fetch(
+        `http://127.0.0.1:${port}/api/repositories/${repository.id}/learnings`,
+        { headers: { cookie: "hub_session=hub-admin-session" } },
+      )
+      const body = await response.text()
+
+      expect(response.status).toBe(200)
+      expect(JSON.parse(body)).toMatchObject({
+        accessDenied: false,
+        repository: { id: repository.id },
+        capabilities: { administerHub: true, administerRepository: false },
+        permissions: { viewEvidence: true, decide: false, requestRun: false },
+        usageCredits: null,
+        runs: [],
+        recall: { text: "private learning data", count: 1 },
+      })
+      expect(overview).toHaveBeenCalledOnce()
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      )
+    }
+  })
+
   it("returns no data when an ID-backed repository is removed while its overview loads", async () => {
     const provider = await prisma.authenticationProvider.create({
       data: { key: "github", enabled: false },

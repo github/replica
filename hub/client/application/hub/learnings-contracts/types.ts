@@ -78,6 +78,16 @@ export interface LearningRunResponse {
   usage: { credits: string; requests: number } | null
 }
 
+export interface LearningActivityDayResponse {
+  date: string
+  runState: "succeeded" | "failed"
+  startedAt: string
+  startedBy: { type: "agent" }
+  commentsAnalyzed: number
+  commentsTagged: number
+  suggestions: number
+}
+
 export type LearningsResponse =
   | {
       accessDenied: true
@@ -94,6 +104,10 @@ export type LearningsResponse =
         | { state: "not-connected" }
         | { state: "refused"; refusedAt: string | null }
       automaticRunsEnabled: boolean
+      solo: boolean
+      localLearningSetupNeeded: boolean
+      activity: LearningActivityDayResponse[]
+      today: string
       usageCredits: string | null
       runAvailable: boolean
       loadError: string | null

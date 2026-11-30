@@ -1559,6 +1559,8 @@ describe("real product index", () => {
         await activate()
         return {
           loadError: null,
+          solo: false,
+          localLearningSetupNeeded: false,
           identityReviewCount: 0,
           suggestions: [],
           learnings: [],
@@ -1627,6 +1629,8 @@ describe("real product index", () => {
     )
     vi.spyOn(learnings, "getOverview").mockResolvedValue({
       loadError: null,
+      solo: false,
+      localLearningSetupNeeded: false,
       identityReviewCount: 0,
       suggestions: [],
       learnings: [],
@@ -1833,6 +1837,8 @@ describe("real product index", () => {
     )
     const getOverview = vi.spyOn(learnings, "getOverview").mockResolvedValue({
       loadError: null,
+      solo: false,
+      localLearningSetupNeeded: false,
       identityReviewCount: 0,
       suggestions: [],
       learnings: [],

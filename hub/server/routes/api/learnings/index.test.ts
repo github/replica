@@ -41,6 +41,8 @@ function dependencies(
     auditRepositoryAdministrationDenial: vi.fn().mockResolvedValue(undefined),
     getOverview: vi.fn().mockResolvedValue({
       loadError: null,
+      solo: false,
+      localLearningSetupNeeded: false,
       identityReviewCount: 1,
       suggestions: [],
       learnings: [],
@@ -49,6 +51,7 @@ function dependencies(
     getHistory: vi.fn().mockResolvedValue({ decisions: [], evidence: [], otherEvidenceCount: 0 }),
     getCopilot: vi.fn().mockResolvedValue({ state: "connected", connectedBy: "mona" }),
     listRuns: vi.fn().mockResolvedValue({ runs: [], usageCredits: "0", active: null }),
+    listActivity: vi.fn().mockResolvedValue([]),
     decide: vi.fn().mockResolvedValue({ notice: "Learning accepted." }),
     redactComment: vi.fn().mockResolvedValue(undefined),
     serializeReviewCommentDeletion: (operation) => operation(),
@@ -153,6 +156,67 @@ describe("learning routes", () => {
     )
   })
 
+  it("does not expose Hub run data for a local Solo store", async () => {
+    const activity = [
+      {
+        date: "2026-11-20",
+        runState: "succeeded" as const,
+        startedAt: "2026-11-20T12:00:00.000Z",
+        startedBy: { type: "agent" as const },
+        commentsAnalyzed: 4,
+        commentsTagged: 2,
+        suggestions: 1,
+      },
+    ]
+    const listRuns = vi.fn().mockResolvedValue({
+      runs: [{ id: "run_1" }],
+      usageCredits: "1.25",
+      active: null,
+    })
+    const listActivity = vi.fn().mockResolvedValue(activity)
+    const deps = dependencies({
+      getOverview: vi.fn().mockResolvedValue({
+        loadError: null,
+        solo: true,
+        localLearningSetupNeeded: false,
+        identityReviewCount: 0,
+        suggestions: [],
+        learnings: [],
+        recall: { text: "", count: 0 },
+      }),
+      listRuns,
+      listActivity,
+      requestRun: vi.fn(),
+    })
+
+    await withRoute(
+      "get",
+      "/api/repositories/:repositoryId/learnings",
+      getLearnings(deps),
+      async (baseUrl) => {
+        const response = await fetch(`${baseUrl}/api/repositories/${repositoryId}/learnings`, {
+          headers,
+        })
+
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+          solo: true,
+          permissions: { viewEvidence: true, decide: true, requestRun: false },
+          usageCredits: null,
+          runAvailable: false,
+          runs: [],
+          activity,
+          today: new Date().toISOString().slice(0, 10),
+        })
+        expect(listRuns).toHaveBeenCalledOnce()
+        expect(listActivity).toHaveBeenCalledWith(
+          repositoryId,
+          new Date(`${new Date().getUTCFullYear()}-01-01T00:00:00.000Z`),
+        )
+      },
+    )
+  })
+
   it("maps the repository administrator overview for a Hub member", async () => {
     const loadError =
       "Rebuild learning mem_111111111111111111111111. Follow up on export exp_222222222222222222222222 at private/exports/team.json."
@@ -228,6 +292,8 @@ describe("learning routes", () => {
           permissions: { viewEvidence: true, decide: true, requestRun: false },
           copilot: { state: "connected", connectedBy: "mona" },
           automaticRunsEnabled: true,
+          activity: [],
+          today: new Date().toISOString().slice(0, 10),
           usageCredits: "0.021",
           runAvailable: false,
           loadError,

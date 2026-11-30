@@ -76,4 +76,203 @@ describe("getLearningHistory()", () => {
       expect.arrayContaining(["show", "mem_1", "--history"]),
     )
   })
+
+  it("does not request unfiltered observations when references have no event IDs", async () => {
+    vi.mocked(runLearningCommand)
+      .mockResolvedValueOnce({
+        withheld: false,
+        record: {
+          evidence: [
+            {
+              episodeId: "episode-1",
+              eventIds: [],
+              source: { kind: "hub_review_comments", commentId: 101 },
+            },
+          ],
+        },
+        versions: [],
+      })
+      .mockResolvedValueOnce({ events: [] })
+    const resolveEvidence = vi.fn().mockResolvedValue([{ referenceIndex: 0, evidence: [] }])
+
+    await getLearningHistory({
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      evidenceSource: { resolveEvidence },
+      learningId: "mem_1",
+      nodePath: "/node",
+      repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+    })
+
+    expect(vi.mocked(runLearningCommand)).toHaveBeenCalledOnce()
+  })
+
+  it("loads every distinct evidence event in batches of at most 100", async () => {
+    const eventIds = Array.from({ length: 201 }, (_, index) => `event-${index}`)
+    const references = [
+      {
+        episodeId: "episode-1",
+        eventIds: eventIds.slice(0, 100),
+        source: { kind: "hub_review_comments", commentId: 101 },
+      },
+      {
+        episodeId: "episode-1",
+        eventIds: eventIds.slice(99),
+        source: { kind: "hub_review_comments", commentId: 102 },
+      },
+    ]
+    const eventsByBatch = [
+      eventIds.slice(0, 100),
+      eventIds.slice(100, 200),
+      eventIds.slice(200),
+    ].map((batch) =>
+      batch.map((id) => ({
+        id,
+        episodeId: "episode-1",
+        at: "2026-11-01T00:00:00.000Z",
+        payload: { commentId: 101, body: "A reviewed comment." },
+      })),
+    )
+    vi.mocked(runLearningCommand)
+      .mockResolvedValueOnce({ withheld: false, record: { evidence: references }, versions: [] })
+      .mockResolvedValueOnce({ events: eventsByBatch[0] })
+      .mockResolvedValueOnce({ events: eventsByBatch[1] })
+      .mockResolvedValueOnce({ events: eventsByBatch[2] })
+    const resolvedEvidence = references.map((_, referenceIndex) => ({
+      referenceIndex,
+      evidence: [
+        {
+          eventId: eventIds[referenceIndex],
+          commentId: 101 + referenceIndex,
+          body: "A reviewed comment.",
+          authorLogin: "mona",
+          authorAvatarUrl: null,
+          prototypeId: "22222222-3333-4444-8555-666666666666",
+          prototypeName: "Prototype",
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      ],
+    }))
+    const resolveEvidence = vi.fn().mockResolvedValue(resolvedEvidence)
+
+    const result = await getLearningHistory({
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      evidenceSource: { resolveEvidence },
+      learningId: "mem_1",
+      nodePath: "/node",
+      repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+    })
+
+    const observationCalls = vi
+      .mocked(runLearningCommand)
+      .mock.calls.filter(([args]) => args[0] === "observations")
+    const expectedBatches = [eventIds.slice(0, 100), eventIds.slice(100, 200), eventIds.slice(200)]
+    expect(observationCalls).toHaveLength(expectedBatches.length)
+    for (const [index, batch] of expectedBatches.entries()) {
+      expect(runLearningCommand).toHaveBeenNthCalledWith(
+        index + 2,
+        [
+          "observations",
+          "--purpose",
+          "review",
+          ...batch.flatMap((eventId) => ["--event", eventId]),
+          "--dir",
+          "/private/learning/repositories/repo",
+          "--repository",
+          "github.com/repositories/123",
+          "--legacy-repository",
+          "github.com/repositories/11111111-2222-4333-8444-555555555555",
+        ],
+        { cliPath: "/app/replica-learning.mjs", nodePath: "/node" },
+      )
+    }
+    expect(resolveEvidence).toHaveBeenCalledOnce()
+    expect(resolveEvidence).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repositoryId: "11111111-2222-4333-8444-555555555555",
+        references,
+        events: eventsByBatch.flat(),
+      }),
+    )
+    expect(result.evidence.map(({ eventId }) => eventId)).toEqual([eventIds[0], eventIds[1]])
+  })
+
+  it("counts Solo references without passing session observations to Hub evidence resolution", async () => {
+    const references = [
+      {
+        episodeId: "solo-episode",
+        eventIds: ["solo-event"],
+        source: { kind: "solo_agent_chat" },
+      },
+      {
+        episodeId: "review-episode",
+        eventIds: ["review-event"],
+        source: { kind: "hub_review_comments", commentId: 101 },
+      },
+    ]
+    const reviewEvent = {
+      id: "review-event",
+      episodeId: "review-episode",
+      at: "2026-11-01T00:00:00.000Z",
+      payload: { commentId: 101, body: "A reviewed comment." },
+    }
+    vi.mocked(runLearningCommand)
+      .mockResolvedValueOnce({ withheld: false, record: { evidence: references }, versions: [] })
+      .mockResolvedValueOnce({
+        events: [
+          reviewEvent,
+          {
+            id: "solo-event",
+            episodeId: "solo-episode",
+            at: "2026-11-01T00:00:00.000Z",
+            payload: { text: "Private session text." },
+          },
+        ],
+      })
+    const resolvedEvidence = {
+      eventId: "review-event",
+      commentId: 101,
+      body: "A reviewed comment.",
+      authorLogin: "mona",
+      authorAvatarUrl: null,
+      prototypeId: "22222222-3333-4444-8555-666666666666",
+      prototypeName: "Prototype",
+      createdAt: "2026-11-01T00:00:00.000Z",
+    }
+    const resolveEvidence = vi.fn().mockResolvedValue([
+      { referenceIndex: 0, evidence: [] },
+      { referenceIndex: 1, evidence: [resolvedEvidence] },
+    ])
+
+    const result = await getLearningHistory({
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      evidenceSource: { resolveEvidence },
+      learningId: "mem_1",
+      nodePath: "/node",
+      repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+    })
+
+    expect(resolveEvidence).toHaveBeenCalledWith(
+      expect.objectContaining({
+        references,
+        events: [reviewEvent],
+      }),
+    )
+    expect(result).toMatchObject({
+      evidence: [resolvedEvidence],
+      otherEvidenceCount: 1,
+    })
+    expect(JSON.stringify(result)).not.toContain("Private session text.")
+  })
 })

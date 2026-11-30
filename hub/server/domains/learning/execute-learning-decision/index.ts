@@ -20,19 +20,20 @@ export async function executeLearningDecision(input: {
   repositoryId: string
   repositoryScope: string
   root: string
+  /** A Solo store in a local checkout, used in place of Hub's own. */
+  soloDirectory?: string
   signal?: AbortSignal
   staticDirectories: string[]
 }) {
   const applicationRoot = input.applicationRoot ?? process.cwd()
-  const directory = await validatePrivateStorageRoot(
-    resolve(input.root, "repositories", input.repositoryId),
-    {
+  const directory =
+    input.soloDirectory ??
+    (await validatePrivateStorageRoot(resolve(input.root, "repositories", input.repositoryId), {
       applicationRoot,
       excludedDirectories: input.staticDirectories,
       name: "REPLICA_LEARNING_ROOT",
       publicRoot: resolve(applicationRoot, "public"),
-    },
-  )
+    }))
   if (!input.learningDatabaseUrl) {
     try {
       await access(resolve(directory, "config.json"))
@@ -55,18 +56,27 @@ export async function executeLearningDecision(input: {
       await writeFile(reasonPath, input.decision.reason, { mode: 0o600 })
       arguments_.push("--reason-file", reasonPath)
     }
-    if (input.decision.decision === "accept" && input.decision.content !== undefined) {
-      temporaryDirectory = await mkdtemp(resolve(tmpdir(), "replica-learning-decision-"))
+    if (
+      (input.decision.decision === "accept" || input.decision.decision === "edit") &&
+      input.decision.content !== undefined
+    ) {
+      temporaryDirectory ??= await mkdtemp(resolve(tmpdir(), "replica-learning-decision-"))
       const contentPath = resolve(temporaryDirectory, "content.txt")
       await writeFile(contentPath, input.decision.content, { mode: 0o600 })
       arguments_.push("--content-file", contentPath)
+    }
+    if (input.decision.decision === "edit" && input.decision.title !== undefined) {
+      temporaryDirectory ??= await mkdtemp(resolve(tmpdir(), "replica-learning-decision-"))
+      const titlePath = resolve(temporaryDirectory, "title.txt")
+      await writeFile(titlePath, input.decision.title, { mode: 0o600 })
+      arguments_.push("--title-file", titlePath)
     }
     await runLearningCommand(
       [
         ...arguments_,
         ...learningStoreArguments({
           directory,
-          repositoryId: input.repositoryId,
+          repositoryId: input.soloDirectory ? undefined : input.repositoryId,
           repositoryScope: input.repositoryScope,
         }),
       ],
@@ -86,6 +96,10 @@ export async function executeLearningDecision(input: {
         ? "Learning accepted."
         : input.decision.decision === "reject"
           ? "Suggestion rejected."
-          : "Learning retired.",
+          : input.decision.decision === "retire"
+            ? "Learning retired."
+            : input.decision.decision === "edit"
+              ? "Learning updated."
+              : "Learning reinstated.",
   }
 }

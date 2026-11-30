@@ -36,6 +36,7 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         repositoryId: repository.id,
       })
 
+      const today = new Date().toISOString().slice(0, 10)
       const [overview, copilot, runSummary] = await Promise.all([
         dependencies.getOverview({
           repositoryId: repository.id,
@@ -44,6 +45,13 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         dependencies.getCopilot(),
         administrator ? dependencies.listRuns(repository.id) : null,
       ])
+      const activity =
+        overview.solo && !overview.localLearningSetupNeeded
+          ? await dependencies.listActivity(
+              repository.id,
+              new Date(`${today.slice(0, 4)}-01-01T00:00:00.000Z`),
+            )
+          : []
       const current = await readLearningSession(request, dependencies)
       if (!current || current.membershipId !== initial.membershipId) {
         response.status(401).json({ code: "sign_in_required", error: "Sign in to continue." })
@@ -59,7 +67,9 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
           membershipId: current.membershipId,
           repositoryId: repository.id,
         }))
+      const hubLearning = !overview.solo
       const runAvailable =
+        hubLearning &&
         stillAdministrator &&
         dependencies.requestRun !== undefined &&
         copilot.state === "connected" &&
@@ -75,14 +85,16 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         permissions: {
           viewEvidence: true,
           decide: stillAdministrator,
-          requestRun: stillAdministrator && dependencies.requestRun !== undefined,
+          requestRun: hubLearning && stillAdministrator && dependencies.requestRun !== undefined,
         },
         copilot,
         automaticRunsEnabled: dependencies.automaticRunsEnabled,
-        usageCredits: stillAdministrator ? runSummary.usageCredits : null,
+        usageCredits: hubLearning && stillAdministrator ? runSummary.usageCredits : null,
         runAvailable,
         ...overview,
-        runs: stillAdministrator ? runSummary.runs : [],
+        runs: hubLearning && stillAdministrator ? runSummary.runs : [],
+        activity: overview.solo ? activity : [],
+        today,
       })
     } catch (error) {
       if (!respondLearningError(response, error)) next(error)

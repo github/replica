@@ -16,7 +16,7 @@ const evidence = {
 }
 
 describe("Learnings contracts", () => {
-  it("accepts the complete repository-administrator review and run history response", () => {
+  it("accepts Hub responses and Solo activity summaries", () => {
     const response = {
       accessDenied: false as const,
       repository: {
@@ -28,6 +28,10 @@ describe("Learnings contracts", () => {
       permissions: { viewEvidence: true, decide: true, requestRun: true },
       copilot: { state: "connected" as const, connectedBy: "hub-admin" },
       automaticRunsEnabled: false,
+      solo: false,
+      localLearningSetupNeeded: false,
+      activity: [],
+      today: "2026-11-10",
       usageCredits: "0.0735",
       runAvailable: true,
       loadError: null,
@@ -115,6 +119,28 @@ describe("Learnings contracts", () => {
     }
 
     expect(learningsResponseSchema.parse(response)).toEqual(response)
+
+    const soloActivity = {
+      ...response,
+      solo: true,
+      permissions: { ...response.permissions, requestRun: false },
+      usageCredits: null,
+      runAvailable: false,
+      runs: [],
+      activity: [
+        {
+          date: "2026-11-10",
+          runState: "succeeded",
+          startedAt: "2026-11-10T12:00:00.000Z",
+          startedBy: { type: "agent" },
+          commentsAnalyzed: 4,
+          commentsTagged: 2,
+          suggestions: 1,
+        },
+      ],
+    }
+
+    expect(learningsResponseSchema.parse(soloActivity)).toEqual(soloActivity)
   })
 
   it.each([false, true])(
@@ -183,6 +209,10 @@ describe("Learnings contracts", () => {
       permissions: { viewEvidence: true, decide: true, requestRun: true },
       copilot: { state: "not-connected" as const },
       automaticRunsEnabled: false,
+      solo: false,
+      localLearningSetupNeeded: false,
+      activity: [],
+      today: "2026-11-10",
       usageCredits: "0",
       runAvailable: false,
       loadError: null,

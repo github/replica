@@ -69,13 +69,17 @@ const observationsSchema = z
           episodeId: z.string().min(1),
           at: z.string().min(1),
           payload: z
-            .object({ commentId: z.number().int().positive(), body: z.string().nullable() })
+            .object({
+              commentId: z.number().int().positive().optional(),
+              body: z.string().nullable().optional(),
+            })
             .loose(),
         })
         .loose(),
     ),
   })
   .loose()
+const eventBatchSize = 100
 
 function login(identity: string | undefined) {
   return identity?.replace(/^(?:github|human):/, "") || null
@@ -136,7 +140,7 @@ function decisions(versions: z.infer<typeof versionSchema>[]) {
 }
 
 /**
- * Reads one learning's decisions and supporting comments for its detail page. Hub reads
+ * Reads one learning's decisions and supporting evidence for its detail page. Hub reads
  * full history only here, so listing the library stays cheap.
  */
 export async function getLearningHistory(input: {
@@ -149,6 +153,8 @@ export async function getLearningHistory(input: {
   repositoryId: string
   repositoryScope: string
   root: string
+  /** A Solo store in a local checkout, used in place of Hub's own. */
+  soloDirectory?: string
   staticDirectories: string[]
 }): Promise<{
   decisions: LearningDecisionRecord[]
@@ -156,15 +162,14 @@ export async function getLearningHistory(input: {
   otherEvidenceCount: number
 }> {
   const applicationRoot = input.applicationRoot ?? process.cwd()
-  const directory = await validatePrivateStorageRoot(
-    resolve(input.root, "repositories", input.repositoryId),
-    {
+  const directory =
+    input.soloDirectory ??
+    (await validatePrivateStorageRoot(resolve(input.root, "repositories", input.repositoryId), {
       applicationRoot,
       excludedDirectories: input.staticDirectories,
       name: "REPLICA_LEARNING_ROOT",
       publicRoot: resolve(applicationRoot, "public"),
-    },
-  )
+    }))
   if (!input.learningDatabaseUrl) {
     try {
       await access(resolve(directory, "config.json"))
@@ -180,7 +185,7 @@ export async function getLearningHistory(input: {
   }
   const commonArguments = learningStoreArguments({
     directory,
-    repositoryId: input.repositoryId,
+    repositoryId: input.soloDirectory ? undefined : input.repositoryId,
     repositoryScope: input.repositoryScope,
   })
   const shown = showSchema.parse(
@@ -194,24 +199,44 @@ export async function getLearningHistory(input: {
   if (references.length === 0 || !input.evidenceSource) {
     return { decisions: history, evidence: [], otherEvidenceCount: references.length }
   }
-  // The package reads at most 100 events at once, so a detail page shows the first 100.
-  const eventIds = [...new Set(references.flatMap((reference) => reference.eventIds))].slice(0, 100)
-  const { events } = observationsSchema.parse(
-    await runLearningCommand(
-      [
-        "observations",
-        "--purpose",
-        "review",
-        ...eventIds.flatMap((eventId) => ["--event", eventId]),
-        ...commonArguments,
-      ],
-      commandOptions,
-    ),
+  const eventIds = [...new Set(references.flatMap((reference) => reference.eventIds))]
+  if (eventIds.length === 0) {
+    return { decisions: history, evidence: [], otherEvidenceCount: references.length }
+  }
+  const events: z.infer<typeof observationsSchema>["events"] = []
+  for (let offset = 0; offset < eventIds.length; offset += eventBatchSize) {
+    const { events: batch } = observationsSchema.parse(
+      await runLearningCommand(
+        [
+          "observations",
+          "--purpose",
+          "review",
+          ...eventIds
+            .slice(offset, offset + eventBatchSize)
+            .flatMap((eventId) => ["--event", eventId]),
+          ...commonArguments,
+        ],
+        commandOptions,
+      ),
+    )
+    events.push(...batch)
+  }
+  const commentEvents = events.flatMap((event) =>
+    event.payload.commentId === undefined
+      ? []
+      : [
+          {
+            id: event.id,
+            episodeId: event.episodeId,
+            at: event.at,
+            payload: { commentId: event.payload.commentId, body: event.payload.body ?? null },
+          },
+        ],
   )
   const resolved = await input.evidenceSource.resolveEvidence({
     repositoryId: input.repositoryId,
     references,
-    events,
+    events: commentEvents,
   })
   return {
     decisions: history,

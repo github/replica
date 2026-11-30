@@ -113,8 +113,8 @@ const observationsSchema = z
           at: z.string().min(1),
           payload: z
             .object({
-              commentId: z.number().int().positive(),
-              body: z.string().nullable(),
+              commentId: z.number().int().positive().optional(),
+              body: z.string().nullable().optional(),
             })
             .loose(),
         })
@@ -136,19 +136,20 @@ export async function getLearningOverview(input: {
   repositoryId: string
   repositoryScope: string
   root: string
+  /** A Solo store in a local checkout, used in place of Hub's own. */
+  soloDirectory?: string
   staticDirectories: string[]
   viewer: string
 }) {
   const applicationRoot = input.applicationRoot ?? process.cwd()
-  const directory = await validatePrivateStorageRoot(
-    resolve(input.root, "repositories", input.repositoryId),
-    {
+  const directory =
+    input.soloDirectory ??
+    (await validatePrivateStorageRoot(resolve(input.root, "repositories", input.repositoryId), {
       applicationRoot,
       excludedDirectories: input.staticDirectories,
       name: "REPLICA_LEARNING_ROOT",
       publicRoot: resolve(applicationRoot, "public"),
-    },
-  )
+    }))
   if (!input.learningDatabaseUrl) {
     try {
       await access(resolve(directory, "config.json"))
@@ -171,7 +172,7 @@ export async function getLearningOverview(input: {
   }
   const commonArguments = learningStoreArguments({
     directory,
-    repositoryId: input.repositoryId,
+    repositoryId: input.soloDirectory ? undefined : input.repositoryId,
     repositoryScope: input.repositoryScope,
   })
   const rawMemories = await runLearningCommand(["memories", ...commonArguments], commandOptions)
@@ -213,7 +214,7 @@ export async function getLearningOverview(input: {
   if (proposed.length > 0 && !input.evidenceSource) {
     loadError = [
       loadError,
-      "Review comment evidence is not available yet, so Hub withheld learning suggestions.",
+      "Supporting evidence is not available yet, so Hub withheld learning suggestions.",
     ]
       .filter(Boolean)
       .join(" ")
@@ -238,7 +239,7 @@ export async function getLearningOverview(input: {
     })
     const references = prepared.flatMap((entry) => entry.references)
     const eventIds = [...new Set(references.flatMap((reference) => reference.eventIds))]
-    const events = []
+    const events: z.infer<typeof observationsSchema>["events"] = []
     for (let index = 0; index < eventIds.length; index += 100) {
       const batch = eventIds.slice(index, index + 100)
       const result = observationsSchema.parse(
@@ -255,13 +256,25 @@ export async function getLearningOverview(input: {
       )
       events.push(...result.events)
     }
+    const commentEvents = events.flatMap((event) =>
+      event.payload.commentId === undefined
+        ? []
+        : [
+            {
+              id: event.id,
+              episodeId: event.episodeId,
+              at: event.at,
+              payload: { commentId: event.payload.commentId, body: event.payload.body ?? null },
+            },
+          ],
+    )
     const resolved =
       references.length === 0
         ? []
         : await input.evidenceSource.resolveEvidence({
             repositoryId: input.repositoryId,
             references,
-            events,
+            events: commentEvents,
           })
     const byIndex = new Map(resolved.map((entry) => [entry.referenceIndex, entry.evidence]))
     let referenceOffset = 0
