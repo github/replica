@@ -48,6 +48,7 @@ function fakeSdk({ fusionTier, chosenModel = "gpt-test", refuse = () => false })
       const session = {
         options,
         sent: [],
+        schemas: [],
         model: null,
         on(handler) {
           handlers.push(handler)
@@ -60,8 +61,9 @@ function fakeSdk({ fusionTier, chosenModel = "gpt-test", refuse = () => false })
           session.model = { model, ...settings }
         },
         rpc: { model: { getCurrent: async () => ({ modelId: "auto", fusionTier }) } },
-        async sendAndWait(message) {
+        async sendAndWait(message, schema) {
           session.sent.push(message)
+          session.schemas.push(schema)
           for (const handler of handlers) {
             handler({ type: "session.auto_mode_resolved", data: { chosenModel } })
             handler({ type: "assistant.usage", data: { model: chosenModel, inputTokens: 1 } })
@@ -116,13 +118,47 @@ describe("connectCopilot().askBest()", () => {
   it("falls back to Auto's chosen model at its highest reasoning effort", async () => {
     const { sdk, sessions } = fakeSdk({ fusionTier: undefined })
     const connection = await connectCopilot({ sdk })
-    const answer = await connection.askBest({ system: "Judge.", prompt: "Score this." })
+    const schema = { type: "object", properties: { score: { type: "number" } } }
+    const answer = await connection.askBest({
+      system: "Judge.",
+      prompt: "Score this.",
+      schema,
+    })
     await connection.close()
 
     assert.deepEqual(answer.route, { kind: "auto", model: "gpt-test", reasoningEffort: "xhigh" })
     assert.deepEqual(sessions[1].model, { model: "gpt-test", reasoningEffort: "xhigh" })
     assert.equal(sessions[1].sent.at(-1).prompt, "Score this.")
+    assert.equal(sessions[1].schemas[0], undefined)
+    assert.equal(sessions[1].schemas[1], schema)
     assert.equal(answer.usage.length, 3)
+  })
+
+  it("reports completed request usage when Auto authorization is denied", async () => {
+    const { sdk } = fakeSdk({ fusionTier: undefined })
+    const connection = await connectCopilot({ sdk })
+    const authorizationError = new LearningError("unauthorized", "Request was not authorized.")
+    let authorizationAttempts = 0
+
+    await assert.rejects(
+      connection.askBest({
+        system: "Judge.",
+        prompt: "Score this.",
+        authorizeSend: async (start) => {
+          authorizationAttempts++
+          if (authorizationAttempts === 3) throw authorizationError
+          return start()
+        },
+      }),
+      (error) => {
+        assert.equal(error, authorizationError)
+        assert.equal(error.code, "unauthorized")
+        assert.equal(error.details.usage.length, 2)
+        assert.ok(error.details.usage.every((call) => call.inputTokens === 1))
+        return true
+      },
+    )
+    await connection.close()
   })
 
   it("falls back to Auto when Copilot refuses to open a Fusion session", async () => {
