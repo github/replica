@@ -248,6 +248,14 @@ async function install(
     }
     const appCreated = appState.includes("azurerm_container_app.hub[0]")
     const databaseProvisioned = await secrets.provisioned()
+    if (
+      (appCreated || databaseProvisioned) &&
+      !operatorInputs.learning_database_secret
+    ) {
+      throw new Error(
+        "An existing installation cannot be released without durable learning storage. Import and verify any SQLite learning history, configure learning_database_secret, then retry.",
+      )
+    }
     const variables = join(directory, "installation.tfvars.json")
     const inputs = {
       ...postgres,

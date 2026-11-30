@@ -63,12 +63,24 @@ afterEach(async () => {
 
 async function scenario({
   existing = false,
+  databaseProvisioned = existing,
+  learningDatabaseConfigured = true,
   learningProvisioned = true,
   releaseFails = false,
   priorProvisioning = false,
   provisioningFails = false,
   retainedRelease = false,
   imageFailsOnce = false,
+}: {
+  existing?: boolean
+  databaseProvisioned?: boolean
+  learningDatabaseConfigured?: boolean
+  learningProvisioned?: boolean
+  releaseFails?: boolean
+  priorProvisioning?: boolean
+  provisioningFails?: boolean
+  retainedRelease?: boolean
+  imageFailsOnce?: boolean
 } = {}) {
   const directory = await mkdtemp(join(process.cwd(), ".replica-install-"))
   directories.push(directory)
@@ -86,10 +98,11 @@ async function scenario({
     },
   }
   const image = `registry.azurecr.io/replica-hub@sha256:${"a".repeat(64)}`
+  const hasLearningDatabase = learningDatabaseConfigured
   const events: { command: string[]; env?: NodeJS.ProcessEnv }[] = []
   const messages: string[] = []
   const secretValues = new Map<string, string>([
-    ...(existing ? [["database-provisioned", config.azure.resourceGroup]] : []),
+    ...(databaseProvisioned ? [["database-provisioned", config.azure.resourceGroup]] : []),
     ...(existing && learningProvisioned
       ? [["learning-database-provisioned", config.azure.resourceGroup]]
       : []),
@@ -100,6 +113,32 @@ async function scenario({
     vault_url: "https://testvault.vault.azure.net/",
     registry_id: `/subscriptions/${config.azure.subscriptionId}/resourceGroups/foundation/providers/Microsoft.ContainerRegistry/registries/registry`,
     registry_url: "registry.azurecr.io",
+  }
+  if (existing) {
+    const workspace = installationWorkspace(config, directory)
+    await mkdir(workspace, { recursive: true, mode: 0o700 })
+    const reference = (name: string) => ({
+      key_vault_id: vaultId,
+      secret_id: `https://testvault.vault.azure.net/secrets/${name}/${"a".repeat(32)}`,
+    })
+    await writeFile(
+      join(workspace, "installation.tfvars.json"),
+      JSON.stringify({
+        subscription_id: config.azure.subscriptionId,
+        name: config.name,
+        owner: config.owner,
+        location: config.azure.location,
+        resource_group_name: config.azure.resourceGroup,
+        grant_deployment_storage_access: true,
+        image,
+        deploy_hub: true,
+        acr_id: foundation.registry_id,
+        runtime_database_secret: reference("runtime-database"),
+        setup_database_secret: reference("setup-database"),
+        ...(hasLearningDatabase ? { learning_database_secret: reference("learning-database") } : {}),
+      }),
+      { mode: 0o600 },
+    )
   }
   let released = false
   let imageAttempts = 0
@@ -1095,7 +1134,7 @@ it("updates an installed app only through the release orchestrator and never rer
   ).toBe(false)
 })
 
-it("provisions only the learning role on a SQLite installation without activating PostgreSQL", async () => {
+it("provisions only the learning role when durable learning storage is configured", async () => {
   const s = await scenario({ existing: true, learningProvisioned: false })
 
   await installAzure(s.config, s)
@@ -1108,12 +1147,49 @@ it("provisions only the learning role on a SQLite installation without activatin
     "HUB_LEARNING_PASSWORD",
   ])
   const inputs = JSON.parse(await readFile(join(workspace, "installation.tfvars.json"), "utf8"))
-  expect(inputs).not.toHaveProperty("learning_database_secret")
+  expect(inputs.learning_database_secret.secret_id).toContain("/secrets/learning-database/")
   expect(s.secretValues.get("learning-database-provisioned")).toBe(s.config.azure.resourceGroup)
   expect(
     s.events.filter(({ command }) => command.slice(0, 4).join(" ") === "az containerapp job start"),
   ).toHaveLength(1)
   expect(s.released()).toBe(true)
+})
+
+it("blocks an existing SQLite installation until durable learning storage is configured", async () => {
+  const s = await scenario({
+    existing: true,
+    databaseProvisioned: false,
+    learningDatabaseConfigured: false,
+  })
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/durable learning storage/)
+
+  expect(s.released()).toBe(false)
+  expect(
+    s.events.some(
+      ({ command }) =>
+        command[0] === process.execPath &&
+        command.includes("release"),
+    ),
+  ).toBe(false)
+})
+
+it("blocks a provisioned database without an app until durable learning storage is configured", async () => {
+  const s = await scenario({
+    databaseProvisioned: true,
+    learningDatabaseConfigured: false,
+  })
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/durable learning storage/)
+
+  expect(s.released()).toBe(false)
+  expect(
+    s.events.some(
+      ({ command }) =>
+        command[0] === process.execPath &&
+        command.includes("release"),
+    ),
+  ).toBe(false)
 })
 
 it("cleans up a completed learning provisioning job without rerunning it", async () => {
