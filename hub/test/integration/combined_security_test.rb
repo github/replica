@@ -6,6 +6,7 @@ class CombinedSecurityTest < ActionDispatch::IntegrationTest
 
   setup do
     use_security_rate_limit_store
+    NotificationDelivery.provider = Object.new
     @configuration = github_app_configurations.create_installed
     @actor = users.create(hub_admin: true)
     @target = users.create(github_id: 1002, login: "mona")
@@ -18,7 +19,10 @@ class CombinedSecurityTest < ActionDispatch::IntegrationTest
     Rails.cache.clear
   end
 
-  teardown { restore_security_rate_limit_store }
+  teardown do
+    NotificationDelivery.provider = nil
+    restore_security_rate_limit_store
+  end
 
   test "the actual administrator controllers share one budget and halt every exhausted action" do
     operations = admin_operations
@@ -28,7 +32,6 @@ class CombinedSecurityTest < ActionDispatch::IntegrationTest
     assert_equal "idle", @configuration.reload.webhook_rotation_state
     assert Session.exists?(@session.id)
     assert GithubAppConfiguration.exists?(@configuration.id)
-    patch hub_admin_path(@target), params: { confirmed: "1", operation: "revoke" }, as: :json
     assert_equal 10, Rails.cache.read("rate-limit:security:hub_admin:#{@actor.id}")
     assert_no_difference("FreshAuthorization.count") do
       operations.each do |operation|
@@ -36,7 +39,7 @@ class CombinedSecurityTest < ActionDispatch::IntegrationTest
         assert_security_throttle(60)
       end
     end
-    assert_not @target.reload.hub_admin?
+    assert @target.reload.hub_admin?
     assert SharingSetting.enabled?
     assert Session.exists?(@session.id)
     assert_equal "idle", @configuration.reload.webhook_rotation_state
@@ -138,6 +141,7 @@ class CombinedSecurityTest < ActionDispatch::IntegrationTest
     [
       -> { patch hub_admin_path(@target), params: { confirmed: "1", operation: "designate" }, as: :json },
       -> { patch sharing_settings_path, params: { confirmed: "1", operation: "enable" }, as: :json },
+      -> { patch notification_delivery_setting_path, params: { confirmed: "1", operation: "enable" }, as: :json },
       -> { post github_app_webhook_rotation_path, params: confirmation.merge(operation: "start"), as: :json },
       -> { delete github_app_webhook_rotation_path, params: confirmation, as: :json },
       -> { patch github_app_credentials_path, params: confirmation.merge(private_key: "not-an-upload"), as: :json },

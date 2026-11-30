@@ -6,7 +6,7 @@ In the GitHub-backed flow, Hub trusts GitHub for identity and repository access.
 Only Replica Hub stores:
   +-- GitHub App credentials
   +-- Hub Sessions
-  +-- review data
+  +-- review data (except optional notification delivery)
 
 Other boundaries:
   +-- GitHub Actions: prototype source, but no Hub secrets
@@ -53,7 +53,7 @@ The review shell places the preview in a restricted frame. Prototype code can ru
 
 Hub adds a small script called the preview bridge to connect its review controls to elements and highlighted regions inside the prototype. Prototype code shares the preview frame with this script, so Hub treats every bridge message as untrusted. The Hub page and bridge reject messages from unexpected addresses or windows and reject unexpected data.
 
-Hub sends the bridge only the comment ID and saved target needed to place a marker. Comment text, people, reactions, read state, and credentials stay in Hub.
+Hub sends the bridge only the comment ID and saved target needed to place a marker. It does not send comment text, people, reactions, read state, or credentials to the preview. Optional external notifications may separately send review excerpts and identities to a configured provider; see [Review collaboration](review-collaboration.md#external-notification-delivery).
 
 Only the Hub page receives live review notices. A notice says only that comments changed, then the browser reloads them through the normal access check.
 

@@ -103,7 +103,18 @@ class NotificationDelivery < ApplicationRecord
       return
     end
 
-    where(state: DUE_STATES).where.not(provider_key: provider.key)
+    begin
+      key = provider.key
+    rescue Failure => error
+      Rails.logger.warn("Notification delivery configuration failed: #{error.code}")
+      due.update_all(
+        state: error.retryable ? Arel.sql("CASE WHEN attempts + 1 >= #{MAXIMUM_ATTEMPTS} THEN 'failed' ELSE 'retryable' END") : "failed",
+        attempts: Arel.sql("attempts + 1"), failure_code: error.code,
+        lease_token: nil, enqueue_claim_expires_at: nil, due_at: 5.minutes.from_now, updated_at: Time.current
+      )
+      return
+    end
+    where(state: DUE_STATES).where.not(provider_key: key)
       .update_all(state: "canceled", lease_token: nil, updated_at: Time.current)
     ids = due.joins(:notification).group("notifications.recipient_id").pluck("MIN(notification_deliveries.id)")
     where(id: ids).find_each(&:enqueue)
@@ -162,16 +173,16 @@ class NotificationDelivery < ApplicationRecord
       return
     end
 
-    visible_ids = Notification.visible_to(identity).pluck(:id)
+    visible_ids = Notification.where(id: batch.map(&:notification_id)).visible_to(identity).pluck(:id)
     batch = leased(token).where(id: batch.map(&:id), notification_id: visible_ids)
       .includes(notification: { review_comment: { prototype: :repository } }).select { sendable?(_1) }
     active_ids = batch.map(&:id)
     leased(token).where.not(id: active_ids).update_all(state: "canceled", lease_token: nil, updated_at: Time.current)
     return if batch.empty?
 
-    messages = batch.map { message_for(_1.notification) }
-    return if leased(token).where(id: active_ids).count != active_ids.length ||
-      !batch.all? { sendable?(_1) }
+    key = self.class.provider.key
+    messages = admit!(token, active_ids, key)
+    return if messages.empty?
 
     self.class.provider.deliver! \
       recipient:, messages:,
@@ -194,7 +205,7 @@ class NotificationDelivery < ApplicationRecord
     ids = []
     recipient.with_lock do
       self.class.where(id:).update_all(enqueue_claim_expires_at: nil)
-      candidates = self.class.due.joins(:notification)
+      candidates = self.class.where(state: DUE_STATES, due_at: ..Time.current).joins(:notification)
         .where(notifications: { recipient_id: recipient.id }, provider_key: key)
       candidates.where(attempts: MAXIMUM_ATTEMPTS..)
         .update_all(state: "failed", failure_code: "attempts_exhausted", lease_token: nil, updated_at: Time.current)
@@ -207,17 +218,32 @@ class NotificationDelivery < ApplicationRecord
   end
 
   # Checks current preference and source state without retaining message text in the outbox.
-  def sendable?(delivery)
-    return false if !NotificationSetting.enabled? || delivery.provider_key != self.class.provider.key ||
+  def sendable?(delivery, key: self.class.provider.key)
+    return false if !NotificationSetting.enabled? || delivery.provider_key != key ||
       delivery.state != "delivering"
 
     activity = delivery.notification
     comment = activity.review_comment
-    return false if comment.nil? || comment.deleted_at || comment.root&.deleted_at ||
+    return false if comment.nil? || comment.deleted_at ||
+      (comment.root_id && !ReviewComment.where(id: comment.root_id, deleted_at: nil).exists?) ||
       comment.prototype.repository.reload.installation_state != "active"
 
     !NotificationPreference.where(recipient_id: activity.recipient_id, enabled: false).exists? &&
       !NotificationMute.exists?(recipient_id: activity.recipient_id, prototype_id: comment.prototype_id)
+  end
+
+  # A write lock orders admission against deletion, muting, and disabling on SQLite.
+  def admit!(token, ids, key)
+    self.class.transaction do
+      self.class.where(state: "delivering", lease_token: token, id: ids, due_at: Time.current..)
+        .update_all(updated_at: Time.current)
+      admitted = self.class.where(state: "delivering", lease_token: token, id: ids, due_at: Time.current..)
+        .includes(notification: { review_comment: { prototype: :repository } }).to_a
+      sendable = admitted.select { sendable?(_1, key:) }
+      self.class.where(id: admitted.map(&:id) - sendable.map(&:id), lease_token: token)
+        .update_all(state: "canceled", lease_token: nil, updated_at: Time.current)
+      sendable.map { message_for(_1.notification) }
+    end
   end
 
   # Builds only the fixed, authorized adapter contract, with bounded review text.

@@ -13,6 +13,7 @@ export interface NotificationSettingsPageData extends HubWorkspaceData {
   alert?: string | null
   mutedHeading: string
   mutedEmpty: string
+  mutedUnavailable?: string | null
   prototypeExplanation: string
   mutes: Array<{
     id: number

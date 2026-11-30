@@ -42,7 +42,7 @@ class NotificationSettingsTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     get notifications_path, as: :json
     assert_response :success
-    assert_not_includes response.body, '"notificationSettingsPath":"/notification_settings"'
+    assert_not_includes response.body, '"notificationSettings"'
   end
 
   test "personal settings default on and ignore a submitted recipient identity" do
@@ -85,6 +85,18 @@ class NotificationSettingsTest < ActionDispatch::IntegrationTest
     patch mute_path, params: { muted: "0" }
     assert_response :redirect
     assert_not NotificationMute.exists?(recipient: @identity, prototype: @build.prototype)
+  end
+
+  test "authorization failure hides unverified mutes without blocking delivery controls" do
+    NotificationMute.set!(recipient: @identity, prototype: @build.prototype, muted: true)
+    @user.update!(hub_admin: true)
+    stub_github_permissions([ @payload ], { 2001 => :failure })
+
+    get notification_settings_path, as: :json
+    assert_response :success
+    assert_includes response.body, I18n.t("notification_settings.muted_unavailable")
+    assert_not_includes response.body, @build.prototype.branch_name
+    assert_includes response.body, "notification_delivery_setting"
   end
 
   test "ordinary users cannot toggle deployment delivery or obtain an authorization challenge" do

@@ -122,6 +122,15 @@ export function RepositoryUserMenu({
                 href={notificationSettings.path}
                 value="notification-settings"
                 leadingVisual={<BellIcon size={16} />}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === " " ||
+                    (event.key === "Enter" && event.target === event.currentTarget)
+                  ) {
+                    event.preventDefault()
+                    event.currentTarget.querySelector("a")?.click()
+                  }
+                }}
               >
                 {notificationSettings.label}
               </ActionMenu.Item>

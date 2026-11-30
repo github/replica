@@ -10,6 +10,7 @@ en:
     save_failed: Notification preferences could not be saved. Try again.
     muted_heading: Muted prototypes
     muted_empty: You have not muted any prototypes. Use a prototype's More actions menu to mute its external notifications.
+    muted_unavailable: Some muted prototypes could not be checked. Try again later.
     mute: "Mute %{provider} for this prototype"
     unmute: "Unmute %{provider} for this prototype"
     unmute_label: Unmute

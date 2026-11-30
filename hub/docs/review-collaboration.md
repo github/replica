@@ -77,11 +77,11 @@ External delivery is inactive unless the operator installs a server-only adapter
 
 Open the account menu and choose **Notifications** to turn personal delivery on or off. A Prototype's **More actions** menu can mute or unmute its external updates for yourself. The Notifications page lists your currently accessible muted Prototypes with Unmute controls. Both preferences include mentions and leave Hub Inbox activity, read state, and other people's preferences unchanged.
 
-Hub administrators also have a **Hub delivery** control on that page. Deployment changes require explicit confirmation and fresh GitHub verification. Disabling personal, Prototype, or deployment delivery cancels pending and retryable items; reenabling delivers only new activity. A request already in flight cannot be recalled.
+Hub administrators also have a **Hub delivery** control on that page. Deployment changes require explicit confirmation and fresh GitHub verification. Disabling personal, Prototype, or deployment delivery cancels pending and retryable items; reenabling delivers only new activity. Hub atomically admits a checked batch before calling the provider; once admitted, it is in flight even if the provider call has not yet started. A change after admission cancels its retry record but cannot recall that request.
 
 New notifications and their external delivery rows commit together in the primary database. The scheduler recovers due work every minute; activity becomes due at the next UTC hour boundary. A recipient's digest contains at most 25 items per request, so high-volume hours can produce multiple messages. Each item includes its actor, repository, Prototype, a comment excerpt of at most 240 characters, and an authenticated Hub conversation link. Hub refreshes the recipient's login from the immutable GitHub ID and verifies current repository access before sending. Deleted or withdrawn activity is excluded. Sending an item never marks its Inbox notification read, and reading it does not cancel external delivery.
 
-Delivery is at least once, with bounded retries for transient authorization or transport failures. Persisted claims recover from queue failures and abandoned worker leases. A destination key binds queued activity to its original adapter configuration; a different key cancels old work rather than forwarding a backlog. Adapters must change that key when the destination or identity mapping changes. Administrators see a sanitized failure indicator; the server retains fixed failure codes, never provider response bodies or digest text. Delivery history expires after 90 days.
+Delivery is at least once, with bounded retries for transient authorization or transport failures. Persisted claims recover from queue failures and abandoned worker leases. A destination key binds queued activity to its original adapter configuration; a different key cancels old work rather than forwarding a backlog. If a key lookup fails during recovery, due work keeps its original key and records a sanitized failure; retryable errors are delayed before another attempt. Adapters must change that key when the destination or identity mapping changes. Administrators see a sanitized failure indicator; the server retains fixed failure codes, never provider response bodies or digest text. Delivery history expires after 90 days.
 
 Text already sent to an external provider remains subject to that provider's access and retention rules. Deleting a comment, muting delivery, or losing repository access cannot reliably remove a previously delivered excerpt.
 
@@ -98,7 +98,7 @@ The adapter implements:
 
 `recipient` is a symbol-keyed Hash with `github_id` (Integer) and the freshly resolved `login` (String). `messages` is an Array of at most 25 symbol-keyed Hashes: `id` (Inbox notification ID), `kind`, `actor_login`, `repository` (name with owner), `prototype` (display name), `excerpt`, `occurred_at` (ISO 8601), and `url` (authenticated absolute Hub URL). `preferences_url` is the authenticated absolute Notifications settings URL.
 
-An adapter raises `NotificationDelivery::Failure.new(code:, retryable:)` for an expected configuration, delivery, or eligibility failure. Allowed codes are `transport_timeout`, `rate_limited`, `service_unavailable`, `authentication_failed`, `recipient_unavailable`, `invalid_payload`, and `eligibility_unavailable`; `authorization_unavailable` is reserved for Hub access checks. A key lookup failure records a failed delivery rather than rolling back the comment or Inbox activity; Hub cannot safely retry without an original destination key. Exceptions must not contain credentials, provider response text, endpoint URLs, or message bodies. The adapter must bound timeouts, validate provider acknowledgments, avoid duplicate internal retry loops, and fail closed on ambiguous recipient mapping. An uncertain network response may still lead to a duplicate on retry.
+An adapter raises `NotificationDelivery::Failure.new(code:, retryable:)` for an expected configuration, delivery, or eligibility failure. Allowed codes are `transport_timeout`, `rate_limited`, `service_unavailable`, `authentication_failed`, `recipient_unavailable`, `invalid_payload`, and `eligibility_unavailable`; `authorization_unavailable` is reserved for Hub access checks. A key lookup failure records a failed delivery rather than rolling back the comment or Inbox activity; Hub cannot safely retry without an original destination key. Exceptions must not contain credentials, provider response text, endpoint URLs, or message bodies. The adapter must bound its total delivery timeout below the five-minute lease, validate provider acknowledgments, avoid duplicate internal retry loops, and fail closed on ambiguous recipient mapping. An uncertain network response may still lead to a duplicate on retry.
 
 Apply the same adapter and runtime configuration to every web and job process. Run `NotificationDelivery.recover!` to recover due work or `NotificationDelivery.clear_expired!` to expire old delivery records. These operations are also scheduled by Solid Queue. Provider configuration changes and removal require restarting all web and job processes consistently.
 
@@ -124,15 +124,13 @@ reviewer selects an element or region
   -> Hub shows a sidebar row and preview marker
 ```
 
-`C` starts element selection, `H` starts region selection, and `Shift+C` toggles the comments
-sidebar when focus is not in an editable field. Holding Shift when finishing a simple region
-cleans up the drawn line.
+`C` starts comment selection, matching the canvas: click an element, or drag a rectangle at least eight pixels wide and tall to highlight a region. The header comment menu offers the same single **Add a comment** action. `Shift+C` toggles the comments sidebar, including during target selection, without cancelling it. `O` toggles **Options**. These shortcuts apply when focus is not in an editable field, menu or dialog. Open drafts keep their existing shortcut protections.
 
 The header shows the total number of conversations beside the add-comment control and marks it
 when any conversation is unread. Its count opens the comments panel, which sits beside the
 preview rather than covering it; on narrow screens it sits below the preview.
 
-Posting an anchored comment or selecting a preview pin opens only that conversation beside its target. Neither action opens or closes the comments panel. Starting element or region selection also keeps the panel's current state. Reviewers can open or close the panel with its count or Shift+C.
+Posting an anchored comment or selecting a preview pin opens only that conversation beside its target. Neither action opens or closes the comments panel. Starting comment selection also keeps the panel's current state. Reviewers can open or close the panel with its count or Shift+C.
 
 Minimizing Hub keeps the same comment controls in a draggable review bar over the full-page preview. The comments panel overlays the preview until it is closed. Reviewers can move the bar with its drag handle or the arrow keys and maximize Hub without leaving the current page or losing a draft.
 

@@ -218,8 +218,6 @@ en:
         heading: Comments
         close: Close comments
         comment_menu: Add a comment
-        comment_on_element: Comment on element
-        highlight_region: Highlight a region
         cancel_selection: Cancel selection
         bridge_unavailable: Adding comments needs the review bridge, which this preview has not loaded.
         selection_blocked: Close or submit the open draft before adding another comment.
@@ -319,6 +317,8 @@ en:
         body_too_long: "Comments must be %{count} UTF-8 bytes or fewer."
         create_error: The comment could not be saved. Review it and try again.
   builds:
+    author: "@%{login}"
+    author_name: "%{name}"
     index:
       page_title: "%{branch} builds"
       heading: History

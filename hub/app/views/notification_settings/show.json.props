@@ -14,6 +14,7 @@ json.saveLabel t("notification_settings.save")
 json.alert flash[:alert]
 json.mutedHeading t("notification_settings.muted_heading")
 json.mutedEmpty t("notification_settings.muted_empty")
+json.mutedUnavailable(@mutes_unavailable ? t("notification_settings.muted_unavailable") : nil)
 json.prototypeExplanation t("notification_settings.prototype_explanation")
 json.mutes do
   json.array! @mutes do |mute|

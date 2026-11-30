@@ -1,6 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
+import { expect } from "storybook/test"
 
 import { prototypeWorkspaceData } from "@/storybook/fixtures/prototype-workspace"
+import { prototypeShareLink } from "@utils/prototype-share-link"
+import { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 
 import { ShareLinksIndexPage } from "."
 import type { ShareLinksIndexPageData } from "./types"
@@ -21,13 +25,29 @@ const shareLink = {
 const data: ShareLinksIndexPageData = {
   ...prototypeWorkspaceData,
   alert: null,
-  closePath: "/repositories/2001/prototypes/1",
+  buildOptions: [
+    {
+      number: 2,
+      label: "v2",
+      path: "/repositories/2001/prototypes/1?build=2",
+      state: "successful",
+    },
+    ...prototypeWorkspaceData.buildOptions,
+  ],
+  closePath: "/repositories/2001/prototypes/1?build=1",
   copyErrorLabel: "Copy failed",
   copiedLabel: "Copied",
   copyLabel: "Copy link",
+  controlSettingsCopy: {
+    label: "Include current option settings",
+    description:
+      "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants.",
+  },
   deleteLabel: "Delete link",
-  description:
-    "Anyone with a link can view its Build without signing in, but cannot view or add comments. To collect comments, share the Hub prototype link with people who have repository access.",
+  description: "Share a published Build. Local and uncommitted changes are not included.",
+  externalHeading: "External links",
+  externalDescription:
+    "Anyone with a link can view its Build without signing in, but cannot view or add comments.",
   emptyHeading: "No active share links",
   emptyLabel: "Create a link when someone needs signed-out access.",
   form: {
@@ -43,7 +63,7 @@ const data: ShareLinksIndexPageData = {
     labelPlaceholder: "Usability review",
     submitLabel: "Create share link",
   },
-  heading: "Share links",
+  heading: "Share prototype",
   noBuildHeading: "No successful Build",
   noBuildLabel: "A successful Build is required before creating a share link.",
   notice: null,
@@ -55,12 +75,49 @@ const data: ShareLinksIndexPageData = {
   publicSharingEnabled: true,
   disabledLabel:
     "Public sharing is disabled for this Hub. No public links can be created or opened. A Hub administrator must explicitly enable sharing; previously revoked links never return.",
+  internalHeading: "Internal link",
+  internalDescription:
+    "People with GitHub sign-in and repository access can view and comment on the prototype.",
+  internalCopyLabel: "Copy internal prototype link",
+  internalOpenLabel: "Open internal prototype link",
+  fullScreenPreviewLabel: "Full screen preview",
+  internalUnavailableLabel: "Internal prototype link unavailable.",
 }
 
 const meta = {
   title: "Hub/Pages/Share Links",
   component: ShareLinksIndexPage,
-  args: { data },
+  args: {
+    data,
+    sourceControlQuery: "rc.page.title=%22Welcome%22",
+    controlSettings: {
+      included: false,
+      query: "rc.page.title=%22Welcome%22",
+      error: "",
+      blocked: false,
+      onChange: () => undefined,
+    },
+    previewPreference: { fullScreenPreview: true, error: "", onChange: () => undefined },
+  },
+  render: function ShareLinksStory(args) {
+    const previewPreference = useShareFullScreenPreview()
+    const [included, setIncluded] = useState(args.controlSettings?.included ?? false)
+    const controlSettings = args.controlSettings && {
+      ...args.controlSettings,
+      included,
+      query: included ? args.controlSettings.query : "",
+      error: args.controlSettings.blocked && !included ? "" : args.controlSettings.error,
+      blocked: included && args.controlSettings.blocked,
+      onChange: setIncluded,
+    }
+    return (
+      <ShareLinksIndexPage
+        {...args}
+        controlSettings={controlSettings}
+        previewPreference={previewPreference}
+      />
+    )
+  },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof ShareLinksIndexPage>
 
@@ -81,20 +138,22 @@ export const NoBuild: Story = {
 }
 
 export const Empty: Story = {}
-export const MandatorySevenDayMaximum: Story = {
+export const FullScreenPreviewOff: Story = {
   args: {
     data: {
       ...data,
-      form: {
-        ...data.form,
-        expirationOptions: data.form.expirationOptions.filter((option) =>
-          ["one_day", "seven_days"].includes(option.value),
-        ),
-      },
+      shareLinks: [shareLink],
     },
   },
+  play: async ({ canvas, userEvent }) => {
+    const checkbox = canvas.getByRole("checkbox", { name: data.fullScreenPreviewLabel })
+    if (checkbox instanceof HTMLInputElement && checkbox.checked) await userEvent.click(checkbox)
+    await expect(checkbox).not.toBeChecked()
+    await expect(canvas.getByRole("textbox", { name: data.internalHeading })).toHaveValue(
+      prototypeShareLink(data.closePath ?? data.branchPath, "latest"),
+    )
+  },
 }
-
 export const ThirtyDayMaximum: Story = {
   args: {
     data: {
@@ -117,6 +176,36 @@ export const SharingDisabled: Story = {
 export const Single: Story = {
   args: {
     data: { ...data, shareLinks: [shareLink] },
+  },
+}
+
+export const IncludedOptionSettings: Story = {
+  args: {
+    data: { ...data, shareLinks: [shareLink] },
+    controlSettings: { ...meta.args.controlSettings, included: true },
+  },
+}
+
+export const InvalidOptionSettings: Story = {
+  args: {
+    data: { ...data, shareLinks: [shareLink] },
+    controlSettings: {
+      ...meta.args.controlSettings,
+      included: true,
+      blocked: true,
+      error: "Control settings exceed the 8 KB URL limit. Reduce the settings before sharing.",
+    },
+  },
+}
+
+export const OptionPreferenceError: Story = {
+  args: {
+    data: { ...data, shareLinks: [shareLink] },
+    controlSettings: {
+      ...meta.args.controlSettings,
+      included: true,
+      error: "This preference could not be saved. It will only apply while this page is open.",
+    },
   },
 }
 

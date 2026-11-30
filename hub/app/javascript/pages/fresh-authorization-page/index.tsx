@@ -5,6 +5,7 @@ import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { GithubAppSetupHeader } from "@features/github-app-setup-header"
 import { GithubAppSetupPage } from "@features/github-app-setup-page"
 import { HubAdministrationWorkspace } from "@features/hub-administration-workspace"
+import { HubWorkspace } from "@features/hub-workspace"
 
 import type { FreshAuthorizationPageData } from "./types"
 import "@features/hub-administration-page/styles.css"
@@ -46,14 +47,24 @@ export function FreshAuthorizationPage({
       )}
     </Stack>
   )
-  return data.administrationWorkspace ? (
-    <HubAdministrationWorkspace data={data.administrationWorkspace}>
-      <section className="hub-administration-page">
-        <HubContentPageHeader headingAs="h1" title={data.heading} description={data.description} />
-        {actions}
-      </section>
-    </HubAdministrationWorkspace>
-  ) : (
+  const content = (
+    <section className="hub-administration-page">
+      <HubContentPageHeader headingAs="h1" title={data.heading} description={data.description} />
+      {actions}
+    </section>
+  )
+
+  if (data.administrationWorkspace) {
+    return (
+      <HubAdministrationWorkspace data={data.administrationWorkspace}>
+        {content}
+      </HubAdministrationWorkspace>
+    )
+  }
+  if (data.authenticatedWorkspace) {
+    return <HubWorkspace data={data.authenticatedWorkspace}>{content}</HubWorkspace>
+  }
+  return (
     <GithubAppSetupPage>
       <GithubAppSetupHeader data={data} />
       {actions}

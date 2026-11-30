@@ -9,7 +9,7 @@ import "./styles.css"
 export function NotificationSettingsPage({ data }: { data: NotificationSettingsPageData }) {
   return (
     <HubWorkspace data={data}>
-      <main className="notification-settings-page">
+      <div className="notification-settings-page">
         <header>
           <Heading as="h1" size="3">
             {data.heading}
@@ -40,6 +40,9 @@ export function NotificationSettingsPage({ data }: { data: NotificationSettingsP
             {data.mutedHeading}
           </Heading>
           <Text as="p">{data.prototypeExplanation}</Text>
+          {data.mutedUnavailable ? (
+            <HubAlert title={data.mutedUnavailable} variant="warning" />
+          ) : null}
           {data.mutes.length ? (
             <ul className="notification-settings-page__mutes">
               {data.mutes.map((mute) => (
@@ -67,9 +70,9 @@ export function NotificationSettingsPage({ data }: { data: NotificationSettingsP
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : !data.mutedUnavailable ? (
             <Text as="p">{data.mutedEmpty}</Text>
-          )}
+          ) : null}
         </section>
 
         {data.administration ? (
@@ -94,7 +97,7 @@ export function NotificationSettingsPage({ data }: { data: NotificationSettingsP
             </form>
           </section>
         ) : null}
-      </main>
+      </div>
     </HubWorkspace>
   )
 }

@@ -11,6 +11,8 @@ export interface ShareLinksIndexPageData extends PrototypeWorkspaceData {
   copyLabel: string
   deleteLabel: string
   description: string
+  externalHeading: string
+  externalDescription: string
   emptyHeading: string
   emptyLabel: string
   form: ShareLinksFormData & { createPath: string }
@@ -24,4 +26,10 @@ export interface ShareLinksIndexPageData extends PrototypeWorkspaceData {
   shareLinks: ShareLinkData[]
   publicSharingEnabled: boolean
   disabledLabel: string
+  internalHeading: string
+  internalDescription: string
+  internalCopyLabel: string
+  internalOpenLabel: string
+  fullScreenPreviewLabel: string
+  internalUnavailableLabel: string
 }

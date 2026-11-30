@@ -1,4 +1,5 @@
 require "test_helper"
+require "timeout"
 
 class NotificationDeliveryTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
@@ -104,6 +105,87 @@ class NotificationDeliveryTest < ActiveSupport::TestCase
     assert_equal [ "canceled" ], NotificationDelivery.where(id: old_ids).distinct.pluck(:state)
   end
 
+  test "a transient recovery key failure delays the original destination without exposing its error" do
+    configure
+    create_comment(@build, actor: @actor)
+    delivery = NotificationDelivery.sole
+    failure = NotificationDelivery::Failure.new(code: "service_unavailable", retryable: true)
+    failure.define_singleton_method(:message) { "secret-token https://internal.example.test/hooks/private" }
+    @provider.define_singleton_method(:key) { raise failure }
+    output = nil
+
+    travel_to delivery.due_at + 1.second do
+      output = capture_delivery_logs do
+        assert_enqueued_jobs(0) { NotificationDelivery.recover! }
+      end
+      delivery.reload
+      assert_equal "retryable", delivery.state
+      assert_equal "test-notifications", delivery.provider_key
+      assert_equal "service_unavailable", delivery.failure_code
+      assert_operator delivery.due_at, :>, Time.current
+      retry_at = delivery.due_at
+      assert_enqueued_jobs(0) { NotificationDelivery.recover! }
+      assert_equal retry_at, delivery.reload.due_at
+    end
+    assert_includes output, "service_unavailable"
+    assert_not_includes output, "secret-token"
+    assert_not_includes output, "internal.example.test"
+    assert_not_includes delivery.to_json, "secret-token"
+    assert_not_includes delivery.to_json, "internal.example.test"
+
+    @provider.define_singleton_method(:key) { "replacement-notifications" }
+    travel_to delivery.due_at + 1.second do
+      NotificationDelivery.recover!
+      perform_enqueued_jobs
+    end
+    assert_equal "canceled", delivery.reload.state
+    assert_equal "test-notifications", delivery.provider_key
+    assert_empty @provider.deliveries
+  end
+
+  test "a permanent recovery key failure fails due activity without exposing its error" do
+    configure
+    create_comment(@build, actor: @actor)
+    delivery = NotificationDelivery.sole
+    failure = NotificationDelivery::Failure.new(code: "authentication_failed", retryable: false)
+    failure.define_singleton_method(:message) { "secret-token https://internal.example.test/hooks/private" }
+    @provider.define_singleton_method(:key) { raise failure }
+    output = nil
+
+    travel_to delivery.due_at + 1.second do
+      output = capture_delivery_logs do
+        assert_enqueued_jobs(0) { NotificationDelivery.recover! }
+      end
+    end
+    assert_equal "failed", delivery.reload.state
+    assert_equal "test-notifications", delivery.provider_key
+    assert_equal "authentication_failed", delivery.failure_code
+    assert_includes output, "authentication_failed"
+    assert_not_includes output, "secret-token"
+    assert_not_includes output, "internal.example.test"
+    assert_not_includes delivery.to_json, "secret-token"
+    assert_not_includes delivery.to_json, "internal.example.test"
+    assert_empty @provider.deliveries
+  end
+
+  test "repeated transient recovery key failures eventually stop retrying" do
+    configure
+    create_comment(@build, actor: @actor)
+    delivery = NotificationDelivery.sole
+    failure = NotificationDelivery::Failure.new(code: "service_unavailable", retryable: true)
+    @provider.define_singleton_method(:key) { raise failure }
+
+    NotificationDelivery::MAXIMUM_ATTEMPTS.times do
+      travel_to delivery.reload.due_at + 1.second do
+        NotificationDelivery.recover!
+      end
+    end
+
+    assert_equal "failed", delivery.reload.state
+    assert_equal "test-notifications", delivery.provider_key
+    assert_empty @provider.deliveries
+  end
+
   test "hourly digests bound message size and retain read activity with authenticated Hub links" do
     configure
     travel_to Time.current.beginning_of_hour + 5.minutes
@@ -133,6 +215,24 @@ class NotificationDeliveryTest < ActiveSupport::TestCase
     end
     assert_equal "#{Rails.configuration.x.hub_origin}/notification_settings",
       @provider.deliveries.first.fetch(:preferences_url)
+  end
+
+  test "a digest groups due activity even when other rows have queue claims" do
+    configure
+    26.times { create_comment(@build, actor: @actor) }
+    deliveries = NotificationDelivery.order(:id).to_a
+    first = deliveries.first
+    NotificationDelivery.where(id: deliveries.drop(1).map(&:id))
+      .update_all(enqueue_claim_expires_at: first.due_at + 15.minutes)
+
+    travel_to first.due_at + 1.second do
+      first.deliver!
+    end
+
+    message_ids = @provider.deliveries.sole.fetch(:messages).map { _1.fetch(:id) }
+    assert_equal 25, message_ids.uniq.length
+    assert_equal NotificationDelivery.where(state: "succeeded").pluck(:notification_id).sort, message_ids.sort
+    assert_equal 1, NotificationDelivery.where(state: "pending").count
   end
 
   test "a disappeared queued job is recovered from the durable outbox without a new source action" do
@@ -253,6 +353,29 @@ class NotificationDeliveryTest < ActiveSupport::TestCase
     assert_not_equal "succeeded", delivery.reload.state
   end
 
+  test "an unrelated repository authorization failure does not block a claimed digest" do
+    configure
+    create_comment(@build, actor: @actor)
+    delivery = NotificationDelivery.sole
+    payload = repository_payload(2002, "github/other")
+    repository = repositories.create(github_id: 2002, name_with_owner: payload.fetch("full_name"))
+    other_build = builds.create_successful(prototype: prototypes.create(repository:, author: @recipient))
+    create_comment(other_build, actor: @actor)
+    other = NotificationDelivery.order(:id).last
+    other.update!(due_at: delivery.due_at + 1.hour)
+    stub_github_permissions([ @payload, payload ], { 2001 => "read", 2002 => :failure })
+    WebMock.reset_executed_requests!
+
+    travel_to delivery.due_at + 1.second do
+      delivery.deliver!
+    end
+
+    assert_equal [ delivery.notification_id ], @provider.deliveries.sole.fetch(:messages).map { _1.fetch(:id) }
+    assert_equal "succeeded", delivery.reload.state
+    assert_equal "pending", other.reload.state
+    assert_not_requested :get, "#{GITHUB_API_URL}/repos/github/other/collaborators/octocat/permission"
+  end
+
   test "an immutable profile mismatch and transient authorization failure disclose no activity" do
     configure
     create_comment(@build, actor: @actor)
@@ -291,6 +414,107 @@ class NotificationDeliveryTest < ActiveSupport::TestCase
     end
 
     assert_empty @provider.deliveries
+  end
+
+  test "a reply is not sent when its root is deleted during digest preparation" do
+    configure
+    root = create_comment(@build, actor: @recipient)
+    root.thread.create_reply!(user: @actor, body: "A private reply")
+    delivery = NotificationDelivery.sole
+    sendable = delivery.method(:sendable?)
+    admit = delivery.method(:admit!)
+    recipient = @recipient
+    cached_root = nil
+    stale_root = false
+    delivery.define_singleton_method(:sendable?) do |candidate, **options|
+      result = sendable.call(candidate, **options)
+      cached_root ||= candidate.notification.review_comment.root
+      result
+    end
+    delivery.define_singleton_method(:admit!) do |*arguments|
+      root.thread.delete_body!(actor: recipient)
+      stale_root = cached_root.deleted_at.nil?
+      admit.call(*arguments)
+    end
+
+    travel_to delivery.due_at + 1.second do
+      delivery.deliver!
+    end
+
+    assert stale_root
+    assert_not_nil root.reload.deleted_at
+    assert_empty @provider.deliveries
+  end
+
+  test "opting out during preparation cancels a digest before admission" do
+    configure
+    create_comment(@build, actor: @actor)
+    delivery = NotificationDelivery.sole
+    preference = NotificationPreference.for_identity(delivery.notification.recipient)
+    admit = delivery.method(:admit!)
+    delivery.define_singleton_method(:admit!) do |*arguments|
+      preference.change!(enabled: false)
+      admit.call(*arguments)
+    end
+
+    travel_to delivery.due_at + 1.second do
+      delivery.deliver!
+    end
+
+    assert_equal "canceled", delivery.reload.state
+    assert_empty @provider.deliveries
+  end
+
+  test "opting out during the provider call cancels retries but does not stop the admitted digest" do
+    configure
+    create_comment(@build, actor: @actor)
+    delivery = NotificationDelivery.sole
+    preference = NotificationPreference.for_identity(delivery.notification.recipient)
+    state_during_call = nil
+    @provider.on_delivery = -> {
+      preference.change!(enabled: false)
+      state_during_call = delivery.reload.state
+    }
+
+    travel_to delivery.due_at + 1.second do
+      delivery.deliver!
+    end
+
+    assert_equal "canceled", state_during_call
+    assert_equal "canceled", delivery.reload.state
+    assert_equal [ delivery.notification_id ], @provider.deliveries.sole.fetch(:messages).map { _1.fetch(:id) }
+    preference.change!(enabled: true)
+    travel_to delivery.due_at + 1.second do
+      assert_enqueued_jobs(0) { NotificationDelivery.recover! }
+    end
+    assert_equal 1, @provider.deliveries.length
+  end
+
+  test "muting during a failed provider call prevents retries after unmuting" do
+    configure
+    create_comment(@build, actor: @actor)
+    delivery = NotificationDelivery.sole
+    identity = delivery.notification.recipient
+    prototype = @build.prototype
+    state_during_call = nil
+    @provider.failure = NotificationDelivery::Failure.new(code: "service_unavailable", retryable: true)
+    @provider.on_delivery = -> {
+      NotificationMute.set!(recipient: identity, prototype:, muted: true)
+      state_during_call = delivery.reload.state
+    }
+
+    travel_to delivery.due_at + 1.second do
+      delivery.deliver!
+    end
+
+    assert_equal "canceled", state_during_call
+    assert_equal "canceled", delivery.reload.state
+    assert_empty @provider.deliveries
+    NotificationMute.set!(recipient: identity, prototype:, muted: false)
+    travel_to delivery.due_at + 1.second do
+      assert_enqueued_jobs(0) { NotificationDelivery.recover! }
+    end
+    assert_equal "canceled", delivery.reload.state
   end
 
   test "personal opt out cancels pending and retryable work but retains Inbox without backfill" do
@@ -344,6 +568,16 @@ class NotificationDeliveryTest < ActiveSupport::TestCase
 
   private
 
+  def capture_delivery_logs
+    output = StringIO.new
+    previous_logger = Rails.logger
+    Rails.logger = Logger.new(output)
+    yield
+    output.string
+  ensure
+    Rails.logger = previous_logger
+  end
+
   def configure
     @provider = RecordingProvider.new
     NotificationDelivery.provider = @provider
@@ -374,5 +608,107 @@ class NotificationDeliveryTest < ActiveSupport::TestCase
         "viewport" => { "width" => 1280, "height" => 720, "scrollX" => 0, "scrollY" => 0 },
         "elementOffset" => { "x" => 0.5, "y" => 0.5 }
       }
+  end
+end
+
+class NotificationDeliveryConcurrencyTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  self.use_transactional_tests = false
+
+  setup do
+    @provider = NotificationDeliveryTest::RecordingProvider.new
+    NotificationDelivery.provider = @provider
+    @configuration = github_app_configurations.create_installed
+    @recipient = users.create(github_id: 8101, login: "delivery-owner")
+    @actor = users.create(github_id: 8102, login: "delivery-reviewer")
+    @repository = repositories.create(github_id: 8201, name_with_owner: "github/delivery-race")
+    @prototype = prototypes.create(repository: @repository, author: @recipient)
+    @build = builds.create_successful(prototype: @prototype)
+    stub_github_installation_token
+    stub_request(:get, "#{GITHUB_API_URL}/user/8101")
+      .to_return(status: 200, body: JSON.generate(id: 8101, login: "delivery-owner", avatar_url: nil),
+        headers: { "Content-Type" => "application/json" })
+    stub_github_permissions([ repository_payload(8201, "github/delivery-race") ],
+      { 8201 => "read" }, github_id: 8101, login: "delivery-owner")
+    @comment = ReviewComment.create_with_mentions! \
+      prototype: @prototype, build: @build, user: @actor, body: "Feedback",
+      anchor: {
+        "schemaVersion" => 1, "kind" => "element",
+        "route" => { "pathname" => "/", "search" => "", "hash" => "" },
+        "selector" => "#save", "accessibleName" => "Save", "tagName" => "button", "selectedText" => "",
+        "rect" => { "x" => 20, "y" => 30, "width" => 100, "height" => 32 },
+        "viewport" => { "width" => 1280, "height" => 720, "scrollX" => 0, "scrollY" => 0 },
+        "elementOffset" => { "x" => 0.5, "y" => 0.5 }
+      }
+    @delivery = NotificationDelivery.joins(notification: :review_comment)
+      .find_by!(review_comments: { id: @comment.id })
+    @delivery.update!(due_at: 1.second.ago)
+    @identity = @delivery.notification.recipient
+    @preference = NotificationPreference.for_identity(@identity)
+  end
+
+  teardown do
+    NotificationDelivery.provider = nil
+    Notification.where(recipient: @identity).destroy_all if @identity
+    NotificationPreference.where(recipient: @identity).delete_all if @identity
+    ReviewThreadRead.where(root: @comment).delete_all if @comment
+    ReviewComment.where(id: @comment.id).delete_all if @comment
+    Analytics::Event.where(repository: @repository).delete_all if @repository
+    @prototype&.update_column(:current_build_id, nil)
+    Build.where(prototype: @prototype).delete_all if @prototype
+    Prototype.where(id: @prototype.id).delete_all if @prototype
+    Repository.where(id: @repository.id).delete_all if @repository
+    GithubIdentity.where(id: @identity.id).delete_all if @identity
+    User.where(id: [ @recipient&.id, @actor&.id ].compact).delete_all
+    GithubAppConfiguration.where(id: @configuration.id).delete_all if @configuration
+  end
+
+  test "admission holds a SQLite write boundary but releases it before the provider call" do
+    entered = Queue.new
+    release_admission = Queue.new
+    writer_started = Queue.new
+    writer_finished = Queue.new
+    provider_entered = Queue.new
+    release_provider = Queue.new
+    check_sendable = @delivery.method(:sendable?)
+    @delivery.define_singleton_method(:sendable?) do |candidate, **options|
+      if ApplicationRecord.connection.transaction_open?
+        entered << true
+        Timeout.timeout(10) { release_admission.pop }
+      end
+      check_sendable.call(candidate, **options)
+    end
+    @provider.on_delivery = -> {
+      provider_entered << ApplicationRecord.connection.transaction_open?
+      Timeout.timeout(10) { release_provider.pop }
+    }
+
+    worker = Thread.new do
+      ApplicationRecord.connection_pool.with_connection { @delivery.deliver! }
+    end
+    Timeout.timeout(10) { entered.pop }
+    writer = Thread.new do
+      ApplicationRecord.connection_pool.with_connection do
+        writer_started << true
+        NotificationPreference.find(@preference.id).change!(enabled: false)
+        writer_finished << true
+      end
+    end
+    Timeout.timeout(10) { writer_started.pop }
+    assert_raises(Timeout::Error) { Timeout.timeout(0.1) { writer_finished.pop } }
+    release_admission << true
+    assert_not Timeout.timeout(10) { provider_entered.pop }
+    assert Timeout.timeout(10) { writer_finished.pop }
+    assert_equal "canceled", @delivery.reload.state
+    release_provider << true
+    Timeout.timeout(10) { worker.value }
+    Timeout.timeout(10) { writer.value }
+
+    assert_equal "canceled", @delivery.reload.state
+    assert_equal [ @delivery.notification_id ], @provider.deliveries.sole.fetch(:messages).map { _1.fetch(:id) }
+  ensure
+    release_admission << true if release_admission
+    release_provider << true if release_provider
+    [ worker, writer ].compact.each { _1.join(10) }
   end
 end

@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { NotificationSettingsPage } from "."
-import story, { Administrator, Single } from "./stories"
+import story, { Administrator, MutesUnavailable, Single } from "./stories"
 
 describe("NotificationSettingsPage()", () => {
   it("submits a personal opt-out without changing the Inbox or supplying another recipient", () => {
@@ -53,5 +53,17 @@ describe("NotificationSettingsPage()", () => {
     const form = screen.getByRole("button", { name: administration.submitLabel }).closest("form")!
     expect(form).toHaveAttribute("action", administration.submitPath)
     expect(new FormData(form).get("operation")).toBe("enable")
+  })
+
+  it("reports unavailable mutes without claiming that the list is empty", () => {
+    const data = MutesUnavailable.args!.data!
+    render(
+      <ThemeProvider>
+        <NotificationSettingsPage data={data} />
+      </ThemeProvider>,
+    )
+    expect(screen.getByText(data.mutedUnavailable!)).toBeInTheDocument()
+    expect(screen.queryByText(data.mutedEmpty)).not.toBeInTheDocument()
+    expect(screen.getAllByRole("main")).toHaveLength(1)
   })
 })

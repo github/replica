@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { ThemeProvider } from "@primer/react-brand/esm"
 import { createRef } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -9,6 +9,7 @@ import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import type { SharingState } from "@hooks/use-canvas-share-links/types"
 
 afterEach(() => {
+  localStorage.removeItem("replica:share-full-screen-preview:v1")
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -61,13 +62,99 @@ function fixture(display = state) {
 }
 
 describe("ShareLinksPage()", () => {
+  it("always shares latest while preserving the destination and saved fullscreen choice", async () => {
+    localStorage.removeItem("replica:share-full-screen-preview:v1")
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal("navigator", { clipboard: { writeText } })
+    const url =
+      "https://hub.example.com/repositories/2001/prototypes/1?build=2&return_path=%2Fsettings&view=expanded#preview"
+    const display: SharingState = {
+      ...state,
+      context: {
+        ...state.context!,
+        prototype: {
+          ...state.context!.prototype,
+          build: { ...state.context!.prototype.build!, number: 2, url },
+        },
+      },
+    }
+    const f = fixture(display)
+    const checkbox = screen.getByRole("checkbox", { name: "Full screen preview" })
+    const input = screen.getByRole("textbox", { name: shareCopy.internal })
+    const open = screen.getByRole("link", { name: shareCopy.internalOpen })
+    expect(screen.queryByRole("combobox", { name: "Build" })).not.toBeInTheDocument()
+    expect(checkbox).toBeChecked()
+    expect(input.compareDocumentPosition(checkbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+
+    for (const [index, fullScreenPreview] of [true, false, true].entries()) {
+      if (index > 0) fireEvent.click(checkbox)
+      const expected = new URL(url)
+      expected.searchParams.set("build", "latest")
+      expected.searchParams.delete("view")
+      if (fullScreenPreview) expected.searchParams.append("view", "minimized")
+      if (index > 0)
+        expect(localStorage.getItem("replica:share-full-screen-preview:v1")).toBe(
+          String(fullScreenPreview),
+        )
+      expect(input).toHaveValue(expected.toString())
+      expect(open).toHaveAttribute("href", expected.toString())
+      fireEvent.click(screen.getByRole("button", { name: shareCopy.internalCopy }))
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expected.toString()))
+      expect(screen.getByRole("textbox", { name: "Review, Build #2 URL" })).toHaveValue(
+        state.links[0]!.url,
+      )
+    }
+    expect(display.context!.prototype.build!.url).toBe(url)
+    expect(f.props.onCreate).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, false])(
+    "keeps the fixed Build link when Hub does not advertise latest support (%s)",
+    async (supportsLatestBuildLinks) => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal("navigator", { clipboard: { writeText } })
+      const url = "https://hub.example.com/prototypes/1?build=2&return_path=%2Fsettings#preview"
+      fixture({
+        ...state,
+        context: {
+          ...state.context!,
+          prototype: {
+            ...state.context!.prototype,
+            supportsLatestBuildLinks,
+            build: { ...state.context!.prototype.build!, number: 2, url },
+          },
+        },
+      })
+      const expected = new URL(url)
+      expected.searchParams.set("view", "minimized")
+      expect(screen.getByText(shareCopy.internalPinned(2))).toBeInTheDocument()
+      expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(expected.href)
+      expect(screen.getByRole("link", { name: shareCopy.internalOpen })).toHaveAttribute(
+        "href",
+        expected.href,
+      )
+      fireEvent.click(screen.getByRole("button", { name: shareCopy.internalCopy }))
+      await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(expected.href))
+    },
+  )
+
   it("explains public access and commenting before creation", () => {
     fixture()
-    expect(screen.getByText(shareCopy.warning)).toHaveTextContent(
+    const internal = screen.getByRole("region", { name: shareCopy.internal })
+    const external = screen.getByRole("region", { name: shareCopy.public })
+    expect(within(external).getByText(shareCopy.warning)).toHaveTextContent(
       "Anyone with a link can view its Build without signing in",
     )
-    expect(screen.getByText(shareCopy.warning)).toHaveTextContent("cannot view or add comments")
-    expect(screen.getByRole("button", { name: shareCopy.create })).toBeInTheDocument()
+    expect(within(external).getByText(shareCopy.warning)).toHaveTextContent(
+      "cannot view or add comments",
+    )
+    expect(within(internal).getByRole("textbox", { name: shareCopy.internal })).toBeInTheDocument()
+    expect(within(external).getByRole("button", { name: shareCopy.create })).toBeInTheDocument()
+    expect(internal.compareDocumentPosition(external) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it.each<[string[], string]>([
@@ -84,9 +171,11 @@ describe("ShareLinksPage()", () => {
         },
       },
     })
-    expect(screen.getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(
-      options,
-    )
+    expect(
+      within(screen.getByRole("combobox", { name: shareCopy.expiry }))
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual(options)
     expect(screen.getByRole("combobox", { name: shareCopy.expiry })).toHaveValue(selected)
     fireEvent.change(screen.getByRole("textbox", { name: "Label" }), {
       target: { value: "Bounded review" },
@@ -141,7 +230,7 @@ describe("ShareLinksPage()", () => {
         },
       })
       expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(
-        state.context!.prototype.build!.url,
+        `${state.context!.prototype.build!.url}?build=latest&view=minimized`,
       )
       expect(screen.getByRole("link", { name: shareCopy.internalOpen })).toBeInTheDocument()
       expect(screen.getByText(shareCopy.disabled)).toBeInTheDocument()
@@ -246,7 +335,10 @@ describe("ShareLinksPage()", () => {
       expect(control.textContent).toBe("")
       expect(control.previousElementSibling).toHaveClass("copyable-text-input")
     }
-    expect(internal).toHaveAttribute("href", state.context!.prototype.build!.url)
+    expect(internal).toHaveAttribute(
+      "href",
+      `${state.context!.prototype.build!.url}?build=latest&view=minimized`,
+    )
     expect(internal).toHaveAttribute("target", "_blank")
     expect(internal).toHaveAttribute("rel", "noopener")
     fireEvent.click(publicOpen)
@@ -269,7 +361,7 @@ describe("ShareLinksPage()", () => {
           },
         },
       })
-      const url = state.context!.prototype.build!.url
+      const url = `${state.context!.prototype.build!.url}?build=latest&view=minimized`
       expect(screen.getByRole("heading", { name: shareCopy.title })).toBeInTheDocument()
       expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(url)
       expect(screen.getByText(shareCopy.internalDescription)).toBeInTheDocument()
@@ -303,6 +395,9 @@ describe("ShareLinksPage()", () => {
       expect(screen.getByText(shareCopy.internalUnavailable)).toBeInTheDocument()
       expect(screen.queryByRole("textbox", { name: shareCopy.internal })).not.toBeInTheDocument()
       expect(screen.queryByRole("link", { name: shareCopy.internalOpen })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("checkbox", { name: "Full screen preview" }),
+      ).not.toBeInTheDocument()
     },
   )
 
@@ -327,7 +422,9 @@ describe("ShareLinksPage()", () => {
     expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(1, query)
     expect(state.links[0]!.url).toBe(link.url)
     const internalUrl = new URL(state.context!.prototype.build!.url)
+    internalUrl.searchParams.set("build", "latest")
     internalUrl.searchParams.set("rc.page.title", '"Configured"')
+    internalUrl.searchParams.append("view", "minimized")
     expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(
       internalUrl.toString(),
     )
@@ -337,6 +434,14 @@ describe("ShareLinksPage()", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: shareCopy.internalCopy }))
     await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(internalUrl.toString()))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Full screen preview" }))
+    internalUrl.searchParams.delete("view")
+    expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(
+      internalUrl.toString(),
+    )
+    expect(screen.getByRole("textbox", { name: "Review, Build #2 URL" })).toHaveValue(
+      `${link.url}?${query}`,
+    )
     f.rerender(
       <ThemeProvider>
         <ShareLinksPage
@@ -460,7 +565,9 @@ describe("ShareLinksPage()", () => {
           </ThemeProvider>,
         )
         const url = new URL(state.context!.prototype.build!.url)
+        url.searchParams.set("build", "latest")
         if (included) url.searchParams.set("rc.page.enabled", "false")
+        url.searchParams.append("view", "minimized")
         expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(
           url.toString(),
         )
@@ -551,11 +658,10 @@ describe("ShareLinksPage()", () => {
     expect(screen.getByRole("main", { name: shareCopy.title })).toBeInTheDocument()
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(screen.getByText(shareCopy.warning)).toBeInTheDocument()
-    expect(screen.getByText("Build 1")).toBeInTheDocument()
+    expect(screen.getByText("Build 1", { selector: "strong" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Build 1" })).not.toBeInTheDocument()
     expect(screen.getByRole("heading", { name: shareCopy.internal })).toBeInTheDocument()
-    const publicHeading = screen.getByRole("heading", { name: shareCopy.public })
-    expect(publicHeading.closest(".canvas-share-public-header")).toContainElement(
+    expect(screen.getByRole("region", { name: shareCopy.public })).toContainElement(
       screen.getByText(shareCopy.warning),
     )
     expect(screen.getByText("Build 2").closest(".share-link-item__metadata")).toHaveTextContent(
@@ -606,10 +712,11 @@ describe("ShareLinksPage()", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/100 UTF-8 bytes/)
     expect(f.props.onCreate).not.toHaveBeenCalled()
     fireEvent.change(label, { target: { value: "Review" } })
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "never" } })
+    const expiry = screen.getByRole("combobox", { name: shareCopy.expiry })
+    fireEvent.change(expiry, { target: { value: "never" } })
     fireEvent.click(screen.getByRole("button", { name: "Create share link" }))
     expect(f.props.onCreate).toHaveBeenCalledExactlyOnceWith("Review", "never")
-    expect(screen.getAllByRole("option")).toHaveLength(4)
+    expect(within(expiry).getAllByRole("option")).toHaveLength(4)
   })
 
   it("does not delete on cancellation and deletes only after confirmation", async () => {

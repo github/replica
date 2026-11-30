@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { hubAdministrationWorkspaceData } from "@/storybook/fixtures/hub-administration"
+import {
+  authenticatedHubWorkspaceData,
+  hubAdministrationWorkspaceData,
+} from "@/storybook/fixtures/hub-administration"
 
 import { FreshAuthorizationPage } from "."
 
@@ -35,6 +38,29 @@ export const HubAdministratorChange: Story = {
       administrationWorkspace: hubAdministrationWorkspaceData,
       description:
         "Verify the same GitHub account to continue the Hub administrator role change you confirmed.",
+    },
+  },
+}
+export const NotificationDelivery: Story = {
+  args: {
+    data: {
+      ...meta.args.data,
+      authenticatedWorkspace: authenticatedHubWorkspaceData,
+    },
+  },
+}
+export const NotificationDeliveryContinuing: Story = {
+  args: {
+    data: {
+      ...meta.args.data,
+      authenticatedWorkspace: authenticatedHubWorkspaceData,
+      pageTitle: "Completing your action",
+      heading: "Completing your action",
+      description:
+        "GitHub verified your account. Hub is continuing the action you confirmed. If it does not continue automatically, choose Continue.",
+      submitLabel: "Continue",
+      submitPath: "/notification_delivery_setting",
+      continuation: { id: "example", method: "patch" },
     },
   },
 }

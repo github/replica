@@ -84,6 +84,21 @@ describe("RepositoryUserMenu()", () => {
     expect(requestSubmit).toHaveBeenCalledOnce()
   })
 
+  it.each(["Enter", " "])("opens notification settings with %s", (key) => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+    render(
+      <RepositoryUserMenu
+        {...data}
+        notificationSettings={{ label: "Notifications", path: "/notification_settings" }}
+      />,
+      { wrapper: ThemeWrapper },
+    )
+    fireEvent.click(screen.getByRole("button", { name: data.accountMenuLabel }))
+    const item = screen.getByRole("menuitem", { name: "Notifications" })
+    fireEvent.keyDown(item, { key })
+    expect(click).toHaveBeenCalledOnce()
+  })
+
   it("selects system, light, and dark theme modes", () => {
     render(<RepositoryUserMenu {...data} />, { wrapper: ThemeWrapper })
 

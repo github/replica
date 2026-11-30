@@ -99,3 +99,11 @@ export const SaveFailure: Story = {
     data: { ...data, alert: "Notification preferences could not be saved. Try again." },
   },
 }
+export const MutesUnavailable: Story = {
+  args: {
+    data: {
+      ...data,
+      mutedUnavailable: "Some muted prototypes could not be checked. Try again later.",
+    },
+  },
+}

@@ -202,10 +202,8 @@ describe("useCanvasPublication()", () => {
       path === "/api/publish" ? Promise.reject(new Error("Copilot is offline")) : respond(path),
     )
     await act(async () => result.current.publish())
-    expect(result.current.publication).toMatchObject({
-      kind: "failed",
-      detail: "Copilot is offline",
-    })
+    expect(result.current.publication.kind).toBe("failed")
+    expect(result.current.publication.detail).toMatch(/prototype publication.*extension/i)
     const state = props.state!
     rerender({
       ...props,

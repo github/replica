@@ -18,6 +18,7 @@ export function CanvasDialog({
   title,
   closeLabel,
   onClose,
+  closeDisabled = false,
   returnFocusRef,
   descriptionId,
   className,
@@ -26,6 +27,7 @@ export function CanvasDialog({
   title: string
   closeLabel: string
   onClose: () => void
+  closeDisabled?: boolean
   returnFocusRef?: RefObject<HTMLElement | null>
   descriptionId?: string
   className?: string
@@ -67,10 +69,10 @@ export function CanvasDialog({
       className={className ? `canvas-dialog ${className}` : "canvas-dialog"}
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        if (!closeDisabled) onClose()
       }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return
+        if (closeDisabled || event.target !== event.currentTarget) return
         const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
         if (
           event.clientX < left ||
@@ -90,7 +92,10 @@ export function CanvasDialog({
           size="small"
           icon={XIcon}
           aria-label={closeLabel}
-          onClick={onClose}
+          disabled={closeDisabled}
+          onClick={() => {
+            if (!closeDisabled) onClose()
+          }}
         />
       </header>
       {children}

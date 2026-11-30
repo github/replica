@@ -10,6 +10,8 @@ import {
 import { validControlsState } from "../prototype-controls-protocol/valid-state"
 import type { ControlFieldResult } from "./types"
 import { nonDefaultValues } from "../prototype-controls-url/non-default-values"
+import { savedValues } from "../prototype-controls-url/saved-values"
+import { excludeAppOwnedValues } from "../prototype-controls-url/exclude-app-owned-values"
 import type { ControlValues } from "../prototype-controls-url/constants"
 import { encodeControlValues } from "../prototype-controls-url/encode-control-values"
 import { readControlQuery } from "../prototype-controls-url/read-control-query"
@@ -78,12 +80,33 @@ export class ControlsConnection {
     private surface: "canvas" | "build" = "canvas",
   ) {}
   getSnapshot = () => this.state
+  private withoutAppOwned(values: ControlValues, state: ControlsState = this.state): ControlValues {
+    const declarations = new Map(
+      [...this.cachedScopes.values()].map((scope) => [scope.declaration.scope, scope.declaration]),
+    )
+    for (const declaration of state.inactiveDeclarations ?? [])
+      declarations.set(declaration.scope, declaration)
+    for (const scope of state.scopes) declarations.set(scope.declaration.scope, scope.declaration)
+    return excludeAppOwnedValues(values, [...declarations.values()])
+  }
   getControlValues = (): ControlValues => {
-    const values: ControlValues = structuredClone(this.saved?.scopes ?? {})
+    if (!this.state.runtimeAvailable || !["ready", "no-controls"].includes(this.state.status))
+      return {}
+    const values: ControlValues = this.withoutAppOwned(this.saved?.scopes ?? {})
     const scopes = new Map(this.cachedScopes)
     for (const scope of this.state.scopes) scopes.set(scope.declaration.scope, scope)
-    for (const [key, scope] of scopes) values[key] = nonDefaultValues(scope)
+    for (const [key, scope] of scopes) values[key] = savedValues(scope)
     return values
+  }
+  getControlValuesError = (): string => {
+    if (this.state.loading) return "Options are still loading. Wait before sharing settings."
+    if (this.state.storageError) return this.state.storageError
+    if (
+      (!this.state.runtimeAvailable || !["ready", "no-controls"].includes(this.state.status)) &&
+      Object.values(this.saved?.scopes ?? {}).some((values) => Object.keys(values).length > 0)
+    )
+      return "Options are unavailable. Reconnect before sharing settings."
+    return ""
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -93,9 +116,13 @@ export class ControlsConnection {
   }
   private publish(patch: Partial<PanelState>) {
     this.state = { ...this.state, ...patch }
-    this.state.hasResettableValues = Object.values(this.getControlValues()).some(
-      (values) => Object.keys(values).length > 0,
-    )
+    this.state.hasResettableValues =
+      Object.values(this.withoutAppOwned(this.saved?.scopes ?? {})).some(
+        (values) => Object.keys(values).length > 0,
+      ) ||
+      [...this.cachedScopes.values(), ...this.state.scopes].some(
+        (scope) => Object.keys(nonDefaultValues(scope)).length > 0,
+      )
     for (const listener of [...this.listeners]) listener()
   }
   private hasBindingError(scopeId?: string, id?: string) {
@@ -190,7 +217,7 @@ export class ControlsConnection {
           loading: false,
           error:
             this.surface === "build"
-              ? "Build Controls did not connect. Reload the preview or check its definitions."
+              ? "Build Options did not connect. Reload the preview or check its definitions."
               : copy.controlsLocalConnectionFailed,
         })
     }, 6000)
@@ -208,7 +235,7 @@ export class ControlsConnection {
           this.resetForIdentity = true
           this.publish({
             notice:
-              "The checkout identity changed. Controls will use this branch's saved values or defaults.",
+              "The checkout identity changed. Options will use this branch's saved values or defaults.",
           })
         }
         this.retryState = undefined
@@ -279,6 +306,7 @@ export class ControlsConnection {
     if ((data.sequence ?? -1) > this.sequence) {
       if (data.type === "snapshot" && data.controlQuery !== undefined && this.saved) {
         const parsed = readControlQuery(data.controlQuery)
+        const scopes = this.withoutAppOwned(parsed.scopes, data.state)
         const identity = this.saved.identity
         const epoch = this.epoch
         this.stop()
@@ -288,7 +316,7 @@ export class ControlsConnection {
         void this.api({
           method: "POST",
           signal: requests.signal,
-          body: JSON.stringify({ identity, replace: true, scopes: parsed.scopes }),
+          body: JSON.stringify({ identity, replace: true, scopes }),
         })
           .then(() => {
             if (this.epoch !== epoch || requests.signal.aborted) return
@@ -300,7 +328,7 @@ export class ControlsConnection {
             this.publish({
               loading: false,
               storageError:
-                error instanceof Error ? error.message : "Controls history could not be restored.",
+                error instanceof Error ? error.message : "Options history could not be restored.",
             })
           })
         return
@@ -309,7 +337,8 @@ export class ControlsConnection {
         const epoch = this.epoch
         const requests = this.requests
         const parsed = readControlQuery(data.controlQuery)
-        this.saved.scopes = parsed.scopes
+        const scopes = this.withoutAppOwned(parsed.scopes, data.state)
+        this.saved.scopes = scopes
         this.restored.clear()
         this.persisted.clear()
         this.cachedScopes.clear()
@@ -320,15 +349,22 @@ export class ControlsConnection {
           body: JSON.stringify({
             identity: this.saved.identity,
             replace: true,
-            scopes: parsed.scopes,
+            scopes,
           }),
         }).catch((error) => {
           if (this.epoch !== epoch || this.stopped || requests.signal.aborted) return
           this.publish({
             storageError:
-              error instanceof Error ? error.message : "Controls history could not be restored.",
+              error instanceof Error ? error.message : "Options history could not be restored.",
           })
         })
+      }
+      if (this.saved) {
+        const filtered = this.withoutAppOwned(this.saved.scopes, data.state)
+        for (const [scope, values] of Object.entries(filtered))
+          if (JSON.stringify(values) !== JSON.stringify(this.saved.scopes[scope]))
+            this.persistValues(scope, values)
+        this.saved.scopes = filtered
       }
       this.sequence = data.sequence!
       const status = data.state.status
@@ -442,15 +478,20 @@ export class ControlsConnection {
           const values: Record<string, unknown> = Object.fromEntries(
             scope.declaration.controls
               .filter((control) => control.type !== "button")
+              .filter(
+                (control) =>
+                  !(control.binding?.type === "api" && control.binding.initial === "app"),
+              )
               .map((control) => [control.id, structuredClone(control.default)]),
           )
           let discarded = false
           for (const [id, value] of Object.entries(saved)) {
             const control = scope.declaration.controls.find((entry) => entry.id === id)
+            if (control?.binding?.type === "api" && control.binding.initial === "app") continue
             if (!control || valueIssue(control, value)) discarded = true
             else values[id] = value
           }
-          if (Object.keys(values).length)
+          if (scope.declaration.controls.some((control) => control.type !== "button"))
             await this.send("command", {
               operation: "restore",
               scope: key,
@@ -466,7 +507,7 @@ export class ControlsConnection {
               notice:
                 this.surface === "build"
                   ? "Some URL control settings no longer match this page. Defaults were used."
-                  : "Some saved controls no longer match this declaration and were discarded.",
+                  : "Some saved options no longer match this declaration and were discarded.",
             })
         } catch (error) {
           if (this.epoch !== epoch || this.stopped) return
@@ -474,7 +515,7 @@ export class ControlsConnection {
           if (!this.hasBindingError(key))
             this.publish({
               error:
-                error instanceof Error ? error.message : "Saved controls could not be restored.",
+                error instanceof Error ? error.message : "Saved options could not be restored.",
             })
           // A racing app update leaves the panel usable; saved values are never replayed individually.
           this.restored.add(fingerprint)
@@ -494,11 +535,13 @@ export class ControlsConnection {
       this.publish({ loading: this.preparing.size > 0 })
   }
   private persist(scope: ScopeSnapshot) {
+    this.persistValues(scope.declaration.scope, savedValues(scope))
+  }
+  private persistValues(scope: string, values: Record<string, unknown>) {
     if (!this.saved || this.state.storageError) return
-    const values = nonDefaultValues(scope)
     const serialized = JSON.stringify(values)
-    if (this.persisted.get(scope.declaration.scope) === serialized) return
-    this.persisted.set(scope.declaration.scope, serialized)
+    if (this.persisted.get(scope) === serialized) return
+    this.persisted.set(scope, serialized)
     const identity = this.saved.identity
     const epoch = this.epoch
     const signal = this.requests.signal
@@ -512,7 +555,7 @@ export class ControlsConnection {
             signal,
             body: JSON.stringify({
               identity,
-              scope: scope.declaration.scope,
+              scope,
               values,
             }),
           })
@@ -520,10 +563,11 @@ export class ControlsConnection {
             const saved = await this.api()
             this.checkSaved(saved)
             if (this.epoch !== epoch || this.stopped) return
+            saved.scopes = this.withoutAppOwned(saved.scopes)
             this.saved = saved
             await this.send("command", {
               operation: "url",
-              scope: scope.declaration.scope,
+              scope,
               query: encodeControlValues(saved.scopes),
             })
           }
@@ -533,7 +577,7 @@ export class ControlsConnection {
               storageError:
                 this.surface === "build" && error instanceof Error
                   ? `${error.message} Changes remain in memory and are not in the URL.`
-                  : "Controls could not be saved. Changes remain in memory; use Retry to reconnect storage.",
+                  : "Options could not be saved. Changes remain in memory; use Retry to reconnect storage.",
             })
         }
       })
@@ -548,7 +592,7 @@ export class ControlsConnection {
     const epoch = this.epoch
     const scope = this.state.scopes.find((entry) => entry.declaration.scope === scopeId)
     if (!scope) {
-      this.publish({ error: "This controls scope is no longer active." })
+      this.publish({ error: "This options scope is no longer active." })
       return
     }
     const apply = () => this.applyCommand(operation, scopeId, scope.fingerprint, epoch, id, value)
@@ -569,14 +613,14 @@ export class ControlsConnection {
     const scope = this.state.scopes.find((entry) => entry.declaration.scope === scopeId)
     if (!scope || scope.fingerprint !== fingerprint) {
       this.publish({
-        error: "The controls scope or declaration changed. The command was not applied.",
+        error: "The options scope or declaration changed. The command was not applied.",
       })
       return
     }
     this.publish({ error: "" })
     try {
       if (this.state.reconnectRequired)
-        throw new Error("Reconnect controls before sending more commands.")
+        throw new Error("Reconnect options before sending more commands.")
       if (operation === "update" || operation === "action") {
         const control = scope.declaration.controls.find((entry) => entry.id === id)
         if (!control || !scope.snapshot.visible[control.id])
@@ -606,7 +650,7 @@ export class ControlsConnection {
         }
     } catch (error) {
       if (!this.stopped && this.epoch === epoch && !this.hasBindingError(scopeId, id))
-        this.publish({ error: error instanceof Error ? error.message : "Controls command failed." })
+        this.publish({ error: error instanceof Error ? error.message : "Options command failed." })
     }
   }
   async resetAll() {
@@ -655,7 +699,7 @@ export class ControlsConnection {
         error: this.hasBindingError() ? "" : runtimeError,
         notice: runtimeAvailable
           ? ""
-          : "Saved controls were cleared. Runtime defaults could not be restored until the preview reconnects.",
+          : "Saved options were cleared. Runtime defaults could not be restored until the preview reconnects.",
       })
     } catch (error) {
       if (this.epoch === epoch)

@@ -1,13 +1,16 @@
 export const shareCopy = {
   title: "Share prototype",
-  description: "Local and uncommitted changes are not included.",
-  internal: "Internal prototype link",
+  description: "Share a published Build. Local and uncommitted changes are not included.",
+  internal: "Internal link",
   internalDescription:
     "People with GitHub sign-in and repository access can view and comment on the prototype.",
+  internalPinned: (number: number) =>
+    `This link shares Build ${number}. Update Hub to share the latest Build instead.`,
   internalUnavailable: "Internal prototype link unavailable.",
   internalCopy: "Copy internal prototype link",
   internalOpen: "Open internal prototype link",
-  public: "Public share links",
+  fullScreenPreview: "Full screen preview",
+  public: "External links",
   permissionUnknown: "Hub has not confirmed permission to manage public share links.",
   group: "Publish and share",
   back: "Back to preview",
@@ -15,11 +18,11 @@ export const shareCopy = {
     "Anyone with a link can view its Build without signing in, but cannot view or add comments.",
   target: "New links share this published Build:",
   oldBuild: "This is the last published Build, not the current local preview.",
-  includeControlSettings: "Include current control settings",
+  includeControlSettings: "Include current option settings",
   controlSettingsDescription:
-    "Adds settings for all configured pages to the links you copy or open. Saved share links stay unchanged.",
+    "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants.",
   controlSettingsWarning:
-    "Settings for controls that have not been published will not take effect for shared links.",
+    "Settings for options that have not been published will not take effect for shared links.",
   controlSettingsWarningTitle: "Local changes are not in the shared Build",
   label: "Label",
   labelPlaceholder: "Usability review",

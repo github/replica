@@ -11,11 +11,17 @@ class NotificationSettingsController < SuperglueController
     @identity = current_identity
     @preference = NotificationPreference.for_identity(@identity)
     mutes = NotificationMute.where(recipient: @identity).includes(prototype: :repository)
+    @mutes_unavailable = false
     @mutes = mutes.group_by { _1.prototype.repository }.flat_map do |repository, entries|
-      next [] if !repository.authorization.authorized?(Current.user, fresh: true)
+      begin
+        next [] if !repository.authorization.authorized?(Current.user, fresh: true)
 
-      allowed = repository.reviewable_prototypes.where(id: entries.map(&:prototype_id)).ids
-      entries.select { allowed.include?(_1.prototype_id) }
+        allowed = repository.reviewable_prototypes.where(id: entries.map(&:prototype_id)).ids
+        entries.select { allowed.include?(_1.prototype_id) }
+      rescue GithubClient::Error
+        @mutes_unavailable = true
+        []
+      end
     end
     @deployment_enabled = NotificationSetting.enabled?
     @administrator = User.where(id: Current.user.id, hub_admin: true).where.not(github_id: nil).exists?

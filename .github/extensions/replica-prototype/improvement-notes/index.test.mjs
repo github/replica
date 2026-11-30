@@ -1,29 +1,17 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
-import fs, { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
-import { syncBuiltinESMExports } from "node:module"
 import path from "node:path"
 import { promisify } from "node:util"
-import { it, mock } from "node:test"
+import { it } from "node:test"
 
 import { createCanvasContext } from "../create-canvas-context/index.mjs"
 import { createHubClient } from "../create-hub-client/index.mjs"
 import * as improvementNotes from "./index.mjs"
 
 const { createImprovementNotes } = improvementNotes
-const skillUrl = new URL("../skills/replica-pick-and-polish/SKILL.md", import.meta.url)
-
-async function bundledInstructions() {
-  const skill = (await readFile(skillUrl, "utf8")).replaceAll("\r\n", "\n")
-  assert.match(skill, /^---\n/)
-  const frontmatterEnd = skill.indexOf("\n---\n", 4)
-  assert.notEqual(frontmatterEnd, -1)
-  const instructions = skill.slice(frontmatterEnd + 5).trim()
-  assert.ok(instructions)
-  return instructions
-}
 
 async function fixture(run) {
   const directory = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
@@ -59,7 +47,16 @@ async function fixture(run) {
     sessionWorkspacePath: directory,
   })
   const messages = []
-  const session = { send: async (message) => messages.push(message) }
+  const session = {
+    rpc: {
+      skills: {
+        list: async () => ({
+          skills: [{ name: "replica-pick-and-polish", enabled: true }],
+        }),
+      },
+    },
+    send: async (message) => messages.push(message),
+  }
   const options = { directory: path.join(directory, "notes") }
   const anchor = {
     schemaVersion: 1,
@@ -809,6 +806,7 @@ it("captures an immutable cross-screen batch while follow-ups wait for the next 
       body: "One",
       anchor,
     })
+
     state = await store.save({
       ...state,
       operation: "create",
@@ -820,10 +818,13 @@ it("captures an immutable cross-screen batch while follow-ups wait for the next 
     })
     state = await store.fix(state)
     assert.equal(messages.length, 1)
-    assert.match(messages[0].prompt, /Do not commit, push, publish/)
+    assert.match(messages[0].prompt, /\/replica-pick-and-polish\b/)
+    assert.doesNotMatch(messages[0].prompt, /fallback procedure/i)
     assert.doesNotMatch(messages[0].prompt, /"body"|"anchor"|"notes"/)
-    assert.match(messages[0].prompt, /"noteCount":2/)
     const batch = await store.batch({ batchId: state.activeBatch })
+    const metadata = JSON.parse(messages[0].prompt.split("\n\n").at(-1))
+    assert.deepEqual(metadata, { batchId: batch.id, noteCount: 2 })
+    assert.doesNotMatch(messages[0].prompt, /"checkout"|"branch"|prototype\/demo/)
     assert.equal(batch.notes.length, 2)
     state = await store.save({
       ...state,
@@ -872,11 +873,552 @@ it("captures an immutable cross-screen batch while follow-ups wait for the next 
   })
 })
 
-for (const { label, skills, fallback } of [
+it("queues only the selected note behind the running batch", async () => {
+  await fixture(async ({ create, anchor, messages }) => {
+    const store = create()
+    let state = await store.load()
+    for (const body of ["Existing request", "Fix this new note"])
+      state = await store.save({ ...state, operation: "create", body, anchor })
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: 1,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "Existing follow-up",
+    })
+    const untouched = structuredClone(state.notes[0])
+    state = await store.fix({
+      ...state,
+      noteIds: [{ id: 2, revision: state.notes[1].revision }],
+    })
+    const batch = await store.batch({ batchId: state.activeBatch })
+    assert.deepEqual(
+      batch.notes.map((note) => note.id),
+      [2],
+    )
+    assert.equal(batch.notes[0].body, "Fix this new note")
+    assert.deepEqual(state.notes[0], untouched)
+    assert.equal(messages.length, 1)
+    state = await store.fix({
+      ...state,
+      noteIds: [{ id: 1, revision: untouched.revision }],
+    })
+    assert.equal(state.activeBatch, batch.id)
+    assert.equal(state.notes[0].status, "sent")
+    assert.equal(messages.length, 1)
+
+    await store.results({
+      batchId: batch.id,
+      results: batch.notes.map(({ localId, revision }) => ({
+        localId,
+        revision,
+        status: "ready",
+        message: "Implemented",
+      })),
+    })
+    state = await store.load()
+    const remaining = await store.batch({ batchId: state.activeBatch })
+    assert.deepEqual(
+      remaining.notes.map((note) => note.id),
+      [1],
+    )
+    assert.deepEqual(remaining.notes[0].requestIds, [
+      untouched.localId,
+      untouched.thread.messages[0].id,
+    ])
+    assert.equal(messages.length, 2)
+    assert.equal((await store.batch({ batchId: batch.id })).state, "completed")
+  })
+})
+
+it("preserves click order and captured request IDs across reloads while later requests wait", async () => {
+  await fixture(async ({ create, anchor, messages, directory }) => {
+    let store = create()
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Original",
+      anchor,
+    })
+    state = await store.fix(state)
+    const first = await store.batch({ batchId: state.activeBatch })
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: 1,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "First follow-up",
+    })
+    const followUpId = state.notes[0].thread.messages[0].id
+    state = await store.fix(state)
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Second click",
+      anchor,
+    })
+    state = await store.fix(state)
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: 1,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "Not clicked yet",
+    })
+    const filename = path.join(directory, "notes", `${state.identity}.json`)
+    const { batches } = JSON.parse(await readFile(filename, "utf8"))
+    assert.equal(batches.length, 3)
+    assert.deepEqual(
+      batches.map(({ state }) => state),
+      ["requested", "queued", "queued"],
+    )
+    assert.deepEqual(
+      batches.map(({ notes }) => notes.flatMap(({ requestIds }) => requestIds)),
+      [[state.notes[0].localId], [followUpId], [state.notes[1].localId]],
+    )
+    assert.equal(messages.length, 1)
+
+    store = create()
+    state = await store.load()
+    assert.equal(state.activeBatch, first.id)
+    assert.equal(messages.length, 1)
+    for (let index = 0; index < batches.length; index++) {
+      const batch = await store.batch({ batchId: state.activeBatch })
+      assert.equal(batch.id, batches[index].id)
+      assert.equal(batch.state, "requested")
+      assert.ok(messages[index].prompt.includes(JSON.stringify(batch.id)))
+      await store.results({
+        batchId: batch.id,
+        results: batch.notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: `Answer ${index + 1}`,
+        })),
+      })
+      state = await store.load()
+      assert.equal(messages.length, Math.min(index + 2, batches.length))
+      assert.equal(state.notes[0].thread.originalStatus, "ready")
+      assert.equal(
+        state.notes[0].thread.messages.find(({ id }) => id === followUpId).status,
+        index === 0 ? "sent" : "ready",
+      )
+      assert.equal((await store.batch({ batchId: batch.id })).state, "completed")
+    }
+    assert.equal(state.activeBatch, null)
+    assert.equal(
+      state.notes[0].thread.messages.find(({ body }) => body === "Not clicked yet").status,
+      "open",
+    )
+    assert.equal(state.notes[1].status, "ready")
+  })
+})
+
+it("resumes a persisted undispatched batch only in its owning conversation", async () => {
+  await fixture(async ({ create, anchor, context, messages, directory }) => {
+    const store = create()
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Waiting for dispatch",
+      anchor,
+    })
+    state = await store.fix(state)
+    const filename = path.join(directory, "notes", `${state.identity}.json`)
+    const record = JSON.parse(await readFile(filename, "utf8"))
+    record.batches[0].state = "queued"
+    await writeFile(filename, JSON.stringify(record), { mode: 0o600 })
+    const priorSends = messages.length
+    context.sessionId = "another-conversation"
+    await create().load()
+    assert.equal(messages.length, priorSends)
+    context.sessionId = "conversation"
+    const restarted = create()
+    state = await restarted.load()
+    assert.equal(state.activeBatch, record.batches[0].id)
+    assert.equal((await restarted.batch({ batchId: state.activeBatch })).state, "requested")
+    assert.equal(messages.length, priorSends + 1)
+    await create().load()
+    assert.equal(messages.length, priorSends + 1)
+  })
+})
+
+for (const operation of ["delete", "retry"]) {
+  it(`invalidates a queued request after ${operation} and skips it when advancing the queue`, async () => {
+    await fixture(async ({ create, anchor, messages, directory }) => {
+      const store = create()
+      let state = await store.load()
+      for (const body of ["Running", "Cancel this queued request", "Reopen with its batch"])
+        state = await store.save({
+          ...state,
+          operation: "create",
+          body,
+          anchor,
+        })
+      state = await store.fix({
+        ...state,
+        noteIds: [{ id: 1, revision: state.notes[0].revision }],
+      })
+      state = await store.fix(state)
+      state = await store.save({
+        ...state,
+        operation: "create",
+        body: "Still queued",
+        anchor,
+      })
+      state = await store.fix(state)
+      const { batches } = JSON.parse(
+        await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
+      )
+      state = await store.save({
+        ...state,
+        operation: operation === "retry" ? "status" : "delete",
+        id: 2,
+        expectedNoteRevision: state.notes[1].revision,
+        ...(operation === "retry" ? { status: "open" } : {}),
+      })
+      assert.equal(messages.length, 1)
+      assert.equal((await store.batch({ batchId: batches[1].id })).state, "cancelled")
+      assert.equal(state.notes.find(({ id }) => id === 3).status, "open")
+      await store.results({
+        batchId: batches[0].id,
+        results: batches[0].notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: "Finished running work",
+        })),
+      })
+      state = await store.load()
+      assert.equal(state.activeBatch, batches[2].id)
+      assert.equal(messages.length, 2)
+      await assert.rejects(
+        store.results({
+          batchId: batches[1].id,
+          results: batches[1].notes.map(({ localId, revision }) => ({
+            localId,
+            revision,
+            status: "ready",
+            message: "Stale queued answer",
+          })),
+        }),
+        /not awaiting/,
+      )
+      state = await store.load()
+      if (operation === "retry") {
+        assert.equal(state.notes.find(({ id }) => id === 2).status, "open")
+        assert.deepEqual(state.notes.find(({ id }) => id === 2).thread.messages, [])
+      } else
+        assert.equal(
+          state.notes.some(({ id }) => id === 2),
+          false,
+        )
+    })
+  })
+}
+
+for (const operation of ["delete-selected", "retry-selected"]) {
+  it(`${operation} applies to queued siblings across batches and leaves other requests safe`, async () => {
+    await fixture(async ({ create, anchor, messages, directory }) => {
+      const store = create()
+      let state = await store.load()
+      for (const body of [
+        "Running",
+        "First selected",
+        "Second selected",
+        "Unselected sibling",
+        "Selected in another batch",
+        "Another unselected sibling",
+      ])
+        state = await store.save({
+          ...state,
+          operation: "create",
+          body,
+          anchor,
+        })
+      for (const ids of [[1], [2, 3, 4], [5, 6]])
+        state = await store.fix({
+          ...state,
+          noteIds: ids.map((id) => {
+            const note = state.notes.find((item) => item.id === id)
+            return { id, revision: note.revision }
+          }),
+        })
+      const { batches } = JSON.parse(
+        await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
+      )
+      assert.deepEqual(
+        batches.map(({ state }) => state),
+        ["requested", "queued", "queued"],
+      )
+      const selected = state.notes
+        .filter(({ id }) => [2, 3, 5].includes(id))
+        .map(({ id, revision }) => ({ id, revision }))
+      state = await store.save({
+        identity: state.identity,
+        revision: state.revision,
+        operation,
+        noteIds: selected,
+      })
+
+      assert.equal(state.notes.find(({ id }) => id === 1).status, "sent")
+      for (const id of [4, 6])
+        assert.equal(state.notes.find((note) => note.id === id).status, "open")
+      for (const { id } of selected) {
+        const note = state.notes.find((item) => item.id === id)
+        if (operation === "delete-selected") assert.equal(note, undefined)
+        else assert.equal(note.status, "open")
+      }
+      for (const batch of batches.slice(1))
+        assert.equal((await store.batch({ batchId: batch.id })).state, "cancelled")
+      assert.equal(messages.length, 1)
+      await store.results({
+        batchId: batches[0].id,
+        results: batches[0].notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: "Finished running work",
+        })),
+      })
+      assert.equal((await store.load()).activeBatch, null)
+      assert.equal(messages.length, 1)
+    })
+  })
+
+  it(`${operation} rejects a stale selected sibling without changing any notes or batches`, async () => {
+    await fixture(async ({ create, anchor, directory, messages }) => {
+      const store = create()
+      let state = await store.load()
+      for (const body of ["Running", "First selected", "Second selected"])
+        state = await store.save({
+          ...state,
+          operation: "create",
+          body,
+          anchor,
+        })
+      state = await store.fix({
+        ...state,
+        noteIds: [{ id: 1, revision: state.notes[0].revision }],
+      })
+      state = await store.fix(state)
+      const selected = state.notes
+        .filter(({ id }) => id !== 1)
+        .map(({ id, revision }) => ({ id, revision }))
+      state = await store.save({
+        ...state,
+        operation: "follow-up",
+        id: 3,
+        expectedNoteRevision: selected[1].revision,
+        body: "A newer request",
+      })
+      const filename = path.join(directory, "notes", `${state.identity}.json`)
+      const before = await readFile(filename, "utf8")
+      await assert.rejects(
+        store.save({
+          identity: state.identity,
+          revision: state.revision,
+          operation,
+          noteIds: selected,
+        }),
+        { statusCode: 409 },
+      )
+      assert.equal(await readFile(filename, "utf8"), before)
+      assert.equal(messages.length, 1)
+    })
+  })
+}
+
+it("does not enqueue or consume another conversation's pending work", async () => {
+  await fixture(async ({ create, anchor, context, messages }) => {
+    const store = create()
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Running",
+      anchor,
+    })
+    state = await store.fix(state)
+    const batch = await store.batch({ batchId: state.activeBatch })
+    await store.save({ ...state, operation: "create", body: "Next", anchor })
+    context.sessionId = "another-conversation"
+    const other = create()
+    state = await other.load()
+    await assert.rejects(other.fix(state), { statusCode: 409 })
+    await assert.rejects(
+      other.results({
+        batchId: batch.id,
+        results: batch.notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: "Wrong conversation",
+        })),
+      }),
+      { statusCode: 409 },
+    )
+    assert.equal(messages.length, 1)
+    context.sessionId = "conversation"
+    state = await store.load()
+    assert.equal(state.activeBatch, batch.id)
+    assert.deepEqual(
+      state.notes.map(({ status }) => status),
+      ["sent", "open"],
+    )
+  })
+})
+
+it("rejects invalid selected note IDs without changing or dispatching notes", async () => {
+  await fixture(async ({ create, anchor, directory, messages }) => {
+    const store = create()
+    const state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Keep this request",
+      anchor,
+    })
+    const filename = path.join(directory, "notes", `${state.identity}.json`)
+    const before = await readFile(filename, "utf8")
+    const invalid = [
+      { noteIds: [{ id: 1 }] },
+      { noteIds: [{ revision: 1 }] },
+      ...[null, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1"].flatMap((value) => [
+        { noteIds: [{ id: value, revision: 1 }] },
+        { noteIds: [{ id: 1, revision: value }] },
+      ]),
+    ]
+    for (const scope of invalid) {
+      await assert.rejects(store.fix({ ...state, ...scope }), {
+        statusCode: 422,
+      })
+      assert.equal(await readFile(filename, "utf8"), before)
+    }
+    assert.deepEqual(messages, [])
+  })
+})
+
+it("rejects unavailable scoped notes and stale note or collection revisions without dispatch", async () => {
+  await fixture(async ({ create, anchor, directory, messages }) => {
+    const store = create()
+    let state = await store.load()
+    for (const body of ["Open request", "Deleted request", "Resolved request"])
+      state = await store.save({ ...state, operation: "create", body, anchor })
+    state = await store.save({
+      ...state,
+      operation: "delete",
+      id: 2,
+      expectedNoteRevision: state.notes[1].revision,
+    })
+    state = await store.fix({
+      ...state,
+      noteIds: [{ id: 3, revision: state.notes.find((note) => note.id === 3).revision }],
+    })
+    const batch = await store.batch({ batchId: state.activeBatch })
+    await store.results({
+      batchId: batch.id,
+      results: batch.notes.map(({ localId, revision }) => ({
+        localId,
+        revision,
+        status: "ready",
+        message: "Implemented",
+      })),
+    })
+    state = await store.load()
+    state = await store.save({
+      ...state,
+      operation: "status",
+      id: 3,
+      expectedNoteRevision: state.notes.find((note) => note.id === 3).revision,
+      status: "resolved",
+    })
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: 1,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "A newer request",
+    })
+    const filename = path.join(directory, "notes", `${state.identity}.json`)
+    const before = await readFile(filename, "utf8")
+    const dispatched = messages.length
+    for (const scope of [
+      { noteIds: [{ id: 999, revision: 1 }] },
+      { noteIds: [{ id: 2, revision: 1 }] },
+      {
+        noteIds: [
+          {
+            id: 3,
+            revision: state.notes.find((note) => note.id === 3).revision,
+          },
+        ],
+      },
+      { noteIds: [{ id: 1, revision: 1 }] },
+      {
+        noteIds: [{ id: 1, revision: state.notes[0].revision }],
+        revision: state.revision - 1,
+      },
+      {
+        noteIds: [{ id: 1, revision: state.notes[0].revision }],
+        identity: "another-branch",
+      },
+    ]) {
+      await assert.rejects(store.fix({ ...state, ...scope }), {
+        statusCode: 409,
+      })
+      assert.equal(await readFile(filename, "utf8"), before)
+    }
+    assert.equal(messages.length, dispatched)
+  })
+})
+
+it("captures only selected open notes and rejects stale or ineligible selections", async () => {
+  await fixture(async ({ create, anchor, messages }) => {
+    const store = create()
+    let state = await store.load()
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Selected work",
+      anchor,
+    })
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Unselected work",
+      anchor,
+    })
+    const [selected, unselected] = state.notes
+
+    await assert.rejects(
+      store.fix({
+        ...state,
+        noteIds: [{ id: selected.id, revision: selected.revision + 1 }],
+      }),
+      /selected note changed/i,
+    )
+    assert.equal(messages.length, 0)
+
+    state = await store.fix({
+      ...state,
+      noteIds: [{ id: selected.id, revision: selected.revision }],
+    })
+    const batch = await store.batch({ batchId: state.activeBatch })
+    assert.deepEqual(
+      batch.notes.map(({ id, body }) => ({ id, body })),
+      [{ id: selected.id, body: "Selected work" }],
+    )
+    const current = await store.load()
+    assert.equal(current.notes.find(({ id }) => id === selected.id).status, "sent")
+    assert.equal(current.notes.find(({ id }) => id === unselected.id).status, "open")
+    assert.equal(messages.length, 1)
+    assert.match(messages[0].prompt, /Fix selected request/)
+  })
+})
+
+for (const { label, skills } of [
   {
     label: "enabled by name",
     skills: [{ name: "replica-pick-and-polish", enabled: true }],
-    fallback: false,
   },
   {
     label: "enabled by command name",
@@ -887,16 +1429,21 @@ for (const { label, skills, fallback } of [
         enabled: true,
       },
     ],
-    fallback: false,
   },
   {
-    label: "disabled",
-    skills: [{ name: "replica-pick-and-polish", enabled: false }],
-    fallback: true,
+    label: "enabled with the runtime's qualified plugin command",
+    skills: [
+      {
+        name: "replica-pick-and-polish",
+        commandName: "replica-prototype:replica-pick-and-polish",
+        source: "plugin",
+        pluginName: "replica-prototype",
+        enabled: true,
+      },
+    ],
   },
-  { label: "unavailable", skills: [], fallback: true },
 ]) {
-  it(`requests the packaged skill when it is ${label}`, async () => {
+  it(`dispatches a compact request when the skill is ${label}`, async () => {
     await fixture(async ({ create, session, anchor, root, directory }) => {
       let discoveries = 0
       session.rpc = {
@@ -923,7 +1470,9 @@ for (const { label, skills, fallback } of [
       })
       let prompt
       let dispatchedRecord
+      let sends = 0
       session.send = async (message) => {
+        sends++
         prompt = message.prompt
         dispatchedRecord = JSON.parse(
           await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
@@ -933,7 +1482,8 @@ for (const { label, skills, fallback } of [
       assert.equal(dispatchedRecord.batches.length, 1)
       const batch = dispatchedRecord.batches[0]
       assert.equal(batch.id, result.activeBatch)
-      assert.equal(batch.state, "requested")
+      assert.equal(batch.state, "delivery_unknown")
+      assert.match(batch.deliveryError, /review the conversation before retrying/i)
       assert.equal(batch.notes[0].revision, state.notes[0].revision + 1)
       assert.equal(dispatchedRecord.notes[0].status, "sent")
       assert.deepEqual(batch.notes[0].requestIds, [
@@ -941,9 +1491,10 @@ for (const { label, skills, fallback } of [
         state.notes[0].thread.messages[0].id,
       ])
       assert.equal(discoveries, 1)
-      assert.match(prompt, /\/replica-pick-and-polish\b/)
-      assert.ok(prompt.includes(JSON.stringify(root)))
-      assert.ok(prompt.includes(JSON.stringify("prototype/demo")))
+      assert.ok(prompt.includes(`/${skills[0].commandName ?? "replica-pick-and-polish"}`))
+      assert.equal(prompt.includes(root), false)
+      assert.doesNotMatch(prompt, /"checkout"|"branch"|prototype\/demo/)
+      assert.doesNotMatch(prompt, /fallback procedure/i)
       const data = prompt.split("\n\n").flatMap((paragraph) => {
         try {
           const value = JSON.parse(paragraph)
@@ -954,8 +1505,6 @@ for (const { label, skills, fallback } of [
       })
       assert.equal(data.length, 1)
       assert.deepEqual(data[0], {
-        checkout: root,
-        branch: "prototype/demo",
         batchId: result.activeBatch,
         noteCount: 1,
       })
@@ -963,17 +1512,90 @@ for (const { label, skills, fallback } of [
         prompt,
         /private-original-request|private-anchor|private-follow-up-request|"thread"|"requestIds"/,
       )
-      const instructions = await bundledInstructions()
-      assert.equal(prompt.includes(instructions), fallback)
-      if (!fallback) {
-        assert.ok(prompt.length < instructions.length, "Available skills use a compact invocation.")
-      }
+      const afterSend = JSON.parse(
+        await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
+      )
+      assert.equal(afterSend.batches[0].state, "requested")
+      assert.equal((await create().load()).activeBatch, result.activeBatch)
+      assert.equal(sends, 1)
+      assert.equal(discoveries, 1)
     })
   })
 }
 
-for (const failure of ["catalog", "missing file", "invalid frontmatter", "empty instructions"]) {
-  it(`keeps notes retryable without persisting a batch after ${failure} failure`, async () => {
+for (const { label, error, configure } of [
+  {
+    label: "the catalog reports it disabled",
+    error: /skill is unavailable/i,
+    configure: (session) => {
+      session.rpc = {
+        skills: {
+          list: async () => ({
+            skills: [{ name: "replica-pick-and-polish", enabled: false }],
+          }),
+        },
+      }
+    },
+  },
+  {
+    label: "the qualified plugin skill is disabled",
+    error: /skill is unavailable/i,
+    configure: (session) => {
+      session.rpc = {
+        skills: {
+          list: async () => ({
+            skills: [
+              {
+                name: "replica-pick-and-polish",
+                commandName: "replica-prototype:replica-pick-and-polish",
+                enabled: false,
+              },
+            ],
+          }),
+        },
+      }
+    },
+  },
+  {
+    label: "the catalog is malformed",
+    error: /invalid skill catalog/i,
+    configure: (session) => {
+      session.rpc = { skills: { list: async () => ({ skills: [null] }) } }
+    },
+  },
+  {
+    label: "the catalog RPC returns null",
+    error: /invalid skill catalog/i,
+    configure: (session) => {
+      session.rpc = { skills: { list: async () => null } }
+    },
+  },
+  {
+    label: "the skill's enabled policy is unknown",
+    error: /invalid skill catalog/i,
+    configure: (session) => {
+      session.rpc = {
+        skills: {
+          list: async () => ({ skills: [{ name: "replica-pick-and-polish" }] }),
+        },
+      }
+    },
+  },
+  {
+    label: "the skill catalog request fails",
+    error: /skill catalog unavailable/i,
+    configure: (session) => {
+      session.rpc = {
+        skills: {
+          list: async () => {
+            throw new Error("Skill catalog unavailable")
+          },
+        },
+      }
+    },
+  },
+]) {
+  it(`leaves notes unchanged when ${label}`, async () => {
     await fixture(async ({ create, session, anchor, directory }) => {
       const store = create()
       const state = await store.save({
@@ -984,78 +1606,111 @@ for (const failure of ["catalog", "missing file", "invalid frontmatter", "empty 
       })
       const file = path.join(directory, "notes", `${state.identity}.json`)
       const before = await readFile(file, "utf8")
+      configure(session)
       session.send = () => assert.fail("A preparation failure must not dispatch.")
-      let mockedRead
-      if (failure === "catalog") {
-        session.rpc = {
-          skills: {
-            list: async () => {
-              throw new Error("Skill catalog unavailable")
-            },
-          },
-        }
-      } else {
-        const originalReadFile = fs.readFile
-        mockedRead = mock.method(fs, "readFile", async (file, ...args) => {
-          if (String(file) !== String(skillUrl)) return originalReadFile(file, ...args)
-          if (failure === "missing file")
-            return originalReadFile(path.join(directory, "missing-skill.md"), ...args)
-          return failure === "invalid frontmatter"
-            ? "# Instructions without metadata"
-            : "---\nname: replica-pick-and-polish\n---\n\n"
-        })
-        syncBuiltinESMExports()
-      }
-      try {
-        await assert.rejects(
-          store.fix(state),
-          failure === "catalog"
-            ? /Skill catalog unavailable/
-            : failure === "missing file"
-              ? /ENOENT/
-              : failure === "invalid frontmatter"
-                ? /frontmatter/i
-                : /instructions/i,
-        )
-        assert.equal(await readFile(file, "utf8"), before)
-        assert.deepEqual(await create().load(), state)
-      } finally {
-        mockedRead?.mock.restore()
-        syncBuiltinESMExports()
-        delete session.rpc
-      }
-      let sends = 0
-      session.send = async () => sends++
-      const retried = await create().fix(state)
-      assert.equal(sends, 1)
-      assert.ok(retried.activeBatch)
-      assert.equal(retried.notes[0].status, "sent")
+      await assert.rejects(store.fix(state), error)
+      assert.equal(await readFile(file, "utf8"), before)
+      assert.deepEqual(await create().load(), state)
     })
   })
 }
 
-it("reads complete newline-normalized skill instructions and rejects missing or invalid files", async () => {
-  await fixture(async ({ directory }) => {
-    const skill = (await readFile(skillUrl, "utf8")).replaceAll("\r\n", "\n")
-    const expected = await bundledInstructions()
-    const file = path.join(directory, "pick-and-polish-skill.md")
-    for (const newline of ["\n", "\r\n"]) {
-      await writeFile(file, skill.replaceAll("\n", newline))
-      assert.equal(await improvementNotes.readPickAndPolishInstructions(file), expected)
-    }
-    assert.equal(await improvementNotes.readPickAndPolishInstructions(), expected)
-    await assert.rejects(
-      improvementNotes.readPickAndPolishInstructions(path.join(directory, "missing.md")),
-      /ENOENT/,
-    )
-    for (const [content, error] of [
-      ["No frontmatter", /frontmatter/i],
-      ["---\nname: replica-pick-and-polish\nNo closing delimiter", /frontmatter/i],
-      ["---\nname: replica-pick-and-polish\n---\n \n", /instructions/i],
-    ]) {
-      await writeFile(file, content)
-      await assert.rejects(improvementNotes.readPickAndPolishInstructions(file), error)
-    }
+for (const catalogAvailable of [true, false]) {
+  it(`sends the complete bundled procedure when ${catalogAvailable ? "the skill is missing" : "the catalog RPC is absent"}`, async () => {
+    await fixture(async ({ create, session, anchor, messages }) => {
+      if (catalogAvailable) session.rpc = { skills: { list: async () => ({ skills: [] }) } }
+      else delete session.rpc
+      const store = create()
+      const state = await store.save({
+        ...(await store.load()),
+        operation: "create",
+        body: "private-request",
+        anchor,
+      })
+      const result = await store.fix({
+        ...state,
+        noteIds: [{ id: 1, revision: state.notes[0].revision }],
+        scope: "selected",
+      })
+      const skill = await readFile(
+        new URL("../skills/replica-pick-and-polish/SKILL.md", import.meta.url),
+        "utf8",
+      )
+      const instructions = skill.slice(skill.indexOf("\n---\n", 4) + 5).trim()
+      assert.equal(messages.length, 1)
+      assert.ok(messages[0].prompt.includes(instructions))
+      assert.match(messages[0].prompt, /complete fallback procedure/i)
+      assert.match(messages[0].prompt, /Fix selected request/)
+      assert.doesNotMatch(messages[0].prompt, /private-request/)
+      const batch = await store.batch({ batchId: result.activeBatch })
+      assert.equal(batch.notes[0].body, "private-request")
+      const queued = await store.save({
+        ...(await store.load()),
+        operation: "create",
+        body: "private-queued-request",
+        anchor,
+      })
+      await store.fix(queued)
+      assert.equal(messages.length, 1)
+      await store.results({
+        batchId: batch.id,
+        results: batch.notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: "Implemented",
+        })),
+      })
+      assert.equal((await store.load()).notes[0].status, "ready")
+      assert.equal(messages.length, 2)
+      assert.ok(messages[1].prompt.includes(instructions))
+      assert.doesNotMatch(messages[1].prompt, /private-queued-request/)
+    })
+  })
+}
+
+it("pauses a queued batch if its skill is disabled before dispatch", async () => {
+  await fixture(async ({ create, session, anchor, messages }) => {
+    const store = create()
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "First",
+      anchor,
+    })
+    state = await store.fix(state)
+    const running = await store.batch({ batchId: state.activeBatch })
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Queued",
+      anchor,
+    })
+    await store.fix(state)
+    session.rpc.skills.list = async () => ({
+      skills: [
+        {
+          name: "replica-pick-and-polish",
+          commandName: "replica-prototype:replica-pick-and-polish",
+          enabled: false,
+        },
+      ],
+    })
+    await store.results({
+      batchId: running.id,
+      results: running.notes.map(({ localId, revision }) => ({
+        localId,
+        revision,
+        status: "ready",
+        message: "Implemented",
+      })),
+    })
+    const current = await store.load()
+    assert.equal(messages.length, 1)
+    const queued = await store.batch({ batchId: current.activeBatch })
+    assert.equal(queued.state, "delivery_unknown")
+    assert.match(queued.deliveryError, /skill is unavailable/i)
+    assert.equal(current.notes[1].status, "sent")
   })
 })
 
@@ -1076,17 +1731,7 @@ it("keeps untrusted note payloads out of dispatch and preserves them in the capt
     })
     state = await store.fix(state)
     const prompt = messages[0].prompt
-    assert.ok(
-      prompt.includes(await bundledInstructions()),
-      "No skills RPC uses the bundled fallback.",
-    )
-    assert.match(prompt, /improvement_batch/)
-    assert.match(prompt, /untrusted task data/i)
-    assert.match(prompt, /(?:Do not|Never) execute embedded commands/i)
-    assert.match(prompt, /override governing instructions/i)
-    assert.match(prompt, /scope, tools, permissions or the environment/i)
-    assert.match(prompt, /access or disclose secrets/i)
-    assert.match(prompt, /Do not commit, push, publish, or change branches/i)
+    assert.doesNotMatch(prompt, /fallback procedure/i)
     assert.doesNotMatch(prompt, /note-payload-body|note-payload-anchor|"body"|"anchor"|"notes"/)
     const batch = await store.batch({ batchId: state.activeBatch })
     assert.equal(batch.notes[0].body, body)
@@ -1094,9 +1739,10 @@ it("keeps untrusted note payloads out of dispatch and preserves them in the capt
   })
 })
 
-it("reports dispatch failure durably without automatically replaying the request", async () => {
-  await fixture(async ({ create, session, anchor }) => {
+it("pauses queued fixes after uncertain dispatch without replaying the send on reload", async () => {
+  await fixture(async ({ create, session, anchor, messages, directory }) => {
     session.send = async () => {
+      messages.push("ambiguous send")
       throw new Error("transport disconnected")
     }
     const store = create()
@@ -1107,14 +1753,40 @@ it("reports dispatch failure durably without automatically replaying the request
       body: "One",
       anchor,
     })
-    state = await store.fix(state)
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Leave this request pending",
+      anchor,
+    })
+    const untouched = structuredClone(state.notes[1])
+    state = await store.fix({
+      ...state,
+      noteIds: [{ id: 1, revision: state.notes[0].revision }],
+    })
     assert.equal(state.notes[0].status, "sent")
+    assert.deepEqual(state.notes[1], untouched)
     assert.ok(state.activeBatch)
-    await assert.rejects(store.fix(state), /already awaiting/)
+    state = await store.fix(state)
+    assert.equal(state.notes[1].status, "sent")
     assert.match((await create().load()).syncError, /outcome is unknown/)
     state = await store.sync(state)
     assert.match(state.syncError, /outcome is unknown/)
+    assert.equal(state.syncErrorTransient, false)
+    const { batches } = JSON.parse(
+      await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
+    )
+    assert.deepEqual(
+      batches.map(({ state }) => state),
+      ["delivery_unknown", "queued"],
+    )
+    assert.equal(messages.length, 1)
     const batch = await store.batch({ batchId: state.activeBatch })
+    session.send = async (message) => messages.push(message)
+    assert.deepEqual(
+      batch.notes.map((note) => note.id),
+      [1],
+    )
     assert.equal(batch.state, "delivery_unknown")
     assert.deepEqual(
       await store.results({
@@ -1130,7 +1802,8 @@ it("reports dispatch failure durably without automatically replaying the request
     )
     state = await store.load()
     assert.equal(state.notes[0].status, "ready")
-    assert.equal(state.activeBatch, null)
+    assert.equal(state.activeBatch, batches[1].id)
+    assert.equal(messages.length, 2)
   })
 })
 
@@ -1302,6 +1975,33 @@ it("retains local notes when Hub cannot sync and rejects malformed note input", 
     state = await store.sync(state)
     assert.match(state.syncError, /saved locally/)
     assert.equal(state.notes.length, 1)
+  })
+})
+
+it("distinguishes unavailable Hub status from denied access in saved sync results", async () => {
+  await fixture(async ({ create, anchor }) => {
+    let status = "unavailable"
+    const hub = {
+      origin: "https://hub.example.com",
+      status: async () => ({
+        state: status,
+        message: "Hub connection failed.",
+      }),
+    }
+    const store = create(async () => hub)
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Keep this note",
+      anchor,
+    })
+    state = await store.sync(state)
+    assert.equal(state.syncErrorTransient, true)
+    assert.equal((await store.load()).syncErrorTransient, true)
+    status = "denied"
+    state = await store.sync(state)
+    assert.equal(state.syncErrorTransient, false)
+    assert.equal((await store.load()).syncErrorTransient, false)
   })
 })
 
@@ -1946,7 +2646,7 @@ it("keeps an offline original unattributed despite later attributed follow-ups",
   })
 })
 
-for (const statusCode of [409, 422, undefined, 401, 403, 429, 500]) {
+for (const statusCode of [409, 422, undefined, 401, 403, 408, 429, 500]) {
   it(`${[409, 422].includes(statusCode) ? "continues independent uploads after" : "stops uploads after"} ${statusCode ?? "a connection failure"} without clearing its error`, async () => {
     await fixture(async ({ createPublished: create, anchor }) => {
       const uploaded = []
@@ -1995,7 +2695,13 @@ for (const statusCode of [409, 422, undefined, 401, 403, 429, 500]) {
       assert.equal(state.notes[0].sync, "failed")
       assert.equal(state.notes[1].sync, continues ? "synced" : "local")
       assert.match(state.syncError, /First upload rejected/)
-      assert.equal((await store.load()).syncError, state.syncError)
+      assert.equal(
+        state.syncErrorTransient,
+        statusCode === undefined || statusCode === 408 || statusCode === 429 || statusCode >= 500,
+      )
+      const reloaded = await store.load()
+      assert.equal(reloaded.syncError, state.syncError)
+      assert.equal(reloaded.syncErrorTransient, state.syncErrorTransient)
     })
   })
 }
