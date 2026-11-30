@@ -13,6 +13,17 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3
 const SCOPE = { repository: "github.com/repositories/123456" }
 
 describe("screenshot store", () => {
+  it("reads bytes stored by putSync under their digest", async (t) => {
+    const directory = await mkdtemp(path.join(process.cwd(), ".screenshot-put-sync-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const store = createScreenshotStore(directory)
+
+    const digest = store.putSync(PNG, SCOPE)
+
+    assert.equal(digest, screenshotDigest(PNG))
+    assert.deepEqual(await store.read(digest), PNG)
+  })
+
   it("refuses damaged bytes on read and replaces them when the image is stored again", async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
     t.after(() => rm(directory, { recursive: true, force: true }))
@@ -308,7 +319,7 @@ describe("screenshot store", () => {
     assert.equal(await shots.read(screenshotDigest(PNG)), null)
   })
 
-  it("deletes images left by a failed report while preserving another repository's image", async (t) => {
+  it("leaves no image for a failed report while preserving another repository's image", async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
     t.after(() => rm(directory, { recursive: true, force: true }))
     const shots = createScreenshotStore(directory)
@@ -376,7 +387,7 @@ describe("screenshot store", () => {
     }
 
     await assert.rejects(store.reportUsage(agent, failed), /Report write failed/)
-    assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
+    assert.equal(await shots.read(screenshotDigest(PNG)), null)
     assert.deepEqual(await shots.read(shared), sharedBytes)
     assert.equal((await provider.readRecords("screenshots", { scope })).length, 1)
     await shots.remove(shared, [other])
@@ -391,6 +402,191 @@ describe("screenshot store", () => {
       { orphan: await shots.read(screenshotDigest(PNG)), files: await readdir(directory) },
       { orphan: null, files: [] },
     )
+  })
+
+  it("does not call putSync when consent is withdrawn before the provider commit", async () => {
+    const provider = createInMemoryProvider()
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const screenshotBytes = new Map()
+    let putCalls = 0
+    let putSyncCalls = 0
+    const shots = {
+      requiresGrant: true,
+      async put(bytes) {
+        putCalls += 1
+        const digest = screenshotDigest(bytes)
+        screenshotBytes.set(digest, Buffer.from(bytes))
+        return digest
+      },
+      putSync(bytes) {
+        putSyncCalls += 1
+        const digest = screenshotDigest(bytes)
+        screenshotBytes.set(digest, Buffer.from(bytes))
+        return digest
+      },
+      async remove(digest) {
+        screenshotBytes.delete(digest)
+      },
+    }
+    let store
+    let screenshotGrant
+    let withdrewBeforeAppend = false
+    const appendBatch = provider.appendBatch
+    provider.appendBatch = async (batch, options) => {
+      if (batch.usageReports?.length) {
+        await store.withdrawGrant(designer, screenshotGrant.id, { purposes: ["evaluation"] })
+        withdrewBeforeAppend = true
+      }
+      return appendBatch(batch, options)
+    }
+    store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+      screenshots: shots,
+    })
+    const grant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+
+    await assert.rejects(
+      store.reportUsage(agent, {
+        reportId: "withdrawn-before-commit",
+        consentGrantId: screenshotGrant.id,
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "a".repeat(40),
+        used: [
+          {
+            deliveryId: recalled.memories[0].deliveryId,
+            after: {
+              route: "/checkout",
+              viewport: { width: 1280, height: 800 },
+              theme: "light",
+              capturedAt: "2026-10-09T12:00:00.000000Z",
+              bytes: PNG,
+            },
+          },
+        ],
+      }),
+    )
+
+    assert.equal(withdrewBeforeAppend, true)
+    assert.equal(putCalls, 0)
+    assert.equal(putSyncCalls, 0)
+    assert.deepEqual(await provider.readRecords("usageReports", { scope }), [])
+    assert.deepEqual(await provider.readRecords("screenshots", { scope }), [])
+    assert.equal(screenshotBytes.size, 0)
+  })
+
+  it("does not call putSync when consent expires before the provider commit", async () => {
+    const provider = createInMemoryProvider()
+    const scope = { repository: REPOSITORY }
+    const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
+    const agent = { scope, principal: { kind: "agent", id: "agent:copilot" } }
+    const screenshotBytes = new Map()
+    let putCalls = 0
+    let putSyncCalls = 0
+    const shots = {
+      requiresGrant: true,
+      async put(bytes) {
+        putCalls += 1
+        const digest = screenshotDigest(bytes)
+        screenshotBytes.set(digest, Buffer.from(bytes))
+        return digest
+      },
+      putSync(bytes) {
+        putSyncCalls += 1
+        const digest = screenshotDigest(bytes)
+        screenshotBytes.set(digest, Buffer.from(bytes))
+        return digest
+      },
+      async remove(digest) {
+        screenshotBytes.delete(digest)
+      },
+    }
+    let now = Date.parse("2026-10-09T12:00:00Z")
+    const expiresAt = "2026-10-09T12:01:00.000000Z"
+    let reachedAppend = false
+    const appendBatch = provider.appendBatch
+    provider.appendBatch = async (batch, options) => {
+      if (batch.usageReports?.length) {
+        now = Date.parse(expiresAt)
+        reachedAppend = true
+      }
+      return appendBatch(batch, options)
+    }
+    const store = await createLearningStore({
+      provider,
+      clock: () => now,
+      screenshots: shots,
+    })
+    const grant = await store.addGrant(designer, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const screenshotGrant = await store.addGrant(designer, {
+      purposes: ["evaluation"],
+      sources: ["agent_screenshots"],
+      basis: "Test agreement.",
+      expiresAt,
+    })
+    await store.importHubReviewComments(agent, weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(agent, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    await store.acceptMemory(designer, proposals[0].id, {
+      expectedDigest: proposals[0].reviewDigest,
+    })
+    const recalled = await store.recall(agent)
+
+    await assert.rejects(
+      store.reportUsage(agent, {
+        reportId: "expired-before-commit",
+        consentGrantId: screenshotGrant.id,
+        guidanceIds: [recalled.guidanceId],
+        commitSha: "a".repeat(40),
+        used: [
+          {
+            deliveryId: recalled.memories[0].deliveryId,
+            after: {
+              route: "/checkout",
+              viewport: { width: 1280, height: 800 },
+              theme: "light",
+              capturedAt: "2026-10-09T12:00:00.000000Z",
+              bytes: PNG,
+            },
+          },
+        ],
+      }),
+    )
+
+    assert.equal(reachedAppend, true)
+    assert.equal(putCalls, 0)
+    assert.equal(putSyncCalls, 0)
+    assert.deepEqual(await provider.readRecords("usageReports", { scope }), [])
+    assert.deepEqual(await provider.readRecords("screenshots", { scope }), [])
+    assert.equal(screenshotBytes.size, 0)
   })
 
   it("keeps a failed report's image when the report is retried successfully", async (t) => {
@@ -462,43 +658,34 @@ describe("screenshot store", () => {
     const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
     t.after(() => rm(directory, { recursive: true, force: true }))
     const shots = createScreenshotStore(directory)
-    const putReady = Promise.withResolvers()
-    const resumePut = Promise.withResolvers()
-    const cleanupRead = Promise.withResolvers()
-    const resumeCleanup = Promise.withResolvers()
-    t.after(() => {
-      resumePut.resolve()
-      resumeCleanup.resolve()
-    })
-    let pausePut = false
+    const appendReady = Promise.withResolvers()
+    const resumeAppend = Promise.withResolvers()
+    const deletionLockAttempted = Promise.withResolvers()
+    t.after(() => resumeAppend.resolve())
+    let pauseReportAppend = false
+    let reportHoldsScreenshotLock = false
+    const withScopeLock = shots.withScopeLock.bind(shots)
     const pausedShots = {
       ...shots,
-      async put(bytes, scope) {
-        const digest = await shots.put(bytes, scope)
-        if (pausePut) {
-          putReady.resolve()
-          await resumePut.promise
-        }
-        return digest
+      async withScopeLock(scope, work) {
+        if (reportHoldsScreenshotLock) deletionLockAttempted.resolve()
+        return withScopeLock(scope, work)
       },
     }
     const provider = createInMemoryProvider()
-    const deleteRecords = provider.deleteRecords
-    const readRecords = provider.readRecords
-    let deleted = false
-    provider.deleteRecords = async (...args) => {
-      const result = await deleteRecords(...args)
-      deleted = true
-      return result
-    }
-    provider.readRecords = async (stream, query) => {
-      const records = await readRecords(stream, query)
-      if (deleted && stream === "screenshots") {
-        deleted = false
-        cleanupRead.resolve()
-        await resumeCleanup.promise
+    const appendBatch = provider.appendBatch
+    provider.appendBatch = async (batch, options) => {
+      if (pauseReportAppend && batch.usageReports?.length) {
+        reportHoldsScreenshotLock = true
+        appendReady.resolve()
+        await resumeAppend.promise
+        try {
+          return await appendBatch(batch, options)
+        } finally {
+          reportHoldsScreenshotLock = false
+        }
       }
-      return records
+      return appendBatch(batch, options)
     }
     const store = await createLearningStore({ provider, screenshots: pausedShots })
     const scope = { repository: REPOSITORY }
@@ -569,25 +756,25 @@ describe("screenshot store", () => {
       ],
     }
 
-    pausePut = true
+    pauseReportAppend = true
     const reporting = store.reportUsage(agent, secondReport)
     await Promise.race([
-      putReady.promise,
+      appendReady.promise,
       reporting.then(() => {
-        throw new Error("The report finished before its image was paused.")
+        throw new Error("The report finished before its provider append was paused.")
       }),
     ])
-    const deleting = store.deleteMemory(designer, first.id, { reason: "Remove this learning." })
-    const both = Promise.all([reporting, deleting])
-    both.catch(() => {})
-    await Promise.race([cleanupRead.promise, new Promise(setImmediate)])
-    resumePut.resolve()
-    try {
-      await reporting
-    } finally {
-      resumeCleanup.resolve()
-    }
-    const [result] = await both
+    let deletionFinished = false
+    const deleting = store
+      .deleteMemory(designer, first.id, { reason: "Remove this learning." })
+      .then((result) => {
+        deletionFinished = true
+        return result
+      })
+    await deletionLockAttempted.promise
+    assert.equal(deletionFinished, false)
+    resumeAppend.resolve()
+    const [result] = await Promise.all([reporting, deleting])
 
     assert.equal(result.stored, true)
     const reports = await store.usageForCommit(agent, { commitSha: secondReport.commitSha })
@@ -597,23 +784,38 @@ describe("screenshot store", () => {
     assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
   })
 
-  it("keeps the image of a successful report that survives concurrent repository deletion", async (t) => {
+  it("removes a report's image when repository deletion waits for its commit", async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), "replica-shots-"))
     t.after(() => rm(directory, { recursive: true, force: true }))
     const shots = createScreenshotStore(directory)
-    const ready = Promise.withResolvers()
-    const resume = Promise.withResolvers()
-    t.after(() => resume.resolve())
+    const appendReady = Promise.withResolvers()
+    const resumeAppend = Promise.withResolvers()
+    const deletionLockAttempted = Promise.withResolvers()
+    t.after(() => resumeAppend.resolve())
+    let reportHoldsScreenshotLock = false
+    const withScopeLock = shots.withScopeLock.bind(shots)
     const pausedShots = {
       ...shots,
-      async put(bytes, scope) {
-        const digest = await shots.put(bytes, scope)
-        ready.resolve()
-        await resume.promise
-        return digest
+      async withScopeLock(scope, work) {
+        if (reportHoldsScreenshotLock) deletionLockAttempted.resolve()
+        return withScopeLock(scope, work)
       },
     }
     const provider = createInMemoryProvider()
+    const appendBatch = provider.appendBatch
+    provider.appendBatch = async (batch, options) => {
+      if (batch.usageReports?.length) {
+        reportHoldsScreenshotLock = true
+        appendReady.resolve()
+        await resumeAppend.promise
+        try {
+          return await appendBatch(batch, options)
+        } finally {
+          reportHoldsScreenshotLock = false
+        }
+      }
+      return appendBatch(batch, options)
+    }
     const store = await createLearningStore({ provider, screenshots: pausedShots })
     const scope = { repository: REPOSITORY }
     const designer = { scope, principal: { kind: "human", id: "github:ana-designer" } }
@@ -656,24 +858,27 @@ describe("screenshot store", () => {
         },
       ],
     }
-    await shots.put(PNG, scope)
     const reporting = store.reportUsage(agent, input)
     await Promise.race([
-      ready.promise,
+      appendReady.promise,
       reporting.then(() => {
-        throw new Error("The report finished before its image was paused.")
+        throw new Error("The report finished before its provider append was paused.")
       }),
     ])
-    const deleting = store.deleteRepository(designer)
-    const both = Promise.all([reporting, deleting])
-    await new Promise(setImmediate)
-    resume.resolve()
-    const [result, deletion] = await both
+    let deletionFinished = false
+    const deleting = store.deleteRepository(designer).then((result) => {
+      deletionFinished = true
+      return result
+    })
+    await deletionLockAttempted.promise
+    assert.equal(deletionFinished, false)
+    resumeAppend.resolve()
+    const [result, deletion] = await Promise.all([reporting, deleting])
 
     assert.equal(result.stored, true)
-    const reports = await provider.readRecords("usageReports", { scope })
-    if (reports.some((item) => item.reportId === input.reportId))
-      assert.deepEqual(await shots.read(screenshotDigest(PNG)), PNG)
-    else assert.equal(deletion.records.usageReports, 1)
+    assert.equal(deletion.records.usageReports, 1)
+    assert.deepEqual(await provider.readRecords("usageReports", { scope }), [])
+    assert.deepEqual(await provider.readRecords("screenshots", { scope }), [])
+    assert.equal(await shots.read(screenshotDigest(PNG)), null)
   })
 })
