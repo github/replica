@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
-import { createLearningMcpServer } from "../src/mcp.mjs"
+import { createLearningMcpServer, LearningError } from "../src/mcp.mjs"
 
 async function connect(backend, options) {
   const server = createLearningMcpServer(backend, options)
@@ -127,6 +127,45 @@ describe("createLearningMcpServer", () => {
       assert.equal(result.isError, true)
       assert.equal(result.content[0].text, "The learning store could not complete this request.")
       assert.strictEqual(reportedError, backendError)
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
+  it("keeps LearningError details from the agent and reports them to the host", async () => {
+    const knownError = new LearningError(
+      "invalid_input",
+      "Bad file at /Users/ana/private/learning.db.",
+    )
+    const unknownError = new LearningError(
+      "custom_secret_code",
+      "Private path: /Users/ana/private/learning.db.",
+    )
+    const errors = [knownError, unknownError]
+    const reportedErrors = []
+    const { client, server } = await connect(
+      {
+        getGuidance: async () => {
+          throw errors.shift()
+        },
+      },
+      {
+        onError: (error) => {
+          reportedErrors.push(error)
+        },
+      },
+    )
+
+    try {
+      const known = await client.callTool({ name: "get_guidance", arguments: {} })
+      assert.equal(known.content[0].text, "invalid_input: The request was invalid.")
+      assert.strictEqual(reportedErrors[0], knownError)
+
+      const unknown = await client.callTool({ name: "get_guidance", arguments: {} })
+      assert.equal(unknown.content[0].text, "The learning store could not complete this request.")
+      assert.strictEqual(reportedErrors[1], unknownError)
+      assert.equal(reportedErrors.length, 2)
     } finally {
       await client.close()
       await server.close()
