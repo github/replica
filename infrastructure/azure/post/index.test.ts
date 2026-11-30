@@ -887,12 +887,13 @@ it.each([
 it("restarts only the traffic-serving revision without Terraform or rewriting stale saved inputs", async () => {
   const test = await scenario()
 
-  await postSetupAzure(test.target, {
+  const result = await postSetupAzure(test.target, {
     action: "restart",
     run: test.run,
     ui: test.ui,
     request: test.request,
   })
+  expect(result.split("\n")).toContain(test.origin)
 
   expect(test.run.mock.calls.filter(([executable]) => executable === "terraform")).toEqual([])
   const restarts = test.run.mock.calls.filter(

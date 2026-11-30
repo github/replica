@@ -634,8 +634,10 @@ export async function postSetupAzure(
           ? "GitHub sign-in is enabled. Verify the App connection, administrator enrollment, OAuth callback and signed webhooks separately."
           : action === "sign-in"
             ? "Setup access is available. GitHub sign-in remains dependent on the configured App credentials."
-            : `Learning consent was saved. Connect or reconnect Copilot at ${publicOrigin}/settings/copilot to record the administrator's consent; reconnect while the setting is off to clear it.`
-    const setupUrl = action === "sign-in" || action === "github" ? `${publicOrigin}/settings/github/setup` : ""
+            : "Learning consent was saved. Connect or reconnect Copilot to record the administrator's consent; reconnect while the setting is off to clear it."
+    const setupUrl = action === "restart" ? publicOrigin
+      : action === "learning" ? `${publicOrigin}/settings/copilot`
+      : `${publicOrigin}/settings/github/setup`
     return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${setupUrl}\n${result}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}`
   } catch (error) {
     if (changesStarted) {
