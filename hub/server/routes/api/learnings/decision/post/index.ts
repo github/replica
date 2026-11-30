@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express"
 import { z } from "zod"
 
+import { learningIdSchema } from "../../../../../domains/learning/learning-id/index.ts"
 import { readLearningSession } from "../../read-learning-session/index.ts"
 import { readLearningSessionDigest } from "../../read-learning-session-digest/index.ts"
 import { respondLearningError } from "../../respond-learning-error/index.ts"
@@ -46,11 +47,6 @@ const decisionSchema = z.discriminatedUnion("decision", [
     })
     .strict(),
 ])
-const learningIdSchema = z
-  .string()
-  .regex(/^[a-z0-9._~-]+$/i)
-  .refine((value) => value !== "." && value !== "..")
-
 export function post(dependencies: LearningsRouteDependencies): RequestHandler {
   return async (request, response, next) => {
     try {
