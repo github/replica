@@ -71,6 +71,8 @@ The Learnings page lists a repository's learnings under Suggested, Active, and R
 
 For example, before accepting a rejected suggestion again, an administrator can see which learnings it would replace and read any conflicting evidence. Hub counts sources it cannot display without revealing their text. It does not offer to accept a learning whose wording is unavailable. Edits support the same 4,000-character guidance limit as Solo.
 
+On Hub, repository administrators can open **Recent runs** to see whether a run is queued, running, finished, or failed. The list includes results and Copilot usage when available. Only repository administrators see follow-up instructions that identify private exports.
+
 This v2 page intentionally keeps the list-and-detail workflow. It does not expose cross-repository sharing, observed outcomes, or suggested-update review. Local learning mode also shows an activity grid from the run summaries Solo writes to `.replica/learning/activity.jsonl`.
 
 The address holds the whole library state, for example `/repositories/2001/learnings?status=active&q=label&page=2&learning=mem_1`, so the back button and shared links reopen the same view. The page opens on Suggested while any suggestion waits and on Active otherwise. Only an open learning loads its history.
