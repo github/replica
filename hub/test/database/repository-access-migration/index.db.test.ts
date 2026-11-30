@@ -29,8 +29,15 @@ async function withExactMigrationBase(
     try {
       const hubRoot = fileURLToPath(new URL("../../../", import.meta.url))
       const migrationDirectory = join(hubRoot, "schema/migrations")
+      // Later migrations may rely on the access schema this fixture deliberately withholds.
+      const lastAccessMigration = "20261204120000_repository_access_levels"
       const baseMigrations = (await readdir(migrationDirectory, { withFileTypes: true }))
-        .filter((entry) => entry.isDirectory() && !pendingMigrations.includes(entry.name))
+        .filter(
+          (entry) =>
+            entry.isDirectory() &&
+            entry.name <= lastAccessMigration &&
+            !pendingMigrations.includes(entry.name),
+        )
         .map((entry) => entry.name)
         .sort()
       for (const migrationName of baseMigrations) {
