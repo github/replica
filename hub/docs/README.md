@@ -1,6 +1,6 @@
 # Hub documentation
 
-Hub is being rebuilt. The [Hub overview](../README.md) describes what the baseline provides and which product capabilities are not implemented.
+Hub is being rebuilt on `build/hub/new` before integration into `main`. The [Hub overview](../README.md) distinguishes local development, configured hosted capabilities, opt-in services, and current limits.
 
 - [Architecture](architecture.md): accepted stack, boundaries, and non-goals.
 - [Routed frontend](frontend.md): connected routes, API contracts, and the signed-in workspace.

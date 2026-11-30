@@ -61,7 +61,7 @@ It then uses separate protected Terraform state files for the foundation, applic
 
 The wizard builds and pushes a Linux AMD64 image and deploys its immutable digest. On first installation, Hub remains absent while a separate private-network job initializes the database roles. This job has its own temporary managed identity and secret-scoped administrator/password access; neither Hub nor normal setup receives administrator access. After success, the wizard records completion in Key Vault and destroys the temporary job, identity, and grants before invoking the existing serialized release procedure.
 
-The final release stops old revisions, runs migrations and schedule setup, starts Hub, and checks HTTPS readiness. Readiness is not authorization. After installation, use the separate [post-setup menu](#post-setup-configuration) to enable setup access and GitHub sign-in without another build or database setup. Artifact import, hosted previews, and reviews are not available yet.
+The final release stops old revisions, runs migrations and schedule setup, starts Hub, and checks HTTPS readiness. Readiness is not authorization. After installation, use the separate [post-setup menu](#post-setup-configuration) to enable setup access and GitHub sign-in without another build or database setup. A connected GitHub App and compatible repository workflow enable [artifact import](../hub/docs/github-actions-builds.md); configured preview services and storage enable [hosted previews](../hub/docs/build-previews.md); signed-in repository members can use [saved reviews](../hub/docs/review-collaboration.md). Public sharing remains a separate opt-in.
 
 ### Saved configuration and repeat runs
 

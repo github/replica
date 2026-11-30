@@ -10,7 +10,7 @@ Designers create and approve the guidance. People across design, product, and en
 
 Use prototypes to test assumptions and work through questions together. Your team still decides what should ship and how to build it.
 
-Replica is MIT-licensed. You can prototype locally without a server. Hub is being rebuilt and does not yet provide hosted publishing, comments, or deployment.
+Replica is MIT-licensed. You can prototype locally without a server. The new Hub on `build/hub/new` adds an optional shared service for sign-in, saved Builds, previews, reviews, and deployment, but that rebuild still awaits integration into `main`.
 
 ## Try Replica
 
@@ -26,14 +26,14 @@ Replica has four parts:
 | --- | --- |
 | **Starter** | Creates a local prototype project with agent skills and a working app you can adapt. |
 | **Copilot canvas extension** | Opens your local prototype alongside your Copilot conversation. |
-| **Replica Hub (in development)** | Starts an Express API and a routed React frontend. See [Hub development](hub/docs/development.md) for the current local workflow. Hosting and review features are not available yet. |
-| **GitHub build action** | Builds prototype files for upload. It is not needed for local prototyping, and the new Hub cannot receive those files yet. |
+| **Replica Hub (in development)** | Stores repository, Build, preview, and review data behind an Express API and routed React frontend. Run it locally for development or use the configured deployment path described in [Hub deployment](hub/docs/deployment.md). |
+| **GitHub build action** | Builds prototype files and screenshots for a connected Hub to import from GitHub Actions. It is not needed for local prototyping. |
 
 **Ready to make prototypes?** Follow [Get started with Replica](docs/getting-started.md) to install the GitHub Copilot app, add your team's prototyping repository, install the canvas, and create your first local prototype with controls.
 
 **Creating a prototyping repository?** Point your agent at [prototype repository setup](docs/prototype-repository-setup.md). It covers new and existing repositories, getting the starter running locally, and continuing with product guidance or a shared team baseline. Local prototyping needs no Hub.
 
-**Setting up Replica for your organization?** Follow [environment setup](docs/prototype-environment.md) to add shared guidance and starting pages. Hosted publishing and review are not available yet. See [Hub architecture](hub/docs/architecture.md) for what is included and what is not.
+**Setting up Replica for your organization?** Follow [environment setup](docs/prototype-environment.md) to add shared guidance and starting pages. This local team baseline does not require Hub. Operators who want a shared service can review [Hub architecture](hub/docs/architecture.md) and the [Azure installation](infrastructure/README.md).
 
 **How did setup go?** [Share your feedback](https://survey.alchemer.com/s3/9055055/Replica-feedback). It helps us make Replica easier to start.
 
@@ -48,7 +48,9 @@ Replica has four parts:
 
 Keep credentials and real customer data out of prototype repositories. GitHub services and your selected AI provider have their own data handling and terms.
 
-The new Hub does not yet store prototype data, sign people in, or record activity. There is no deployment setup. See [Hub status](hub/README.md).
+Hub stores users, repository access, prototype metadata, imported Build artifacts, reviews, and activity when an operator configures its database, authentication, and artifact storage. Local development can use a fixed local identity and filesystem storage; a hosted installation can use GitHub or Microsoft Entra sign-in and managed storage. Public sharing and the customer-operated decision runtime are separate opt-ins. See [Hub status](hub/README.md), [deployment](hub/docs/deployment.md), and [decision-model control plane](hub/docs/decision-model-control-plane.md).
+
+Hub remains under active development. The Azure path is a reference installation for a named non-production environment, not a managed Replica service or a production-readiness guarantee. Operators remain responsible for credentials, networking, backups, domains, and release operations.
 
 ## Support and contributions
 
