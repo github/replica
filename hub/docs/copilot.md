@@ -17,7 +17,7 @@ Simple and local deployments can instead explicitly select one personal provider
 
 The personal providers attribute usage to the represented individual identity. Hub never falls back between credential modes. Restart every Hub API and worker process together after changing provider configuration.
 
-See [Learning foundation](learning-foundation.md) for the command boundary, storage configuration, and current learning lifecycle.
+For a deployed Hub, an operator configures a provider first, then a Hub administrator completes the one-time connection here. New Azure installations also configure durable learning storage in the installation wizard. See [Enable learnings in a deployed Hub](learning-foundation.md#enable-learnings-in-a-deployed-hub) for the full setup path and existing-installation migration requirements.
 
 ## Administrator flow
 
