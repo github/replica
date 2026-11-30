@@ -78,19 +78,30 @@ export type McpScreenshot = ({ file: string; data?: never } | { data: string; fi
   capturedAt: string
 }
 
+interface LearningMcpOptions {
+  name?: string
+  version?: string
+  /** Asks the agent to submit after every request, not when the session ends. */
+  submitEachRequest?: boolean
+  /** Fixed recovery instructions keyed by error code. Never use request or error text. */
+  errorMessages?: Readonly<Record<string, string>>
+  /** Receives original failures for host-side diagnostics; details are not sent to agents. */
+  onError?: (error: unknown) => void
+}
+
+export interface NotesOnlyLearningMcpBackend extends Omit<LearningMcpBackend, "submitSession"> {
+  submitSession: (input: {
+    sessionId: string
+    pickAndPolishNotes?: PickAndPolishNote[]
+  }) => Promise<unknown>
+}
+
 /** Builds the learning MCP server around a host's backend. Connect a transport. */
 export function createLearningMcpServer(
   backend: LearningMcpBackend,
-  options?: {
-    name?: string
-    version?: string
-    /** Asks the agent to submit after every request, not when the session ends. */
-    submitEachRequest?: boolean
-    /** Limits hosted session submissions to explicitly entered notes. */
-    submitSessionMode?: "conversation" | "notes-only"
-    /** Fixed recovery instructions keyed by error code. Never use request or error text. */
-    errorMessages?: Readonly<Record<string, string>>
-    /** Receives original failures for host-side diagnostics; details are not sent to agents. */
-    onError?: (error: unknown) => void
-  },
+  options?: LearningMcpOptions & { submitSessionMode?: "conversation" },
+): McpServer
+export function createLearningMcpServer(
+  backend: NotesOnlyLearningMcpBackend,
+  options: LearningMcpOptions & { submitSessionMode: "notes-only" },
 ): McpServer

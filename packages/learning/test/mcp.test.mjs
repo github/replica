@@ -118,6 +118,12 @@ describe("createLearningMcpServer", () => {
         sessionId: "hosted-session",
         pickAndPolishNotes: [{ localId: "note-one", body: "Keep the labels visible." }],
       }
+      const conversation = await client.callTool({
+        name: "submit_session",
+        arguments: { ...submission, messages: [{ role: "user", text: "Private conversation" }] },
+      })
+      assert.equal(conversation.isError, true)
+      assert.deepEqual(submitted, [])
       const result = await client.callTool({
         name: "submit_session",
         arguments: submission,

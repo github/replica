@@ -614,7 +614,7 @@ describe("createApp()", () => {
     }
   })
 
-  it("omits MCP request bodies from logs before parsing", async () => {
+  it("omits MCP requests and OAuth token exchanges from logs before parsing", async () => {
     const records: Record<string, unknown>[] = []
     const logger = createLogger({
       destination: { write: (line) => records.push(parseRecord(line)) },
@@ -688,6 +688,18 @@ describe("createApp()", () => {
       expect(JSON.stringify(records)).not.toMatch(
         /private-pick-and-polish-note|malformed-private-note/,
       )
+      const token = await fetch(`http://127.0.0.1:${port}/token`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: "private-fixture-code",
+          code_verifier: "private-fixture-verifier",
+        }),
+      })
+      await token.arrayBuffer()
+      await vi.waitFor(() => expect(records).toHaveLength(3))
+      expect(records[2]).not.toHaveProperty("body")
+      expect(JSON.stringify(records[2])).not.toContain("private-fixture")
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))
