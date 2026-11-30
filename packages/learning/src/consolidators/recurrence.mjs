@@ -269,8 +269,7 @@ export function createRecurrenceConsolidator(options = {}) {
         const contradictions = [...theme.contradicts.values()]
           .map(({ target }) => evidence(target, episodes))
           .sort(
-            (a, b) =>
-              compare(a.episodeId, b.episodeId) || compare(a.eventIds[0], b.eventIds[0]),
+            (a, b) => compare(a.episodeId, b.episodeId) || compare(a.eventIds[0], b.eventIds[0]),
           )
         proposals.push({
           schemaVersion: SCHEMA_VERSIONS.memoryProposal,
