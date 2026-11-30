@@ -144,14 +144,10 @@ export async function createLearningsRouteDependencies(
     if (!location.soloDirectory) {
       return location.repositoryScope === (await getLearningRepositoryScope(database, repositoryId))
     }
-    const repository = await database.repository.findUnique({
-      where: { id: repositoryId },
-      select: { githubRepositoryId: true, localPath: true },
-    })
+    const solo = await findSoloLearningStore(database, repositoryId)
     return (
-      repository?.githubRepositoryId === null &&
-      repository.localPath !== null &&
-      resolve(repository.localPath, ".replica", "learning") === location.soloDirectory
+      solo?.directory === location.soloDirectory &&
+      solo?.repositoryScope === location.repositoryScope
     )
   }
 
