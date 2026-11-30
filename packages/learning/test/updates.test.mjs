@@ -36,6 +36,128 @@ function outcome(id, commit, fields = {}) {
 }
 
 describe("updatesFor()", () => {
+  it("groups replacements by learning and orders combined results", async (t) => {
+    let now = Date.parse("2026-10-09T12:00:00Z")
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => now,
+    })
+    t.after(() => store.close())
+    const grant = await store.addGrant(DESIGNER, {
+      purposes: ["review", "instruction"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(COPILOT, weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(COPILOT, weekOneLabels().labels)
+    const { proposals } = await store.consolidate(COPILOT, {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    const first = proposals[0]
+    const second = await store.proposeMemory(COPILOT, {
+      schemaVersion: "replica.memory-proposal/v1",
+      kind: "rule",
+      themeKey: "another-form-rule",
+      content: "Use clear text for form labels.",
+      evidence: first.evidence,
+      rationale: {
+        recurrence: "Repeated feedback.",
+        expectedBenefit: "Clearer forms.",
+        falsification: "Reviewers still report confusion.",
+      },
+      lifecycle: { action: "new" },
+      consolidator: { id: "manual", version: "1" },
+    })
+    const acceptedFirst = await store.acceptMemory(DESIGNER, first.id, {
+      expectedDigest: first.reviewDigest,
+    })
+    const acceptedSecond = await store.acceptMemory(DESIGNER, second.id, {
+      expectedDigest: second.reviewDigest,
+    })
+
+    const recalled = await store.recall(COPILOT)
+    const byMemory = new Map(recalled.memories.map((memory) => [memory.id, memory]))
+    const usedByCommit = new Map()
+    for (const commit of ["a", "b", "c"]) {
+      const commitSha = commit.repeat(40)
+      await store.reportUsage(COPILOT, {
+        reportId: `multi-update-${commit}`,
+        guidanceIds: [recalled.guidanceId],
+        commitSha,
+        used: [...byMemory.values()].map(({ deliveryId }) => ({ deliveryId })),
+      })
+      const [report] = await store.usageForCommit(COPILOT, { commitSha })
+      usedByCommit.set(commit, new Map(report.used.map((used) => [used.memoryId, used.id])))
+    }
+
+    async function score(usedLearningId, operationId) {
+      return (
+        await store.recordScore(COPILOT, {
+          usedLearningId,
+          operationId,
+          efficiency: 2,
+          followed: "followed",
+          reasoning: "The rule did not settle the label position.",
+          issue: "Labels need a position.",
+          inputs: ["build_diff"],
+          route: { kind: "fusion", fusionTier: "max" },
+        })
+      ).score
+    }
+    let scoreIndex = 0
+    const scoresByMemory = new Map()
+    for (const memory of [acceptedFirst, acceptedSecond]) {
+      const scoresByCommit = new Map()
+      for (const commit of ["a", "b", "c"]) {
+        scoreIndex++
+        const operationId = `00000000-0000-4000-8000-${String(scoreIndex).padStart(12, "0")}`
+        scoresByCommit.set(
+          commit,
+          await score(usedByCommit.get(commit).get(memory.id), operationId),
+        )
+      }
+      scoresByMemory.set(memory.id, scoresByCommit)
+    }
+    async function propose(memory, scoreRecords) {
+      const update = await store.proposeUpdate(COPILOT, {
+        memoryId: memory.id,
+        versionDigest: memory.digest,
+        issueKey: "label-position",
+        issue: "Labels need a position.",
+        content: "Show a visible label above every field.",
+        reasoning: "Naming the position removes the guess.",
+        support: scoreRecords.map(({ id }) => id),
+        route: { kind: "fusion", fusionTier: "max" },
+      })
+      now += 1_000
+      return update.proposal
+    }
+    const firstScores = scoresByMemory.get(acceptedFirst.id)
+    const secondScores = scoresByMemory.get(acceptedSecond.id)
+    await propose(acceptedFirst, [firstScores.get("a"), firstScores.get("b")])
+    await propose(acceptedFirst, [firstScores.get("b"), firstScores.get("c")])
+    await propose(acceptedSecond, [secondScores.get("a"), secondScores.get("b")])
+
+    const updates = await store.updatesFor(DESIGNER, { memoryIds: [first.id, second.id] })
+
+    assert.deepEqual(
+      updates.map(({ memoryId, state }) => [memoryId, state]),
+      [
+        [acceptedFirst.id, "stale"],
+        [acceptedFirst.id, "open"],
+        [acceptedSecond.id, "open"],
+      ],
+    )
+    await assert.rejects(
+      store.updatesFor(DESIGNER, {
+        memoryId: acceptedFirst.id,
+        memoryIds: [acceptedFirst.id],
+      }),
+      { code: "invalid_input" },
+    )
+  })
+
   it("withholds decision reasons when review consent ends or evidence is redacted", async (t) => {
     const store = await createLearningStore({
       provider: createInMemoryProvider(),

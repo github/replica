@@ -2177,6 +2177,7 @@ class LearningStore {
       )
       const [stored] = await this.#read("episodes", context, { ids: candidates })
       const episodeId = stored?.id ?? candidates[0]
+      const episodeIdentity = new Map([[episodeId, `session:${session.sessionId}`]])
       const episodes = stored
         ? []
         : [
@@ -2207,6 +2208,7 @@ class LearningStore {
         )
         const [storedNote] = await this.#read("episodes", context, { ids: noteCandidates })
         const noteId = storedNote?.id ?? noteCandidates[0]
+        episodeIdentity.set(noteId, `note:${note.localId}`)
         if (!storedNote)
           episodes.push(
             sealEpisode(
@@ -2237,7 +2239,7 @@ class LearningStore {
       }
       for (const episode of episodes) assertValid("episode", episode)
       for (const event of events) assertValid("event", event)
-      return { episodeId, episodes, events }
+      return { episodeId, episodes, events, episodeIdentity }
     }
     const append = async (prepared) => {
       if (!prepared.episodes.length && !prepared.events.length) return { episodes: 0, events: 0 }
@@ -2272,17 +2274,21 @@ class LearningStore {
       }
     }
     let prepared = await prepare()
-    // A retry may only send what the first attempt planned. A new edit would mean someone
-    // changed the session meanwhile, and this older copy would undo their change. IDs can
-    // change on retry after a scope migration, so events are matched by what they say.
-    function planKey(event) {
+    // A retry may only send the same edit at the same logical source position. Event IDs can
+    // change after a scope migration, while matching only by text could confuse two notes.
+    function planKey(event, identities) {
       return canonicalJson({
+        source: identities.get(event.episodeId),
+        position: event.payload?.sequence ?? event.type,
         type: event.type,
+        actor: event.actor.id,
         payload: event.payload,
         edit: Boolean(event.supersedes),
       })
     }
-    const planned = new Set(prepared.events.map(planKey))
+    const planned = new Set(
+      prepared.events.map((event) => planKey(event, prepared.episodeIdentity)),
+    )
     let added
     for (let attempt = 0; ; attempt++) {
       try {
@@ -2311,7 +2317,8 @@ class LearningStore {
         }
         expectedObservationFence = await authorize()
         prepared = await prepare()
-        if (prepared.events.some((event) => !planned.has(planKey(event)))) throw error
+        if (prepared.events.some((event) => !planned.has(planKey(event, prepared.episodeIdentity))))
+          throw error
       }
     }
     return {
@@ -3987,7 +3994,10 @@ class LearningStore {
   ) {
     return this.#startWhileConsented(context, "evaluation", start, async () => {
       if (requireSessionEvaluation && !(await this.#allowsSessionEvaluation(context)))
-        throw new LearningError("unavailable", "Chat evaluation consent changed before evaluation.")
+        throw new LearningError(
+          "unavailable",
+          "Chat evaluation consent changed before evaluation or needs an unbounded grant because the commit time is unknown.",
+        )
       const current = await this.evaluationInputs(context, { usedLearningId })
       function key({ sha256, role, route, viewport, theme, capturedAt }) {
         return canonicalJson({ sha256, role, route, viewport, theme, capturedAt })
@@ -3995,6 +4005,32 @@ class LearningStore {
       const allowed = new Set(current.screenshots.map(key))
       if (screenshots.some((shot) => !allowed.has(key(shot))))
         throw new LearningError("unavailable", "Screenshot consent changed before evaluation.")
+    })
+  }
+
+  /**
+   * Start a labeler request only while every observation it will read still allows review.
+   * The labeler calls start after connecting, immediately before sending the batch.
+   */
+  async authorizeLabeling(context, eventIds, start) {
+    assertContext(context)
+    if (
+      !Array.isArray(eventIds) ||
+      !eventIds.length ||
+      eventIds.some((id) => typeof id !== "string" || !RECORD_ID.test(id))
+    )
+      throw new LearningError("invalid_input", "Labeling needs observation event IDs.")
+    const ids = [...new Set(eventIds)]
+    return this.#startWhileConsented(context, "labeling", start, async () => {
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        const batch = ids.slice(offset, offset + 100)
+        const current = await this.queryObservations(context, {
+          purpose: "review",
+          eventIds: batch,
+        })
+        if (current.events.length !== batch.length)
+          throw new LearningError("unavailable", "Consent or feedback changed before labeling.")
+      }
     })
   }
 
@@ -4014,13 +4050,12 @@ class LearningStore {
 
   /** Whether an active grant lets agent sessions be evaluated now. */
   async #allowsSessionEvaluation(context) {
-    const now = this.#now()
     return (await this.listGrants(context)).some(
       ({ grant, activePurposes }) =>
         grant.sources.includes("agent_session") &&
         activePurposes.includes("evaluation") &&
-        (!grant.evidenceFrom || now >= grant.evidenceFrom) &&
-        (!grant.evidenceUntil || now < grant.evidenceUntil),
+        !grant.evidenceFrom &&
+        !grant.evidenceUntil,
     )
   }
 

@@ -560,6 +560,63 @@ describe("scoreUsedLearning()", () => {
     assert.deepEqual(sent, [])
   })
 
+  it("requires an unbounded chat evaluation grant for evidence with unknown time", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const reviewGrant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, reviewGrant)
+    const sessionGrant = await store.addGrant(designer(), {
+      purposes: ["evaluation"],
+      sources: ["agent_session"],
+      evidenceFrom: "2026-10-01T00:00:00.000000Z",
+      evidenceUntil: "2026-10-10T00:00:00.000000Z",
+      basis: "Only dated chats may be evaluated.",
+    })
+    const commitSha = "b".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "unknown-time-evaluation",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    let sends = 0
+    const evaluator = {
+      async evaluate({ authorizeSend }) {
+        return authorizeSend(async () => {
+          sends++
+          return {
+            result: ANSWER,
+            route: { kind: "fusion", fusionTier: "max" },
+            usage: [],
+          }
+        })
+      },
+    }
+
+    await assert.rejects(
+      scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "55555555-5555-4555-8555-555555555555",
+        diff: "diff --git a/form.tsx b/form.tsx",
+        requireSessionEvaluation: true,
+      }),
+      { code: "unavailable" },
+    )
+    assert.equal(sends, 0)
+    assert.equal(
+      (await store.listGrants(designer())).some(({ grant }) => grant.id === sessionGrant.id),
+      true,
+    )
+  })
+
   it("removes known secrets from scoring evidence before sending it to the evaluator", async () => {
     const token = "ghp_" + "a".repeat(36)
     const password = "example-password-123"

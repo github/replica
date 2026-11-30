@@ -2612,8 +2612,12 @@ export function memoryProviderConformance({ name, createProvider }) {
             return inner.appendBatch(batch, options)
           },
         }))
-        if (!provider.manifest().capabilities.includes(DELETE_CAPABILITY)) {
-          t.skip("Provider does not delete records.")
+        if (
+          !provider.manifest().capabilities.includes(DELETE_CAPABILITY) ||
+          provider.atomicObservationFence !== true ||
+          provider.atomicObservationCommit !== true
+        ) {
+          t.skip("Provider cannot guard observation writes and delete records.")
           return
         }
         const grantId = (await store.addGrant(designer(), grantInput())).id
@@ -2671,9 +2675,11 @@ export function memoryProviderConformance({ name, createProvider }) {
         }))
         if (
           !provider.manifest().capabilities.includes(DELETE_CAPABILITY) ||
-          provider.atomicScopeDelete !== true
+          provider.atomicScopeDelete !== true ||
+          provider.atomicObservationFence !== true ||
+          provider.atomicObservationCommit !== true
         ) {
-          t.skip("Provider cannot atomically delete a repository.")
+          t.skip("Provider cannot guard consent during import and repository deletion.")
           return
         }
         const grant = await store.addGrant(designer(), {

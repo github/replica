@@ -39,25 +39,28 @@ function fakeLabeler({ label = () => ({}), usage = [] } = {}) {
   return {
     requests,
     manifest: { id: "copilot", name: "Copilot", version: "test" },
-    async label(request) {
+    async label({ authorizeSend, ...request }) {
       requests.push(structuredClone(request))
-      const asked = request.threads.flatMap((thread) =>
-        thread.comments.filter((comment) => comment.label),
-      )
-      return {
-        labels: asked.map((comment) => ({
-          comment: comment.id,
-          theme: {
-            key: "visible-form-labels",
-            statement: "Show a visible label above every field.",
-          },
-          signal: "accessibility",
-          observation: "observed",
-          stance: "supports",
-          ...label(comment),
-        })),
-        usage,
+      async function send() {
+        const asked = request.threads.flatMap((thread) =>
+          thread.comments.filter((comment) => comment.label),
+        )
+        return {
+          labels: asked.map((comment) => ({
+            comment: comment.id,
+            theme: {
+              key: "visible-form-labels",
+              statement: "Show a visible label above every field.",
+            },
+            signal: "accessibility",
+            observation: "observed",
+            stance: "supports",
+            ...label(comment),
+          })),
+          usage,
+        }
       }
+      return authorizeSend ? authorizeSend(send) : send()
     },
   }
 }
@@ -460,6 +463,7 @@ describe("labelComments()", () => {
     const labeler = fakeLabeler({ usage })
     const wrapper = {
       queryObservations: (...args) => store.queryObservations(...args),
+      authorizeLabeling: (...args) => store.authorizeLabeling(...args),
       annotate: async () => {
         throw new LearningError("storage_corrupt", "Write failed.")
       },
@@ -508,7 +512,10 @@ describe("labelComments()", () => {
         id: "ev_retractedtest1",
       },
     ]
-    const wrapper = { queryObservations: async () => ({ ...observations, events }) }
+    const wrapper = {
+      queryObservations: async () => ({ ...observations, events }),
+      authorizeLabeling: (...args) => store.authorizeLabeling(...args),
+    }
     await assert.rejects(
       labelComments(wrapper, COPILOT, {
         labeler: {
@@ -566,6 +573,7 @@ describe("labelComments()", () => {
         if (++reads > 1) throw undefined
         return store.queryObservations(...args)
       },
+      authorizeLabeling: (...args) => store.authorizeLabeling(...args),
     }
     await assert.rejects(
       labelComments(wrapper, COPILOT, {
@@ -602,6 +610,80 @@ describe("labelComments()", () => {
       assert.doesNotMatch(JSON.stringify(comment), /github:|login|avatar/)
     }
     assert.deepEqual(request.themes, [])
+  })
+
+  it("keeps agent replies out of the labeler's input", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "The team agreed to review agent sessions.",
+    })
+    const agentReply = "I changed the button to blue."
+    await store.importAgentSession(
+      COPILOT,
+      {
+        sessionId: "label-agent-reply",
+        messages: [
+          { role: "user", text: "The button needs more contrast." },
+          { role: "agent", text: agentReply },
+        ],
+      },
+      { grantIds: [grant.id] },
+    )
+    const labeler = fakeLabeler()
+
+    await labelComments(store, COPILOT, { labeler })
+
+    assert.doesNotMatch(JSON.stringify(labeler.requests), /I changed the button to blue/)
+    assert.deepEqual(
+      labeler.requests.flatMap((request) =>
+        request.threads.flatMap((thread) => thread.comments.map((comment) => comment.text)),
+      ),
+      ["The button needs more contrast."],
+    )
+  })
+
+  it("rechecks review consent after the labeler connects and before sending", async () => {
+    const store = await storeWith({ log: lengthened(weekOneLog()) })
+    const [{ grant }] = await store.listGrants(designer())
+    let sends = 0
+    const labeler = {
+      manifest: { id: "fixture", name: "Fixture", version: "test" },
+      async label({ authorizeSend }) {
+        // Connecting the provider can take long enough for consent to change.
+        await store.withdrawGrant(designer(), grant.id, { purposes: ["review"] })
+        return authorizeSend(async () => {
+          sends++
+          return { labels: [], usage: [] }
+        })
+      },
+    }
+
+    await assert.rejects(labelComments(store, COPILOT, { labeler }), { code: "unavailable" })
+    assert.equal(sends, 0)
+  })
+
+  it("rechecks review consent before each labeler send", async () => {
+    const store = await storeWith({ log: lengthened(weekOneLog()) })
+    const [{ grant }] = await store.listGrants(designer())
+    let sends = 0
+    const labeler = {
+      manifest: { id: "fixture", name: "Fixture", version: "test" },
+      async label({ authorizeSend }) {
+        return authorizeSend(async () => {
+          sends++
+          if (sends === 1) await store.withdrawGrant(designer(), grant.id, { purposes: ["review"] })
+          return { labels: [], usage: [] }
+        })
+      },
+    }
+
+    await assert.rejects(labelComments(store, COPILOT, { labeler }), { code: "unavailable" })
+    assert.equal(sends, 1)
   })
 
   it("asks nothing once review consent is withdrawn", async () => {
@@ -888,6 +970,7 @@ describe("labelComments()", () => {
     const usage = [{ model: "test-model", inputTokens: 100, outputTokens: 10, nanoAiu: 25 }]
     const wrapper = {
       queryObservations: (...args) => store.queryObservations(...args),
+      authorizeLabeling: (...args) => store.authorizeLabeling(...args),
       async annotate(...args) {
         await store.annotate(...args)
         throw new LearningError("storage_outcome_unknown", "Response lost after commit.")
@@ -921,6 +1004,7 @@ describe("labelComments()", () => {
         if (++reads > 1) throw new LearningError("storage_corrupt", "Cannot re-read markers.")
         return store.queryObservations(...args)
       },
+      authorizeLabeling: (...args) => store.authorizeLabeling(...args),
       annotate: async () => {
         throw new LearningError("unavailable", "Write failed.")
       },
