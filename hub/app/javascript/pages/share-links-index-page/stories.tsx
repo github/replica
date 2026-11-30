@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
 import { expect } from "storybook/test"
 
 import { prototypeWorkspaceData } from "@/storybook/fixtures/prototype-workspace"
@@ -37,9 +38,16 @@ const data: ShareLinksIndexPageData = {
   copyErrorLabel: "Copy failed",
   copiedLabel: "Copied",
   copyLabel: "Copy link",
+  controlSettingsCopy: {
+    label: "Include current option settings",
+    description:
+      "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants.",
+  },
   deleteLabel: "Delete link",
-  description:
-    "Anyone with a link can view its Build without signing in, but cannot view or add comments. To collect comments, share the Hub prototype link with people who have repository access.",
+  description: "Share a published Build. Local and uncommitted changes are not included.",
+  externalHeading: "External links",
+  externalDescription:
+    "Anyone with a link can view its Build without signing in, but cannot view or add comments.",
   emptyHeading: "No active share links",
   emptyLabel: "Create a link when someone needs signed-out access.",
   form: {
@@ -55,7 +63,7 @@ const data: ShareLinksIndexPageData = {
     labelPlaceholder: "Usability review",
     submitLabel: "Create share link",
   },
-  heading: "Share links",
+  heading: "Share prototype",
   noBuildHeading: "No successful Build",
   noBuildLabel: "A successful Build is required before creating a share link.",
   notice: null,
@@ -67,8 +75,9 @@ const data: ShareLinksIndexPageData = {
   publicSharingEnabled: true,
   disabledLabel:
     "Public sharing is disabled for this Hub. No public links can be created or opened. A Hub administrator must explicitly enable sharing; previously revoked links never return.",
-  internalHeading: "Internal prototype link",
-  internalDescription: "People with repository access can open this prototype.",
+  internalHeading: "Internal link",
+  internalDescription:
+    "People with GitHub sign-in and repository access can view and comment on the prototype.",
   internalCopyLabel: "Copy internal prototype link",
   internalOpenLabel: "Open internal prototype link",
   fullScreenPreviewLabel: "Full screen preview",
@@ -80,11 +89,34 @@ const meta = {
   component: ShareLinksIndexPage,
   args: {
     data,
+    sourceControlQuery: "rc.page.title=%22Welcome%22",
+    controlSettings: {
+      included: false,
+      query: "rc.page.title=%22Welcome%22",
+      error: "",
+      blocked: false,
+      onChange: () => undefined,
+    },
     previewPreference: { fullScreenPreview: true, error: "", onChange: () => undefined },
   },
   render: function ShareLinksStory(args) {
     const previewPreference = useShareFullScreenPreview()
-    return <ShareLinksIndexPage {...args} previewPreference={previewPreference} />
+    const [included, setIncluded] = useState(args.controlSettings?.included ?? false)
+    const controlSettings = args.controlSettings && {
+      ...args.controlSettings,
+      included,
+      query: included ? args.controlSettings.query : "",
+      error: args.controlSettings.blocked && !included ? "" : args.controlSettings.error,
+      blocked: included && args.controlSettings.blocked,
+      onChange: setIncluded,
+    }
+    return (
+      <ShareLinksIndexPage
+        {...args}
+        controlSettings={controlSettings}
+        previewPreference={previewPreference}
+      />
+    )
   },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof ShareLinksIndexPage>
@@ -144,6 +176,36 @@ export const SharingDisabled: Story = {
 export const Single: Story = {
   args: {
     data: { ...data, shareLinks: [shareLink] },
+  },
+}
+
+export const IncludedOptionSettings: Story = {
+  args: {
+    data: { ...data, shareLinks: [shareLink] },
+    controlSettings: { ...meta.args.controlSettings, included: true },
+  },
+}
+
+export const InvalidOptionSettings: Story = {
+  args: {
+    data: { ...data, shareLinks: [shareLink] },
+    controlSettings: {
+      ...meta.args.controlSettings,
+      included: true,
+      blocked: true,
+      error: "Control settings exceed the 8 KB URL limit. Reduce the settings before sharing.",
+    },
+  },
+}
+
+export const OptionPreferenceError: Story = {
+  args: {
+    data: { ...data, shareLinks: [shareLink] },
+    controlSettings: {
+      ...meta.args.controlSettings,
+      included: true,
+      error: "This preference could not be saved. It will only apply while this page is open.",
+    },
   },
 }
 
