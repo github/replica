@@ -180,10 +180,12 @@ export async function findPrototypeDetail(
           : [],
       )
       const buildRecords = builds.map((build) => {
-        const screenshotUrl = (size: BuildScreenshotSize) =>
-          buildArtifactUrl && build.artifacts.some(({ path }) => path === `screenshots/${size}.png`)
-            ? buildArtifactUrl(build.id, prototype.repositoryId, prototype.id, build.number, size)
+        function screenshotUrl(size: BuildScreenshotSize) {
+          return buildArtifactUrl &&
+            build.artifacts.some(({ path }) => path === `screenshots/${size}.png`)
+            ? buildArtifactUrl(build.id, repositoryId, prototypeId, build.number, size)
             : null
+        }
         const desktopDarkScreenshotUrl = screenshotUrl("desktop-dark")
         const narrowDarkScreenshotUrl = screenshotUrl("narrow-dark")
         const privateAddress =
