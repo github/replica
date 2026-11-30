@@ -15,6 +15,7 @@ import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { CommandExecutionError } from "../../installer/command/index.ts"
+import { parseConfig } from "../../installer/config/index.ts"
 import { installationWorkspace } from "../../installer/workspace/index.ts"
 import type { DeploymentConfig, InstallerUI, RunCommand } from "../../installer/types.ts"
 import { installAzure } from "./index.ts"
@@ -1828,4 +1829,51 @@ it.each([
   const beforePreview = releaseRecoveries.filter(({ order }) => order < prepare.mock.invocationCallOrder[0]!)
   expect(beforePreview).toHaveLength(recoversFirst ? 1 : 0)
   expect(releaseRecoveries.length).toBe(beforePreview.length + 1)
+})
+
+it("resumes an owned preview lease before recovering completed provisioning", async () => {
+  const s = await scenario({ existing: true })
+  await withSignIn(s)
+  const lease = randomUUID()
+  await (await leaseOwnership(
+    { config: parseConfig(s.config), directory: installationWorkspace(s.config, s.directory) },
+    "artifactstore",
+    "releases",
+    "deployment.lock",
+    "private-preview",
+  )).save(lease)
+  const order: string[] = []
+  previewStep(order)
+  const recover = vi
+    .spyOn(recovery, "recoverLease")
+    .mockImplementation(async (_context, account, container, blob) => {
+      if (account === "artifactstore" && container === "releases" && blob === "deployment.lock")
+        order.push("recover")
+    })
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (
+      executable === "az" &&
+      args.slice(0, 3).join(" ") === "storage blob show" &&
+      args[args.indexOf("--name") + 1] === "deployment.lock"
+    )
+      return JSON.stringify({ state: "leased", status: "locked", duration: "infinite" })
+    if (
+      executable === "az" &&
+      args.slice(0, 4).join(" ") === "storage blob lease renew" &&
+      args.includes(lease)
+    )
+      return ""
+    if (executable === process.execPath) order.push("release")
+    return s.run(executable, args, options)
+  })
+
+  await installAzure(s.config, { ...s, run })
+
+  expect(order).toEqual(["prepare", "recover", "release", "finish"])
+  expect(
+    recover.mock.calls.filter(
+      ([, account, container, blob]) =>
+        account === "artifactstore" && container === "releases" && blob === "deployment.lock",
+    ),
+  ).toHaveLength(1)
 })
