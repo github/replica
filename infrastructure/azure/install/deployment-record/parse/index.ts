@@ -18,8 +18,8 @@ export function parseDeploymentSummary(value: unknown): DeploymentSummary {
     "sourceDirty",
     "image",
   ]
+  // Newer setup versions may add fields; older versions ignore them instead of rejecting shared inputs.
   if (
-    Object.keys(record).some((key) => !allowed.includes(key)) ||
     typeof record.id !== "string" ||
     !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(record.id) ||
     record.operation !== "deployment" ||
@@ -40,5 +40,7 @@ export function parseDeploymentSummary(value: unknown): DeploymentSummary {
         !/^[a-z0-9][a-z0-9.:/-]+@sha256:[a-f0-9]{64}$/.test(record.image)))
   )
     throw invalid()
-  return record as unknown as DeploymentSummary
+  return Object.fromEntries(
+    Object.entries(record).filter(([key, value]) => allowed.includes(key) && value !== undefined),
+  ) as unknown as DeploymentSummary
 }
