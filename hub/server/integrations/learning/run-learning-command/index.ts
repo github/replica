@@ -275,7 +275,7 @@ export async function runLearningCommand(
         clearTimeout(timer)
         signal?.removeEventListener("abort", abort)
         try {
-          stopProcessTree(child.pid)
+          await stopRemainingProcessGroup(child.pid)
         } catch (stopError) {
           error = new AggregateError(
             [error, stopError],
