@@ -20,7 +20,24 @@ if (directory !== undefined) {
 const report = JSON.stringify({
   arguments: arguments_,
   config,
-  environment: process.env,
+  credentialPresence: {
+    copilotGithubToken: process.env.COPILOT_GITHUB_TOKEN !== undefined,
+    learningDatabaseUrl: process.env.REPLICA_LEARNING_DATABASE_URL !== undefined,
+  },
+  environment: Object.fromEntries(
+    [
+      "HOME",
+      "LANG",
+      "LC_ALL",
+      "PATH",
+      "REPLICA_LEARNING_HUB_POSTGRES",
+      "REPLICA_LEARNING_HUB_REQUIRE_IMPORT",
+      "TMPDIR",
+      "TZ",
+    ]
+      .filter((name) => process.env[name] !== undefined)
+      .map((name) => [name, process.env[name]]),
+  ),
   temporaryDirectory,
   temporaryDirectoryMode: status.mode & 0o777,
 })

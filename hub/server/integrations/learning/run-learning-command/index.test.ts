@@ -61,14 +61,18 @@ describe("runLearningCommand()", () => {
       },
     })) as {
       arguments: string[]
+      credentialPresence: { copilotGithubToken: boolean; learningDatabaseUrl: boolean }
       environment: NodeJS.ProcessEnv
       temporaryDirectory: string
       temporaryDirectoryMode: number
     }
 
     expect(result.arguments).toEqual(["copilot", "status", "--json"])
+    expect(result.credentialPresence).toEqual({
+      copilotGithubToken: true,
+      learningDatabaseUrl: false,
+    })
     expect(result.environment).toEqual({
-      COPILOT_GITHUB_TOKEN: "explicit-token",
       HOME: "/private/home",
       LANG: "en_US.UTF-8",
       LC_ALL: "C",
@@ -90,9 +94,9 @@ describe("runLearningCommand()", () => {
         COPILOT_GITHUB_TOKEN: "ambient-token-must-not-leak",
         PATH: process.env.PATH,
       },
-    })) as { environment: NodeJS.ProcessEnv }
+    })) as { credentialPresence: { copilotGithubToken: boolean } }
 
-    expect(result.environment.COPILOT_GITHUB_TOKEN).toBeUndefined()
+    expect(result.credentialPresence.copilotGithubToken).toBe(false)
   })
 
   it("uses a private Postgres config and passes only explicitly supplied credentials", async () => {
@@ -118,6 +122,7 @@ describe("runLearningCommand()", () => {
     )) as {
       arguments: string[]
       config: string
+      credentialPresence: { copilotGithubToken: boolean; learningDatabaseUrl: boolean }
       environment: NodeJS.ProcessEnv
       temporaryDirectory: string
       temporaryDirectoryMode: number
@@ -137,11 +142,13 @@ describe("runLearningCommand()", () => {
       "github.com/repositories/123",
       "--json",
     ])
+    expect(result.credentialPresence).toEqual({
+      copilotGithubToken: true,
+      learningDatabaseUrl: true,
+    })
     expect(result.environment).toEqual({
       PATH: process.env.PATH,
       TMPDIR: result.temporaryDirectory,
-      COPILOT_GITHUB_TOKEN: "explicit-token",
-      REPLICA_LEARNING_DATABASE_URL: databaseUrl,
       REPLICA_LEARNING_HUB_POSTGRES: "1",
     })
     expect(JSON.parse(result.config)).toMatchObject({
@@ -163,6 +170,9 @@ describe("runLearningCommand()", () => {
       expect(result.config).not.toContain(secret)
       expect(result.arguments.join(" ")).not.toContain(secret)
     }
+    expect(JSON.stringify(result)).not.toContain(databaseUrl)
+    expect(JSON.stringify(result)).not.toContain("learning-password")
+    expect(JSON.stringify(result)).not.toContain("explicit-token")
     expect(result.temporaryDirectoryMode).toBe(0o700)
     await expect(stat(result.temporaryDirectory)).rejects.toMatchObject({ code: "ENOENT" })
   })
@@ -417,13 +427,19 @@ describe("runLearningCommand()", () => {
         COPILOT_GITHUB_TOKEN: "ambient-token-must-not-leak",
         REPLICA_LEARNING_MIGRATION_DATABASE_URL: "migration-url-must-not-leak",
       },
-    })) as { arguments: string[]; environment: NodeJS.ProcessEnv; temporaryDirectory: string }
+    })) as {
+      arguments: string[]
+      credentialPresence: { learningDatabaseUrl: boolean }
+      environment: NodeJS.ProcessEnv
+      temporaryDirectory: string
+    }
 
     expect(result.arguments).toEqual(["copilot", "status", "--json"])
     expect(result.environment).toEqual({
       PATH: process.env.PATH,
       TMPDIR: result.temporaryDirectory,
     })
+    expect(result.credentialPresence.learningDatabaseUrl).toBe(false)
     await expect(stat(result.temporaryDirectory)).rejects.toMatchObject({ code: "ENOENT" })
   })
 
@@ -434,7 +450,7 @@ describe("runLearningCommand()", () => {
         cliPath: resolve(fixtures, "report-runtime.mjs"),
         environment: { PATH: process.env.PATH, REPLICA_LEARNING_DATABASE_URL: "ambient-url" },
       },
-    )) as { arguments: string[]; environment: NodeJS.ProcessEnv }
+    )) as { arguments: string[]; credentialPresence: { learningDatabaseUrl: boolean } }
 
     expect(result.arguments).toEqual([
       "consolidate",
@@ -444,7 +460,7 @@ describe("runLearningCommand()", () => {
       "github.com/repositories/123",
       "--json",
     ])
-    expect(result.environment.REPLICA_LEARNING_DATABASE_URL).toBeUndefined()
+    expect(result.credentialPresence.learningDatabaseUrl).toBe(false)
   })
 
   it("removes the private Postgres config after a failed command", async () => {
