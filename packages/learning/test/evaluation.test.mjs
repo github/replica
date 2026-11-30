@@ -127,7 +127,7 @@ describe("connectCopilot().askBest()", () => {
 })
 
 describe("connectCopilot()", () => {
-  it("passes only runtime settings and ambient auth to the Copilot SDK", async () => {
+  it("passes runtime settings but no host authentication environment to the Copilot SDK", async () => {
     const options = []
     class CopilotClient {
       constructor(given) {
@@ -162,8 +162,9 @@ describe("connectCopilot()", () => {
     assert.equal(ambient.env.HOME, process.env.HOME)
     assert.equal(ambient.env.COPILOT_CLI_PATH, undefined)
     assert.equal(ambient.env.REPLICA_LEARNING_TEST_SECRET, undefined)
-    assert.equal(ambient.env.GITHUB_TOKEN, "ambient-github-token")
-    assert.equal(ambient.env.GH_TOKEN, "ambient-gh-token")
+    assert.equal(ambient.env.GITHUB_TOKEN, undefined)
+    assert.equal(ambient.env.GH_TOKEN, undefined)
+    assert.equal(ambient.useLoggedInUser, true)
     assert.equal(explicit.gitHubToken, "host-token")
     assert.equal(explicit.env.GITHUB_TOKEN, undefined)
     assert.equal(explicit.env.GH_TOKEN, undefined)
