@@ -127,11 +127,11 @@ describe("connectCopilot().askBest()", () => {
 })
 
 describe("connectCopilot()", () => {
-  it("passes runtime settings but no host authentication environment to the Copilot SDK", async () => {
-    const options = []
+  async function runtimeOptions(token) {
+    let options
     class CopilotClient {
       constructor(given) {
-        options.push(given)
+        options = given
       }
       async start() {}
       async stop() {}
@@ -139,25 +139,21 @@ describe("connectCopilot()", () => {
         return { isAuthenticated: true }
       }
     }
-    const keys = ["COPILOT_CLI_PATH", "GITHUB_TOKEN", "GH_TOKEN", "REPLICA_LEARNING_TEST_SECRET"]
-    const previous = new Map(keys.map((key) => [key, process.env[key]]))
-    process.env.COPILOT_CLI_PATH = "/usr/local/bin/copilot"
-    process.env.GITHUB_TOKEN = "ambient-github-token"
-    process.env.GH_TOKEN = "ambient-gh-token"
-    process.env.REPLICA_LEARNING_TEST_SECRET = "unrelated-secret"
-    try {
-      const connection = await connectCopilot({ sdk: { CopilotClient } })
-      await connection.close()
-      const explicit = await connectCopilot({ sdk: { CopilotClient }, token: "host-token" })
-      await explicit.close()
-    } finally {
-      for (const [key, value] of previous) {
-        if (value === undefined) delete process.env[key]
-        else process.env[key] = value
-      }
-    }
+    const connection = await connectCopilot({ sdk: { CopilotClient }, token })
+    await connection.close()
+    return options
+  }
 
-    const [ambient, explicit] = options
+  it("passes runtime settings but no host authentication environment to the Copilot SDK", async (t) => {
+    t.mock.property(process, "env", {
+      ...process.env,
+      COPILOT_CLI_PATH: "/usr/local/bin/copilot",
+      GITHUB_TOKEN: "ambient-github-token",
+      GH_TOKEN: "ambient-gh-token",
+      REPLICA_LEARNING_TEST_SECRET: "unrelated-secret",
+    })
+    const ambient = await runtimeOptions()
+    const explicit = await runtimeOptions("host-token")
     assert.equal(ambient.env.PATH, process.env.PATH)
     assert.equal(ambient.env.HOME, process.env.HOME)
     assert.equal(ambient.env.COPILOT_CLI_PATH, undefined)
@@ -168,6 +164,31 @@ describe("connectCopilot()", () => {
     assert.equal(explicit.gitHubToken, "host-token")
     assert.equal(explicit.env.GITHUB_TOKEN, undefined)
     assert.equal(explicit.env.GH_TOKEN, undefined)
+  })
+
+  it("passes only proxy endpoints to Copilot and keeps bypass and certificate settings", async (t) => {
+    t.mock.property(process, "env", {
+      ...process.env,
+      HTTP_PROXY: "http://agent:example%40value@proxy.example:8080",
+      https_proxy: "https://proxy.example:8443/private-path?key=example#private-fragment",
+      ALL_PROXY: "socks5h://agent@[2001:db8::1]:1080",
+      HTTPS_PROXY: "https://proxy.example:8443",
+      http_proxy: "proxy.example:3128",
+      all_proxy: "http://agent:example@[not-an-address]",
+      NO_PROXY: "localhost,.corp.example,10.0.0.0/8",
+      no_proxy: "[::1],*.internal.example",
+      NODE_EXTRA_CA_CERTS: "/company/ca.pem",
+    })
+    const { env } = await runtimeOptions()
+    assert.equal(env.HTTP_PROXY, "http://proxy.example:8080")
+    assert.equal(env.https_proxy, "https://proxy.example:8443")
+    assert.equal(env.ALL_PROXY, "socks5h://[2001:db8::1]:1080")
+    assert.equal(env.HTTPS_PROXY, "https://proxy.example:8443")
+    assert.equal(env.http_proxy, "proxy.example:3128")
+    assert.equal(env.all_proxy, undefined)
+    assert.equal(env.NO_PROXY, "localhost,.corp.example,10.0.0.0/8")
+    assert.equal(env.no_proxy, "[::1],*.internal.example")
+    assert.equal(env.NODE_EXTRA_CA_CERTS, "/company/ca.pem")
   })
 })
 
