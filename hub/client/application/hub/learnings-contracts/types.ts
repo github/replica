@@ -41,6 +41,7 @@ export interface RejectedLearningResponse {
   content: string | null
   digest: string | null
   state: "rejected" | "retired"
+  replaces: Array<{ id: string; content: string | null }>
   decidedBy: string | null
   decidedAt: string | null
   reason: string | null
@@ -57,6 +58,8 @@ export interface LearningHistoryResponse {
   }>
   evidence: LearningEvidenceResponse[]
   otherEvidenceCount: number
+  contradictions: LearningEvidenceResponse[]
+  otherContradictionsCount: number
 }
 
 export interface LearningRunResponse {

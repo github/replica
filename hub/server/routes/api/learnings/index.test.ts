@@ -48,7 +48,15 @@ function dependencies(
       learnings: [],
       recall: { text: "", count: 0 },
     }),
-    getHistory: vi.fn().mockResolvedValue({ decisions: [], evidence: [], otherEvidenceCount: 0 }),
+    getHistory: vi
+      .fn()
+      .mockResolvedValue({
+        decisions: [],
+        evidence: [],
+        otherEvidenceCount: 0,
+        contradictions: [],
+        otherContradictionsCount: 0,
+      }),
     getCopilot: vi.fn().mockResolvedValue({ state: "connected", connectedBy: "mona" }),
     listRuns: vi.fn().mockResolvedValue({ runs: [], usageCredits: "0", active: null }),
     listActivity: vi.fn().mockResolvedValue([]),
@@ -608,6 +616,7 @@ describe("learning routes", () => {
   })
 
   it("passes edits and reinstatements to the decision boundary", async () => {
+    const content = "a".repeat(3999) + "🙂"
     const decide = vi.fn().mockResolvedValue({ notice: "Learning updated." })
     const deps = dependencies({ decide })
 
@@ -624,6 +633,7 @@ describe("learning routes", () => {
             decision: "edit",
             digest: `sha256:${"a".repeat(64)}`,
             title: "Keep labels visible",
+            content,
             reason: "Clarify the guidance.",
           }),
         })
@@ -646,6 +656,7 @@ describe("learning routes", () => {
               decision: "edit",
               digest: `sha256:${"a".repeat(64)}`,
               title: "Keep labels visible",
+              content,
               reason: "Clarify the guidance.",
             },
           }),
@@ -706,6 +717,8 @@ describe("learning routes", () => {
       ],
       evidence: [],
       otherEvidenceCount: 0,
+      contradictions: [],
+      otherContradictionsCount: 2,
     }
     const getHistory = vi.fn().mockResolvedValue(history)
     const deps = dependencies({
