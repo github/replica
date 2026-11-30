@@ -50,6 +50,8 @@ import { MAX_QUESTION_LEARNINGS, brandCheckQuestions } from "./decision/question
 import { planDecisionTasks } from "./decision/tasks.mjs"
 import { writeDecisionTaskset } from "./decision/taskset.mjs"
 
+const COPILOT_FORM_CONSENT_BASIS = "Agreed in Copilot to learn from chats in this repository."
+
 const USAGE = `replica-learning: capture review evidence, propose learnings, and recall the accepted ones.
 
 Usage: replica-learning <command> [options]
@@ -593,6 +595,27 @@ async function open(session) {
   return opened
 }
 
+async function withDataLock(session, name, run) {
+  const directory = session.environment.dataDirectory
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  return createFileLock({
+    path: path.join(directory, name),
+    timeoutMs: 60 * 60 * 1000,
+  }).run(run)
+}
+
+function withObservationLock(session, run) {
+  return withDataLock(session, "observations.lock", run)
+}
+
+function withLabelingLock(session, run) {
+  return withDataLock(session, "labeling.lock", run)
+}
+
+function withExclusiveObservationLock(session, run) {
+  return withObservationLock(session, () => withLabelingLock(session, run))
+}
+
 async function verifyCheckoutOrigin(session) {
   const expected =
     session.values["expected-origin"] ??
@@ -620,7 +643,6 @@ async function hasAgentSessionEvaluationGrant(session) {
     return await agentSessionEvaluationAllowed(
       store,
       context(session, { kind: "system", id: "system:replica-learning-analysis" }),
-      timestampFromMilliseconds(session.clock()),
     )
   } finally {
     session.opened.splice(session.opened.indexOf(store), 1)
@@ -628,14 +650,81 @@ async function hasAgentSessionEvaluationGrant(session) {
   }
 }
 
-async function agentSessionEvaluationAllowed(store, ctx, now) {
+async function agentSessionEvaluationAllowed(store, ctx) {
   return (await store.listGrants(ctx)).some(
     ({ grant, activePurposes }) =>
       grant.sources.includes("agent_session") &&
       activePurposes.includes("evaluation") &&
-      (!grant.evidenceFrom || now >= grant.evidenceFrom) &&
-      (!grant.evidenceUntil || now < grant.evidenceUntil),
+      !grant.evidenceFrom &&
+      !grant.evidenceUntil,
   )
+}
+
+function learningProcessorDisclosure(config) {
+  const destinations = []
+  const unknown = []
+  const labeler = config.labeling?.labeler ?? "copilot"
+  if (labeler === "copilot") {
+    destinations.push("Labeling: Copilot sends feedback to GitHub Copilot.")
+  } else if (labeler?.module) {
+    unknown.push(`labeler module ${labeler.module}`)
+  } else {
+    unknown.push("configured labeler")
+  }
+
+  const consolidator = config.consolidation?.consolidator ?? "recurrence"
+  if (consolidator === "recurrence") {
+    destinations.push(
+      "Consolidation: built-in recurrence runs locally and sends nothing externally.",
+    )
+  } else if (consolidator === "none") {
+    destinations.push("Consolidation: disabled; no external destination.")
+  } else if (consolidator?.module) {
+    unknown.push(`consolidator module ${consolidator.module}`)
+  } else {
+    unknown.push("configured consolidator")
+  }
+  return { destinations, unknown }
+}
+
+const MAX_EPISODE_GRANTS = 20
+
+function grantsForSessionEvidence(grants, times, hasUndated) {
+  const unbounded = grants.find((grant) => !grant.evidenceFrom && !grant.evidenceUntil)
+  if (hasUndated || !times.length) return unbounded ? [unbounded.id] : []
+
+  const orderedTimes = [...new Set(times)].sort()
+  const selected = []
+  for (let index = 0; index < orderedTimes.length;) {
+    let best
+    let furthest = index - 1
+    for (const grant of grants) {
+      if (
+        (grant.evidenceFrom && orderedTimes[index] < grant.evidenceFrom) ||
+        (grant.evidenceUntil && orderedTimes[index] >= grant.evidenceUntil)
+      )
+        continue
+      let end = index
+      while (
+        end + 1 < orderedTimes.length &&
+        (!grant.evidenceUntil || orderedTimes[end + 1] < grant.evidenceUntil)
+      )
+        end++
+      if (end > furthest) {
+        best = grant
+        furthest = end
+      }
+    }
+    if (!best) return []
+    selected.push(best.id)
+    if (selected.length > MAX_EPISODE_GRANTS)
+      throw new LearningError(
+        "invalid_input",
+        `This session needs more than ${MAX_EPISODE_GRANTS} grants to cover all evidence. Add a grant with a wider evidence window.`,
+      )
+    index = furthest + 1
+  }
+  return selected
 }
 
 function redactionFollowUpLines(followUps) {
@@ -963,10 +1052,16 @@ async function importHub(session) {
   if (!session.values.grant?.length)
     throw new UsageError("Name the consent grant that covers these comments with --grant.")
   const { store } = await open(session)
-  const result = await store.importHubReviewComments(context(session, actor(session)), log, {
-    grantIds: session.values.grant,
-    redactDeleted: session.values["redact-deleted"] === true,
-  })
+  function importComments() {
+    return store.importHubReviewComments(context(session, actor(session)), log, {
+      grantIds: session.values.grant,
+      redactDeleted: session.values["redact-deleted"] === true,
+    })
+  }
+  const result =
+    session.values["redact-deleted"] === true
+      ? await withExclusiveObservationLock(session, importComments)
+      : await withObservationLock(session, importComments)
   const { collection } = result
   session.out(
     result,
@@ -1002,9 +1097,11 @@ async function importSession(session) {
   if (principal.kind !== "agent")
     throw new UsageError("Name the agent that ran the session with --actor agent:<name>.")
   const { store } = await open(session)
-  const result = await store.importAgentSession(context(session, principal), input, {
-    grantIds: session.values.grant,
-  })
+  const result = await withObservationLock(session, () =>
+    store.importAgentSession(context(session, principal), input, {
+      grantIds: session.values.grant,
+    }),
+  )
   session.out(
     result,
     [
@@ -1027,7 +1124,9 @@ async function label(session) {
   const data = await readJsonFile(session, argument(session, 1, "labels file"))
   const labels = Array.isArray(data) ? data : data?.labels
   const { store } = await open(session)
-  const created = await store.annotate(context(session, actor(session, { required: true })), labels)
+  const created = await withLabelingLock(session, () =>
+    store.annotate(context(session, actor(session, { required: true })), labels),
+  )
   session.out(
     { added: created.map((event) => event.id) },
     `Added ${created.length} label(s)${created.length < labels.length ? `; ${labels.length - created.length} were already recorded` : ""}.`,
@@ -1052,13 +1151,15 @@ async function labelUnlabeled(session) {
   let cleanupError
   try {
     const principal = { kind: "agent", id: `agent:${labeler.manifest.id}` }
-    result = await labelComments(store, context(session, principal), {
-      labeler,
-      limit: positive(session.values.limit, "--limit", 400),
-      maxRequests,
-      since: time(session, session.values.since, "--since"),
-      relabel: session.values.relabel,
-    })
+    result = await withLabelingLock(session, () =>
+      labelComments(store, context(session, principal), {
+        labeler,
+        limit: positive(session.values.limit, "--limit", 400),
+        maxRequests,
+        since: time(session, session.values.since, "--since"),
+        relabel: session.values.relabel,
+      }),
+    )
   } catch (error) {
     failure = error instanceof UsageError ? error : labelingError(error)
   }
@@ -1423,9 +1524,11 @@ async function redact(session) {
     throw new UsageError("Say why the comment is being removed with --reason.")
   const principal = person(session)
   const { store } = await open(session)
-  const result = await store.redactComment(context(session, principal), eventId, {
-    reason: session.values.reason,
-  })
+  const result = await withExclusiveObservationLock(session, () =>
+    store.redactComment(context(session, principal), eventId, {
+      reason: session.values.reason,
+    }),
+  )
   session.out(
     result,
     [
@@ -1447,10 +1550,12 @@ async function redactHubComment(session) {
     throw new UsageError("--comment needs a Hub comment ID, a positive whole number.")
   const principal = person(session)
   const { store } = await open(session)
-  const result = await store.redactHubComment(
-    context(session, principal),
-    commentId,
-    session.values.reason === undefined ? {} : { reason: session.values.reason },
+  const result = await withExclusiveObservationLock(session, () =>
+    store.redactHubComment(
+      context(session, principal),
+      commentId,
+      session.values.reason === undefined ? {} : { reason: session.values.reason },
+    ),
   )
   session.out(
     { commentId, removed: result.redacted.length, ...result },
@@ -1722,7 +1827,7 @@ async function analyze(session) {
           )
             throw new LearningError(
               "grant_inactive",
-              "Agent-session evaluation consent was withdrawn before commit analysis started.",
+              "Agent-session evaluation needs an active unbounded grant because commit evidence time is unknown.",
             )
           if (diff) await writeFile(diffFile, diff, { mode: 0o600 })
           for (const used of reports.flatMap((report) => report.used)) {
@@ -1737,7 +1842,7 @@ async function analyze(session) {
             )
               throw new LearningError(
                 "grant_inactive",
-                "Agent-session evaluation consent was withdrawn before commit analysis completed.",
+                "Agent-session evaluation needs an active unbounded grant because commit evidence time is unknown.",
               )
             // The same ID for the same use, so a second run keeps the first score.
             const result = await step("score", [
@@ -2180,14 +2285,17 @@ async function serveMcp(session) {
     )?.grant.id
   }
   async function sessionEvaluationAllowed(store, ctx) {
-    return agentSessionEvaluationAllowed(store, ctx, timestampFromMilliseconds(session.clock()))
+    return agentSessionEvaluationAllowed(store, ctx)
   }
   async function sessionGrants(store, ctx) {
+    const requiresExplicitGrant =
+      learningProcessorDisclosure(session.environment.config).unknown.length > 0
     return (await store.listGrants(ctx)).filter(
       ({ grant, activePurposes }) =>
         startedWith(grant) &&
         grant.sources.includes("agent_session") &&
-        activePurposes.includes("review"),
+        activePurposes.includes("review") &&
+        (!requiresExplicitGrant || grant.basis !== COPILOT_FORM_CONSENT_BASIS),
     )
   }
   // A checkout without a GitHub repository is named by its folder in forms.
@@ -2211,6 +2319,14 @@ async function serveMcp(session) {
   /** Asks the person to agree to learning from chats, and records their consent. */
   async function askToLearn() {
     if (!canAskPerson()) return []
+    const processors = learningProcessorDisclosure(session.environment.config)
+    if (processors.unknown.length) {
+      const add = `${decisionCommandPrefix(session, { includeGrants: false })} grants add --purpose review --purpose instruction --purpose evaluation --source agent_session --basis 'Agreed to learn from chats in this repository.' --by github:YOUR_LOGIN`
+      throw new LearningError(
+        "unsupported",
+        `The configured ${processors.unknown.join(" and ")} processor does not declare its destination. Review it and record an explicit grant before sharing chats: ${add}`,
+      )
+    }
     const choice = session.environment.config.memory?.provider
     let manifest
     if (choice && typeof choice === "object" && typeof choice.module === "string") {
@@ -2236,6 +2352,7 @@ async function serveMcp(session) {
     const answer = await localLearning.askConsent(askPerson, {
       repository: repositoryName,
       storageLocation,
+      processorDestinations: processors.destinations,
       login,
       screenshotsAvailable,
       grantManagement: consentGrantCommands(session),
@@ -2246,7 +2363,7 @@ async function serveMcp(session) {
       const grant = await store.addGrant(ctx, {
         purposes: ["review", "instruction", "evaluation"],
         sources: ["agent_session"],
-        basis: "Agreed in Copilot to learn from chats in this repository.",
+        basis: COPILOT_FORM_CONSENT_BASIS,
       })
       if (answer.screenshots && screenshotsAvailable)
         await store.addGrant(ctx, {
@@ -2445,21 +2562,11 @@ async function serveMcp(session) {
           }
         }
         if (!times.length && !hasUndated) times.push(now)
-        function covers(grant, at) {
-          return (
-            (!grant.evidenceFrom || at >= grant.evidenceFrom) &&
-            (!grant.evidenceUntil || at < grant.evidenceUntil)
-          )
-        }
         async function eligibleGrants() {
           const grants = (await withStore((store, ctx) => sessionGrants(store, ctx))).map(
             ({ grant }) => grant,
           )
-          return (!hasUndated ||
-            grants.some((grant) => !grant.evidenceFrom && !grant.evidenceUntil)) &&
-            times.every((at) => grants.some((grant) => covers(grant, at)))
-            ? grants.map((grant) => grant.id)
-            : []
+          return grantsForSessionEvidence(grants, times, hasUndated)
         }
         let grantIds = await eligibleGrants()
         if (!grantIds.length && !session.values.grant?.length) {
@@ -2469,7 +2576,7 @@ async function serveMcp(session) {
         if (!grantIds.length)
           throw new LearningError(
             "grant_inactive",
-            `No active chat grant covers all submitted evidence. ${noConsentMessage()}`,
+            `${hasUndated ? "Undated session evidence needs an unbounded grant." : "No active chat grant covers all submitted evidence."} ${noConsentMessage()}`,
           )
         const notes = input.pickAndPolishNotes
         if (notes && new Set(notes.map((note) => note.localId)).size !== notes.length)
@@ -2517,9 +2624,11 @@ async function serveMcp(session) {
         addBatch()
         const imports = []
         try {
-          await withStore(async (store, ctx) => {
-            for (const chunk of chunks)
-              imports.push(await store.importAgentSession(ctx, chunk, { grantIds }))
+          await withObservationLock(session, async () => {
+            await withStore(async (store, ctx) => {
+              for (const chunk of chunks)
+                imports.push(await store.importAgentSession(ctx, chunk, { grantIds }))
+            })
           })
         } finally {
           if (imports.some((item) => item.addedEpisodes || item.addedEvents))
@@ -2745,7 +2854,9 @@ async function deleteRepository(session) {
     throw new UsageError(
       `Confirm with --confirm ${names.at(-1) ?? names[0]} to delete this repository's records.`,
     )
-  const result = await store.deleteRepository(context(session, principal))
+  const result = await withExclusiveObservationLock(session, () =>
+    store.deleteRepository(context(session, principal)),
+  )
   session.out(
     result,
     `Deleted ${deletedCount(result)} record(s) and ${result.memories} learning version(s).\n${OUTSIDE_THE_STORE}`,

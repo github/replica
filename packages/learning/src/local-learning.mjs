@@ -269,6 +269,7 @@ function sendDeferred(port, token, job) {
   return new Promise((resolve, reject) => {
     const socket = createConnection({ host: "127.0.0.1", port })
     socket.setEncoding("utf8")
+    const clientNonce = randomUUID()
     let response = ""
     let authenticated = false
     let done = false
@@ -280,6 +281,7 @@ function sendDeferred(port, token, job) {
       else resolve()
     }
     socket.setTimeout(5000, () => finish(new Error("Deferred analysis scheduler timed out.")))
+    socket.on("connect", () => socket.write(`${JSON.stringify({ clientNonce })}\n`))
     socket.on("data", (chunk) => {
       response += chunk.toString()
       const newline = response.indexOf("\n")
@@ -289,12 +291,18 @@ function sendDeferred(port, token, job) {
       if (authenticated && line === "queued") {
         finish()
       } else {
-        const [nonce, proof] = line.split(" ")
+        let challenge
+        try {
+          challenge = JSON.parse(line)
+        } catch {
+          challenge = null
+        }
         // A stale port can belong to another process, so verify it before sending the job.
         if (
           authenticated ||
-          !/^[0-9a-f-]{36}$/.test(nonce) ||
-          !validMac(token, `server ${nonce}`, proof)
+          challenge?.clientNonce !== clientNonce ||
+          !/^[0-9a-f-]{36}$/.test(challenge?.serverNonce) ||
+          !validMac(token, `server ${clientNonce} ${challenge.serverNonce}`, challenge?.proof)
         ) {
           const error = new Error("Could not verify the deferred analysis scheduler.")
           error.code = "SCHEDULER_UNTRUSTED"
@@ -302,7 +310,7 @@ function sendDeferred(port, token, job) {
         }
         authenticated = true
         const payload = JSON.stringify(job)
-        const mac = schedulerMac(token, `job ${nonce} ${payload}`)
+        const mac = schedulerMac(token, `job ${clientNonce} ${challenge.serverNonce} ${payload}`)
         socket.write(`${JSON.stringify({ payload, mac })}\n`)
       }
     })
@@ -341,41 +349,61 @@ export async function runDeferredAnalysis(directory) {
   let idle
   const server = createServer((socket) => {
     let request = ""
-    const nonce = randomUUID()
+    const serverNonce = randomUUID()
+    let clientNonce
     socket.setEncoding("utf8")
-    socket.write(`${nonce} ${schedulerMac(token, `server ${nonce}`)}\n`)
     socket.setTimeout(5000, () => socket.destroy())
     socket.on("error", () => socket.destroy())
     socket.on("data", (chunk) => {
       request += chunk.toString()
       if (request.length > 4 * 1024 * 1024) return socket.destroy()
-      const newline = request.indexOf("\n")
-      if (newline < 0) return
-      const line = request.slice(0, newline)
-      request = request.slice(newline + 1)
-      try {
-        const { payload, mac } = JSON.parse(line)
-        if (typeof payload !== "string" || !validMac(token, `job ${nonce} ${payload}`, mac))
-          return socket.end("no\n")
-        const job = JSON.parse(payload)
-        if (
-          closing ||
-          job.dataDirectory !== directory ||
-          typeof job.cwd !== "string" ||
-          !Array.isArray(job.args) ||
-          job.args.some((arg) => typeof arg !== "string") ||
-          !job.env ||
-          typeof job.env !== "object" ||
-          !/^[0-9a-f]{64}$/.test(job.key) ||
-          (pending.size >= 1000 && !pending.has(job.key))
-        )
-          return socket.end("no\n")
-        pending.set(job.key, job)
-        socket.end("queued\n")
-        clearTimeout(idle)
-        void drain()
-      } catch {
-        socket.end("no\n")
+      while (true) {
+        const newline = request.indexOf("\n")
+        if (newline < 0) return
+        const line = request.slice(0, newline)
+        request = request.slice(newline + 1)
+        try {
+          if (!clientNonce) {
+            const challenge = JSON.parse(line)
+            if (!/^[0-9a-f-]{36}$/.test(challenge?.clientNonce)) return socket.end("no\n")
+            clientNonce = challenge.clientNonce
+            socket.write(
+              `${JSON.stringify({
+                clientNonce,
+                serverNonce,
+                proof: schedulerMac(token, `server ${clientNonce} ${serverNonce}`),
+              })}\n`,
+            )
+            continue
+          }
+          const { payload, mac } = JSON.parse(line)
+          if (
+            typeof payload !== "string" ||
+            !validMac(token, `job ${clientNonce} ${serverNonce} ${payload}`, mac)
+          )
+            return socket.end("no\n")
+          const job = JSON.parse(payload)
+          if (
+            closing ||
+            job.dataDirectory !== directory ||
+            typeof job.cwd !== "string" ||
+            !Array.isArray(job.args) ||
+            job.args.some((arg) => typeof arg !== "string") ||
+            !job.env ||
+            typeof job.env !== "object" ||
+            !/^[0-9a-f]{64}$/.test(job.key) ||
+            (pending.size >= 1000 && !pending.has(job.key))
+          )
+            return socket.end("no\n")
+          pending.set(job.key, job)
+          socket.end("queued\n")
+          clearTimeout(idle)
+          void drain()
+          return
+        } catch {
+          socket.end("no\n")
+          return
+        }
       }
     })
   })
@@ -744,13 +772,21 @@ export async function signedInLogin(env) {
  * @param {(params: object) => Promise<{ action: string, content?: object }>} elicit
  * @param {{
  *   repository: string, storageLocation: string, login?: string,
+ *   processorDestinations?: string[],
  *   screenshotsAvailable?: boolean,
  *   grantManagement?: string[],
  * }} details
  */
 export async function askConsent(
   elicit,
-  { repository, storageLocation, login, screenshotsAvailable = true, grantManagement = [] },
+  {
+    repository,
+    storageLocation,
+    processorDestinations = [],
+    login,
+    screenshotsAvailable = true,
+    grantManagement = [],
+  },
 ) {
   let problem = ""
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -758,6 +794,7 @@ export async function askConsent(
       consentForm(
         repository,
         storageLocation,
+        processorDestinations,
         login,
         problem,
         grantManagement,
@@ -778,6 +815,7 @@ export async function askConsent(
 function consentForm(
   repository,
   storageLocation,
+  processorDestinations,
   login,
   problem,
   grantManagement,
@@ -788,6 +826,11 @@ function consentForm(
       `${problem}Learn from your feedback in Copilot chats for ${repository}?`,
       "",
       `Each chat's messages are kept in ${storageLocation}. So are the Pick & polish notes you ask Copilot to fix, with their follow-ups and Copilot's replies. In the background, Copilot looks for feedback that repeats across chats and suggests it as a learning. When the agent reports which learnings a commit used, Copilot also reads that commit's changes to score them. That uses your Copilot sign-in and counts toward your Copilot usage.`,
+      "",
+      "Configured processing:",
+      ...(processorDestinations.length
+        ? processorDestinations.map((destination) => `- ${destination}`)
+        : ["- No external processor destination is declared."]),
       "",
       "Only learnings you accept reach an agent.",
       ...grantManagement,
