@@ -204,10 +204,11 @@ export function agentConnectionRoutes(
         learning,
         learningsUrl,
         notes: {
+          user: result.viewer.login,
           grantId: async () =>
             (await getRepositoryLearningSetting(prisma, repository.id))?.noteGrantId ?? null,
-          received: (receiptId) =>
-            recordPickAndPolishNotesReceived(prisma, repository.id, receiptId),
+          received: (receiptIds) =>
+            recordPickAndPolishNotesReceived(prisma, repository.id, receiptIds),
         },
         repository: { id: repository.id, githubRepositoryId: repository.githubRepositoryId },
         serialize: (operation) =>
@@ -217,7 +218,6 @@ export function agentConnectionRoutes(
             run: operation,
           }),
         toAgentError: (code, message) => new mcp.LearningError(code, message),
-        user: result.viewer.login,
       })
       const server = mcp.createLearningMcpServer(backend, {
         name: "replica-hub-learning",

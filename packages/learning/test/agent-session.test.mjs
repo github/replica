@@ -1058,6 +1058,48 @@ describe("agent sessions", () => {
     )
   })
 
+  it("returns the stored note and reply versions even when a retry adds nothing", async () => {
+    const store = await createLearningStore({ provider: createInMemoryProvider() })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review"],
+      sources: ["agent_session"],
+      basis: "The team agreed to review its notes.",
+    })
+    function submit(sessionId, notes) {
+      return store.importAgentSession(
+        COPILOT,
+        { sessionId, messages: [], pickAndPolishNotes: notes },
+        { grantIds: [grant.id] },
+      )
+    }
+    const first = { localId: "first", body: "Make the button larger." }
+    const second = { localId: "second", body: "Keep the label." }
+    function reply(body) {
+      return { ...first, thread: { messages: [{ id: "reply", role: "copilot", body }] } }
+    }
+
+    const original = await submit("one", [first, second, { localId: "empty", body: " " }])
+    const reordered = await submit("two", [second, first])
+    assert.equal(original.noteEventIds.length, 2)
+    assert.deepEqual(new Set(reordered.noteEventIds), new Set(original.noteEventIds))
+
+    const partial = await submit("three", [first])
+    assert.equal(partial.noteEventIds.length, 1)
+    assert.ok(original.noteEventIds.includes(partial.noteEventIds[0]))
+    const answered = await submit("four", [reply("Done.")])
+    const edited = await submit("five", [reply("Increased it to 44px.")])
+    const restored = await submit("six", [reply("Done.")])
+    const retry = await submit("six", [reply(" Done. ")])
+    const versions = [answered, edited, restored].map(({ noteEventIds }) => {
+      assert.equal(noteEventIds.length, 2)
+      assert.ok(noteEventIds.includes(partial.noteEventIds[0]))
+      return noteEventIds.find((id) => !partial.noteEventIds.includes(id))
+    })
+    assert.equal(new Set(versions).size, 3)
+    assert.equal(retry.addedEvents, 0)
+    assert.deepEqual(retry.noteEventIds, restored.noteEventIds)
+  })
+
   it("does not revert a concurrent correction to another Pick & polish note", async () => {
     const provider = createInMemoryProvider()
     const store = await createLearningStore({

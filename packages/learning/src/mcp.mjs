@@ -14,7 +14,7 @@ const SUBMIT_EACH_REQUEST =
   "After you finish each request, call submit_session with the conversation so far, using the same sessionId each time, so feedback can become new learnings. For long conversations send chunks of at most 5,000 messages, setting messageOffset to the number of earlier messages. Do not wait for the session to end. If you completed a Pick & polish batch, also pass the notes returned by improvement_results unchanged as pickAndPolishNotes. Those notes include the confirmed Copilot replies; do not send the earlier immutable batch notes instead."
 
 const SUBMIT_NOTES_ONLY =
-  "After completing a Pick & polish batch, call submit_session with the same sessionId and the notes returned by improvement_results unchanged as pickAndPolishNotes. Do not send conversations or chat messages."
+  "After completing a Pick & polish batch, call submit_session with the same sessionId and the notes returned by improvement_results as pickAndPolishNotes. Do not send conversations or chat messages. If the request is too large to send, split the notes across calls. To split one long thread, preserve note and reply IDs and add the number of earlier replies in this batch to its original thread.messageOffset (default 0). Keep the note and reply text unchanged."
 
 const SAFE_LEARNING_ERROR_MESSAGES = Object.freeze({
   invalid_input: "The request was invalid.",

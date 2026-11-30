@@ -2201,8 +2201,8 @@ class LearningStore {
         existing,
         now,
       }).map(sealEvent)
-      // Each Pick & polish note is its own episode, found the same way after a
-      // migration.
+      const noteEventIds = []
+      // Like the session, a note keeps its episode ID after a scope migration.
       for (const note of session.notes) {
         const noteCandidates = [context.scope, ...legacyScopes].map((scope) =>
           noteEpisodeId(scope, note.localId),
@@ -2226,21 +2226,21 @@ class LearningStore {
         const noteExisting = storedNote
           ? await this.#read("events", context, { episodeIds: [noteId] })
           : []
-        events.push(
-          ...noteEvents({
-            note,
-            session,
-            scope: context.scope,
-            episodeId: noteId,
-            principal: context.principal,
-            existing: noteExisting,
-            now,
-          }).map(sealEvent),
-        )
+        const noteResult = noteEvents({
+          note,
+          session,
+          scope: context.scope,
+          episodeId: noteId,
+          principal: context.principal,
+          existing: noteExisting,
+          now,
+        })
+        events.push(...noteResult.added.map(sealEvent))
+        noteEventIds.push(...noteResult.noteEventIds)
       }
       for (const episode of episodes) assertValid("episode", episode)
       for (const event of events) assertValid("event", event)
-      return { episodeId, episodes, events, episodeIdentity }
+      return { episodeId, episodes, events, episodeIdentity, noteEventIds }
     }
     const append = async (prepared) => {
       if (!prepared.episodes.length && !prepared.events.length) return { episodes: 0, events: 0 }
@@ -2327,6 +2327,7 @@ class LearningStore {
       sessionId: session.sessionId,
       addedEpisodes: added.episodes,
       addedEvents: added.events,
+      ...(input.pickAndPolishNotes === undefined ? {} : { noteEventIds: prepared.noteEventIds }),
       skippedMessages: session.skipped,
     }
   }

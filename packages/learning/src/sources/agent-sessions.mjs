@@ -344,6 +344,7 @@ export function noteEpisode({ note, session, scope, grantIds, principal, importe
  */
 export function noteEvents({ note, session, scope, episodeId, principal, existing, now }) {
   const { add, added, firstAt } = timeline({ episodeId, scope, existing })
+  const noteEventIds = []
   for (const [index, entry] of note.entries.entries()) {
     const person = entry.role === "author"
     const actor = !person
@@ -351,7 +352,7 @@ export function noteEvents({ note, session, scope, episodeId, principal, existin
       : entry.login
         ? { kind: "human", id: `github:${entry.login}`, role: "user", asserted: true }
         : session.user
-    add(
+    const id = add(
       entry.position,
       person ? "user_message" : "agent_message",
       firstAt(entry.position) ?? now,
@@ -363,8 +364,9 @@ export function noteEvents({ note, session, scope, episodeId, principal, existin
       },
       (latest) => latest.payload.text === entry.text,
     )
+    if (id) noteEventIds.push(id)
   }
-  return added
+  return { added, noteEventIds }
 }
 
 /**
@@ -391,10 +393,11 @@ function timeline({ episodeId, scope, existing }) {
     const versions = history(position)
     const latest = versions.at(-1)
     if (versions.some((version) => version.payload === undefined)) return
-    if (latest && compare(latest)) return
+    if (latest && compare(latest)) return latest.id
+    const id = eventId(episodeId, position, latest?.id ?? null)
     added.push({
       schemaVersion: SCHEMA_VERSIONS.event,
-      id: eventId(episodeId, position, latest?.id ?? null),
+      id,
       episodeId,
       scope,
       type,
@@ -403,6 +406,7 @@ function timeline({ episodeId, scope, existing }) {
       payload,
       ...(latest ? { supersedes: latest.id } : {}),
     })
+    return id
   }
   /** When a position's first version was recorded, if it has one. */
   function firstAt(position) {

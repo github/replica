@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -8,6 +7,10 @@ import { LearningCommandError } from "../../../integrations/learning/run-learnin
 import { LearningExecutionBusyError } from "../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
 import { learningStoreArguments } from "../../learning/learning-store-arguments/index.ts"
+import {
+  pickAndPolishNoteBatches,
+  type SubmittedNote,
+} from "../pick-and-polish-note-batches/index.ts"
 
 const agentErrorCodes = new Set([
   "conflict",
@@ -34,6 +37,14 @@ interface StoredLearning {
   withheld: boolean
 }
 
+interface NoteImportSummary {
+  sessionId: string
+  episodeId: string
+  addedEpisodes: number
+  addedEvents: number
+  skippedMessages: number
+}
+
 /** Writes private text to a file only this process can read, and removes it afterwards. */
 async function withPrivateFile<T>(content: string, operation: (file: string) => Promise<T>) {
   const folder = await mkdtemp(join(tmpdir(), "replica-agent-"))
@@ -57,13 +68,13 @@ export function createLearningMcpBackend(input: {
   learning: LearningSettings
   learningsUrl: string
   notes?: {
+    user: string
     grantId(): Promise<string | null>
-    received(receiptId: string): Promise<void>
+    received(receiptIds: string[]): Promise<void>
   }
   repository: { id: string; githubRepositoryId: bigint }
   serialize<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T>
   toAgentError: (code: string, message: string) => Error
-  user?: string
 }) {
   const { learning, repository, toAgentError } = input
   const actor = `agent:hub-connection-${input.connectionId}`
@@ -210,7 +221,7 @@ export function createLearningMcpBackend(input: {
       )
     },
 
-    async submitSession(session: { sessionId: string; pickAndPolishNotes?: unknown[] }) {
+    async submitSession(session: { sessionId: string; pickAndPolishNotes?: SubmittedNote[] }) {
       const notes = session.pickAndPolishNotes ?? []
       if (notes.length === 0)
         return {
@@ -224,7 +235,7 @@ export function createLearningMcpBackend(input: {
       try {
         return await input.serialize(async (signal) => {
           const grantId = (await notesConsent?.grantId()) ?? null
-          if (!grantId)
+          if (!notesConsent || !grantId)
             throw toAgentError(
               "grant_inactive",
               `This repository doesn't let Hub learn from Pick & Polish notes, so nothing was stored. A repository administrator can turn on "Learn from Pick & Polish notes" in Learnings settings at ${input.learningsUrl}.`,
@@ -233,20 +244,32 @@ export function createLearningMcpBackend(input: {
           const directory = await storeDirectory()
           if (!directory)
             throw toAgentError("not_found", "This repository has no learning store yet.")
-          const kept = {
-            sessionId: session.sessionId,
-            ...(input.user ? { user: `github:${input.user}` } : {}),
-            messages: [],
-            pickAndPolishNotes: notes,
-          }
-          const content = JSON.stringify(kept)
-          if (content === undefined) throw new Error("Could not serialize Pick & Polish notes.")
-          const receiptId = createHash("sha256").update(content).digest("hex")
-          const result = await withPrivateFile(content, (file) =>
-            runCommand(directory, ["import", "agent-session", file, "--grant", grantId], signal),
+          const batches = pickAndPolishNoteBatches(notes, (message) =>
+            toAgentError("invalid_input", message),
           )
-          await notesConsent?.received(receiptId)
-          return result
+          let summary: NoteImportSummary | undefined
+          for (const batch of batches) {
+            const content = JSON.stringify({
+              sessionId: session.sessionId,
+              user: `github:${notesConsent.user}`,
+              messages: [],
+              pickAndPolishNotes: batch,
+            })
+            const { noteEventIds, ...result } = (await withPrivateFile(content, (file) =>
+              runCommand(directory, ["import", "agent-session", file, "--grant", grantId], signal),
+            )) as NoteImportSummary & { noteEventIds: string[] }
+            if (!Array.isArray(noteEventIds))
+              throw new Error("The learning import did not return Pick & Polish event IDs.")
+            // A retry can add no events but still finish marking a committed chunk.
+            await notesConsent.received(noteEventIds)
+            if (!summary) summary = result
+            else {
+              summary.addedEpisodes += result.addedEpisodes
+              summary.addedEvents += result.addedEvents
+              summary.skippedMessages += result.skippedMessages
+            }
+          }
+          return summary
         })
       } catch (error) {
         throw safeLearningError(error)

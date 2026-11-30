@@ -265,16 +265,26 @@ function submitSession(backend: ReturnType<typeof createLearningMcpBackend>, sub
 
 function createSessionBackend(
   root: string,
-  notes: { grantId(): Promise<string | null>; received(receiptId: string): Promise<void> },
+  notes: { grantId(): Promise<string | null>; received(receiptIds: string[]): Promise<void> },
   events: string[] = [],
 ) {
-  const input = {
+  return createLearningMcpBackend({
     confirmAccess: () => {
       events.push("access")
       return Promise.resolve(true)
     },
     connectionId: "connection",
-    notes,
+    notes: {
+      user: "ana-designer",
+      grantId: async () => {
+        events.push("grant")
+        return notes.grantId()
+      },
+      received: async (receiptIds) => {
+        events.push("received")
+        await notes.received(receiptIds)
+      },
+    },
     learning: {
       applicationRoot: join(root, "app"),
       cliPath: "replica-learning",
@@ -294,19 +304,7 @@ function createSessionBackend(
       }
     },
     toAgentError: (code: string, message: string) => new Error(`${code}: ${message}`),
-    user: "ana-designer",
-  }
-  input.notes = {
-    grantId: async () => {
-      events.push("grant")
-      return notes.grantId()
-    },
-    received: async (receiptId: string) => {
-      events.push("received")
-      await notes.received(receiptId)
-    },
-  }
-  return createLearningMcpBackend(input)
+  })
 }
 
 async function createSessionTestRoot() {
@@ -327,11 +325,7 @@ it("imports only supplied Pick & Polish notes as the connected GitHub user", asy
     const file = arguments_[arguments_.indexOf("agent-session") + 1]!
     const parsed: unknown = JSON.parse(await readFile(file, "utf8"))
     imported = parsed as Record<string, unknown>
-    return { addedEpisodes: 1, addedEvents: 0 }
-  })
-  runLearningCommand.mockImplementationOnce(() => {
-    events.push("import")
-    return Promise.resolve({ addedEpisodes: 0, addedEvents: 1 })
+    return { addedEpisodes: 2, addedEvents: 2, noteEventIds: ["request", "reply"] }
   })
   const backend = createSessionBackend(
     root,
@@ -354,10 +348,6 @@ it("imports only supplied Pick & Polish notes as the connected GitHub user", asy
     messages: [{ role: "user", text: "Do not store this private chat." }],
     pickAndPolishNotes: [note],
   })
-  await submitSession(backend, {
-    sessionId: "session-2",
-    pickAndPolishNotes: [note],
-  })
 
   expect(imported).toMatchObject({
     sessionId: "session-1",
@@ -375,15 +365,8 @@ it("imports only supplied Pick & Polish notes as the connected GitHub user", asy
       "github.com/repositories/1",
     ]),
   )
-  expect(received).toHaveBeenCalledTimes(2)
+  expect(received).toHaveBeenCalledExactlyOnceWith(["request", "reply"])
   expect(events).toEqual([
-    "serialize:start",
-    "grant",
-    "access",
-    "import",
-    "access",
-    "received",
-    "serialize:end",
     "serialize:start",
     "grant",
     "access",
@@ -394,12 +377,13 @@ it("imports only supplied Pick & Polish notes as the connected GitHub user", asy
   ])
 })
 
-it("retries the receipt after an idempotent notes import", async () => {
+it("retries the same stored evidence after an import commits but its receipt fails", async () => {
   const root = await createSessionTestRoot()
-  const received = vi.fn<(receiptId: string) => Promise<void>>().mockResolvedValue(undefined)
+  const received = vi.fn().mockRejectedValueOnce(new Error("marker unavailable"))
+  const noteEventIds = ["request"]
   runLearningCommand
-    .mockImplementationOnce(() => Promise.resolve({ addedEpisodes: 1, addedEvents: 0 }))
-    .mockImplementationOnce(() => Promise.resolve({ addedEpisodes: 0, addedEvents: 0 }))
+    .mockResolvedValueOnce({ addedEpisodes: 2, addedEvents: 1, noteEventIds })
+    .mockResolvedValueOnce({ addedEpisodes: 0, addedEvents: 0, noteEventIds })
   const backend = createSessionBackend(root, {
     grantId: () => Promise.resolve("pick-polish-grant"),
     received,
@@ -417,12 +401,47 @@ it("retries the receipt after an idempotent notes import", async () => {
     messages: [],
     pickAndPolishNotes: [note],
   }
-  await submitSession(backend, submission)
-  await submitSession(backend, submission)
+  await expect(submitSession(backend, submission)).rejects.toThrow("marker unavailable")
+  await expect(submitSession(backend, submission)).resolves.toEqual({
+    addedEpisodes: 0,
+    addedEvents: 0,
+  })
+  expect(received.mock.calls).toEqual([[noteEventIds], [noteEventIds]])
+})
 
-  expect(received).toHaveBeenCalledTimes(2)
-  expect(received.mock.calls[0]?.[0]).toMatch(/^[a-f0-9]{64}$/)
-  expect(received.mock.calls[1]?.[0]).toBe(received.mock.calls[0]?.[0])
+it("rejects ambiguous or overflowing positions before importing any chunk", async () => {
+  const root = await createSessionTestRoot()
+  const backend = createSessionBackend(root, {
+    grantId: () => Promise.resolve("grant"),
+    received: vi.fn(),
+  })
+  const notes = Array.from({ length: 200 }, (_, i) => ({ localId: `n-${i}`, body: "A request." }))
+  const badOffset = {
+    localId: "long-thread",
+    thread: {
+      messageOffset: Number.MAX_SAFE_INTEGER - 200,
+      messages: Array.from({ length: 201 }, (_, i) => ({
+        id: `r-${i}`,
+        role: "author",
+        body: "A reply.",
+      })),
+    },
+  }
+  const repeatedReply = {
+    ...badOffset,
+    thread: {
+      messages: [...badOffset.thread.messages, { id: "r-0", role: "author", body: "Edited." }],
+    },
+  }
+  for (const last of [notes[0], badOffset, repeatedReply]) {
+    await expect(
+      submitSession(backend, {
+        sessionId: "session",
+        pickAndPolishNotes: [...notes, last],
+      }),
+    ).rejects.toThrow("invalid_input")
+  }
+  expect(runLearningCommand).not.toHaveBeenCalled()
 })
 
 it("stores no notes and reports an inactive grant without note consent", async () => {

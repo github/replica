@@ -1115,6 +1115,8 @@ export interface LearningStore {
     sessionId: string
     addedEpisodes: number
     addedEvents: number
+    /** Stored request and reply versions when notes were supplied, including retries. */
+    noteEventIds?: string[]
     skippedMessages: number
   }>
   appendObservations(
