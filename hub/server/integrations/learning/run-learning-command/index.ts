@@ -392,7 +392,25 @@ export async function runLearningCommand(
           return
         }
         try {
-          resolve(JSON.parse(stdout))
+          if (hideDiagnostics && hasDirectory) throw new Error()
+          // A successful result can carry signed evidence. Refuse it rather than changing it.
+          const result: unknown = JSON.parse(
+            stdout,
+            secrets.length
+              ? (key, value: unknown) => {
+                  if (
+                    secrets.some(
+                      (secret) =>
+                        key.includes(secret) ||
+                        (typeof value === "string" && value.includes(secret)),
+                    )
+                  )
+                    throw new Error()
+                  return value
+                }
+              : undefined,
+          )
+          resolve(result)
         } catch {
           reject(
             new LearningCommandError(
