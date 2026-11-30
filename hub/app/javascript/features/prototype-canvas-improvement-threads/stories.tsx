@@ -232,6 +232,18 @@ export const SelectedDeleteConfirmation: Story = {
   },
 }
 
+export const SelectedDeletePending: Story = {
+  ...SelectedDeleteConfirmation,
+  args: {
+    ...SelectNotes.args,
+    onDeleteSelected: () => new Promise<boolean>(() => {}),
+  },
+  play: async (context) => {
+    await SelectedDeleteConfirmation.play!(context)
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.delete }))
+  },
+}
+
 export const SelectedDeleteFailure: Story = {
   ...SelectedDeleteConfirmation,
   render: (args) => <FailedActions {...args} />,

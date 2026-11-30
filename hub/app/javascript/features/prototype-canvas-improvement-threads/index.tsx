@@ -1139,6 +1139,9 @@ export function ImprovementThreads({
           title={deleting.bulk ? copy.deleteSelectedTitle : copy.deleteTitle}
           closeLabel={copy.comments.cancelEditLabel}
           onClose={closeDelete}
+          closeDisabled={Boolean(
+            deleting.bulk && onDeleteSelected && selectedAction === "delete",
+          )}
           returnFocusRef={opener}
         >
           {showIdentityError ? (
@@ -1162,14 +1165,27 @@ export function ImprovementThreads({
             </blockquote>
           ))}
           <div className="thread-sample__delete-actions">
-            <Button size="small" variant="secondary" onClick={closeDelete}>
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={Boolean(
+                deleting.bulk && onDeleteSelected && selectedAction === "delete",
+              )}
+              onClick={closeDelete}
+            >
               {copy.comments.cancelEditLabel}
             </Button>
             <Button
               size="small"
               variant="primary"
               className="thread-sample__delete-confirm"
-              disabled={busy || changedIdentity || deletionRemoved || deletionChanged}
+              disabled={
+                busy ||
+                changedIdentity ||
+                deletionRemoved ||
+                deletionChanged ||
+                Boolean(deleting.bulk && onDeleteSelected && selectedAction === "delete")
+              }
               aria-busy={selectedAction === "delete"}
               onClick={() => {
                 void deleteNotes()
