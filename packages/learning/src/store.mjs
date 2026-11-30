@@ -3434,14 +3434,17 @@ class LearningStore {
     const hasScreenshots =
       Array.isArray(input?.used) &&
       input.used.some((item) => item?.before !== undefined || item?.after !== undefined)
-    if (hasScreenshots)
-      return this.#withScreenshotLocks([context.scope], () => this.#reportUsage(context, input))
+    if (hasScreenshots) {
+      const owners = await this.#screenshotOwners(context)
+      return this.#withScreenshotLocks(owners, () => this.#reportUsage(context, input, owners))
+    }
     return this.#reportUsage(context, input)
   }
 
   async #reportUsage(
     context,
     { reportId, guidanceIds, commitSha, session, prototypeId, used = [], consentGrantId },
+    owners = [context.scope],
   ) {
     assertContext(context)
     if (typeof reportId !== "string" || !REPORT_ID.test(reportId))
@@ -3510,9 +3513,26 @@ class LearningStore {
         after: after ? without(after, "bytes") : null,
       })),
     })
-    // Checked before a retry returns too, so a host never keeps bytes after consent ends.
-    if (grantId !== undefined || (shots.length && this.#screenshots.requiresGrant))
-      await this.#assertScreenshotGrant(context, grantId, shots)
+    const needsConsent = grantId !== undefined || (shots.length && this.#screenshots.requiresGrant)
+    let expectedObservationFence
+    let screenshotGrant
+    if (needsConsent) {
+      if (
+        this.#provider.atomicObservationFence !== true ||
+        this.#provider.atomicObservationCommit !== true ||
+        typeof this.#provider.decisionFence !== "function" ||
+        typeof this.#screenshots.putSync !== "function"
+      )
+        throw new LearningError(
+          "unsupported",
+          "Screenshots need a provider and screenshot store that can guard consent during a write.",
+        )
+      expectedObservationFence = {
+        scope: context.scope,
+        token: await this.#provider.decisionFence(context.scope),
+      }
+      screenshotGrant = await this.#assertScreenshotGrant(context, grantId, shots)
+    }
     // A migration keeps report IDs, so a report first sent before it has its old ID.
     const { legacyScopes } = await this.#migrationContext(context.scope)
     const candidates = [context.scope, ...legacyScopes].map((scope) =>
@@ -3609,8 +3629,9 @@ class LearningStore {
       assertValid("usedLearning", record)
       return record
     })
-    // The images go first, so a stored record never names an image that is missing.
-    for (const shot of shots) await this.#screenshots.put(shot.bytes, context.scope)
+    const retainedScreenshots = shots.length
+      ? await this.#legacyScreenshotDigests(owners)
+      : new Map()
     const subjects = [
       { kind: "usage_report", id, digest: report.digest },
       ...usedLearnings.map((record) => ({
@@ -3624,25 +3645,56 @@ class LearningStore {
         digest: record.digest,
       })),
     ]
-    const result = await this.#provider.appendBatch(
-      {
-        usageReports: [report],
-        usedLearnings,
-        screenshots: [...screenshots.values()],
-      },
-      {
-        ...(this.#provider.atomicUsageReferences
-          ? {
-              requiredUsageReferences: {
-                scope: context.scope,
-                guidanceIds,
-                deliveryIds: claims.map((claim) => claim.deliveryId),
-              },
-            }
-          : {}),
-        audit: this.#auditEntries(context, "usage.report", subjects),
-      },
-    )
+    let result
+    try {
+      if (!needsConsent)
+        for (const shot of shots) await this.#screenshots.put(shot.bytes, context.scope)
+      result = await this.#provider.appendBatch(
+        {
+          usageReports: [report],
+          usedLearnings,
+          screenshots: [...screenshots.values()],
+        },
+        {
+          ...(needsConsent
+            ? {
+                expectedObservationFence,
+                beforeObservationCommit: () => {
+                  if (screenshotGrant.expiresAt && this.#now() >= screenshotGrant.expiresAt)
+                    throw new LearningError(
+                      "unavailable",
+                      "Screenshot consent expired before the usage report was stored.",
+                    )
+                  for (const shot of shots) this.#screenshots.putSync(shot.bytes, context.scope)
+                  if (screenshotGrant.expiresAt && this.#now() >= screenshotGrant.expiresAt)
+                    throw new LearningError(
+                      "unavailable",
+                      "Screenshot consent expired before the usage report was stored.",
+                    )
+                },
+              }
+            : {}),
+          ...(this.#provider.atomicUsageReferences
+            ? {
+                requiredUsageReferences: {
+                  scope: context.scope,
+                  guidanceIds,
+                  deliveryIds: claims.map((claim) => claim.deliveryId),
+                },
+              }
+            : {}),
+          audit: this.#auditEntries(context, "usage.report", subjects),
+        },
+      )
+    } catch (error) {
+      await this.#removeUnreferencedScreenshots(
+        context,
+        [...screenshots.values()],
+        owners,
+        retainedScreenshots,
+      )
+      throw error
+    }
     return { id, reportId, stored: result.usageReports.appended === 1 }
   }
 
@@ -4480,10 +4532,7 @@ class LearningStore {
     }
   }
 
-  /**
-   * Refuse screenshots unless the grant lets agent screenshots be evaluated now, and each was
-   * captured inside the period the grant covers.
-   */
+  /** Require a valid screenshot grant and return it for the commit-time expiry check. */
   async #assertScreenshotGrant(context, grantId, shots = []) {
     const { eligibility, grants } = await this.#eligibility(context)
     const grant = grants.find((item) => item.id === grantId)
@@ -4501,6 +4550,7 @@ class LearningStore {
         "unsupported",
         "Screenshots are not allowed for this repository. Send the report without them.",
       )
+    return grant
   }
 
   /**

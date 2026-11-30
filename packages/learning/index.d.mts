@@ -1512,6 +1512,8 @@ export interface ScreenshotStore {
   withScopeLock?<T>(scope: Scope, work: () => Promise<T>): Promise<T>
   /** Remove a scope's orphaned images except retained digests, under its scope lock. */
   removeScope?(scope: Scope, retained: Digest[]): Promise<void>
+  /** Required when consent must be checked atomically before screenshot bytes are stored. */
+  putSync?(bytes: Uint8Array, scope: Scope): Digest
   /** Keeps the bytes for the repository with this scope. */
   put(bytes: Uint8Array, scope: Scope): Promise<Digest>
   read(digest: Digest): Promise<Uint8Array | null>
