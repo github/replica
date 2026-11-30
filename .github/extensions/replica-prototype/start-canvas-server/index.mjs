@@ -506,10 +506,21 @@ async function routeRequest(
     }
     if (requestUrl.searchParams.getAll("url").length !== 1)
       throw httpError(422, "Enter a valid prototype URL.")
+    if (requestUrl.searchParams.getAll("name").length > 1)
+      throw httpError(422, "Enter a valid prototype name.")
     const target = prototypeBrowserUrl(requestUrl.searchParams.get("url"), context)
+    const browserTitle =
+      prototypeBrowserName(requestUrl.searchParams.get("name")) ??
+      prototypeBrowserName(context.explicitName) ??
+      "Replica prototype"
     sendHtml(
       response,
-      renderCanvasHtml({ ...context, normalizedUrl: target.href, browserPreview: true }),
+      renderCanvasHtml({
+        ...context,
+        normalizedUrl: target.href,
+        browserPreview: true,
+        browserTitle,
+      }),
     )
     return
   }
@@ -670,11 +681,16 @@ async function routeRequest(
     return
   }
   if (request.method === "POST" && requestUrl.pathname === "/api/prototype/open") {
-    const { url: value } = await readJson(request, MAX_BROWSER_PREVIEW_URL_LENGTH + 1024)
+    const { url: value, name } = await readJson(request, MAX_BROWSER_PREVIEW_URL_LENGTH + 2048)
     const target = prototypeBrowserUrl(value, context)
+    const browserTitle =
+      prototypeBrowserName(name) ??
+      prototypeBrowserName(context.explicitName) ??
+      "Replica prototype"
     const wrapper = new URL(`http://${request.headers.host}/browser`)
     wrapper.searchParams.set("document", browserDocumentToken)
     wrapper.searchParams.set("url", target.href)
+    wrapper.searchParams.set("name", browserTitle)
     const opened = await launchBrowser(wrapper.href)
     if (!opened.ok) throw httpError(502, opened.error || "Could not open the browser.")
     sendJson(response, 200, { opened: true })
@@ -1093,6 +1109,12 @@ function prototypeBrowserUrl(value, context) {
   )
     throw httpError(422, "The address must stay on this prototype's origin.")
   return target
+}
+function prototypeBrowserName(value) {
+  if (value == null) return null
+  if (typeof value !== "string" || /[\uD800-\uDFFF]/u.test(value) || Array.from(value).length > 255)
+    throw httpError(422, "Enter a valid prototype name.")
+  return value.trim() || null
 }
 function requireToken(request, token) {
   if (request.headers["x-replica-canvas-token"] !== token) {
