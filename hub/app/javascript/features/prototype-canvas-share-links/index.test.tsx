@@ -142,11 +142,19 @@ describe("ShareLinksPage()", () => {
 
   it("explains public access and commenting before creation", () => {
     fixture()
-    expect(screen.getByText(shareCopy.warning)).toHaveTextContent(
+    const internal = screen.getByRole("region", { name: shareCopy.internal })
+    const external = screen.getByRole("region", { name: shareCopy.public })
+    expect(within(external).getByText(shareCopy.warning)).toHaveTextContent(
       "Anyone with a link can view its Build without signing in",
     )
-    expect(screen.getByText(shareCopy.warning)).toHaveTextContent("cannot view or add comments")
-    expect(screen.getByRole("button", { name: shareCopy.create })).toBeInTheDocument()
+    expect(within(external).getByText(shareCopy.warning)).toHaveTextContent(
+      "cannot view or add comments",
+    )
+    expect(within(internal).getByRole("textbox", { name: shareCopy.internal })).toBeInTheDocument()
+    expect(within(external).getByRole("button", { name: shareCopy.create })).toBeInTheDocument()
+    expect(internal.compareDocumentPosition(external) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it.each<[string[], string]>([
@@ -653,8 +661,7 @@ describe("ShareLinksPage()", () => {
     expect(screen.getByText("Build 1", { selector: "strong" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Build 1" })).not.toBeInTheDocument()
     expect(screen.getByRole("heading", { name: shareCopy.internal })).toBeInTheDocument()
-    const publicHeading = screen.getByRole("heading", { name: shareCopy.public })
-    expect(publicHeading.closest(".canvas-share-public-header")).toContainElement(
+    expect(screen.getByRole("region", { name: shareCopy.public })).toContainElement(
       screen.getByText(shareCopy.warning),
     )
     expect(screen.getByText("Build 2").closest(".share-link-item__metadata")).toHaveTextContent(

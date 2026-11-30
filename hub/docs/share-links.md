@@ -2,6 +2,8 @@
 
 Public share links let users show one successful Build to people who do not use Replica Hub. Internal prototype links require sign-in and repository access and can follow the latest successful Build.
 
+Hub and canvas sharing pages use the same **Internal link** and **External links** sections. Internal links allow comments after GitHub sign-in and repository access checks. External links allow anyone with the URL to view the Build without signing in, but not to view or add comments. Option settings appear before both sections because they apply to both kinds of link.
+
 ## Deployment opt-in
 
 Public sharing is **off by default for new and upgraded deployments**. For example, after an upgrade an old public URL returns not found even if its original expiration is still in the future. The upgrade permanently revokes every existing link and pending preview handoff.
@@ -61,7 +63,7 @@ A signed-in user may manage a Prototype's share links when either rule applies:
 
 The management page opens within the prototype workspace beneath the branch header. Its public-link creation target stays tied to the requested successful Build; returning to the preview keeps the same workspace navigation.
 
-The management page also shows the signed-in **Internal prototype link** when a successful Build is selected. It uses `?build=latest`. Each open or reload resolves the latest successful Build, ignoring newer pending or failed Builds. An open preview does not switch automatically. If no successful Build exists, Hub shows its existing unavailable state.
+The management page also shows the signed-in **Internal link** when a successful Build is selected. It uses `?build=latest`. Each open or reload resolves the latest successful Build, ignoring newer pending or failed Builds. An open preview does not switch automatically. If no successful Build exists, Hub shows its existing unavailable state.
 
 Replace `latest` with a Build number to pin the link, or use the copy icon beside a successful Build in Hub's Build selector or History. The icon copies that Build's numbered internal link without selecting it, preserving the current option settings and full-screen preview preference. Existing numbered links remain fixed, and an invalid or unavailable Build number remains an error. These shortcuts do not create public links.
 
@@ -135,7 +137,7 @@ The canvas automatically reads every API page and shows all active links, withou
 
 ## Control settings
 
-**Include control settings** sits below the page heading and above both sharing sections in the canvas. It applies to internal and public sharing. Hub keeps it directly below the public-link creation fields. It defaults off and remembers the choice separately for each prototype. Hub saves the preference in the current browser; the canvas saves it in the local Copilot profile, keyed by Hub, repository and prototype, so it survives new panels and extension restarts. Only that checkbox preference is saved under `$COPILOT_HOME/extensions/replica-prototype/artifacts/share-control-settings/` (`~/.copilot` by default), not public links or control values. Checking it adds the current non-default settings from all configured pages to copied and opened URLs. Unchecking it removes those parameters. It does not change the stored link, pinned Build, permissions, expiration or page destination.
+**Include current option settings** sits below the page heading and above both sharing sections in Hub and the canvas. Its help text reads: "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants." It applies to internal and external links. It defaults off and remembers the choice separately for each prototype. Hub saves the preference in the current browser; the canvas saves it in the local Copilot profile, keyed by Hub, repository and prototype, so it survives new panels and extension restarts. Only that checkbox preference is saved under `$COPILOT_HOME/extensions/replica-prototype/artifacts/share-control-settings/` (`~/.copilot` by default), not public links or control values. Checking it adds the current non-default settings from all configured pages to copied and opened URLs. Unchecking it removes those parameters. It does not change the stored link, pinned Build, permissions, expiration or page destination.
 
 In Hub, the settings come from the preview URL and follow navigation to share management and its create/delete redirects. In the canvas, they come from local control state, including saved settings from other pages; the local preview URL remains unchanged. Settings saved in a latest-Build link may no longer match the options in future Builds.
 
