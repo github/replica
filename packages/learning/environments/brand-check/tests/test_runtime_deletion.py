@@ -1311,7 +1311,9 @@ class RuntimeDeletionTest(unittest.TestCase):
             retryable=True,
         )
 
-        with mock.patch.object(connector, "delete", side_effect=failure):
+        # Patch the class, not the connector instance. The instance is serialized into the
+        # spawned inference worker on Python 3.14, and an instance-level MagicMock is not picklable.
+        with mock.patch.object(type(connector), "delete", side_effect=failure):
             with self.assertRaises(RuntimeFailure):
                 runtime.evaluate(
                     self._evaluation(),
