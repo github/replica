@@ -128,6 +128,7 @@ export async function getLearningHistory(input: {
   root: string
   /** A Solo store in a local checkout, used in place of Hub's own. */
   soloDirectory?: string
+  soloStoreKey?: string
   staticDirectories: string[]
 }): Promise<{
   decisions: LearningDecisionRecord[]
@@ -164,6 +165,7 @@ export async function getLearningHistory(input: {
     directory,
     repositoryId: input.soloDirectory ? undefined : input.repositoryId,
     repositoryScope: input.repositoryScope,
+    soloStoreKey: input.soloStoreKey,
   })
   const shown = showSchema.parse(
     await runLearningCommand(

@@ -15,6 +15,8 @@ describe("createLearningDecisionOperation()", () => {
       actorMembershipId: membership.id,
       learningId: "mem_1",
       repositoryId: repository.id,
+      repositoryScope: "github.com/repositories/123",
+      soloStoreKey: null,
     }
 
     await expect(

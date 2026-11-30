@@ -180,6 +180,7 @@ describe("learning overview repository visibility", () => {
       })
       return {
         loadError: null,
+        administratorFollowUp: null,
         identityReviewCount: 1,
         suggestions: [],
         learnings: [],
@@ -227,97 +228,123 @@ describe("learning overview repository visibility", () => {
 })
 
 describe("learning decision repository authority", () => {
-  it("rejects a decision when the Solo repository scope changes before commit", async () => {
-    const provider = await prisma.authenticationProvider.create({
-      data: { key: "local", enabled: false },
-    })
-    const revision = await prisma.authenticationProviderRevision.create({
-      data: {
-        configurationDigest: "c".repeat(64),
-        providerId: provider.id,
-        revision: 1,
-      },
-    })
-    await prisma.authenticationProvider.update({
-      data: { enabled: true, selectedRevisionId: revision.id },
-      where: { id: provider.id },
-    })
-    const user = await prisma.user.create({ data: {} })
-    const membership = await prisma.membership.create({ data: { userId: user.id } })
-    const identity = await prisma.externalIdentity.create({
-      data: {
-        issuer: "local",
-        provider: "local",
-        subject: "local-developer",
-        userId: user.id,
-      },
-    })
-    const revocation = await prisma.sessionRevocationState.findUniqueOrThrow({
-      where: { key: "global" },
-    })
-    const sessionDigest = hashAuthenticationValue("local-session")
-    await prisma.hubSession.create({
-      data: {
-        digest: sessionDigest,
-        expiresAt: new Date(Date.now() + 60_000),
-        externalIdentityId: identity.id,
-        membershipId: membership.id,
-        providerRevisionId: revision.id,
-        revocationRevision: revocation.revision,
-      },
-    })
-    const localPath = "/tmp/replica-solo"
-    const repository = await prisma.repository.create({
-      data: {
-        defaultBranch: "main",
-        githubRepositoryId: null,
-        localPath,
-        nameWithOwner: "local/solo",
-      },
-    })
-    await prisma.repositoryAccessGrant.create({
-      data: {
-        accessLevel: "ADMIN",
-        membershipId: membership.id,
-        observedAt: new Date(),
-        repositoryId: repository.id,
-      },
-    })
-    const directory = `${localPath}/.replica/learning`
-    vi.mocked(findSoloLearningStore)
-      .mockResolvedValueOnce({
+  it.each(["scope changed", "interrupted"] as const)(
+    "keeps Solo decision identity when %s",
+    async (scenario) => {
+      const provider = await prisma.authenticationProvider.create({
+        data: { key: "local", enabled: false },
+      })
+      const revision = await prisma.authenticationProviderRevision.create({
+        data: {
+          configurationDigest: "c".repeat(64),
+          providerId: provider.id,
+          revision: 1,
+        },
+      })
+      await prisma.authenticationProvider.update({
+        data: { enabled: true, selectedRevisionId: revision.id },
+        where: { id: provider.id },
+      })
+      const user = await prisma.user.create({ data: {} })
+      const membership = await prisma.membership.create({ data: { userId: user.id } })
+      const identity = await prisma.externalIdentity.create({
+        data: {
+          issuer: "local",
+          provider: "local",
+          subject: "local-developer",
+          userId: user.id,
+        },
+      })
+      const revocation = await prisma.sessionRevocationState.findUniqueOrThrow({
+        where: { key: "global" },
+      })
+      const sessionDigest = hashAuthenticationValue("local-session")
+      await prisma.hubSession.create({
+        data: {
+          digest: sessionDigest,
+          expiresAt: new Date(Date.now() + 60_000),
+          externalIdentityId: identity.id,
+          membershipId: membership.id,
+          providerRevisionId: revision.id,
+          revocationRevision: revocation.revision,
+        },
+      })
+      const localPath = "/tmp/replica-solo"
+      const repository = await prisma.repository.create({
+        data: {
+          defaultBranch: "main",
+          githubRepositoryId: null,
+          localPath,
+          nameWithOwner: "local/solo",
+        },
+      })
+      await prisma.repositoryAccessGrant.create({
+        data: {
+          accessLevel: "ADMIN",
+          membershipId: membership.id,
+          observedAt: new Date(),
+          repositoryId: repository.id,
+        },
+      })
+      const directory = `${localPath}/.replica/learning`
+      const original = {
         directory,
+        storeKey: `sha256:${"a".repeat(64)}`,
         repositoryScope: "local/repositories/00000000-0000-4000-8000-000000000001",
-      })
-      .mockResolvedValueOnce({
-        directory,
-        repositoryScope: "local/repositories/00000000-0000-4000-8000-000000000002",
-      })
-    const learnings = await createLearningsRouteDependencies(
-      { HUB_APPLICATION_ORIGIN: "https://hub.example.test", DATABASE_URL: getDatabaseUrl() },
-      { restore: vi.fn() },
-      pino({ level: "silent" }),
-    )
+      }
+      vi.mocked(findSoloLearningStore)
+        .mockResolvedValueOnce(original)
+        .mockResolvedValueOnce({
+          ...original,
+          ...(scenario === "scope changed"
+            ? { repositoryScope: "local/repositories/00000000-0000-4000-8000-000000000002" }
+            : {}),
+        })
+      const learnings = await createLearningsRouteDependencies(
+        { HUB_APPLICATION_ORIGIN: "https://hub.example.test", DATABASE_URL: getDatabaseUrl() },
+        { restore: vi.fn() },
+        pino({ level: "silent" }),
+      )
 
-    await expect(
-      learnings.decide({
+      vi.mocked(executeLearningDecision).mockRejectedValue(new Error("command interrupted"))
+      const result = learnings.decide({
         actor: "human:mona",
         actorMembershipId: membership.id,
         decision: { decision: "accept", digest: `sha256:${"a".repeat(64)}` },
         learningId: "mem_1",
         repositoryId: repository.id,
         sessionDigest,
-      }),
-    ).rejects.toMatchObject({ code: "repository_scope_unavailable" })
+      })
+      if (scenario === "interrupted") {
+        await expect(result).rejects.toThrow("command interrupted")
+        await expect(
+          prisma.learningDecisionOperation.findFirstOrThrow({
+            where: { repositoryId: repository.id },
+          }),
+        ).resolves.toMatchObject({
+          repositoryScope: original.repositoryScope,
+          soloStoreKey: original.storeKey,
+        })
+        expect(executeLearningDecision).toHaveBeenCalledWith(
+          expect.objectContaining({
+            repositoryScope: original.repositoryScope,
+            soloStoreKey: original.storeKey,
+            soloDirectory: directory,
+          }),
+        )
+        return
+      }
+      await expect(result).rejects.toMatchObject({ code: "repository_scope_unavailable" })
 
-    expect(vi.mocked(findSoloLearningStore)).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(executeLearningDecision)).not.toHaveBeenCalled()
-    expect(
-      await prisma.learningDecisionOperation.count({
-        where: { repositoryId: repository.id },
-      }),
-    ).toBe(0)
-  })
+      expect(vi.mocked(findSoloLearningStore)).toHaveBeenCalledTimes(2)
+      expect(vi.mocked(executeLearningDecision)).not.toHaveBeenCalled()
+      expect(
+        await prisma.learningDecisionOperation.count({
+          where: { repositoryId: repository.id },
+        }),
+      ).toBe(0)
+    },
+  )
 
   it("audits a lost authority denial without reaching the learning store or recording its reason", async () => {
     const provider = await prisma.authenticationProvider.create({

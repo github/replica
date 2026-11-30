@@ -46,7 +46,7 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         administrator ? dependencies.listRuns(repository.id) : null,
       ])
       const activity =
-        overview.solo && !overview.localLearningSetupNeeded
+        overview.solo && !overview.localLearningSetupNeeded && !overview.loadError
           ? await dependencies.listActivity(
               repository.id,
               new Date(`${today.slice(0, 4)}-01-01T00:00:00.000Z`),

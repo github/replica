@@ -9,8 +9,10 @@ model LearningDecisionOperation {
   actorMembership Membership @relation(fields: [actorMembershipId], references: [id], onDelete: Cascade)
 
   // Attribute columns
-  learningId String @map("learning_id") @db.VarChar(255)
-  decision   String @db.VarChar(20)
+  learningId      String  @map("learning_id") @db.VarChar(255)
+  decision        String  @db.VarChar(20)
+  repositoryScope String? @map("repository_scope") @db.VarChar(500)
+  soloStoreKey    String? @map("solo_store_key") @db.VarChar(71)
 
   // Timestamp columns
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

@@ -23,6 +23,7 @@ export async function executeLearningDecision(input: {
   root: string
   /** A Solo store in a local checkout, used in place of Hub's own. */
   soloDirectory?: string
+  soloStoreKey?: string
   signal?: AbortSignal
   staticDirectories: string[]
 }) {
@@ -81,6 +82,7 @@ export async function executeLearningDecision(input: {
           directory,
           repositoryId: input.soloDirectory ? undefined : input.repositoryId,
           repositoryScope: input.repositoryScope,
+          soloStoreKey: input.soloStoreKey,
         }),
       ],
       {
