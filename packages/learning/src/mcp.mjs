@@ -69,6 +69,16 @@ const screenshot = z
   .object({
     file: z
       .string()
+      .min(1)
+      .refine(
+        (value) =>
+          !/^(?:[/\\]|[a-z]:)/i.test(value) &&
+          !value.includes("\0") &&
+          !value.split(/[/\\]/).includes(".."),
+        {
+          message: "Use a relative PNG path inside the server directory.",
+        },
+      )
       .optional()
       .describe("A PNG file's path, inside the directory the server runs in. Local only."),
     data: z
