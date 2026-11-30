@@ -11,7 +11,8 @@ describe("hashPublicSharePassword()", () => {
     ).resolves.toBe(true)
   })
 
-  // Each of these has fewer than 8 characters after normalization but 8 or more UTF-16 units.
+  // The emoji and combining-mark cases have 8 UTF-16 units but fewer than 8 characters; the last
+  // exceeds the 256-byte maximum.
   it.each(["", "seven77", "pässwö🙂", "a\u0308".repeat(4), "a".repeat(257)])(
     "refuses the password %j",
     async (password) => {

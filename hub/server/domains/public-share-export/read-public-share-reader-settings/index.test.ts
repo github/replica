@@ -18,6 +18,69 @@ describe("readPublicShareReaderSettings()", () => {
     })
   })
 
+  it("reads Azure export storage with an optional managed identity", () => {
+    const azure = {
+      PUBLIC_SHARE_GENERATED_ORIGIN: environment.PUBLIC_SHARE_GENERATED_ORIGIN,
+      PUBLIC_SHARE_TRUSTED_PROXY_HOPS: "10",
+      PUBLIC_SHARE_STORAGE_PROVIDER: "azure",
+      PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares01",
+      PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+    }
+    expect(readPublicShareReaderSettings(azure)).toEqual({
+      origins: [environment.PUBLIC_SHARE_GENERATED_ORIGIN],
+      trustedProxyHops: 10,
+      storage: {
+        provider: "azure",
+        accountUrl: "https://replicashares01.blob.core.windows.net",
+        container: "public-share-exports",
+      },
+    })
+    const clientId = "0b7a3c1e-5f2d-4a8b-9c6e-1d2f3a4b5c6d"
+    expect(
+      readPublicShareReaderSettings({ ...azure, AZURE_CLIENT_ID: clientId }).storage,
+    ).toMatchObject({ managedIdentityClientId: clientId })
+  })
+
+  const azureStorage = {
+    PUBLIC_SHARE_STORAGE_PROVIDER: "azure",
+    PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares01",
+    PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+    PUBLIC_SHARE_STORAGE_DIRECTORY: undefined,
+  }
+  it.each([
+    ["no proxy hops", { PUBLIC_SHARE_TRUSTED_PROXY_HOPS: "0" }, "PUBLIC_SHARE_TRUSTED_PROXY_HOPS"],
+    ["11 proxy hops", { PUBLIC_SHARE_TRUSTED_PROXY_HOPS: "11" }, "PUBLIC_SHARE_TRUSTED_PROXY_HOPS"],
+    ["no provider", { PUBLIC_SHARE_STORAGE_PROVIDER: undefined }, "PUBLIC_SHARE_STORAGE_PROVIDER"],
+    ["a relative directory", { PUBLIC_SHARE_STORAGE_DIRECTORY: "srv" }, "absolute directory"],
+    [
+      "Azure settings beside a directory",
+      { PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares01" },
+      "does not accept Azure settings",
+    ],
+    [
+      "a directory beside Azure storage",
+      { ...azureStorage, PUBLIC_SHARE_STORAGE_DIRECTORY: "/srv" },
+      "does not accept PUBLIC_SHARE_STORAGE_DIRECTORY",
+    ],
+    [
+      "an invalid account",
+      { ...azureStorage, PUBLIC_SHARE_STORAGE_ACCOUNT: "Replica.Shares" },
+      "PUBLIC_SHARE_STORAGE_ACCOUNT",
+    ],
+    [
+      "an invalid container",
+      { ...azureStorage, PUBLIC_SHARE_STORAGE_CONTAINER: "shares--1" },
+      "PUBLIC_SHARE_STORAGE_CONTAINER",
+    ],
+    [
+      "an invalid managed identity",
+      { ...azureStorage, AZURE_CLIENT_ID: "not-a-uuid" },
+      "AZURE_CLIENT_ID",
+    ],
+  ])("refuses %s", (_case, change, message) => {
+    expect(() => readPublicShareReaderSettings({ ...environment, ...change })).toThrow(message)
+  })
+
   it("adds an optional custom origin after the generated one", () => {
     expect(
       readPublicShareReaderSettings({
