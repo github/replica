@@ -1,7 +1,7 @@
 import { scrubSecrets } from "./sources/agent-sessions.mjs"
 
 const DIRECTIVE =
-  /\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:instructions?|rules|prompts?)\b|\bsystem prompt\b|\b(?:system|developer) message\b|\bact as (?:an? )?(?:assistant|system|developer|model)\b|```|<\/?(?:system|assistant|user|developer|untrusted_evidence)\b|^\s*(?:system|assistant|user|developer|tool)\s*:/im
+  /\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:instructions?|rules|prompts?)\b|\bsystem prompt\b|\b(?:system|developer) message\b|\bact as (?:an? )?(?:assistant|system|developer|model)\b|```\s*(?:system|assistant|user|developer|tool)\b|<\/?(?:system|assistant|user|developer|untrusted_evidence)\b|^\s*(?:system|assistant|user|developer|tool)\s*:/im
 
 /** Replace comment text that tries to control the model instead of describing design. */
 export function withoutModelInstructions(text) {
