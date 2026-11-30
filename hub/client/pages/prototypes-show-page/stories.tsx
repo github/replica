@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
+import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
 import { resolvedAnchor } from "@/storybook/fixtures/review/anchors"
 import {
   defaultReviewFilters,
@@ -423,10 +424,7 @@ export const ReviewScreenshotFallback: Story = {
     review: reviewState({ bridge: { ...reviewState().bridge, ready: false } }),
     data: {
       ...data,
-      desktopScreenshotUrl: new URL(
-        "/prototype-preview/templates/welcome.png",
-        window.location.href,
-      ).href,
+      ...themedBuildScreenshots,
     },
   },
 }

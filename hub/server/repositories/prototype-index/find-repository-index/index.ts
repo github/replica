@@ -1,4 +1,5 @@
 import { Prisma, type BuildState, type PrismaClient } from "../../../generated/prisma/client.ts"
+import type { BuildArtifactUrl } from "../../build-artifacts/types.ts"
 import { containsText } from "../contains-text/index.ts"
 import { reviewablePrototypeWhere } from "../reviewable-prototype-where/index.ts"
 import { selectGalleryAttribution } from "../select-gallery-attribution/index.ts"
@@ -22,13 +23,7 @@ export async function findRepositoryIndex(
   repositoryId: string,
   filters: RepositoryIndexFilters = { query: "", authorId: null, page: 1 },
   scope: RepositoryScope = null,
-  buildArtifactUrl?: (
-    buildId: string,
-    repositoryId: string,
-    prototypeId: string,
-    buildNumber: number,
-    target: "preview" | "desktop",
-  ) => string | null,
+  buildArtifactUrl?: BuildArtifactUrl,
 ) {
   const repository = await database.repository.findFirst({
     where: { id: repositoryId, ...visibleRepositoryWhere(scope) },
@@ -131,9 +126,20 @@ export async function findRepositoryIndex(
       const reviewBuilds =
         buildArtifactUrl && records.length > 0
           ? await transaction.$queryRaw<
-              { prototypeId: string; id: string; number: number; hasScreenshot: boolean }[]
+              {
+                prototypeId: string
+                id: string
+                number: number
+                hasScreenshot: boolean
+                hasDarkScreenshot: boolean
+              }[]
             >(Prisma.sql`
-              SELECT prototypes.id AS "prototypeId", review_build.*
+              SELECT prototypes.id AS "prototypeId", review_build.*,
+                EXISTS (
+                  SELECT 1 FROM build_artifacts AS dark
+                  WHERE dark.build_id = review_build.id AND dark.kind = 'screenshot'
+                    AND dark.path = 'screenshots/desktop-dark.png'
+                ) AS "hasDarkScreenshot"
               FROM prototypes
               JOIN LATERAL (
                 SELECT builds.id, builds.number, (screenshot.id IS NOT NULL) AS "hasScreenshot"
@@ -195,12 +201,13 @@ export async function findRepositoryIndex(
     }
     const latestBuild = latestBuilds.get(record.id)
     const preview = previews.get(record.id)
-    function previewUrl(target: "preview" | "desktop") {
+    function previewUrl(target: "preview" | "desktop" | "desktop-dark") {
       return preview && buildArtifactUrl
         ? buildArtifactUrl(preview.id, record.repositoryId, record.id, preview.number, target)
         : null
     }
     const desktopScreenshotUrl = preview?.hasScreenshot ? previewUrl("desktop") : null
+    const desktopDarkScreenshotUrl = preview?.hasDarkScreenshot ? previewUrl("desktop-dark") : null
     return {
       id: record.id,
       repositoryId: record.repositoryId,
@@ -218,7 +225,11 @@ export async function findRepositoryIndex(
       // A Build without a screenshot is a review Build only when Hub can open its preview.
       reviewBuild:
         preview && (desktopScreenshotUrl || previewUrl("preview"))
-          ? { number: preview.number, desktopScreenshotUrl }
+          ? {
+              number: preview.number,
+              desktopScreenshotUrl,
+              ...(desktopDarkScreenshotUrl ? { desktopDarkScreenshotUrl } : {}),
+            }
           : null,
       builds: [],
     }

@@ -100,6 +100,8 @@ export function prototypeShowData(
     openPrivatePreviewInNewTabLabel: "Open private preview in new tab",
     desktopScreenshotUrl: selectedBuild?.desktopScreenshotUrl ?? undefined,
     narrowScreenshotUrl: selectedBuild?.narrowScreenshotUrl ?? undefined,
+    desktopDarkScreenshotUrl: selectedBuild?.desktopDarkScreenshotUrl,
+    narrowDarkScreenshotUrl: selectedBuild?.narrowDarkScreenshotUrl,
     pageTitle: `${data.prototype.name} · ${data.repository.nameWithOwner}`,
     prototypeId: data.prototype.id,
     repositoryId: data.repository.id,

@@ -64,6 +64,8 @@ export const buildSchema = z.object({
   privatePreviewBuildId: z.uuid().optional(),
   desktopScreenshotUrl: httpUrl.nullable(),
   narrowScreenshotUrl: httpUrl.nullable(),
+  desktopDarkScreenshotUrl: httpUrl.optional(),
+  narrowDarkScreenshotUrl: httpUrl.optional(),
   failureSummary: z.string().nullable(),
 })
 
@@ -115,7 +117,11 @@ export const repositoryResponseSchema = z.object({
       authorId: z.string().nullable().optional(),
       authorLogin: z.string().min(1).nullable(),
       reviewBuild: z
-        .object({ number: identifier, desktopScreenshotUrl: httpUrl.nullable() })
+        .object({
+          number: identifier,
+          desktopScreenshotUrl: httpUrl.nullable(),
+          desktopDarkScreenshotUrl: httpUrl.optional(),
+        })
         .nullish(),
     }),
   ),

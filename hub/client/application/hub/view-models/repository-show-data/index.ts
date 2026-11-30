@@ -92,6 +92,7 @@ export function repositoryShowData(
               number: reviewBuild.number,
               screenshotAlt: `${prototype.name}, Build ${reviewBuild.number}`,
               screenshotSrc: reviewBuild.desktopScreenshotUrl,
+              darkScreenshotSrc: reviewBuild.desktopDarkScreenshotUrl,
             }
           : undefined,
       }

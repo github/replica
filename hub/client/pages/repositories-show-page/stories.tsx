@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, fn, waitFor } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
+import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
 import { prototypeListing } from "@/storybook/fixtures/prototype-listing"
 import { welcomePrototype } from "@/storybook/fixtures/prototypes"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
@@ -286,6 +287,27 @@ export const RealIndexSingle: Story = {
       listing: { ...realIndexData.listing, matchingCount: 1 },
       prototypes: realIndexData.prototypes.slice(0, 1),
       prototypesCountLabel: "1 prototype",
+    },
+  },
+}
+
+export const ThemedScreenshot: Story = {
+  args: {
+    data: {
+      ...realIndexData,
+      listing: { ...realIndexData.listing, matchingCount: 1 },
+      prototypesCountLabel: "1 prototype",
+      prototypes: [
+        {
+          ...realIndexData.prototypes[0]!,
+          reviewBuild: {
+            number: 1,
+            screenshotAlt: "Welcome prototype, Build 1",
+            screenshotSrc: themedBuildScreenshots.desktopScreenshotUrl,
+            darkScreenshotSrc: themedBuildScreenshots.desktopDarkScreenshotUrl,
+          },
+        },
+      ],
     },
   },
 }

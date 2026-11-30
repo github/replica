@@ -197,7 +197,7 @@ describe("real product index", () => {
     })
   })
 
-  it("serves the gallery screenshot of the newest eligible Build from Hub without a preview origin", async () => {
+  it("keeps the gallery Build and projects dark screenshot URLs from each Build's own captures", async () => {
     const applicationOrigin = "http://127.0.0.1:5173"
     const { id: repositoryId } = await prisma.repository.create({
       data: { nameWithOwner: "team/design", defaultBranch: "main" },
@@ -208,7 +208,9 @@ describe("real product index", () => {
     const registeredAt = new Date("2026-10-01")
     const entry = { kind: "dist", path: "dist/index.html" } as const
     const desktop = { kind: "screenshot", path: "screenshots/desktop.png" } as const
-    function artifacts(...files: (typeof entry | typeof desktop)[]) {
+    const desktopDark = { kind: "screenshot", path: "screenshots/desktop-dark.png" } as const
+    const narrowDark = { kind: "screenshot", path: "screenshots/narrow-dark.png" } as const
+    function artifacts(...files: { kind: "dist" | "screenshot"; path: string }[]) {
       return {
         create: files.map((file) => ({ ...file, storageKey: randomUUID(), byteLength: 80 })),
       }
@@ -235,19 +237,19 @@ describe("real product index", () => {
               number: 2,
               state: "successful",
               createdAt: new Date("2026-10-03"),
-              artifacts: artifacts(entry, desktop),
+              artifacts: artifacts(entry, desktop, desktopDark, narrowDark),
             },
             {
               number: 3,
               state: "successful",
               createdAt: new Date("2026-10-04"),
-              artifacts: artifacts(entry),
+              artifacts: artifacts(entry, desktopDark),
             },
             {
               number: 4,
               state: "successful",
               createdAt: new Date("2026-10-05"),
-              artifacts: artifacts(desktop),
+              artifacts: artifacts(desktop, narrowDark),
             },
             {
               number: 5,
@@ -296,9 +298,14 @@ describe("real product index", () => {
     }
     const product = createProductRouteDependencies({ applicationOrigin, artifactStorage })
     await withServer(restore, product, async (baseUrl) => {
-      const response = await fetch(`${baseUrl}/api/repositories/${repositoryId}`, {
-        headers: { cookie: "hub_session=member-session" },
-      })
+      const repositoryPath = `/api/repositories/${repositoryId}`
+      const prototypePath = `${repositoryPath}/prototypes/${prototypeId}`
+      const member = { headers: { cookie: "hub_session=member-session" } }
+      function screenshotUrl(number: number, size: string) {
+        return `${applicationOrigin}${prototypePath}/builds/${number}/screenshots/${size}`
+      }
+
+      const response = await fetch(`${baseUrl}${repositoryPath}`, member)
       expect(response.status).toBe(200)
       const index = (await response.json()) as {
         prototypes: {
@@ -309,18 +316,16 @@ describe("real product index", () => {
       const prototype = index.prototypes.find(({ id }) => id === prototypeId)
       expect(prototype).toMatchObject({
         latestBuild: { number: 5, state: "failed" },
-        reviewBuild: { number: 2 },
+        reviewBuild: { number: 2, desktopScreenshotUrl: screenshotUrl(2, "desktop") },
         builds: [],
       })
-      const desktopScreenshotUrl = prototype?.reviewBuild?.desktopScreenshotUrl
-      expect(desktopScreenshotUrl).toBeTypeOf("string")
-      expect(desktopScreenshotUrl).toBe(
-        `${applicationOrigin}/api/repositories/${repositoryId}/prototypes/${prototypeId}/builds/2/screenshots/desktop`,
+      expect
+        .soft(prototype?.reviewBuild)
+        .toHaveProperty("desktopDarkScreenshotUrl", screenshotUrl(2, "desktop-dark"))
+      const screenshot = await fetch(
+        `${baseUrl}${prototypePath}/builds/2/screenshots/desktop`,
+        member,
       )
-      const screenshotUrl = new URL(desktopScreenshotUrl ?? "")
-      const screenshot = await fetch(`${baseUrl}${screenshotUrl.pathname}`, {
-        headers: { cookie: "hub_session=member-session" },
-      })
       expect(screenshot.status).toBe(200)
       expect(new Uint8Array(await screenshot.arrayBuffer())).toEqual(screenshotBytes)
 
@@ -345,6 +350,161 @@ describe("real product index", () => {
         reviewBuild: null,
         builds: [],
       })
+
+      async function readDetail(build: number) {
+        const detail = await fetch(
+          `${baseUrl}${prototypePath}?view=minimized&build=${build}`,
+          member,
+        )
+        expect(detail.status).toBe(200)
+        return (await detail.json()) as {
+          prototype: { builds: { number: number }[] }
+          selectedBuild: { number: number }
+        }
+      }
+
+      const { prototype: detail, selectedBuild } = await readDetail(2)
+      const fullDarkBuild = {
+        number: 2,
+        desktopDarkScreenshotUrl: screenshotUrl(2, "desktop-dark"),
+        narrowDarkScreenshotUrl: screenshotUrl(2, "narrow-dark"),
+      }
+      expect.soft(selectedBuild).toMatchObject(fullDarkBuild)
+      expect.soft(detail.builds.find(({ number }) => number === 2)).toMatchObject(fullDarkBuild)
+
+      const desktopOnly = detail.builds.find(({ number }) => number === 3)
+      expect
+        .soft(desktopOnly)
+        .toHaveProperty("desktopDarkScreenshotUrl", screenshotUrl(3, "desktop-dark"))
+      expect(desktopOnly).not.toHaveProperty("narrowDarkScreenshotUrl")
+      const narrowOnly = detail.builds.find(({ number }) => number === 4)
+      expect
+        .soft(narrowOnly)
+        .toHaveProperty("narrowDarkScreenshotUrl", screenshotUrl(4, "narrow-dark"))
+      expect(narrowOnly).not.toHaveProperty("desktopDarkScreenshotUrl")
+
+      const older = await readDetail(9)
+      const olderRecord = older.prototype.builds.find(({ number }) => number === 9)
+      for (const build of [older.selectedBuild, olderRecord]) {
+        expect(build).toMatchObject({
+          number: 9,
+          desktopScreenshotUrl: screenshotUrl(9, "desktop"),
+        })
+        expect(build).not.toHaveProperty("desktopDarkScreenshotUrl")
+        expect(build).not.toHaveProperty("narrowDarkScreenshotUrl")
+      }
+    })
+  })
+
+  it("serves exact saved dark screenshot bytes only to viewers of the requested Build", async () => {
+    const { id: repositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main", githubRepositoryId: 1001 },
+    })
+    const { id: otherRepositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/other", defaultBranch: "main", githubRepositoryId: 1002 },
+    })
+    const { id: membershipId, userId } = await prisma.membership.create({
+      data: {
+        user: { create: {} },
+        repositoryAccessGrants: {
+          create: [repositoryId, otherRepositoryId].map((repositoryId) => ({
+            repositoryId,
+            observedAt: new Date(),
+          })),
+        },
+      },
+    })
+    const restore = vi.fn().mockResolvedValue({
+      membershipId,
+      userId,
+      provider: "github",
+      sessionProvider: "github",
+      login: "mona",
+      name: "Mona",
+      role: "MEMBER",
+    })
+
+    function png(marker: number) {
+      return Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, marker)
+    }
+    const darkCaptures = { "desktop-dark": png(3), "narrow-dark": png(4) }
+    const files = new Map<string, Uint8Array>()
+    function savedBuild(number: number, captures: Record<string, Uint8Array>) {
+      return {
+        number,
+        state: "successful" as const,
+        artifacts: {
+          create: Object.entries(captures).map(([size, bytes]) => {
+            const path = `screenshots/${size}.png`
+            const storageKey = `${number}/${path}`
+            files.set(storageKey, bytes)
+            return { kind: "screenshot" as const, path, storageKey, byteLength: bytes.byteLength }
+          }),
+        },
+      }
+    }
+
+    const { id: prototypeId } = await prisma.prototype.create({
+      data: {
+        repositoryId,
+        branchName: "prototype/welcome",
+        builds: {
+          create: [
+            savedBuild(1, { desktop: png(1), narrow: png(2) }),
+            savedBuild(2, { desktop: png(5), narrow: png(6), ...darkCaptures }),
+            savedBuild(3, { "desktop-dark": png(7), "narrow-dark": png(8) }),
+          ],
+        },
+      },
+    })
+    const artifactStorage = {
+      isReady: vi.fn(),
+      read: vi.fn((key: string) => {
+        const bytes = files.get(key)
+        return Promise.resolve(
+          bytes ? { status: "ok" as const, bytes } : { status: "not-found" as const },
+        )
+      }),
+      write: vi.fn(),
+      delete: vi.fn(),
+    }
+    const product = createProductRouteDependencies({ artifactStorage, scopeGitHubMembers: true })
+    await withServer(restore, product, async (baseUrl) => {
+      const member = { headers: { cookie: "hub_session=member-session" } }
+      function screenshotUrl(build: number, size: string, repository = repositoryId) {
+        return `${baseUrl}/api/repositories/${repository}/prototypes/${prototypeId}/builds/${build}/screenshots/${size}`
+      }
+
+      expect((await fetch(screenshotUrl(2, "desktop-dark"))).status).toBe(401)
+      for (const [size, bytes] of Object.entries(darkCaptures)) {
+        const response = await fetch(screenshotUrl(2, size), member)
+        expect.soft(response.status, `Serve ${size} for Build 2`).toBe(200)
+        if (response.ok) {
+          expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes)
+          expect(Object.fromEntries(response.headers)).toMatchObject({
+            "cache-control": "private, no-store",
+            "content-disposition": `inline; filename="build-2-${size}.png"`,
+            "content-length": String(bytes.byteLength),
+            "content-security-policy": "default-src 'none'; sandbox",
+            "content-type": "image/png",
+            "cross-origin-resource-policy": "same-origin",
+            "x-content-type-options": "nosniff",
+          })
+        }
+        const older = await fetch(screenshotUrl(1, size), member)
+        expect.soft(older.status, `Build 1 has no ${size} capture`).toBe(404)
+      }
+
+      const mismatched = await fetch(screenshotUrl(2, "desktop-dark", otherRepositoryId), member)
+      expect
+        .soft(mismatched.status, "The Build does not belong to the requested repository")
+        .toBe(404)
+
+      await prisma.repositoryAccessGrant.delete({
+        where: { membershipId_repositoryId: { membershipId, repositoryId } },
+      })
+      const hidden = await fetch(screenshotUrl(2, "narrow-dark"), member)
+      expect(hidden.status, "The viewer no longer has repository access").toBe(404)
     })
   })
 
@@ -543,13 +703,17 @@ describe("real product index", () => {
       })
 
       expect(response.status).toBe(200)
-      const index = (await response.json()) as { prototypes: { id: string }[] }
-      expect(index.prototypes.find(({ id }) => id === screenshotPrototypeId)).toMatchObject({
-        reviewBuild: {
-          number: 2,
-          desktopScreenshotUrl: `${applicationOrigin}/api/repositories/${repositoryId}/prototypes/${screenshotPrototypeId}/builds/2/screenshots/desktop`,
-        },
+      const index = (await response.json()) as {
+        prototypes: { id: string; reviewBuild: unknown }[]
+      }
+      const reviewBuild = index.prototypes.find(
+        ({ id }) => id === screenshotPrototypeId,
+      )?.reviewBuild
+      expect(reviewBuild).toMatchObject({
+        number: 2,
+        desktopScreenshotUrl: `${applicationOrigin}/api/repositories/${repositoryId}/prototypes/${screenshotPrototypeId}/builds/2/screenshots/desktop`,
       })
+      expect(reviewBuild).not.toHaveProperty("desktopDarkScreenshotUrl")
       expect(index.prototypes.find(({ id }) => id === previewOnlyPrototypeId)).toMatchObject({
         reviewBuild: { number: 1, desktopScreenshotUrl: null },
       })

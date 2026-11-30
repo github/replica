@@ -71,6 +71,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   const handoff = useCopilotHandoff(authorizeHandoff)
   const canBranch = data.branchSubmissionMode === "copilot" && Boolean(data.newPrototypePath)
   const modalOpen = infoOpen || Boolean(submission)
+  const desktopScreenshot =
+    previewTheme === "dark"
+      ? (data.desktopDarkScreenshotUrl ?? data.desktopScreenshotUrl)
+      : data.desktopScreenshotUrl
+  const narrowScreenshot =
+    previewTheme === "dark"
+      ? (data.narrowDarkScreenshotUrl ?? data.narrowScreenshotUrl)
+      : data.narrowScreenshotUrl
+  const savedScreenshot = desktopScreenshot ?? narrowScreenshot
   const selectedThread = review?.selectedThread
   const reviewControls: PrototypeWorkspaceHeaderProps["reviewControls"] = review
     ? {
@@ -388,8 +397,8 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                       heading="Interactive preview unavailable"
                       description="Your browser may block this preview when embedded."
                       openUrl={externalAddress}
-                      screenshot={data.desktopScreenshotUrl ?? data.narrowScreenshotUrl}
-                      narrowScreenshot={data.narrowScreenshotUrl}
+                      screenshot={savedScreenshot}
+                      narrowScreenshot={narrowScreenshot}
                     />
                   }
                   minimized={minimized}
@@ -399,12 +408,12 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                 </PrototypePreview>
               ) : (
                 <div className="review-shell__empty">
-                  {data.desktopScreenshotUrl || data.narrowScreenshotUrl ? (
+                  {savedScreenshot ? (
                     <PreviewUnavailable
                       heading={data.emptyHeading}
                       description={data.emptyLabel}
-                      screenshot={data.desktopScreenshotUrl ?? data.narrowScreenshotUrl}
-                      narrowScreenshot={data.narrowScreenshotUrl}
+                      screenshot={savedScreenshot}
+                      narrowScreenshot={narrowScreenshot}
                     />
                   ) : (
                     <HubEmptyState

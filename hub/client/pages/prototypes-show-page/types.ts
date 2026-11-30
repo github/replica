@@ -20,6 +20,8 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
   privateReviewLink?: string | null
   desktopScreenshotUrl?: string
   narrowScreenshotUrl?: string
+  desktopDarkScreenshotUrl?: string
+  narrowDarkScreenshotUrl?: string
   mentionCandidatesPath?: string
   mentionCopy?: MentionSource["copy"]
   initialCommentId?: number
