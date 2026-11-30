@@ -126,6 +126,7 @@ describe("getLearningHistory()", () => {
 
   it("loads every distinct evidence event in batches of at most 100", async () => {
     const eventIds = Array.from({ length: 201 }, (_, index) => `event-${index}`)
+    eventIds[0] = "-legacy-id"
     const references = [
       {
         episodeId: "episode-1",
@@ -200,7 +201,7 @@ describe("getLearningHistory()", () => {
           "observations",
           "--purpose",
           "review",
-          ...batch.flatMap((eventId) => ["--event", eventId]),
+          ...batch.map((eventId) => `--event=${eventId}`),
           "--dir",
           "/private/learning/repositories/repo",
           "--repository",
