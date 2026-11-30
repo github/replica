@@ -714,6 +714,12 @@ describe("learning routes", () => {
       "/api/repositories/:repositoryId/learnings/:learningId/history",
       getLearningHistory(deps),
       async (baseUrl) => {
+        const invalid = await fetch(
+          `${baseUrl}/api/repositories/${repositoryId}/learnings/-invalid/history`,
+          { headers },
+        )
+        expect(invalid.status).toBe(400)
+        expect(getHistory).not.toHaveBeenCalled()
         const response = await fetch(
           `${baseUrl}/api/repositories/${repositoryId}/learnings/mem_1/history`,
           { headers },

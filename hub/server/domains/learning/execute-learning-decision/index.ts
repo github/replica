@@ -6,6 +6,7 @@ import { runLearningCommand } from "../../../integrations/learning/run-learning-
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
 import { learningStoreArguments } from "../learning-store-arguments/index.ts"
+import { learningIdSchema } from "../learning-id/index.ts"
 import type { LearningDecision } from "../types.ts"
 
 export async function executeLearningDecision(input: {
@@ -25,6 +26,8 @@ export async function executeLearningDecision(input: {
   signal?: AbortSignal
   staticDirectories: string[]
 }) {
+  if (!learningIdSchema.safeParse(input.learningId).success)
+    throw new LearningCommandError("invalid_input", "The learning ID is invalid.")
   const applicationRoot = input.applicationRoot ?? process.cwd()
   const directory =
     input.soloDirectory ??
