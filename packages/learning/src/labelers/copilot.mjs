@@ -44,19 +44,21 @@ const RUNTIME_ENV = Object.freeze([
   "LANG",
   "LC_ALL",
   "LC_CTYPE",
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "ALL_PROXY",
   "NO_PROXY",
-  "http_proxy",
-  "https_proxy",
-  "all_proxy",
   "no_proxy",
   "NODE_EXTRA_CA_CERTS",
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
   "CURL_CA_BUNDLE",
 ])
+const PROXY_ENV = [
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+]
 const SYSTEM = `You label design review comments that people left on software prototypes. A team uses your labels to find design problems that recur across prototypes, and a person decides what becomes team guidance.
 
 Some comments are messages a person sent a coding agent while building a prototype; a message that only directs the agent, with no design problem, preference, question, or praise, gets no label.
@@ -142,10 +144,26 @@ const RESPONSE = Object.freeze({
   parse: (value) => value,
 })
 
+// A proxy needs only its host and port. Other URL components can carry credentials.
+function proxyEndpoint(value) {
+  const address = value?.trim()
+  if (!address) return
+  const hostAndPort = /^(?:[\w.-]+|\[[\da-f:]+\])(?::\d+)?$/i
+  if (hostAndPort.test(address)) return URL.canParse(`http://${address}`) ? address : undefined
+  if (!/^(?:https?|socks(?:4a?|5h?)?):\/\/[^/\\?#\s]+(?:[/?#]|$)/i.test(address)) return
+  const url = URL.parse(address)
+  if (url && hostAndPort.test(url.host)) return `${url.protocol}//${url.host}`
+}
+
 function copilotEnvironment() {
-  return Object.fromEntries(
+  const env = Object.fromEntries(
     RUNTIME_ENV.flatMap((key) => (process.env[key] === undefined ? [] : [[key, process.env[key]]])),
   )
+  for (const key of PROXY_ENV) {
+    const endpoint = proxyEndpoint(process.env[key])
+    if (endpoint) env[key] = endpoint
+  }
+  return env
 }
 
 /**
