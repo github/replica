@@ -88,9 +88,9 @@ const RESPONSE_SCHEMA = Object.freeze({
           comment: { type: "string" },
           themeKey: { type: "string" },
           statement: { type: "string" },
-          signal: { enum: SIGNALS },
-          observation: { enum: OBSERVATIONS },
-          stance: { enum: STANCES },
+          signal: { type: "string" },
+          observation: { type: "string" },
+          stance: { type: "string" },
         },
       },
     },
@@ -136,8 +136,7 @@ function validLabels(labels, requested) {
   })
 }
 
-// The SDK asks for a Zod-compatible schema: something that describes JSON and parses it. The
-// labeling module checks every label itself, so parsing only returns the value.
+// Keep per-label checks in the labeling module so one bad item cannot reject its valid siblings.
 const RESPONSE = Object.freeze({
   toJSONSchema: () => RESPONSE_SCHEMA,
   parse: (value) => value,

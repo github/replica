@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import Ajv from "ajv"
 import { describe, it } from "node:test"
 import { createCopilotLabeler } from "../src/labelers/copilot.mjs"
 
@@ -165,31 +166,32 @@ describe("createCopilotLabeler()", () => {
     })
   })
 
-  it("keeps valid labels when one individual label is malformed", async () => {
+  it("keeps valid labels when one individual label has an unknown enum value", async () => {
     const usage = [{ model: "test-model", inputTokens: 7, outputTokens: 2, nanoAiu: 11 }]
-    const { connect } = fakeConnection({
+    const response = {
       result: {
         labels: [
           {
             comment: "ev_2",
             themeKey: "visible-form-labels",
             statement: "Show the field labels clearly.",
-            signal: "accessibility",
+            signal: "design_system",
             observation: "observed",
             stance: "supports",
           },
           {
             comment: "ev_1",
             themeKey: "visible-form-labels",
-            statement: 7,
-            signal: "accessibility",
+            statement: "Show the field labels clearly.",
+            signal: "not-a-signal",
             observation: "observed",
             stance: "supports",
           },
         ],
       },
       usage,
-    })
+    }
+    const { connection, connect } = fakeConnection(response)
 
     const answer = await createCopilotLabeler({ connect }).label({
       ...REQUEST,
@@ -203,6 +205,17 @@ describe("createCopilotLabeler()", () => {
       ],
     })
 
+    const schema = connection.asked[0].schema.toJSONSchema()
+    const validate = new Ajv().compile(schema)
+    assert.deepEqual(schema.required, ["labels"])
+    assert.equal(schema.additionalProperties, false)
+    assert.equal(validate({ ...response.result, extra: true }), false)
+    assert.equal(validate({ themes: [] }), false)
+    assert.equal(
+      validate(response.result),
+      true,
+      "the schema should allow one malformed item without rejecting valid siblings",
+    )
     assert.deepEqual(answer.labels, [
       {
         comment: "ev_2",
@@ -210,7 +223,7 @@ describe("createCopilotLabeler()", () => {
           key: "visible-form-labels",
           statement: "Show the field labels clearly.",
         },
-        signal: "accessibility",
+        signal: "design_system",
         observation: "observed",
         stance: "supports",
       },

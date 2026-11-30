@@ -8,6 +8,7 @@ import { designer, weekOneLog, weekTwoLog } from "../conformance/index.mjs"
 import { createRecurrenceConsolidator } from "../src/consolidators/recurrence.mjs"
 import { labelComments } from "../src/labeling.mjs"
 import { LearningError } from "../src/errors.mjs"
+import { createCopilotLabeler } from "../src/labelers/copilot.mjs"
 import { createInMemoryProvider } from "../src/providers/in-memory.mjs"
 import { createLearningStore } from "../src/store.mjs"
 
@@ -366,8 +367,78 @@ describe("labelComments()", () => {
     const result = await labelComments(store, COPILOT, { labeler, relabel: true })
 
     assert.ok(labeler.requests.length > 1)
+    assert.ok(
+      labeler.requests[1].themes.some(
+        ({ key, statement }) =>
+          key === "visible-form-labels-v2" &&
+          statement === "Show a visible label above every form field.",
+      ),
+    )
     assert.equal(result.remaining, 0)
     assert.equal(result.labeled, result.considered)
+  })
+
+  it("keeps other Copilot labels and records malformed labels as no-annotation", async (t) => {
+    const store = await storeWith()
+    t.after(() => store.close())
+    const { events } = await store.queryObservations(designer(), { purpose: "review" })
+    const comments = events.filter((event) => event.type === "human_comment")
+    const [valid, malformed] = comments
+    const response = {
+      result: {
+        labels: [
+          {
+            comment: valid.id,
+            themeKey: "visible-form-labels",
+            statement: "Show a visible label above every field.",
+            signal: "design_system",
+            observation: "observed",
+            stance: "supports",
+          },
+          {
+            comment: malformed.id,
+            themeKey: "visible-form-labels",
+            statement: "Show a visible label above every field.",
+            signal: "not-a-signal",
+            observation: "observed",
+            stance: "supports",
+          },
+        ],
+      },
+      usage: [],
+    }
+    async function connect() {
+      return { ask: async () => response }
+    }
+
+    const result = await labelComments(store, COPILOT, {
+      labeler: createCopilotLabeler({ connect }),
+    })
+
+    assert.equal(result.labeled, 1)
+    assert.equal(result.remaining, 0)
+    const { events: labeledEvents } = await store.queryObservations(designer(), {
+      purpose: "review",
+    })
+    const copilotResults = labeledEvents.filter(
+      (event) =>
+        ["annotation", "no_annotation"].includes(event.type) &&
+        event.actor.id === COPILOT.principal.id,
+    )
+    assert.deepEqual(
+      copilotResults
+        .filter((event) => event.type === "annotation")
+        .map((event) => event.parentEventId),
+      [valid.id],
+    )
+    assert.deepEqual(
+      new Set(
+        copilotResults
+          .filter((event) => event.type === "no_annotation")
+          .map((event) => event.parentEventId),
+      ),
+      new Set(comments.slice(1).map((event) => event.id)),
+    )
   })
 
   it("keeps uncapped multi-group labeling as the default", async () => {
