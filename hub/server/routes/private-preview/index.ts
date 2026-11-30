@@ -38,7 +38,7 @@ const returnForm = z.union([continuationForm, resumeForm])
 const launchForm = z.strictObject({ start: z.literal("one-click"), buildId: z.uuid() })
 const formParser = express.urlencoded({
   extended: false,
-  limit: "4kb",
+  limit: "16kb",
   parameterLimit: 2,
   inflate: false,
 })
@@ -165,13 +165,9 @@ export function mountPrivatePreview(
         if (status === "denied") return response.sendStatus(404)
         if (status === "incompatible")
           return response.status(409).type("text").send(incompatibleMessage)
-        return sendPrivatePreviewForm(
-          response,
-          settings.readerOrigin,
-          address.begin,
-          "intent",
-          proof.start(address, buildId, sessionDigest, await authority.launchDeadline()),
-        )
+        return sendPrivatePreviewForm(response, settings.readerOrigin, address.begin, {
+          intent: proof.start(address, buildId, sessionDigest, await authority.launchDeadline()),
+        })
       } catch {
         return response.sendStatus(503)
       }
@@ -207,13 +203,11 @@ export function mountPrivatePreview(
         const handoff = await issueHandoff(hashAuthenticationValue(session), address, form.data)
         if (handoff === "signed-out") return response.redirect(303, "/")
         if (!handoff) return response.sendStatus(404)
-        return sendPrivatePreviewForm(
-          response,
-          settings.readerOrigin,
-          address.exchange,
-          "grant",
-          handoff.ticket,
-        )
+        // A renewal's signed destination returns with its grant instead of in a size-limited cookie.
+        return sendPrivatePreviewForm(response, settings.readerOrigin, address.exchange, {
+          grant: handoff.ticket,
+          ...("resume" in form.data && { resume: form.data.resume }),
+        })
       } catch {
         return response.sendStatus(503)
       }

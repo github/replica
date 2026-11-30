@@ -29,7 +29,16 @@ function startShell() {
     contentWindow: reader,
     addEventListener: (type: string, listener: () => void) => (frameListeners[type] = listener),
   }
-  const form = { submit: vi.fn(), elements: { grant: {}, page: {} } }
+  const submitted: Record<string, { value?: string; disabled?: boolean }>[] = []
+  const elements: Record<string, { value?: string; disabled?: boolean }> = {
+    grant: {},
+    page: {},
+    resume: {},
+  }
+  const form = { submit: vi.fn(() => submitted.push(structuredClone(elements))), elements }
+  const fetch = vi.fn(() =>
+    Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ grant: "ticket" }) }),
+  )
   const document = {
     querySelector: () => frame,
     getElementById: () => ({ hidden: true, textContent: "" }),
@@ -43,12 +52,20 @@ function startShell() {
     window: {},
     setTimeout: () => 0,
     clearTimeout: () => undefined,
-    fetch: vi.fn(),
+    fetch,
+    URLSearchParams,
   })
   function receive(event: Parameters<Listener>[0]) {
     return listeners[0]!(event)
   }
-  return { hubPage, reader, receive, loadReaderDocument: () => frameListeners.load!() }
+  return {
+    hubPage,
+    reader,
+    receive,
+    fetch,
+    submitted,
+    loadReaderDocument: () => frameListeners.load!(),
+  }
 }
 
 const bridgeMessage = {
@@ -88,6 +105,20 @@ describe("renderInlineLaunch()", () => {
       receive(event)
     expect(reader.postMessage).not.toHaveBeenCalled()
     expect(hubPage.postMessage).not.toHaveBeenCalled()
+  })
+
+  it("returns a renewal's signed state to the reader with its grant, but never a launch's", async () => {
+    const { reader, receive, fetch, submitted } = startShell()
+
+    await receive({ origin: readerOrigin, source: reader, data: { continuation: "launch.state" } })
+    await receive({ origin: readerOrigin, source: reader, data: { resume: "renewal.state" } })
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    // The first submission is the shell's own begin form.
+    expect(submitted.slice(1).map(({ grant, resume }) => ({ grant, resume }))).toEqual([
+      { grant: { value: "ticket" }, resume: { value: "", disabled: true } },
+      { grant: { value: "ticket" }, resume: { value: "renewal.state", disabled: false } },
+    ])
   })
 
   it("tells the Build page about each new reader document", () => {

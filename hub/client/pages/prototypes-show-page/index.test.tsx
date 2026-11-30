@@ -141,7 +141,6 @@ const PROTOTYPES_SHOW_PAGE_DATA: PrototypesShowPageData = {
   buildPinned: false,
   prototypeName: "Welcome prototype",
   prototypeDescription: "A simpler welcome experience for repository contributors.",
-  showPrototypeInfo: false,
   detailsEditPath: "/repositories/2001/prototypes/1/registration",
   editDetailsLabel: "Edit details",
   editDetailsHeading: "Edit prototype details",
@@ -417,8 +416,6 @@ vi.mock("@hooks/use-preview-bridge", () => ({
 }))
 
 function TestPage({
-  initialInfoOpen,
-  showPrototypeInfo = false,
   alert,
   onOpenApp,
   detailsEditPath = PROTOTYPES_SHOW_PAGE_DATA.detailsEditPath,
@@ -433,8 +430,6 @@ function TestPage({
   privatePreviewBuildId,
   privateReviewLink,
 }: {
-  initialInfoOpen?: boolean
-  showPrototypeInfo?: boolean
   alert?: string
   onOpenApp?: (url: string) => void
   detailsEditPath?: string | null
@@ -482,7 +477,6 @@ function TestPage({
         inlinePreviewUrl,
         privatePreviewBuildId,
         privateReviewLink,
-        showPrototypeInfo,
         alert,
       }}
       iframeRef={iframeRef}
@@ -491,7 +485,6 @@ function TestPage({
       viewerUrl={viewer.viewerUrl}
       minimized={viewer.minimized}
       onMinimizedChange={viewer.setMinimized}
-      initialInfoOpen={initialInfoOpen}
       onOpenApp={onOpenApp}
     />
   )
@@ -501,7 +494,7 @@ describe("PrototypesShowPage()", () => {
   it("keeps Create navigation without enabling a local review's Copilot handoff", () => {
     render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen branchSubmissionMode="disabled" />
+        <TestPage branchSubmissionMode="disabled" />
       </HubThemeProvider>,
     )
     expect(screen.getByRole("link", { name: "Create" })).toHaveAttribute(
@@ -558,13 +551,17 @@ describe("PrototypesShowPage()", () => {
     )
   })
 
-  it("opens over the review page, dismisses, and reopens from the title", () => {
+  it("lets a reader open and dismiss prototype information on demand", () => {
     render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen detailsEditPath={null} />
+        <TestPage detailsEditPath={null} />
       </HubThemeProvider>,
     )
 
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    const about = screen.getByRole("button", { name: "About this prototype" })
+    act(() => about.focus())
+    fireEvent.click(about)
     const dialog = screen.getByRole("dialog", { name: "Welcome prototype" })
     expect(dialog).toHaveTextContent("A simpler welcome experience for repository contributors.")
     expect(
@@ -573,6 +570,7 @@ describe("PrototypesShowPage()", () => {
     expect(dialog).toHaveTextContent("by @octocat")
     expect(dialog).not.toHaveTextContent("Original prompt")
     expect(dialog).toHaveAttribute("aria-modal", "true")
+    expect(within(dialog).queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument()
     expect(document.querySelector(".review-workspace-layer")).not.toHaveAttribute("aria-hidden")
     expect(document.querySelector(".review-workspace-layer")).not.toHaveAttribute("inert")
     expect(document.querySelector("iframe")).toHaveAttribute("tabindex", "-1")
@@ -589,29 +587,22 @@ describe("PrototypesShowPage()", () => {
     expect(screen.queryByRole("dialog", { name: "Welcome prototype" })).not.toBeInTheDocument()
     expect(document.querySelector(".review-workspace-layer")).not.toHaveAttribute("aria-hidden")
     expect(document.querySelector("iframe")).not.toHaveAttribute("tabindex")
-    expect(document.querySelector("iframe")).toHaveFocus()
-    const about = screen.getByRole("button", { name: "About this prototype" })
-    act(() => about.focus())
-    fireEvent.click(about)
-    expect(screen.getByRole("dialog", { name: "Welcome prototype" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Close prototype information" })).toHaveFocus()
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(about).toHaveFocus()
   })
 
   it("keeps the loaded preview outside inert subtrees when dismissing the dialog through its backdrop", () => {
     render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen />
+        <TestPage />
       </HubThemeProvider>,
     )
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const frame = document.querySelector("iframe")!
     fireEvent.load(frame)
     expect(frame.closest('[inert], [aria-hidden="true"]')).toBeNull()
     expect(frame).toHaveAttribute("tabindex", "-1")
-    expect(screen.getByRole("button", { name: "Close prototype information" })).toHaveFocus()
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus()
 
     fireEvent.mouseDown(document.querySelector(".prototype-description-backdrop")!)
 
@@ -624,7 +615,7 @@ describe("PrototypesShowPage()", () => {
   it("focuses the preview when the pointer enters without requiring a click", () => {
     render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen={false} />
+        <TestPage />
       </HubThemeProvider>,
     )
 
@@ -638,18 +629,11 @@ describe("PrototypesShowPage()", () => {
     window.history.replaceState({}, "", "/repositories/2001/prototypes/1?build=2")
     render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen buildPinned />
+        <TestPage buildPinned />
       </HubThemeProvider>,
     )
 
-    const info = screen.getByRole("dialog", { name: "Welcome prototype" })
-    const editButton = within(info).getByRole("button", { name: "Edit details" })
-    expect(editButton).toHaveClass("hub-icon-button")
-    expect(editButton).toHaveClass("prototype-description-dialog__edit")
-    expect(
-      editButton.closest(".prototype-description-dialog__description-heading"),
-    ).toContainElement(within(info).getByText("Description"))
-    fireEvent.click(editButton)
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const edit = screen.getByRole("dialog", { name: "Edit prototype details" })
     const name = within(edit).getByRole("textbox", { name: "Name" })
     expect(name).toHaveFocus()
@@ -737,14 +721,10 @@ describe("PrototypesShowPage()", () => {
   it("does not pin the displayed Build when editing details from the default view", () => {
     render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen />
+        <TestPage />
       </HubThemeProvider>,
     )
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Welcome prototype" })).getByRole("button", {
-        name: "Edit details",
-      }),
-    )
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const form = document.querySelector<HTMLFormElement>("#prototype-description-edit")!
     expect(new FormData(form).get("return_to")).toBe("review")
     expect(new FormData(form).has("build")).toBe(false)
@@ -879,34 +859,6 @@ describe("PrototypesShowPage()", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
-  it("keeps the info dialog read-only for visitors", () => {
-    render(
-      <HubThemeProvider>
-        <TestPage initialInfoOpen detailsEditPath={null} />
-      </HubThemeProvider>,
-    )
-
-    expect(screen.queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("textbox", { name: "Start page (optional)" })).not.toBeInTheDocument()
-  })
-
-  it("uses the saved first-open state instead of reopening automatically", () => {
-    const page = render(
-      <HubThemeProvider>
-        <TestPage showPrototypeInfo />
-      </HubThemeProvider>,
-    )
-    expect(screen.getByRole("dialog", { name: "Welcome prototype" })).toBeInTheDocument()
-    page.unmount()
-
-    render(
-      <HubThemeProvider>
-        <TestPage showPrototypeInfo={false} />
-      </HubThemeProvider>,
-    )
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-  })
-
   it("replaces the title info button with a pencil that opens directly in edit mode", () => {
     render(
       <HubThemeProvider>
@@ -933,32 +885,16 @@ describe("PrototypesShowPage()", () => {
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus()
   })
 
-  it("lets returning visitors reopen the read-only information dialog", () => {
+  it("keeps focus inside the details editor without replacing the preview", () => {
     render(
       <HubThemeProvider>
-        <TestPage detailsEditPath={null} />
+        <TestPage />
       </HubThemeProvider>,
     )
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "About this prototype" }))
-    expect(screen.getByRole("dialog", { name: "Welcome prototype" })).toBeInTheDocument()
-    expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument()
-  })
-
-  it("switches an open introduction into edit mode from its own pencil", () => {
-    render(
-      <HubThemeProvider>
-        <TestPage showPrototypeInfo />
-      </HubThemeProvider>,
-    )
-
-    const dialog = screen.getByRole("dialog", { name: "Welcome prototype" })
     const frame = document.querySelector("iframe")
-    const pencil = within(dialog).getByRole("button", { name: "Edit details" })
-
-    fireEvent.click(pencil)
-    expect(screen.getByRole("dialog", { name: "Edit prototype details" })).toBe(dialog)
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
     const name = within(dialog).getByRole("textbox", { name: "Name" })
     expect(name).toHaveFocus()
     fireEvent.change(name, { target: { value: "An unsaved name" } })
@@ -971,15 +907,6 @@ describe("PrototypesShowPage()", () => {
     expect(save).toHaveFocus()
     expect(name).toHaveValue("An unsaved name")
     expect(document.querySelector("iframe")).toBe(frame)
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
-    expect(screen.getByRole("dialog", { name: "Welcome prototype" })).toBe(dialog)
-    expect(within(dialog).getByRole("button", { name: "Edit details" })).toHaveFocus()
-    fireEvent.click(within(dialog).getByRole("button", { name: "Edit details" }))
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveFocus()
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue("Welcome prototype")
-    fireEvent.keyDown(dialog, { key: "Escape" })
-    expect(screen.getByRole("dialog", { name: "Welcome prototype" })).toBe(dialog)
   })
 
   it("reopens the edit form when saving details returns a validation error", () => {
@@ -997,14 +924,11 @@ describe("PrototypesShowPage()", () => {
   it("branches from the displayed prototype without leaving the review page", () => {
     render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen />
+        <TestPage />
       </HubThemeProvider>,
     )
 
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Branch from here" }),
-    )
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Branch from here" }))
     expect(screen.getByTitle("prototype/welcome, build 2 preview")).toBeInTheDocument()
 
     const brief = screen.getByRole("textbox", { name: "What changes would you like to make?" })
@@ -1041,12 +965,10 @@ describe("PrototypesShowPage()", () => {
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
     const page = render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen />
+        <TestPage />
       </HubThemeProvider>,
     )
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Branch from here" }),
-    )
+    fireEvent.click(screen.getByRole("button", { name: "Branch from here" }))
     fireEvent.change(
       screen.getByRole("textbox", { name: "What changes would you like to make?" }),
       {
@@ -1057,7 +979,7 @@ describe("PrototypesShowPage()", () => {
     BRIDGE.route = { pathname: "/settings", search: "?tab=dummy-query", hash: "#dummy-fragment" }
     page.rerender(
       <HubThemeProvider>
-        <TestPage initialInfoOpen />
+        <TestPage />
       </HubThemeProvider>,
     )
     fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
@@ -1087,12 +1009,10 @@ describe("PrototypesShowPage()", () => {
     BRIDGE.route = null
     render(
       <HubThemeProvider>
-        <TestPage initialInfoOpen selectedBuild={selectedBuild} />
+        <TestPage selectedBuild={selectedBuild} />
       </HubThemeProvider>,
     )
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Branch from here" }),
-    )
+    fireEvent.click(screen.getByRole("button", { name: "Branch from here" }))
     fireEvent.change(
       screen.getByRole("textbox", { name: "What changes would you like to make?" }),
       {
