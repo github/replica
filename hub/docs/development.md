@@ -16,6 +16,19 @@ The repository is mounted at `/workspaces/replica`, with `hub/` as the working d
 
 After the container opens and PostgreSQL is healthy, install the separate learning runtime with `npm ci --prefix ../packages/learning --engine-strict`, then run `npm run setup` before starting `npm run dev:api`. Run setup again after pulling new migrations.
 
+Learning uses SQLite by default, including after recreating an existing devcontainer. To use PostgreSQL instead, first stop Hub and all older clients and follow the [offline import and verification procedure](learning-foundation.md#private-storage) for every existing learning store. Keep SQLite selected if any history cannot be recovered or verified.
+
+New devcontainer databases create a separate local learning login. If the PostgreSQL volume predates this configuration, check whether `replica_learning_runtime` exists. If it is absent, run `docker compose -f .devcontainer/compose.yaml exec db psql -U replica -d replica -f /docker-entrypoint-initdb.d/learning-role.sql` once from `hub/` on the host. Do not overwrite or adopt an existing role without reviewing its ownership and permissions. The included password is for this local container only.
+
+Inside the devcontainer, initialize the learning schema and grant the local role access before importing:
+
+```sh
+REPLICA_LEARNING_MIGRATION_DATABASE_URL='postgresql://replica:replica@localhost/replica?host=%2Fvar%2Frun%2Fpostgresql' \
+REPLICA_LEARNING_RUNTIME_ROLE=replica_learning_runtime npm run setup
+```
+
+For the offline import, provide `REPLICA_LEARNING_DATABASE_URL='postgresql://replica_learning_runtime:replica-learning-dev@localhost/replica?host=%2Fvar%2Frun%2Fpostgresql'` only to the import command. After verifying all imported stores, explicitly set that runtime URL in the Hub process environment or its private `.env` before starting Hub and its workers. Repeat the setup command above after pulling learning migrations. The URL uses a shared Unix socket, not the remote `db` TCP hostname; the learning provider allows local sockets without TLS. These development credentials and socket are not suitable for a hosted deployment. Do not restart older clients against the retained SQLite copies.
+
 ## Local Node.js
 
 Use npm and a Node.js version supported by `engines.node` in `hub/package.json`. From `hub/`, start only the database and copy the local configuration:
@@ -71,6 +84,8 @@ npm run local:prepare
 
 To add another local repository, create a Git repository as an immediate child of the configured root and give its default branch at least one commit. Keep unrelated repositories and production data outside this directory.
 
+In local learning mode, your agent and Hub can use the same store. Run `node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup` from the exact checkout, then start Copilot CLI with the command it prints. With `npm run dev:api` and without `REPLICA_LEARNING_DATABASE_URL`, Hub reads that checkout's `.replica/learning/` store and the repository scope from `.replica/learning/config.json`. Use the Learnings page to review suggestions while your agent handles analysis; Hub does not start a separate run. If the store is not set up yet, the page shows the setup command.
+
 Remove GitHub or Entra sign-in and repository connection settings from `.env` before switching to local mode; otherwise, use `npm run dev:api:live`. Starting local mode on a database with enabled providers disables those providers. To switch back to live mode on that database, increase the revision of each provider you re-enable by exactly one above its last stored revision. For example, if the last GitHub revision was `1`, set `GITHUB_PROVIDER_REVISION=2`.
 
 With `npm run dev:api:live`, configure `HUB_APPLICATION_ORIGIN`, the shared encryption key, and the bootstrap secret. Sign-in also needs a complete GitHub or Entra profile; without one, the API serves only the GitHub setup page. This command disables local sign-in even if it is enabled in `.env`. See `.env.example` and [Microsoft Entra OIDC](entra-oidc.md). With the default `HOST`, both development servers accept connections only from this machine. Stop each with Ctrl+C.
@@ -123,7 +138,9 @@ npm run local:builds:enqueue
 npm run local:worker
 ```
 
-Each scan considers committed heads for the default branch and every other local branch. Hub creates one stable local repository and branch prototype, records the observed head, and creates at most one Build for that exact commit. An unchanged successful or failed head is not rebuilt. A queued or interrupted running Build may resume. Discovery and Build failures are isolated so another repository can still finish.
+`npm run dev:api` lists every checkout under the prototype root as a local repository, with the local developer as its administrator. It does this at startup for an existing local developer, and on the first workspace request after sign-in in a new local database. It creates no prototypes or Builds, so a checkout's Learnings page works before its first Build.
+
+Each scan considers committed heads for the default branch and every other local branch. Hub creates one stable local repository and branch prototype, records the observed head, and creates at most one Build for that exact commit. The local developer becomes the repository's administrator, so repository settings and Learnings decisions work locally. An unchanged successful or failed head is not rebuilt. A queued or interrupted running Build may resume. Discovery and Build failures are isolated so another repository can still finish.
 
 From a discovered repository's gallery, choose **Edit prototype listings** to add a draft branch to Hub or change a listed prototype's details. Adding a branch makes it appear in the gallery without creating or changing a Build. The default branch, replicas, deleted branches, and the reserved installation branch do not appear in the list. For a GitHub-backed repository, Hub confirms current Write, Maintain, or Admin permission and checks that a branch still exists before adding it.
 
@@ -149,7 +166,7 @@ The scheduled worker reconciles the configured GitHub installation every 15 minu
 
 This walkthrough uses the real Hub API, PostgreSQL, workers, artifact and learning stores, and the customer-operated reference runtime. Its deterministic fixture backend ignores image content. Use it to check orchestration and interface behavior only; do not treat its metrics or findings as model-quality evidence.
 
-The filesystem artifact provider requires Linux. The walkthrough Compose override runs Hub and the fixture runtime on one private Docker network, so the same commands work with Docker Desktop and native Linux Docker Engine. From the repository root, create a private runtime token and state directory:
+The filesystem artifact provider requires Linux. The walkthrough Compose override runs Hub and the fixture runtime on one private Docker network, so the same commands work with Docker Desktop and native Linux Docker Engine. It uses a separate SQLite learning store so the fixture can be reset without changing PostgreSQL learning history. From the repository root, create a private runtime token and state directory:
 
 ```sh
 mkdir -p hub/.local/decision-runtime
@@ -192,14 +209,28 @@ docker compose -f hub/.devcontainer/compose.yaml exec -T app \
   ./node_modules/.bin/react-router dev --host 0.0.0.0
 ```
 
+Choose a dedicated disposable GitHub repository for this local fixture. Do not use a repository whose Hub data or learnings you need to keep. Look up its exact name and numeric ID with your GitHub CLI sign-in:
+
+```sh
+gh api repos/OWNER/REPOSITORY | python3 -c 'import json, sys; repo = json.load(sys.stdin); print(repo["full_name"], repo["id"])'
+```
+
+Set the returned values below. The seed uses them only for this local fixture; it does not read or write the GitHub repository. It refuses to reuse an ID already assigned to another Hub repository or change the ID of an existing walkthrough.
+
 Open <http://127.0.0.1:5173>, choose **Sign in as local developer**, then seed the walkthrough:
 
 ```sh
-docker compose -f hub/.devcontainer/compose.yaml exec -T app \
-  npm run db:seed:decision-walkthrough
+export REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY=OWNER/REPOSITORY
+export REPLICA_DECISION_WALKTHROUGH_GITHUB_ID=ID_FROM_GITHUB
+docker compose -f hub/.devcontainer/compose.yaml exec -T \
+  -e REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY="$REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY" \
+  -e REPLICA_DECISION_WALKTHROUGH_GITHUB_ID="$REPLICA_DECISION_WALKTHROUGH_GITHUB_ID" \
+  app npm run db:seed:decision-walkthrough
 ```
 
-The seed resets only `local/decision-walkthrough`. It refuses to run while a walkthrough job is active or after the dedicated fixture runtime has a promotion generation. To restart from the beginning, stop the worker and services, remove only `$REPLICA_RUNTIME_STATE_DIR`, recreate it with mode `0700`, and start the Compose bundle again before reseeding. The seed creates four reviewed prototypes with breaking and fixed Builds distributed across training, development, and test splits; 32 valid screenshots; two reviewer identities; one accepted learning; training consent; and local repository administrator authority. It uses the learning CLI to grant consent, import the real Hub review snapshot, label and consolidate the evidence, and accept the learning.
+The seed resets only the dedicated local walkthrough repository. It refuses to run while a walkthrough job is active or after the dedicated fixture runtime has a promotion generation. To restart from the beginning, stop the worker and services, remove only `$REPLICA_RUNTIME_STATE_DIR`, recreate it with mode `0700`, and start the Compose bundle again before reseeding. The seed creates four reviewed prototypes with breaking and fixed Builds distributed across training, development, and test splits; 32 valid screenshots; two reviewer identities; one accepted learning; training consent; and local repository administrator authority. It uses the learning CLI to grant consent, import the real Hub review snapshot, label and consolidate the evidence, and accept the learning.
+
+The fixture remains local even though it stores the dedicated GitHub ID to scope Learnings. Keep that repository out of the Hub GitHub App installation. GitHub sync omits local repositories and rejects attempts to connect one.
 
 Start the on-demand worker in a third terminal:
 
@@ -207,7 +238,7 @@ Start the on-demand worker in a third terminal:
 docker compose -f hub/.devcontainer/compose.yaml exec -T app npm run worker:on-demand
 ```
 
-Open <http://127.0.0.1:5173/repositories/00000000-0000-4000-8000-000000000121/learnings>. Use backend `fixture`, 12 updates, 30 seconds, and a 36-credit monthly budget. Check the preflight counts, start and cancel a queued job, let another job finish, inspect its fixture-only evidence, promote two candidates, roll back, reject the inactive candidate, evaluate a Build, and inspect the saved findings. Stop the runtime to verify the visible unavailable error, then restart it:
+Hub has no decision-model page yet, so drive the walkthrough through the [repository endpoints](decision-model-control-plane.md#access) for repository `00000000-0000-4000-8000-000000000121` from a signed-in session. Use backend `fixture`, 12 updates, 30 seconds, and a 36-credit monthly budget. Check the preflight counts, start and cancel a queued job, let another job finish, inspect its fixture-only evidence, promote two candidates, roll back, reject the inactive candidate, evaluate a Build, and inspect the saved findings. Stop the runtime to verify the unavailable error, then restart it:
 
 ```sh
 docker compose \

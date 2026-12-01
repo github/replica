@@ -5,6 +5,7 @@ import { writePrivateFile } from "../../../installer/private-files/index.ts"
 import { terraformModule } from "../../../terraform/index.ts"
 import { writeBackendFile } from "../backend/index.ts"
 import { existingRoleAssignment } from "../existing-role-assignment/index.ts"
+import { bindManagedCertificate } from "../managed-certificate/index.ts"
 import { acquireLease } from "../lease/index.ts"
 import { installationNames } from "../settings.ts"
 import type { AzureInstallation, Foundation, Installation } from "../types.ts"
@@ -181,33 +182,11 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   const sharedSecret = async () => savedSecret ?? (await readerSecret())
   const variablesFile = join(directory, "private-preview.tfvars.json")
   const warn = (message: string) => (ui.notice ? ui.notice("warning", message) : ui.status(message))
-  const bindCertificate = async (hostname: string) => {
-    const list = async () => {
-      const hosts = await read(
-        "containerapp", "hostname", "list", "--name", previewName, "--resource-group", previewName,
-        "--query", "[].{name:name,bindingType:bindingType}",
-      )
-      return Array.isArray(hosts) ? (hosts as { name?: unknown; bindingType?: unknown }[]) : []
-    }
-    const binding = async () => (await list()).find(({ name }) => name === hostname)?.bindingType
-    if ((await binding()) === "SniEnabled") return true
-    try {
-      // Azure issues a managed certificate after it validates the CNAME and TXT records.
-      await context.azure(
-        "containerapp", "hostname", "bind", "--hostname", hostname, "--name", previewName,
-        "--resource-group", previewName, "--environment", environmentId, "--validation-method", "CNAME",
-      )
-    } catch (error) {
-      if (signal?.aborted) throw error
-      warn(
-        `Azure did not bind ${hostname}: ${error instanceof Error ? error.message : "the request failed."} Hub playback stays off. Check the DNS records and the setup identity's access to the reader, then run Update again.`,
-      )
-      return false
-    }
-    if ((await binding()) === "SniEnabled") return true
-    warn(`Azure accepted ${hostname} but has not bound its certificate yet. Hub playback stays off. Run Update again later.`)
-    return false
-  }
+  const bindCertificate = (hostname: string) =>
+    bindManagedCertificate({
+      azure: context.azure, app: previewName, group: previewName, environmentId, hostname,
+      consequence: "Hub playback stays off.", warn, ...(signal && { signal }),
+    })
   const expectedGrants = (variables: PreviewVariables, readerPrincipalId: string | undefined) => ({
     subscriptionId,
     reader: variables.reader,

@@ -6,6 +6,16 @@ export interface PrivatePreviewChoice {
   writerRepositoryIds: string[]
 }
 
+export interface PublicShareChoice {
+  // off keeps any existing reader disabled without ingress; removed deletes it and its grants.
+  // Neither deletes the export storage or its data.
+  reader: "off" | "on" | "removed"
+  // Optional custom domain; links on the generated hostname keep working.
+  hostname?: string
+  // Non-production only: accept sharing while Hub uses a generated hostname.
+  allowSharedSite?: true
+}
+
 export interface DeploymentConfig {
   version: 1
   cloud: "azure"
@@ -13,6 +23,7 @@ export interface DeploymentConfig {
   owner: string
   npmRegistry?: string
   privatePreview?: PrivatePreviewChoice
+  publicShare?: PublicShareChoice
   azure: {
     subscriptionId: string
     tenantId: string
@@ -21,7 +32,7 @@ export interface DeploymentConfig {
   }
 }
 
-export type PostSetupAction = "sign-in" | "github" | "restart"
+export type PostSetupAction = "sign-in" | "github" | "learning" | "restart"
 
 export interface CommandOptions {
   cwd?: string

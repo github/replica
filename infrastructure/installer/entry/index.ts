@@ -154,6 +154,7 @@ export async function selectInstallerEntry(
         ? [
             { label: "Configure sign-in and setup access", value: "sign-in" },
             { label: "Configure GitHub App", value: "github" },
+            { label: "Configure Learning consent", value: "learning" },
             { label: "Restart Hub (keep current settings)", value: "restart" },
             { label: "Exit and do nothing", value: "exit" },
           ]
@@ -167,7 +168,7 @@ export async function selectInstallerEntry(
     if (action === "exit") return undefined
     let postAction: PostSetupAction | undefined
     if (postSetup) {
-      if (action !== "sign-in" && action !== "github" && action !== "restart")
+      if (action !== "sign-in" && action !== "github" && action !== "learning" && action !== "restart")
         throw new Error("Choose a supported post-setup action.")
       postAction = action
       action = "update"

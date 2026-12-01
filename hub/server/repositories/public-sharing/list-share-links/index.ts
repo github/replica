@@ -11,8 +11,11 @@ export function listShareLinks(
       ...(hosted
         ? {
             createdByExternalIdentityId: { not: null },
-            expiresAt: { gt: new Date() },
-            revokedAt: null,
+            OR: [
+              { expiresAt: { gt: new Date() }, revokedAt: null },
+              // A revoked export stays listed until its revoked policy is confirmed.
+              { backend: "export", exportState: "revoking", filesDeletedAt: null },
+            ],
           }
         : { createdByExternalIdentityId: null }),
     },

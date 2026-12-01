@@ -11,6 +11,9 @@ export const repositoryProductRoutes: RouteConfigEntry[] = [
   route("prototypes/:prototypeId/share-links", "routes/product-share-links/index.tsx"),
   route("analytics", "routes/settings-analytics/index.tsx"),
   route("learnings", "routes/settings-learnings/index.tsx"),
+  route("learnings/agents", "routes/learning-agents/index.tsx"),
+  route("learnings/settings", "routes/learning-settings/index.tsx"),
+  route("learnings/evaluations", "routes/learning-evaluations/index.tsx"),
 ]
 
 export const workspaceProductRoutes: RouteConfigEntry[] = [

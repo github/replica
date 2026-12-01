@@ -12,6 +12,7 @@ import { readLearningConfiguration } from "./domains/learning/read-learning-conf
 import { readDecisionRuntimeConfiguration } from "./domains/decision-model/read-decision-runtime-configuration/index.ts"
 import { LearningConfigurationError } from "./domains/learning/errors.ts"
 import { PublicSharingConfigurationError } from "./domains/public-sharing/errors.ts"
+import { readPublicShareExportSettings } from "./domains/public-sharing/read-public-share-export-settings/index.ts"
 import {
   LocalDevelopmentConfigurationError,
   LocalDevelopmentPreparationError,
@@ -34,6 +35,7 @@ import { startServerProcesses } from "./start-server-processes/index.ts"
 import { parseRuntimeConfig } from "./utils/parse-runtime-config/index.ts"
 import { getJobProcessors } from "./workers/configuration.ts"
 import { runJobWorker } from "./workers/run-job-worker/index.ts"
+import type { AgentConnectionRouteDependencies } from "./routes/agent-connections/types.ts"
 import type { AuthenticationRouteDependencies } from "./routes/api/auth/types.ts"
 import type { AgentVisualCriticRouteDependencies } from "./routes/api/canvas/decision-model/types.ts"
 import type { CopilotConnectionRouteDependencies } from "./routes/api/copilot-connection/types.ts"
@@ -58,6 +60,21 @@ try {
     learningConfiguration = await readLearningConfiguration(process.env)
     decisionRuntimeConfiguration = readDecisionRuntimeConfiguration(process.env)
   }
+  const publicShareSettings =
+    configuration.mode === "setup" ? undefined : readPublicShareExportSettings(process.env)
+  // In drain mode the API creates no export links; only workers write to export storage.
+  const publicShareExports =
+    publicShareSettings?.mode === "enabled" ? publicShareSettings : undefined
+  if (publicShareExports && !configuration.hasArtifactStorage) {
+    throw new PublicSharingConfigurationError(
+      "Public share exports require configured artifact storage.",
+    )
+  }
+  if (publicShareExports?.sharedSite) {
+    logger.warn(
+      "HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE lets public shares run on the same site as Hub; use it only outside production",
+    )
+  }
   const storage =
     configuration.mode !== "setup" && configuration.hasArtifactStorage
       ? await createConfiguredArtifactStorage(process.env)
@@ -79,6 +96,7 @@ try {
     }
     const trustedProxyHops = runsApi ? configuredTrustedProxyHops : 0
     let authentication: AuthenticationRouteDependencies | undefined
+    let agentConnections: AgentConnectionRouteDependencies | undefined
     let agentVisualCritic: AgentVisualCriticRouteDependencies | undefined
     let copilotConnection: CopilotConnectionRouteDependencies | undefined
     let decisionModels: DecisionModelRouteDependencies | undefined
@@ -89,6 +107,18 @@ try {
     let publicSharing: PublicSharingRouteDependencies | undefined
     let githubSetup: GitHubSetupRouteDependencies | undefined
     let githubWebhooks: GitHubWebhookRouteDependencies | undefined
+    const registerLocalRepositoriesForHub = localDevelopment.enabled
+      ? async () => {
+          const { prisma } = await import("./integrations/prisma/index.ts")
+          const { registerLocalRepositories } =
+            await import("./domains/local-development/register-local-repositories/index.ts")
+          await registerLocalRepositories({
+            database: prisma,
+            prototypeRoot: localDevelopment.root,
+            logger,
+          })
+        }
+      : undefined
     if (runsApi) {
       const authenticationEnvironment = resolveLocalSignInEnvironment(process.env)
       const authenticationConfiguration =
@@ -167,6 +197,7 @@ try {
         const { createAuthenticationRouteDependencies, disableAuthenticationProviders } =
           await import("./routes/api/auth/create-authentication-route-dependencies/index.ts")
         try {
+          await registerLocalRepositoriesForHub?.()
           if (authenticationConfiguration.providerConfigured) {
             authentication = await createAuthenticationRouteDependencies(authenticationEnvironment)
             const previewConfigured = storage && authenticationEnvironment.HUB_PREVIEW_ORIGIN
@@ -191,9 +222,21 @@ try {
               authenticationEnvironment,
               authentication.currentSession,
               logger,
-              { scopeGitHubMembers: authenticationConfiguration.githubConfigured },
+              {
+                scopeGitHubMembers: authenticationConfiguration.githubConfigured,
+                ...(storage ? { artifactStorage: storage } : {}),
+              },
             )
             learnings = learningDependencies
+            const agentApplicationOrigin = authenticationEnvironment.HUB_APPLICATION_ORIGIN
+            if (learningConfiguration && agentApplicationOrigin) {
+              agentConnections = {
+                applicationOrigin: agentApplicationOrigin,
+                databaseUrl,
+                learning: learningConfiguration,
+                ...(storage ? { artifactStorage: storage } : {}),
+              }
+            }
             if (decisionRuntimeConfiguration) {
               const applicationOrigin = authenticationEnvironment.HUB_APPLICATION_ORIGIN
               if (!storage || !learningConfiguration || !applicationOrigin) {
@@ -211,6 +254,7 @@ try {
                 database: (await import("./integrations/prisma/index.ts")).prisma,
                 databaseUrl,
                 hubOrigin: applicationOrigin,
+                learningDatabaseUrl: learningConfiguration.learningDatabaseUrl,
                 learningRoot: learningConfiguration.root,
                 nodePath: learningConfiguration.nodePath,
                 staticDirectories: learningConfiguration.staticDirectories,
@@ -254,6 +298,7 @@ try {
                 localAnalyticsAdministration,
               ),
               localAnalyticsAdministration,
+              registerLocalRepositories: registerLocalRepositoriesForHub,
               applicationOrigin: authenticationEnvironment.HUB_APPLICATION_ORIGIN,
               artifactStorage: storage,
               scopeGitHubMembers: authenticationConfiguration.githubConfigured,
@@ -261,6 +306,7 @@ try {
               githubReviewDirectory: repositoryCredentials
                 ? createReviewDirectory(repositoryCredentials)
                 : undefined,
+              deploymentReviewConsent: learningConfiguration?.reviewCommentConsent,
               onReviewCommentDeleted: (input) => learningDependencies.redactComment(input),
               previewBaseOrigin: previewConfigured
                 ? authenticationEnvironment.HUB_PREVIEW_ORIGIN
@@ -314,6 +360,11 @@ try {
           } else {
             await disableAuthenticationProviders()
           }
+          if (publicShareExports && authenticationConfiguration.localConfigured) {
+            throw new PublicSharingConfigurationError(
+              "Public share exports require GitHub sign-in and repository permissions.",
+            )
+          }
           if (preview || !authenticationConfiguration.localConfigured) {
             const { createPublicSharingRouteDependencies } =
               await import("./routes/api/public-sharing/create-public-sharing-route-dependencies/index.ts")
@@ -323,10 +374,11 @@ try {
                 ? undefined
                 : {
                     hostedReady: Boolean(
-                      preview &&
+                      (preview || publicShareExports) &&
                       authentication?.github &&
                       typeof product?.getVerifiedRepositoryPermission === "function",
                     ),
+                    exports: publicShareExports,
                   },
             )
             if (preview && publicSharing) {
@@ -382,6 +434,7 @@ try {
       await runApi({
         ...configuration,
         logger,
+        agentConnections,
         agentVisualCritic,
         isReady: isStorageReady,
         authentication,
@@ -404,6 +457,7 @@ try {
           ...configuration,
           databaseUrl,
           logger,
+          agentConnections,
           agentVisualCritic,
           isStorageReady,
           authentication,

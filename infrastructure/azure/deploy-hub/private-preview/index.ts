@@ -13,7 +13,10 @@ export type Run = (executable: string, args: string[]) => Promise<string>
 
 type Env = { name?: unknown; value?: unknown }
 type StateResource = { address?: unknown; values?: Record<string, unknown> }
-type Change = { address?: unknown; change?: { actions?: unknown; before?: unknown; after?: unknown } }
+type Change = {
+  address?: unknown
+  change?: { actions?: unknown; before?: unknown; after?: unknown; after_unknown?: unknown }
+}
 type Variables = {
   subscription_id: string
   name: string
@@ -221,25 +224,39 @@ export async function keepPrivatePreview({
   }
 }
 
+// Attributes Azure computes for a new revision; they may become unknown, but never change by request.
+const computedAttributes = new Set([
+  "id", "latest_revision_name", "latest_revision_fqdn", "outbound_ip_addresses", "custom_domain_verification_id",
+])
+
 // Returns whether the plan moves the reader to the image, and rejects any other change.
-export function onlyImageChange(plan: { resource_changes?: Change[] }, image: string): boolean {
+export function onlyImageChange(
+  plan: { resource_changes?: Change[] },
+  image: string,
+  fail: (reason: string) => never = block,
+): boolean {
   let changed = false
   for (const { address, change } of plan.resource_changes ?? []) {
     const actions = Array.isArray(change?.actions) ? change.actions.join("/") : ""
     if (actions === "no-op" || actions === "read") continue
     const before = change?.before as { template?: { container?: { image?: unknown }[] }[] } | undefined
     const after = change?.after as typeof before
+    const unknown = (change?.after_unknown ?? {}) as Record<string, unknown>
     const withImage = before && structuredClone(before)
     const container = withImage?.template?.[0]?.container?.[0]
     if (container) container.image = image
-    const keys = ["template", "ingress", "secret", "registry", "identity", "workload_profile_name"] as const
+    const names = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])
+    // Every configurable attribute, such as revision mode, tags and ingress, must stay the same.
+    const otherChange = [...names].some((name) =>
+      !(computedAttributes.has(name) && unknown[name] === true) &&
+      !sameJson((withImage as Record<string, unknown>)[name], (after as Record<string, unknown> | undefined)?.[name]))
     if (
       address !== "azurerm_container_app.reader[0]" ||
       actions !== "update" ||
       after?.template?.[0]?.container?.[0]?.image !== image ||
-      keys.some((name) => !sameJson((withImage as Record<string, unknown>)[name], (after as Record<string, unknown>)[name]))
+      otherChange
     )
-      block(`the release would ${actions} ${String(address)} beyond moving the reader to the new image.`)
+      fail(`the release would ${actions} ${String(address)} beyond moving the reader to the new image.`)
     changed = true
   }
   return changed

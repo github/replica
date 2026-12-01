@@ -18,6 +18,7 @@ import { after, describe, it } from "node:test"
 import {
   HUB_ORIGIN,
   REMOTE,
+  REPOSITORY,
   collectionLog,
   weekOneLabels,
   weekOneLog,
@@ -82,6 +83,19 @@ async function acceptedLearning(
   execFileSync("git", ["init", "-q", repo])
   execFileSync("git", ["-C", repo, "remote", "add", "origin", REMOTE])
   writeFileSync(path.join(repo, ".gitignore"), ".replica/\n")
+  mkdirSync(path.join(repo, ".replica", "learning"), { recursive: true, mode: 0o700 })
+  writeFileSync(
+    path.join(repo, ".replica", "learning", "config.json"),
+    JSON.stringify({
+      schemaVersion: "replica.learning-config/v1",
+      githubRepository: {
+        id: "12345",
+        remote: `github.com/${REPOSITORY}`,
+        legacyRepository: REPOSITORY,
+      },
+    }),
+    { mode: 0o600 },
+  )
   writeFileSync(path.join(repo, "labels.json"), JSON.stringify(labels))
   const by = ["--by", "github:ana-designer"]
   const grant = (
@@ -235,6 +249,23 @@ function labelsOf(tasks) {
 function digest(file) {
   return `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`
 }
+
+it("declares taskset provenance and retention for TypeScript consumers", () => {
+  const declarations = readFileSync(new URL("../index.d.mts", import.meta.url), "utf8")
+  const plan = declarations.match(
+    /export interface DecisionTaskPlan \{(?<body>[\s\S]*?)(?=\nexport interface DecisionTasksetManifest)/,
+  )?.groups?.body
+  const manifest = declarations.match(
+    /export interface DecisionTasksetManifest \{(?<body>[\s\S]*?)(?=\nexport declare const DECISION_MODEL_CATALOG)/,
+  )?.groups?.body
+
+  assert.match(plan, /\n {2}provenance: \{/)
+  for (const field of ["exportDigest", "purposes", "grantIds", "reviewDigests", "evidenceDigests"])
+    assert.match(plan, new RegExp(`\\n    ${field}:`))
+  assert.match(manifest, /\n {2}provenance: DecisionTaskPlan\["provenance"\] & \{/)
+  assert.match(manifest, /\n {4}evidenceDigest:/)
+  assert.match(manifest, /\n {2}retention: \{ mode: "delete_on_withdrawal" \}/)
+})
 
 /** A consolidator that cites a reviewer's label on a comment instead of the comment itself. */
 const CITE_REVIEWER_LABELS = `
@@ -452,6 +483,24 @@ describe("replica-learning decision", () => {
       tasksetManifest.provenance.grantIds,
       bundle.grants.map((grant) => grant.id).sort(),
     )
+    assert.deepEqual(tasksetManifest.provenance.purposes, ["training"])
+    assert.deepEqual(
+      tasksetManifest.provenance.reviewDigests,
+      bundle.memories.map((memory) => memory.reviewDigest).sort(),
+    )
+    assert.deepEqual(
+      tasksetManifest.provenance.evidenceDigests,
+      bundle.manifest.records
+        .filter((record) => ["collection", "episode", "event"].includes(record.kind))
+        .map((record) => record.digest)
+        .sort(),
+    )
+    assert.equal(
+      tasksetManifest.provenance.evidenceDigest,
+      `sha256:${createHash("sha256")
+        .update(canonicalJson(tasksetManifest.provenance.evidenceDigests))
+        .digest("hex")}`,
+    )
     assert.deepEqual(tasksetManifest.retention, { mode: "delete_on_withdrawal" })
   })
 
@@ -588,6 +637,9 @@ describe("replica-learning decision", () => {
         writeFileSync(
           path.join(repo, ".replica", "learning", "config.json"),
           JSON.stringify({
+            ...JSON.parse(
+              readFileSync(path.join(repo, ".replica", "learning", "config.json"), "utf8"),
+            ),
             schemaVersion: "replica.learning-config/v1",
             consolidation: { consolidator: { module: "./tools/cite-labels.mjs" } },
           }),

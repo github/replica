@@ -14,10 +14,15 @@ import {
 } from "../domains/decision-model/jobs/reconcile-runtime-deletions.ts"
 import { createLearningJobProcessors } from "../domains/learning/create-learning-job-processors/index.ts"
 import { scheduledMaintenancePriority } from "../domains/learning/jobs/priorities.ts"
+import { proposeLearningUpdatesJob } from "../domains/learning/jobs/propose-learning-updates.ts"
 import { recoverLearningRunsJob } from "../domains/learning/jobs/recover-learning-runs.ts"
 import { scheduleLearningRunsJob } from "../domains/learning/jobs/schedule-learning-runs.ts"
 import { getLocalBuildJobDefinition } from "../domains/local-builds/get-local-build-job-definition/index.ts"
 import { readPrivatePreviewWriterSettings } from "../domains/private-preview/read-writer-settings/index.ts"
+import { PublicShareExportError } from "../domains/public-sharing/errors.ts"
+import { deletePublicShareExportsJob as deletePublicShareExportsDefinition } from "../domains/public-sharing/jobs/delete-public-share-exports.ts"
+import { exportPublicShareJob } from "../domains/public-sharing/jobs/export-public-share.ts"
+import { recoverPublicShareExportsJob as recoverPublicShareExportsDefinition } from "../domains/public-sharing/jobs/recover-public-share-exports.ts"
 import { createJobProcessor } from "../integrations/bullmq/create-job-processor/index.ts"
 import type {
   JobDefinition,
@@ -26,10 +31,13 @@ import type {
   JobScheduleRepeat,
 } from "../integrations/bullmq/types.ts"
 import { logger } from "../integrations/pino/index.ts"
+import { deletePublicShareExportsJob } from "./delete-public-share-exports/index.ts"
 import { discoverGitHubWorkflowRunsJob } from "./discover-github-workflow-runs/index.ts"
+import { exportPublicShare } from "./export-public-share/index.ts"
 import { importGitHubWorkflowRunJob } from "./import-github-workflow-run/index.ts"
 import { recoverGitHubWebhookDeliveriesJob } from "./recover-github-webhook-deliveries/index.ts"
 import { reconcileGitHubInstallation } from "./reconcile-github-installation/index.ts"
+import { recoverPublicShareExportsJob } from "./recover-public-share-exports/index.ts"
 import { retryGitHubBuildsAwaitingImport } from "./retry-github-builds-awaiting-import/index.ts"
 
 const learning = createLearningJobProcessors(process.env, logger)
@@ -75,10 +83,16 @@ const jobProcessors: Record<JobQueueName, JobProcessor[]> = {
     ...(decisionConfigured ? [decision.run] : []),
     learning.run,
     learning.redact,
+    learning.deleteScreenshots,
     createJobProcessor(getLocalBuildJobDefinition(), async () => {
       const { runLocalBuilds } = await import("../scripts/run-local-builds/index.ts")
       return await runLocalBuilds()
     }),
+    createJobProcessor(
+      exportPublicShareJob,
+      exportPublicShare,
+      (error) => !(error instanceof PublicShareExportError && error.permanent),
+    ),
   ],
   scheduled: [
     analytics.recover,
@@ -88,10 +102,15 @@ const jobProcessors: Record<JobQueueName, JobProcessor[]> = {
     decision.reconcileDeletions,
     learning.recover,
     learning.schedule,
+    learning.score,
+    learning.proposeUpdates,
+    learning.proposeUpdate,
     createJobProcessor(githubInstallationReconciliation, reconcileGitHubInstallation),
     createJobProcessor(githubBuildImportRetry, retryGitHubBuildsAwaitingImport),
     createJobProcessor(githubWorkflowRunDiscovery, discoverGitHubWorkflowRunsJob),
     createJobProcessor(githubWebhookRecovery, recoverGitHubWebhookDeliveriesJob),
+    createJobProcessor(recoverPublicShareExportsDefinition, recoverPublicShareExportsJob),
+    createJobProcessor(deletePublicShareExportsDefinition, deletePublicShareExportsJob),
   ],
 }
 
@@ -147,6 +166,12 @@ export const jobSchedules: {
     repeat: { pattern: "0 2 * * *", tz: "UTC" },
   },
   {
+    id: "learning-update-daily",
+    definition: proposeLearningUpdatesJob,
+    payload: {},
+    repeat: { pattern: "0 3 * * *", tz: "UTC" },
+  },
+  {
     id: "github-installation-reconciliation",
     definition: githubInstallationReconciliation,
     payload: {},
@@ -169,5 +194,17 @@ export const jobSchedules: {
     definition: githubWebhookRecovery,
     payload: {},
     repeat: { every: 60_000 },
+  },
+  {
+    id: "public-share-export-recovery",
+    definition: recoverPublicShareExportsDefinition,
+    payload: {},
+    repeat: { every: 60_000 },
+  },
+  {
+    id: "public-share-export-deletion",
+    definition: deletePublicShareExportsDefinition,
+    payload: {},
+    repeat: { every: 15 * 60_000 },
   },
 ]

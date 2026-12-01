@@ -13,12 +13,14 @@ export async function authorizeHostedShareLinkRequest(
     session: CurrentSessionDependencies
     product?: ProductRouteDependencies
     hosted: NonNullable<PublicSharingRouteDependencies["hosted"]>
+    require?: "write" | "creator"
   },
 ) {
   const { initial, cookie, session, product, hosted, repositoryId, prototypeId } = input
   const approval = await hosted.authorize({
     repositoryId,
     prototypeId,
+    require: input.require ?? "write",
     viewer: initial,
     getRepositoryPermission: async () => {
       const permission = await product?.getVerifiedRepositoryPermission?.(initial, repositoryId)

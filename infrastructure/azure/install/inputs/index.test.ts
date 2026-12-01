@@ -921,6 +921,69 @@ describe("readInstallationInputs()", () => {
     expect(failure).toBeInstanceOf(Error)
   })
 
+  it("rejects a learning database secret that reuses the setup database secret", async () => {
+    const { config, inputs } = boundaryInputs()
+    inputs.learning_database_secret = inputs.setup_database_secret
+    vi.mocked(readPrivateFile).mockResolvedValue(JSON.stringify(inputs))
+
+    const failure = await readInstallationInputs("synthetic-installation", config).catch(
+      (error: unknown) => error,
+    )
+
+    expect(failure).toBeInstanceOf(Error)
+  })
+
+  it("rejects a case-insensitive match with the runtime database secret", async () => {
+    const { config, inputs } = boundaryInputs()
+    inputs.learning_database_secret = {
+      key_vault_id: inputs.runtime_database_secret.key_vault_id.toUpperCase(),
+      secret_id: inputs.runtime_database_secret.secret_id
+        .replace("database.vault.azure.net", "DATABASE.VAULT.AZURE.NET")
+        .replace("runtime-database", "RUNTIME-DATABASE"),
+    }
+    vi.mocked(readPrivateFile).mockResolvedValue(JSON.stringify(inputs))
+
+    const failure = await readInstallationInputs("synthetic-installation", config).catch(
+      (error: unknown) => error,
+    )
+
+    expect(failure).toBeInstanceOf(Error)
+  })
+
+  it("accepts 62 additional references when the learning database secret is configured", async () => {
+    const { config, inputs, reference } = boundaryInputs()
+    inputs.learning_database_secret = reference(24, 127, "learning")
+    inputs.runtime_secret_references = Object.fromEntries(
+      Array.from({ length: 62 }, (_, index) => [
+        `SERVICE_${index}`,
+        reference(24, 127, `service${index}`),
+      ]),
+    )
+    vi.mocked(readPrivateFile).mockResolvedValue(JSON.stringify(inputs))
+
+    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toMatchObject({
+      runtime_secret_references: inputs.runtime_secret_references,
+    })
+  })
+
+  it("rejects 63 additional references when the learning database secret is configured", async () => {
+    const { config, inputs, reference } = boundaryInputs()
+    inputs.learning_database_secret = reference(24, 127, "learning")
+    inputs.runtime_secret_references = Object.fromEntries(
+      Array.from({ length: 63 }, (_, index) => [
+        `SERVICE_${index}`,
+        reference(24, 127, `service${index}`),
+      ]),
+    )
+    vi.mocked(readPrivateFile).mockResolvedValue(JSON.stringify(inputs))
+
+    const failure = await readInstallationInputs("synthetic-installation", config).catch(
+      (error: unknown) => error,
+    )
+
+    expect(failure).toBeInstanceOf(Error)
+  })
+
   it("accepts a full runtime map with maximum-length versioned Azure references", async () => {
     const { config, inputs, reference } = boundaryInputs()
     const secret = reference(24, 127)
@@ -1000,6 +1063,7 @@ function boundaryInputs() {
     resource_group_name: config.azure.resourceGroup,
     runtime_database_secret: reference(24, 127),
     setup_database_secret: reference(24, 127, "setup"),
+    learning_database_secret: undefined as ReturnType<typeof reference> | undefined,
     runtime_secret_references: {} as Record<string, ReturnType<typeof reference>>,
   }
   return { config, inputs, reference }

@@ -74,6 +74,7 @@ export async function authorizeHostedSharing(
       transaction,
       { ...target, ...versions, userId: viewer.userId, identity, permission },
       target,
+      { creatorOnly: input.require === "creator" },
     ),
   )
 }

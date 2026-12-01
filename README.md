@@ -20,7 +20,7 @@ Explore Replica before setting anything up.
 
 ## Get started with Replica
 
-Replica has four parts:
+Replica has five parts:
 
 | Part | What it does |
 | --- | --- |
@@ -28,10 +28,13 @@ Replica has four parts:
 | **Copilot canvas extension** | Opens your local prototype alongside your Copilot conversation. |
 | **Replica Hub (in development)** | Stores repository, Build, preview, and review data behind an Express API and routed React frontend. Run it locally for development or use the configured deployment path described in [Hub deployment](hub/docs/deployment.md). |
 | **GitHub build action** | Builds prototype files and screenshots for a connected Hub to import from GitHub Actions. It is not needed for local prototyping. |
+| **Replica learning (preview)** | Turns the feedback you give agents into guidance you approve, so later prototypes follow it. It works locally without Hub and is not published to npm yet. |
 
 **Ready to make prototypes?** Follow [Get started with Replica](docs/getting-started.md) to install the GitHub Copilot app, add your team's prototyping repository, install the canvas, and create your first local prototype with controls.
 
 **Creating a prototyping repository?** Point your agent at [prototype repository setup](docs/prototype-repository-setup.md). It covers new and existing repositories, getting the starter running locally, and continuing with product guidance or a shared team baseline. Local prototyping needs no Hub.
+
+**Want agents to learn from your feedback?** Try [Replica learning](packages/learning/README.md#try-it) on a prototype you're working on. One command connects it, and the agent then suggests learnings from your chats and Pick & polish notes. It runs locally and needs no Hub.
 
 **Setting up Replica for your organization?** Follow [environment setup](docs/prototype-environment.md) to add shared guidance and starting pages. This local team baseline does not require Hub. Operators who want a shared service can review [Hub architecture](hub/docs/architecture.md) and the [Azure installation](infrastructure/README.md).
 
@@ -47,6 +50,8 @@ Replica has four parts:
 ## Data and privacy
 
 Keep credentials and real customer data out of prototype repositories. GitHub services and your selected AI provider have their own data handling and terms.
+
+Replica learning keeps the chats it learns from in `.replica/learning/` inside your prototype checkout. It saves them only after you agree, and only while Git ignores that folder.
 
 Hub stores users, repository access, prototype metadata, imported Build artifacts, reviews, and activity when an operator configures its database, authentication, and artifact storage. Local development can use a fixed local identity and filesystem storage; a hosted installation can use GitHub or Microsoft Entra sign-in and managed storage. Public sharing and the customer-operated decision runtime are separate opt-ins. See [Hub status](hub/README.md), [deployment](hub/docs/deployment.md), and [decision-model control plane](hub/docs/decision-model-control-plane.md).
 

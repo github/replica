@@ -39,6 +39,7 @@ export function del(
             hosted: sharing.hosted,
             repositoryId: repositoryId.data,
             prototypeId: prototypeId.data,
+            require: "creator",
           })
         : undefined
       const current = hosted?.current ?? (await readProductSession(cookie, session))
@@ -50,19 +51,26 @@ export function del(
         response.status(401).json({ error: "Sign in to continue." })
         return
       }
-      if (
-        !(await sharing.revokeLink({
-          repositoryId: repositoryId.data,
-          prototypeId: prototypeId.data,
-          publicId: publicId.data,
-          actorMembershipId: current.membershipId,
-          ...(hosted ? { approval: hosted.approval } : {}),
-        }))
-      ) {
+      const revoked = await sharing.revokeLink({
+        repositoryId: repositoryId.data,
+        prototypeId: prototypeId.data,
+        publicId: publicId.data,
+        actorMembershipId: current.membershipId,
+        ...(hosted ? { approval: hosted.approval } : {}),
+      })
+      if (!revoked) {
         response.status(404).json({ error: "Active share link not found." })
         return
       }
-      response.json({ notice: "Share link revoked." })
+      response.json(
+        revoked === "revoking"
+          ? {
+              notice:
+                "Share link revoked. Hub is still turning off the public copy and will keep retrying.",
+              exportStatus: "revoking",
+            }
+          : { notice: "Share link revoked." },
+      )
     } catch (error) {
       if (!respondPublicSharingError(response, error, Boolean(sharing.hosted))) next(error)
     }

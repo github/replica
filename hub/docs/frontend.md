@@ -28,7 +28,11 @@ Workspace navigation carries `repositoryId` into Hub-wide pages. The ID selects 
 
 Analytics and Learnings belong to `/repositories/:repositoryId/analytics` and `/repositories/:repositoryId/learnings`. Their path identifier selects the repository for reads and form submissions, even if a query parameter names another repository. Malformed identifiers return 404 on Analytics and 400 on Learnings. Both return 404 for an unavailable repository. Hub-wide Public sharing uses `/settings/sharing`. Security audit keeps its existing `/settings/audit?scope=hub` and `/settings/audit?scope=repository&repositoryId=...` URLs.
 
-The Learnings page also presents the configured [decision-model control plane](decision-model-control-plane.md) to current Hub administrators with repository access. Repository learning decisions remain separate from Hub administration, consequential model actions require explicit confirmation, stale state requires a refresh, and missing or unavailable runtime setup does not hide accepted learnings. The deterministic `fixture` backend is identified as local contract evidence, not proof of model quality.
+On Learnings, **Find learnings now** asks a repository administrator to confirm before requesting a run. The confirmation names the repository and explains that permission to import its review comments also applies to future runs. **Learning settings** can stop future imports; requesting a run does not override that choice.
+
+The agent approval page explains that agents can submit Pick & Polish notes only where a repository administrator allows note storage. If you switch accounts before approving or canceling, Hub shows the new account and asks you to choose again.
+
+Hub does not show the [decision-model control plane](decision-model-control-plane.md) yet; it is available only through its API.
 
 Old `/settings/analytics` and `/settings/learnings` links redirect to the selected repository's canonical page, retaining other query parameters. Without `repositoryId`, they select the first accessible repository; invalid or unavailable explicit context remains an error. `/admin/sharing` redirects to `/settings/sharing`, preserving its query parameters.
 

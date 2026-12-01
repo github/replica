@@ -78,6 +78,13 @@ export function checkWorkflows(root: string): void {
     "test:database",
   ])
   assert(hub.check.steps?.some((step) => step.run === "npm run ${{ matrix.command }}"))
+  assert(
+    hub.check.steps?.some(
+      (step) =>
+        step.run === "npm ci --prefix ../packages/learning --ignore-scripts --engine-strict",
+    ),
+    "Hub checks must install the learning runtime",
+  )
   for (const command of [
     "controls:test",
     "extension:test",
@@ -252,14 +259,25 @@ export function checkWorkflows(root: string): void {
       names.indexOf("Keep the private prototype service") < names.indexOf("Run the serialized maintenance-window release"),
     "Deployment must keep the private prototype service settings and image before the release",
   )
+  const share = deploy.steps?.find((step) => step.name === "Keep public sharing")
+  assert(
+    share?.run?.includes("node infrastructure/azure/deploy-hub/public-share/index.ts") &&
+      share.run.includes('--image "$HUB_IMAGE"') &&
+      share.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
+      names.indexOf("Keep the private prototype service") < names.indexOf("Keep public sharing") &&
+      names.indexOf("Keep public sharing") < names.indexOf("Run the serialized maintenance-window release"),
+    "Deployment must keep the public sharing settings and image before the release",
+  )
   const release = deploy.steps?.find(
     (step) => step.name === "Run the serialized maintenance-window release",
   )
   assert(
     release?.run?.includes("node infrastructure/azure/deploy-hub/index.ts release") &&
       release.run.includes('--image "$HUB_IMAGE"') &&
+      release.run.includes("--keep-live-prefix HUB_PRIVATE_PREVIEW_") &&
+      release.run.includes("--keep-live-prefix HUB_PUBLIC_SHARE_") &&
       release.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}",
-    "Deployment must use the serialized Hub release path",
+    "Deployment must use the serialized Hub release path and recheck the settings it kept",
   )
 }
 

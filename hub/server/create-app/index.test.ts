@@ -492,6 +492,8 @@ describe("createApp()", () => {
       listLinks: vi.fn(),
       createLink: vi.fn(),
       revokeLink: vi.fn(),
+      changePassword: vi.fn(),
+      isShareableBuild: vi.fn(),
       readPublicLink,
       readAvailableLink,
     }
@@ -644,6 +646,100 @@ describe("createApp()", () => {
       expect(JSON.stringify(records)).not.toMatch(
         /missing-private-path|query-secret|untrusted-request-id/,
       )
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
+  })
+
+  it("omits MCP requests and OAuth token exchanges from logs before parsing", async () => {
+    const records: Record<string, unknown>[] = []
+    const logger = createLogger({
+      destination: { write: (line) => records.push(parseRecord(line)) },
+    })
+    const server = createServer(
+      createApp({
+        authentication: {
+          currentSession: { restore: vi.fn().mockResolvedValue(null) },
+          signOut: {
+            applicationOrigin: "http://127.0.0.1",
+            secureCookie: false,
+            end: vi.fn(),
+          },
+        },
+        product: {
+          getRepositoryPermission: vi.fn().mockResolvedValue("admin" as const),
+          isRepositoryVisible: vi.fn().mockResolvedValue(false),
+          listRepositories: vi.fn().mockResolvedValue([]),
+          findRepositoryIndex: vi.fn(),
+          findPrototypeDetail: vi.fn(),
+          readPrototypeWithIntroduction: vi.fn(),
+          findRepositoryAuthors: vi.fn(),
+          editPrototypeMetadata: vi.fn(),
+          findBuildPreviewTarget: vi.fn(),
+        } satisfies ProductRouteDependencies,
+        agentConnections: {
+          applicationOrigin: "http://127.0.0.1",
+          databaseUrl: "postgresql://test:test@127.0.0.1:5432/test",
+          learning: {
+            cliPath: "/missing/cli.mjs",
+            nodePath: "node",
+            root: "/",
+            staticDirectories: [],
+          },
+        },
+        logger,
+      }),
+    )
+
+    try {
+      server.listen(0, "127.0.0.1")
+      await once(server, "listening")
+      const { port } = server.address() as AddressInfo
+      const url = `http://127.0.0.1:${port}/mcp/repositories/${randomUUID()}`
+      const privateNote = "private-pick-and-polish-note"
+      const valid = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ method: "tools/call", params: { note: privateNote } }),
+      })
+      expect(valid.status).toBe(401)
+      await valid.arrayBuffer()
+      await vi.waitFor(() => expect(records).toHaveLength(1))
+      expect(records[0]).not.toHaveProperty("body")
+      expect(JSON.stringify(records)).not.toContain(privateNote)
+
+      const malformed = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: '{"note":"malformed-private-note"',
+      })
+      // Even malformed bodies do not reach the larger MCP parser without a token.
+      expect(malformed.status).toBe(401)
+      expect(malformed.headers.get("cache-control")).toBe("no-store")
+      await malformed.arrayBuffer()
+
+      await vi.waitFor(() => expect(records).toHaveLength(2))
+      expect(records[0]).toMatchObject({ method: "POST", statusCode: 401, outcome: "completed" })
+      expect(records[1]).toMatchObject({ method: "POST", statusCode: 401, outcome: "completed" })
+      expect(records[0]).not.toHaveProperty("body")
+      expect(records[1]).not.toHaveProperty("body")
+      expect(JSON.stringify(records)).not.toMatch(
+        /private-pick-and-polish-note|malformed-private-note/,
+      )
+      const token = await fetch(`http://127.0.0.1:${port}/token`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: "private-fixture-code",
+          code_verifier: "private-fixture-verifier",
+        }),
+      })
+      await token.arrayBuffer()
+      await vi.waitFor(() => expect(records).toHaveLength(3))
+      expect(records[2]).not.toHaveProperty("body")
+      expect(JSON.stringify(records[2])).not.toContain("private-fixture")
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))

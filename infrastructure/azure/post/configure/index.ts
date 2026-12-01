@@ -24,7 +24,7 @@ export async function configurePostSetup(
     onPrepared?(finish: () => Promise<void>): void
     onMutation?(): void
   },
-  action: "sign-in" | "github",
+  action: "sign-in" | "github" | "learning",
   inputs: PostInputs,
   deployment: PostDeployment,
 ): Promise<PostInputs> {
@@ -92,6 +92,37 @@ export async function configurePostSetup(
   }
   Object.assign(references, progress.references)
   context.onPrepared?.(() => progress.finish())
+  if (action === "learning") {
+    const key = "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"
+    if (Object.hasOwn(inputs.runtime_secret_references ?? {}, key))
+      throw new Error(
+        `${key} is stored as a Key Vault secret reference. Change it through the authorized Key Vault process before configuring Learning consent.`,
+      )
+    const existing =
+      inputs.runtime_environment_variables?.[key] ?? deployment.environment[key] ?? "false"
+    if (!["true", "false"].includes(existing))
+      throw new Error(`${key} must be true or false before Learning setup can continue.`)
+    const savedAnswer = resume ? progress.answers.learningConsent : undefined
+    const consent =
+      savedAnswer ??
+      (await recoveryUI.select(
+        "Allow a Hub administrator who connects Copilot to consent to learning from review comments in every repository? Repository administrators can turn it off for their repository. Pick & Polish notes still need repository-specific consent in Learning settings. Disabling this switch stops deployment-wide consent immediately but keeps the saved consent; reconnect Copilot while disabled to clear it, or re-enabling later will reactivate it.",
+        [
+          {
+            label: "Require each repository's administrator to start the first run",
+            value: "false",
+          },
+          {
+            label: "Enable deployment-wide review-comment consent",
+            value: "true",
+          },
+          { label: "Save and exit", value: "exit" },
+        ],
+      ))
+    await progress.saveAnswer("learningConsent", consent)
+    next.runtime_environment_variables[key] = consent
+    return next
+  }
   async function field(
     key: string,
     label: string,
@@ -374,9 +405,10 @@ export async function configurePostSetup(
     action === "sign-in"
       ? Object.keys(shared)
       : ["GITHUB_CLIENT_SECRET", "GITHUB_APP_PRIVATE_KEY_BASE64", "GITHUB_WEBHOOK_SECRET"]
-  if (new Set([...Object.keys(references), ...requiredReferences]).size > 63)
+  const maximumReferences = next.learning_database_secret ? 62 : 63
+  if (new Set([...Object.keys(references), ...requiredReferences]).size > maximumReferences)
     throw new Error(
-      "This configuration would exceed the runtime limit of 63 additional secret references. Review unused references separately before creating secrets.",
+      `This configuration would exceed the runtime limit of ${maximumReferences} additional secret references. Review unused references separately before creating secrets.`,
     )
   if (action === "sign-in") {
     if (
@@ -419,6 +451,15 @@ export async function configurePostSetup(
         "The private prototype service uses Hub's origin and proxy hop count. Turn it off with setup Update, change these settings, then turn it on again. Existing settings were preserved.",
       )
     if (previewServing && originChanged) throw previewBlocked()
+    // Hub refuses to share while its hostname is a generated one, unless the saved override allows it.
+    if (
+      originChanged &&
+      (inputs.runtime_environment_variables?.HUB_PUBLIC_SHARE_ENABLED === "true" ||
+        deployment.environment.HUB_PUBLIC_SHARE_ENABLED === "true")
+    )
+      throw new PostSetupExit(
+        "Public sharing depends on Hub's origin. Turn it off with setup Update, change the origin, then turn it on again. Existing settings were preserved.",
+      )
     if (
       originChanged &&
       [

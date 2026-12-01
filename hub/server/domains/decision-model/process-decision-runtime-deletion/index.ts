@@ -12,11 +12,15 @@ export async function processDecisionRuntimeDeletion(
     idempotencyKey: string
   },
   dependencies: DecisionModelDependencies,
+  authority?: "recorded_training_withdrawal",
 ) {
-  await dependencies.authorization.requireRepositoryAdministrator({
-    membershipId: input.actorMembershipId,
-    repositoryId: input.repositoryId,
-  })
+  // Only the reconciliation worker supplies authority from a persisted withdrawal.
+  if (authority !== "recorded_training_withdrawal") {
+    await dependencies.authorization.requireRepositoryAdministrator({
+      membershipId: input.actorMembershipId,
+      repositoryId: input.repositoryId,
+    })
+  }
   if (!dependencies.store.createOrGetDeletion) {
     throw new Error("Decision runtime deletion support is required.")
   }

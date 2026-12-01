@@ -21,18 +21,38 @@ it("loads setup schedules and scheduled processors without validating the previe
   )
 })
 
+it("runs public share export recovery every minute and file deletion every 15 minutes", () => {
+  const scheduled = getJobProcessors("scheduled").map(({ name }) => name)
+  for (const [id, every] of [
+    ["public-share-export-recovery", 60_000],
+    ["public-share-export-deletion", 15 * 60_000],
+  ] as const) {
+    const schedule = jobSchedules.find((entry) => entry.id === id)
+    expect(schedule?.repeat).toEqual({ every })
+    expect(scheduled).toContain(schedule?.definition.name)
+  }
+})
+
 describe("learning worker configuration", () => {
   it("keeps learning and local Build work on their intended queues", () => {
     expect(getJobProcessors("on-demand").map(({ name }) => name)).toEqual([
       "deliver-analytics-event",
       "learning.run",
       "learning.redact-review-comment",
+      "learning.delete-agent-screenshots",
       "synchronize-local-builds",
+      "public-share.export",
       "import-github-workflow-run",
     ])
     const scheduled = getJobProcessors("scheduled").map(({ name }) => name)
     expect(scheduled).toContain("learning.recover-runs")
-    expect(scheduled).toEqual(expect.arrayContaining(["learning.run", "learning.schedule-runs"]))
+    expect(scheduled).toEqual(
+      expect.arrayContaining([
+        "learning.run",
+        "learning.schedule-runs",
+        "learning.score-applied-learnings",
+      ]),
+    )
     expect(jobSchedules).toContainEqual(
       expect.objectContaining({
         id: "learning-run-recovery",

@@ -12,7 +12,20 @@ export function createShareLink(
     label: string
     prototypeId: string
     publicId: string
+    exportLink?: { passwordHash: Prisma.InputJsonValue | null }
   },
 ) {
-  return database.shareLink.create({ data: input })
+  const { exportLink, ...link } = input
+  return database.shareLink.create({
+    data: {
+      ...link,
+      ...(exportLink
+        ? {
+            backend: "export",
+            exportState: "pending",
+            ...(exportLink.passwordHash ? { passwordHash: exportLink.passwordHash } : {}),
+          }
+        : {}),
+    },
+  })
 }

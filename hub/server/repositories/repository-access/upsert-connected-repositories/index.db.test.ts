@@ -139,4 +139,25 @@ describe("upsertConnectedRepositories", () => {
       removedAt: null,
     })
   })
+
+  it("rejects GitHub evidence for a local repository without changing it", async () => {
+    const localRepository = await prisma.repository.create({
+      data: {
+        defaultBranch: "trunk",
+        githubRepositoryId: 8n,
+        localPath: "/workspace/local",
+        nameWithOwner: "local/project",
+      },
+    })
+
+    await expect(
+      upsertConnectedRepositories(prisma, [evidence(8, "octo/project")], {
+        allowReconnect: false,
+      }),
+    ).rejects.toThrow("GitHub synchronization cannot adopt a locally registered repository.")
+
+    await expect(
+      prisma.repository.findUniqueOrThrow({ where: { id: localRepository.id } }),
+    ).resolves.toEqual(localRepository)
+  })
 })

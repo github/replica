@@ -3,6 +3,7 @@ export type PublicSharingErrorCode =
   | "forbidden"
   | "invalid_expiration"
   | "invalid_label"
+  | "invalid_password"
   | "not_found"
   | "not_signed_in"
   | "policy_changed"
@@ -19,3 +20,26 @@ export class PublicSharingError extends Error {
 }
 
 export class PublicSharingConfigurationError extends Error {}
+
+export type PublicShareExportFailure =
+  | "ineligible-build"
+  | "invalid-package"
+  | "source-missing"
+  | "source-mismatch"
+  | "source-unavailable"
+  | "destination-conflict"
+  | "destination-unavailable"
+
+/** A safe export failure reason; the permanent ones fail the link instead of retrying. */
+export class PublicShareExportError extends Error {
+  readonly reason: PublicShareExportFailure
+
+  constructor(reason: PublicShareExportFailure) {
+    super(`Public share export failed: ${reason}.`)
+    this.reason = reason
+  }
+
+  get permanent() {
+    return !["source-unavailable", "destination-unavailable"].includes(this.reason)
+  }
+}

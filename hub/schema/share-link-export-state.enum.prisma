@@ -1,0 +1,7 @@
+enum ShareLinkExportState {
+  pending
+  active
+  revoking
+  revoked
+  failed
+}

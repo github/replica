@@ -1,49 +1,6 @@
 import type { RepositoryWorkspaceData } from "@features/repository-workspace/types"
-import type { DecisionModelPanelData } from "@features/decision-model-panel/types"
-
-/** A review comment behind a suggestion, from this repository's prototypes. */
-export interface LearningEvidence {
-  eventId: string
-  commentId: number
-  body: string | null
-  authorLogin: string
-  authorAvatarUrl: string | null
-  prototypeName: string
-  prototypePath: string
-  createdAt: string
-}
-
-export interface LearningSuggestion {
-  id: string
-  content: string
-  digest: string
-  decisionPath: string
-  support: string | null
-  replaces: Array<{ id: string; content: string }>
-  evidence: LearningEvidence[]
-  otherEvidence: string | null
-  contradictions: LearningEvidence[]
-  otherContradictions: string | null
-}
-
-export interface AcceptedLearning {
-  id: string
-  content: string
-  decisionPath: string
-  accepted: string | null
-  recalled: boolean
-  status: string
-}
-
-export interface LearningRun {
-  id: number
-  startedAt: string
-  startedBy: string
-  state: "queued" | "running" | "succeeded" | "failed"
-  stateLabel: string
-  result: string | null
-  usage: string
-}
+import type { LearningActivityDay } from "@features/learning-activity-grid/types"
+import type { LearningsLibraryData } from "@features/learnings-library/types"
 
 type SharedLearningsPageData = RepositoryWorkspaceData & {
   pageTitle: string
@@ -56,44 +13,21 @@ export type LearningsPageData =
   | (SharedLearningsPageData & { accessDenied: true })
   | (SharedLearningsPageData & {
       accessDenied: false
-      canDecide: boolean
-      copy: Record<
-        | "heading"
-        | "description"
-        | "runLabel"
-        | "suggestionsHeading"
-        | "suggestionsEmpty"
-        | "evidenceHeading"
-        | "contradictionsHeading"
-        | "replacementHeading"
-        | "deletedComment"
-        | "accept"
-        | "edit"
-        | "contentLabel"
-        | "acceptEdited"
-        | "reject"
-        | "rejectReason"
-        | "confirmReject"
-        | "cancel"
-        | "acceptedHeading"
-        | "acceptedEmpty"
-        | "retire"
-        | "retireReason"
-        | "confirmRetire"
-        | "recallHeading"
-        | "recallDescription"
-        | "recallEmpty"
-        | "runsHeading"
-        | "runsEmpty",
-        string
-      > & { runColumns: Record<"started" | "startedBy" | "result" | "usage", string> }
-      status: { message: string; refused: boolean; activity: string | null; usage: string }
-      run: { path: string; available: boolean }
+      /** Why Hub cannot look for learnings right now, such as a refused Copilot token. */
+      copilotWarning: string | null
+      copilotPath: string | null
+      firstRunNotice: string | null
+      /** Explains that the checkout uses local learning mode rather than Hub. */
+      soloNotice: string | null
+      /** Setup command for a checkout that does not have local learning configured yet. */
+      localLearningSetupCommand: string | null
+      activity: LearningActivityDay[]
+      today: string
+      run: { path: string; repositoryName: string } | null
+      agentsPath: string | null
+      /** Null for people who can change neither the budget nor this repository. */
+      settingsPath: string | null
       loadError: string | null
       identityNotice: string | null
-      suggestions: LearningSuggestion[]
-      learnings: AcceptedLearning[]
-      recall: { text: string; count: number }
-      runs: LearningRun[]
-      decisionModel: DecisionModelPanelData
+      library: LearningsLibraryData
     })

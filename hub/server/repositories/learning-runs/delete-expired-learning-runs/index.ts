@@ -11,17 +11,17 @@ export function deleteExpiredLearningRuns(
       AND id NOT IN (
         SELECT id
         FROM (
-          SELECT DISTINCT ON (repository_id) id
+          SELECT DISTINCT ON (repository_id, review_comments_due) id
           FROM learning_runs
-          ORDER BY repository_id, created_at DESC, number DESC
+          ORDER BY repository_id, review_comments_due, created_at DESC, number DESC
         ) latest_runs
         UNION
         SELECT id
         FROM (
-          SELECT DISTINCT ON (repository_id) id
+          SELECT DISTINCT ON (repository_id, review_comments_due) id
           FROM learning_runs
           WHERE state = 'SUCCEEDED'
-          ORDER BY repository_id, finished_at DESC, number DESC
+          ORDER BY repository_id, review_comments_due, finished_at DESC, number DESC
         ) latest_successes
       )
   `)

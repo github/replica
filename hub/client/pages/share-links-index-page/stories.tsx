@@ -212,3 +212,87 @@ export const Created: Story = {
 export const Creating: Story = {
   args: { busy: true },
 }
+
+const exportData: ShareLinksIndexPageData = {
+  ...data,
+  form: {
+    ...data.form,
+    passwordLabel: "Password (optional)",
+    passwordHint: "At least 8 characters. Leave blank for a link without a password.",
+  },
+  passwordLabels: {
+    summary: "Password",
+    field: "New password",
+    hint: "At least 8 characters. Changing it signs out viewers who used the old password.",
+    save: "Save password",
+    remove: "Remove password",
+  },
+}
+const exportPath =
+  "/repositories/2001/prototypes/1/share-links/12345678-1234-4234-8234-123456789abc"
+const exportLink = {
+  ...shareLink,
+  url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
+  copyHint: "Share this link, not the address shown after opening it.",
+  password: { hasPassword: false, path: exportPath },
+}
+
+export const PublicExports: Story = {
+  args: {
+    data: {
+      ...exportData,
+      shareLinks: [
+        {
+          ...exportLink,
+          id: 1,
+          label: "Customer interview",
+          statusLabel: "Preparing the public copy. The link works when it's ready.",
+          unavailable: true,
+        },
+        {
+          ...exportLink,
+          id: 2,
+          label: "Partner review",
+          protectedLabel: "Password protected",
+          password: { hasPassword: true, path: exportPath },
+        },
+        {
+          ...exportLink,
+          id: 3,
+          label: "Leadership demo",
+          statusLabel:
+            "Updating the public link. Until Hub finishes, the link keeps its previous password setting, which may be no password.",
+          password: undefined,
+        },
+        {
+          ...exportLink,
+          id: 4,
+          label: "Earlier review",
+          statusLabel: "This link couldn't be prepared. Delete it and create a new one.",
+          unavailable: true,
+          password: undefined,
+        },
+        {
+          ...exportLink,
+          id: 5,
+          label: "Retired review",
+          statusLabel: "Revoked. Hub is still turning off the public copy and will keep retrying.",
+          unavailable: true,
+          canDelete: false,
+          password: undefined,
+        },
+      ],
+    },
+  },
+}
+
+export const BuildCannotBeShared: Story = {
+  args: {
+    data: {
+      ...exportData,
+      unshareableHeading: "This Build can't be shared publicly",
+      unshareableLabel:
+        "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
+    },
+  },
+}

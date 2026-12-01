@@ -109,6 +109,7 @@ describe("Hub primary route names", () => {
     const base = { ...emptyLearnings(), repository: second }
     const suggestion = {
       id: "mem_second",
+      title: null,
       reviewDigest: `sha256:${"a".repeat(64)}`,
       content: "Use a visible form label.",
       support: { reviewers: 2, prototypes: 2 },
@@ -131,7 +132,9 @@ describe("Hub primary route names", () => {
             ? [
                 {
                   id: suggestion.id,
+                  title: null,
                   content: suggestion.content,
+                  digest: suggestion.reviewDigest,
                   acceptedBy: "octocat",
                   acceptedAt: "2026-11-20T12:00:00Z",
                   edited: false,
@@ -139,6 +142,18 @@ describe("Hub primary route names", () => {
                 },
               ]
             : [],
+        }),
+      ),
+      http.get(`/api${path}/:learningId/history`, () =>
+        Response.json({
+          decisions: [],
+          outcomes: [],
+          earlierGuidance: [],
+          updates: [],
+          evidence: [],
+          otherEvidenceCount: 0,
+          contradictions: [],
+          otherContradictionsCount: 0,
         }),
       ),
       http.post(`/api${path}/runs`, () => {
@@ -152,11 +167,14 @@ describe("Hub primary route names", () => {
       }),
     )
     const router = await renderHubFlow(api, `${path}?repositoryId=${first.id}`)
-    const run = screen.getByRole("button", { name: "Find learnings now" })
+    fireEvent.click(screen.getByRole("button", { name: "Find learnings now" }))
+    const run = within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm and run" })
     expect(new URL(run.closest("form")!.action).pathname).toBe(`${path}/runs`)
     await router.settle(() => fireEvent.click(run))
-    const article = await screen.findByRole("article", { name: suggestion.content })
-    const accept = within(article).getByRole("button", { name: "Accept" })
+    await router.settle(async () =>
+      fireEvent.click(await screen.findByRole("link", { name: suggestion.content })),
+    )
+    const accept = await screen.findByRole("button", { name: "Accept learning" })
     expect(new URL(accept.closest("form")!.action).pathname).toBe(
       `${path}/${suggestion.id}/decision`,
     )
@@ -166,7 +184,7 @@ describe("Hub primary route names", () => {
       decision: "accept",
       digest: suggestion.reviewDigest,
     })
-    expect(await screen.findByRole("button", { name: "Retire" })).toBeEnabled()
+    expect(await screen.findByRole("button", { name: "Edit learning" })).toBeEnabled()
     expect(router.state.location.pathname).toBe(path)
   })
 

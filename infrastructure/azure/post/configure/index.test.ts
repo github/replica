@@ -292,6 +292,67 @@ function expectNoCredentials(visible: string, values: readonly string[]) {
     for (const line of value.split(/\r?\n/).filter(Boolean)) expect(visible).not.toContain(line)
 }
 
+it("saves deployment-wide review-comment consent for the next Copilot connection", async () => {
+  const test = await scenario()
+  vi.mocked(test.ui.select).mockImplementation(async (_message, options) =>
+    choose(options, /Enable deployment-wide review-comment consent/),
+  )
+
+  const desired = await configurePostSetup(test.context, "learning", test.inputs, test.deployment)
+
+  expect(desired.runtime_environment_variables?.REPLICA_LEARNING_REVIEW_COMMENT_CONSENT).toBe(
+    "true",
+  )
+  expect(test.ui.select).toHaveBeenCalledWith(
+    expect.stringMatching(/Hub administrator who connects Copilot/i),
+    expect.any(Array),
+  )
+  expect(test.ui.select).toHaveBeenCalledWith(
+    expect.stringMatching(/reconnect Copilot while disabled to clear it/i),
+    expect.any(Array),
+  )
+  expect(vi.mocked(test.ui.select).mock.calls[0]?.[1].map(({ value }) => value)).toEqual([
+    "false",
+    "true",
+    "exit",
+  ])
+  expect(test.inputs.runtime_environment_variables).not.toHaveProperty(
+    "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT",
+  )
+  await test.finish()
+})
+
+it("does not replace Key Vault-backed Learning consent with a plain runtime setting", async () => {
+  const test = await scenario()
+  const key = "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"
+  test.inputs.runtime_secret_references![key] = test.reference("learning-review-comment-consent")
+
+  await expect(
+    configurePostSetup(test.context, "learning", test.inputs, test.deployment),
+  ).rejects.toThrow(`${key} is stored as a Key Vault secret reference`)
+
+  expect(test.ui.select).not.toHaveBeenCalled()
+  expect(test.inputs.runtime_environment_variables).not.toHaveProperty(key)
+  await test.finish()
+})
+
+it("saves an explicit repository-admin-first choice as deployment consent off", async () => {
+  const test = await scenario()
+  vi.mocked(test.ui.select).mockImplementation(async (_message, options) =>
+    choose(options, /Require each repository's administrator/),
+  )
+
+  const desired = await configurePostSetup(test.context, "learning", test.inputs, test.deployment)
+
+  expect(desired.runtime_environment_variables?.REPLICA_LEARNING_REVIEW_COMMENT_CONSENT).toBe(
+    "false",
+  )
+  expect(test.inputs.runtime_environment_variables).not.toHaveProperty(
+    "REPLICA_LEARNING_REVIEW_COMMENT_CONSENT",
+  )
+  await test.finish()
+})
+
 it("validates the authoritative origin and explicit proxy hops while preserving shared keys and unrelated settings across repeats", async () => {
   const test = await scenario()
   const original = structuredClone(test.inputs)
@@ -373,6 +434,33 @@ it.each([
   expect(test.inputs).toEqual(original)
   expect(test.run.mock.calls.filter(([, args]) => args[2] === "set")).toEqual([])
 })
+
+it.each(["saved inputs", "serving Hub"] as const)(
+  "blocks changing the origin while public sharing is on in the %s",
+  async (source) => {
+    const test = await scenario()
+    await configuredGithub(test)
+    Object.assign(
+      source === "saved inputs" ? test.inputs.runtime_environment_variables! : test.deployment.environment,
+      { HUB_PUBLIC_SHARE_ENABLED: "true" },
+    )
+    const original = structuredClone(test.inputs)
+    // Only the origin and hop count come before the guard; a later prompt means it did not stop.
+    vi.mocked(test.ui.text).mockImplementation(async (label) => {
+      if (label.startsWith("Public HTTPS origin")) return "https://bound.example.com"
+      if (label.startsWith("Verified protected proxy hop count")) return "2"
+      throw new Error(`Unexpected prompt: ${label}`)
+    })
+
+    await expect(
+      configurePostSetup(test.context, "sign-in", test.inputs, test.deployment),
+    ).rejects.toThrow(/Public sharing depends on Hub's origin/)
+
+    expect(test.inputs).toEqual(original)
+    expect(test.run.mock.calls.filter(([, args]) => args[2] === "set")).toEqual([])
+    expect(test.provider.verifications).toBe(0)
+  },
+)
 
 it("rejects a bound hostname with an unbound port and accepts its canonical HTTPS origin", async () => {
   const test = await scenario()

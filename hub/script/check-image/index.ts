@@ -59,7 +59,7 @@ export async function checkImage() {
       image,
       "sh",
       "-c",
-      'test -w /app/storage/learning && test -f /opt/replica/learning/bin/replica-learning.mjs && cd /opt/replica/learning && node --input-type=module -e \'import {readFile} from "node:fs/promises"; await import("@github/copilot-sdk"); const manifest = JSON.parse(await readFile("node_modules/@github/copilot-sdk/package.json", "utf8")); if (manifest.version !== "1.0.28") process.exit(1)\'',
+      'test -w /app/storage/learning && test -f /opt/replica/learning/bin/replica-learning.mjs && cd /opt/replica/learning && node --input-type=module -e \'import {readFile} from "node:fs/promises"; await import("@github/copilot-sdk"); const manifest = JSON.parse(await readFile("node_modules/@github/copilot-sdk/package.json", "utf8")); if (manifest.version !== "1.0.34") process.exit(1)\'',
     )
     docker("network", "create", network)
     networkCreated = true
@@ -92,6 +92,7 @@ export async function checkImage() {
       await new Promise((resolve) => setTimeout(resolve, 500))
     }
     const databaseUrl = `DATABASE_URL=postgresql://replica:replica@${database}:5432/replica`
+    const learningPassword = "replica-learning-image-only"
     const migrationPassword = "replica-migration-image-only"
     const runtimePassword = "replica-runtime-image-only"
     docker(
@@ -101,6 +102,8 @@ export async function checkImage() {
       network,
       "-e",
       databaseUrl,
+      "-e",
+      `HUB_LEARNING_PASSWORD=${learningPassword}`,
       "-e",
       `HUB_MIGRATION_PASSWORD=${migrationPassword}`,
       "-e",

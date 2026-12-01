@@ -142,10 +142,11 @@ export function createDecisionModelJobProcessors(input: {
     }
   })
   const reconcileDeletions = createJobProcessor(reconcileRuntimeDeletionsJob, async () => {
-    for (const withdrawal of await (input.dependencies.listTrainingWithdrawals?.() ??
-      Promise.resolve([]))) {
+    const discovery = await (input.dependencies.listTrainingWithdrawals?.() ??
+      Promise.resolve({ withdrawals: [], failedRepositoryIds: [] }))
+    for (const { authorization, ...withdrawal } of discovery.withdrawals) {
       try {
-        await processDecisionRuntimeDeletion(withdrawal, input.dependencies)
+        await processDecisionRuntimeDeletion(withdrawal, input.dependencies, authorization)
       } catch (error) {
         input.logger.warn(
           {
@@ -170,6 +171,11 @@ export function createDecisionModelJobProcessors(input: {
           "Decision runtime deletion receipt reconciliation failed",
         )
       }
+    }
+    if (discovery.failedRepositoryIds.length) {
+      throw new Error(
+        `Decision training withdrawal discovery remains pending for ${discovery.failedRepositoryIds.length} repositories.`,
+      )
     }
   })
   return { run, recover, reconcileDeletions }

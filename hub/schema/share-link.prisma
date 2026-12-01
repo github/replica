@@ -19,6 +19,15 @@ model ShareLink {
   expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
   revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
 
+  // Public share export columns; legacy links keep the defaults.
+  backend               ShareLinkBackend      @default(legacy)
+  exportState           ShareLinkExportState? @map("export_state")
+  passwordHash          Json?                 @map("password_hash")
+  policyRevision        Int                   @default(0) @map("policy_revision")
+  writtenPolicyRevision Int?                  @map("written_policy_revision")
+  filesDeletedAt        DateTime?             @map("files_deleted_at") @db.Timestamptz(3)
+  exportAttemptedAt     DateTime?             @map("export_attempted_at") @db.Timestamptz(3)
+
   // Timestamp columns
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)

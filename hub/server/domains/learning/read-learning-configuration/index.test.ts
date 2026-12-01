@@ -32,6 +32,27 @@ describe("readLearningConfiguration()", () => {
     ).rejects.toThrow("REPLICA_LEARNING_AUTOMATIC_RUNS must be true or false.")
   })
 
+  it("defaults deployment-wide review-comment consent to false", async () => {
+    const applicationRoot = resolve(`server/domains/learning/.root-test-${randomUUID()}`)
+    onTestFinished(() => rm(applicationRoot, { force: true, recursive: true }))
+
+    await expect(readLearningConfiguration({}, applicationRoot)).resolves.toMatchObject({
+      reviewCommentConsent: false,
+    })
+  })
+
+  it("rejects an invalid deployment-wide review-comment consent value", async () => {
+    const applicationRoot = resolve(`server/domains/learning/.root-test-${randomUUID()}`)
+    onTestFinished(() => rm(applicationRoot, { force: true, recursive: true }))
+
+    await expect(
+      readLearningConfiguration(
+        { REPLICA_LEARNING_REVIEW_COMMENT_CONSENT: "sometimes" },
+        applicationRoot,
+      ),
+    ).rejects.toThrow("REPLICA_LEARNING_REVIEW_COMMENT_CONSENT must be true or false.")
+  })
+
   it("rejects an environment token without explicit local authentication mode", async () => {
     const applicationRoot = resolve(`server/domains/learning/.root-test-${randomUUID()}`)
     onTestFinished(() => rm(applicationRoot, { force: true, recursive: true }))

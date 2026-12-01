@@ -90,6 +90,8 @@ async function withRoute(
     listLinks: vi.fn(),
     createLink: vi.fn(),
     revokeLink: vi.fn(),
+    changePassword: vi.fn(),
+    isShareableBuild: vi.fn(),
     readPublicLink: vi.fn(),
     readAvailableLink,
   }
