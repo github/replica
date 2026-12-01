@@ -71,6 +71,13 @@ test("rejects source credentials without echoing them", () => {
   }
 })
 
+test("rejects destination credentials without echoing them", () => {
+  const url = "https://example.org/reset?token=private-token"
+  const text = problems(ledger([hub, { ...outbound, url }]))
+  assert.match(text, /pages\[1\]: credential-bearing/)
+  assert.doesNotMatch(text, /private-token/)
+})
+
 test("rejects a nonpublic source", () => {
   assert.match(problems({ ...ledger(), source: "http://127.1/" }), /source: nonpublic IP/)
 })

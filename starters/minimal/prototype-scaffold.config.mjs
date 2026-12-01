@@ -60,6 +60,7 @@ export default {
   },
   validateRouteAvailability({ slug, camel }) {
     const existingRoutes = [
+      { slug: "root", camel: "root" },
       { slug: "home", camel: "home" },
       { slug: "about", camel: "about" },
     ]

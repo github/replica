@@ -59,39 +59,49 @@ function safeDecode(value) {
   }
 }
 
-export function hasCredentials(value) {
+// Image proxies and redirects carry whole URLs in parameter values; bound how deep they are inspected.
+const MAX_NESTED_URL_DEPTH = 2
+const nestedUrl = (content) => (/^https?:\/\//i.test(content) ? URL.parse(content) : null)
+const pathSession = /;(jsessionid|phpsessid)=[^/?#]*/gi
+
+export function hasCredentials(value, depth = 0) {
   const url = URL.parse(value)
+  if (!url) return
+  const params = [...url.searchParams, ...fragmentParams(url)]
   if (
-    url &&
-    ([...url.searchParams, ...fragmentParams(url)].some(credential) ||
-      jwt.test(safeDecode(url.pathname)))
+    params.some(credential) ||
+    jwt.test(safeDecode(url.pathname)) ||
+    /;(jsessionid|phpsessid)=[^/?#]/i.test(url.pathname) ||
+    (depth < MAX_NESTED_URL_DEPTH &&
+      params.some(([, content]) => nestedUrl(content) && hasCredentials(content, depth + 1)))
   )
     return "credential-bearing URL components are not allowed"
 }
 
-export function redactUrl(value) {
+export function redactUrl(value, depth = 0) {
   const url = URL.parse(value)
   if (!url) return value
   const original = url.href
   url.username = url.password = ""
-  const params = url.searchParams
-  let changed = false
-  for (const [name, content] of params) {
+  const params = [...url.searchParams]
+  const redacted = params.map(([name, content]) => {
     const key = normalize(name)
     if (
       CREDENTIAL_KEYS.has(key) ||
       SIGNING_KEYS.has(key) ||
       /^(xamz|xgoog)/.test(key) ||
       jwt.test(content)
-    ) {
-      params.set(name, "REDACTED")
-      changed = true
-    }
-  }
-  if (changed) url.search = params.toString()
+    )
+      return [name, "REDACTED"]
+    if (depth < MAX_NESTED_URL_DEPTH && nestedUrl(content))
+      return [name, redactUrl(content, depth + 1)]
+    return [name, content]
+  })
+  if (redacted.some(([, content], index) => content !== params[index][1]))
+    url.search = new URLSearchParams(redacted).toString()
   const replaceJwt = (part) =>
     part.replace(new RegExp(jwt, "g"), (match) => match.replace(/eyJ.*/, "REDACTED"))
-  url.pathname = replaceJwt(url.pathname.replace(/;(jsessionid|phpsessid)=[^/?#]*/gi, ""))
+  url.pathname = replaceJwt(url.pathname.replace(pathSession, ""))
   url.hash = [...fragmentParams(url)].some(credential) ? "" : replaceJwt(url.hash)
   return url.href === original ? value : url.href
 }

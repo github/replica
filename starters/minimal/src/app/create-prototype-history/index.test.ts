@@ -19,6 +19,7 @@ describe("createPrototypeHistory()", () => {
     ["/#/about?tab=docs#team", "/about", "?tab=docs", "#team"],
     ["/#contents", "/", "", "#contents"],
     ["/?edition=summer#contents", "/", "?edition=summer", "#contents"],
+    ["/?edition=summer#/about?tab=docs#team", "/about", "?tab=docs&edition=summer", "#team"],
   ])("reads %s without treating a section anchor as a page", (url, pathname, search, hash) => {
     window.history.replaceState({}, "", url)
     history = createPrototypeHistory()
@@ -38,6 +39,15 @@ describe("createPrototypeHistory()", () => {
       search: "?filter=unread",
       hash: "#details",
     })
+  })
+
+  it("does not repeat outer query parameters after navigation", () => {
+    window.history.replaceState({}, "", "/?edition=summer#/about")
+    history = createPrototypeHistory()
+    history.push(`/activity${history.location.search}`)
+    history.flush()
+
+    expect(history.location).toMatchObject({ pathname: "/activity", search: "?edition=summer" })
   })
 
   it("writes root section links as native fragments", () => {

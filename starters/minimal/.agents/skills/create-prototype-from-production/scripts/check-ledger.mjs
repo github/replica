@@ -48,8 +48,9 @@ export function checkLedger(ledger, { final = false } = {}) {
       problems.push(`${label}: requires an absolute destination URL`)
     } else {
       if (HTTP_PROTOCOLS.has(url.protocol)) {
-        const problem = checkPublicUrl(page.url)
-        if (problem) problems.push(`${label}: ${problem}`)
+        for (const problem of [checkPublicUrl(page.url), hasCredentials(page.url)]) {
+          if (problem) problems.push(`${label}: ${problem}`)
+        }
       }
       if (urls.has(url.href)) problems.push(`${label}: listed more than once`)
       urls.add(url.href)

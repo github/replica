@@ -7,10 +7,16 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
-import { fetchAssets } from "./fetch-assets.mjs"
+import { fetchAssets, pinnedFetch } from "./fetch-assets.mjs"
 
 const script = fileURLToPath(new URL("./fetch-assets.mjs", import.meta.url))
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4])
+const passiveSvg = '<svg xmlns="http://www.w3.org/2000/svg"><use href="#a"/></svg>'
+const activeSvgs = {
+  "/script.svg": '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+  "/handler.svg": '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>',
+  "/link.svg": '<svg xmlns="http://www.w3.org/2000/svg"><a href="https://example.org/">x</a></svg>',
+}
 const defaults = {
   maxBytes: 64 * 1024 ** 2,
   timeoutMs: 60_000,
@@ -34,6 +40,12 @@ async function fixture(t, limits = {}) {
       res.writeHead(302, {
         location: `http://cdn.example.com:${server.address().port}/redirect/${step + 1}`,
       })
+    } else if (req.url === "/logo.svg" || req.url in activeSvgs) {
+      res.end(activeSvgs[req.url] ?? passiveSvg)
+      return
+    } else if (req.url === "/host") {
+      res.end(req.headers.host)
+      return
     } else if (req.url === "/stall") {
       res.writeHead(200)
       res.flushHeaders()
@@ -82,6 +94,25 @@ test("fetches a PNG with content-addressed metadata", async (t) => {
   assert.equal(entries[0].sha256, sha256)
   assert.deepEqual(readdirSync(outDir), [`${sha256}.png`])
   assert.deepEqual(readFileSync(join(outDir, `${sha256}.png`)), png)
+})
+
+test("keeps passive SVGs and rejects SVGs with active content", async (t) => {
+  const { outDir, base, run } = await fixture(t)
+  const passive = await run(`${base}/logo.svg`)
+  assert.equal(passive.entries[0].type, "svg")
+  for (const path of Object.keys(activeSvgs)) {
+    const { results } = await run(`${base}${path}`)
+    assert.equal(results[0].status, "rejected", path)
+  }
+  assert.deepEqual(readdirSync(outDir), [`${passive.entries[0].sha256}.svg`])
+})
+
+test("connects to the validated address instead of resolving the hostname again", async (t) => {
+  const { base } = await fixture(t)
+  const url = `${base.replace("cdn.example.com", "pinned.invalid")}/host`
+  const response = await pinnedFetch(url, { addresses: [{ address: "127.0.0.1", family: 4 }] })
+  assert.equal(response.status, 200)
+  assert.equal(await response.text(), new URL(url).host)
 })
 
 test("stops requesting once the run limit is spent", async (t) => {

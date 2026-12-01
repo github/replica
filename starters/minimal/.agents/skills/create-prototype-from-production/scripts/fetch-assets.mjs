@@ -2,8 +2,11 @@ import { createHash, randomUUID } from "node:crypto"
 import dns from "node:dns"
 import { once } from "node:events"
 import fs from "node:fs"
+import http from "node:http"
+import https from "node:https"
 import { isIP } from "node:net"
 import { dirname, join, relative, resolve, sep } from "node:path"
+import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { pathToFileURL } from "node:url"
 import { checkPublicUrl, isPublicAddress, redactUrl } from "./check-public-url.mjs"
@@ -26,13 +29,48 @@ const signatures = [
   ["ico", /^00000100/],
 ]
 
+// Served SVGs run script when opened directly, so keep only passive images.
+const ACTIVE_SVG =
+  /<(?:[\w-]+:)?(?:script|foreignObject|iframe|embed|object|handler|listener)\b|\son[a-z]+\s*=|javascript:|<!(?:DOCTYPE|ENTITY)|&#|\b(?:xlink:)?href\s*=\s*["'](?!#|data:image\/(?:png|jpeg|gif|webp)[;,])/i
+
 function fail(reason, policy = false) {
   throw Object.assign(new Error(reason), { reason, policy })
 }
 
+// Connects only to the addresses already checked, so DNS can't change the destination afterward.
+export function pinnedFetch(url, { signal, addresses }) {
+  const target = new URL(url)
+  const lookup =
+    addresses &&
+    ((_hostname, options, callback) =>
+      options?.all
+        ? callback(null, addresses)
+        : callback(null, addresses[0].address, addresses[0].family))
+  return new Promise((resolve, reject) => {
+    const request = (target.protocol === "https:" ? https : http).get(
+      target,
+      { lookup, signal },
+      (response) => {
+        const headers = new Headers()
+        for (const [name, value] of Object.entries(response.headers))
+          for (const item of [value].flat()) headers.append(name, item)
+        const empty = [204, 304].includes(response.statusCode)
+        if (empty) response.resume()
+        resolve(
+          new Response(empty ? null : Readable.toWeb(response), {
+            status: response.statusCode,
+            headers,
+          }),
+        )
+      },
+    )
+    request.once("error", reject)
+  })
+}
+
 export async function fetchAssets(
   manifest,
-  { outDir, lookup = dns.promises.lookup, fetch = globalThis.fetch, limits = DEFAULT_LIMITS } = {},
+  { outDir, lookup = dns.promises.lookup, fetch = pinnedFetch, limits = DEFAULT_LIMITS } = {},
 ) {
   fs.mkdirSync(outDir, { recursive: true })
   const results = []
@@ -50,18 +88,18 @@ export async function fetchAssets(
         const reason = checkPublicUrl(current)
         if (reason) fail(reason, true)
         const hostname = new URL(current).hostname.replace(/^\[|\]$/g, "")
+        let addresses
         if (!isIP(hostname)) {
-          let addresses
           try {
             addresses = await lookup(hostname, { all: true })
           } catch {
             fail("DNS lookup failed")
           }
-          if (addresses.some(({ address }) => !isPublicAddress(address)))
+          if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address)))
             fail("host resolves to a nonpublic address", true)
         }
         signal = AbortSignal.timeout(limits.timeoutMs)
-        response = await fetch(current, { redirect: "manual", signal })
+        response = await fetch(current, { redirect: "manual", signal, addresses })
         const location = response.headers.get("location")
         if (![301, 302, 303, 307, 308].includes(response.status) || !location) break
         await response.body?.cancel()
@@ -100,6 +138,8 @@ export async function fetchAssets(
         (/^(?:\uFEFF|\s|<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->)*<svg\b/i.test(head.toString("utf8"))
           ? "svg"
           : "bin")
+      if (type === "svg" && ACTIVE_SVG.test(fs.readFileSync(partial, "utf8")))
+        fail("SVG contains scripts, event handlers or external references", true)
       const destination = join(outDir, `${sha256}.${type}`)
       fs.renameSync(partial, destination)
       const path = relative(process.cwd(), destination).split(sep).join("/")

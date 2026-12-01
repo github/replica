@@ -62,6 +62,16 @@ test("removes userinfo and path session IDs", () => {
   assert.doesNotMatch(redacted, /u:p@|XYZ/)
 })
 
+test("redacts signed URLs nested in query values and keeps other parameters", () => {
+  const nested = "https://cdn.example.org/a.png?sig=private-signature&token=private-token"
+  const redacted = redactUrl(
+    `https://example.com/_next/image?url=${encodeURIComponent(nested)}&w=64`,
+  )
+  assert.doesNotMatch(redacted, /private-signature|private-token/)
+  assert.equal(new URL(new URL(redacted).searchParams.get("url")).pathname, "/a.png")
+  assert.equal(new URL(redacted).searchParams.get("w"), "64")
+})
+
 test("recognizes source credentials in query, fragment and JWT values", () => {
   for (const url of [
     "https://example.com/?token=x",
@@ -69,6 +79,9 @@ test("recognizes source credentials in query, fragment and JWT values", () => {
     "https://example.com/#!/cb?id_token=x",
     "https://example.com/?Session-ID=x",
     "https://example.com/a?x=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln",
+    "https://example.com/a;jsessionid=x/b",
+    "https://example.com/;PHPSESSID=x",
+    `https://example.com/img?url=${encodeURIComponent("https://cdn.example.org/a.png?token=x")}`,
   ]) {
     assert.equal(hasCredentials(url), "credential-bearing URL components are not allowed")
   }
