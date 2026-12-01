@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Navigate } from "react-router"
 import { z } from "zod"
 
@@ -45,10 +45,21 @@ const signInLabels: Record<HomeSignInAction["provider"], string> = {
   local: "Sign in as local developer",
 }
 
-export function HubApplication({ signInReturnTo }: { signInReturnTo?: string } = {}) {
+export function HubApplication({
+  signInReturnTo,
+  onSessionRestored,
+}: {
+  signInReturnTo?: string
+  /** Lets a signed-out page reload itself when another tab has signed in. */
+  onSessionRestored?: () => Promise<void>
+} = {}) {
   const { resolvedColorMode } = useHubTheme()
   const [session, setSession] = useState<SessionState>({ status: "loading" })
   const authentication = new URLSearchParams(window.location.search).get("authentication")
+  const sessionRestored = useRef(onSessionRestored)
+  useEffect(() => {
+    sessionRestored.current = onSessionRestored
+  })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -100,6 +111,9 @@ export function HubApplication({ signInReturnTo }: { signInReturnTo?: string } =
           const parsed = currentHubSessionSchema.safeParse(await response.json())
           if (controller.signal.aborted) return
           if (!parsed.success) throw new Error("Session restoration returned an invalid response.")
+          // The page replaces this screen if it loads; otherwise show the restored session.
+          await sessionRestored.current?.()
+          if (controller.signal.aborted) return
           setSession({
             status: "signed-in",
             providerDiscoveryFailed: providerResult.failed,

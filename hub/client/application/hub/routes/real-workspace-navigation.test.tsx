@@ -1324,6 +1324,98 @@ describe("real workspace navigation", () => {
     },
   )
 
+  it("signs in on the same page when a page's data finds the session ended", async () => {
+    const repository = {
+      id: "11111111-1111-4111-8111-111111111111",
+      nameWithOwner: "team/alpha",
+      defaultBranch: "main",
+      capabilities: { reviewPrototypes: true, manageSharing: false, browseTemplates: true },
+    }
+    const path = `/repositories/${repository.id}/new?template=default`
+    let signedOut = false
+    function expired() {
+      return Response.json({ error: "Sign in to continue." }, { status: 401 })
+    }
+    const router = await renderApplication(path, [
+      json("/api/auth/providers", { providers: ["github"] }),
+      ...workspaceApi([repository], {
+        respondToSession: () => (signedOut ? expired() : undefined),
+        respondToWorkspace: (_request, workspace) =>
+          signedOut ? expired() : Response.json(workspace),
+      }),
+      http.get(`${window.location.origin}/api/repositories/${repository.id}/templates`, () => {
+        signedOut = true
+        return expired()
+      }),
+    ])
+
+    const signIn = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Sign in with GitHub",
+    })
+    expect(new FormData(signIn.form ?? undefined).get("return_to")).toBe(path)
+    expect(router.state.location.pathname + router.state.location.search).toBe(path)
+    expect(screen.queryByRole("link", { name: "Prototypes" })).not.toBeInTheDocument()
+  })
+
+  it("explains a page's sign-in error without reloading forever when the session is still active", async () => {
+    const repository = {
+      id: "11111111-1111-4111-8111-111111111111",
+      nameWithOwner: "team/alpha",
+      defaultBranch: "main",
+      capabilities: { reviewPrototypes: true, manageSharing: false, browseTemplates: true },
+    }
+    const templateReads = vi.fn(() =>
+      Response.json({ error: "Sign in to continue." }, { status: 401 }),
+    )
+    await renderApplication(`/repositories/${repository.id}/new`, [
+      ...workspaceApi([repository]),
+      http.get(
+        `${window.location.origin}/api/repositories/${repository.id}/templates`,
+        templateReads,
+      ),
+    ])
+
+    expect(await screen.findByRole("heading", { name: "Sign-in needed" })).toBeVisible()
+    expect(templateReads).toHaveBeenCalledTimes(2)
+  })
+
+  it("opens the requested page when another tab signed in before sign-in loaded", async () => {
+    const path = "/repositories/2001/new?template=default"
+    let signedIn = false
+    function expired() {
+      return Response.json({ error: "Sign in to continue." }, { status: 401 })
+    }
+    const repository = {
+      id: "2001",
+      nameWithOwner: "team/alpha",
+      defaultBranch: "main",
+      capabilities: { reviewPrototypes: true, manageSharing: false, browseTemplates: true },
+    }
+    const router = await renderApplication(path, [
+      json("/api/auth/providers", { providers: ["github"] }),
+      ...workspaceApi([repository], {
+        // Another tab finishes signing in before this page's sign-in checks the session.
+        respondToSession() {
+          signedIn = true
+          return undefined
+        },
+        respondToWorkspace: (_request, workspace) =>
+          signedIn ? Response.json(workspace) : expired(),
+      }),
+      json(`/api/repositories/${repository.id}/templates`, {
+        repository,
+        templates: [],
+        canCreate: true,
+      }),
+    ])
+
+    expect(await screen.findByRole("heading", { name: "What should we create?" })).toBeVisible()
+    expect(router.state.location.pathname + router.state.location.search).toBe(path)
+    expect(
+      screen.queryByRole("heading", { name: "Signed in to Replica Hub" }),
+    ).not.toBeInTheDocument()
+  })
+
   it("keeps the Canvas connections return destination on a signed-out deep link", async () => {
     const path = "/canvas/connections?repositoryId=22222222-2222-4222-8222-222222222222"
     const router = await renderApplication(path, [
@@ -1339,7 +1431,7 @@ describe("real workspace navigation", () => {
       name: "Sign in with GitHub",
     })
     expect(signIn.form).toHaveAttribute("action", "/api/auth/github/start")
-    expect(new FormData(signIn.form ?? undefined).get("return_to")).toBe("/canvas/connections")
+    expect(new FormData(signIn.form ?? undefined).get("return_to")).toBe(path)
     expect(router.state.location.pathname + router.state.location.search).toBe(path)
     expect(screen.queryByRole("link", { name: "Prototypes" })).not.toBeInTheDocument()
   })

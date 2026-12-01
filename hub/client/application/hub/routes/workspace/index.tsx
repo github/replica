@@ -107,13 +107,17 @@ export function shouldRevalidate({
 
 export default function Workspace({ loaderData }: Pick<Route.ComponentProps, "loaderData">) {
   const { pathname, search } = useLocation()
+  const revalidator = useRevalidator()
   const matches = useMatches()
   const match = matches.at(-1)
   const handle = match?.handle as WorkspaceRouteHandle | undefined
   if (!loaderData && !handle?.signedOutEntry) {
     return (
       <Suspense fallback={<SessionLoadingPage />}>
-        <HubApplication signInReturnTo={`${pathname}${search}`} />
+        <HubApplication
+          signInReturnTo={`${pathname}${search}`}
+          onSessionRestored={() => revalidator.revalidate()}
+        />
       </Suspense>
     )
   }
