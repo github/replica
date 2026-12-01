@@ -79,8 +79,9 @@ Hub, the shared build action, Learning, infrastructure setup and repository tool
 [Dependabot](../.github/dependabot.yml) proposes weekly updates with the same seven-day cooldown, using the default public registries, for:
 
 - npm in Hub, the build action, Learning, infrastructure setup, repository tooling and each starter app;
-- GitHub Actions workflows;
-- the Hub and Hub devcontainer Dockerfiles;
+- GitHub Actions in workflows and the build action's action definitions;
+- the Hub and Hub devcontainer Docker base images;
+- the Azure Terraform providers;
 - the brand-check Python environment's pip dependencies.
 
 The brand-check `server/Dockerfile` and `server/runtime.Dockerfile` images are not covered. Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
