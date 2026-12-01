@@ -2,12 +2,22 @@ import type { CurrentSessionDependencies } from "../auth/types.ts"
 import type { ProductViewer } from "../product/types.ts"
 import type {
   AcceptedLearning,
+  LearningActivityDay,
   LearningDecision,
+  LearningDecisionRecord,
   LearningEvidence,
   LearningSuggestion,
+  RejectedLearning,
 } from "../../../domains/learning/types.ts"
 
-export type { AcceptedLearning, LearningDecision, LearningEvidence, LearningSuggestion }
+export type {
+  AcceptedLearning,
+  LearningDecision,
+  LearningDecisionRecord,
+  LearningEvidence,
+  LearningSuggestion,
+  RejectedLearning,
+}
 
 export interface LearningRun {
   id: number
@@ -50,11 +60,22 @@ export interface LearningsRouteDependencies {
     repositoryId: string
   }): Promise<void>
   getOverview(input: { repositoryId: string; viewer: string }): Promise<{
+    administratorFollowUp?: string | null
     loadError: string | null
+    solo: boolean
+    localLearningSetupNeeded: boolean
     identityReviewCount: number
     suggestions: LearningSuggestion[]
     learnings: AcceptedLearning[]
+    rejected: RejectedLearning[]
     recall: { text: string; count: number }
+  }>
+  getHistory(input: { repositoryId: string; learningId: string }): Promise<{
+    decisions: LearningDecisionRecord[]
+    evidence: LearningEvidence[]
+    otherEvidenceCount: number
+    contradictions: LearningEvidence[]
+    otherContradictionsCount: number
   }>
   getCopilot(): Promise<
     | { state: "connected"; connectedBy: string | null }
@@ -66,6 +87,7 @@ export interface LearningsRouteDependencies {
     usageCredits: string
     active: { scheduled: boolean; state: "QUEUED" | "RUNNING" } | null
   }>
+  listActivity(repositoryId: string, from: Date): Promise<LearningActivityDay[]>
   requestRun?: (input: {
     actorMembershipId: string
     repositoryId: string

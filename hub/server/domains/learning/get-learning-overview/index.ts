@@ -6,25 +6,18 @@ import { runLearningCommand } from "../../../integrations/learning/run-learning-
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
 import { learningStoreArguments } from "../learning-store-arguments/index.ts"
+import { referenceSchema, resolveLearningReferences } from "../resolve-learning-references/index.ts"
 import type { ReviewCommentLearningSource } from "../review-comment-learning-source/types.ts"
-import type { AcceptedLearning, LearningSuggestion } from "../types.ts"
+import type { AcceptedLearning, LearningSuggestion, RejectedLearning } from "../types.ts"
 
-const referenceSchema = z
+const decisionSchema = z
   .object({
-    episodeId: z.string().min(1),
-    eventIds: z.array(z.string().min(1)),
-    source: z
-      .object({
-        kind: z.string().optional(),
-        hubOrigin: z.string().optional(),
-        repositoryId: z.string().optional(),
-        prototypeId: z.string().optional(),
-        threadId: z.number().int().positive().optional(),
-        commentId: z.number().int().positive().optional(),
-      })
-      .loose(),
+    at: z.string().optional(),
+    reason: z.string().optional(),
+    by: z.object({ id: z.string().optional() }).loose().optional(),
   })
   .loose()
+  .optional()
 const memorySchema = z
   .object({
     withheld: z.boolean(),
@@ -32,7 +25,9 @@ const memorySchema = z
       .object({
         id: z.string().min(1),
         state: z.enum(["proposed", "accepted", "rejected", "retired"]),
+        title: z.string().optional(),
         content: z.string().optional(),
+        digest: z.string().optional(),
         reviewDigest: z.string().optional(),
         evidence: z.array(referenceSchema).optional(),
         contradictions: z.array(referenceSchema).optional(),
@@ -60,6 +55,8 @@ const memorySchema = z
           })
           .loose()
           .optional(),
+        rejected: decisionSchema,
+        retired: decisionSchema,
       })
       .loose(),
     status: z
@@ -91,25 +88,6 @@ const statusSchema = z
       .optional(),
   })
   .loose()
-const observationsSchema = z
-  .object({
-    events: z.array(
-      z
-        .object({
-          id: z.string().min(1),
-          episodeId: z.string().min(1),
-          at: z.string().min(1),
-          payload: z
-            .object({
-              commentId: z.number().int().positive(),
-              body: z.string().nullable(),
-            })
-            .loose(),
-        })
-        .loose(),
-    ),
-  })
-  .loose()
 
 function login(identity: string | undefined) {
   return identity?.replace(/^(?:github|human):/, "") || null
@@ -124,19 +102,21 @@ export async function getLearningOverview(input: {
   repositoryId: string
   repositoryScope: string
   root: string
+  /** A Solo store in a local checkout, used in place of Hub's own. */
+  soloDirectory?: string
+  soloStoreKey?: string
   staticDirectories: string[]
   viewer: string
 }) {
   const applicationRoot = input.applicationRoot ?? process.cwd()
-  const directory = await validatePrivateStorageRoot(
-    resolve(input.root, "repositories", input.repositoryId),
-    {
+  const directory =
+    input.soloDirectory ??
+    (await validatePrivateStorageRoot(resolve(input.root, "repositories", input.repositoryId), {
       applicationRoot,
       excludedDirectories: input.staticDirectories,
       name: "REPLICA_LEARNING_ROOT",
       publicRoot: resolve(applicationRoot, "public"),
-    },
-  )
+    }))
   if (!input.learningDatabaseUrl) {
     try {
       await access(resolve(directory, "config.json"))
@@ -144,9 +124,11 @@ export async function getLearningOverview(input: {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
       return {
         loadError: null,
+        administratorFollowUp: null,
         identityReviewCount: 0,
         suggestions: [],
         learnings: [],
+        rejected: [],
         recall: { text: "", count: 0 },
       }
     }
@@ -158,8 +140,9 @@ export async function getLearningOverview(input: {
   }
   const commonArguments = learningStoreArguments({
     directory,
-    repositoryId: input.repositoryId,
+    repositoryId: input.soloDirectory ? undefined : input.repositoryId,
     repositoryScope: input.repositoryScope,
+    soloStoreKey: input.soloStoreKey,
   })
   const rawMemories = await runLearningCommand(["memories", ...commonArguments], commandOptions)
   const rawStatus = await runLearningCommand(
@@ -175,6 +158,13 @@ export async function getLearningOverview(input: {
   const recall = recallSchema.parse(rawRecall)
   const recalledIds = new Set(recall.memories.map((memory) => memory.id))
   const records = new Map(memories.map((item) => [item.record.id, item]))
+  function replacementTargets(item: z.infer<typeof memorySchema>) {
+    if (item.withheld) return []
+    return (item.record.proposal?.lifecycle?.targets ?? []).map((id) => {
+      const target = records.get(id)
+      return { id, content: target?.withheld ? null : (target?.record.content ?? null) }
+    })
+  }
   const proposed = memories.filter(
     (item) =>
       item.record.state === "proposed" &&
@@ -184,8 +174,9 @@ export async function getLearningOverview(input: {
       item.status.conflicts.length === 0,
   )
   let loadError: string | null = null
+  let administratorFollowUp: string | null = null
   if (followUps) {
-    loadError =
+    administratorFollowUp =
       [
         ...followUps.memoriesNeedingRebuild.map(
           (id) => `Rebuild learning ${id} because its evidence was removed.`,
@@ -198,12 +189,7 @@ export async function getLearningOverview(input: {
   }
   const suggestions: LearningSuggestion[] = []
   if (proposed.length > 0 && !input.evidenceSource) {
-    loadError = [
-      loadError,
-      "Review comment evidence is not available yet, so Hub withheld learning suggestions.",
-    ]
-      .filter(Boolean)
-      .join(" ")
+    loadError = "Supporting evidence is not available yet, so Hub withheld learning suggestions."
   } else if (input.evidenceSource) {
     const prepared = proposed.map((item) => {
       if (!item.record.content || !item.record.reviewDigest) {
@@ -219,55 +205,30 @@ export async function getLearningOverview(input: {
         content: item.record.content,
         reviewDigest: item.record.reviewDigest,
         evidenceReferences,
-        contradictionReferences,
         references: [...evidenceReferences, ...contradictionReferences],
       }
     })
     const references = prepared.flatMap((entry) => entry.references)
-    const eventIds = [...new Set(references.flatMap((reference) => reference.eventIds))]
-    const events = []
-    for (let index = 0; index < eventIds.length; index += 100) {
-      const batch = eventIds.slice(index, index + 100)
-      const result = observationsSchema.parse(
-        await runLearningCommand(
-          [
-            "observations",
-            "--purpose",
-            "review",
-            ...batch.flatMap((eventId) => ["--event", eventId]),
-            ...commonArguments,
-          ],
-          commandOptions,
-        ),
-      )
-      events.push(...result.events)
-    }
-    const resolved =
-      references.length === 0
-        ? []
-        : await input.evidenceSource.resolveEvidence({
-            repositoryId: input.repositoryId,
-            references,
-            events,
-          })
-    const byIndex = new Map(resolved.map((entry) => [entry.referenceIndex, entry.evidence]))
+    const resolved = await resolveLearningReferences(references, {
+      repositoryId: input.repositoryId,
+      evidenceSource: input.evidenceSource,
+      commonArguments,
+      commandOptions,
+    })
     let referenceOffset = 0
     for (const {
       item,
       content,
       reviewDigest,
       evidenceReferences,
-      contradictionReferences,
       references: itemReferences,
     } of prepared) {
-      const evidence = evidenceReferences.flatMap(
-        (_, index) => byIndex.get(referenceOffset + index) ?? [],
-      )
-      const contradictions = contradictionReferences.flatMap(
-        (_, index) => byIndex.get(referenceOffset + evidenceReferences.length + index) ?? [],
-      )
+      const boundary = referenceOffset + evidenceReferences.length
+      const evidence = resolved.slice(referenceOffset, boundary)
+      const contradictions = resolved.slice(boundary, referenceOffset + itemReferences.length)
       suggestions.push({
         id: item.record.id,
+        title: item.record.title ?? null,
         content,
         reviewDigest,
         support: item.record.support
@@ -276,19 +237,11 @@ export async function getLearningOverview(input: {
               prototypes: item.record.support.distinctPrototypes,
             }
           : null,
-        replaces: (item.record.proposal?.lifecycle?.targets ?? []).map((id) => ({
-          id,
-          content: records.get(id)?.withheld ? null : (records.get(id)?.record.content ?? null),
-        })),
-        evidence,
-        otherEvidenceCount: evidenceReferences.filter(
-          (_, index) => (byIndex.get(referenceOffset + index) ?? []).length === 0,
-        ).length,
-        contradictions,
-        otherContradictionsCount: contradictionReferences.filter(
-          (_, index) =>
-            (byIndex.get(referenceOffset + evidenceReferences.length + index) ?? []).length === 0,
-        ).length,
+        replaces: replacementTargets(item),
+        evidence: evidence.flat(),
+        otherEvidenceCount: evidence.filter((items) => items.length === 0).length,
+        contradictions: contradictions.flat(),
+        otherContradictionsCount: contradictions.filter((items) => items.length === 0).length,
       })
       referenceOffset += itemReferences.length
     }
@@ -297,7 +250,9 @@ export async function getLearningOverview(input: {
     .filter((item) => item.record.state === "accepted")
     .map((item) => ({
       id: item.record.id,
+      title: item.withheld ? null : (item.record.title ?? null),
       content: item.withheld ? null : (item.record.content ?? null),
+      digest: item.record.digest ?? null,
       acceptedBy: login(item.record.accepted?.by?.id),
       acceptedAt: item.record.accepted?.at ?? null,
       edited: item.record.accepted?.edited === true,
@@ -312,8 +267,27 @@ export async function getLearningOverview(input: {
                 ? "budget-excluded"
                 : "not-recalled",
     }))
+  const rejected: RejectedLearning[] = memories.flatMap((item) => {
+    const { state } = item.record
+    if (state !== "rejected" && state !== "retired") return []
+    const decision = state === "rejected" ? item.record.rejected : item.record.retired
+    return [
+      {
+        id: item.record.id,
+        title: item.withheld ? null : (item.record.title ?? null),
+        content: item.withheld ? null : (item.record.content ?? null),
+        digest: item.record.digest ?? null,
+        state,
+        replaces: state === "rejected" ? replacementTargets(item) : [],
+        decidedBy: login(decision?.by?.id),
+        decidedAt: decision?.at ?? null,
+        reason: item.withheld ? null : (decision?.reason ?? null),
+      },
+    ]
+  })
   return {
     loadError,
+    administratorFollowUp,
     identityReviewCount: memories.filter(
       (item) =>
         (item.record.state === "proposed" || item.record.state === "accepted") &&
@@ -322,6 +296,7 @@ export async function getLearningOverview(input: {
     ).length,
     suggestions,
     learnings,
+    rejected,
     recall: { text: recall.text, count: recall.memories.length },
   }
 }

@@ -89,6 +89,18 @@ try {
     let publicSharing: PublicSharingRouteDependencies | undefined
     let githubSetup: GitHubSetupRouteDependencies | undefined
     let githubWebhooks: GitHubWebhookRouteDependencies | undefined
+    const registerLocalRepositoriesForHub = localDevelopment.enabled
+      ? async () => {
+          const { prisma } = await import("./integrations/prisma/index.ts")
+          const { registerLocalRepositories } =
+            await import("./domains/local-development/register-local-repositories/index.ts")
+          await registerLocalRepositories({
+            database: prisma,
+            prototypeRoot: localDevelopment.root,
+            logger,
+          })
+        }
+      : undefined
     if (runsApi) {
       const authenticationEnvironment = resolveLocalSignInEnvironment(process.env)
       const authenticationConfiguration =
@@ -167,6 +179,7 @@ try {
         const { createAuthenticationRouteDependencies, disableAuthenticationProviders } =
           await import("./routes/api/auth/create-authentication-route-dependencies/index.ts")
         try {
+          await registerLocalRepositoriesForHub?.()
           if (authenticationConfiguration.providerConfigured) {
             authentication = await createAuthenticationRouteDependencies(authenticationEnvironment)
             const previewConfigured = storage && authenticationEnvironment.HUB_PREVIEW_ORIGIN
@@ -255,6 +268,7 @@ try {
                 localAnalyticsAdministration,
               ),
               localAnalyticsAdministration,
+              registerLocalRepositories: registerLocalRepositoriesForHub,
               applicationOrigin: authenticationEnvironment.HUB_APPLICATION_ORIGIN,
               artifactStorage: storage,
               scopeGitHubMembers: authenticationConfiguration.githubConfigured,

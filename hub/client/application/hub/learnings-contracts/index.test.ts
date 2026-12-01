@@ -16,7 +16,7 @@ const evidence = {
 }
 
 describe("Learnings contracts", () => {
-  it("accepts the complete repository-administrator review and run history response", () => {
+  it("accepts Hub responses and Solo activity summaries", () => {
     const response = {
       accessDenied: false as const,
       repository: {
@@ -28,6 +28,10 @@ describe("Learnings contracts", () => {
       permissions: { viewEvidence: true, decide: true, requestRun: true },
       copilot: { state: "connected" as const, connectedBy: "hub-admin" },
       automaticRunsEnabled: false,
+      solo: false,
+      localLearningSetupNeeded: false,
+      activity: [],
+      today: "2026-11-10",
       usageCredits: "0.0735",
       runAvailable: true,
       loadError: null,
@@ -35,7 +39,8 @@ describe("Learnings contracts", () => {
       suggestions: [
         {
           id: "mem_suggestion",
-          content: "Show a visible label above every form field.",
+          title: "Visible field labels",
+          content: "a".repeat(3999) + "🙂",
           reviewDigest: digest,
           support: { reviewers: 2, prototypes: 2 },
           replaces: [
@@ -51,7 +56,9 @@ describe("Learnings contracts", () => {
       learnings: [
         {
           id: "mem_accepted",
+          title: "One primary button",
           content: "Use one primary button per form.",
+          digest,
           acceptedBy: "octocat",
           acceptedAt: "2026-11-08T20:00:00.000Z",
           edited: true,
@@ -59,11 +66,26 @@ describe("Learnings contracts", () => {
         },
         {
           id: "mem_damaged",
+          title: null,
           content: null,
+          digest: null,
           acceptedBy: null,
           acceptedAt: null,
           edited: false,
           status: "damaged" as const,
+        },
+      ],
+      rejected: [
+        {
+          id: "mem_rejected",
+          title: "Hide optional labels",
+          content: "Hide labels on optional fields.",
+          digest,
+          state: "rejected" as const,
+          replaces: [],
+          decidedBy: "octocat",
+          decidedAt: "2026-11-08T20:00:00.000Z",
+          reason: "Labels help everyone.",
         },
       ],
       recall: {
@@ -98,6 +120,28 @@ describe("Learnings contracts", () => {
     }
 
     expect(learningsResponseSchema.parse(response)).toEqual(response)
+
+    const soloActivity = {
+      ...response,
+      solo: true,
+      permissions: { ...response.permissions, requestRun: false },
+      usageCredits: null,
+      runAvailable: false,
+      runs: [],
+      activity: [
+        {
+          date: "2026-11-10",
+          runState: "succeeded",
+          startedAt: "2026-11-10T12:00:00.000Z",
+          startedBy: { type: "agent" },
+          commentsAnalyzed: 4,
+          commentsTagged: 2,
+          suggestions: 1,
+        },
+      ],
+    }
+
+    expect(learningsResponseSchema.parse(soloActivity)).toEqual(soloActivity)
   })
 
   it.each([false, true])(
@@ -133,7 +177,7 @@ describe("Learnings contracts", () => {
 
   it.each([
     ["accept", { decision: "accept", digest }],
-    ["edited acceptance", { decision: "accept", digest, content: "Label every field." }],
+    ["edited acceptance", { decision: "accept", digest, content: "a".repeat(3999) + "🙂" }],
     ["reject", { decision: "reject", digest, reason: "The design system already covers this." }],
     ["retire", { decision: "retire", reason: "This guidance no longer applies." }],
   ])("accepts the exact %s decision input", (_label, input) => {
@@ -146,6 +190,10 @@ describe("Learnings contracts", () => {
     ["reject without a reason", { decision: "reject", digest }],
     ["retire with a digest", { decision: "retire", digest, reason: "No longer applies." }],
     ["a malformed digest", { decision: "accept", digest: "sha256:not-a-digest" }],
+    [
+      "guidance longer than Solo allows",
+      { decision: "edit", digest, content: "a".repeat(4001), reason: "Clarify the rule." },
+    ],
   ])("rejects %s", (_label, input) => {
     expect(learningDecisionInputSchema.safeParse(input).success).toBe(false)
   })
@@ -166,6 +214,10 @@ describe("Learnings contracts", () => {
       permissions: { viewEvidence: true, decide: true, requestRun: true },
       copilot: { state: "not-connected" as const },
       automaticRunsEnabled: false,
+      solo: false,
+      localLearningSetupNeeded: false,
+      activity: [],
+      today: "2026-11-10",
       usageCredits: "0",
       runAvailable: false,
       loadError: null,
@@ -173,6 +225,7 @@ describe("Learnings contracts", () => {
       suggestions: [
         {
           id,
+          title: null,
           content: "Use visible labels.",
           reviewDigest: digest,
           support: null,
@@ -184,6 +237,7 @@ describe("Learnings contracts", () => {
         },
       ],
       learnings: [],
+      rejected: [],
       recall: { text: "", count: 0 },
       runs: [],
     }

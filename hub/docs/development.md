@@ -84,6 +84,8 @@ npm run local:prepare
 
 To add another local repository, create a Git repository as an immediate child of the configured root and give its default branch at least one commit. Keep unrelated repositories and production data outside this directory.
 
+For a local repository, Solo and Hub can use the same learning store. Run `node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup` from the exact checkout, then start Copilot CLI with the command it prints. With `npm run dev:api` and without `REPLICA_LEARNING_DATABASE_URL`, Hub reads that checkout's `.replica/learning/` store and the repository scope from `.replica/learning/config.json`. The Learnings page can review its suggestions while Solo's MCP continues to handle learning work; Hub does not start a separate run for the local store. If the store is not set up yet, the page shows the setup command.
+
 Remove GitHub or Entra sign-in and repository connection settings from `.env` before switching to local mode; otherwise, use `npm run dev:api:live`. Starting local mode on a database with enabled providers disables those providers. To switch back to live mode on that database, increase the revision of each provider you re-enable by exactly one above its last stored revision. For example, if the last GitHub revision was `1`, set `GITHUB_PROVIDER_REVISION=2`.
 
 With `npm run dev:api:live`, configure `HUB_APPLICATION_ORIGIN`, the shared encryption key, and the bootstrap secret. Sign-in also needs a complete GitHub or Entra profile; without one, the API serves only the GitHub setup page. This command disables local sign-in even if it is enabled in `.env`. See `.env.example` and [Microsoft Entra OIDC](entra-oidc.md). With the default `HOST`, both development servers accept connections only from this machine. Stop each with Ctrl+C.
@@ -136,7 +138,9 @@ npm run local:builds:enqueue
 npm run local:worker
 ```
 
-Each scan considers committed heads for the default branch and every other local branch. Hub creates one stable local repository and branch prototype, records the observed head, and creates at most one Build for that exact commit. An unchanged successful or failed head is not rebuilt. A queued or interrupted running Build may resume. Discovery and Build failures are isolated so another repository can still finish.
+`npm run dev:api` lists every checkout under the prototype root as a local repository, with the local developer as its administrator. It does this at startup for an existing local developer, and on the first workspace request after sign-in in a new local database. It creates no prototypes or Builds, so a checkout's Learnings page works before its first Build.
+
+Each scan considers committed heads for the default branch and every other local branch. Hub creates one stable local repository and branch prototype, records the observed head, and creates at most one Build for that exact commit. The local developer becomes the repository's administrator, so repository settings and Learnings decisions work locally. An unchanged successful or failed head is not rebuilt. A queued or interrupted running Build may resume. Discovery and Build failures are isolated so another repository can still finish.
 
 From a discovered repository's gallery, choose **Edit prototype listings** to add a draft branch to Hub or change a listed prototype's details. Adding a branch makes it appear in the gallery without creating or changing a Build. The default branch, replicas, deleted branches, and the reserved installation branch do not appear in the list. For a GitHub-backed repository, Hub confirms current Write, Maintain, or Admin permission and checks that a branch still exists before adding it.
 
@@ -234,7 +238,7 @@ Start the on-demand worker in a third terminal:
 docker compose -f hub/.devcontainer/compose.yaml exec -T app npm run worker:on-demand
 ```
 
-Open <http://127.0.0.1:5173/repositories/00000000-0000-4000-8000-000000000121/learnings>. Use backend `fixture`, 12 updates, 30 seconds, and a 36-credit monthly budget. Check the preflight counts, start and cancel a queued job, let another job finish, inspect its fixture-only evidence, promote two candidates, roll back, reject the inactive candidate, evaluate a Build, and inspect the saved findings. Stop the runtime to verify the visible unavailable error, then restart it:
+Hub has no decision-model page yet, so drive the walkthrough through the [repository endpoints](decision-model-control-plane.md#access) for repository `00000000-0000-4000-8000-000000000121` from a signed-in session. Use backend `fixture`, 12 updates, 30 seconds, and a 36-credit monthly budget. Check the preflight counts, start and cancel a queued job, let another job finish, inspect its fixture-only evidence, promote two candidates, roll back, reject the inactive candidate, evaluate a Build, and inspect the saved findings. Stop the runtime to verify the unavailable error, then restart it:
 
 ```sh
 docker compose \

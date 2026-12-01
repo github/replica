@@ -6,8 +6,11 @@ import { getCopilotConnectionStatus } from "../../../../domains/copilot-connecti
 import { ReviewCommentError } from "../../../../domains/review-comments/errors.ts"
 import { executeLearningDecision } from "../../../../domains/learning/execute-learning-decision/index.ts"
 import { createReviewCommentLearningSource } from "../../../../domains/learning/create-review-comment-learning-source/index.ts"
+import { getLearningHistory } from "../../../../domains/learning/get-learning-history/index.ts"
 import { getLearningOverview } from "../../../../domains/learning/get-learning-overview/index.ts"
 import { getLearningRepositoryScope } from "../../../../domains/learning/get-learning-repository-scope/index.ts"
+import { findSoloLearningStore } from "../../../../domains/learning/find-solo-learning-store/index.ts"
+import { listLocalLearningActivity } from "../../../../domains/learning/list-local-learning-activity/index.ts"
 import { learningRunJob } from "../../../../domains/learning/jobs/learning-run.ts"
 import { redactReviewCommentJob } from "../../../../domains/learning/jobs/redact-review-comment.ts"
 import type { ReviewCommentLearningSource } from "../../../../domains/learning/review-comment-learning-source/types.ts"
@@ -120,6 +123,41 @@ export async function createLearningsRouteDependencies(
       : { state: "not-connected" as const }
   }
 
+  async function findStoreLocation(
+    database: Pick<Prisma.TransactionClient, "repository">,
+    repositoryId: string,
+  ): Promise<{ repositoryScope: string; soloDirectory?: string; soloStoreKey?: string }> {
+    if (!configuration.learningDatabaseUrl) {
+      const solo = await findSoloLearningStore(database, repositoryId, configuration)
+      if (solo)
+        return {
+          repositoryScope: solo.repositoryScope,
+          soloDirectory: solo.directory,
+          soloStoreKey: solo.storeKey,
+        }
+    }
+    return { repositoryScope: await getLearningRepositoryScope(database, repositoryId) }
+  }
+
+  async function readInScope<Result>(
+    repositoryId: string,
+    read: (location: Awaited<ReturnType<typeof findStoreLocation>>) => Promise<Result>,
+  ) {
+    const location = await findStoreLocation(prisma, repositoryId)
+    const result = await read(location)
+    const current = await findStoreLocation(prisma, repositoryId)
+    if (
+      location.repositoryScope !== current.repositoryScope ||
+      location.soloStoreKey !== current.soloStoreKey
+    ) {
+      throw new LearningCommandError(
+        "repository_scope_unavailable",
+        "The repository learning scope changed. Try again.",
+      )
+    }
+    return result
+  }
+
   return {
     applicationOrigin,
     automaticRunsEnabled: configuration.automaticRuns,
@@ -140,41 +178,82 @@ export async function createLearningsRouteDependencies(
     },
     findRepository,
     getOverview: async ({ repositoryId, viewer }) => {
-      const repositoryScope = await getLearningRepositoryScope(prisma, repositoryId)
+      let solo = false
       try {
-        const overview = await getLearningOverview({
-          ...configuration,
-          evidenceSource: source,
-          repositoryId,
-          repositoryScope,
-          viewer,
+        return await readInScope(repositoryId, async (location) => {
+          solo = location.soloDirectory !== undefined
+          const overview = await getLearningOverview({
+            ...configuration,
+            ...location,
+            evidenceSource: source,
+            repositoryId,
+            viewer,
+          })
+          return { ...overview, solo, localLearningSetupNeeded: false }
         })
-        if (repositoryScope !== (await getLearningRepositoryScope(prisma, repositoryId))) {
-          throw new LearningCommandError(
-            "repository_scope_unavailable",
-            "The repository learning scope changed. Try again.",
-          )
-        }
-        return overview
       } catch (error) {
         if (!(error instanceof LearningCommandError)) throw error
         if (error.code === "repository_scope_unavailable") throw error
+        if (
+          ["solo_setup_required", "solo_identity_unresolved", "solo_store_unusable"].includes(
+            error.code,
+          )
+        ) {
+          const needsSetup = error.code === "solo_setup_required"
+          return {
+            loadError: needsSetup ? null : error.message,
+            solo: true,
+            localLearningSetupNeeded: needsSetup,
+            identityReviewCount: 0,
+            suggestions: [],
+            learnings: [],
+            rejected: [],
+            recall: { text: "", count: 0 },
+          }
+        }
         logger.warn(
           { learningFailureCode: error.code, repositoryId },
           "Repository learning overview failed",
         )
         return {
           loadError: "Hub could not read this repository's learning store.",
+          solo,
+          localLearningSetupNeeded: false,
           identityReviewCount: 0,
           suggestions: [],
           learnings: [],
+          rejected: [],
           recall: { text: "", count: 0 },
         }
       }
     },
+    getHistory: async ({ repositoryId, learningId }) => {
+      return readInScope(repositoryId, (location) =>
+        getLearningHistory({
+          ...configuration,
+          ...location,
+          evidenceSource: source,
+          learningId,
+          repositoryId,
+        }),
+      )
+    },
     getCopilot,
     listRuns: (repositoryId) => listLearningRuns(prisma, repositoryId, new Date()),
+    listActivity: (repositoryId, from) =>
+      readInScope(repositoryId, (location) =>
+        location.soloDirectory
+          ? listLocalLearningActivity(location.soloDirectory, from)
+          : Promise.resolve([]),
+      ),
     requestRun: async ({ actorMembershipId, repositoryId, requestedById, sessionDigest }) => {
+      if ((await findStoreLocation(prisma, repositoryId)).soloDirectory) {
+        throw new LearningsError(
+          409,
+          "learning_run_unavailable",
+          "Solo looks for learnings after each agent session.",
+        )
+      }
       if (
         !(await runRepositoryAuthorityTransaction((transaction) =>
           lockRepositoryAdministratorSession(transaction, {
@@ -368,6 +447,7 @@ export async function createLearningsRouteDependencies(
             if (!(await findRepository(viewer, input.repositoryId))) {
               throw new LearningsError(404, "repository_not_found", "Repository not found.")
             }
+            const location = await findStoreLocation(prisma, input.repositoryId)
             const authorized = await runRepositoryAuthorityTransaction(async (transaction) => {
               if (
                 !(await lockRepositoryAdministratorSession(transaction, {
@@ -378,16 +458,24 @@ export async function createLearningsRouteDependencies(
               ) {
                 return false
               }
-              const repositoryScope = await getLearningRepositoryScope(
-                transaction,
-                input.repositoryId,
-              )
+              const current = await findStoreLocation(transaction, input.repositoryId)
+              if (
+                current.repositoryScope !== location.repositoryScope ||
+                current.soloStoreKey !== location.soloStoreKey
+              ) {
+                throw new LearningCommandError(
+                  "repository_scope_unavailable",
+                  "The repository learning scope changed. Try again.",
+                )
+              }
               await createLearningDecisionOperation(transaction, {
                 id: operationId,
                 actorMembershipId,
                 decision: input.decision.decision,
                 learningId: input.learningId,
                 repositoryId: input.repositoryId,
+                repositoryScope: location.repositoryScope,
+                soloStoreKey: location.soloStoreKey ?? null,
               })
               await createSecurityAudit(transaction, {
                 id: randomUUID(),
@@ -399,7 +487,7 @@ export async function createLearningsRouteDependencies(
                 outcome: "requested",
                 repositoryId: input.repositoryId,
               })
-              return repositoryScope
+              return location
             })
             if (!authorized) {
               await createSecurityAudit(prisma, {
@@ -420,7 +508,7 @@ export async function createLearningsRouteDependencies(
             return executeLearningDecision({
               ...configuration,
               ...input,
-              repositoryScope: authorized,
+              ...authorized,
               operationId,
               signal,
             })
