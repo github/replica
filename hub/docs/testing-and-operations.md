@@ -2,13 +2,14 @@
 
 These checks cover the Hub API, database setup, and frontend. See [Architecture](architecture.md) for the features that are implemented.
 
-Run commands directly from `hub/` after `npm ci`. For database tests, also install the learning runtime as described in [Development](development.md), start PostgreSQL, and set `TEST_DATABASE_URL` as described in [parallel database tests](#parallel-database-tests):
+Run commands directly from `hub/` after `npm ci`. For database tests, also install the learning runtime as described in [Development](development.md), start PostgreSQL, and set `TEST_DATABASE_URL` as described in [parallel database tests](#parallel-database-tests). For the drift check, set `SHADOW_DATABASE_URL` as described in [migration drift](#migration-drift):
 
 ```sh
 npm run lint
 npm run db:validate
 npm run typecheck
 npm test
+npm run db:drift
 npm run test:database
 npm run build
 npm run storybook:build
@@ -72,11 +73,22 @@ Unique database names also isolate simultaneous runs. Before clearing tables, cl
 
 The helpers under `test/` prepare databases before Prisma Client and application code load. They are test infrastructure, not application repositories, integrations, utilities, or domains. Runtime code must not import them.
 
-Hub CI runs database tests against PostgreSQL on every supported Node major. Only that command starts the database service.
+Hub CI runs database tests against PostgreSQL 18 on every supported Node major and against PostgreSQL 17 on one Node major. Only that command starts the database service.
 
 Job tests use each worker's resolved `DATABASE_URL`, never `TEST_DATABASE_URL`. Close their consumers, queues, and owned connections before the next case's reset; clearing the module cache does not stop running jobs. See [Background jobs](background-jobs.md#tests) for job-specific lifecycle rules.
 
 Use `test/database/get-database-url` to read the worker URL and `test/jobs/open-queue` for a queue that closes at test completion. Tests that reset data mid-case must create and close their queues explicitly before resetting.
+
+## Migration drift
+
+`npm run db:drift` applies the committed migrations to a shadow database and fails if the result differs from the Prisma schema. Create an empty database that Prisma may reset, never one with data you need, and point `SHADOW_DATABASE_URL` at it. With the development database from `.env.example`:
+
+```sh
+psql postgresql://replica:replica@127.0.0.1:5432/postgres -c 'CREATE DATABASE prisma_shadow'
+SHADOW_DATABASE_URL=postgresql://replica:replica@127.0.0.1:5432/prisma_shadow npm run db:drift
+```
+
+Hub CI runs this check in each database test job before the tests. If it reports a difference, add a migration or correct the schema so both describe the same database.
 
 ## Local browser smoke test
 

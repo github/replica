@@ -6,7 +6,7 @@ Hub uses PostgreSQL and Prisma.
 
 [Compose](../.devcontainer/compose.yaml) pins the development database image. [package.json](../package.json) pins the Prisma packages to the same version. Dependency updates must follow the [seven-day dependency policy](../../docs/testing-and-review.md#update-dependencies).
 
-Hub supports PostgreSQL 17 and 18. Hub CI runs database tests on both majors, and the devcontainer uses 18. The Azure installation accepts both; it defaults to 17. Choose a stable supported major available from both Azure Database for PostgreSQL and Amazon RDS or Aurora. Managed services can offer different patch releases. When adding or dropping a major, update the Hub CI matrix, the Azure input checks, and this section together.
+Hub supports PostgreSQL 17 and 18. Hub CI runs database tests on both majors, and the devcontainer uses 18. The Azure installation accepts both; it defaults to 17. Choose a stable supported major available from both Azure Database for PostgreSQL and Amazon RDS or Aurora. Managed services can offer different patch releases. When adding or dropping a major, update the Hub CI matrix, the Azure input checks and Terraform variable validation, and this section together.
 
 ## Schema conventions
 
@@ -15,6 +15,8 @@ Hub supports PostgreSQL 17 and 18. Hub CI runs database tests on both majors, an
 - Keep the generator and datasource in `schema/schema.prisma`.
 - Put each model in a kebab-case `.prisma` file and each enum in a kebab-case `.enum.prisma` file.
 - Store migrations in `schema/migrations/` and commit them with their schema changes. Prisma applies migrations in folder-name order, so give each folder a unique UTC timestamp later than every existing migration. Do not reuse or future-date a timestamp.
+
+Before December 2026, several migration folders had future or duplicate timestamps; they were renamed without changing their order. A database that applied the old names, such as an existing local development database, cannot apply the renamed history, and `npm run setup` fails. Reset it once from `hub/` with `npx prisma migrate reset`, which drops and recreates the database and deletes all its records, then run `npm run setup` again. Create a new database instead of resetting one whose data you need to keep.
 
 Assign schema and enum values to the earliest accepted stack layer that needs them, including an imminent dependent layer with an agreed contract. Do not add speculative product values without an accepted consumer.
 
@@ -68,7 +70,7 @@ npm run db:migrate -- --name describe_the_change
 npm run db:generate
 ```
 
-`npm run db:drift` checks that applying the committed migrations produces the Prisma schema. It needs `SHADOW_DATABASE_URL` set to an empty database that it can reset. Hub CI runs it before the database tests.
+`npm run db:drift` checks that applying the committed migrations produces the Prisma schema. It needs `SHADOW_DATABASE_URL` set to an empty database that it can reset; see [Testing and operations](testing-and-operations.md#migration-drift). Hub CI runs it before the database tests.
 
 `npm ci` also generates the client. Generated TypeScript lives under the ignored `server/generated/prisma/` directory and compiles with the API. Schema validation and generation do not require a running database or `DATABASE_URL`; migration and database commands require both. Generate again after changing a schema.
 
