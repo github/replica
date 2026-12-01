@@ -47,12 +47,12 @@ node <replica-checkout>/packages/learning/examples/agent-memory-repo/publish.mjs
 
 It follows the format's own ground rules. The memory repo must be separate from the project, and the publisher creates it if the directory is missing or empty. It refuses a directory that is not its own Git repo with `MEMORY.md` at the top, and a memory repo with uncommitted changes. It refuses to write through a symbolic link, even one committed to the memory repo, so it cannot be pointed at a served or unrelated directory. It ignores Git variables such as `GIT_DIR` that would aim Git at another repository, and checks that Git resolves the memory repo itself before each commit. It stages only `MEMORY.md` and the repository's topic file, commits locally, and never pushes.
 
-Each repository gets its own topic file, such as `replica/github.com/acme/checkout-prototypes.md`, so several projects can publish to one memory repo. An agent then reads the learnings with the [Agent Memory Repo skill](https://github.com/AgentMemoryRepo/agentmemoryrepo/blob/main/skills/agent-memory-repo/SKILL.md), as it would any other memory.
+Each repository gets its own topic file, such as `replica/github.com/repositories/123456.md`, so several projects can publish to one memory repo. An agent then reads the learnings with the [Agent Memory Repo skill](https://github.com/AgentMemoryRepo/agentmemoryrepo/blob/main/skills/agent-memory-repo/SKILL.md), as it would any other memory.
 
 Each accepted learning becomes one line:
 
 ```markdown
-- Show a visible label above every form field; never use placeholder text as the only label. [source: replica:github.com/acme/checkout-prototypes/mem_7eb35ba21bbe6c45a9a296b4; added: 2026-10-06; kind: rule; applies: skill .agents/skills/create-prototype/SKILL.md]
+- Show a visible label above every form field; never use placeholder text as the only label. [source: replica:github.com/repositories/123456/mem_7eb35ba21bbe6c45a9a296b4; added: 2026-10-06; kind: rule; applies: skill .agents/skills/create-prototype/SKILL.md]
 ```
 
 ## What stays the same as the rest of Replica
@@ -63,11 +63,3 @@ Each accepted learning becomes one line:
 - The file is generated. Edits made in the memory repo are overwritten on the next publish, so change a learning in Replica.
 - The memory repo is not Replica's record store. Its entries are editable Markdown without versions, digests, or consent records, so Replica keeps its records in its own provider and treats the memory repo as a place it publishes to.
 - Nothing is deleted from Replica. Its records are append-only, so cleaning up means a person accepts a merge or retires a learning, and recall stops using what was replaced or retired.
-
-## Try it
-
-```sh
-npm run demo:agent-memory-repo
-```
-
-The demo builds a temporary checkout and memory repo. Two labeling passes file the same comments under different themes, and a designer accepts both. The team then selects Dreaming, which proposes one merge. After the designer accepts it, the publisher writes the learning to the memory repo. A withdrawal lists that copy for follow-up, Dreaming reports the learning as outdated, and publishing again removes it. `test/agent-memory-repo.test.mjs` covers each step.

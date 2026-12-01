@@ -39,6 +39,7 @@ import {
   validateRecord,
 } from "../index.mjs"
 import { main as cli } from "../src/cli.mjs"
+import { migrateRepositoryScope } from "../src/scope-migration.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const example = path.join(here, "..", "examples", "agent-memory-repo")
@@ -518,6 +519,7 @@ describe("Agent Memory Repo publishing", () => {
 
 describe("Agent Memory Repo from the command line", () => {
   it("loads Dreaming from a checkout's config, shows the merge, and publishes it", async () => {
+    const scope = { host: "github.com", repository: "repositories/123456" }
     const checkout = directory("checkout")
     mkdirSync(checkout)
     git(checkout, ["init", "-q"])
@@ -527,6 +529,7 @@ describe("Agent Memory Repo from the command line", () => {
       directory: path.join(checkout, ".replica", "learning"),
     })
     await duplicates(provider)
+    await migrateRepositoryScope({ provider, oldScope: SCOPE, newScope: scope, clock: () => NOW })
     await provider.close()
     mkdirSync(path.join(checkout, "tools"))
     copyFileSync(path.join(example, "dreaming.mjs"), path.join(checkout, "tools", "dreaming.mjs"))
@@ -534,6 +537,12 @@ describe("Agent Memory Repo from the command line", () => {
       path.join(checkout, ".replica", "learning", "config.json"),
       JSON.stringify({
         schemaVersion: "replica.learning-config/v1",
+        githubRepository: {
+          id: "123456",
+          remote: "github.com/acme/checkout-prototypes",
+          legacyRepository: "acme/checkout-prototypes",
+          legacyConfirmed: true,
+        },
         consolidation: { consolidator: { module: "./tools/dreaming.mjs" } },
       }),
     )
@@ -569,7 +578,7 @@ describe("Agent Memory Repo from the command line", () => {
     assert.equal(published.code, 0, published.stderr)
     assert.match(published.stdout, /Published 1 learning\(s\)/)
     assert.match(published.stdout, /Nothing was pushed\./)
-    assert.ok(existsSync(topicIn(memoryRepo)))
+    assert.ok(existsSync(topicIn(memoryRepo, scope)))
     const exported = await command(cli, checkout, [
       "export",
       "--purpose",
