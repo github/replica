@@ -43,6 +43,13 @@ describe("readZipArchive", () => {
         { name: "dist/cafe\u0301.js", bytes: "b" },
       ],
     ],
+    [
+      "names that match only after lowercasing composes them",
+      [
+        { name: "dist/\u01f0.js", bytes: "a" },
+        { name: "dist/J\u030c.js", bytes: "b" },
+      ],
+    ],
     ["oversized entries", [{ name: "dist/a", bytes: "x".repeat(1_001) }]],
     [
       "oversized totals",

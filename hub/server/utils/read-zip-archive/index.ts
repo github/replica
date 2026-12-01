@@ -103,7 +103,7 @@ export function readZipArchive(archive: Buffer, limits: ZipArchiveLimits): ZipAr
       throw new ZipArchiveError("The package uses an unsupported compression method.")
     }
     // Names that differ only by case or Unicode form open the same file on many filesystems.
-    const key = name.normalize("NFC").toLowerCase()
+    const key = name.normalize("NFC").toLowerCase().normalize("NFC")
     if (names.has(key)) throw new ZipArchiveError("The package contains duplicate file names.")
     names.add(key)
     const maximumBytes = limits.maximumEntryBytes(name)
