@@ -12,7 +12,7 @@ export interface AgentOAuthService {
     redirectUri: string
     codeChallenge: string
     state?: string
-  }): Promise<string>
+  }): Promise<string | null>
   challenge(clientId: string, code: string): Promise<string | null>
   exchangeCode(clientId: string, code: string, redirectUri?: string): Promise<OAuthTokens | null>
   refresh(clientId: string, refreshToken: string): Promise<OAuthTokens | null>

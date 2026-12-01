@@ -6,6 +6,7 @@ import { findAgentAuthorizationChallenge } from "../../../repositories/agent-aut
 import { findPendingAgentAuthorization } from "../../../repositories/agent-authorizations/find-pending-agent-authorization/index.ts"
 import { createAgentClient } from "../../../repositories/agent-clients/create-agent-client/index.ts"
 import { findAgentClient } from "../../../repositories/agent-clients/find-agent-client/index.ts"
+import { lockAgentClientLifecycle } from "../../../repositories/agent-clients/lock-agent-client-lifecycle/index.ts"
 import { createAgentConnection } from "../../../repositories/agent-connections/create-agent-connection/index.ts"
 import { listAgentConnections } from "../../../repositories/agent-connections/list-agent-connections/index.ts"
 import { recordAgentConnectionAudit } from "../../../repositories/agent-connections/record-agent-connection-audit/index.ts"
@@ -73,11 +74,15 @@ export function createAgentConnections(database: PrismaClient) {
       codeChallenge: string
       state?: string
     }) {
-      const { id } = await createAgentAuthorization(database, {
-        ...input,
-        expiresAt: new Date(Date.now() + pairingLifetime),
+      return database.$transaction(async (transaction) => {
+        await lockAgentClientLifecycle(transaction, "authorize")
+        if (!(await findAgentClient(transaction, input.clientId))) return null
+        const { id } = await createAgentAuthorization(transaction, {
+          ...input,
+          expiresAt: new Date(Date.now() + pairingLifetime),
+        })
+        return id
       })
-      return id
     },
 
     async readAuthorization(id: string) {
@@ -97,6 +102,7 @@ export function createAgentConnections(database: PrismaClient) {
       const redirect = new URL(pending.redirectUri)
       const code = canvasSecret("rac_")
       const decided = await database.$transaction(async (transaction) => {
+        await lockAgentClientLifecycle(transaction, "authorize")
         const settled = await decideAgentAuthorization(
           transaction,
           id,
@@ -127,6 +133,7 @@ export function createAgentConnections(database: PrismaClient) {
     async exchangeCode(clientId: string, code: string, redirectUri?: string) {
       if (!codePattern.test(code)) return null
       return database.$transaction(async (transaction) => {
+        await lockAgentClientLifecycle(transaction, "authorize")
         const claimed = await claimAgentAuthorization(transaction, clientId, canvasDigest(code))
         const session = claimed?.session
         if (!claimed || !session || (redirectUri && redirectUri !== claimed.redirectUri))

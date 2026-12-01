@@ -1,5 +1,6 @@
 import {
   InvalidClientMetadataError,
+  InvalidClientError,
   InvalidGrantError,
   InvalidTokenError,
   TooManyRequestsError,
@@ -56,6 +57,7 @@ export function agentOAuthProvider(service: AgentOAuthService): OAuthServerProvi
         codeChallenge: params.codeChallenge,
         ...(params.state === undefined ? {} : { state: params.state }),
       })
+      if (!id) throw new InvalidClientError("This agent registration expired. Register again.")
       response.redirect(302, `/agents/approve/${id}`)
     },
     async challengeForAuthorizationCode(client, code) {
