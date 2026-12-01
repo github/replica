@@ -8,6 +8,7 @@ import os
 import pickle
 import shutil
 import tempfile
+import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -222,6 +223,92 @@ def _cleanup_resources():
 
 
 class LocalConnectorPersistenceTest(unittest.TestCase):
+    def test_legacy_mounted_taskset_reference_remains_operator_retained(self):
+        bundle, _, scope = _new_bundle(self)
+        connector = bundle.connectors.tasksets
+        legacy_reference = f"taskset:{bundle.taskset_digest.value}"
+
+        with self.assertRaises(ConnectorError) as retained:
+            connector.delete(
+                legacy_reference,
+                _context(scope, "delete-legacy-mounted-taskset"),
+            )
+
+        self.assertEqual(retained.exception.code, "taskset_retention_required")
+        conflicting = replace(
+            taskset_bundle(bundle.tasksets.taskset.directory),
+            tasks=(make_task(99, answer=False),),
+            digest=bundle.taskset_digest,
+        )
+        with self.assertRaises(ConnectorError) as immutable:
+            connector.register(
+                conflicting,
+                _context(scope, "replace-legacy-mounted-taskset"),
+            )
+        self.assertEqual(immutable.exception.code, "taskset_immutable")
+
+    def test_recover_staging_waits_for_an_active_registration(self):
+        bundle, _, scope = _new_bundle(self)
+        connector = bundle.connectors.tasksets
+        uploaded = taskset_bundle(bundle.tasksets.taskset.directory)
+        materialized = threading.Event()
+        release = threading.Event()
+        recovery_started = threading.Event()
+        recovered = threading.Event()
+        real_materialize = local_connectors._materialize_taskset_bundle
+        result = []
+        failures = []
+
+        def block_after_materializing(*args, **kwargs):
+            real_materialize(*args, **kwargs)
+            materialized.set()
+            if not release.wait(5):
+                raise AssertionError("registration was not released")
+
+        def register():
+            try:
+                result.append(
+                    connector.register(
+                        uploaded,
+                        _context(scope, "register-during-recovery"),
+                    )
+                )
+            except Exception as error:
+                failures.append(error)
+
+        def recover():
+            recovery_started.set()
+            connector.recover_staging()
+            recovered.set()
+
+        with mock.patch.object(
+            local_connectors,
+            "_materialize_taskset_bundle",
+            side_effect=block_after_materializing,
+        ):
+            registration = threading.Thread(target=register)
+            registration.start()
+            self.assertTrue(materialized.wait(5))
+            recovery = threading.Thread(target=recover)
+            recovery.start()
+            self.assertTrue(recovery_started.wait(5))
+            time.sleep(0.1)
+            self.assertFalse(recovered.is_set())
+            release.set()
+            registration.join(5)
+            recovery.join(5)
+
+        self.assertEqual(failures, [])
+        self.assertEqual(len(result), 1)
+        self.assertTrue(recovered.is_set())
+        self.assertEqual(
+            connector.resolve(
+                result[0].reference,
+                _context(scope, "resolve-registration-after-recovery"),
+            ).digest,
+            result[0].digest,
+        )
+
     def test_runtime_copy_lifecycle_refuses_reopening_active_inventory(self):
         bundle, _, scope = _new_bundle(self)
         connector = bundle.connectors.privacy
@@ -419,6 +506,18 @@ class LocalConnectorPersistenceTest(unittest.TestCase):
 
         self.assertEqual(references, sorted(references))
 
+    def test_inference_result_listing_leaves_live_atomic_staging_files(self):
+        bundle, _, scope = _new_bundle(self)
+        connector = bundle.connectors.inference["fixture"]
+        staging = connector.idempotency / f".{'a' * 64}.{'b' * 32}"
+        staging.write_text("still being written", encoding="utf-8")
+
+        self.assertEqual(
+            connector.list_results(_context(scope, "list-with-live-staging")),
+            (),
+        )
+        self.assertTrue(staging.exists())
+
     def test_deletion_receipt_writes_translate_filesystem_failures(self):
         bundle, _, scope = _new_bundle(self)
         connector = bundle.connectors.privacy
@@ -458,6 +557,53 @@ class LocalConnectorPersistenceTest(unittest.TestCase):
 
         self.assertEqual(update_failure.exception.category, "unavailable")
         self.assertTrue(update_failure.exception.retryable)
+
+    def test_deletion_retry_binding_survives_failure_after_receipt_write(self):
+        bundle, state_directory, scope = _new_bundle(self)
+        connector = bundle.connectors.privacy
+        first_request = {
+            "selectors": {"exportId": "export-one"},
+            "requestedBy": "privacy-operator",
+            "reason": "withdrawal",
+            "retention": None,
+        }
+        real_write = local_connectors._write_immutable
+
+        def fail_receipt_after_binding(path, data):
+            if path.parent.name == "deletions":
+                raise OSError("receipt unavailable after retry binding")
+            return real_write(path, data)
+
+        with mock.patch.object(
+            local_connectors,
+            "_write_immutable",
+            side_effect=fail_receipt_after_binding,
+        ), self.assertRaises(ConnectorError) as interrupted:
+            connector.create_deletion(
+                first_request,
+                _context(scope, "crash-boundary-retry-key"),
+            )
+
+        self.assertEqual(interrupted.exception.code, "deletion_receipt_unavailable")
+        bundle.close()
+        reopened = create_local_connector_bundle(
+            state_directory,
+            None,
+            {"fixture": _FixtureBackend()},
+            scope=scope,
+        )
+        self.addCleanup(reopened.close)
+
+        with self.assertRaises(ConnectorError) as conflict:
+            reopened.connectors.privacy.create_deletion(
+                {
+                    **first_request,
+                    "selectors": {"exportId": "export-two"},
+                },
+                _context(scope, "crash-boundary-retry-key"),
+            )
+
+        self.assertEqual(conflict.exception.code, "idempotency_conflict")
 
     def test_taskset_registration_reports_uncertain_commit_after_retry_write_failure(self):
         bundle, state_directory, scope = _new_bundle(self)

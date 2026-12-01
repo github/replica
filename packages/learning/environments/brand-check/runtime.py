@@ -363,6 +363,7 @@ class LocalRuntime:
                     shutil.rmtree(stale)
                 else:
                     stale.unlink()
+            self._recover_local_deletion_targets()
             self._backfill_local_privacy_inventory()
             self._recover_deletions()
             self._recover_pending_promotions()
@@ -611,7 +612,6 @@ class LocalRuntime:
                         deleted = (
                             conditional_delete(
                                 uncertain.reference,
-                                excluding_idempotency_key=idempotency_key,
                                 context=context,
                             )
                             if conditional_delete is not None
@@ -820,7 +820,7 @@ class LocalRuntime:
         actionable = [
             copy
             for copy in copies
-            if copy.get("useState") not in ("deleted", "retained")
+            if not _copy_finalized(copy)
         ]
         batch_ids = {
             copy["id"] for copy in actionable[:100]
@@ -836,19 +836,21 @@ class LocalRuntime:
             )
 
         for copy in copies:
-            if copy.get("useState") in ("deleted", "retained"):
+            if _copy_finalized(copy):
                 receipt_id = _receipt_copy_id(copy)
+                existing_item = items_by_id.get(receipt_id)
                 legacy_item = items_by_id.pop(copy["id"], None)
-                items_by_id.setdefault(
-                    receipt_id,
-                    (
-                        dict(legacy_item, runtimeCopyId=receipt_id)
-                        if legacy_item is not None
-                        else _copy_receipt_item(copy, copy["useState"])
-                    ),
+                retained_item = existing_item or legacy_item
+                items_by_id[receipt_id] = (
+                    dict(retained_item, runtimeCopyId=receipt_id)
+                    if retained_item is not None
+                    and retained_item.get("state") == copy["useState"]
+                    else _copy_receipt_item(copy, copy["useState"])
                 )
                 continue
             if copy["id"] not in batch_ids:
+                continue
+            if copy.get("useState") == "retained":
                 continue
             try:
                 self.connectors.privacy.tombstone_copy(
@@ -911,7 +913,7 @@ class LocalRuntime:
                         copy
                         for copy in copies
                         if copy["kind"] == "inference"
-                        and copy.get("useState") not in ("deleted", "retained")
+                        and not _copy_finalized(copy)
                         and _selectors_match_provenance(
                             receipt["selectors"], _copy_provenance(copy)
                         )
@@ -964,7 +966,7 @@ class LocalRuntime:
                 item["id"],
             ),
         ):
-            if copy.get("useState") in ("deleted", "retained"):
+            if _copy_finalized(copy):
                 continue
             if copy["id"] not in batch_ids:
                 continue
@@ -2561,41 +2563,50 @@ class LocalRuntime:
                 for candidate_id, manifest in stored_candidates.items()
                 if isinstance(manifest.get("backend"), str)
             }
-            migrated_inference_references: list[tuple[str, str]] = []
+            migrated_inference_references: list[
+                tuple[InferenceConnector, str, str]
+            ] = []
             for connector in self.inference_connectors.values():
                 adopt_legacy = getattr(connector, "adopt_legacy_results", None)
                 if adopt_legacy is not None:
                     migrated_inference_references.extend(
-                        adopt_legacy(
+                        (connector, legacy, current)
+                        for legacy, current in adopt_legacy(
                             candidate_backends,
                             self._backfill_context("inference-migration"),
                         )
                     )
-            for legacy_reference, current_reference in migrated_inference_references:
-                if legacy_reference == current_reference:
-                    continue
+            for connector, legacy_reference, current_reference in migrated_inference_references:
                 context = self._backfill_context("inference-copy-migration")
-                legacy_copy_id = _runtime_copy_id("inference", legacy_reference)
-                try:
-                    self.connectors.privacy.get_copy(legacy_copy_id, context)
-                except ConnectorError as error:
-                    if error.category != "not_found":
-                        raise
-                else:
-                    self.connectors.privacy.tombstone_copy(
-                        legacy_copy_id,
-                        state="deleted",
-                        retention={
-                            "mode": "deleted",
-                            "deletedAt": _now(),
-                            "reason": (
-                                "The inference result moved to its configured backend "
-                                f"namespace {current_reference}."
-                            ),
-                            "authority": "runtime migration",
-                        },
-                        context=context,
+                if legacy_reference != current_reference:
+                    legacy_copy_id = _runtime_copy_id(
+                        "inference", legacy_reference
                     )
+                    try:
+                        self.connectors.privacy.get_copy(legacy_copy_id, context)
+                    except ConnectorError as error:
+                        if error.category != "not_found":
+                            raise
+                    else:
+                        self.connectors.privacy.tombstone_copy(
+                            legacy_copy_id,
+                            state="deleted",
+                            retention={
+                                "mode": "deleted",
+                                "deletedAt": _now(),
+                                "reason": (
+                                    "The inference result moved to its configured backend "
+                                    f"namespace {current_reference}."
+                                ),
+                                "authority": "runtime migration",
+                            },
+                            context=context,
+                        )
+                finalize_legacy = getattr(
+                    connector, "finalize_legacy_result", None
+                )
+                if finalize_legacy is not None:
+                    finalize_legacy(legacy_reference, context)
             first_inference = next(iter(self.inference_connectors.values()), None)
             purge_legacy = getattr(
                 first_inference, "purge_unowned_legacy_results", None
@@ -2797,21 +2808,77 @@ class LocalRuntime:
                 )
                 copies = self._matching_copies(receipt["selectors"], context)
                 recorded = {
-                    item.get("runtimeCopyId")
+                    item.get("runtimeCopyId"): item.get("state")
                     for item in receipt.get("items", ())
                     if isinstance(item, dict)
                 }
                 if receipt["state"] != "completed" or any(
-                    copy["useState"] not in ("deleted", "retained")
+                    not _copy_finalized(copy)
                     or (
                         _receipt_copy_id(copy) not in recorded
                         and copy["id"] not in recorded
+                    )
+                    or (
+                        (
+                            recorded.get(_receipt_copy_id(copy))
+                            if _receipt_copy_id(copy) in recorded
+                            else recorded.get(copy["id"])
+                        )
+                        not in (None, copy["useState"])
                     )
                     for copy in copies
                 ):
                     self._process_deletion(dict(receipt), context)
         except ConnectorError as error:
             raise _runtime_connector_failure(error) from None
+
+    def _recover_local_deletion_targets(self) -> None:
+        """Remove locally owned bytes for durable withdrawals before reading manifests."""
+        try:
+            receipts = self.connectors.privacy.list_deletions(
+                ("revoking", "pending", "completed"),
+                self._backfill_context("deletion-targets"),
+            )
+            deleted_candidates: set[str] = set()
+            for receipt in receipts:
+                if _retention_active(receipt.get("retention")):
+                    continue
+                context = self._backfill_context("deletion-target")
+                for copy in self._matching_copies(receipt["selectors"], context):
+                    if _copy_finalized(copy):
+                        continue
+                    storage = copy["storage"]
+                    if copy["kind"] == "taskset":
+                        if storage["reference"].startswith("mounted-taskset:"):
+                            continue
+                        self.connectors.tasksets.delete(
+                            storage["reference"], context
+                        )
+                    elif copy["kind"] in ("candidate", "report"):
+                        if storage["reference"] in deleted_candidates:
+                            continue
+                        self.connectors.candidates.delete(
+                            storage["reference"], context
+                        )
+                        deleted_candidates.add(storage["reference"])
+                    elif copy["kind"] == "inference":
+                        connector = self.inference_connectors.get(
+                            storage["connector"]
+                        )
+                        if connector is None:
+                            continue
+                        connector.delete(storage["reference"], context)
+                    else:
+                        continue
+                    self.connectors.privacy.tombstone_copy(
+                        copy["id"],
+                        state="deleted",
+                        retention={"mode": "deleted", "deletedAt": _now()},
+                        context=context,
+                    )
+        except ConnectorError as error:
+            if error.category not in ("not_found", "conflict", "unavailable"):
+                raise _runtime_connector_failure(error) from None
 
     def _recover_pending_promotions(
         self, context: OperationContext | None = None
@@ -3439,6 +3506,28 @@ def _copy_receipt_item(
     if retention is not None:
         item["retention"] = dict(retention)
     return item
+
+
+def _copy_finalized(copy: Mapping[str, Any]) -> bool:
+    state = copy.get("useState")
+    if state == "deleted":
+        return True
+    if state != "retained":
+        return False
+    return _retention_active(copy.get("retention"))
+
+
+def _retention_active(retention: Any) -> bool:
+    if not isinstance(retention, Mapping):
+        return False
+    expires_at = retention.get("expiresAt")
+    if not isinstance(expires_at, str):
+        return True
+    try:
+        expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return expiry > datetime.now(timezone.utc)
 
 
 def _is_digest(value: Any) -> bool:

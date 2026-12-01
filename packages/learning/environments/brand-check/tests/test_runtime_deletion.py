@@ -8,10 +8,12 @@ import shutil
 import threading
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 from urllib import error, parse, request
 
+from replica_brand_check import local_connectors
 from replica_brand_check.connectors import (
     Cancellation,
     ConnectorError,
@@ -229,12 +231,18 @@ class RuntimeDeletionTest(unittest.TestCase):
         self.assertEqual(no_match["items"], [])
         status, body = self._http_error(
             request.Request(
-                f"{base_url}/v1/runtime-copies?limit=1000000",
+                f"{base_url}/v1/runtime-copies?"
+                + parse.urlencode(
+                    {
+                        "exportId": EXPORT_ID,
+                        "limit": 1000000,
+                    }
+                ),
                 headers={"Authorization": f"Bearer {TOKEN}"},
             )
         )
         self.assertEqual(status, 400)
-        self.assertEqual(body["error"]["code"], "invalid_input")
+        self.assertEqual(body["error"]["code"], "pagination_invalid")
 
     def test_full_lifecycle_deletion_revokes_use_and_writes_private_receipt(self):
         runtime = self._runtime()
@@ -367,6 +375,124 @@ class RuntimeDeletionTest(unittest.TestCase):
             with self.assertRaises(RuntimeFailure) as blocked:
                 operation()
             self.assertEqual(blocked.exception.code, "deletion_revoked")
+
+    def test_expired_retained_copies_are_deleted_by_a_later_request(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(runtime.close)
+        runtime.register_taskset(
+            digest,
+            upload,
+            idempotency_key="upload-before-expired-retention",
+        )
+        retained = runtime.request_deletion(
+            {"tasksetDigest": f"sha256:{digest}"},
+            requested_by="privacy-operator",
+            reason="temporary legal hold",
+            retention={
+                "mode": "retain",
+                "legalReason": "A temporary hold applied.",
+                "expiresAt": "2026-01-01T00:00:00Z",
+            },
+            idempotency_key="retain-until-expired",
+        )
+        self.assertEqual(retained["state"], "completed")
+        self.assertTrue((self.state_dir / "tasksets" / digest).is_dir())
+
+        deleted = runtime.request_deletion(
+            {"tasksetDigest": f"sha256:{digest}"},
+            requested_by="privacy-operator",
+            reason="retention expired",
+            idempotency_key="delete-after-retention-expired",
+        )
+
+        self.assertEqual(deleted["state"], "completed")
+        self.assertTrue(deleted["items"])
+        self.assertTrue(all(item["state"] == "deleted" for item in deleted["items"]))
+        self.assertFalse((self.state_dir / "tasksets" / digest).exists())
+        disclosed = runtime.disclose({"tasksetDigest": f"sha256:{digest}"})
+        self.assertTrue(disclosed["items"])
+        self.assertTrue(
+            all(item["useState"] == "deleted" for item in disclosed["items"])
+        )
+        runtime.close()
+        reopened = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(reopened.close)
+        reconciled = reopened.deletion(retained["id"])
+        self.assertTrue(reconciled["items"])
+        self.assertTrue(
+            all(item["state"] == "deleted" for item in reconciled["items"])
+        )
+
+    def test_restart_honors_unexpired_retention_on_revoking_receipt(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        runtime.register_taskset(
+            digest,
+            upload,
+            idempotency_key="upload-before-retained-recovery",
+        )
+        context = runtime._operation_context(
+            "persist-revoking-retention",
+            max_seconds=30,
+            owner=RuntimeOwner("human", "privacy-operator"),
+            idempotency_key="persist-revoking-retention",
+        )
+        receipt = runtime.connectors.privacy.create_deletion(
+            {
+                "selectors": {"tasksetDigest": f"sha256:{digest}"},
+                "requestedBy": "privacy-operator",
+                "reason": "active legal hold",
+                "retention": {
+                    "mode": "retain",
+                    "legalReason": "A documented litigation hold applies.",
+                    "expiresAt": (
+                        datetime.now(timezone.utc) + timedelta(days=3650)
+                    )
+                    .isoformat()
+                    .replace("+00:00", "Z"),
+                },
+            },
+            context,
+        )
+        self.assertEqual(receipt["state"], "revoking")
+        runtime.close()
+
+        reopened = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(reopened.close)
+        recovered = reopened.deletion(receipt["id"])
+
+        self.assertEqual(recovered["state"], "completed")
+        self.assertTrue(recovered["items"])
+        self.assertTrue(
+            all(item["state"] == "retained" for item in recovered["items"])
+        )
+        self.assertTrue((self.state_dir / "tasksets" / digest).is_dir())
+        disclosed = reopened.disclose({"tasksetDigest": f"sha256:{digest}"})
+        self.assertTrue(disclosed["items"])
+        self.assertTrue(
+            all(item["useState"] == "retained" for item in disclosed["items"])
+        )
 
     def test_rejects_malformed_retention_requests(self):
         runtime = self._runtime()
@@ -849,6 +975,130 @@ class RuntimeDeletionTest(unittest.TestCase):
             ).exists()
         )
 
+    def test_legacy_inference_migration_mapping_survives_inventory_failure(self):
+        configured_backend = "configured-fixture"
+        runtime = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            backends={configured_backend: LegacyNamedFixtureBackend()},
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        finished = self._train(runtime, backend=configured_backend)
+        candidate = next(
+            item
+            for item in runtime.disclose({"exportId": EXPORT_ID})["items"]
+            if item["kind"] == "candidate"
+        )
+        retry_digest = __import__("hashlib").sha256(
+            b"legacy-migration-crash"
+        ).hexdigest()
+        legacy_reference = f"inference:legacy-fixture:{retry_digest}"
+        current_reference = f"inference:{configured_backend}:{retry_digest}"
+        legacy_result = (
+            self.state_dir / "inference" / ".idempotency" / retry_digest
+        )
+        legacy_result.write_text(
+            json.dumps(
+                {
+                    "backend": "legacy-fixture",
+                    "requestDigest": "sha256:" + "3" * 64,
+                    "candidateId": finished["candidateId"],
+                    "createdAt": "2026-11-30T00:00:00Z",
+                    "result": {"answers": {}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        legacy_copy_id = "copy_" + __import__("hashlib").sha256(
+            f"inference\0{legacy_reference}".encode()
+        ).hexdigest()[:32]
+        context = runtime._operation_context(
+            "legacy-migration-crash-copy",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "test"),
+        )
+        runtime.connectors.privacy.put_copy(
+            {
+                **candidate,
+                "id": legacy_copy_id,
+                "kind": "inference",
+                "runtimeCopyId": legacy_reference,
+                "storage": {
+                    "connector": "legacy-fixture",
+                    "reference": legacy_reference,
+                },
+                "promotionState": "not_applicable",
+                "retention": {"mode": "delete_on_withdrawal"},
+                "parentRuntimeCopyIds": [candidate["id"]],
+            },
+            context,
+        )
+        runtime.close()
+        real_tombstone = local_connectors.LocalPrivacyConnector.tombstone_copy
+
+        def fail_legacy_tombstone(
+            connector,
+            copy_id,
+            *,
+            state,
+            retention,
+            context,
+        ):
+            if copy_id == legacy_copy_id:
+                raise ConnectorError(
+                    "privacy_inventory_unavailable",
+                    "Runtime copy inventory is temporarily unavailable.",
+                    category="unavailable",
+                    retryable=True,
+                )
+            return real_tombstone(
+                connector,
+                copy_id,
+                state=state,
+                retention=retention,
+                context=context,
+            )
+
+        with mock.patch.object(
+            local_connectors.LocalPrivacyConnector,
+            "tombstone_copy",
+            autospec=True,
+            side_effect=fail_legacy_tombstone,
+        ), self.assertRaises(RuntimeFailure):
+            LocalRuntime(
+                self.state_dir,
+                self.taskset_dir,
+                backends={configured_backend: LegacyNamedFixtureBackend()},
+                environment="test",
+                scope=RuntimeScope("tenant-one", "github/example"),
+            )
+
+        reopened = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            backends={configured_backend: LegacyNamedFixtureBackend()},
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(reopened.close)
+        disclosed = reopened.disclose({"exportId": EXPORT_ID})["items"]
+        copies_by_reference = {
+            item["runtimeCopyId"]: item
+            for item in disclosed
+            if item["kind"] == "inference"
+        }
+
+        self.assertEqual(copies_by_reference[legacy_reference]["useState"], "deleted")
+        self.assertEqual(copies_by_reference[current_reference]["useState"], "active")
+        receipt = reopened.request_deletion(
+            {"exportId": EXPORT_ID},
+            requested_by="privacy-operator",
+            reason="withdraw recovered alias result",
+            idempotency_key="delete-recovered-alias-result",
+        )
+        self.assertEqual(receipt["state"], "completed")
+
     def test_upgrade_reconciles_backfilled_copies_against_completed_withdrawal(self):
         digest, upload = taskset_upload(self.taskset_dir)
         runtime = LocalRuntime(
@@ -1041,6 +1291,105 @@ class RuntimeDeletionTest(unittest.TestCase):
         self.assertEqual(completed["state"], "completed")
         self.assertEqual(completed["pendingItems"], [])
         self.assertGreaterEqual(attempts, 1)
+
+    def test_restart_recovers_taskset_deletion_after_manifest_was_removed(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        runtime.register_taskset(
+            digest,
+            upload,
+            idempotency_key="upload-before-partial-taskset-delete",
+        )
+        taskset_directory = self.state_dir / "tasksets" / digest
+
+        real_rmtree = local_connectors.shutil.rmtree
+
+        def fail_moved_taskset(path, *args, **kwargs):
+            if Path(path).name == f".delete-{digest}":
+                raise OSError("taskset removal interrupted")
+            return real_rmtree(path, *args, **kwargs)
+
+        with mock.patch.object(
+            local_connectors.shutil,
+            "rmtree",
+            side_effect=fail_moved_taskset,
+        ):
+            receipt = runtime.request_deletion(
+                {"tasksetDigest": f"sha256:{digest}"},
+                requested_by="privacy-operator",
+                reason="remove partially deleted taskset",
+                idempotency_key="partial-taskset-delete",
+            )
+
+        self.assertEqual(receipt["state"], "pending")
+        self.assertFalse(taskset_directory.exists())
+        self.assertTrue(
+            (self.state_dir / "tasksets" / f".delete-{digest}").is_dir()
+        )
+        runtime.close()
+        reopened = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(reopened.close)
+        completed = self._wait_for_deletion(reopened, receipt["id"])
+
+        self.assertEqual(completed["state"], "completed")
+        self.assertFalse(taskset_directory.exists())
+
+    def test_restart_recovers_candidate_deletion_after_manifest_was_removed(self):
+        runtime = self._runtime()
+        finished = self._train(runtime)
+        candidate_directory = self.state_dir / "candidates" / finished["candidateId"]
+
+        real_rmtree = local_connectors.shutil.rmtree
+
+        def fail_moved_candidate(path, *args, **kwargs):
+            if Path(path).name == f".delete-{finished['candidateId']}":
+                raise OSError("candidate removal interrupted")
+            return real_rmtree(path, *args, **kwargs)
+
+        with mock.patch.object(
+            local_connectors.shutil,
+            "rmtree",
+            side_effect=fail_moved_candidate,
+        ):
+            receipt = runtime.request_deletion(
+                {"exportId": EXPORT_ID},
+                requested_by="privacy-operator",
+                reason="remove partially deleted candidate",
+                idempotency_key="partial-candidate-delete",
+            )
+
+        self.assertEqual(receipt["state"], "pending")
+        self.assertFalse(candidate_directory.exists())
+        self.assertTrue(
+            (
+                self.state_dir
+                / "candidates"
+                / f".delete-{finished['candidateId']}"
+            ).is_dir()
+        )
+        runtime.close()
+        reopened = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            backends={"fixture": FixtureBackend()},
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(reopened.close)
+        completed = self._wait_for_deletion(reopened, receipt["id"])
+
+        self.assertEqual(completed["state"], "completed")
+        self.assertFalse(candidate_directory.exists())
 
     def test_pending_revocation_cancels_racing_work_and_blocks_new_uses(self):
         started = self._control("deletion-job-started")
@@ -1385,6 +1734,103 @@ class RuntimeDeletionTest(unittest.TestCase):
             )
 
         self.assertTrue((self.state_dir / "tasksets" / digest).is_dir())
+
+    def test_original_key_retry_failure_does_not_delete_accepted_taskset(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(runtime.close)
+        runtime.register_taskset(
+            digest,
+            upload,
+            idempotency_key="accepted-original-key",
+        )
+        real_rmtree = local_connectors.shutil.rmtree
+
+        def fail_retry_staging_cleanup(path, *args, **kwargs):
+            if Path(path).name.startswith(".register-"):
+                raise OSError("staging cleanup unavailable")
+            return real_rmtree(path, *args, **kwargs)
+
+        with mock.patch.object(
+            local_connectors.shutil,
+            "rmtree",
+            side_effect=fail_retry_staging_cleanup,
+        ), self.assertRaises(RuntimeFailure) as failed:
+            runtime.register_taskset(
+                digest,
+                upload,
+                idempotency_key="accepted-original-key",
+            )
+
+        self.assertEqual(failed.exception.code, "taskset_staging_unavailable")
+        resolved = runtime.connectors.tasksets.resolve(
+            f"uploaded-taskset:{digest}",
+            runtime._operation_context(
+                "resolve-original-key-retry",
+                max_seconds=30,
+                owner=RuntimeOwner("service", "test"),
+            ),
+        )
+        self.assertEqual(str(resolved.digest), f"sha256:{digest}")
+
+    def test_legacy_taskset_retry_record_prevents_failed_retry_rollback(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(runtime.close)
+        runtime.register_taskset(
+            digest,
+            upload,
+            idempotency_key="legacy-accepted-registration",
+        )
+        retry_path = (
+            self.state_dir
+            / "tasksets"
+            / ".idempotency"
+            / __import__("hashlib").sha256(
+                b"legacy-accepted-registration"
+            ).hexdigest()
+        )
+        retry = json.loads(retry_path.read_text(encoding="utf-8"))
+        retry["reference"] = f"taskset:{digest}"
+        retry_path.chmod(0o600)
+        retry_path.write_text(json.dumps(retry), encoding="utf-8")
+        retry_path.chmod(0o400)
+
+        deleted = runtime.connectors.tasksets.delete_if_unclaimed(
+            f"uploaded-taskset:{digest}",
+            context=runtime._operation_context(
+                "failed-current-prefix-registration",
+                max_seconds=30,
+                owner=RuntimeOwner("service", "test"),
+                idempotency_key="failed-current-prefix-registration",
+            ),
+        )
+
+        self.assertFalse(deleted)
+        self.assertTrue((self.state_dir / "tasksets" / digest).is_dir())
+        self.assertEqual(
+            str(
+                runtime.connectors.tasksets.resolve(
+                    f"taskset:{digest}",
+                    runtime._operation_context(
+                        "resolve-legacy-registration",
+                        max_seconds=30,
+                        owner=RuntimeOwner("service", "test"),
+                    ),
+                ).digest
+            ),
+            f"sha256:{digest}",
+        )
 
     def test_failed_upload_rollback_is_recovered_before_disclosure_or_deletion(self):
         digest, upload = taskset_upload(self.taskset_dir)
@@ -1804,50 +2250,62 @@ class RuntimeDeletionTest(unittest.TestCase):
 
     def test_recovery_does_not_clear_a_new_overlapping_cleanup_failure(self):
         runtime = self._runtime()
-        previous = ConnectorError(
-            "privacy_unavailable",
-            "Privacy recovery is unavailable.",
-            category="unavailable",
-            retryable=True,
-        )
-        overlapping = ConnectorError(
-            "private_work_cleanup_unavailable",
-            "Temporary private runtime data could not be removed.",
-            category="unavailable",
-            retryable=True,
-        )
-        runtime._privacy_recovery_error = previous
+        self._train(runtime)
+        taskset_attempts = 0
+        candidate_attempts = 0
+        real_taskset_delete = runtime.connectors.tasksets.delete
+        real_candidate_delete = runtime.connectors.candidates.delete
 
-        def overlap_cleanup_failure():
-            runtime._lifecycle.register(
-                "inference_overlap",
-                kind="inference",
-                cancellation=Cancellation(),
-                phase="cleanup_failed",
-                provenance={
-                    "exportId": EXPORT_ID,
-                    "grantIds": [GRANT_ID],
-                    "purposes": ["training"],
-                    "reviewDigests": [REVIEW_DIGEST],
-                    "evidenceDigests": [RAW_EVIDENCE_DIGEST],
-                    "evidenceDigest": EVIDENCE_DIGEST,
-                    "tasksetDigest": runtime.taskset_digest,
-                },
-            )
-            runtime._privacy_recovery_error = overlapping
+        def fail_taskset_once(reference, context):
+            nonlocal taskset_attempts
+            taskset_attempts += 1
+            if taskset_attempts == 1:
+                raise ConnectorError(
+                    "taskset_delete_unavailable",
+                    "Taskset cleanup is temporarily unavailable.",
+                    category="unavailable",
+                    retryable=True,
+                )
+            return real_taskset_delete(reference, context)
+
+        def fail_candidate_twice(candidate_id, context):
+            nonlocal candidate_attempts
+            candidate_attempts += 1
+            if candidate_attempts <= 3:
+                raise ConnectorError(
+                    "candidate_delete_unavailable",
+                    "Candidate cleanup is temporarily unavailable.",
+                    category="unavailable",
+                    retryable=True,
+                )
+            return real_candidate_delete(candidate_id, context)
 
         with mock.patch.object(
-            runtime,
-            "_backfill_local_privacy_inventory",
-            side_effect=overlap_cleanup_failure,
+            runtime.connectors.tasksets,
+            "delete",
+            side_effect=fail_taskset_once,
+        ), mock.patch.object(
+            runtime.connectors.candidates,
+            "delete",
+            side_effect=fail_candidate_twice,
         ):
-            runtime._ensure_privacy_recovered()
+            requested = runtime.request_deletion(
+                {"exportId": EXPORT_ID},
+                requested_by="privacy-operator",
+                reason="overlapping cleanup recovery",
+                idempotency_key="overlapping-cleanup-recovery",
+            )
+            overlapping = runtime.deletion(requested["id"])
 
-        self.assertIs(runtime._privacy_recovery_error, overlapping)
-        self.assertEqual(
-            runtime._lifecycle.operation("inference_overlap").phase,
-            "cleanup_failed",
+        self.assertEqual(requested["state"], "pending")
+        self.assertEqual(overlapping["state"], "pending")
+        self.assertIn(
+            "candidate_delete_unavailable",
+            {item["code"] for item in overlapping["pendingItems"]},
         )
+        completed = self._wait_for_deletion(runtime, requested["id"])
+        self.assertEqual(completed["state"], "completed")
+        self.assertEqual(completed["pendingItems"], [])
 
     def test_created_at_is_normalized_in_disclosure_metadata(self):
         manifest_path = self.taskset_dir / "taskset.json"

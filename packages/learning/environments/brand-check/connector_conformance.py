@@ -470,6 +470,56 @@ def _privacy_inventory(create_fixture):
         )
         case.assertEqual(revoked["useState"], "revoked")
         case.assertNotIn("payload", json.dumps(revoked))
+        deleted = fixture.connectors.privacy.tombstone_copy(
+            "copy_contract",
+            state="deleted",
+            retention={
+                "mode": "deleted",
+                "deletedAt": "2026-11-18T01:00:00Z",
+            },
+            context=context,
+        )
+        retained = fixture.connectors.privacy.tombstone_copy(
+            "copy_contract_second",
+            state="retained",
+            retention={
+                "mode": "retain",
+                "legalReason": "A documented hold applies.",
+                "expiresAt": "2027-01-01T00:00:00Z",
+            },
+            context=context,
+        )
+        case.assertEqual(
+            fixture.connectors.privacy.tombstone_copy(
+                "copy_contract",
+                state="deleted",
+                retention=deleted["retention"],
+                context=context,
+            ),
+            deleted,
+        )
+        case.assertEqual(
+            fixture.connectors.privacy.tombstone_copy(
+                "copy_contract_second",
+                state="retained",
+                retention=retained["retention"],
+                context=context,
+            ),
+            retained,
+        )
+        for saved, expected_state in ((deleted, "deleted"), (retained, "retained")):
+            readback = fixture.connectors.privacy.get_copy(saved["id"], context)
+            case.assertEqual(readback["useState"], expected_state)
+            case.assertEqual(readback["retention"], saved["retention"])
+            case.assertEqual(
+                readback["sourceTrainingExportId"],
+                record["sourceTrainingExportId"],
+            )
+            case.assertEqual(
+                readback["permittingGrantIds"],
+                record["permittingGrantIds"],
+            )
+            case.assertEqual(readback["evidenceDigest"], record["evidenceDigest"])
         for label, scope in (
             ("repository", fixture.other_repository_scope),
             ("tenant", fixture.other_tenant_scope),

@@ -201,6 +201,19 @@ def _checked_identifier(value: str, kind: str) -> str:
     return value
 
 
+def _taskset_reference_identity(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    for prefix in ("taskset:", "uploaded-taskset:", "mounted-taskset:"):
+        if value.startswith(prefix):
+            digest = value.removeprefix(prefix)
+            try:
+                return ContentDigest("sha256", digest).value
+            except ValueError:
+                return None
+    return None
+
+
 class _ScopedConnector:
     def __init__(self, scope: RuntimeScope):
         self.scope = scope
@@ -247,37 +260,48 @@ class LocalTasksetConnector(_ScopedConnector):
 
     def recover_staging(self) -> None:
         """Remove abandoned registration data before privacy completion."""
-        for staging in self.root.glob(".register-*"):
-            try:
-                shutil.rmtree(staging)
-                _sync_directory(self.root)
-            except OSError as error:
-                raise ConnectorError(
-                    "taskset_staging_unavailable",
-                    "Staged taskset data could not be removed.",
-                    category="unavailable",
-                    retryable=True,
-                ) from error
+        with self._lock:
+            for staging in self.root.glob(".register-*"):
+                try:
+                    shutil.rmtree(staging)
+                    _sync_directory(self.root)
+                except OSError as error:
+                    raise ConnectorError(
+                        "taskset_staging_unavailable",
+                        "Staged taskset data could not be removed.",
+                        category="unavailable",
+                        retryable=True,
+                    ) from error
+            for deleting in self.root.glob(".delete-*"):
+                try:
+                    shutil.rmtree(deleting)
+                    _sync_directory(self.root)
+                except OSError as error:
+                    raise ConnectorError(
+                        "taskset_delete_unavailable",
+                        "A partially deleted taskset could not be removed.",
+                        category="unavailable",
+                        retryable=True,
+                    ) from error
 
     def has_other_registration(
         self,
         reference: str,
         *,
-        excluding_idempotency_key: str,
         context: OperationContext,
     ) -> bool:
-        """Return whether another successful retry record claims this taskset."""
+        """Return whether a successful retry record claims this taskset."""
         self._check(context)
-        excluded = hashlib.sha256(excluding_idempotency_key.encode()).hexdigest()
+        identity = _taskset_reference_identity(reference)
         for path in self.idempotency.iterdir():
-            if not path.is_file() or path.name == excluded:
+            if not path.is_file():
                 continue
             saved = _read_object(
                 path,
                 code="taskset_idempotency_not_found",
                 message="The taskset retry record was not found.",
             )
-            if saved.get("reference") == reference:
+            if _taskset_reference_identity(saved.get("reference")) == identity:
                 return True
         return False
 
@@ -285,7 +309,6 @@ class LocalTasksetConnector(_ScopedConnector):
         self,
         reference: str,
         *,
-        excluding_idempotency_key: str,
         context: OperationContext,
     ) -> bool:
         """Delete a failed registration only when no other retry record claims it."""
@@ -293,7 +316,6 @@ class LocalTasksetConnector(_ScopedConnector):
         with self._lock:
             if self.has_other_registration(
                 reference,
-                excluding_idempotency_key=excluding_idempotency_key,
                 context=context,
             ):
                 return False
@@ -353,7 +375,7 @@ class LocalTasksetConnector(_ScopedConnector):
                 check_context(context)
                 actual = taskset_digest(taskset)
                 if claimed_digest is not None and actual != claimed_digest:
-                    claimed_reference = f"taskset:{claimed_digest.value}"
+                    claimed_reference = f"mounted-taskset:{claimed_digest.value}"
                     immutable = (
                         claimed_reference in self._mounted
                         or (self.root / claimed_digest.value).exists()
@@ -528,13 +550,16 @@ class LocalTasksetConnector(_ScopedConnector):
         if reference.startswith("uploaded-taskset:"):
             value = reference.removeprefix("uploaded-taskset:")
         elif reference.startswith("taskset:"):
-            if reference in self._mounted:
+            value = reference.removeprefix("taskset:")
+            if (
+                not (self.root / value).exists()
+                and f"mounted-taskset:{value}" in self._mounted
+            ):
                 raise ConnectorError(
                     "taskset_retention_required",
                     "A mounted taskset remains under operator-controlled retention.",
                     category="conflict",
                 )
-            value = reference.removeprefix("taskset:")
         else:
             raise ConnectorError(
                 "taskset_not_found",
@@ -550,11 +575,15 @@ class LocalTasksetConnector(_ScopedConnector):
                 category="not_found",
             ) from None
         directory = self.root / digest.value
+        deleting = self.root / f".delete-{digest.value}"
         with self._lock:
-            if not directory.exists():
+            if not directory.exists() and not deleting.exists():
                 return False
             try:
-                shutil.rmtree(directory)
+                if directory.exists():
+                    os.replace(directory, deleting)
+                    _sync_directory(self.root)
+                shutil.rmtree(deleting)
                 _sync_directory(self.root)
             except OSError as error:
                 raise ConnectorError(
@@ -1179,6 +1208,17 @@ class LocalCandidateConnector(_ScopedConnector):
                     category="unavailable",
                     retryable=True,
                 ) from error
+        for deleting in self.candidates.glob(".delete-*"):
+            try:
+                shutil.rmtree(deleting)
+                _sync_directory(self.candidates)
+            except OSError as error:
+                raise ConnectorError(
+                    "candidate_delete_unavailable",
+                    "A partially deleted candidate could not be removed.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
         self._recover_promotion()
 
     def put(self, candidate: Candidate, context: OperationContext) -> Candidate:
@@ -1545,11 +1585,15 @@ class LocalCandidateConnector(_ScopedConnector):
         self._check(context, hide=True)
         candidate_id = _checked_identifier(candidate_id, "candidate")
         directory = self.candidates / candidate_id
+        deleting = self.candidates / f".delete-{candidate_id}"
         with self._lock:
-            if not directory.exists():
+            if not directory.exists() and not deleting.exists():
                 return False
             try:
-                shutil.rmtree(directory)
+                if directory.exists():
+                    os.replace(directory, deleting)
+                    _sync_directory(self.candidates)
+                shutil.rmtree(deleting)
                 _sync_directory(self.candidates)
             except OSError as error:
                 raise ConnectorError(
@@ -2324,11 +2368,8 @@ class LocalInferenceConnector(_ScopedConnector):
                             "The inference retry record conflicts with its backend namespace.",
                             category="integrity",
                         )
-                    path.unlink()
                 else:
                     _write_immutable(destination, _json_bytes(migrated))
-                    path.unlink()
-                _sync_directory(self.legacy_idempotency)
                 migrated_references.append(
                     (
                         f"inference:{self.legacy_name}:{path.name}",
@@ -2336,6 +2377,32 @@ class LocalInferenceConnector(_ScopedConnector):
                     )
                 )
         return tuple(migrated_references)
+
+    def finalize_legacy_result(
+        self, reference: str, context: OperationContext
+    ) -> None:
+        """Remove a legacy retry result after its old inventory is tombstoned."""
+        self._check(context)
+        prefix = f"inference:{self.legacy_name}:"
+        if not reference.startswith(prefix):
+            return
+        digest = reference.removeprefix(prefix)
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            return
+        with self._lock:
+            path = self.legacy_idempotency / digest
+            try:
+                path.unlink()
+                _sync_directory(self.legacy_idempotency)
+            except FileNotFoundError:
+                return
+            except OSError as error:
+                raise ConnectorError(
+                    "inference_provenance_cleanup_unavailable",
+                    "A migrated inference retry result could not be finalized.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
 
     def result_candidate(
         self, reference: str, context: OperationContext
@@ -2446,7 +2513,6 @@ class LocalInferenceConnector(_ScopedConnector):
         self, context: OperationContext
     ) -> Sequence[Mapping[str, Any]]:
         self._check(context)
-        self._remove_staging_files(self.idempotency)
         records = []
         for path in sorted(self.idempotency.iterdir(), key=lambda item: item.name):
             if not path.is_file() or not re.fullmatch(r"[0-9a-f]{64}", path.name):
@@ -2757,10 +2823,10 @@ class LocalPrivacyConnector(_ScopedConnector):
         self._check(context)
         request_data = _json_data(request)
         request_digest = str(_digest(_json_bytes(request_data)))
-        retry_path = self.idempotency / (
-            hashlib.sha256(context.idempotency_key.encode()).hexdigest() + ".json"
-        )
+        key_digest = hashlib.sha256(context.idempotency_key.encode()).hexdigest()
+        retry_path = self.idempotency / f"{key_digest}.json"
         with self._lock:
+            retry = None
             if retry_path.exists():
                 retry = _read_object(
                     retry_path,
@@ -2773,9 +2839,33 @@ class LocalPrivacyConnector(_ScopedConnector):
                         "The idempotency key was reused with different input.",
                         category="conflict",
                     )
-                return self.get_deletion(retry.get("deletionId", ""), context)
+                try:
+                    return self.get_deletion(
+                        retry.get("deletionId", ""), context
+                    )
+                except ConnectorError as error:
+                    if error.category != "not_found":
+                        raise
             for path in sorted(self.deletions.glob("*.json")):
                 existing = self.get_deletion(path.stem, context)
+                if existing.get("idempotencyKeyDigest") == key_digest:
+                    if existing.get("requestDigest") != request_digest:
+                        raise ConnectorError(
+                            "idempotency_conflict",
+                            "The idempotency key was reused with different input.",
+                            category="conflict",
+                        )
+                    if not retry_path.exists():
+                        _write_immutable(
+                            retry_path,
+                            _json_bytes(
+                                {
+                                    "deletionId": existing["id"],
+                                    "requestDigest": request_digest,
+                                }
+                            ),
+                        )
+                    return existing
                 if (
                     existing.get("selectors") == request_data.get("selectors")
                     and existing.get("requestedBy") == request_data.get("requestedBy")
@@ -2800,15 +2890,21 @@ class LocalPrivacyConnector(_ScopedConnector):
                             retryable=True,
                         ) from error
                     return existing
-            deletion_id = "deletion_" + hashlib.sha256(
-                (
-                    _scope_key(context.scope)
-                    + "\0"
-                    + context.idempotency_key
-                    + "\0"
-                    + request_digest
-                ).encode()
-            ).hexdigest()[:32]
+            deletion_id = (
+                retry.get("deletionId")
+                if isinstance(retry, dict)
+                and isinstance(retry.get("deletionId"), str)
+                else "deletion_"
+                + hashlib.sha256(
+                    (
+                        _scope_key(context.scope)
+                        + "\0"
+                        + context.idempotency_key
+                        + "\0"
+                        + request_digest
+                    ).encode()
+                ).hexdigest()[:32]
+            )
             receipt = {
                 "schemaVersion": "replica.runtime-deletion-receipt/v1",
                 "id": deletion_id,
@@ -2819,6 +2915,8 @@ class LocalPrivacyConnector(_ScopedConnector):
                 "selectors": request_data["selectors"],
                 "requestedBy": request_data["requestedBy"],
                 "reason": request_data["reason"],
+                "idempotencyKeyDigest": key_digest,
+                "requestDigest": request_digest,
                 "state": "revoking",
                 "createdAt": _timestamp(),
                 "updatedAt": _timestamp(),
@@ -2830,15 +2928,18 @@ class LocalPrivacyConnector(_ScopedConnector):
             if request_data.get("retention") is not None:
                 receipt["retention"] = request_data["retention"]
             try:
-                _write_immutable(self._deletion_path(deletion_id), _json_bytes(receipt))
+                if not retry_path.exists():
+                    _write_immutable(
+                        retry_path,
+                        _json_bytes(
+                            {
+                                "deletionId": deletion_id,
+                                "requestDigest": request_digest,
+                            }
+                        ),
+                    )
                 _write_immutable(
-                    retry_path,
-                    _json_bytes(
-                        {
-                            "deletionId": deletion_id,
-                            "requestDigest": request_digest,
-                        }
-                    ),
+                    self._deletion_path(deletion_id), _json_bytes(receipt)
                 )
             except OSError as error:
                 raise ConnectorError(
