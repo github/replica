@@ -41,13 +41,12 @@ export function patch(dependencies: LearningsRouteDependencies): RequestHandler 
         response.status(403).json(denied)
         return
       }
-      response.json(
-        await dependencies.changeEvaluationBudget({
-          actorMembershipId: session.membershipId,
-          sessionDigest,
-          monthlyBudgetCredits: budget.data.monthlyBudgetCredits,
-        }),
-      )
+      const { notice } = await dependencies.changeEvaluationBudget({
+        actorMembershipId: session.membershipId,
+        sessionDigest,
+        monthlyBudgetCredits: budget.data.monthlyBudgetCredits,
+      })
+      response.json({ notice })
     } catch (error) {
       if (!respondLearningError(response, error)) next(error)
     }

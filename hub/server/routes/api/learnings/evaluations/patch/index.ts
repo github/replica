@@ -105,7 +105,7 @@ export function patch(dependencies: LearningsRouteDependencies): RequestHandler 
         response.status(latestAccess.status).json(latestAccess.body)
         return
       }
-      response.json(updated)
+      response.json({ notice: updated.notice })
     } catch (error) {
       if (!respondLearningError(response, error)) next(error)
     }

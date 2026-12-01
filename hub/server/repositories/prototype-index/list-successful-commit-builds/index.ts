@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../../generated/prisma/client.ts"
+import type { Prisma } from "../../../generated/prisma/client.ts"
 import { reviewablePrototypeWhere } from "../reviewable-prototype-where/index.ts"
 
 /**
@@ -7,15 +7,20 @@ import { reviewablePrototypeWhere } from "../reviewable-prototype-where/index.ts
  * people can open count, so the link never leads to a hidden page.
  */
 export async function listSuccessfulCommitBuilds(
-  database: PrismaClient,
-  input: { repository: { id: string; defaultBranch: string }; commitShas: string[] },
+  database: Pick<Prisma.TransactionClient, "repository" | "build">,
+  input: { repositoryId: string; commitShas: string[] },
 ) {
   if (input.commitShas.length === 0) return []
+  const repository = await database.repository.findUnique({
+    where: { id: input.repositoryId },
+    select: { id: true, defaultBranch: true },
+  })
+  if (!repository) return []
   const builds = await database.build.findMany({
     where: {
       state: "successful",
       commitSha: { in: input.commitShas },
-      prototype: reviewablePrototypeWhere(input.repository),
+      prototype: reviewablePrototypeWhere(repository),
     },
     select: {
       commitSha: true,

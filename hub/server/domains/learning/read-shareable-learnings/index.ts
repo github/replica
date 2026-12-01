@@ -7,6 +7,7 @@ import { learningStoreArguments } from "../learning-store-arguments/index.ts"
 const memorySchema = z
   .object({
     withheld: z.boolean(),
+    reviewBefore: z.iso.datetime().nullable(),
     record: z
       .object({
         id: z.string().min(1),
@@ -80,10 +81,11 @@ export async function readShareableLearnings(input: {
         item.status.recallEligible &&
         item.status.problems.length === 0,
     )
-    .map(({ record }) => ({
+    .map(({ record, reviewBefore }) => ({
       id: record.id,
       digest: record.digest,
       title: record.title ?? null,
       content: record.content ?? null,
+      reviewBefore,
     }))
 }

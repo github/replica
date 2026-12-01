@@ -17,6 +17,7 @@ it("returns only accepted wording whose evidence permits publication and instruc
     return Promise.resolve(
       ["review-only", "publish-only", "eligible"].map((id) => ({
         withheld: publication && id === "review-only",
+        reviewBefore: null,
         status: { recallEligible: id !== "publish-only", problems: [] },
         record: { id, digest, state: "accepted", content: id, evidence: ["Private source"] },
       })),
@@ -33,5 +34,7 @@ it("returns only accepted wording whose evidence permits publication and instruc
     staticDirectories: [],
   })
 
-  expect(result).toEqual([{ id: "eligible", digest, title: null, content: "eligible" }])
+  expect(result).toEqual([
+    { id: "eligible", digest, title: null, content: "eligible", reviewBefore: null },
+  ])
 })

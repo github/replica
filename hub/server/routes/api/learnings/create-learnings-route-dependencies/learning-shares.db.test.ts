@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest"
 
 import { getLearningOverview } from "../../../../domains/learning/get-learning-overview"
 import { readShareableLearnings } from "../../../../domains/learning/read-shareable-learnings"
+import { withLearningExecutionLock } from "../../../../integrations/postgres/with-learning-execution-lock"
+import { LearningExecutionBusyError } from "../../../../integrations/postgres/with-learning-execution-lock/errors"
+import type { SharedLearning } from "../types"
 import { prisma } from "../../../../integrations/prisma"
 import { getDatabaseUrl } from "../../../../../test/database/get-database-url"
 import { createLearningsRouteDependencies } from "."
@@ -71,6 +74,7 @@ describe("learning shares", () => {
     const record = {
       id: "mem_shared",
       digest,
+      reviewBefore: null,
       title: null,
       content: "Use one primary button per page.",
     }
@@ -99,16 +103,29 @@ describe("learning shares", () => {
     expect(await learnings.share({ ...share, shared: true, digest })).toEqual({
       notice: "Shared across Hub.",
     })
-    function received() {
-      return learnings.getOverview({ repositoryId: receiver.id, viewer: "human:mona" })
+    async function received() {
+      const overview = await learnings.getOverview({
+        repositoryId: receiver.id,
+        viewer: "human:mona",
+      })
+      let shared: SharedLearning[] = []
+      await learnings.withSharedLearnings(
+        receiver.id,
+        overview.sharedCandidates ?? [],
+        (current) => {
+          shared = current()
+          return Promise.resolve()
+        },
+      )
+      return shared
     }
-    expect((await received()).shared).toEqual([
+    expect(await received()).toEqual([
       expect.objectContaining({ id: record.id, content: record.content, source: "octo/source" }),
     ])
     vi.mocked(readShareableLearnings).mockResolvedValueOnce([
       { ...record, digest: `sha256:${"b".repeat(64)}`, content: "Not shared." },
     ])
-    expect((await received()).shared).toEqual([])
+    expect(await received()).toEqual([])
     vi.mocked(getLearningOverview).mockResolvedValueOnce({
       loadError: null,
       administratorFollowUp: null,
@@ -138,16 +155,36 @@ describe("learning shares", () => {
       where: { id: receiver.id },
       data: { localPath: "/local/checkout" },
     })
-    expect((await received()).shared).toEqual([])
+    expect(await received()).toEqual([])
     await expect(
       learnings.share({ ...share, repositoryId: receiver.id, shared: true, digest }),
     ).rejects.toMatchObject({ status: 409, code: "learning_not_shareable" })
     await prisma.repository.update({ where: { id: receiver.id }, data: { localPath: null } })
-    vi.mocked(readShareableLearnings).mockImplementationOnce(async () => {
-      await learnings.share({ ...share, shared: false })
-      return [record]
+    const pending = await learnings.getOverview({ repositoryId: receiver.id, viewer: "human:mona" })
+    const candidates = pending.sharedCandidates ?? []
+    const expires = Date.now() + 60_000
+    vi.mocked(readShareableLearnings).mockResolvedValueOnce([
+      { ...record, reviewBefore: new Date(expires).toISOString() },
+    ])
+    await learnings.withSharedLearnings(receiver.id, candidates, async (current) => {
+      // Even if the recipient's last authority check stalls, a source writer
+      // cannot retire or redact this version under the in-flight response.
+      await expect(
+        withLearningExecutionLock({ databaseUrl: getDatabaseUrl(), run: () => Promise.resolve() }),
+      ).rejects.toBeInstanceOf(LearningExecutionBusyError)
+      expect(current()).toMatchObject([{ content: record.content }])
+      const clock = vi.spyOn(Date, "now").mockReturnValue(expires)
+      try {
+        expect(current()).toEqual([])
+      } finally {
+        clock.mockRestore()
+      }
     })
-    expect((await received()).shared).toEqual([])
+    await learnings.share({ ...share, shared: false })
+    await learnings.withSharedLearnings(receiver.id, candidates, (current) => {
+      expect(current()).toEqual([])
+      return Promise.resolve()
+    })
     expect(
       await prisma.learningShare.findUniqueOrThrow({
         where: { repositoryId_learningId: { repositoryId: source.id, learningId: "mem_shared" } },
@@ -229,7 +266,13 @@ describe("learning shares", () => {
       status: 409,
     })
     vi.mocked(readShareableLearnings).mockResolvedValueOnce([
-      { id: "mem_shared", digest: share.digest, title: null, content: "Reviewed wording." },
+      {
+        id: "mem_shared",
+        digest: share.digest,
+        reviewBefore: null,
+        title: null,
+        content: "Reviewed wording.",
+      },
     ])
     await prisma.repositoryAccessGrant.update({
       data: { accessLevel: "READ" },

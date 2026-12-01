@@ -1,5 +1,7 @@
 import { readShareableLearnings } from "../../../../domains/learning/read-shareable-learnings/index.ts"
 import { findLatestLearningUpdateResult } from "../../../../repositories/learning-update-runs/find-latest-learning-update-result/index.ts"
+import { findHostedLearningRepository } from "../../../../repositories/learning-shares/find-hosted-learning-repository/index.ts"
+import { LearningExecutionBusyError } from "../../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { listLearningShares } from "../../../../repositories/learning-shares/list-learning-shares/index.ts"
 import { saveLearningShare } from "../../../../repositories/learning-shares/save-learning-share/index.ts"
 import { withdrawLearningShare } from "../../../../repositories/learning-shares/withdraw-learning-share/index.ts"
@@ -198,45 +200,36 @@ export async function createLearningsRouteDependencies(
     return result
   }
 
-  function isHostedRepository(
-    database: Pick<Prisma.TransactionClient, "repository">,
-    repositoryId: string,
-  ) {
-    return database.repository.findFirst({
-      where: {
-        id: repositoryId,
-        removedAt: null,
-        localPath: null,
-        githubRepositoryId: { not: null },
-      },
-      select: { id: true },
-    })
-  }
-
   /**
    * Reads the learnings other repositories share, straight from each source store, so a
    * learning that was retired or stopped reaching agents there stops being shared too. A
    * source Hub cannot read is skipped rather than hiding this repository's own learnings.
    */
-  async function readSharedLearnings(shares: Awaited<ReturnType<typeof listLearningShares>>) {
-    const sources = new Map<string, typeof shares>()
+  async function readSharedLearnings(
+    shares: Awaited<ReturnType<typeof listLearningShares>>,
+    signal: AbortSignal,
+  ) {
+    const sources = new Map<string, Map<string, string>>()
     for (const share of shares) {
-      sources.set(share.repositoryId, [...(sources.get(share.repositoryId) ?? []), share])
+      const source = sources.get(share.repositoryId) ?? new Map<string, string>()
+      source.set(share.learningId, share.digest)
+      sources.set(share.repositoryId, source)
     }
-    async function readSource([sourceId, sourceShares]: [string, typeof shares]) {
+    async function readSource([sourceId, sourceShares]: [string, Map<string, string>]) {
       try {
         const records = await readShareableLearnings({
           ...configuration,
-          learningIds: sourceShares.map((share) => share.learningId),
+          learningIds: [...sourceShares.keys()],
           repositoryId: sourceId,
           repositoryScope: await getLearningRepositoryScope(prisma, sourceId),
           timeoutMs: sharedSourceTimeoutMs,
+          signal,
         })
         return records.flatMap((record) => {
-          const share = sourceShares.find(
-            (item) => item.learningId === record.id && item.digest === record.digest,
-          )
-          return share ? [{ record, repositoryId: sourceId, digest: share.digest }] : []
+          const digest = sourceShares.get(record.id)
+          return digest && record.digest === digest
+            ? [{ record, repositoryId: sourceId, digest }]
+            : []
         })
       } catch (error) {
         // Any failure stays with its source, so one broken store cannot take down the
@@ -256,11 +249,11 @@ export async function createLearningsRouteDependencies(
     const entries = [...sources]
     const shared = []
     for (let start = 0; start < entries.length; start += sharedSourceConcurrency) {
+      if (signal.aborted) break
       const batch = entries.slice(start, start + sharedSourceConcurrency)
       shared.push(...(await Promise.all(batch.map(readSource))).flat())
     }
-    // A source can stop sharing while its store is read. Check the publication
-    // decision after those reads, not just when choosing which stores to open.
+    // Recheck the saved decisions and source repository visibility after loading.
     if (!shared.length) return []
     const active = await listLearningShares(
       prisma,
@@ -282,6 +275,7 @@ export async function createLearningsRouteDependencies(
         ? [
             {
               id: record.id,
+              reviewBefore: record.reviewBefore,
               title: record.title,
               content: record.content,
               status: "recalled" as const,
@@ -309,21 +303,15 @@ export async function createLearningsRouteDependencies(
         learningId,
         repositoryId,
       })
-      const repository = await prisma.repository.findUnique({
-        where: { id: repositoryId },
-        select: { id: true, defaultBranch: true },
-      })
       const scored = [
         ...history.outcomes,
         ...history.earlierGuidance.flatMap((guidance) => guidance.outcomes),
         ...history.updates.flatMap((update) => update.support),
       ]
-      const builds = repository
-        ? await listSuccessfulCommitBuilds(prisma, {
-            repository,
-            commitShas: [...new Set(scored.map((outcome) => outcome.commitSha))],
-          })
-        : []
+      const builds = await listSuccessfulCommitBuilds(prisma, {
+        repositoryId,
+        commitShas: [...new Set(scored.map((outcome) => outcome.commitSha))],
+      })
       const lastCheck =
         reviewableUpdate && !location.soloDirectory && !history.updates.length
           ? await findLatestLearningUpdateResult(prisma, { repositoryId, memoryId: learningId })
@@ -564,11 +552,12 @@ export async function createLearningsRouteDependencies(
             repositoryId,
             viewer,
           })
-          const canShareAcrossHub = !solo && !!(await isHostedRepository(prisma, repositoryId))
+          const canShareAcrossHub =
+            !solo && !!(await findHostedLearningRepository(prisma, repositoryId))
           const shares = canShareAcrossHub ? await listLearningShares(prisma) : []
-          const shared = await readSharedLearnings(
-            shares.filter((item) => item.repositoryId !== repositoryId),
-          )
+          const sharedCandidates = shares
+            .filter((item) => item.repositoryId !== repositoryId)
+            .map(({ repositoryId, learningId, digest }) => ({ repositoryId, learningId, digest }))
           const own = new Map(
             shares
               .filter((item) => item.repositoryId === repositoryId)
@@ -595,7 +584,7 @@ export async function createLearningsRouteDependencies(
           return {
             ...overview,
             canShareAcrossHub,
-            shared,
+            sharedCandidates,
             learnings: overview.learnings.map((item) => ({
               ...item,
               shareable: !!item.digest && publishable.get(item.id) === item.digest,
@@ -644,6 +633,37 @@ export async function createLearningsRouteDependencies(
         }
       }
     },
+    withSharedLearnings: async (repositoryId, candidates, send) => {
+      if (!candidates.length) return send(() => [])
+      try {
+        // Keep the source decisions and their evidence stable until serialization,
+        // including the recipient's last session/authority checks.
+        await withLearningExecutionLock({
+          databaseUrl: requiredDatabaseUrl,
+          publication: true,
+          run: async (signal) => {
+            if (!(await findHostedLearningRepository(prisma, repositoryId))) return send(() => [])
+            const shares = await listLearningShares(
+              prisma,
+              candidates.filter((candidate) => candidate.repositoryId !== repositoryId),
+            )
+            const reads = AbortSignal.any([signal, AbortSignal.timeout(sharedSourceTimeoutMs)])
+            const records = await readSharedLearnings(shares, reads)
+            return send(() => {
+              signal.throwIfAborted()
+              const now = Date.now()
+              return records.flatMap(({ reviewBefore, ...record }) =>
+                reviewBefore === null || Date.parse(reviewBefore) > now ? [record] : [],
+              )
+            })
+          },
+        })
+      } catch (error) {
+        if (!(error instanceof LearningExecutionBusyError)) throw error
+        // The repository's own library remains usable while a writer has the fence.
+        await send(() => [])
+      }
+    },
     share: async (input) => {
       const { actorMembershipId, learningId, repositoryId, sessionDigest } = input
       const result = await withLearningExecutionLock({
@@ -651,7 +671,7 @@ export async function createLearningsRouteDependencies(
         protectSessionAuthority: true,
         run: async (signal) => {
           const location = await findStoreLocation(prisma, repositoryId)
-          if (location.soloDirectory || !(await isHostedRepository(prisma, repositoryId)))
+          if (location.soloDirectory || !(await findHostedLearningRepository(prisma, repositoryId)))
             throw new LearningsError(
               409,
               "learning_not_shareable",
@@ -684,7 +704,7 @@ export async function createLearningsRouteDependencies(
             )
               return false
             if (
-              !(await isHostedRepository(transaction, repositoryId)) ||
+              !(await findHostedLearningRepository(transaction, repositoryId)) ||
               (await getLearningRepositoryScope(transaction, repositoryId)) !==
                 location.repositoryScope
             )
@@ -734,13 +754,8 @@ export async function createLearningsRouteDependencies(
     getLearningSettings,
     changeLearningSettings,
     getAppliedLearnings: async ({ repositoryId, prototypeId, commitSha }) => {
-      const repository = await prisma.repository.findUnique({
-        where: { id: repositoryId },
-        select: { id: true, defaultBranch: true },
-      })
-      if (!repository) return []
       const builds = await listSuccessfulCommitBuilds(prisma, {
-        repository,
+        repositoryId,
         commitShas: [commitSha],
       })
       if (!builds.some((build) => build.prototypeId === prototypeId)) return []
@@ -776,15 +791,19 @@ export async function createLearningsRouteDependencies(
       const setting = await getRepositoryEvaluationSetting(prisma, repositoryId)
       return Boolean(setting?.enabled && setting.screenshotGrantId === grantId)
     },
-    getEvaluationSettings: async (repositoryId) => {
+    getEvaluationBudget: async (repositoryId) => {
       await getLearningRepositoryScope(prisma, repositoryId)
       const budget = await initializeEvaluationSetting(prisma)
-      const setting = await getRepositoryEvaluationSetting(prisma, repositoryId)
       const used = await sumLearningEvaluationCredits(prisma, startOfUtcMonth(new Date()))
       return {
         // toFixed keeps tiny budgets in plain digits instead of forms like 1e-9.
         monthlyBudgetCredits: budget.monthlyBudgetCredits.toFixed(),
         usedCredits: used?.toFixed() ?? "0",
+      }
+    },
+    getEvaluationSettings: async (repositoryId) => {
+      const setting = await getRepositoryEvaluationSetting(prisma, repositoryId)
+      return {
         enabled: setting?.enabled ?? false,
         screenshots: {
           allowed: Boolean(setting?.enabled && setting.screenshotGrantId),

@@ -126,40 +126,43 @@ export function createLearningMcpBackend(input: {
     }
   }
 
-  /**
-   * Runs one command while no other learning work can change the store, then checks the
-   * connection still has access, so a revoked agent never receives what it asked for.
-   */
-  async function runCommand(directory: string, arguments_: string[], signal: AbortSignal) {
-    try {
+  /** Do not return private results to a connection revoked during the operation. */
+  async function withConfirmedAccess<T>(operation: () => Promise<T>) {
+    async function confirm() {
       if (!(await input.confirmAccess()))
         throw toAgentError("access_denied", "This agent connection no longer has access.")
-      const result = await runLearningCommand(
-        [
-          ...arguments_,
-          "--actor",
-          actor,
-          ...learningStoreArguments({
-            directory,
-            repositoryId: repository.id,
-            repositoryScope: `github.com/repositories/${repository.githubRepositoryId}`,
-          }),
-        ],
-        {
-          cliPath: learning.cliPath,
-          nodePath: learning.nodePath,
-          signal,
-          ...(learning.learningDatabaseUrl
-            ? { learningDatabaseUrl: learning.learningDatabaseUrl }
-            : {}),
-        },
-      )
-      if (!(await input.confirmAccess()))
-        throw toAgentError("access_denied", "This agent connection no longer has access.")
-      return result
-    } catch (error) {
-      throw safeLearningCommandError(error)
     }
+    await confirm()
+    const result = await operation()
+    await confirm()
+    return result
+  }
+
+  function execute(directory: string, arguments_: string[], signal: AbortSignal) {
+    return runLearningCommand(
+      [
+        ...arguments_,
+        "--actor",
+        actor,
+        ...learningStoreArguments({
+          directory,
+          repositoryId: repository.id,
+          repositoryScope: `github.com/repositories/${repository.githubRepositoryId}`,
+        }),
+      ],
+      {
+        cliPath: learning.cliPath,
+        nodePath: learning.nodePath,
+        signal,
+        ...(learning.learningDatabaseUrl
+          ? { learningDatabaseUrl: learning.learningDatabaseUrl }
+          : {}),
+      },
+    )
+  }
+
+  function runCommand(directory: string, arguments_: string[], signal: AbortSignal) {
+    return withConfirmedAccess(() => execute(directory, arguments_, signal))
   }
 
   async function run(directory: string, arguments_: string[]) {
@@ -189,33 +192,47 @@ export function createLearningMcpBackend(input: {
       limit?: number
       session?: { id: string; label?: string }
     }) {
-      const screenshotsAllowed = Boolean(await input.screenshots?.grantId())
       const directory = await storeDirectory()
-      if (!directory) return { guidanceId: null, text: "", learnings: [], screenshotsAllowed }
+      if (!directory)
+        return { guidanceId: null, text: "", learnings: [], screenshotsAllowed: false }
       const store = directory
       function recall(taskArguments: string[]) {
-        return run(store, [
-          "recall",
-          ...taskArguments,
-          "--limit",
-          String(limit ?? 20),
-          ...sessionArguments(session),
-        ])
+        return input.serialize((signal) =>
+          withConfirmedAccess(async () => {
+            const result = (await execute(
+              store,
+              [
+                "recall",
+                ...taskArguments,
+                "--limit",
+                String(limit ?? 20),
+                ...sessionArguments(session),
+              ],
+              signal,
+            )) as {
+              guidanceId: string
+              text: string
+              memories: { id: string; deliveryId: string }[]
+            }
+            // Agents may capture as soon as we reply. Read consent after recall, while
+            // the lock still excludes changes, not just when they later upload the image.
+            const screenshotsAllowed = Boolean(await input.screenshots?.grantId())
+            return {
+              screenshotsAllowed,
+              guidanceId: result.guidanceId,
+              text: result.text,
+              learnings: result.memories.map(({ id, deliveryId }) => ({ id, deliveryId })),
+            }
+          }),
+        )
       }
-      // The task goes through a private file so it never shows in the process list.
-      const result = (await (task === undefined
-        ? recall([])
-        : withPrivateFile(task, (file) => recall(["--task-file", file])))) as {
-        guidanceId: string
-        text: string
-        memories: { id: string; deliveryId: string }[]
-      }
-      // Only the framed text was recorded as delivered, so the raw learnings stay out.
-      return {
-        screenshotsAllowed,
-        guidanceId: result.guidanceId,
-        text: result.text,
-        learnings: result.memories.map(({ id, deliveryId }) => ({ id, deliveryId })),
+      try {
+        // The task goes through a private file so it never shows in the process list.
+        return await (task === undefined
+          ? recall([])
+          : withPrivateFile(task, (file) => recall(["--task-file", file])))
+      } catch (error) {
+        throw safeLearningError(error)
       }
     },
 

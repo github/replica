@@ -1,5 +1,6 @@
 import { get as getEvaluations } from "./evaluations/get/index.ts"
 import { patch as patchEvaluations } from "./evaluations/patch/index.ts"
+import { patch as patchBudget } from "./evaluation-budget/patch/index.ts"
 import { get as getAppliedLearnings } from "./applied/get/index.ts"
 import { get as getScreenshot } from "./screenshots/get/index.ts"
 import { once } from "node:events"
@@ -56,6 +57,7 @@ function dependencies(
       learnings: [],
       recall: { text: "", count: 0 },
     }),
+    withSharedLearnings: (_repositoryId, _candidates, send) => send(() => []),
     share: vi.fn(),
     getHistory: vi.fn().mockResolvedValue({
       decisions: [],
@@ -67,9 +69,11 @@ function dependencies(
     getAppliedLearnings: vi.fn().mockResolvedValue([]),
     readScreenshot: vi.fn().mockResolvedValue(null),
     isScreenshotGrantActive: vi.fn().mockResolvedValue(true),
-    getEvaluationSettings: vi.fn().mockResolvedValue({
+    getEvaluationBudget: vi.fn().mockResolvedValue({
       monthlyBudgetCredits: "0",
       usedCredits: "0",
+    }),
+    getEvaluationSettings: vi.fn().mockResolvedValue({
       enabled: false,
       screenshots: { allowed: false, changedBy: null, changedAt: null },
       notes: { allowed: false, changedBy: null, changedAt: null },
@@ -482,6 +486,7 @@ describe("learning routes", () => {
         expect(response.status).toBe(200)
         expect(await response.json()).toEqual({
           accessDenied: false,
+          shared: [],
           repository,
           capabilities: {
             administerHub: false,
@@ -1304,7 +1309,9 @@ describe("learning routes", () => {
   })
 
   it("withholds the settings once repository authority is lost during the read", async () => {
+    const auditRepositoryAdministrationDenial = vi.fn()
     const deps = dependencies({
+      auditRepositoryAdministrationDenial,
       authorizeRepositoryAdministration: vi
         .fn()
         .mockResolvedValueOnce(true)
@@ -1321,6 +1328,52 @@ describe("learning routes", () => {
         )
         expect(response.status).toBe(403)
         expect(await response.text()).not.toContain("monthlyBudgetCredits")
+        expect(auditRepositoryAdministrationDenial).toHaveBeenCalledExactlyOnceWith({
+          actorMembershipId: session.membershipId,
+          repositoryId,
+          operation: "learning_settings",
+        })
+      },
+    )
+  })
+
+  it.each([
+    ["only administers Hub", false],
+    ["loses repository administration during the read", true],
+  ] as const)("returns only the shared budget when the viewer %s", async (_case, initial) => {
+    const getEvaluationSettings = vi.fn().mockResolvedValue({
+      enabled: true,
+      notes: {
+        allowed: true,
+        changedBy: "private-repository-admin",
+        changedAt: "2026-11-27T00:00:00Z",
+      },
+    })
+    const deps = dependencies({
+      getEvaluationSettings,
+      currentSession: { restore: vi.fn().mockResolvedValue({ ...session, role: "ADMINISTRATOR" }) },
+      authorizeRepositoryAdministration: vi
+        .fn()
+        .mockResolvedValueOnce(initial)
+        .mockResolvedValue(false),
+    })
+    await withRoute(
+      "get",
+      "/api/repositories/:repositoryId/learnings/evaluations",
+      getEvaluations(deps),
+      async (base) => {
+        const response = await fetch(
+          `${base}/api/repositories/${repositoryId}/learnings/evaluations`,
+          { headers },
+        )
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({
+          repository,
+          monthlyBudgetCredits: "0",
+          usedCredits: "0",
+          permissions: { changeBudget: true, changeRepository: false },
+        })
+        expect(getEvaluationSettings).toHaveBeenCalledTimes(initial ? 1 : 0)
       },
     )
   })
@@ -1378,7 +1431,9 @@ describe("learning routes", () => {
     )
   })
   it("saves a repository administrator's evaluation change under their current session", async () => {
-    const changeEvaluationSettings = vi.fn().mockResolvedValue({ notice: "Saved." })
+    const changeEvaluationSettings = vi
+      .fn()
+      .mockResolvedValue({ notice: "Saved.", notes: { changedBy: "private-repository-admin" } })
     const deps = dependencies({ changeEvaluationSettings })
 
     await withRoute(
@@ -1407,6 +1462,32 @@ describe("learning routes", () => {
           enabled: true,
           screenshots: true,
         })
+        expect(await response.json()).toEqual({ notice: "Saved." })
+      },
+    )
+  })
+
+  it("returns only a notice after a budget-only administrator changes the shared limit", async () => {
+    const deps = dependencies({
+      currentSession: { restore: vi.fn().mockResolvedValue({ ...session, role: "ADMINISTRATOR" }) },
+      authorizeRepositoryAdministration: vi.fn().mockResolvedValue(false),
+      changeEvaluationBudget: vi.fn().mockResolvedValue({
+        notice: "Budget saved.",
+        notes: { changedBy: "private-repository-admin" },
+      }),
+    })
+    await withRoute(
+      "patch",
+      "/api/learnings/evaluation-budget",
+      patchBudget(deps),
+      async (base) => {
+        const response = await fetch(`${base}/api/learnings/evaluation-budget`, {
+          method: "PATCH",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({ monthlyBudgetCredits: "25" }),
+        })
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ notice: "Budget saved." })
       },
     )
   })

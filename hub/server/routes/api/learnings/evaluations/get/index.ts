@@ -31,25 +31,27 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         response.status(404).json({ code: "repository_not_found", error: "Repository not found." })
         return
       }
-      if (
-        initial.role !== "ADMINISTRATOR" &&
-        !(await dependencies.authorizeRepositoryAdministration({
-          membershipId: initial.membershipId,
-          repositoryId: repository.id,
-        }))
-      ) {
+      const authority = { membershipId: initial.membershipId, repositoryId: repository.id }
+      async function deny() {
         await dependencies.auditRepositoryAdministrationDenial({
-          actorMembershipId: initial.membershipId,
-          repositoryId: repository.id,
+          actorMembershipId: authority.membershipId,
+          repositoryId: authority.repositoryId,
           operation: "learning_settings",
         })
         response.status(403).json({
           code: "repository_administrator_required",
           error: "Repository administrator access is required.",
         })
+      }
+      const initialRepositoryAdmin = await dependencies.authorizeRepositoryAdministration(authority)
+      if (!initialRepositoryAdmin && initial.role !== "ADMINISTRATOR") {
+        await deny()
         return
       }
-      const settings = await dependencies.getEvaluationSettings(repository.id)
+      const [budget, settings] = await Promise.all([
+        dependencies.getEvaluationBudget(repository.id),
+        initialRepositoryAdmin ? dependencies.getEvaluationSettings(repository.id) : null,
+      ])
       const current = await readLearningSession(request, dependencies)
       if (!current || current.membershipId !== initial.membershipId) {
         response.status(401).json({ code: "sign_in_required", error: "Sign in to continue." })
@@ -60,20 +62,17 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         return
       }
       const changeBudget = current.role === "ADMINISTRATOR"
-      const changeRepository = await dependencies.authorizeRepositoryAdministration({
-        membershipId: current.membershipId,
-        repositoryId: repository.id,
-      })
+      const changeRepository =
+        settings !== null && (await dependencies.authorizeRepositoryAdministration(authority))
       if (!changeBudget && !changeRepository) {
-        response.status(403).json({
-          code: "repository_administrator_required",
-          error: "Repository administrator access is required.",
-        })
+        await deny()
         return
       }
       response.json({
         repository,
-        ...settings,
+        monthlyBudgetCredits: budget.monthlyBudgetCredits,
+        usedCredits: budget.usedCredits,
+        ...(changeRepository ? settings : {}),
         permissions: { changeBudget, changeRepository },
       })
     } catch (error) {

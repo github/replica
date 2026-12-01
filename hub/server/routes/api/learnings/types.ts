@@ -42,10 +42,13 @@ export interface LearningRun {
   usage: { credits: string; requests: number } | null
 }
 
-export interface EvaluationSettings {
+interface EvaluationBudget {
   monthlyBudgetCredits: string
   /** What scoring has spent this calendar month in UTC, across every repository. */
   usedCredits: string
+}
+
+interface RepositoryEvaluationSettings {
   enabled: boolean
   screenshots: { allowed: boolean; changedBy: string | null; changedAt: string | null }
   notes: { allowed: boolean; changedBy: string | null; changedAt: string | null }
@@ -65,7 +68,24 @@ interface HostedActivityDay {
   }
 }
 
+export type LearningShareCandidate = { repositoryId: string; learningId: string; digest: string }
+
+export interface SharedLearning {
+  id: string
+  title: string | null
+  content: string | null
+  source: string
+  sharedBy: string | null
+  sharedAt: string
+  status: "recalled" | "budget-excluded"
+}
+
 export interface LearningsRouteDependencies {
+  withSharedLearnings(
+    repositoryId: string,
+    candidates: LearningShareCandidate[],
+    send: (current: () => SharedLearning[]) => Promise<void>,
+  ): Promise<void>
   applicationOrigin: string
   automaticRunsEnabled: boolean
   currentSession: CurrentSessionDependencies
@@ -105,15 +125,7 @@ export interface LearningsRouteDependencies {
     suggestions: LearningSuggestion[]
     learnings: AcceptedLearning[]
     rejected: RejectedLearning[]
-    shared?: Array<{
-      id: string
-      title: string | null
-      content: string | null
-      source: string
-      sharedBy: string | null
-      sharedAt: string
-      status: "recalled" | "budget-excluded"
-    }>
+    sharedCandidates?: LearningShareCandidate[]
     recall: { text: string; count: number }
   }>
   getHistory(input: { repositoryId: string; learningId: string }): Promise<{
@@ -139,7 +151,8 @@ export interface LearningsRouteDependencies {
     sha256: string
   }): Promise<{ bytes: Uint8Array; grantId: string } | null>
   isScreenshotGrantActive(input: { repositoryId: string; grantId: string }): Promise<boolean>
-  getEvaluationSettings(repositoryId: string): Promise<EvaluationSettings>
+  getEvaluationBudget(repositoryId: string): Promise<EvaluationBudget>
+  getEvaluationSettings(repositoryId: string): Promise<RepositoryEvaluationSettings>
   changeEvaluationSettings(input: {
     repositoryId: string
     actor: string

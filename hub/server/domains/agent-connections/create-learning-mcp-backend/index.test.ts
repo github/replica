@@ -160,7 +160,7 @@ it("withholds guidance when the connection loses access while the command runs",
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   runLearningCommand.mockResolvedValueOnce({ guidanceId: "g", text: "Secret.", memories: [] })
   const backend = createLearningMcpBackend({
-    confirmAccess: () => Promise.resolve(false),
+    confirmAccess: vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false),
     connectionId: "connection",
     learning: {
       applicationRoot: join(root, "app"),
@@ -247,6 +247,7 @@ it("gives no guidance for a repository without a learning store", async () => {
     },
     learningsUrl: "https://hub.example/learnings",
     repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
+    screenshots: { grantId: () => Promise.resolve("old-grant"), save: vi.fn() },
     serialize: (operation) => operation(new AbortController().signal),
     toAgentError: (code, message) => new Error(`${code}: ${message}`),
   })
@@ -256,6 +257,58 @@ it("gives no guidance for a repository without a learning store", async () => {
   expect(guidance).toEqual({ guidanceId: null, text: "", learnings: [], screenshotsAllowed: false })
   expect(runLearningCommand).not.toHaveBeenCalled()
 })
+
+it.each([
+  { consent: "active", capture: true },
+  { consent: "withdrawn", capture: false },
+])(
+  "returns current capture permission when consent is $consent after recall",
+  async ({ capture }) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "replica-agent-backend-")))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    let grant: string | null = "previous-grant"
+    let locked = false
+    runLearningCommand.mockImplementationOnce(() => {
+      if (!capture) grant = null
+      return Promise.resolve({ guidanceId: "guidance", text: "", memories: [] })
+    })
+    const backend = createLearningMcpBackend({
+      confirmAccess: () => Promise.resolve(true),
+      connectionId: "connection",
+      learning: {
+        applicationRoot: join(root, "app"),
+        cliPath: "replica-learning",
+        learningDatabaseUrl: "postgresql://learning",
+        nodePath: process.execPath,
+        root: join(root, "learning"),
+        staticDirectories: [],
+      },
+      learningsUrl: "https://hub.example/learnings",
+      repository: { id: "9f8f1d8e-4c1a-4a4b-8d43-6a9f6a6e7f10", githubRepositoryId: 1n },
+      screenshots: {
+        grantId: () => {
+          expect(locked).toBe(true)
+          return Promise.resolve(grant)
+        },
+        save: vi.fn(),
+      },
+      serialize: async (operation) => {
+        locked = true
+        try {
+          return await operation(new AbortController().signal)
+        } finally {
+          locked = false
+        }
+      },
+      toAgentError: (code, message) => new Error(`${code}: ${message}`),
+    })
+
+    await expect(backend.getGuidance({})).resolves.toMatchObject({
+      guidanceId: "guidance",
+      screenshotsAllowed: capture,
+    })
+  },
+)
 
 type SessionSubmission = Parameters<ReturnType<typeof createLearningMcpBackend>["submitSession"]>[0]
 

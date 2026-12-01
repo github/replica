@@ -212,7 +212,7 @@ describe("evaluation settings", () => {
     })
     await learnings.changeEvaluationBudget(budget)
 
-    expect(await learnings.getEvaluationSettings(repository.id)).toMatchObject({
+    expect(await learnings.getEvaluationBudget(repository.id)).toMatchObject({
       monthlyBudgetCredits: "12.5",
     })
   })
