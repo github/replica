@@ -182,6 +182,18 @@ describe("checkWorkflows()", () => {
         )
       },
     },
+    ...["HUB_PRIVATE_PREVIEW_", "HUB_PUBLIC_SHARE_"].map((prefix) => ({
+      name: `a release that does not recheck the copied ${prefix} settings`,
+      mutate(workflow: Workflow) {
+        const release = workflow.jobs.deploy.steps?.find((step) =>
+          step.run?.includes("deploy-hub/index.ts release"),
+        )
+        assert(release?.run)
+        const mutated = release.run.replace(`--keep-live-prefix ${prefix}`, "--keep-live-prefix HUB_OTHER_")
+        assert.notEqual(mutated, release.run)
+        release.run = mutated
+      },
+    })),
     {
       name: "deployment configuration that drops the preserved storage principal",
       mutate(workflow: Workflow) {

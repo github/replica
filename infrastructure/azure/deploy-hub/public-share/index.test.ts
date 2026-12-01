@@ -33,6 +33,12 @@ const sharingHub = {
   HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "samplehubpub",
   HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
 }
+// After sharing was on, Hub keeps export storage access to revoke links and delete copies.
+const drainingHub = {
+  HUB_PUBLIC_SHARE_ENABLED: "false",
+  HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "samplehubpub",
+  HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+}
 
 function readerEnvironment(overrides: Record<string, string> = {}) {
   return Object.entries({
@@ -102,11 +108,11 @@ function scenario({
   const resources = [
     ...[
       "azurerm_resource_group.share",
-      "azurerm_storage_account.exports",
-      "azurerm_storage_container.exports",
       "azurerm_container_app_environment.share",
       "azurerm_user_assigned_identity.reader",
     ].map((address) => ({ address, values: {} })),
+    { address: "azurerm_storage_account.exports", values: { name: "samplehubpub" } },
+    { address: "azurerm_storage_container.exports", values: { name: "public-share-exports" } },
     ...(reader ? [{ address: "azurerm_container_app.reader[0]", values: reader }] : []),
     ...(domain ? [{ address: "azurerm_container_app_custom_domain.reader[0]", values: { name: "share.example.net" } }] : []),
     ...(writer ? [{ address: "azurerm_role_assignment.writer[0]", values: { principal_id: writerPrincipal } }] : []),
@@ -236,23 +242,32 @@ describe("keepPublicShare", () => {
     assert.equal(s.ran("terraform", "apply").length, 1)
   })
 
-  it("keeps sharing off: Hub gets no share settings and the reader stays disabled without Hub's grant", async () => {
-    const s = scenario({ hub: {}, reader: readerApp(oldImage, { ingress: false, env: [] }), domain: false, writer: false })
+  it("keeps sharing off: Hub keeps its storage settings and grant, and the reader stays without ingress", async () => {
+    const env = readerEnvironment().filter(({ name }) => name !== "PUBLIC_SHARE_CUSTOM_ORIGIN")
+    const s = scenario({ hub: drainingHub, reader: readerApp(oldImage, { ingress: false, env }), domain: false })
 
     await s.keep()
 
-    const saved = JSON.parse(s.tfvars()).runtime_environment_variables
-    assert.deepEqual(Object.keys(saved).filter((name) => name.startsWith("HUB_PUBLIC_SHARE_")), [])
+    assert.deepEqual(JSON.parse(s.tfvars()).runtime_environment_variables, {
+      HUB_TRUSTED_PROXY_HOPS: "1",
+      PUBLIC_SETTING: "kept",
+      ...drainingHub,
+    })
     assert.equal(s.planVariables[0]!.reader, "disabled")
-    assert.equal(s.planVariables[0]!.writer_principal_id, null)
+    assert.equal(s.planVariables[0]!.writer_principal_id, writerPrincipal)
     assert.equal(s.planVariables[0]!.custom_hostname, null)
   })
 
-  it("plans nothing after Remove", async () => {
-    const s = scenario({ hub: {}, reader: null, domain: false, writer: false })
+  it("keeps Hub's storage settings and plans nothing after Remove", async () => {
+    const s = scenario({ hub: drainingHub, reader: null, domain: false })
 
     await s.keep()
 
+    assert.deepEqual(JSON.parse(s.tfvars()).runtime_environment_variables, {
+      HUB_TRUSTED_PROXY_HOPS: "1",
+      PUBLIC_SETTING: "kept",
+      ...drainingHub,
+    })
     assert.deepEqual(s.ran("terraform", "plan"), [])
     assert.deepEqual(s.ran("az", "storage", "blob", "lease"), [])
   })
@@ -262,10 +277,36 @@ describe("keepPublicShare blocks a release that disagrees with saved reader stat
   for (const [label, options, message] of [
     ["Hub shares while the reader is off", { reader: readerApp(oldImage, { ingress: false, env: [] }) }, /reader is not on/],
     ["Hub shares while the reader is removed", { reader: null }, /reader is not on/],
-    ["Hub's export grant is not in saved state", { writer: false }, /export grant is not in saved state/],
+    [
+      "Hub has storage settings without an explicit HUB_PUBLIC_SHARE_ENABLED",
+      { hub: { HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "samplehubpub", HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports" } },
+      /without HUB_PUBLIC_SHARE_ENABLED set to true or false/,
+    ],
+    ["Hub keeps storage settings but its export grant is not in saved state", { hub: drainingHub, writer: false }, /export grant is not in saved state/],
     ["Hub's origin is not one of the reader's", { hub: { ...sharingHub, HUB_PUBLIC_SHARE_ORIGIN: "https://other.example.net" } }, /the link origin/],
-    ["the export storage account differs", { hub: { ...sharingHub, HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "otherpub" } }, /the export storage account/],
-    ["the export container differs", { hub: { ...sharingHub, HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "other" } }, /the export container/],
+    [
+      "Hub shares without a link origin and the reader has no custom domain",
+      {
+        hub: Object.fromEntries(Object.entries(sharingHub).filter(([name]) => name !== "HUB_PUBLIC_SHARE_ORIGIN")),
+        reader: readerApp(oldImage, { env: readerEnvironment().filter(({ name }) => name !== "PUBLIC_SHARE_CUSTOM_ORIGIN") }),
+        domain: false,
+      },
+      /the link origin/,
+    ],
+    // Saved state, not the reader's settings, records the export storage.
+    [
+      "Hub and the reader agree on an export storage account that saved state does not have",
+      {
+        hub: { ...sharingHub, HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "otherpub" },
+        reader: readerApp(oldImage, { env: readerEnvironment({ PUBLIC_SHARE_STORAGE_ACCOUNT: "otherpub" }) }),
+      },
+      /the export storage account/,
+    ],
+    [
+      "the export container differs while the reader is removed",
+      { hub: { ...drainingHub, HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "other" }, reader: null, domain: false },
+      /the export container/,
+    ],
     [
       "a Hub on its generated hostname shares without the override",
       { hubOrigin: generatedHubOrigin, hub: { ...sharingHub, HUB_PUBLIC_SHARE_ORIGIN: generatedOrigin } },

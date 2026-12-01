@@ -60,7 +60,7 @@ variable "image" {
 }
 
 variable "reader" {
-  description = "absent removes the reader app and its grants, disabled keeps a placeholder without ingress, enabled serves public shares."
+  description = "absent removes the reader app and its grants, disabled runs the reader without ingress, enabled serves public shares."
   type        = string
   default     = "disabled"
   nullable    = false
@@ -110,9 +110,9 @@ locals {
     )
   EOT
   )
-  disabled_command = ["node", "-e", "require('node:net').createServer(socket => socket.destroy()).listen(3003, '0.0.0.0')"]
-  # Only the reader's own settings: it refuses to start beside any Hub setting.
-  reader_environment = local.enabled ? merge({
+  # Only the reader's own settings: it refuses to start beside any Hub setting. A disabled reader
+  # runs the same way without ingress, so the wizard can check it is ready before opening it.
+  reader_environment = merge({
     NODE_ENV                        = "production"
     HOST                            = "0.0.0.0"
     PORT                            = "3003"
@@ -122,7 +122,7 @@ locals {
     PUBLIC_SHARE_STORAGE_ACCOUNT    = azurerm_storage_account.exports.name
     PUBLIC_SHARE_STORAGE_CONTAINER  = azurerm_storage_container.exports.name
     AZURE_CLIENT_ID                 = azurerm_user_assigned_identity.reader.client_id
-  }, local.custom_origin == null ? {} : { PUBLIC_SHARE_CUSTOM_ORIGIN = local.custom_origin }) : {}
+  }, local.custom_origin == null ? {} : { PUBLIC_SHARE_CUSTOM_ORIGIN = local.custom_origin })
   tags = {
     application  = "replica-hub"
     installation = var.name
@@ -178,7 +178,8 @@ resource "azurerm_storage_container" "exports" {
   }
 }
 
-# Its own environment, without a subnet: no network path to Hub's database, Key Vault or storage.
+# Its own environment, without a subnet, so it has no network path to Hub's private database. It
+# reaches Hub's Key Vault and storage only through public endpoints it holds no grants for.
 resource "azurerm_container_app_environment" "share" {
   name                       = "${local.share_name}-environment"
   resource_group_name        = azurerm_resource_group.share.name
@@ -266,12 +267,12 @@ resource "azurerm_container_app" "reader" {
     max_replicas = 1
 
     container {
-      name   = local.enabled ? "reader" : "disabled"
+      name   = "reader"
       image  = var.image
       cpu    = 0.25
       memory = "0.5Gi"
-      # The image runs as its non-root user. The disabled listener only checks that the image can start.
-      command = local.enabled ? ["node", "dist/server/scripts/start-public-share-reader/index.js"] : local.disabled_command
+      # The image runs as its non-root user.
+      command = ["node", "dist/server/scripts/start-public-share-reader/index.js"]
 
       dynamic "env" {
         for_each = local.reader_environment
@@ -333,10 +334,10 @@ output "share" {
   description = "Reader and export coordinates and the DNS values for a custom hostname. No credentials are emitted."
   value = {
     mode                          = var.reader
-    generated_origin              = local.enabled ? local.generated_origin : null
+    generated_origin              = local.present ? local.generated_origin : null
     custom_origin                 = local.custom_origin
-    generated_hostname            = local.enabled ? try(azurerm_container_app.reader[0].ingress[0].fqdn, null) : null
-    custom_domain_verification_id = local.enabled ? try(nonsensitive(azurerm_container_app.reader[0].custom_domain_verification_id), null) : null
+    generated_hostname            = local.present ? "${local.share_name}.${azurerm_container_app_environment.share.default_domain}" : null
+    custom_domain_verification_id = local.present ? try(nonsensitive(azurerm_container_app.reader[0].custom_domain_verification_id), null) : null
     storage_account               = azurerm_storage_account.exports.name
     storage_container             = azurerm_storage_container.exports.name
     app_name                      = local.share_name

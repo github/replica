@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest"
 
-import { readShareState, targetShareVariables } from "./index.ts"
+import { expandShareVariables, readShareState } from "./index.ts"
 
 describe("public sharing settings", () => {
   it.each([
     ["another hostname", "links.example.net"],
     ["no hostname", undefined],
   ])("blocks changing a bound custom domain to %s while sharing stays on", (_, hostname) => {
-    const current = { reader: "enabled", writer: true, boundHostname: "share.example.net" } as const
+    const current = { reader: "enabled", writer: true, readerGrants: true, boundHostname: "share.example.net" } as const
 
     expect(() =>
-      targetShareVariables({ reader: "on", ...(hostname && { hostname }) }, current, { dnsReady: true }),
+      expandShareVariables({ reader: "on", ...(hostname && { hostname }) }, current, { hubShares: true, dnsReady: true }),
     ).toThrow(/already bound to share\.example\.net/)
   })
 

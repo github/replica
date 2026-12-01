@@ -131,8 +131,14 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
   await terraform.init(await writeBackendFile(context, "public-share"))
   guard.verify(await terraform.rawState())
   const snapshot = await terraform.stateSnapshot()
-  if (choice.reader !== "on" && !stateHasResources(snapshot))
+  // Empty state is proof of nothing to keep only when Azure agrees; otherwise it hides resources.
+  if (choice.reader !== "on" && !stateHasResources(snapshot)) {
+    if (await resourcesExist())
+      block(
+        `saved state ${stateTarget.key} records no resources, but public sharing resources exist. Restore the state from a blob version before retrying. No changes were made.`,
+      )
     return { inputs: hubShareInputs(inputs), finish: async () => [] }
+  }
   const current = readShareState(snapshot)
   const output = () => terraform.output<ShareOutput>("share")
 
@@ -147,13 +153,11 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
       ? readerDnsRecords(choice.hostname, share.generated_hostname, share.custom_domain_verification_id)
       : undefined
   const knownRecords =
-    choice.reader === "on" && choice.hostname && current.reader === "enabled" &&
+    choice.reader === "on" && choice.hostname && current.reader !== "absent" &&
     current.boundHostname !== choice.hostname
       ? recordsFor(await output())
       : undefined
   const dnsReady = knownRecords ? await dnsRecordsReady(knownRecords, resolver) : false
-  const target = targetShareVariables(choice, current, { dnsReady })
-  const expand = expandShareVariables(current, target)
   // Saved inputs may hold a release that never happened; the serving Hub is the evidence.
   const servingHub = async () => {
     const apps = await read(
@@ -165,7 +169,9 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
     return new Map(env.flatMap(({ name, value }) =>
       typeof name === "string" && typeof value === "string" && name.startsWith("HUB_PUBLIC_SHARE_") ? [[name, value]] : []))
   }
-  const hubShares = (await servingHub()).get("HUB_PUBLIC_SHARE_ENABLED") === "true"
+  const serving = await servingHub()
+  const hubShares = serving.get("HUB_PUBLIC_SHARE_ENABLED") === "true"
+  const expand = expandShareVariables(choice, current, { hubShares, dnsReady })
 
   const variablesFile = join(directory, "public-share.tfvars.json")
   const warn = (message: string) => (ui.notice ? ui.notice("warning", message) : ui.status(message))
@@ -229,22 +235,26 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
   }
 
   ui.status("Preparing public sharing")
-  // Stop before any change on grants the wizard did not make. The reader identity survives Remove.
+  // Stop before any change on grants the wizard did not make. The reader identity survives Remove,
+  // and reader grants recorded in state survive an apply that failed before creating the app.
   const existingReader = (await resourcesExist())
     ? await read("identity", "list", "--resource-group", shareName, "--query", `[?name=='${shareName}'].principalId`)
     : []
   if (!Array.isArray(existingReader) || existingReader.length > 1 ||
       existingReader.some((id) => typeof id !== "string" || !guid.test(id)))
     block("the share reader identity could not be verified.")
+  const managed = expand.reader === "absent" && current.readerGrants ? { ...expand, reader: "disabled" as const } : expand
   const problems = await verifyShareGrants(
-    read, expectedGrants(expand, (existingReader as string[])[0]), { unexpectedOnly: true },
+    read, expectedGrants(managed, (existingReader as string[])[0]), { unexpectedOnly: true },
   )
   if (problems.length) block(`${problems.join("\n")}\nRemove or review that access before retrying. No changes were made.`)
   const { bound } = await applyVariables(expand)
   const notes: string[] = []
-  let share: HubShare | undefined
-  if (target.reader === "enabled") {
-    const reader = await output()
+  const reader = await output()
+  const storage = { storageAccount: reader.storage_account, storageContainer: reader.storage_container }
+  // Off and Remove keep Hub's storage settings so it can still revoke and delete copies.
+  let share: HubShare = { sharing: false, ...storage }
+  if (choice.reader === "on") {
     const generated = reader.generated_origin ?? block("Terraform did not report the reader's generated origin.")
     const readerReady = async () => {
       const status = (await read(
@@ -260,23 +270,21 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
       ready = await readerReady()
     }
     const records = recordsFor(reader)
-    if (choice.hostname && !bound && !target.bind_custom_hostname && records) {
+    if (choice.hostname && !bound && !dnsReady && records) {
       const message = `Add these DNS records for ${choice.hostname}, then run Update again. Until Azure binds its certificate, new links use ${generated}.\n${formatDnsRecords(records)}`
       notes.push(message)
       ui.notice?.("warning", message)
-    } else if (choice.hostname && !bound) {
-      notes.push(`The certificate for ${choice.hostname} is not bound yet. New links use ${generated}; run Update again later.`)
     }
     // A sharing Hub keeps sharing while a new reader revision starts; first enablement waits for it.
     if (ready || hubShares) {
-      const origin = choice.hostname && bound ? `https://${choice.hostname}` : generated
-      share = {
-        origin,
-        storageAccount: reader.storage_account,
-        storageContainer: reader.storage_container,
-        allowSharedSite: choice.allowSharedSite === true,
-      }
+      const custom = choice.hostname ? `https://${choice.hostname}` : undefined
+      // Only a ready revision, or the one Hub already links to, is known to accept the custom origin.
+      const origin =
+        custom && bound && (ready || serving.get("HUB_PUBLIC_SHARE_ORIGIN") === custom) ? custom : generated
+      share = { sharing: true, origin, ...storage, allowSharedSite: choice.allowSharedSite === true }
       notes.push(`Public sharing: new links use ${origin}.`)
+      if (custom && origin !== custom && (bound || dnsReady))
+        notes.push(`New links move to ${custom} on a later Update, once its certificate is bound and the reader is ready.`)
     }
     if (!ready)
       notes.push(
@@ -284,7 +292,10 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
           ? "The share reader's new revision is not ready yet. Check it in Azure before relying on new links."
           : "The share reader revision is not ready yet. Public sharing stays off in Hub; run Update again to recheck.",
       )
+  } else {
+    notes.push("Public sharing is off. Hub keeps access to export storage so it can revoke and delete copied Builds.")
   }
+  const target = targetShareVariables(choice, current, expand, { sharing: share.sharing, dnsReady })
   const released = hubShareInputs(inputs, share)
   // Another release may have run between the Hub release and this cleanup.
   const hubUnchanged = async () => {
@@ -292,13 +303,13 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
     const expected = new Map(Object.entries(released.runtime_environment_variables ?? {})
       .filter(([name]) => name.startsWith("HUB_PUBLIC_SHARE_")))
     if (serving.size !== expected.size || [...expected].some(([name, value]) => serving.get(name) !== value))
-      block("Hub's public sharing settings changed after this release. Nothing was removed; review the serving Hub and run Update again.")
+      block("Hub's public sharing settings changed after this release. Nothing was changed; review the serving Hub and run Update again.")
   }
   return {
     inputs: released,
     async finish() {
       if (!sameShareVariables(expand, target)) {
-        ui.status("Removing public sharing access that Hub no longer uses")
+        ui.status(target.reader === "enabled" ? "Opening the public share reader" : "Closing public sharing access that Hub no longer uses")
         await applyVariables(target, hubUnchanged)
       }
       return notes

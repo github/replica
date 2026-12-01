@@ -14,13 +14,17 @@ export const ownedHubShareSettings = [
   "HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE",
 ] as const
 
-export interface HubShare {
-  // The custom origin once its certificate is bound, otherwise the generated one.
-  origin: string
-  storageAccount: string
-  storageContainer: string
-  allowSharedSite: boolean
-}
+export type HubShare =
+  | {
+      sharing: true
+      // The custom origin once its certificate is bound and the reader is ready, otherwise the generated one.
+      origin: string
+      storageAccount: string
+      storageContainer: string
+      allowSharedSite: boolean
+    }
+  // Sharing is off, but Hub keeps the storage settings so it can revoke and delete copies.
+  | { sharing: false; storageAccount: string; storageContainer: string }
 
 export class PublicShareChoiceError extends Error {}
 
@@ -42,13 +46,14 @@ export function hubShareInputs<T extends HubPreviewInputs>(inputs: T, share?: Hu
       ([name]) => !(ownedHubShareSettings as readonly string[]).includes(name),
     ),
   )
+  // Hub refuses storage settings without an explicit HUB_PUBLIC_SHARE_ENABLED, so it is always set.
   if (share)
     Object.assign(environment, {
-      HUB_PUBLIC_SHARE_ENABLED: "true",
-      HUB_PUBLIC_SHARE_ORIGIN: share.origin,
+      HUB_PUBLIC_SHARE_ENABLED: String(share.sharing),
+      ...(share.sharing && { HUB_PUBLIC_SHARE_ORIGIN: share.origin }),
       HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: share.storageAccount,
       HUB_PUBLIC_SHARE_STORAGE_CONTAINER: share.storageContainer,
-      ...(share.allowSharedSite && { HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE: "true" }),
+      ...(share.sharing && share.allowSharedSite && { HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE: "true" }),
     })
   const next: T = { ...inputs }
   if (Object.keys(environment).length || inputs.runtime_environment_variables)

@@ -444,4 +444,6 @@ jobs:
             --backend "$RUNNER_TEMP/backend.hcl" \
             --variables "$RUNNER_TEMP/installation.tfvars.json" \
             --image "$HUB_IMAGE" \
-            --accept-maintenance
+            --accept-maintenance \
+            --keep-live-prefix HUB_PRIVATE_PREVIEW_ \
+            --keep-live-prefix HUB_PUBLIC_SHARE_

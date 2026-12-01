@@ -34,7 +34,7 @@ variables {
   image               = "testhubregistry.azurecr.io/replica-hub@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
-run "a_disabled_reader_serves_nothing_and_hub_gets_no_access" {
+run "a_disabled_reader_runs_without_ingress_and_hub_gets_no_access" {
   command = plan
 
   assert {
@@ -44,14 +44,40 @@ run "a_disabled_reader_serves_nothing_and_hub_gets_no_access" {
       azurerm_container_app.reader[0].container_app_environment_id == azurerm_container_app_environment.share.id &&
       azurerm_container_app_environment.share.infrastructure_subnet_id == null &&
       length(azurerm_container_app.reader[0].ingress) == 0 &&
-      length(one(azurerm_container_app.reader[0].template[0].container).env) == 0 &&
+      length(azurerm_container_app_custom_domain.reader) == 0 &&
       length(azurerm_container_app.reader[0].secret) == 0 &&
-      !can(regex("start-public-share-reader", join(" ", one(azurerm_container_app.reader[0].template[0].container).command))) &&
-      length(azurerm_role_assignment.writer) == 0 &&
-      output.share.generated_origin == null &&
+      length(azurerm_role_assignment.writer) == 0
+    )
+    error_message = "A disabled reader runs in its own environment without a subnet, ingress, custom domain or secrets, and Hub gets no export grant without a writer."
+  }
+
+  assert {
+    condition = (
+      one(azurerm_container_app.reader[0].template[0].container).name == "reader" &&
+      one(azurerm_container_app.reader[0].template[0].container).image == var.image &&
+      one(azurerm_container_app.reader[0].template[0].container).command == tolist(["node", "dist/server/scripts/start-public-share-reader/index.js"]) &&
+      { for setting in one(azurerm_container_app.reader[0].template[0].container).env : setting.name => setting.value } == {
+        NODE_ENV                        = "production"
+        HOST                            = "0.0.0.0"
+        PORT                            = "3003"
+        PUBLIC_SHARE_GENERATED_ORIGIN   = "https://test-hub-share.calm-1234.eastus2.azurecontainerapps.io"
+        PUBLIC_SHARE_TRUSTED_PROXY_HOPS = "1"
+        PUBLIC_SHARE_STORAGE_PROVIDER   = "azure"
+        PUBLIC_SHARE_STORAGE_ACCOUNT    = "testhubpub"
+        PUBLIC_SHARE_STORAGE_CONTAINER  = "public-share-exports"
+        AZURE_CLIENT_ID                 = "00000000-0000-0000-0000-000000000003"
+      }
+    )
+    error_message = "A disabled reader runs the real public share reader with its own settings, so the wizard can wait for it before opening ingress."
+  }
+
+  assert {
+    condition = (
+      output.share.generated_origin == "https://test-hub-share.calm-1234.eastus2.azurecontainerapps.io" &&
+      output.share.generated_hostname == "test-hub-share.calm-1234.eastus2.azurecontainerapps.io" &&
       output.share.custom_origin == null
     )
-    error_message = "A disabled reader runs only a placeholder, in its own environment without a subnet, ingress or settings, and Hub gets no export grant."
+    error_message = "A disabled reader reports its generated origin and hostname, so the wizard can print DNS records and give Hub the origin before ingress opens."
   }
 
   assert {

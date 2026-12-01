@@ -30,7 +30,7 @@ flowchart LR
   viewer["Link viewer"] -- "/s/shareId" --> reader["Public reader"]
   reader -- "reads by exact key" --> exports
   readerId["Reader identity: read only, no listing"] -.-> exports
-  reader -. "no route" .-> hub
+  reader -. "no credentials" .-> hub
   reader -. "no grant" .-> private
   setup["Terraform and setup wizard"] -. "provisions" .-> exports
   setup -. "provisions" .-> reader
@@ -38,11 +38,13 @@ flowchart LR
 
 ### Components and permissions
 
+Isolation is by identity and settings, not network. The reader has no network path to Hub's database. Hub's Key Vault, storage and API have public endpoints, as the installer and Hub's users need them, and the reader holds no credentials or grants for any of them. Its settings allowlist refuses to start beside any Hub setting. Network restrictions on Hub's Key Vault and storage would need private endpoints or address allowlists for setup and releases, so they are not used.
+
 | Component | Can do | Cannot do |
 | --- | --- | --- |
 | Hub API and on-demand worker | Read Build files; create, overwrite and delete objects in the export container | Nothing new outside that container |
 | Public export storage | Separate storage account and container; shared keys and anonymous access off | Serve anything without the reader |
-| Public reader | Read exact export objects with its own identity | List, write or delete blobs; reach Hub, its database, Key Vault or private storage |
+| Public reader | Read exact export objects with its own identity | List, write or delete blobs; reach Hub's database, which accepts only private-network connections; use Hub's Key Vault, storage or API, for which it holds no credentials or grants |
 
 The reader runs from the Hub image with its own start command, like the private reader, but its modules import only Node built-ins, Express, zod, the Azure SDK, Hub's dependency-free start-page and private-preview address rules, and other public-share modules. A test enforces that import boundary.
 
@@ -140,7 +142,7 @@ Responses send a strict content security policy, `X-Robots-Tag: noindex, nofollo
 
 ### Revocation
 
-Hub revokes by overwriting `policy.json` with `state: "revoked"` during the user's request; a worker retries if the write fails and the UI shows the revocation as pending. Each reader replica caches a policy for at most 5 seconds, so revocation reaches every replica within 5 seconds of the write. Expiry is exact because it is compared on each request. Bytes already sent cannot be recalled. A worker then deletes the copied files within 24 hours of revocation or expiry. Private Builds and Hub share records are never deleted.
+Hub revokes by overwriting `policy.json` with `state: "revoked"` during the user's request; a worker retries if the write fails and the UI shows the revocation as pending. Each reader replica caches a policy for at most 5 seconds, so revocation reaches every replica within 5 seconds of the write. Expiry is exact because it is compared on each request. Bytes already sent cannot be recalled. A worker then deletes the copied files within 24 hours of revocation or expiry. Private Builds and Hub share records are never deleted. Turning sharing off closes the reader's ingress and stops new links, but Hub keeps its export access with `HUB_PUBLIC_SHARE_ENABLED=false`, so revocations and deletions continue. When sharing is turned back on, ingress opens only after Hub is released with sharing on.
 
 ## Pull requests
 

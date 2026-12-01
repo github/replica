@@ -34,6 +34,8 @@ interface Variables {
 interface Current {
   reader: "absent" | "disabled" | "enabled"
   writer?: boolean
+  // Reader grants without the reader app, as after an apply that failed before creating it.
+  readerGrants?: boolean
   boundHostname?: string
 }
 
@@ -81,6 +83,16 @@ const sharingHub = {
   ...customHub,
   runtime_environment_variables: { ...customHub.runtime_environment_variables, ...shareSettings() },
 }
+// After sharing was on, Hub keeps export storage access to revoke links and delete copies.
+const drainingHub = {
+  ...customHub,
+  runtime_environment_variables: {
+    ...customHub.runtime_environment_variables,
+    HUB_PUBLIC_SHARE_ENABLED: "false",
+    HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "samplehubpub",
+    HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+  },
+}
 const on = (choice: Partial<PublicShareChoice> = {}): PublicShareChoice => ({ reader: "on", ...choice })
 const dnsReady: DnsResolver = {
   cname: async () => [generated],
@@ -105,6 +117,11 @@ function stateSnapshot(current: Current | undefined, emptyState: boolean) {
     })
   if (current.boundHostname)
     resources.push({ address: "azurerm_container_app_custom_domain.reader[0]", values: { name: current.boundHostname } })
+  if (current.reader !== "absent" || current.readerGrants)
+    resources.push(
+      { address: "azurerm_role_assignment.image_pull[0]", values: {} },
+      { address: "azurerm_role_assignment.reader_exports[0]", values: {} },
+    )
   if (current.writer) resources.push({ address: "azurerm_role_assignment.writer[0]", values: { principal_id: hubPrincipal } })
   return { format_version: "1.0", values: { root_module: { resources } } }
 }
@@ -123,11 +140,13 @@ async function fixture({
   current,
   orphaned = false,
   emptyState = false,
+  snapshot,
   unexpectedReaderGrant = false,
   unmanagedHubGrant = false,
   readyAfterChecks = 1,
   bindFailure,
   conditionDroppedOnApply = false,
+  readerGrantsSurviveApply = false,
   planBlocked = false,
   serving,
   servingAfterRelease,
@@ -138,6 +157,8 @@ async function fixture({
   orphaned?: boolean
   // Saved state exists but records no resources, as after an On that failed once state was seeded.
   emptyState?: boolean
+  // What `terraform show -json` returns instead of the snapshot for current.
+  snapshot?: unknown
   unexpectedReaderGrant?: boolean
   // Hub can reach the export container through a grant the wizard does not manage.
   unmanagedHubGrant?: boolean
@@ -145,6 +166,7 @@ async function fixture({
   readyAfterChecks?: number
   bindFailure?: "never bound"
   conditionDroppedOnApply?: boolean
+  readerGrantsSurviveApply?: boolean
   planBlocked?: boolean
   // The serving Hub's HUB_PUBLIC_SHARE_* settings; by default, those in the saved inputs.
   serving?: Record<string, string>
@@ -169,6 +191,7 @@ async function fixture({
   const live = {
     reader: current?.reader ?? "absent",
     writer: Boolean(current?.writer),
+    readerGrants: (current?.reader ?? "absent") !== "absent" || Boolean(current?.readerGrants),
     unconditioned: false,
     hostname: current?.boundHostname ?? null,
     bindings: new Map<string, string>(current?.boundHostname ? [[current.boundHostname, "SniEnabled"]] : []),
@@ -178,14 +201,15 @@ async function fixture({
   fake.terraform = ({ beforeApply }) => ({
     init: inits,
     rawState: async () => JSON.parse(blob!),
-    stateSnapshot: async () => stateSnapshot(current, emptyState),
+    stateSnapshot: async () => snapshot ?? stateSnapshot(current, emptyState),
     async output() {
-      const enabled = live.reader === "enabled"
+      // A disabled reader runs without ingress but already has its generated hostname.
+      const present = live.reader !== "absent"
       return {
-        generated_origin: enabled ? `https://${generated}` : null,
-        custom_origin: enabled && live.hostname ? `https://${live.hostname}` : null,
-        generated_hostname: enabled ? generated : null,
-        custom_domain_verification_id: enabled ? "VERIFY123" : null,
+        generated_origin: present ? `https://${generated}` : null,
+        custom_origin: live.reader === "enabled" && live.hostname ? `https://${live.hostname}` : null,
+        generated_hostname: present ? generated : null,
+        custom_domain_verification_id: present ? "VERIFY123" : null,
         storage_account: "samplehubpub",
         storage_container: "public-share-exports",
       }
@@ -197,6 +221,7 @@ async function fixture({
       applied.push(variables)
       live.reader = variables.reader
       live.writer = variables.writer_principal_id !== null
+      live.readerGrants = variables.reader !== "absent" || readerGrantsSurviveApply
       live.unconditioned = conditionDroppedOnApply
       live.hostname = variables.reader === "enabled" && variables.bind_custom_hostname ? variables.custom_hostname : null
       for (const name of live.bindings.keys()) if (name !== live.hostname) live.bindings.delete(name)
@@ -217,7 +242,7 @@ async function fixture({
     Object.entries((inputs.runtime_environment_variables ?? {}) as Record<string, string>)
       .filter(([name]) => name.startsWith("HUB_PUBLIC_SHARE_")),
   )
-  const groupExists = () => orphaned || current !== undefined || applied.length > 0
+  const groupExists = () => orphaned || (current !== undefined && !emptyState) || applied.length > 0
   const azure = vi.fn(async (...args: string[]) => {
     const operation = args.slice(0, 3).join(" ")
     const value = (flag: string) => args[args.indexOf(flag) + 1]!
@@ -243,7 +268,7 @@ async function fixture({
           ...(unmanagedHubGrant ? [grant(hubPrincipal, "Storage Blob Data Owner", exportAccountId)] : []),
         ])
       return JSON.stringify([
-        ...(live.reader !== "absent"
+        ...(live.readerGrants
           ? [
               grant(readerPrincipal, "AcrPull", registryId),
               grant(readerPrincipal, "Storage Blob Data Reader", containerId, live.unconditioned ? null : listingDeniedCondition),
@@ -321,6 +346,30 @@ describe("preparePublicShare", () => {
     expect(prepared.inputs).toEqual(customHub)
   })
 
+  it("blocks Off before any apply when saved state records no resources but the share group exists", async () => {
+    const { prepare, applied, leases } = await fixture({
+      choice: { reader: "off" },
+      current: { reader: "absent" },
+      emptyState: true,
+      orphaned: true,
+    })
+
+    await expect(prepare(drainingHub)).rejects.toThrow(/records no resources, but public sharing resources exist/)
+    expect(applied).toEqual([])
+    expect(leases).toEqual([])
+  })
+
+  it("blocks Off when saved state has an unexpected shape instead of treating it as empty", async () => {
+    const { prepare, applied } = await fixture({
+      choice: { reader: "off" },
+      current: { reader: "absent" },
+      snapshot: { format_version: "1.0", values: { root_module: { resources: {} } } },
+    })
+
+    await expect(prepare(drainingHub)).rejects.toThrow(/saved state has an unexpected shape/)
+    expect(applied).toEqual([])
+  })
+
   it.each([
     ["sharing stays off", undefined],
     ["sharing is turned on", on()],
@@ -333,21 +382,25 @@ describe("preparePublicShare", () => {
     expect(applied).toEqual([])
   })
 
-  it("turns on the reader, Hub's export grant, and Hub's share settings on the generated origin in one apply", async () => {
+  it("turns on the reader without ingress, releases Hub sharing on the generated origin, then opens ingress", async () => {
     const { prepare, applied, leases } = await fixture({ choice: on() })
 
     const prepared = await prepare(customHub)
-    await prepared.finish()
 
     expect(applied).toEqual([expect.objectContaining({
-      reader: "enabled",
+      reader: "disabled",
       custom_hostname: null,
       bind_custom_hostname: false,
       writer_principal_id: hubPrincipal,
       image,
     })])
     expect(prepared.inputs).toEqual(sharingHub)
-    expect(leases[0]!.release).toHaveBeenCalledOnce()
+
+    await prepared.finish()
+
+    expect(applied[1]).toMatchObject({ reader: "enabled", writer_principal_id: hubPrincipal, image })
+    expect(leases).toHaveLength(2)
+    for (const lease of leases) expect(lease.release).toHaveBeenCalledOnce()
   })
 
   it("refuses to turn on sharing while Hub uses its generated hostname, before any change", async () => {
@@ -405,25 +458,35 @@ describe("preparePublicShare", () => {
     const prepared = await prepare(sharingHub)
     await prepared.finish()
 
-    expect(applied).toHaveLength(1)
+    expect(applied).toEqual([expect.objectContaining({ reader: "enabled", writer_principal_id: hubPrincipal })])
     expect(prepared.inputs).toEqual(sharingHub)
   })
 
-  it("keeps the reader and Hub's grant for the running Hub when turning sharing off, then disables them after the release", async () => {
+  it("keeps ingress open for a sharing Hub when turning sharing off, then closes it and keeps Hub's grant", async () => {
     const { prepare, applied } = await fixture({ choice: { reader: "off" }, current: { reader: "enabled", writer: true } })
 
     const prepared = await prepare(sharingHub)
 
     expect(applied).toEqual([expect.objectContaining({ reader: "enabled", writer_principal_id: hubPrincipal })])
-    expect(prepared.inputs).toEqual(customHub)
+    expect(prepared.inputs).toEqual(drainingHub)
 
     await prepared.finish()
 
     expect(applied).toHaveLength(2)
-    expect(applied[1]).toMatchObject({ reader: "disabled", writer_principal_id: null, custom_hostname: null })
+    expect(applied[1]).toMatchObject({ reader: "disabled", writer_principal_id: hubPrincipal, custom_hostname: null })
   })
 
-  it("removes the reader, its custom domain, and Hub's grant only after the release", async () => {
+  it("closes ingress before the release when turning sharing off for a Hub that does not share", async () => {
+    const { prepare, applied } = await fixture({ choice: { reader: "off" }, current: { reader: "enabled", writer: true } })
+
+    const prepared = await prepare(drainingHub)
+    await prepared.finish()
+
+    expect(applied).toEqual([expect.objectContaining({ reader: "disabled", writer_principal_id: hubPrincipal })])
+    expect(prepared.inputs).toEqual(drainingHub)
+  })
+
+  it("removes the reader and its custom domain only after the release and keeps Hub's grant", async () => {
     const { prepare, applied } = await fixture({
       choice: { reader: "removed" },
       current: { reader: "enabled", writer: true, boundHostname: shareHostname },
@@ -441,7 +504,7 @@ describe("preparePublicShare", () => {
       bind_custom_hostname: true,
       writer_principal_id: hubPrincipal,
     })])
-    expect(prepared.inputs).toEqual(customHub)
+    expect(prepared.inputs).toEqual(drainingHub)
 
     await prepared.finish()
 
@@ -449,18 +512,19 @@ describe("preparePublicShare", () => {
       reader: "absent",
       custom_hostname: null,
       bind_custom_hostname: false,
-      writer_principal_id: null,
+      writer_principal_id: hubPrincipal,
     })
   })
 
-  it("keeps Hub sharing off when the reader revision of a first opt-in is not ready", async () => {
-    const { prepare, readiness } = await fixture({ choice: on(), readyAfterChecks: Infinity })
+  it("keeps Hub sharing off and the reader without ingress when the revision of a first opt-in is not ready", async () => {
+    const { prepare, applied, readiness } = await fixture({ choice: on(), readyAfterChecks: Infinity })
 
     const prepared = await prepare(customHub)
     const notes = (await prepared.finish()).join("\n")
 
     expect(readiness()).toBe(3)
-    expect(prepared.inputs).toEqual(customHub)
+    expect(prepared.inputs).toEqual(drainingHub)
+    expect(applied).toEqual([expect.objectContaining({ reader: "disabled", writer_principal_id: hubPrincipal })])
     expect(notes).toMatch(/not ready/)
   })
 
@@ -487,7 +551,10 @@ describe("preparePublicShare", () => {
     const prepared = await prepare(customHub)
     const notes = (await prepared.finish()).join("\n")
 
-    expect(applied).toEqual([expect.objectContaining({ custom_hostname: shareHostname, bind_custom_hostname: false })])
+    expect(applied).toEqual([
+      expect.objectContaining({ reader: "disabled", custom_hostname: null }),
+      expect.objectContaining({ reader: "enabled", custom_hostname: shareHostname, bind_custom_hostname: false }),
+    ])
     expect(binds()).toEqual([])
     expect(prepared.inputs).toEqual(sharingHub)
     expect(notes).toMatch(new RegExp(`CNAME\\s+${shareHostname}\\b.*${generated}`))
@@ -522,7 +589,36 @@ describe("preparePublicShare", () => {
     const notes = (await prepared.finish()).join("\n")
 
     expect(prepared.inputs).toEqual(sharingHub)
-    expect(notes).toContain(`certificate for ${shareHostname} is not bound yet`)
+    expect(notes).toContain(`https://${shareHostname}`)
+  })
+
+  it("keeps new links on the generated origin when the custom domain binds but the new reader revision is not ready", async () => {
+    const { prepare, binds } = await fixture({
+      choice: on({ hostname: shareHostname }),
+      current: { reader: "enabled", writer: true },
+      readyAfterChecks: Infinity,
+    })
+
+    const prepared = await prepare(sharingHub, dnsReady)
+
+    expect(binds()).toHaveLength(1)
+    expect(prepared.inputs).toEqual(sharingHub)
+  })
+
+  it("keeps a sharing Hub on the custom origin it already uses while a new reader revision is not ready", async () => {
+    const customLinks = {
+      ...customHub,
+      runtime_environment_variables: { ...customHub.runtime_environment_variables, ...shareSettings(`https://${shareHostname}`) },
+    }
+    const { prepare } = await fixture({
+      choice: on({ hostname: shareHostname }),
+      current: { reader: "enabled", writer: true, boundHostname: shareHostname },
+      readyAfterChecks: Infinity,
+    })
+
+    const prepared = await prepare(customLinks)
+
+    expect(prepared.inputs).toEqual(customLinks)
   })
 
   it("blocks before any apply when the reader identity has a grant the wizard does not manage", async () => {
@@ -559,6 +655,32 @@ describe("preparePublicShare", () => {
     expect(leases[0]!.reportRetained).toHaveBeenCalled()
   })
 
+  it("removes reader grants left by an apply that failed before creating the reader app", async () => {
+    const { prepare, applied, leases } = await fixture({
+      choice: { reader: "off" },
+      current: { reader: "absent", writer: true, readerGrants: true },
+    })
+
+    const prepared = await prepare(drainingHub)
+
+    expect(applied).toEqual([expect.objectContaining({ reader: "absent", writer_principal_id: hubPrincipal })])
+    expect(leases[0]!.release).toHaveBeenCalledOnce()
+    expect(prepared.inputs).toEqual(drainingHub)
+  })
+
+  it("keeps the release lock when a reader grant remains after an apply that removes the reader", async () => {
+    const { prepare, applied, leases } = await fixture({
+      choice: { reader: "off" },
+      current: { reader: "absent", writer: true, readerGrants: true },
+      readerGrantsSurviveApply: true,
+    })
+
+    await expect(prepare(drainingHub)).rejects.toThrow(/unexpected grant/)
+
+    expect(applied).toHaveLength(1)
+    expect(leases[0]!.release).not.toHaveBeenCalled()
+  })
+
   it("releases the release lock when the plan is blocked before anything is applied", async () => {
     const { prepare, applied, leases } = await fixture({ choice: on(), current: { reader: "disabled" }, planBlocked: true })
 
@@ -568,7 +690,7 @@ describe("preparePublicShare", () => {
     expect(leases[0]!.release).toHaveBeenCalledOnce()
   })
 
-  it("removes nothing after the release when the serving Hub's share settings differ from the released ones", async () => {
+  it("changes nothing after the release when the serving Hub's share settings differ from the released ones", async () => {
     const { prepare, applied } = await fixture({
       choice: { reader: "off" },
       current: { reader: "enabled", writer: true },

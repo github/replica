@@ -136,13 +136,12 @@ run "bind_a_custom_hostname_and_keep_the_generated_origin" {
   }
 }
 
-run "turning_sharing_off_keeps_exports_and_removes_hub_access" {
+run "turning_sharing_off_closes_ingress_and_keeps_exports_and_hub_access" {
   command = plan
 
   variables {
-    reader              = "disabled"
-    custom_hostname     = "share.example.net"
-    writer_principal_id = null
+    reader          = "disabled"
+    custom_hostname = "share.example.net"
   }
 
   assert {
@@ -150,19 +149,19 @@ run "turning_sharing_off_keeps_exports_and_removes_hub_access" {
       length(azurerm_container_app.reader) == 1 &&
       length(azurerm_container_app.reader[0].ingress) == 0 &&
       length(azurerm_container_app_custom_domain.reader) == 0 &&
-      length(azurerm_role_assignment.writer) == 0 &&
+      !contains([for setting in one(azurerm_container_app.reader[0].template[0].container).env : setting.name], "PUBLIC_SHARE_CUSTOM_ORIGIN") &&
+      azurerm_role_assignment.writer[0].principal_id == var.writer_principal_id &&
       azurerm_storage_container.exports.name == "public-share-exports"
     )
-    error_message = "Off keeps the storage and a placeholder reader without ingress, its hostname or Hub's grant."
+    error_message = "Off keeps the storage, the reader without ingress or its hostname, and Hub's grant so it can revoke and delete copies."
   }
 }
 
-run "rollback_removes_the_reader_and_every_grant_but_keeps_exports" {
+run "rollback_removes_the_reader_and_its_grants_but_keeps_exports_and_hub_access" {
   command = plan
 
   variables {
-    reader              = "absent"
-    writer_principal_id = null
+    reader = "absent"
   }
 
   assert {
@@ -171,12 +170,14 @@ run "rollback_removes_the_reader_and_every_grant_but_keeps_exports" {
       length(azurerm_container_app_custom_domain.reader) == 0 &&
       length(azurerm_role_assignment.image_pull) == 0 &&
       length(azurerm_role_assignment.reader_exports) == 0 &&
-      length(azurerm_role_assignment.writer) == 0 &&
+      azurerm_role_assignment.writer[0].principal_id == var.writer_principal_id &&
+      output.share.generated_origin == null &&
+      output.share.generated_hostname == null &&
       azurerm_storage_account.exports.name == "testhubpub" &&
       azurerm_storage_container.exports.name == "public-share-exports" &&
       azurerm_user_assigned_identity.reader.name == "test-hub-share" &&
       azurerm_container_app_environment.share.name == "test-hub-share-environment"
     )
-    error_message = "Rollback removes the reader app and every grant and keeps the storage, environment and identity."
+    error_message = "Rollback removes the reader app and its grants, reports no reader origin, and keeps the storage, environment, identity and Hub's grant."
   }
 }

@@ -262,6 +262,14 @@ describe("keepPrivatePreview accepts only an image change", () => {
     ["changes a grant", { address: "azurerm_role_assignment.reader_artifacts[0]", change: { actions: ["delete", "create"], before: {}, after: {} } }],
     ["changes the reader ingress", update("azurerm_container_app.reader[0]", before, { ...readerApp(newImage), ingress: [] })],
     ["changes another resource", update("azurerm_container_app_custom_domain.reader[0]", { name: "a" }, { name: "b" })],
+    [
+      "changes the reader's revision mode",
+      update("azurerm_container_app.reader[0]", { ...before, revision_mode: "Single" }, { ...readerApp(newImage), revision_mode: "Multiple" }),
+    ],
+    [
+      "changes the reader's tags",
+      update("azurerm_container_app.reader[0]", { ...before, tags: { owner: "sample-team" } }, { ...readerApp(newImage), tags: { owner: "other" } }),
+    ],
   ] as const)
     it(`blocks a plan that ${label} without taking the lease or applying`, async () => {
       const s = scenario({ plan: { resource_changes: [change] } })
@@ -270,6 +278,26 @@ describe("keepPrivatePreview accepts only an image change", () => {
       assert.deepEqual(s.ran("terraform", "apply"), [])
       assert.deepEqual(s.ran("az", "storage", "blob", "lease"), [])
     })
+
+  it("applies an image change whose new revision name Azure computes during the apply", async () => {
+    const s = scenario({
+      plan: {
+        resource_changes: [{
+          address: "azurerm_container_app.reader[0]",
+          change: {
+            actions: ["update"],
+            before: { ...before, latest_revision_name: "sample-hub-preview--1" },
+            after: { ...readerApp(newImage), latest_revision_name: null },
+            after_unknown: { latest_revision_name: true },
+          },
+        }],
+      },
+    })
+
+    await s.keep()
+
+    assert.equal(s.ran("terraform", "apply").length, 1)
+  })
 
   it("takes no lease and applies nothing when the reader already runs the image", async () => {
     const s = scenario({ plan: { resource_changes: [{ address: "azurerm_container_app.reader[0]", change: { actions: ["no-op"] } }] } })

@@ -40,7 +40,8 @@ export async function verifyShareGrants(
   for (const grant of reader) {
     const match = wanted.find(([role, scope]) => grant.roleDefinitionName === role && same(grant.scope, scope))
     if (!match) problems.push(`The share reader identity has an unexpected grant: ${grant.id}.`)
-    else if (!unexpectedOnly && !match[2](grant))
+    // Even before a change: an unconditioned grant, such as one through a group, must not survive.
+    else if (!match[2](grant))
       problems.push(`The share reader grant ${grant.id} does not deny blob listing with condition version 2.0.`)
   }
   for (const [role, scope] of unexpectedOnly || !expected.readerPrincipalId ? [] : wanted)

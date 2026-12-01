@@ -21,19 +21,30 @@ const customHub = {
   },
 }
 const generatedHub = { ...customHub, hub_application_origin: "https://sample-hub.example.eastus2.azurecontainerapps.io" }
-const share = {
-  origin: "https://sample-hub-share.example.eastus2.azurecontainerapps.io",
-  storageAccount: "samplehubpub",
-  storageContainer: "public-share-exports",
-  allowSharedSite: false,
-}
+const storage = { storageAccount: "samplehubpub", storageContainer: "public-share-exports" }
 const reference = {
   key_vault_id: "/subscriptions/sample/resourceGroups/sample/providers/Microsoft.KeyVault/vaults/sample",
   secret_id: "https://sample.vault.azure.net/secrets/share-origin/1",
 }
 
 describe("hubShareInputs", () => {
-  it("replaces manually saved share values with the released ones and keeps other settings", () => {
+  it.each([
+    [
+      "sharing is on",
+      {
+        sharing: true,
+        origin: "https://sample-hub-share.example.eastus2.azurecontainerapps.io",
+        ...storage,
+        allowSharedSite: false,
+      },
+      {
+        HUB_PUBLIC_SHARE_ENABLED: "true",
+        HUB_PUBLIC_SHARE_ORIGIN: "https://sample-hub-share.example.eastus2.azurecontainerapps.io",
+      },
+    ],
+    // Hub keeps the storage settings to revoke and delete copies, but gets no link origin or override.
+    ["sharing is off after it was on", { sharing: false, ...storage }, { HUB_PUBLIC_SHARE_ENABLED: "false" }],
+  ] as const)("replaces manually saved share values with the released ones when %s and keeps other settings", (_, share, released) => {
     const inputs = {
       ...customHub,
       runtime_environment_variables: {
@@ -45,8 +56,7 @@ describe("hubShareInputs", () => {
 
     expect(hubShareInputs(inputs, share).runtime_environment_variables).toEqual({
       HUB_TRUSTED_PROXY_HOPS: "1",
-      HUB_PUBLIC_SHARE_ENABLED: "true",
-      HUB_PUBLIC_SHARE_ORIGIN: share.origin,
+      ...released,
       HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "samplehubpub",
       HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
     })

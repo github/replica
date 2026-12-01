@@ -295,9 +295,9 @@ The wizard sets these Hub settings itself and replaces manual values: `HUB_PRIVA
 
 Public sharing lets signed-in Hub users give anyone a link to one Build. Hub copies the Build into a separate export storage, and a separate read-only reader serves the copy. [ADR 0003](../docs/adr/0003-public-sharing-export-reader.md) is the design and the [public share reader guide](../hub/docs/public-share-reader.md) describes the reader. Update asks for this setting after the private prototype service. Create keeps it off, because the choice depends on Hub's hostname, which exists only after the first release.
 
-- **Off** (default). Hub has no public sharing settings and the reader has no ingress. A configuration that never turned sharing on creates nothing, and no Terraform runs for it, including after an attempt to turn it on stopped before creating anything. After sharing has been on, Off keeps the reader as a placeholder without ingress, removes Hub's export grant, and keeps the export storage and every copied export.
+- **Off** (default). No public links: the reader has no ingress and Hub creates no links. A configuration that never turned sharing on creates nothing and plans nothing, including after an attempt to turn it on stopped before creating anything. After sharing has been on, Off keeps the reader running without ingress, keeps the export storage and every copied export, and keeps Hub's export grant and storage settings with `HUB_PUBLIC_SHARE_ENABLED=false`, so Hub can still revoke links and delete copies within 24 hours.
 - **On.** Creates or updates the export storage, the reader and its grants, and Hub's export grant, then releases Hub with the sharing settings below. Turning sharing on needs Hub's `HUB_APPLICATION_ORIGIN` and complete GitHub sign-in from [post-setup](#post-setup-configuration), because Hub refuses to share without them; local administrator sign-in alone is not enough. The installation always configures Hub's artifact storage. Update checks the choice against Hub's saved settings before saving it or changing Azure, and asks again if it doesn't fit.
-- **Remove** is the rollback. It deletes the reader app, its custom hostname, every reader grant and Hub's export grant, and turns sharing off in Hub. It keeps the export storage account, container and data, and the reader's resource group, environment and identity.
+- **Remove** is the rollback. It deletes the reader app, its custom hostname and every reader grant, and turns sharing off in Hub as Off does. It keeps the export storage account, container and data, the reader's resource group, environment and identity, and Hub's export grant and storage settings for revocation and cleanup.
 
 Non-default choices are saved in the installation configuration as `publicShare`, for example `{ "reader": "on" }`. Non-interactive Update applies the saved choice. Rerunning Update with the same choice changes nothing except the image that Hub and the reader run.
 
@@ -308,24 +308,24 @@ Non-default choices are saved in the installation configuration as `publicShare`
 **What is created.** In the `<name>-share` resource group:
 
 - The export storage account `<name without hyphens>pub` and its private `public-share-exports` container. Shared keys and anonymous access are off. Blobs are not versioned or soft-deleted, because Hub deletes copied files within 24 hours of revocation or expiry; the container can be restored for 7 days.
-- The reader's Container Apps environment, without a subnet, so the reader has no network path to Hub's database, Key Vault or storage. It sends logs to Hub's existing Log Analytics workspace and pulls from the installation registry.
+- The reader's Container Apps environment, without a subnet. It has no network path to Hub's database, which accepts only private-network connections. Hub's Key Vault and storage, like Hub itself, have public endpoints; the reader holds no grants or credentials for them, so isolation there is by identity, not network. The environment sends logs to Hub's existing Log Analytics workspace and pulls from the installation registry.
 - The reader app `<name>-share`. It runs Hub's immutable image digest with `node dist/server/scripts/start-public-share-reader/index.js`, as the non-root user, behind HTTPS-only ingress, with one replica and TCP startup, readiness and liveness probes.
 - The reader's user-assigned identity `<name>-share`.
 
-**What is granted.** The reader identity gets `AcrPull` on the installation registry and one `Storage Blob Data Reader` assignment on `public-share-exports` with an ABAC 2.0 condition that denies blob listing. It cannot list, write or delete exports, and gets nothing else. Hub's identity, which runs the API and workers, gets `Storage Blob Data Contributor` on `public-share-exports` only, while sharing is on. Before and after every change, the wizard checks both identities' effective grants, including grants through groups and at parent scopes, and stops on any grant it didn't create.
+**What is granted.** The reader identity gets `AcrPull` on the installation registry and one `Storage Blob Data Reader` assignment on `public-share-exports` with an ABAC 2.0 condition that denies blob listing. It cannot list, write or delete exports, and gets nothing else. Hub's identity, which runs the API and workers, gets `Storage Blob Data Contributor` on `public-share-exports` only. It keeps that grant once sharing has been on, including after Off and Remove, so it can revoke links and delete copies. Before and after every change, the wizard checks both identities' effective grants, including grants through groups and at parent scopes, and stops on any grant it didn't create.
 
 **Settings.** The wizard sets these Hub settings itself and replaces manual values; a Key Vault reference for any of them blocks Update:
 
 | Setting | Value |
 | --- | --- |
-| `HUB_PUBLIC_SHARE_ENABLED` | `true` while sharing is on; unset otherwise |
-| `HUB_PUBLIC_SHARE_ORIGIN` | The custom origin once its certificate is bound, otherwise the generated origin |
-| `HUB_PUBLIC_SHARE_STORAGE_ACCOUNT`, `HUB_PUBLIC_SHARE_STORAGE_CONTAINER` | The export account and `public-share-exports` |
+| `HUB_PUBLIC_SHARE_ENABLED` | `true` while sharing is on; `false` after it has been on; unset if it never was |
+| `HUB_PUBLIC_SHARE_ORIGIN` | While sharing is on: the custom origin once its certificate is bound and the reader is ready, otherwise the generated origin |
+| `HUB_PUBLIC_SHARE_STORAGE_ACCOUNT`, `HUB_PUBLIC_SHARE_STORAGE_CONTAINER` | The export account and `public-share-exports`, kept while sharing is off so Hub can clean up |
 | `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE` | `true` only with the non-production override; unset otherwise |
 
 The reader gets only its own settings: `PUBLIC_SHARE_GENERATED_ORIGIN`, `PUBLIC_SHARE_CUSTOM_ORIGIN` once a custom domain is bound, `PUBLIC_SHARE_TRUSTED_PROXY_HOPS=1`, `PUBLIC_SHARE_STORAGE_PROVIDER=azure`, the export account and container, and its own `AZURE_CLIENT_ID`. It refuses to start beside any Hub setting.
 
-**Order.** Before the Hub release, the wizard applies everything Hub may still use: a reader that is turning off stays on, with its custom hostname and Hub's export grant. On first enablement it waits for the reader's revision to become ready; if it doesn't, Hub's sharing stays off and the next Update rechecks. After the release, it disables or removes what the new Hub no longer uses, only if the serving Hub still has the settings this release gave it. Every plan is checked: only public sharing resources may change, nothing may be imported or moved, only the reader app may be updated, and the storage account, container, environment, identity and resource group are never updated, replaced or deleted. They also have Terraform's `prevent_destroy`. Saved state uses the same [fail-closed lineage checks](#private-prototype-service) as the private prototype service, with the `public-share.tfstate` key and the `<name>-share` group.
+**Order.** Public ingress opens only for a Hub that already shares, so a link revoked while sharing was off can't be viewed before the new Hub writes its revocation. Turning sharing on therefore runs the reader without ingress first and waits for its revision to become ready; if it doesn't, Hub's sharing stays off and the next Update rechecks. Update then releases Hub with sharing on, and opens ingress afterwards. Turning sharing off keeps the reader's ingress and custom hostname until the Hub release, then closes them. Each step after the release runs only if the serving Hub still has the settings this release gave it. A custom origin reaches Hub only once its certificate is bound and the reader's revision is ready. Every plan is checked: only public sharing resources may change, nothing may be imported or moved, only the reader app may be updated, and the storage account, container, environment, identity and resource group are never updated, replaced or deleted. They also have Terraform's `prevent_destroy`. Saved state uses the same [fail-closed lineage checks](#private-prototype-service) as the private prototype service, with the `public-share.tfstate` key and the `<name>-share` group.
 
 **Turn sharing on in Staging.** After this change and the Hub change that reads these settings are released to Staging:
 
@@ -333,7 +333,7 @@ The reader gets only its own settings: `PUBLIC_SHARE_GENERATED_ORIGIN`, `PUBLIC_
 2. Choose **Public sharing: On** and leave the custom domain blank. Staging's Hub uses its generated hostname, so Update shows the shared-site warning; select the non-production option.
 3. Review and approve the deployment. Update creates the `<name>-share` resources, waits for the reader, releases Hub with the sharing settings, and prints the link origin.
 
-To roll back, run Update and choose **Remove** (or **Off** to keep a disabled reader). Exports stay in `public-share-exports`.
+To roll back, run Update and choose **Remove** (or **Off** to keep the reader without ingress). Exports stay in `public-share-exports`, and Hub keeps its export grant so it can still revoke links and delete copies.
 
 ### Local checks
 
@@ -493,8 +493,9 @@ Missing saved state while Hub has private preview settings, or state from the ea
 The workflow keeps [public sharing](#public-sharing) the same way, in its own step after the private prototype service. It never turns sharing on or off:
 
 - It copies Hub's current `HUB_PUBLIC_SHARE_*` settings from the running Hub into the release inputs. Do not put those names in `AZURE_RUNTIME_ENVIRONMENT_JSON` or `AZURE_RUNTIME_SECRET_REFERENCES_JSON`; the workflow stops if they are there.
-- If Hub shares, it checks that the reader is on, Hub's export grant is in saved state, Hub's link origin is one of the reader's origins, Hub and the reader use the same export account and container, and the shared-site override is set exactly when Hub's origin is a generated hostname.
-- It moves the reader to the release image. The public-share plan may change only that image. The apply holds the release lock and the same saved-state checks as Update.
+- If Hub has sharing settings, it checks that `HUB_PUBLIC_SHARE_ENABLED` is explicit, Hub's export grant is in saved state, and Hub uses the export account and container in saved state. If Hub shares, it also checks that the reader is on, Hub's link origin is one of the reader's origins, and the shared-site override is set exactly when Hub's origin is a generated hostname.
+- It moves the reader to the release image. The public-share plan may change only that image; any other attribute change, such as revision mode or tags, stops the workflow. The apply holds the release lock and the same saved-state checks as Update.
+- The release step runs with `--keep-live-prefix` for `HUB_PRIVATE_PREVIEW_` and `HUB_PUBLIC_SHARE_`. After it takes the release lease and before it stops Hub, it checks that the running Hub still has exactly the settings the workflow copied. If setup Update changed them in between, it releases the lease and stops without changing anything.
 
 Missing `public-share.tfstate` while Hub has sharing settings also stops the workflow. The deployment identity needs Container Apps write access and resource read access on the `<name>-share` resource group, and Blob data access to the `public-share.tfstate` key in the state container.
 

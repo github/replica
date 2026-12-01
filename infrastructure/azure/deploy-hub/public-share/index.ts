@@ -123,16 +123,25 @@ export async function keepPublicShare({
   const domain = find("azurerm_container_app_custom_domain.reader[0]")?.name
   const writerPrincipal = find("azurerm_role_assignment.writer[0]")?.principal_id
 
-  if (hubSettings.HUB_PUBLIC_SHARE_ENABLED === "true") {
-    if (!enabled) block("Hub shares Builds publicly, but the reader is not on.")
-    if (typeof writerPrincipal !== "string") block("Hub shares Builds publicly, but its export grant is not in saved state.")
-    const origins = [readerEnv.get("PUBLIC_SHARE_GENERATED_ORIGIN"), readerEnv.get("PUBLIC_SHARE_CUSTOM_ORIGIN")]
+  // Hub refuses storage settings without an explicit HUB_PUBLIC_SHARE_ENABLED.
+  const sharing = hubSettings.HUB_PUBLIC_SHARE_ENABLED
+  if (Object.keys(hubSettings).length) {
+    if (sharing !== "true" && sharing !== "false")
+      block("Hub has public sharing settings without HUB_PUBLIC_SHARE_ENABLED set to true or false.")
+    if (typeof writerPrincipal !== "string") block("Hub has public sharing settings, but its export grant is not in saved state.")
     const mismatched = [
-      ["the link origin", origins.includes(hubSettings.HUB_PUBLIC_SHARE_ORIGIN)],
-      ["the export storage account", hubSettings.HUB_PUBLIC_SHARE_STORAGE_ACCOUNT === readerEnv.get("PUBLIC_SHARE_STORAGE_ACCOUNT")],
-      ["the export container", hubSettings.HUB_PUBLIC_SHARE_STORAGE_CONTAINER === readerEnv.get("PUBLIC_SHARE_STORAGE_CONTAINER")],
-    ].filter(([, same]) => !same).map(([label]) => label)
-    if (mismatched.length) block(`Hub and the reader disagree on ${mismatched.join(", ")}.`)
+      ["the export storage account", hubSettings.HUB_PUBLIC_SHARE_STORAGE_ACCOUNT, find("azurerm_storage_account.exports")?.name],
+      ["the export container", hubSettings.HUB_PUBLIC_SHARE_STORAGE_CONTAINER, find("azurerm_storage_container.exports")?.name],
+    ].filter(([, hub, saved]) => typeof hub !== "string" || hub !== saved).map(([label]) => label)
+    if (mismatched.length) block(`Hub and saved state disagree on ${mismatched.join(", ")}.`)
+  }
+  if (sharing === "true") {
+    if (!enabled) block("Hub shares Builds publicly, but the reader is not on.")
+    const origins = [readerEnv.get("PUBLIC_SHARE_GENERATED_ORIGIN"), readerEnv.get("PUBLIC_SHARE_CUSTOM_ORIGIN")]
+      .filter((origin): origin is string => typeof origin === "string")
+    const linkOrigin = hubSettings.HUB_PUBLIC_SHARE_ORIGIN
+    if (typeof linkOrigin !== "string" || !origins.includes(linkOrigin))
+      block("Hub and the reader disagree on the link origin.")
     // The origin this release gives Hub, which Hub compares with the link origin at startup.
     const hubOrigin = variables.hub_application_origin ?? environment.HUB_APPLICATION_ORIGIN
     if (typeof hubOrigin !== "string" || !URL.canParse(hubOrigin))

@@ -20,8 +20,8 @@ function describePublicShare({ publicShare: choice }: AzureInstallation["config"
   if (choice?.reader === "on")
     return `on. Export storage account and container, reader ${choice.hostname ? `on its generated hostname and ${choice.hostname} (DNS records are printed if missing)` : "on its generated hostname"}, its identity and grants, and Hub's container-scoped export grant are created or updated.${choice.allowSharedSite ? " Non-production shared-site override accepted: Hub keeps its generated hostname." : ""}`
   if (choice?.reader === "removed")
-    return "remove. The reader app, its hostname and every reader and Hub export grant are deleted; export storage and data are kept."
-  return "off. No public links. Nothing is created; an existing reader is kept disabled without ingress, Hub's export grant is removed, and export storage and data are kept."
+    return "remove. The reader app, its hostname and every reader grant are deleted; export storage and data are kept, and Hub keeps its export grant to revoke and delete copies."
+  return "off. No public links. Nothing is created; an existing reader is kept without ingress, and export storage, data and Hub's export grant are kept so Hub can revoke and delete copies."
 }
 
 const readerLocation = (hostname: string | undefined) =>

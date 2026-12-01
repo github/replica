@@ -267,8 +267,10 @@ export function checkWorkflows(root: string): void {
   assert(
     release?.run?.includes("node infrastructure/azure/deploy-hub/index.ts release") &&
       release.run.includes('--image "$HUB_IMAGE"') &&
+      release.run.includes("--keep-live-prefix HUB_PRIVATE_PREVIEW_") &&
+      release.run.includes("--keep-live-prefix HUB_PUBLIC_SHARE_") &&
       release.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}",
-    "Deployment must use the serialized Hub release path",
+    "Deployment must use the serialized Hub release path and recheck the settings it kept",
   )
 }
 
