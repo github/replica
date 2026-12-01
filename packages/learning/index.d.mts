@@ -1649,6 +1649,13 @@ export interface DecisionModel {
 export interface DecisionTaskPlan {
   scope: Scope
   exportId: string
+  provenance: {
+    exportDigest: Digest
+    purposes: string[]
+    grantIds: string[]
+    reviewDigests: Digest[]
+    evidenceDigests: Digest[]
+  }
   learnings: Array<{ id: string; content: string }>
   tasks: Array<{
     id: string
@@ -1674,6 +1681,10 @@ export interface DecisionTasksetManifest {
   schemaVersion: "replica.decision-taskset/v1"
   exportId: string
   scope: Scope
+  provenance: DecisionTaskPlan["provenance"] & {
+    evidenceDigest: Digest
+  }
+  retention: { mode: "delete_on_withdrawal" }
   createdAt: Timestamp
   learnings: number
   counts: Record<"tasks" | "train" | "dev" | "test" | "follows" | "breaks", number>

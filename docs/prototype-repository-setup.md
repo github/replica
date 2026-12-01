@@ -1,6 +1,6 @@
 # Set up a prototype repository
 
-Use this guide when someone points an agent at `github/replica` and asks it to set up a prototyping repository. The first milestone is an independent starter app with a verified local preview. Product guidance, reference components, and a shared team baseline are separate milestones. Publishing and comments are not available in the [new Hub](../hub/README.md) yet.
+Use this guide when someone points an agent at `github/replica` and asks it to set up a prototyping repository. The first milestone is an independent starter app with a verified local preview. Product guidance, reference components, a shared team baseline, and connection to an operator-managed [Hub](../hub/README.md) are separate milestones.
 
 This guide uses the existing installer and starter workflows. It does not change `/setup-skills`, which drafts the full shared context library on plain setup.
 
@@ -82,7 +82,7 @@ This milestone checks the existing starter page without building product UI. Rep
 | Reference-based starting UI | Complete the applicable guidance setup, then use the local `create-prototype` skill to build the requested shell or page. Establish whether components come from an installable package, permitted source reuse, or newly authored components. Verify the rendered result against the authorized reference. |
 | Shared team baseline | Complete the applicable guidance setup, [prepare useful starting pages](prototype-environment.md#3-prepare-useful-starting-pages), and review them together. Then [share the baseline on GitHub](#share-the-baseline-on-github). |
 | Try Learnings alone (local learning mode) | Needs a local Replica checkout, because the learning package is not published. Run `npm ci` in its `packages/learning`, then run `node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup` in the prototype checkout. It doesn't need a GitHub repository. Give the user the printed command to restart Copilot CLI; the first chat it saves asks them for consent in a form. See [Connect an agent](../packages/learning/README.md#connect-an-agent). |
-| Hosted publishing and comments | Explain that the new Hub cannot publish prototypes or accept comments yet. Its protected Azure installation workflow does not add these product features. Do not infer setup steps from old releases. Local previews and a shared repository remain available. |
+| Hosted Builds and reviews | Treat Hub as a separate operator-managed service, not part of starter installation. A configured Hub can import GitHub Actions Builds, host previews, and store reviews. Public share links require a separate deployment opt-in. Use the current [Hub deployment](../hub/docs/deployment.md) and [Azure installation](../infrastructure/README.md) guides instead of old release instructions. |
 
 Guidance drafts are not active guidance. Installed tokens or packages are not proof that reference components are usable or that a shell resembles the reference. Keep those outcomes distinct.
 

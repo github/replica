@@ -3,6 +3,9 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { resolve } from "node:path"
 
+import { nodeImage } from "../../server/integrations/local-replica-build/run-local-replica-build/constants.ts"
+import { patchedImageProbe } from "./constants.ts"
+
 export async function checkImage() {
   const suffix = randomUUID()
   const network = `replica-image-${suffix}`
@@ -53,6 +56,8 @@ export async function checkImage() {
       { stdio: "inherit" },
     )
     imageCreated = true
+    for (const target of [image, nodeImage])
+      docker("run", "--rm", target, "sh", "-c", patchedImageProbe)
     docker(
       "run",
       "--rm",
