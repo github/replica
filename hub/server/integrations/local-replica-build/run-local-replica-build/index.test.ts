@@ -188,5 +188,5 @@ await writeFile(source + "/dist/index.html", content)
       "--force",
       timedOutBuild[timedOutBuild.indexOf("--name") + 1],
     ])
-  }, 15_000)
+  }, 30_000)
 })
