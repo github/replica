@@ -1,0 +1,1 @@
+export const REVIEW_FEEDBACK_WAIT_MS = 24 * 60 * 60 * 1000

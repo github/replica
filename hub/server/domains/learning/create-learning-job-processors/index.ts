@@ -22,6 +22,9 @@ import { startLearningEvaluationRun } from "../../../repositories/learning-evalu
 import { sumLearningEvaluationCredits } from "../../../repositories/learning-evaluation-runs/sum-learning-evaluation-credits/index.ts"
 import { deleteExpiredLearningScoreRequests } from "../../../repositories/learning-score-requests/delete-expired-learning-score-requests/index.ts"
 import { listLearningReviewerVerifications } from "../../../repositories/learning-reviewer-verifications/list-learning-reviewer-verifications/index.ts"
+import { listLearningReviewFeedback } from "../../../repositories/learning-review-feedback/list-learning-review-feedback/index.ts"
+import { retryLearningReviewFeedback } from "../../../repositories/learning-review-feedback/retry-learning-review-feedback/index.ts"
+import { listLearningScoreReviewThreads } from "../../../repositories/review-comments/list-learning-score-review-threads/index.ts"
 import { deleteLearningScoreRequest } from "../../../repositories/learning-score-requests/delete-learning-score-request/index.ts"
 import { findLearningScoreRequest } from "../../../repositories/learning-score-requests/find-learning-score-request/index.ts"
 import { deleteLearningUpdateRequest } from "../../../repositories/learning-update-requests/delete-learning-update-request/index.ts"
@@ -53,6 +56,8 @@ import { redactLegacyReviewComment } from "../redact-legacy-review-comment/index
 import { recoverLearningRunJobs } from "../recover-learning-run-jobs/index.ts"
 import { reconcileLearningDecisionOperation } from "../reconcile-learning-decision-operation/index.ts"
 import { recordFinishedLearningRun } from "../record-finished-learning-run/index.ts"
+import { refreshReviewComments } from "../refresh-review-comments/index.ts"
+import { requestReviewFeedbackScores } from "../request-review-feedback-scores/index.ts"
 import { getSoloLearningDirectory } from "../get-solo-learning-directory/index.ts"
 import { readAutomaticLearningRunsEnabled } from "../read-automatic-learning-runs-enabled/index.ts"
 import { readLearningConfiguration } from "../read-learning-configuration/index.ts"
@@ -370,6 +375,7 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
         prisma,
         new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
       )
+      await requestReviewFeedbackScores(prisma, new Date())
       // Scoring is automatic work, so it waits behind anything a person asked for.
       for (const request of await listReadyLearningScoreRequests(prisma)) {
         await enqueueRecoverableJob(
@@ -596,6 +602,17 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
     const pending = await findLearningScoreRequest(prisma, repository)
     if (!pending) return
     const copilot = createCopilotCredentialSession()
+    function reviewCommentConsent() {
+      return getReviewCommentConsent(
+        prisma,
+        request.repositoryId,
+        loaded.configuration.reviewCommentConsent,
+      )
+    }
+    async function hasReviewCommentConsent() {
+      const consent = await reviewCommentConsent()
+      return !consent.turnedOff && Boolean(consent.hubAdministrator || consent.repositoryGrantId)
+    }
     try {
       const result = await scoreAppliedLearnings({
         commitSha: request.commitSha,
@@ -644,9 +661,27 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
           // An outage would change the score, so the attempt is retried later instead.
           throw new Error(`Hub could not read an agent screenshot: ${read.status}.`)
         },
+        refreshReviewComments: (input) =>
+          refreshReviewComments({
+            ...input,
+            capture: () =>
+              loaded.source.captureCompleteSnapshot({ repositoryId: request.repositoryId }),
+            consent: reviewCommentConsent,
+            runCommand: store.runCommand,
+          }),
         refuseCredential: copilot.refuseCredential,
         requestUpdate: (memoryId) =>
           recordLearningUpdateRequest(prisma, { repositoryId: request.repositoryId, memoryId }),
+        retryReviewFeedback: (prototypeId) =>
+          retryLearningReviewFeedback(prisma, {
+            prototypeId,
+            commitSha: request.commitSha,
+            now: new Date(),
+          }),
+        reviewFeedback: async () =>
+          (await hasReviewCommentConsent()) ? listLearningReviewFeedback(prisma, repository) : [],
+        reviewThreads: (prototypeId) =>
+          listLearningScoreReviewThreads(prisma, { prototypeId, commitSha: request.commitSha }),
         runCommand: store.runCommand,
         start: (usedLearningId, trigger) =>
           startLearningEvaluationRun(prisma, {
@@ -654,16 +689,10 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
             usedLearningId,
             trigger,
           }),
-        verifications: async () => {
-          const consent = await getReviewCommentConsent(
-            prisma,
-            request.repositoryId,
-            loaded.configuration.reviewCommentConsent,
-          )
-          if (consent.turnedOff || (!consent.hubAdministrator && !consent.repositoryGrantId))
-            return []
-          return listLearningReviewerVerifications(prisma, repository)
-        },
+        verifications: async () =>
+          (await hasReviewCommentConsent())
+            ? listLearningReviewerVerifications(prisma, repository)
+            : [],
         withinBudget: () => withinBudget(prisma),
         withLock: store.withLock,
       })

@@ -63,8 +63,11 @@ const scoredSchema = spentSchema.extend({
  * when a person is waiting on a learning run, which goes first. When a reviewer verified
  * the commit, each learning is scored once more with that verification, and the first
  * score is kept. A report that names a prototype gets only that prototype's verification,
- * since two prototypes can share a commit. Each new score flags its learning so the daily
- * job checks whether its wording should change.
+ * since two prototypes can share a commit. A day after review feedback on the prototype's
+ * Build, each learning is also scored once with the review threads about that Build and
+ * their reactions, after the store's copy of the comments is brought up to date. When the
+ * copy fails, that score is tried again later. Each new score flags its learning so the
+ * daily job checks whether its wording should change.
  */
 export async function scoreAppliedLearnings(dependencies: {
   commitSha: string
@@ -82,15 +85,26 @@ export async function scoreAppliedLearnings(dependencies: {
   prepare(): Promise<string[]>
   readDiff(): Promise<string | null>
   readScreenshot(sha256: string, grantId: string): Promise<Uint8Array | null>
+  refreshReviewComments(input: {
+    signal: AbortSignal
+    store: string[]
+    temporaryDirectory: string
+  }): Promise<boolean>
   refuseCredential(): Promise<unknown>
   requestUpdate(memoryId: string): Promise<unknown>
+  retryReviewFeedback(prototypeId: string): Promise<unknown>
+  reviewFeedback(): Promise<{ prototypeId: string }[]>
+  reviewThreads(prototypeId: string): Promise<{
+    scoredBuildNumber: number
+    threads: { id: number; reactions?: Record<string, Record<string, number>> }[]
+  } | null>
   runCommand(
     arguments_: string[],
     options: { githubToken?: string; signal: AbortSignal; timeoutMs?: number },
   ): Promise<unknown>
   start(
     usedLearningId: string,
-    trigger: "USAGE" | "REVIEWER_VERIFICATION",
+    trigger: "USAGE" | "REVIEWER_VERIFICATION" | "REVIEW_FEEDBACK",
   ): Promise<{ id: string; operationId: string; state: string }>
   verifications(): Promise<{ prototypeId: string; verifiedAt: Date }[]>
   withinBudget(): Promise<boolean>
@@ -104,6 +118,7 @@ export async function scoreAppliedLearnings(dependencies: {
   if (!(await dependencies.withinBudget())) return "paused"
   const store = await dependencies.prepare()
   const verifications = await dependencies.verifications()
+  const feedback = await dependencies.reviewFeedback()
   const { reports } = usageSchema.parse(
     await dependencies.withLock((signal) =>
       dependencies.runCommand(["usage", "--commit", dependencies.commitSha, ...store], {
@@ -114,17 +129,27 @@ export async function scoreAppliedLearnings(dependencies: {
   const temporary = await mkdtemp(resolve(tmpdir(), "replica-learning-score-"))
   try {
     let diffFile: string | null | undefined
+    let reviewRefreshed: boolean | undefined
     const attempts = reports.flatMap((report) => {
       const verified = verifications.findLast(
         (verification) =>
           report.prototypeId === undefined || verification.prototypeId === report.prototypeId,
       )
+      // Review threads belong to one prototype, so a report must name it.
+      const reviewed = feedback.some((item) => item.prototypeId === report.prototypeId)
+        ? report.prototypeId
+        : undefined
       return report.used.flatMap((used) => [
-        { used, trigger: "USAGE" as const, verified: undefined },
-        ...(verified ? [{ used, trigger: "REVIEWER_VERIFICATION" as const, verified }] : []),
+        { used, trigger: "USAGE" as const, verified: undefined, reviewed: undefined },
+        ...(verified
+          ? [{ used, trigger: "REVIEWER_VERIFICATION" as const, verified, reviewed: undefined }]
+          : []),
+        ...(reviewed
+          ? [{ used, trigger: "REVIEW_FEEDBACK" as const, verified: undefined, reviewed }]
+          : []),
       ])
     })
-    for (const [index, { used, trigger, verified }] of attempts.entries()) {
+    for (const [index, { used, trigger, verified, reviewed }] of attempts.entries()) {
       const outcome = await dependencies.withLock(async (signal) => {
         // Checked under the lock before each paid call, so turning evaluations off or
         // removing the repository stops scoring, and two jobs or an update check can't
@@ -138,6 +163,27 @@ export async function scoreAppliedLearnings(dependencies: {
               ?.verifiedAt
           : undefined
         if (verified && !verifiedAt) return "skipped"
+        // Checked before the run starts, so a learning is never scored for feedback it can't
+        // show. Comments that couldn't be copied are tried again later; with no threads left
+        // to show, there's nothing to score.
+        let reviewFile: string | undefined
+        if (reviewed) {
+          if (!(await dependencies.reviewFeedback()).some((item) => item.prototypeId === reviewed))
+            return "skipped"
+          reviewRefreshed ??= await dependencies.refreshReviewComments({
+            signal,
+            store,
+            temporaryDirectory: temporary,
+          })
+          if (!reviewRefreshed) {
+            await dependencies.retryReviewFeedback(reviewed)
+            return "skipped"
+          }
+          const threads = await dependencies.reviewThreads(reviewed)
+          if (!threads?.threads.length) return "skipped"
+          reviewFile = resolve(temporary, `review-threads-${index}.json`)
+          await writeFile(reviewFile, JSON.stringify(threads), { mode: 0o600 })
+        }
         const run = await dependencies.start(used.id, trigger)
         if (run.state !== "RUNNING") return "skipped"
 
@@ -180,6 +226,7 @@ export async function scoreAppliedLearnings(dependencies: {
                 ...(hasScreenshots ? ["--screenshots", screenshots] : []),
                 // The package wants microsecond timestamps.
                 ...(verifiedAt ? ["--reviewer-verified-at", verifiedAt.toISOString()] : []),
+                ...(reviewFile ? ["--review-threads", reviewFile] : []),
                 ...store,
               ],
               { ...credential, signal, timeoutMs: 10 * 60 * 1000 },

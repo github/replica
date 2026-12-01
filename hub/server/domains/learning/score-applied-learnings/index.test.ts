@@ -56,8 +56,12 @@ describe("scoreAppliedLearnings()", () => {
       prepare: () => Promise.resolve([]),
       readDiff: () => Promise.resolve("diff --git a/app.tsx b/app.tsx"),
       readScreenshot,
+      refreshReviewComments: () => Promise.resolve(false),
       refuseCredential: () => Promise.resolve(),
       requestUpdate: () => Promise.resolve(),
+      retryReviewFeedback: () => Promise.resolve(),
+      reviewFeedback: () => Promise.resolve([]),
+      reviewThreads: () => Promise.resolve(null),
       runCommand,
       start: () => Promise.resolve({ id: "run-1", operationId: "op-1", state: "RUNNING" }),
       withinBudget: () => Promise.resolve(true),
@@ -112,8 +116,12 @@ describe("scoreAppliedLearnings()", () => {
       prepare: () => Promise.resolve([]),
       readDiff: () => Promise.resolve(null),
       readScreenshot: () => Promise.resolve(null),
+      refreshReviewComments: () => Promise.resolve(false),
       refuseCredential,
       requestUpdate: () => Promise.resolve(),
+      retryReviewFeedback: () => Promise.resolve(),
+      reviewFeedback: () => Promise.resolve([]),
+      reviewThreads: () => Promise.resolve(null),
       runCommand,
       start: () => Promise.resolve({ id: "run-1", operationId: "op-1", state: "RUNNING" }),
       withinBudget: () => Promise.resolve(true),
@@ -156,8 +164,12 @@ describe("scoreAppliedLearnings()", () => {
       prepare: () => Promise.resolve(["--store", "hub"]),
       readDiff: () => Promise.resolve(null),
       readScreenshot: () => Promise.resolve(null),
+      refreshReviewComments: () => Promise.resolve(false),
       refuseCredential: () => Promise.resolve(),
       requestUpdate: () => Promise.resolve(),
+      retryReviewFeedback: () => Promise.resolve(),
+      reviewFeedback: () => Promise.resolve([]),
+      reviewThreads: () => Promise.resolve(null),
       runCommand,
       start: () => Promise.resolve({ id: "run-1", operationId: "op-1", state: "RUNNING" }),
       withinBudget: () => Promise.resolve(true),
@@ -195,8 +207,12 @@ describe("scoreAppliedLearnings()", () => {
       prepare: () => Promise.resolve([]),
       readDiff: () => Promise.resolve(null),
       readScreenshot: () => Promise.resolve(null),
+      refreshReviewComments: () => Promise.resolve(false),
       refuseCredential: () => Promise.resolve(),
       requestUpdate: () => Promise.resolve(),
+      retryReviewFeedback: () => Promise.resolve(),
+      reviewFeedback: () => Promise.resolve([]),
+      reviewThreads: () => Promise.resolve(null),
       runCommand,
       start: () => Promise.resolve({ id: "run-1", operationId: "op-1", state: "RUNNING" }),
       withinBudget: () => Promise.resolve(false),
@@ -234,8 +250,12 @@ describe("scoreAppliedLearnings()", () => {
         prepare: () => Promise.resolve([]),
         readDiff: () => Promise.resolve(null),
         readScreenshot: () => Promise.resolve(null),
+        refreshReviewComments: () => Promise.resolve(false),
         refuseCredential: () => Promise.resolve(),
         requestUpdate: () => Promise.resolve(),
+        retryReviewFeedback: () => Promise.resolve(),
+        reviewFeedback: () => Promise.resolve([]),
+        reviewThreads: () => Promise.resolve(null),
         runCommand,
         start: () => Promise.resolve({ id: "run-1", operationId: "op-1", state: "RUNNING" }),
         withinBudget: () => Promise.resolve(true),
@@ -285,8 +305,12 @@ describe("scoreAppliedLearnings()", () => {
       prepare: () => Promise.resolve([]),
       readDiff: () => Promise.resolve(null),
       readScreenshot: () => Promise.resolve(null),
+      refreshReviewComments: () => Promise.resolve(false),
       refuseCredential: () => Promise.resolve(),
       requestUpdate,
+      retryReviewFeedback: () => Promise.resolve(),
+      reviewFeedback: () => Promise.resolve([]),
+      reviewThreads: () => Promise.resolve(null),
       runCommand,
       start,
       withinBudget: () => Promise.resolve(true),
@@ -321,6 +345,137 @@ describe("scoreAppliedLearnings()", () => {
     ])
   })
 
+  it("scores each learning once more with the review threads about its own prototype's Build", async () => {
+    const threads = {
+      scoredBuildNumber: 4,
+      threads: [{ id: 456, reactions: { "456": { "+1": 2 } } }],
+    }
+    const refreshReviewComments = vi.fn(() => Promise.resolve(true))
+    const reviewThreads = vi.fn(() => Promise.resolve(threads))
+    const start = vi.fn((usedLearningId: string, trigger: string) =>
+      Promise.resolve({ id: `run-${usedLearningId}`, operationId: trigger, state: "RUNNING" }),
+    )
+    const sent: { learning: string; threads: unknown }[] = []
+    const runCommand = vi.fn(async (arguments_: string[]) => {
+      if (arguments_[0] === "grants") return []
+      if (arguments_[0] === "usage") {
+        return {
+          reports: [
+            {
+              prototypeId: "prototype-1",
+              used: [
+                { id: "learning-1", memoryId: "memory-learning-1" },
+                { id: "learning-2", memoryId: "memory-learning-2" },
+              ],
+            },
+            {
+              prototypeId: "prototype-2",
+              used: [{ id: "learning-3", memoryId: "memory-learning-3" }],
+            },
+          ],
+        }
+      }
+      if (arguments_.includes("--review-threads")) {
+        const file = arguments_[arguments_.indexOf("--review-threads") + 1]!
+        sent.push({ learning: arguments_[1]!, threads: JSON.parse(await readFile(file, "utf8")) })
+      }
+      return {
+        score: { id: "score-1", memoryId: `memory-${arguments_[1]}` },
+        usage: { requests: 1, nanoAiu: 0 },
+      }
+    })
+
+    await scoreAppliedLearnings({
+      commitSha: "a".repeat(40),
+      credential: () => Promise.resolve({ githubToken: "token" }),
+      deleteRequest: () => Promise.resolve(),
+      finish: () => Promise.resolve(),
+      hasPendingUserRun: () => Promise.resolve(false),
+      isEnabled: () => Promise.resolve(true),
+      now: () => new Date(),
+      prepare: () => Promise.resolve([]),
+      readDiff: () => Promise.resolve(null),
+      readScreenshot: () => Promise.resolve(null),
+      refreshReviewComments,
+      refuseCredential: () => Promise.resolve(),
+      requestUpdate: () => Promise.resolve(),
+      retryReviewFeedback: () => Promise.resolve(),
+      reviewFeedback: () => Promise.resolve([{ prototypeId: "prototype-1" }]),
+      reviewThreads,
+      runCommand,
+      start,
+      withinBudget: () => Promise.resolve(true),
+      verifications: () => Promise.resolve([]),
+      withLock,
+    })
+
+    expect(start.mock.calls).toEqual([
+      ["learning-1", "USAGE"],
+      ["learning-1", "REVIEW_FEEDBACK"],
+      ["learning-2", "USAGE"],
+      ["learning-2", "REVIEW_FEEDBACK"],
+      ["learning-3", "USAGE"],
+    ])
+    expect(sent).toEqual([
+      { learning: "learning-1", threads },
+      { learning: "learning-2", threads },
+    ])
+    expect(refreshReviewComments).toHaveBeenCalledOnce()
+    expect(reviewThreads.mock.calls).toEqual([["prototype-1"], ["prototype-1"]])
+  })
+
+  it("skips the review score and tries again later when the review comments can't be refreshed", async () => {
+    const retryReviewFeedback = vi.fn(() => Promise.resolve())
+    const start = vi.fn((usedLearningId: string, trigger: string) =>
+      Promise.resolve({ id: `run-${usedLearningId}`, operationId: trigger, state: "RUNNING" }),
+    )
+    const runCommand = vi.fn((arguments_: string[]) => {
+      if (arguments_[0] === "grants") return Promise.resolve([])
+      if (arguments_[0] === "usage") {
+        return Promise.resolve({
+          reports: [
+            {
+              prototypeId: "prototype-1",
+              used: [{ id: "learning-1", memoryId: "memory-learning-1" }],
+            },
+          ],
+        })
+      }
+      return Promise.resolve({
+        score: { id: "score-1", memoryId: "memory-learning-1" },
+        usage: { requests: 1, nanoAiu: 0 },
+      })
+    })
+
+    const result = await scoreAppliedLearnings({
+      commitSha: "a".repeat(40),
+      credential: () => Promise.resolve({ githubToken: "token" }),
+      deleteRequest: () => Promise.resolve(),
+      finish: () => Promise.resolve(),
+      hasPendingUserRun: () => Promise.resolve(false),
+      isEnabled: () => Promise.resolve(true),
+      now: () => new Date(),
+      prepare: () => Promise.resolve([]),
+      readDiff: () => Promise.resolve(null),
+      readScreenshot: () => Promise.resolve(null),
+      refreshReviewComments: () => Promise.resolve(false),
+      refuseCredential: () => Promise.resolve(),
+      requestUpdate: () => Promise.resolve(),
+      retryReviewFeedback,
+      reviewFeedback: () => Promise.resolve([{ prototypeId: "prototype-1" }]),
+      reviewThreads: () => Promise.resolve({ scoredBuildNumber: 4, threads: [{ id: 456 }] }),
+      runCommand,
+      start,
+      withinBudget: () => Promise.resolve(true),
+      verifications: () => Promise.resolve([]),
+      withLock,
+    })
+
+    expect(result).toBe("done")
+    expect(start.mock.calls).toEqual([["learning-1", "USAGE"]])
+    expect(retryReviewFeedback).toHaveBeenCalledExactlyOnceWith("prototype-1")
+  })
+
   it("keeps the run open when the score names a different learning than the one used", async () => {
     const finish = vi.fn(() => Promise.resolve())
     const requestUpdate = vi.fn(() => Promise.resolve())
@@ -349,8 +504,12 @@ describe("scoreAppliedLearnings()", () => {
         prepare: () => Promise.resolve([]),
         readDiff: () => Promise.resolve(null),
         readScreenshot: () => Promise.resolve(null),
+        refreshReviewComments: () => Promise.resolve(false),
         refuseCredential: () => Promise.resolve(),
         requestUpdate,
+        retryReviewFeedback: () => Promise.resolve(),
+        reviewFeedback: () => Promise.resolve([]),
+        reviewThreads: () => Promise.resolve(null),
         runCommand,
         start: () => Promise.resolve({ id: "run-1", operationId: "op-1", state: "RUNNING" }),
         withinBudget: () => Promise.resolve(true),
