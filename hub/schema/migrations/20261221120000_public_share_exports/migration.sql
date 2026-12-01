@@ -9,7 +9,8 @@ ADD COLUMN "export_state" "ShareLinkExportState",
 ADD COLUMN "password_hash" JSONB,
 ADD COLUMN "policy_revision" INTEGER NOT NULL DEFAULT 0,
 ADD COLUMN "written_policy_revision" INTEGER,
-ADD COLUMN "files_deleted_at" TIMESTAMPTZ(3);
+ADD COLUMN "files_deleted_at" TIMESTAMPTZ(3),
+ADD COLUMN "export_attempted_at" TIMESTAMPTZ(3);
 
 -- Every writer keeps legacy links free of export data and gives export links a hosted creator.
 ALTER TABLE "share_links"
@@ -21,6 +22,7 @@ ADD CONSTRAINT "share_links_backend_check" CHECK (
     AND "policy_revision" = 0
     AND "written_policy_revision" IS NULL
     AND "files_deleted_at" IS NULL
+    AND "export_attempted_at" IS NULL
   )
   OR (
     "backend" = 'export'
@@ -31,7 +33,8 @@ ADD CONSTRAINT "share_links_backend_check" CHECK (
   )
 );
 
--- Recovery and cleanup sweeps scan only export links whose copied files remain.
+-- Recovery and cleanup sweeps scan only export links whose copied files remain, least recently
+-- attempted first.
 CREATE INDEX "share_links_export_work_idx"
-ON "share_links"("export_state", "created_at")
+ON "share_links"("export_attempted_at" ASC NULLS FIRST, "id")
 WHERE "backend" = 'export' AND "files_deleted_at" IS NULL;

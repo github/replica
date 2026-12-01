@@ -2,7 +2,10 @@ import { readPublicShareExportSettings } from "../../domains/public-sharing/read
 import type { PublicShareExportDependencies } from "../../domains/public-sharing/synchronize-public-share-export/index.ts"
 import { logger } from "../../integrations/pino/index.ts"
 
-/** Returns export work dependencies, or undefined while public share exports are off. */
+/**
+ * Returns export work dependencies, or undefined while public share exports are off with no
+ * export storage. In drain mode, workers get no Build artifacts because they never copy.
+ */
 export async function createPublicShareExportDependencies(): Promise<
   PublicShareExportDependencies | undefined
 > {
@@ -16,8 +19,10 @@ export async function createPublicShareExportDependencies(): Promise<
     ])
   return {
     database: prisma,
-    artifacts: await createConfiguredArtifactStorage(process.env),
     exports: createPublicShareExportStorage(settings.storage),
     logger,
+    ...(settings.mode === "enabled"
+      ? { artifacts: await createConfiguredArtifactStorage(process.env) }
+      : { drain: true }),
   }
 }

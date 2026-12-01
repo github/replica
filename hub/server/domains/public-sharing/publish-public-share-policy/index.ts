@@ -6,12 +6,24 @@ import { publicShareStorageKey } from "../../public-share-export/public-share-st
 import { publicSharePolicySchema } from "../../public-share-export/types.ts"
 
 // A writer that loses a race rereads the link and writes again; a few rounds cover real contention.
-const maximumRounds = 3
+const maximumRounds = 5
+
+function storedRevision(metadata: Record<string, string>) {
+  const revision = Number(metadata.revision)
+  return Number.isSafeInteger(revision) && revision >= 0 ? revision : -1
+}
 
 /**
- * Writes policy.json from the saved link and confirms it for that exact revision. Every writer
- * rereads after writing, so a policy written from an older revision is replaced. A pending export
- * becomes active only when `activate` confirms that its files and manifest are in place.
+ * Writes policy.json from the saved link and confirms it for that exact revision.
+ *
+ * Every policy change advances the link's revision, and storage keeps the revision of the policy
+ * it holds. A writer replaces the policy only while it is still the version it read and older than
+ * the writer's revision, so a slow writer can never replace a newer policy. Revocation and failure
+ * always advance the revision and are never undone, so they always win. A write that lands but is
+ * not confirmed leaves the link's written revision behind, and recovery confirms it later.
+ *
+ * A pending export becomes active only when `activate` confirms that its files and manifest are
+ * in place.
  */
 export async function publishPublicSharePolicy(
   database: PrismaClient,
@@ -19,36 +31,55 @@ export async function publishPublicSharePolicy(
   shareLinkId: string,
   { activate = false }: { activate?: boolean } = {},
 ): Promise<"written" | "skipped" | "unavailable"> {
+  let wrote = false
   for (let round = 0; round < maximumRounds; round++) {
     const link = await findPublicShareExport(database, shareLinkId)
-    if (!link || link.backend !== "export" || link.filesDeletedAt) return "skipped"
-    const revoked = link.revokedAt !== null
+    if (!link || link.backend !== "export") return "skipped"
+    const key = publicShareStorageKey(link.publicId, { kind: "policy" })
+    if (!key) return "skipped"
+    if (link.filesDeletedAt) {
+      // Cleanup finished while this writer was running; remove anything it recreated.
+      if (wrote) await storage.delete(key)
+      return "skipped"
+    }
+    const revoked = link.revokedAt !== null || link.exportState === "failed"
     if (
       !revoked &&
       !(link.exportState === "active" || (activate && link.exportState === "pending"))
     ) {
       return "skipped"
     }
-    const policy = publicSharePolicySchema.parse({
-      version: 1,
-      shareId: link.publicId,
-      state: revoked ? "revoked" : "active",
-      expiresAt: link.expiresAt.toISOString(),
-      password: revoked ? null : (link.passwordHash ?? null),
-    })
-    const key = publicShareStorageKey(link.publicId, { kind: "policy" })
-    if (!key) return "skipped"
-    const written = await storage.replace(
-      key,
-      Buffer.from(JSON.stringify(policy)),
-      "application/json",
-    )
-    if (written.status !== "ok") return "unavailable"
+
+    const current = await storage.head(key)
+    if (current.status === "unavailable") return "unavailable"
+    const stored = current.status === "ok" ? storedRevision(current.metadata) : null
+    if (stored !== null && stored > link.policyRevision) continue
+    if (stored !== link.policyRevision) {
+      const policy = publicSharePolicySchema.parse({
+        version: 1,
+        shareId: link.publicId,
+        state: revoked ? "revoked" : "active",
+        expiresAt: link.expiresAt.toISOString(),
+        password: revoked ? null : (link.passwordHash ?? null),
+      })
+      const written = await storage.replace(
+        key,
+        Buffer.from(JSON.stringify(policy)),
+        "application/json",
+        {
+          condition: current.status === "ok" ? { ifMatch: current.etag } : { ifNoneMatch: "*" },
+          metadata: { revision: String(link.policyRevision) },
+        },
+      )
+      if (written.status === "unavailable") return "unavailable"
+      if (written.status === "condition-failed") continue
+      wrote = true
+    }
     if (
       await markPublicSharePolicyWritten(database, {
         id: link.id,
         revision: link.policyRevision,
-        revoked,
+        state: link.revokedAt ? "revoked" : link.exportState === "failed" ? "failed" : "active",
       })
     ) {
       return "written"

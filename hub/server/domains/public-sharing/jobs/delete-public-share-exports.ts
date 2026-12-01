@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import type { JobDefinition } from "../../../integrations/bullmq/types.ts"
 
-// Runs hourly, so revoked and expired exports lose their copied files within a few hours.
+// Runs every 15 minutes, so a failed run waits for the next one instead of retrying.
 export const deletePublicShareExportsJob: JobDefinition<Record<string, never>> = {
   name: "public-share.delete-exports",
   schema: z.object({}).strict(),

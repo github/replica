@@ -26,6 +26,7 @@ model ShareLink {
   policyRevision        Int                   @default(0) @map("policy_revision")
   writtenPolicyRevision Int?                  @map("written_policy_revision")
   filesDeletedAt        DateTime?             @map("files_deleted_at") @db.Timestamptz(3)
+  exportAttemptedAt     DateTime?             @map("export_attempted_at") @db.Timestamptz(3)
 
   // Timestamp columns
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

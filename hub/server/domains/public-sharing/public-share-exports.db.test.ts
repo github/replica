@@ -104,6 +104,7 @@ async function startSharing(target: Awaited<ReturnType<typeof createExportTarget
     sharing,
     exports,
     enqueue,
+    dependencies,
     synchronize: (id: string) => synchronizePublicShareExport(dependencies, id),
     deleteFiles: (now?: Date) => deletePublicShareExportFiles(dependencies, now),
     async create(password?: string) {
@@ -412,6 +413,119 @@ describe("public share exports", () => {
     ).toEqual({ exportState: "revoked", policyRevision: 1, writtenPolicyRevision: 1 })
   })
 
+  it("never lets a slower writer replace a revocation that finished first", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    await hub.synchronize(link.id)
+    const key = `shares/${link.publicId}/policy.json`
+    let revokeFirst = true
+    hub.exports.beforeWrite(async (written) => {
+      if (written !== key || !revokeFirst) return
+      revokeFirst = false
+      // Another Hub instance revokes the link and confirms its policy before this write lands.
+      expect(await hub.revoke(link.publicId)).toBe("revoked")
+    })
+
+    expect(await hub.changePassword(link.publicId, "a new long password")).toBe("written")
+    // The revocation won outright, and the password change found nothing left to write.
+    expect(hub.exports.json(key)).toMatchObject({ state: "revoked", password: null })
+    expect(hub.exports.revision(key)).toBe("2")
+    expect(
+      await prisma.shareLink.findUniqueOrThrow({
+        where: { id: link.id },
+        select: { exportState: true, writtenPolicyRevision: true },
+      }),
+    ).toEqual({ exportState: "revoked", writtenPolicyRevision: 2 })
+  })
+
+  it("confirms a policy that landed before its writer could record it", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    await hub.synchronize(link.id)
+    let stopAfterWrite = true
+    hub.exports.afterReplace(() => {
+      if (!stopAfterWrite) return
+      stopAfterWrite = false
+      // The revocation write lands, but the writer stops before confirming it.
+      throw new Error("Writer stopped")
+    })
+    expect(await hub.revoke(link.publicId)).toBe("revoking")
+    const key = `shares/${link.publicId}/policy.json`
+    expect(hub.exports.json(key)).toMatchObject({ state: "revoked" })
+    const writes = hub.exports.writes.length
+    const enqueue = vi.fn<(ids: string[]) => Promise<void>>().mockResolvedValue()
+
+    await recoverPublicShareExports(prisma, enqueue)
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith([link.id])
+    await hub.synchronize(link.id)
+
+    // Recovery found the landed policy and recorded it without writing again.
+    expect(hub.exports.writes).toHaveLength(writes)
+    expect((await hub.list()).map(({ id }) => id)).not.toContain(link.id)
+  })
+
+  it("rewrites a shortened deadline even after it has passed, and fails copies that expired", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const active = await hub.create()
+    const pending = await hub.create()
+    await hub.synchronize(active.id)
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000)
+    await prisma.shareLink.updateMany({
+      where: { id: { in: [active.id, pending.id] } },
+      data: { createdAt: twoDaysAgo },
+    })
+
+    await createPublicSharingService(
+      prisma,
+      { ...environment, HUB_SHARE_LINK_MAX_DAYS: "1" },
+      {
+        mode: "hosted",
+        exports: {
+          origin: publicOrigin,
+          storage: hub.exports.storage,
+          enqueue: () => Promise.resolve(),
+          logger,
+        },
+      },
+    )
+    const enqueue = vi.fn<(ids: string[]) => Promise<void>>().mockResolvedValue()
+    await recoverPublicShareExports(prisma, enqueue)
+    expect(enqueue.mock.calls[0]?.[0]).toEqual(expect.arrayContaining([active.id, pending.id]))
+    await hub.synchronize(active.id)
+    await hub.synchronize(pending.id)
+
+    const deadline = new Date(twoDaysAgo.getTime() + 24 * 60 * 60_000).toISOString()
+    expect(hub.exports.json(`shares/${active.publicId}/policy.json`)).toMatchObject({
+      state: "active",
+      expiresAt: deadline,
+    })
+    expect(hub.exports.json(`shares/${pending.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+    expect(hub.exports.objects.has(`shares/${pending.publicId}/manifest.json`)).toBe(false)
+  })
+
+  it("recovers revocations first and moves attempted links to the back of the queue", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const [first, second, third] = [await hub.create(), await hub.create(), await hub.create()]
+    await hub.synchronize(third.id)
+    hub.exports.failNext("replace", /policy\.json$/)
+    expect(await hub.revoke(third.publicId)).toBe("revoking")
+    const enqueue = vi.fn<(ids: string[]) => Promise<void>>().mockResolvedValue()
+
+    await recoverPublicShareExports(prisma, enqueue, new Date(), 2)
+    await recoverPublicShareExports(prisma, enqueue, new Date(), 2)
+
+    const [firstRun, secondRun] = enqueue.mock.calls.map(([ids]) => ids)
+    expect(firstRun?.[0]).toBe(third.id)
+    const waiting = [first.id, second.id].find((id) => !firstRun?.includes(id))
+    expect(secondRun).toEqual([third.id, waiting])
+  })
+
   it("revokes links that a policy change revoked outside a request and re-enqueues unfinished work", async () => {
     const target = await createExportTarget()
     const hub = await startSharing(target)
@@ -450,7 +564,41 @@ describe("public share exports", () => {
     await recoverPublicShareExports(prisma, enqueue, new Date(Date.now() + 61 * 60_000))
 
     expect((await hub.list())[0]).toMatchObject({ id: link.id, exportStatus: "failed" })
-    expect(enqueue).not.toHaveBeenCalled()
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith([link.id])
+    await hub.synchronize(link.id)
+    expect(hub.exports.json(`shares/${link.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+    expect(hub.exports.objects.has(`shares/${link.publicId}/manifest.json`)).toBe(false)
+  })
+
+  it("replaces the active policy of an export that timed out while its worker was publishing", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    const key = `shares/${link.publicId}/policy.json`
+    let timeOut = true
+    hub.exports.beforeWrite(async (written) => {
+      if (written !== key || !timeOut) return
+      timeOut = false
+      // The recovery sweep fails the export just before the worker's active policy lands.
+      await recoverPublicShareExports(
+        prisma,
+        () => Promise.resolve(),
+        new Date(Date.now() + 61 * 60_000),
+      )
+    })
+
+    await hub.synchronize(link.id)
+
+    expect(hub.exports.json(key)).toMatchObject({ state: "revoked", password: null })
+    expect(hub.exports.revision(key)).toBe("1")
+    expect(
+      await prisma.shareLink.findUniqueOrThrow({
+        where: { id: link.id },
+        select: { exportState: true, policyRevision: true, writtenPolicyRevision: true },
+      }),
+    ).toEqual({ exportState: "failed", policyRevision: 1, writtenPolicyRevision: 1 })
   })
 
   it("deletes copied files after revocation, failure or expiry and keeps the records", async () => {
@@ -485,6 +633,87 @@ describe("public share exports", () => {
     expect(records).toHaveLength(3)
     expect(records.every(({ filesDeletedAt }) => filesDeletedAt)).toBe(true)
     expect(await hub.deleteFiles(new Date(Date.now() + 2 * 60 * 60_000))).toBe(0)
+  })
+
+  it("deletes every object under a share's prefix, even without a manifest or source files", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    hub.exports.failNext("create", /manifest\.json$/, 5)
+    await expect(hub.synchronize(link.id)).rejects.toThrow()
+    target.artifacts.clear()
+    const stray = `shares/${link.publicId}/files/${"0".repeat(64)}`
+    hub.exports.objects.set(stray, Buffer.from("left by an earlier attempt"))
+    await hub.revoke(link.publicId)
+    const later = new Date(Date.now() + 2 * 60 * 60_000)
+
+    hub.exports.failNext("list", /^shares\//)
+    expect(await hub.deleteFiles(later)).toBe(0)
+    expect(
+      (await prisma.shareLink.findUniqueOrThrow({ where: { id: link.id } })).filesDeletedAt,
+    ).toBeNull()
+
+    expect(await hub.deleteFiles(later)).toBe(1)
+    expect([...hub.exports.objects.keys()].filter((key) => key.includes(link.publicId))).toEqual([])
+  })
+
+  it("keeps deleting past links that fail until the run's budget ends", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const links = [await hub.create(), await hub.create(), await hub.create()]
+    for (const { id, publicId } of links) {
+      await hub.synchronize(id)
+      await hub.revoke(publicId)
+    }
+    const [blocked] = [...links].sort((left, right) => (left.id < right.id ? -1 : 1))
+    hub.exports.failNext("delete", new RegExp(`${blocked!.publicId}/policy\\.json$`))
+
+    expect(
+      await deletePublicShareExportFiles(hub.dependencies, new Date(Date.now() + 2 * 60 * 60_000), {
+        batchSize: 1,
+        budgetMs: 60_000,
+      }),
+    ).toBe(2)
+    expect(await prisma.shareLink.findUniqueOrThrow({ where: { id: blocked!.id } })).toMatchObject({
+      filesDeletedAt: null,
+    })
+  })
+
+  it("drains while sharing is off: writes revocations and deletes files but never copies", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const active = await hub.create()
+    const pending = await hub.create()
+    await hub.synchronize(active.id)
+    const drain = {
+      database: prisma,
+      exports: hub.exports.storage,
+      logger,
+      drain: true,
+    }
+
+    // Starting Hub without enabled exports revokes their links, even with legacy sharing on.
+    await createPublicSharingService(
+      prisma,
+      {
+        ...environment,
+        HUB_HOSTED_PUBLIC_SHARING_ENABLED: "true",
+        HUB_PREVIEW_ORIGIN: "https://preview.example.net",
+      },
+      { mode: "hosted" },
+    )
+    await recoverPublicShareExports(prisma, () => Promise.resolve())
+    await synchronizePublicShareExport(drain, active.id)
+    await synchronizePublicShareExport(drain, pending.id)
+
+    expect(hub.exports.json(`shares/${active.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+    expect(hub.exports.objects.has(`shares/${pending.publicId}/manifest.json`)).toBe(false)
+    expect(await deletePublicShareExportFiles(drain, new Date(Date.now() + 2 * 60 * 60_000))).toBe(
+      2,
+    )
+    expect(hub.exports.objects.size).toBe(0)
   })
 
   it("leaves legacy links on the legacy backend and never serves export links there", async () => {

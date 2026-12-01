@@ -1,5 +1,10 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 
+/**
+ * Fails exports still pending after `createdBefore`. Like any failure, this advances the policy
+ * revision, so an in-flight worker's active policy is replaced with a revoked one and the worker
+ * can no longer confirm it.
+ */
 export function failStalePublicShareExports(database: PrismaClient, createdBefore: Date) {
   return database.shareLink.updateMany({
     where: {
@@ -9,6 +14,6 @@ export function failStalePublicShareExports(database: PrismaClient, createdBefor
       filesDeletedAt: null,
       createdAt: { lte: createdBefore },
     },
-    data: { exportState: "failed" },
+    data: { exportState: "failed", policyRevision: { increment: 1 } },
   })
 }

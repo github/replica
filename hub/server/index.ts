@@ -59,8 +59,11 @@ try {
     learningConfiguration = await readLearningConfiguration(process.env)
     decisionRuntimeConfiguration = readDecisionRuntimeConfiguration(process.env)
   }
-  const publicShareExports =
+  const publicShareSettings =
     configuration.mode === "setup" ? undefined : readPublicShareExportSettings(process.env)
+  // In drain mode the API creates no export links; only workers write to export storage.
+  const publicShareExports =
+    publicShareSettings?.mode === "enabled" ? publicShareSettings : undefined
   if (publicShareExports && !configuration.hasArtifactStorage) {
     throw new PublicSharingConfigurationError(
       "Public share exports require configured artifact storage.",

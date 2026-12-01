@@ -10,6 +10,7 @@ import { initializeSharingSetting } from "../../../repositories/public-sharing/i
 import { listShareLinkExpirations } from "../../../repositories/public-sharing/list-share-link-expirations/index.ts"
 import { listShareLinks } from "../../../repositories/public-sharing/list-share-links/index.ts"
 import { revokeAllShareLinks } from "../../../repositories/public-sharing/revoke-all-share-links/index.ts"
+import { revokeExportShareLinks } from "../../../repositories/public-sharing/revoke-export-share-links/index.ts"
 import { revokeShareLink } from "../../../repositories/public-sharing/revoke-share-link/index.ts"
 import { startRevokingShareLinks } from "../../../repositories/public-sharing/start-revoking-share-links/index.ts"
 import { updateShareLinkPassword } from "../../../repositories/public-sharing/update-share-link-password/index.ts"
@@ -175,6 +176,9 @@ export async function createPublicSharingService(
   const key = hosted ? hostedPublicSharingSettingKey : publicSharingSettingKey
   const setting = await initializeSharingSetting(database, key)
   if (hosted) await configureHostedSharingPolicy(database, allowedByDeployment)
+  // Turning exports off revokes their links even while legacy hosted sharing stays on. Workers
+  // with drain settings then write the revoked policies.
+  if (hosted && !exports) await revokeExportShareLinks(database, new Date())
   const isolationLevel = hosted
     ? Prisma.TransactionIsolationLevel.ReadCommitted
     : Prisma.TransactionIsolationLevel.Serializable

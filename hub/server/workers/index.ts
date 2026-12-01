@@ -20,7 +20,10 @@ try {
   if (decisionRuntime && !configuration.hasArtifactStorage) {
     throw new Error("Decision runtime workers require configured artifact storage.")
   }
-  if (readPublicShareExportSettings(process.env) && !configuration.hasArtifactStorage) {
+  if (
+    readPublicShareExportSettings(process.env)?.mode === "enabled" &&
+    !configuration.hasArtifactStorage
+  ) {
     throw new PublicSharingConfigurationError(
       "Public share exports require configured artifact storage.",
     )

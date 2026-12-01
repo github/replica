@@ -256,6 +256,13 @@ describe("Hub Build share links", () => {
     )
     expect(changePassword).toHaveBeenCalledExactlyOnceWith({ password: null })
     expect(await screen.findByText("Password removed.")).toBeVisible()
+
+    // Until the worker confirms a new password, the live link may still have none.
+    link = { ...link, exportStatus: "updating", hasPassword: true }
+    await router.settle(() => router.navigate(`${sharePath}?build=3`))
+    const updating = screen.getByRole("heading", { name: "Partner review" }).closest("li")!
+    expect(updating).not.toHaveTextContent("Password protected")
+    expect(within(updating).getByRole("status")).toHaveTextContent(/which may be no password/)
   })
 
   it("explains that a Build the private prototype service cannot play can't be shared publicly", async () => {

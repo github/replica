@@ -49,8 +49,8 @@ export const Updating: Story = {
     ...args,
     shareLink: {
       ...shareLink,
-      protectedLabel: "Password protected",
-      statusLabel: "Updating the public link. The previous password applies until Hub finishes.",
+      statusLabel:
+        "Updating the public link. Until Hub finishes, the link keeps its previous password setting, which may be no password.",
     },
   }))(meta.args),
 }

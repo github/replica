@@ -260,7 +260,7 @@ export const PublicExports: Story = {
           id: 3,
           label: "Leadership demo",
           statusLabel:
-            "Updating the public link. The previous password applies until Hub finishes.",
+            "Updating the public link. Until Hub finishes, the link keeps its previous password setting, which may be no password.",
           password: undefined,
         },
         {

@@ -8,7 +8,8 @@ import { resourcePath } from "../resource-path"
 const exportStatusLabels = {
   pending: "Preparing the public copy. The link works when it's ready.",
   ready: null,
-  updating: "Updating the public link. The previous password applies until Hub finishes.",
+  updating:
+    "Updating the public link. Until Hub finishes, the link keeps its previous password setting, which may be no password.",
   failed: "This link couldn't be prepared. Delete it and create a new one.",
   revoking: "Revoked. Hub is still turning off the public copy and will keep retrying.",
 }
@@ -33,7 +34,11 @@ function exportLinkState(
     ...(hasUrl && (status === "ready" || status === "pending")
       ? { password: { hasPassword, path: passwordPath } }
       : {}),
-    protectedLabel: hasPassword ? "Password protected" : undefined,
+    // While an update is unconfirmed, the live link may still use its previous password setting.
+    protectedLabel:
+      hasPassword && (status === "ready" || status === "pending")
+        ? "Password protected"
+        : undefined,
   }
 }
 

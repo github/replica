@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   download: vi.fn(),
   uploadData: vi.fn(),
   delete: vi.fn(),
+  getProperties: vi.fn(),
+  listBlobsFlat: vi.fn(),
 }))
 vi.mock("@azure/identity", () => ({
   ManagedIdentityCredential: class {
@@ -25,6 +27,7 @@ vi.mock("@azure/storage-blob", () => ({
     getContainerClient(name: string) {
       mocks.container(name)
       return {
+        listBlobsFlat: mocks.listBlobsFlat,
         getBlockBlobClient: (key: string) => {
           mocks.blob(key)
           return mocks
@@ -72,21 +75,66 @@ describe("createPublicShareExportStorage()", () => {
     })
   })
 
-  it("overwrites policies without a precondition and reports failures as unavailable", async () => {
+  it("overwrites policies only while the stored version still matches", async () => {
     const storage = createPublicShareExportStorage(settings)
+    const options = { condition: { ifMatch: "0x1" }, metadata: { revision: "2" } }
     mocks.uploadData
       .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(Object.assign(failure("ConditionNotMet"), { statusCode: 412 }))
+      .mockRejectedValueOnce(failure("BlobNotFound"))
       .mockRejectedValueOnce(failure("AuthorizationFailure"))
 
-    expect(await storage.replace(key, Buffer.from("{}"), "application/json")).toEqual({
-      status: "ok",
-    })
-    expect(await storage.replace(key, Buffer.from("{}"), "application/json")).toEqual({
-      status: "unavailable",
-    })
+    for (const status of ["ok", "condition-failed", "condition-failed", "unavailable"]) {
+      expect(await storage.replace(key, Buffer.from("{}"), "application/json", options)).toEqual({
+        status,
+      })
+    }
     expect(mocks.uploadData).toHaveBeenCalledWith(Buffer.from("{}"), {
+      conditions: { ifMatch: "0x1" },
+      metadata: { revision: "2" },
       blobHTTPHeaders: { blobContentType: "application/json" },
     })
+  })
+
+  it("reads an object's version tag and metadata without downloading it", async () => {
+    const storage = createPublicShareExportStorage(settings)
+    mocks.getProperties
+      .mockResolvedValueOnce({ etag: "0x2", metadata: { revision: "3" } })
+      .mockRejectedValueOnce(failure("BlobNotFound"))
+      .mockRejectedValueOnce(failure("ServerBusy"))
+
+    expect(await storage.head(key)).toEqual({
+      status: "ok",
+      etag: "0x2",
+      metadata: { revision: "3" },
+    })
+    expect(await storage.head(key)).toEqual({ status: "not-found" })
+    expect(await storage.head(key)).toEqual({ status: "unavailable" })
+    expect(mocks.download).not.toHaveBeenCalled()
+  })
+
+  it("lists every key under a share's prefix", async () => {
+    const storage = createPublicShareExportStorage(settings)
+    const prefix = "shares/6f2c0b1e-8d3a-4c5b-9e7f-0a1b2c3d4e5f/"
+    mocks.listBlobsFlat
+      .mockReturnValueOnce(
+        Readable.from([{ name: `${prefix}policy.json` }, { name: `${prefix}files/abc` }]),
+      )
+      .mockReturnValueOnce(
+        new Readable({
+          objectMode: true,
+          read() {
+            this.destroy(failure("AuthorizationPermissionMismatch"))
+          },
+        }),
+      )
+
+    expect(await storage.list(prefix)).toEqual({
+      status: "ok",
+      keys: [`${prefix}policy.json`, `${prefix}files/abc`],
+    })
+    expect(await storage.list(prefix)).toEqual({ status: "unavailable" })
+    expect(mocks.listBlobsFlat).toHaveBeenCalledWith({ prefix })
   })
 
   it("reads complete objects within the size limit", async () => {

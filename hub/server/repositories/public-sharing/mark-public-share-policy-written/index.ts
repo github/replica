@@ -6,7 +6,7 @@ import type { Prisma, PrismaClient } from "../../../generated/prisma/client.ts"
  */
 export async function markPublicSharePolicyWritten(
   database: PrismaClient | Prisma.TransactionClient,
-  input: { id: string; revision: number; revoked: boolean },
+  input: { id: string; revision: number; state: "active" | "revoked" | "failed" },
 ) {
   const { count } = await database.shareLink.updateMany({
     where: {
@@ -14,12 +14,14 @@ export async function markPublicSharePolicyWritten(
       backend: "export",
       policyRevision: input.revision,
       filesDeletedAt: null,
-      ...(input.revoked
+      ...(input.state === "revoked"
         ? { revokedAt: { not: null } }
-        : { revokedAt: null, exportState: { in: ["pending", "active"] } }),
+        : input.state === "failed"
+          ? { revokedAt: null, exportState: "failed" }
+          : { revokedAt: null, exportState: { in: ["pending", "active"] } }),
     },
     data: {
-      exportState: input.revoked ? "revoked" : "active",
+      ...(input.state === "failed" ? {} : { exportState: input.state }),
       writtenPolicyRevision: input.revision,
     },
   })

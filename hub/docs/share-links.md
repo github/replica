@@ -23,18 +23,18 @@ An explicit `none` result for the expected GitHub identity permanently revokes o
 
 ## Public share exports
 
-Public share exports are the newer hosted backend from [ADR 0003](../../docs/adr/0003-public-sharing-export-reader.md). Hub copies each shared Build into a separate public export storage, and the isolated [public share reader](public-share-reader.md) serves it at `https://<public-origin>/s/<shareId>`. Hub and the reader have no API between them. Hub writes and revokes exports with its own managed identity, scoped to the export container.
+Public share exports are the newer hosted backend from [ADR 0003](../../docs/adr/0003-public-sharing-export-reader.md). Hub copies each shared Build into a separate public export storage, and the isolated [public share reader](public-share-reader.md) serves it at `https://<public-origin>/s/<shareId>`. Hub and the reader have no API between them. Hub writes, revokes and deletes exports with its own managed identity, which needs create, overwrite, read, list and delete on the export container only.
 
 Exports are off by default. Turn them on with these settings on every Hub API and worker process:
 
 | Setting | Value |
 | --- | --- |
-| `HUB_PUBLIC_SHARE_ENABLED` | `true` to opt in. Set it to `false`, or leave every `HUB_PUBLIC_SHARE_*` setting unset, to keep exports off. |
+| `HUB_PUBLIC_SHARE_ENABLED` | `true` to opt in. `false` turns exports off; see [turning exports off](#turning-exports-off). |
 | `HUB_PUBLIC_SHARE_ORIGIN` | The reader's exact HTTPS origin for new links: its custom domain when one is configured, otherwise its generated hostname |
 | `HUB_PUBLIC_SHARE_STORAGE_ACCOUNT`, `HUB_PUBLIC_SHARE_STORAGE_CONTAINER` | The export storage account and container. Hub uses its existing managed identity, selected by `AZURE_CLIENT_ID` when set. |
 | `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE` | `true` only in a non-production installation that accepts the shared-site trade-off below |
 
-Hub refuses to start with a partial configuration, with settings but no explicit `HUB_PUBLIC_SHARE_ENABLED`, without artifact storage, or with local developer sign-in. Exports need GitHub sign-in and repository permissions, but not the legacy Build preview origin.
+With exports on, Hub refuses to start with a partial configuration, without artifact storage, or with local developer sign-in. It also refuses any of these settings without an explicit `HUB_PUBLIC_SHARE_ENABLED`. Exports need GitHub sign-in and repository permissions, but not the legacy Build preview origin.
 
 Hub also refuses to start while its own hostname is a generated `azurecontainerapps.io` hostname, or is on the same site as `HUB_PUBLIC_SHARE_ORIGIN` by the Public Suffix List. Every generated Container Apps hostname is one site, including the reader's generated hostname, which keeps working after a custom domain is added. So shared prototypes would be same-site with Hub. `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE=true` accepts that in a non-production installation, such as Staging, and Hub logs a warning at startup. Never set it in Production. Hub never accepts its own hostname as the public origin.
 
@@ -48,13 +48,13 @@ While exports are on, every new hosted link is an export. The **Share links** pa
 
 ### Export states
 
-Each export link records its state in Hub. The page shows it next to the link.
+Each export link records its state in Hub. The page shows it next to the link, and reloads every 5 seconds while any link is pending, updating or revoking.
 
 | State | Meaning |
 | --- | --- |
 | Pending | The on-demand worker is copying the Build. The link doesn't work yet. |
 | Ready | `policy.json` is written and the link works. |
-| Updating | A password change is saved but not yet written to the export; the previous policy applies until it is. |
+| Updating | A password or deadline change is saved but not yet written to the export. Until it is, the link keeps its previous policy, which may have no password, so the page doesn't show it as password protected. |
 | Failed | The copy couldn't finish. Delete the link and create a new one. |
 | Revoking | The link is revoked in Hub, but its revoked policy isn't confirmed yet. |
 
@@ -64,14 +64,24 @@ The worker reads the Build's stored `dist/` files, never responses with the prev
 
 Revoking an export link overwrites its `policy.json` with `revoked` during the request. If that write fails, the link shows **Revoking** and the worker retries. The reader keeps a policy for at most 5 seconds, so a confirmed revocation takes effect within 5 seconds.
 
-Every policy change advances a revision on the link. A writer rereads the link after each write and writes again if the revision changed, so a policy written from older state is replaced.
+Every policy change, including a revocation, failure, password change or shortened deadline, advances a revision on the link, and `policy.json` records the revision it was written from. A writer replaces the policy only while it is still the version the writer read and older than the writer's revision, using storage-side conditional writes. A slow writer therefore can never replace a newer policy. Revocations and failures are never undone, so they always win. A write that lands but isn't recorded in Hub leaves the link's written revision behind, and recovery confirms it later. A failed export, including one that timed out while its worker was publishing, gets a revoked policy.
 
 Scheduled work keeps storage in step with Hub's records:
 
-- Every minute, recovery re-enqueues export work that hasn't finished, such as an export whose enqueue failed or whose retries ran out. It also revokes export links whose prototype branch was deleted or became the default branch, whose prototype became a replica, or whose repository was removed, and moves every link revoked outside a revoke request, such as by disabling the hosted policy or losing repository access, to **Revoking** so its revoked policy is written. These links therefore stop within about a minute. An export still pending an hour after creation fails.
-- Every hour, cleanup deletes the copied files, manifest and policy of links revoked, failed or expired more than an hour earlier. Copied files are therefore gone within a few hours, and always within 24 hours while the scheduled worker runs. The Hub record stays for history.
+- Every minute, recovery enqueues up to 100 links whose storage doesn't hold their saved policy, such as an export whose enqueue failed, whose retries ran out, or whose deadline was shortened, even into the past. Revocations and failures go first; within each group, the links attempted least recently go first, so links that keep failing can't block the rest. It also revokes export links whose prototype branch was deleted or became the default branch, whose prototype became a replica, or whose repository was removed, and moves every link revoked outside a revoke request, such as by disabling the hosted policy or losing repository access, to **Revoking** so its revoked policy is written. These links therefore stop within about a minute. An export still pending an hour after creation, or past its deadline, fails.
+- Every 15 minutes, cleanup works for up to 10 minutes through links revoked, failed or expired more than an hour earlier. For each, it deletes `policy.json` first, so the link stops, then lists the share's prefix, deletes everything under it, and records the deletion only when a final listing is empty. Listing rather than reading the manifest also removes an interrupted or conflicting copy. A link that can't be cleaned is retried on the next run without blocking later links. Copied files are therefore deleted within a few hours, well inside 24 hours, while the scheduled worker and storage are healthy. The Hub record stays for history.
 
-These jobs need the export settings on the worker processes. While exports are off, Hub writes nothing to export storage, so a revocation made then reaches the reader only after exports are turned on again. To stop every public link at once, remove the reader.
+These jobs need the export settings on the worker processes.
+
+### Turning exports off
+
+Set `HUB_PUBLIC_SHARE_ENABLED=false` and keep `HUB_PUBLIC_SHARE_STORAGE_ACCOUNT` and `HUB_PUBLIC_SHARE_STORAGE_CONTAINER`, with no other `HUB_PUBLIC_SHARE_*` setting. This is drain mode:
+
+- Hub creates no export links and shows public sharing as off.
+- API startup permanently revokes every export link, even while legacy hosted sharing stays on.
+- Workers keep writing revoked and changed policies and deleting copied files, but never copy a Build.
+
+Any other combination with `HUB_PUBLIC_SHARE_ENABLED=false` stops startup. Without the storage settings, Hub writes nothing to export storage, so revocations reach the reader only after the settings return. To stop every public link at once, remove the reader.
 
 ### Legacy links
 

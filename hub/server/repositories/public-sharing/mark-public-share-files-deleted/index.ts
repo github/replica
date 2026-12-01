@@ -5,12 +5,7 @@ export async function markPublicShareFilesDeleted(
   input: { id: string; deletedAt: Date },
 ) {
   const { count } = await database.shareLink.updateMany({
-    where: {
-      id: input.id,
-      backend: "export",
-      filesDeletedAt: null,
-      exportState: { in: ["revoked", "failed", "pending", "active"] },
-    },
+    where: { id: input.id, backend: "export", filesDeletedAt: null },
     data: { filesDeletedAt: input.deletedAt },
   })
   return count === 1

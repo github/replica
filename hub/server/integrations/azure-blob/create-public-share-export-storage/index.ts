@@ -7,7 +7,14 @@ function errorCode(error: unknown) {
   return (error as { details?: { errorCode?: string } } | null)?.details?.errorCode
 }
 
-/** Writes public share exports with Hub's managed identity, scoped to the export container. */
+function statusCode(error: unknown) {
+  return (error as { statusCode?: number } | null)?.statusCode
+}
+
+/**
+ * Writes public share exports with Hub's managed identity, scoped to the export container. The
+ * identity needs create, overwrite, read, list and delete there.
+ */
 export function createPublicShareExportStorage(
   settings: PublicShareExportStorageSettings,
 ): PublicShareExportStorage {
@@ -61,12 +68,42 @@ export function createPublicShareExportStorage(
         }
       }
     },
-    async replace(key, bytes, contentType) {
+    async head(key) {
+      try {
+        const properties = await container.getBlockBlobClient(key).getProperties()
+        if (!properties.etag) return { status: "unavailable" }
+        return { status: "ok", etag: properties.etag, metadata: properties.metadata ?? {} }
+      } catch (error) {
+        return { status: errorCode(error) === "BlobNotFound" ? "not-found" : "unavailable" }
+      }
+    },
+    async replace(key, bytes, contentType, { condition, metadata }) {
       try {
         await container.getBlockBlobClient(key).uploadData(bytes, {
+          conditions: condition,
+          metadata,
           blobHTTPHeaders: { blobContentType: contentType },
         })
         return { status: "ok" }
+      } catch (error) {
+        const code = errorCode(error)
+        // If-Match on a deleted blob fails as not found rather than as a precondition failure.
+        return {
+          status:
+            statusCode(error) === 412 ||
+            code === "ConditionNotMet" ||
+            code === "BlobAlreadyExists" ||
+            code === "BlobNotFound"
+              ? "condition-failed"
+              : "unavailable",
+        }
+      }
+    },
+    async list(prefix) {
+      try {
+        const keys: string[] = []
+        for await (const blob of container.listBlobsFlat({ prefix })) keys.push(blob.name)
+        return { status: "ok", keys }
       } catch {
         return { status: "unavailable" }
       }

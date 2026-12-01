@@ -194,6 +194,6 @@ export const jobSchedules: {
     id: "public-share-export-deletion",
     definition: deletePublicShareExportsDefinition,
     payload: {},
-    repeat: { every: 60 * 60_000 },
+    repeat: { every: 15 * 60_000 },
   },
 ]

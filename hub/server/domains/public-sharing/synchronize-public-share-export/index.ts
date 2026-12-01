@@ -11,30 +11,37 @@ import { publishPublicSharePolicy } from "../publish-public-share-policy/index.t
 
 export interface PublicShareExportDependencies {
   database: PrismaClient
-  artifacts: ArtifactStorage
+  /** Build artifact storage, required unless draining. */
+  artifacts?: ArtifactStorage
   exports: PublicShareExportStorage
   logger: Pick<Logger, "info" | "warn">
+  /** While sharing is off, workers only write revocations and policy changes; they never copy. */
+  drain?: boolean
 }
 
 /**
  * Brings one export link's storage up to date with its saved state: copies a pending share and
- * activates it, rewrites a changed policy, or writes the revoked policy. Safe to run repeatedly.
+ * activates it, rewrites a changed policy such as a shortened deadline, or writes the revoked
+ * policy of a revoked or failed link. Safe to run repeatedly.
  */
 export async function synchronizePublicShareExport(
-  { database, artifacts, exports, logger }: PublicShareExportDependencies,
+  { database, artifacts, exports, logger, drain = false }: PublicShareExportDependencies,
   shareLinkId: string,
 ) {
   const link = await findPublicShareExport(database, shareLinkId)
   if (!link || link.backend !== "export" || link.filesDeletedAt) return
   const revoked = link.revokedAt !== null
-  // Expiry is enforced by the policy's deadline; cleanup deletes the files later.
-  if (!revoked && (link.exportState === "failed" || link.expiresAt <= new Date())) return
+  const pending = !revoked && link.exportState === "pending"
   try {
-    if (!revoked && link.exportState === "pending") {
+    // A copy that cannot finish before its deadline fails, so it never goes live.
+    if (pending && link.expiresAt <= new Date()) {
+      await markPublicShareExportFailed(database, shareLinkId)
+    } else if (pending && !drain) {
+      if (!artifacts) throw new Error("Public share exports require Build artifact storage.")
       await copyPublicShareFiles(database, artifacts, exports, link)
     }
     const result = await publishPublicSharePolicy(database, exports, shareLinkId, {
-      activate: true,
+      activate: !drain,
     })
     if (result === "unavailable") throw new PublicShareExportError("destination-unavailable")
     if (result === "written") {
@@ -49,6 +56,7 @@ export async function synchronizePublicShareExport(
       { shareLinkId, revoked, reason: failure.reason },
       "Public share export did not finish",
     )
+    // Recovery writes the failed link's revoked policy.
     if (failure.permanent && !revoked) await markPublicShareExportFailed(database, shareLinkId)
     throw failure
   }

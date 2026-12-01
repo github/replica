@@ -18,6 +18,7 @@ import type {
 import { readRecordIdentifier } from "@application/hub/read-record-identifier"
 import { readRouteQuery } from "@application/hub/read-route-query"
 import { ProductFormBoundary } from "@application/hub/screens/product-form-boundary"
+import { useRevalidateWhile } from "@application/hub/use-revalidate-while"
 import { productShareLinksData } from "@application/hub/view-models/product-share-links-data"
 
 import { productActionError } from "../product-action-error"
@@ -26,6 +27,8 @@ import { requestProductJson } from "../request-product-json"
 import type { WorkspaceRouteHandle } from "../workspace/types"
 
 export const handle = { workspaceSection: "prototypes" } satisfies WorkspaceRouteHandle
+
+const exportStatusRefreshInterval = 5_000
 
 export function clientLoader({ request, params }: Pick<LoaderFunctionArgs, "request" | "params">) {
   const repositoryId = readRecordIdentifier(params.repositoryId, "repository")
@@ -138,6 +141,14 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ProductS
   const fetcher = useFetcher<ProductActionResult>()
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
+  // Export links settle in a worker, so reload while any is still changing.
+  useRevalidateWhile(
+    !busy &&
+      loaderData.links.some(({ exportStatus }) =>
+        ["pending", "updating", "revoking"].includes(exportStatus ?? ""),
+      ),
+    exportStatusRefreshInterval,
+  )
   return (
     <ProductFormBoundary
       busy={busy}

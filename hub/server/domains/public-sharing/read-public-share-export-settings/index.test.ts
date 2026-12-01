@@ -24,15 +24,14 @@ function refusal(environment: Record<string, string | undefined>) {
 describe("readPublicShareExportSettings()", () => {
   it("stays off by default and refuses settings without an explicit opt-in", () => {
     expect(readPublicShareExportSettings({})).toBeUndefined()
-    expect(
-      readPublicShareExportSettings({ ...enabled, HUB_PUBLIC_SHARE_ENABLED: "false" }),
-    ).toBeUndefined()
+    expect(readPublicShareExportSettings({ HUB_PUBLIC_SHARE_ENABLED: "false" })).toBeUndefined()
     expect(refusal({ ...enabled, HUB_PUBLIC_SHARE_ENABLED: undefined })).toMatch(/explicitly/)
     expect(refusal({ ...enabled, HUB_PUBLIC_SHARE_ENABLED: "yes" })).toMatch(/true or false/)
   })
 
   it("reads a complete configuration with Hub's managed identity", () => {
     expect(readPublicShareExportSettings({ ...enabled, AZURE_CLIENT_ID: "client" })).toEqual({
+      mode: "enabled",
       origin: "https://reader.blue-sky.eastus.azurecontainerapps.io",
       storage: {
         accountUrl: "https://replicashares.blob.core.windows.net",
@@ -41,6 +40,42 @@ describe("readPublicShareExportSettings()", () => {
       },
       sharedSite: false,
     })
+  })
+
+  it("drains with sharing off and only the export storage set", () => {
+    expect(
+      readPublicShareExportSettings({
+        HUB_APPLICATION_ORIGIN: "https://hub.red.azurecontainerapps.io",
+        HUB_PUBLIC_SHARE_ENABLED: "false",
+        HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares",
+        HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+      }),
+    ).toEqual({
+      mode: "drain",
+      storage: {
+        accountUrl: "https://replicashares.blob.core.windows.net",
+        container: "public-share-exports",
+      },
+    })
+  })
+
+  it.each([
+    { HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares" },
+    { HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports" },
+    {
+      HUB_PUBLIC_SHARE_ORIGIN: "https://share.example.net",
+      HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares",
+      HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+    },
+    {
+      HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE: "true",
+      HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares",
+      HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+    },
+  ])("refuses other settings while sharing is off: %o", (settings) => {
+    expect(refusal({ HUB_PUBLIC_SHARE_ENABLED: "false", ...settings })).toMatch(
+      /While HUB_PUBLIC_SHARE_ENABLED is false/,
+    )
   })
 
   it.each([
