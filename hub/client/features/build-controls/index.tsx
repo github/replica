@@ -59,6 +59,7 @@ export function BuildControls({
   const toggleFromShortcut = useEffectEvent(() => {
     if (hidden || document.querySelector('[role="dialog"], dialog[open], [role="menu"]'))
       return false
+    if (open) button.current?.focus()
     setOpen(!open)
     return true
   })
