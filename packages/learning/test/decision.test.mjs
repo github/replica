@@ -245,7 +245,7 @@ it("declares taskset provenance and retention for TypeScript consumers", () => {
     /export interface DecisionTasksetManifest \{(?<body>[\s\S]*?)(?=\nexport declare const DECISION_MODEL_CATALOG)/,
   )?.groups?.body
 
-  assert.match(plan, /\n  provenance: \{/)
+  assert.match(plan, /\n {2}provenance: \{/)
   for (const field of [
     "exportDigest",
     "purposes",
@@ -254,9 +254,9 @@ it("declares taskset provenance and retention for TypeScript consumers", () => {
     "evidenceDigests",
   ])
     assert.match(plan, new RegExp(`\\n    ${field}:`))
-  assert.match(manifest, /\n  provenance: DecisionTaskPlan\["provenance"\] & \{/)
-  assert.match(manifest, /\n    evidenceDigest:/)
-  assert.match(manifest, /\n  retention: \{ mode: "delete_on_withdrawal" \}/)
+  assert.match(manifest, /\n {2}provenance: DecisionTaskPlan\["provenance"\] & \{/)
+  assert.match(manifest, /\n {4}evidenceDigest:/)
+  assert.match(manifest, /\n {2}retention: \{ mode: "delete_on_withdrawal" \}/)
 })
 
 /** A consolidator that cites a reviewer's label on a comment instead of the comment itself. */
