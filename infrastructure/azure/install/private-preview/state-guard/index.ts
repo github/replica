@@ -35,11 +35,14 @@ export async function guardPreviewState({
   directory,
   target,
   resourcesExist,
+  subject = "Private preview",
 }: {
   azure(...args: string[]): Promise<string>
   directory: string
   target: StateTarget
   resourcesExist(): Promise<boolean>
+  // Names the service in errors, such as "Public sharing".
+  subject?: string
 }) {
   const blob = [
     "--account-name", target.account, "--container-name", target.container, "--name", target.key,
@@ -47,7 +50,7 @@ export async function guardPreviewState({
   ]
   const block = (reason: string): never => {
     throw new Error(
-      `Private preview state blocked: ${reason} Terraform was not run. Review ${target.account}/${target.container}/${target.key} and restore it from a blob version before retrying.`,
+      `${subject} state blocked: ${reason} Terraform was not run. Review ${target.account}/${target.container}/${target.key} and restore it from a blob version before retrying.`,
     )
   }
   const download = async () => {
@@ -74,7 +77,7 @@ export async function guardPreviewState({
     expected = await download()
   } else {
     if (await resourcesExist())
-      return block("saved state is missing, but private preview resources exist.")
+      return block(`saved state is missing, but ${subject.toLowerCase()} resources exist.`)
     const seed = { version: 4, terraform_version: "1.13.0", serial: 0, lineage: randomUUID(), outputs: {}, resources: [], check_results: null }
     const file = join(directory, `preview-seed-${randomBytes(8).toString("hex")}.json`)
     try {

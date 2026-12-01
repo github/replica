@@ -1,4 +1,4 @@
-import type { DeploymentConfig, PrivatePreviewChoice } from "../types.ts"
+import type { DeploymentConfig, PrivatePreviewChoice, PublicShareChoice } from "../types.ts"
 import { configurationFields, parseAzureId } from "./fields/index.ts"
 import { writePrivateJson } from "../write-private-json/index.ts"
 import { readPrivateFile } from "../private-files/index.ts"
@@ -41,7 +41,7 @@ export function parseConfig(value: unknown): DeploymentConfig {
     }
   }
   const config = record(value)
-  keys(config, ["version", "cloud", "name", "owner", "npmRegistry", "azure", "privatePreview"])
+  keys(config, ["version", "cloud", "name", "owner", "npmRegistry", "azure", "privatePreview", "publicShare"])
   if (config.version !== 1 || config.cloud !== "azure") {
     throw new Error("This installer supports configuration version 1 and cloud azure.")
   }
@@ -55,6 +55,8 @@ export function parseConfig(value: unknown): DeploymentConfig {
       : configurationFields.npmRegistry.parse(config.npmRegistry)
   const privatePreview =
     config.privatePreview === undefined ? undefined : parsePrivatePreview(record(config.privatePreview))
+  const publicShare =
+    config.publicShare === undefined ? undefined : parsePublicShare(record(config.publicShare))
   return {
     version: 1,
     cloud: "azure",
@@ -62,6 +64,7 @@ export function parseConfig(value: unknown): DeploymentConfig {
     owner: configurationFields.owner.parse(config.owner),
     ...(npmRegistry ? { npmRegistry } : {}),
     ...(privatePreview ? { privatePreview } : {}),
+    ...(publicShare ? { publicShare } : {}),
     azure: {
       subscriptionId: parseAzureId(azure.subscriptionId),
       tenantId: parseAzureId(azure.tenantId),
@@ -99,6 +102,35 @@ function parsePrivatePreview(value: Record<string, unknown>): PrivatePreviewChoi
     inline,
     ...(typeof hostname === "string" ? { hostname } : {}),
     writerRepositoryIds: [...(writerRepositoryIds as string[])],
+  }
+}
+
+// Every generated Container Apps hostname is one site, so a custom domain must be outside it.
+export function isShareHostname(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 253 &&
+    readerHostname.test(value) &&
+    value !== "azurecontainerapps.io" &&
+    !value.endsWith(".azurecontainerapps.io")
+  )
+}
+
+function parsePublicShare(value: Record<string, unknown>): PublicShareChoice {
+  const invalid = () => new Error("Invalid public sharing settings in installation configuration.")
+  if (Object.keys(value).some((key) => !["reader", "hostname", "allowSharedSite"].includes(key)))
+    throw invalid()
+  const { reader, hostname, allowSharedSite } = value
+  if (
+    (reader !== "off" && reader !== "on" && reader !== "removed") ||
+    (hostname !== undefined && (reader === "removed" || !isShareHostname(hostname))) ||
+    (allowSharedSite !== undefined && (allowSharedSite !== true || reader !== "on"))
+  )
+    throw invalid()
+  return {
+    reader,
+    ...(typeof hostname === "string" ? { hostname } : {}),
+    ...(allowSharedSite ? { allowSharedSite } : {}),
   }
 }
 

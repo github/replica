@@ -222,7 +222,11 @@ export async function keepPrivatePreview({
 }
 
 // Returns whether the plan moves the reader to the image, and rejects any other change.
-export function onlyImageChange(plan: { resource_changes?: Change[] }, image: string): boolean {
+export function onlyImageChange(
+  plan: { resource_changes?: Change[] },
+  image: string,
+  fail: (reason: string) => never = block,
+): boolean {
   let changed = false
   for (const { address, change } of plan.resource_changes ?? []) {
     const actions = Array.isArray(change?.actions) ? change.actions.join("/") : ""
@@ -239,7 +243,7 @@ export function onlyImageChange(plan: { resource_changes?: Change[] }, image: st
       after?.template?.[0]?.container?.[0]?.image !== image ||
       keys.some((name) => !sameJson((withImage as Record<string, unknown>)[name], (after as Record<string, unknown>)[name]))
     )
-      block(`the release would ${actions} ${String(address)} beyond moving the reader to the new image.`)
+      fail(`the release would ${actions} ${String(address)} beyond moving the reader to the new image.`)
     changed = true
   }
   return changed

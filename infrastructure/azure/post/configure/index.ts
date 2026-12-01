@@ -419,6 +419,15 @@ export async function configurePostSetup(
         "The private prototype service uses Hub's origin and proxy hop count. Turn it off with setup Update, change these settings, then turn it on again. Existing settings were preserved.",
       )
     if (previewServing && originChanged) throw previewBlocked()
+    // Hub refuses to share while its hostname is a generated one, unless the saved override allows it.
+    if (
+      originChanged &&
+      (inputs.runtime_environment_variables?.HUB_PUBLIC_SHARE_ENABLED === "true" ||
+        deployment.environment.HUB_PUBLIC_SHARE_ENABLED === "true")
+    )
+      throw new PostSetupExit(
+        "Public sharing depends on Hub's origin. Turn it off with setup Update, change the origin, then turn it on again. Existing settings were preserved.",
+      )
     if (
       originChanged &&
       [

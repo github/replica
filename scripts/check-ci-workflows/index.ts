@@ -252,6 +252,15 @@ export function checkWorkflows(root: string): void {
       names.indexOf("Keep the private prototype service") < names.indexOf("Run the serialized maintenance-window release"),
     "Deployment must keep the private prototype service settings and image before the release",
   )
+  const share = deploy.steps?.find((step) => step.name === "Keep public sharing")
+  assert(
+    share?.run?.includes("node infrastructure/azure/deploy-hub/public-share/index.ts") &&
+      share.run.includes('--image "$HUB_IMAGE"') &&
+      share.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
+      names.indexOf("Keep the private prototype service") < names.indexOf("Keep public sharing") &&
+      names.indexOf("Keep public sharing") < names.indexOf("Run the serialized maintenance-window release"),
+    "Deployment must keep the public sharing settings and image before the release",
+  )
   const release = deploy.steps?.find(
     (step) => step.name === "Run the serialized maintenance-window release",
   )

@@ -374,6 +374,33 @@ it.each([
   expect(test.run.mock.calls.filter(([, args]) => args[2] === "set")).toEqual([])
 })
 
+it.each(["saved inputs", "serving Hub"] as const)(
+  "blocks changing the origin while public sharing is on in the %s",
+  async (source) => {
+    const test = await scenario()
+    await configuredGithub(test)
+    Object.assign(
+      source === "saved inputs" ? test.inputs.runtime_environment_variables! : test.deployment.environment,
+      { HUB_PUBLIC_SHARE_ENABLED: "true" },
+    )
+    const original = structuredClone(test.inputs)
+    // Only the origin and hop count come before the guard; a later prompt means it did not stop.
+    vi.mocked(test.ui.text).mockImplementation(async (label) => {
+      if (label.startsWith("Public HTTPS origin")) return "https://bound.example.com"
+      if (label.startsWith("Verified protected proxy hop count")) return "2"
+      throw new Error(`Unexpected prompt: ${label}`)
+    })
+
+    await expect(
+      configurePostSetup(test.context, "sign-in", test.inputs, test.deployment),
+    ).rejects.toThrow(/Public sharing depends on Hub's origin/)
+
+    expect(test.inputs).toEqual(original)
+    expect(test.run.mock.calls.filter(([, args]) => args[2] === "set")).toEqual([])
+    expect(test.provider.verifications).toBe(0)
+  },
+)
+
 it("rejects a bound hostname with an unbound port and accepts its canonical HTTPS origin", async () => {
   const test = await scenario()
   test.deployment.customHosts = ["BoUnD.ExAmPlE.CoM"]

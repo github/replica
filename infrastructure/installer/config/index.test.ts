@@ -209,6 +209,30 @@ describe("deployment configuration", () => {
     expect(() => parseConfig({ ...configuration(), privatePreview })).toThrow(/private preview/)
   })
 
+  it("saves and reloads a public sharing choice so non-interactive updates keep it", async () => {
+    const file = path.join(await configDirectory(), "installation.json")
+    const config = {
+      ...configuration(),
+      publicShare: { reader: "on" as const, hostname: "share.example.net", allowSharedSite: true as const },
+    }
+
+    await saveConfig(file, config, { exclusive: true })
+
+    expect(await loadConfig(file)).toEqual(config)
+  })
+
+  it.each([
+    ["a hostname under azurecontainerapps.io", { reader: "on", hostname: "share.eastus2.azurecontainerapps.io" }],
+    ["the azurecontainerapps.io apex", { reader: "on", hostname: "azurecontainerapps.io" }],
+    ["a hostname with a scheme", { reader: "on", hostname: "https://share.example.net" }],
+    ["a hostname when the reader is removed", { reader: "removed", hostname: "share.example.net" }],
+    ["a shared-site override other than true", { reader: "on", allowSharedSite: false }],
+    ["an unknown reader mode", { reader: "disabled" }],
+    ["an unknown field", { reader: "on", origin: "https://share.example.net" }],
+  ])("rejects public sharing settings with %s", (_, publicShare) => {
+    expect(() => parseConfig({ ...configuration(), publicShare })).toThrow(/public sharing/)
+  })
+
   it("saves and reloads only the non-secret configuration with private file permissions", async () => {
     const directory = await configDirectory()
     const filename = path.join(directory, "config.json")

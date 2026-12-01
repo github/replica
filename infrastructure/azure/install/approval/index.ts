@@ -16,6 +16,14 @@ function describePrivatePreview({ privatePreview: choice }: AzureInstallation["c
   return `off. No reader ingress; an existing disabled reader is kept and its grant is limited to deny listing.${writer}`
 }
 
+function describePublicShare({ publicShare: choice }: AzureInstallation["config"]) {
+  if (choice?.reader === "on")
+    return `on. Export storage account and container, reader ${choice.hostname ? `on its generated hostname and ${choice.hostname} (DNS records are printed if missing)` : "on its generated hostname"}, its identity and grants, and Hub's container-scoped export grant are created or updated.${choice.allowSharedSite ? " Non-production shared-site override accepted: Hub keeps its generated hostname." : ""}`
+  if (choice?.reader === "removed")
+    return "remove. The reader app, its hostname and every reader and Hub export grant are deleted; export storage and data are kept."
+  return "off. No public links. Nothing is created; an existing reader is kept disabled without ingress, Hub's export grant is removed, and export storage and data are kept."
+}
+
 const readerLocation = (hostname: string | undefined) =>
   hostname ? `on ${hostname} (DNS records are printed if missing)` : "on its generated hostname"
 
@@ -55,6 +63,7 @@ export async function approveDeployment(
     "- Compute and logs: Container Apps environment, Hub app, setup job, and Log Analytics.",
     "- Access: separate workload identities and scoped deployment/workload grants for state, Blob, registry, and Key Vault.",
     `- Private prototype service: ${describePrivatePreview(config)}`,
+    `- Public sharing: ${describePublicShare(config)}`,
     `- First-installation provisioning: temporary job and identity ${config.name}-provision and their scoped grants; these temporary resources are removed after success.`,
     "",
     `Source: ${sourceRevision}${sourceStatus ? " with uncommitted changes" : " (clean checkout)"}.`,

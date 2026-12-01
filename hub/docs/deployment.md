@@ -58,6 +58,10 @@ Versioned references make rotation explicit. An unversioned runtime/setup URL is
 
 The Azure entrypoint also supports the scoped [GitHub author repair and webhook checks](github-actions-builds.md#commit-authors). These maintenance targets load the same runtime secret references into their own process before importing the command.
 
+### Public share reader
+
+The same image runs the read-only [public share reader](public-share-reader.md) with `node dist/server/scripts/start-public-share-reader/index.js`. It is a separate deployment with its own settings and identity; never give it Hub's settings, which stop it at startup. The Azure installation runs it as an optional component, off by default, in its own Container Apps environment with a separate export storage account. Turning [public sharing](../../infrastructure/README.md#public-sharing) on with setup Update also sets Hub's `HUB_PUBLIC_SHARE_ENABLED`, `HUB_PUBLIC_SHARE_ORIGIN`, `HUB_PUBLIC_SHARE_STORAGE_ACCOUNT` and `HUB_PUBLIC_SHARE_STORAGE_CONTAINER`, plus `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE=true` only for a non-production installation that accepts the shared-site override. Hub uses its existing managed identity for the export container. Setup Update owns these settings; do not set them by hand or through the release workflow's runtime JSON.
+
 ## Setup before release
 
 Run `npm run setup` from `hub/`, or invoke `node dist/server/scripts/setup/index.js` inside the image. Normal API and worker startup never runs setup.

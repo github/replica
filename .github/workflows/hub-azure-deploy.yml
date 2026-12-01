@@ -423,6 +423,17 @@ jobs:
             --state-resource-group "$AZURE_STATE_RESOURCE_GROUP" \
             --state-account "$AZURE_STATE_STORAGE_ACCOUNT" \
             --state-container "$AZURE_STATE_CONTAINER"
+      - name: Keep public sharing
+        env:
+          TF_DATA_DIR: ${{ runner.temp }}/public-share-terraform
+          HUB_IMAGE: ${{ steps.image.outputs.reference }}
+        run: |
+          node infrastructure/azure/deploy-hub/public-share/index.ts \
+            --variables "$RUNNER_TEMP/installation.tfvars.json" \
+            --image "$HUB_IMAGE" \
+            --state-resource-group "$AZURE_STATE_RESOURCE_GROUP" \
+            --state-account "$AZURE_STATE_STORAGE_ACCOUNT" \
+            --state-container "$AZURE_STATE_CONTAINER"
       - name: Run the serialized maintenance-window release
         env:
           TF_DATA_DIR: ${{ runner.temp }}/terraform
