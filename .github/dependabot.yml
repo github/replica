@@ -4,14 +4,45 @@ updates:
     directories:
       - "/hub"
       - "/actions/build"
-      - "/starter"
+      - "/starters/minimal"
       - "/scripts"
+      - "/infrastructure"
+      - "/packages/learning"
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: github-actions
-    directory: "/"
+    directories:
+      - "/"
+      - "/actions/build"
+      - "/actions/build/publish"
+      - "/actions/build/screenshots"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: docker
+    directories:
+      - "/hub"
+      - "/hub/.devcontainer"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: terraform
+    directories:
+      - "/infrastructure/azure"
+      - "/infrastructure/azure/foundation"
+      - "/infrastructure/azure/private-preview"
+      - "/infrastructure/azure/provision"
+      - "/infrastructure/azure/public-share"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: pip
+    directory: "/packages/learning/environments/brand-check"
     schedule:
       interval: weekly
     cooldown:

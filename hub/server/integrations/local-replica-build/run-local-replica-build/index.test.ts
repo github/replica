@@ -10,7 +10,7 @@ import { runLocalReplicaBuild } from "."
 const execute = promisify(execFile)
 
 describe("runLocalReplicaBuild()", () => {
-  it("runs the shared action stages against only the requested committed checkout", async () => {
+  it("runs the shared action stages in the action's pinned image against only the requested committed checkout", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "replica-local-runner-test-"))
     onTestFinished(() => rm(root, { force: true, recursive: true }))
     const repository = path.join(root, "prototype")
@@ -86,6 +86,7 @@ if (!process.argv.includes("npm_config_registry=https://packagefeedproxy.microso
   process.exit(3)
 }
 if (!process.argv.includes("--memory=2g") || !process.argv.includes("--cpus=2")) process.exit(4)
+if (!process.argv.includes(process.env.ACTION_BUILD_IMAGE)) process.exit(5)
 try {
   await access(source + "/untracked.txt")
   process.exit(2)
@@ -96,6 +97,11 @@ await writeFile(source + "/dist/index.html", content)
 `,
       { mode: 0o755 },
     )
+    const action = await readFile(
+      path.resolve(import.meta.dirname, "../../../../../actions/build/action.yml"),
+      "utf8",
+    )
+    vi.stubEnv("ACTION_BUILD_IMAGE", action.match(/node:\S+@sha256:[0-9a-f]{64}/)?.[0] ?? "")
     vi.stubEnv("PATH", `${bin}:${process.env.PATH}`)
     vi.stubEnv("npm_config_registry", "https://packagefeedproxy.microsoft.io/npm/")
 

@@ -55,7 +55,7 @@ Use `.test.ts` or `.test.tsx` for ordinary cases. Use `.db.test.ts` or `.db.test
 
 Start the PostgreSQL service as described in [Development](development.md) and set `TEST_DATABASE_URL` using `.env.example`. The devcontainer supplies this variable. Use a local database user with permission to create and drop databases, never a production connection. The learning database grant test also creates a temporary login role, so its user needs `CREATEROLE`.
 
-The database command uses `--passWithNoTests` so an empty selection exits successfully. It still fails when tests fail. The job integration cases exercise real PostgreSQL queues, schedules, and database resets.
+The database command fails when it finds no database tests, so a broken file pattern cannot pass CI. A project without matching files, such as `browser-database` today, does not fail the command when the other project has tests. The job integration cases exercise real PostgreSQL queues, schedules, and database resets.
 
 To check private preview publication and playback, run `npm run test:database -- server/domains/github-builds/import-github-workflow-run/index.db.test.ts`. The tests use synthetic GitHub Builds and separate artifact stores, including a filesystem preview destination on Linux. The playback case exercises the one-click Hub handoff, the reader's same-site return, renewal, and the shared reader over loopback HTTP. It does not check browser cookie, form, or content security policy enforcement, deployed HTTPS ingress, or Azure managed identity and Blob permissions.
 

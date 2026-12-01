@@ -41,18 +41,16 @@ See [Hub development](hub/docs/development.md) to start the real app and [Routed
 
 ### Replica Starter
 
-Replica Starter requires npm and a Node.js version matching `engines.node` in [starter/package.json](starter/package.json):
+Each starter app in [the catalog](starters/catalog.tsv) requires npm and a Node.js version matching `engines.node` in its `package.json`. Starter CI copies each app with its shared tooling into a new repository and checks it there. To run the same check locally from the repository root:
 
 ```sh
 node --version
-cd starter
-npm ci
-npm run typecheck
-npm test
-npm run build
+bash scripts/check-starter.sh minimal "$(mktemp -d)/prototype"
 ```
 
-Update starter skills and context templates directly under `starter/.agents/`. Keep authored context in consuming repositories separate from those shared files.
+While iterating, run `npm ci` and the app's `check:starter` script inside its directory, such as `starters/minimal`.
+
+Update shared skills, context templates and Replica instructions directly under `starters/shared/`. Keep app-specific code and guidance in that app's directory, and authored team context in consuming repositories.
 
 Run the setup checks from the repository root:
 
@@ -151,6 +149,10 @@ Include an accurate Mermaid diagram when it makes a proposed flow or system boun
 For Hub or canvas UI changes, finish the PR description with screenshots of every added or changed story, following the [Storybook evidence workflow](hub/docs/storybook.md#ui-changes-and-pull-request-evidence). Recordings may supplement the screenshots. Omit validation sections and checklists from the PR description. Do not repeat passing test or CI results. Leave statements such as "CI is green" and "tests passed" out of the description; GitHub displays the checks.
 
 Still run the relevant checks before opening the PR. Mention only known verification gaps that affect the change, such as a required check that could not run or behavior that remains unverified. Describe the actual gap, not whether the agent drafting the description ran tests itself.
+
+### Stacked pull requests
+
+For stacked PRs, use GitHub's built-in stacked PR feature. Setting each PR's base to another PR's branch does not create a native stack by itself. Check that GitHub shows the PRs as a stack.
 
 ## Pull request review
 

@@ -33,11 +33,11 @@ const PAGE_DATA: ShareLinksIndexPageData = {
     {
       buildLabel: "Build 2",
       createdAt: "2026-09-15T12:00:00Z",
-      createdLabel: "Created by @octocat",
+      createdLabel: "Created by @octocat on Sep 15, 2026, 12:00 PM UTC",
       deletePath: "/repositories/2001/prototypes/1/share_links/1",
       deletePrompt: "Delete “Usability review”?",
       expiresAt: "2026-09-22T12:00:00Z",
-      expiresLabel: "Expires September 22",
+      expiresLabel: "Expires Sep 22, 2026, 12:00 PM UTC",
       id: 1,
       label: "Usability review",
       url: "http://replica.localhost:19500/share/12345678-1234-1234-1234-123456789abc",

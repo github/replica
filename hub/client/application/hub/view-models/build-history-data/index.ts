@@ -46,7 +46,7 @@ export function buildHistoryData(
               build.commitAuthorProvider === workspace.viewer.provider)
               ? workspace.viewer.avatarUrl
               : null),
-          label: authorName ? `By ${authorName}` : "Unknown author",
+          label: authorName || "Unknown author",
           url:
             githubAuthor && build.commitAuthorLogin
               ? `https://github.com/${encodeURIComponent(build.commitAuthorLogin)}`

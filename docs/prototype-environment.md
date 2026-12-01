@@ -2,7 +2,7 @@
 
 Give your organization a shared repository for prototypes with its own components and design guidance.
 
-This guide covers the starter repository, design-system guidance, starting pages, and handoff to your team. Hub is being rebuilt. Deployment, repository connections, publishing, hosted previews, and team comments are not available yet. See [Hub status](../hub/README.md) and [architecture](../hub/docs/architecture.md).
+This guide covers the starter repository, design-system guidance, starting pages, and handoff to your team. That local workflow does not require Hub. The new Hub on `build/hub/new` can connect repositories, import Builds, host previews, and store reviews when an operator configures and deploys it, but the rebuild still awaits integration into `main`. See [Hub status](../hub/README.md) and [architecture](../hub/docs/architecture.md).
 
 For a local prototype without a shared team baseline, use [prototype repository setup](prototype-repository-setup.md).
 
@@ -10,7 +10,7 @@ For a local prototype without a shared team baseline, use [prototype repository 
 
 A designer or design-system maintainer leads the guidance and starting pages. An engineer helps connect packages and get the local app working. A repository maintainer grants the team access.
 
-The person preparing the repository needs the [GitHub Copilot app](https://github.com/features/ai/github-app), [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Use a Node.js version matching `engines.node` in [starter/package.json](../starter/package.json). Reuse an existing compatible installation, or arrange an approved installation with an engineer. The starter does not install these tools.
+The person preparing the repository needs the [GitHub Copilot app](https://github.com/features/ai/github-app), [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Use a Node.js version matching `engines.node` in the selected starter's `package.json`, such as [Minimal's](../starters/minimal/package.json). Reuse an existing compatible installation, or arrange an approved installation with an engineer. The starter does not install these tools.
 
 Authors using the canvas preview workflow need macOS or Linux, with `lsof` available on the machine running the extension for server discovery. Install `lsof` with the system's package manager if needed. The canvas's **Start dev server** action supports only macOS and Linux.
 
@@ -28,7 +28,7 @@ Copilot checks the sources, offers any needed package installations for your app
 
 Try a small change using the approved guidance. Confirm that Copilot uses the intended components and patterns, not just similar-looking replacements. Have an engineer resolve package or build problems before the repository becomes your team's starting point.
 
-The [starter guide](../starter/README.md) explains the included app and skills. The [setup and troubleshooting guide](../starter/SETUP.md) covers technical canvas integration and installation errors.
+Each app's README explains its own commands and examples, and the shared [Replica setup and workflows](../starters/shared/REPLICA.md) explains the skills, canvas and publishing. The [setup and troubleshooting guide](../starters/shared/SETUP.md) covers technical canvas integration and installation errors.
 
 ## 3. Prepare useful starting pages
 
@@ -40,7 +40,7 @@ Review the pages and guidance together, then follow [share the baseline on GitHu
 
 Install the Replica prototype plugin through Copilot CLI using the [canvas installation instructions](../.github/extensions/replica-prototype/README.md#install). Keep only one copy of the canvas enabled in a session.
 
-Start a fresh prototype session, open the canvas, and connect its local preview. A Hub connection is not needed. The extension may still display Hub connection or publishing controls; the new Hub does not support them yet.
+Start a fresh prototype session, open the canvas, and connect its local preview. A Hub connection is not needed. Connecting the canvas to a configured Hub is a separate repository-authorized flow; do not make it part of local baseline setup.
 
 ## 5. Try the local flow before inviting the team
 
@@ -52,4 +52,4 @@ Give your team the repository's GitHub URL, required local tools and setup comma
 
 Keep product guidance and starting pages current on the repository's default branch. Review and approve guidance changes before asking authors to use them.
 
-Do not configure Hub hosting, sign-in, or storage from old release instructions. Those choices are not decided for the new Hub.
+Do not configure the rebuilt Hub from old release instructions. Operators should use the current [deployment guide](../hub/docs/deployment.md) or [Azure installation](../infrastructure/README.md), which define the supported image, sign-in, storage, and release boundaries.

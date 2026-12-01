@@ -18,6 +18,16 @@ Use the [test-writing skill](../.github/skills/write-tests/SKILL.md) when adding
 
 Start with the intended behavior and the regression a test should catch. Inspect existing coverage before adding cases. Each case should protect a distinct outcome, boundary, or failure mode through the smallest useful public interface. An existing case that already catches the regression usually needs an update rather than another test.
 
+Cover successful use and failures that could break access rules, lose data, prevent recovery, or cause other serious problems. A different possible failure does not always need another test. Keep coverage for serious security and data-loss risks even when they are rare.
+
+Do not add tests only to prove that:
+
+- A dependency's own input validation works.
+- A helper can be imported.
+- A function moved to another file.
+
+Test an extracted helper through its caller when that already covers its important behavior. Before finishing, look for missing important cases as well as unnecessary ones. When combining cases, keep coverage for each supported kind of input. Fewer tests alone do not mean better tests.
+
 Choose assertions that survive an equivalent implementation. Check outcomes such as saved state, returned data, navigation, access decisions, and usable controls. Exact protocol values, serialization, accessible names, meaningful state mappings, and safety restrictions can be contracts worth asserting. Ordinary copy, icon counts, internal markup, and whole configuration snapshots usually are not. A text query that identifies a control is different from a test whose only purpose is freezing its wording. For agent instructions, distinguish discoverable metadata and required safety guidance from incidental phrasing; phrase presence alone does not prove agent behavior.
 
 Use human review for visual appearance, supported by relevant screenshots or recordings in pull requests with meaningful UI changes. Do not freeze colors, spacing, typography, icon pixels, or cosmetic CSS structure in automated assertions. Test behavior and accessibility instead. Geometry that defines functional data, such as a captured selection's bounds, is different from checking rendered styling.
@@ -58,15 +68,25 @@ Maintainers must update branch rules when required checks change. Editing a work
 
 Hub, Starter, build-action, and Learning CI test both Node.js majors supported by each project's `engines.node`. The workflow matrices define the versions and distinguish their check names. A failure on one version does not cancel checks on the other. npm installation enforces dependency engines. The workflow checker verifies that the manifests, lockfiles, and matrices agree.
 
-Starter CI also runs the creator and installer tests on native Windows with Git for Windows and one supported Node.js version. This job does not duplicate the Linux Starter build or test Copilot Startup or canvas availability.
+Starter CI creates a repository from each app in the [starter catalog](../starters/catalog.tsv) with `scripts/check-starter.sh`, then installs and checks it there. The workflow checker requires the matrix to match the catalog. Starter CI also runs the creator and installer tests on native Windows with Git for Windows and one supported Node.js version. This job does not duplicate the Linux Starter build or test Copilot Startup or canvas availability.
 
 Scripts CI and dependency-age checks use the Node.js version specified in their workflows. The build-action suite tests JavaScript and browser capture on both supported majors. Its composite-action smoke test uses separate dist and screenshot jobs on the action's pinned runtime, outside the Node matrix to avoid duplicate artifact uploads. The screenshot job depends on the dist job because it consumes that job's artifact; this functional dependency is not an aggregate result gate.
 
 ## Update dependencies
 
-Hub, the shared build action, and repository tooling wait seven days before resolving newly published dependencies. npm enforces the delay through each project's committed `.npmrc`. Dependabot applies the same cooldown to npm and GitHub Actions updates across the repository. The starter manages its dependency resolution independently.
+Hub, the shared build action, Learning, infrastructure setup and repository tooling wait seven days before resolving newly published dependencies. npm enforces the delay through each project's committed `.npmrc`. Starter apps don't set a resolver delay, because copied prototypes manage their own dependency resolution.
 
-From the repository root, `node scripts/check-dependency-age/index.ts` verifies every npm lockfile except Starter and installed dependencies, including Hub, the build action, Learning, and repository tooling. The unconditional [Dependency age workflow](../.github/workflows/dependency-age.yml) runs the same checker. It also requires external GitHub Actions in workflows and action definitions to use full commit SHAs and verifies their commit times. These checks cover existing lockfiles that bypass the resolver delay and fail when publication metadata is unavailable. npm metadata comes from its registry; Action commit metadata comes from GitHub's API. Set `GH_TOKEN` locally if needed for API rate limits; CI supplies its read-only token.
+[Dependabot](../.github/dependabot.yml) proposes weekly updates with the same seven-day cooldown, using the default public registries, for:
+
+- npm in Hub, the build action, Learning, infrastructure setup, repository tooling and each starter app;
+- GitHub Actions in workflows and the build action's action definitions;
+- the Hub and Hub devcontainer Docker base images;
+- the Azure Terraform providers;
+- the brand-check Python environment's pip dependencies.
+
+The brand-check `server/Dockerfile` and `server/runtime.Dockerfile` images are not covered. Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
+
+From the repository root, `node scripts/check-dependency-age/index.ts` verifies every npm lockfile except the starter apps and installed dependencies, including Hub, the build action, Learning, and repository tooling. The unconditional [Dependency age workflow](../.github/workflows/dependency-age.yml) runs the same checker. It also requires external GitHub Actions in workflows and action definitions to use full commit SHAs and verifies their commit times. These checks cover existing lockfiles that bypass the resolver delay and fail when publication metadata is unavailable. npm metadata comes from its registry; Action commit metadata comes from GitHub's API. Set `GH_TOKEN` locally if needed for API rate limits; CI supplies its read-only token.
 
 CI does not run `npm audit`: a newly published security fix could otherwise make the audit fail while the age check rejects the fixed version. Dependabot checks dependencies for known vulnerabilities. Organization-managed CodeQL scans application code on GitHub.
 

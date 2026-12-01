@@ -25,7 +25,7 @@ If your organization requires an npm proxy, use it for this initial dependency i
 
 ```sh
 npm ci --prefix infrastructure --ignore-scripts --engine-strict \
-  --registry=https://packagefeedproxy.microsoft.io/npm/ --replace-registry-host=never
+  --registry=https://packagefeedproxy.microsoft.io/npm/
 npm run setup:server
 ```
 
@@ -63,7 +63,7 @@ The wizard builds and pushes a Linux AMD64 image and deploys its immutable diges
 
 New installations use the separate PostgreSQL learning login, which the wizard provisions and configures before Hub starts. After release, a Hub administrator must connect the configured Copilot provider at `/settings/copilot` before learning runs can start. The post-setup menu also configures whether that connection may consent to review-comment learning across repositories; see [Enable learnings in a deployed Hub](../hub/docs/learning-foundation.md#enable-learnings-in-a-deployed-hub). Existing installations are not switched from SQLite automatically. Before configuring `learning_database_secret`, stop old writers, hold the release lock, migrate and verify each learning store, run setup with the migration URL, and grant the learning login access as described in [Private storage](../hub/docs/learning-foundation.md#private-storage). The release refuses to proceed without durable learning storage. Do not retry against an unavailable old revision or discard its disk as proof that no learning history exists.
 
-The final release stops old revisions, runs migrations and schedule setup, starts Hub, and checks HTTPS readiness. Readiness is not authorization. After installation, use the separate [post-setup menu](#post-setup-configuration) to enable setup access and GitHub sign-in without another build or database setup. A Hub administrator must also connect Copilot in `/settings/copilot` before learning runs can start. Artifact import, hosted previews, and reviews are not available yet.
+The final release stops old revisions, runs migrations and schedule setup, starts Hub, and checks HTTPS readiness. Readiness is not authorization. After installation, use the separate [post-setup menu](#post-setup-configuration) to enable setup access and GitHub sign-in without another build or database setup. A Hub administrator must also connect Copilot in `/settings/copilot` before learning runs can start. A connected GitHub App and compatible repository workflow enable [artifact import](../hub/docs/github-actions-builds.md); configured preview services and storage enable [hosted previews](../hub/docs/build-previews.md); signed-in repository members can use [saved reviews](../hub/docs/review-collaboration.md). Public sharing remains a separate opt-in.
 
 ### Saved configuration and repeat runs
 
@@ -360,7 +360,7 @@ The workflow builds the exact checked-out commit, pushes a commit-tagged image t
 
 Use the guided installer for the first infrastructure bootstrap and one-time database-role provisioning. The workflow is an update and release path; it does not create the state backend, foundation, PostgreSQL administrator credential, or temporary provisioning identity. A first workflow release may create the Hub app after the installer has completed bootstrap and database provisioning.
 
-Create the `hub-azure-development` GitHub Environment, require approval from the installation operators, and restrict deployment branches to the reviewed branch policy. Add an Entra application or user-assigned managed identity federated credential with:
+Create the `hub-azure-development` GitHub Environment, require approval from the installation operators, and restrict deployment branches to the reviewed branch policy. **Run workflow** accepts any branch or tag, and the workflow does not check the ref itself. Set the Environment's deployment branches and tags to **Selected branches and tags** and list only the reviewed branches; otherwise an approver could deploy any ref. Add an Entra application or user-assigned managed identity federated credential with:
 
 | Federated credential field | Value |
 | -------------------------- | ----- |
