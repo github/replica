@@ -683,6 +683,7 @@ test("ignores unrelated unsafe names and symlinks in the archive", async t => {
     { extraPath: "replica-main/hub/file:stream" },
     { extraPath: "replica-main/hub/NUL.txt" },
     { extraPath: "replica-main/hub/../unsafe.txt" },
+    { extraPath: "replica-main/starters/other-app/NUL.txt" },
   ]) {
     await t.test(options.extraPath, member => {
       const fixture = archiveFixture(member, options)
@@ -750,7 +751,7 @@ test("rejects missing, linked, and unsafe archive members before writing the des
     [{ extraPath: "replica-main/starters/minimal/src/NUL.txt" }, /unsafe path/],
     [{ extraPath: "replica-main/starters/minimal/src/alias." }, /unsafe path/],
     [{ extraPath: "replica-main/starters/minimal/.Git/config" }, /Git metadata/],
-    [{ extraPath: "replica-main/starters/.git/config" }, /Git metadata/],
+    [{ extraPath: "replica-main/starters/shared/.git/config" }, /Git metadata/],
     [{ extraPath: "replica-main/starters/minimal/readme.md" }, /duplicate path/],
     [
       { file: "starters/minimal/caf\u00e9.md", extraPath: "replica-main/starters/minimal/caf\u00c9.md" },

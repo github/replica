@@ -117,43 +117,46 @@ has_helper=0
 has_catalog=0
 has_skills=0
 has_templates=0
-: > selected
-while IFS= read -r member; do
-  IFS= read -r type <&3 || fail 'Replica source archive has an invalid listing.'
-  if [[ "$member" == "$root/" ]]; then
-    path=""
-  else
-    path="${member#"$root/"}"
-    path="${path%/}"
-  fi
-  case "$path" in
-    ""|starters|starters/*|scripts|"$helper"|"$script")
-      if [[ "$member" != "$root/"* ||
-            "$path" == /* || "$path" == */ || "$path" == *//* ||
-            "$path" =~ $unsafe || "$path" =~ $device ]]; then
-        fail "Replica source archive contains an unsafe path: $member"
-      fi
-      if [[ "$path" == starters/* && "$path" =~ $git_metadata ]]; then
-        fail 'Replica source archive contains Git metadata.'
-      fi
-      expected="-"
-      if [[ "$member" == */ ]]; then
-        expected="d"
-      fi
-      if [[ "${type:0:1}" != "$expected" ]]; then
-        fail "Replica source archive contains a linked or unsupported file: $member"
-      fi
-      printf '%s\n' "$path" >> selected
-      ;;
-  esac
-  case "$path" in
-    "$script") has_script=1 ;;
-    "$helper") has_helper=1 ;;
-    "$catalog") has_catalog=1 ;;
-    starters/shared/.agents/skills/setup-skills/SKILL.md) has_skills=1 ;;
-    starters/shared/.agents/context-templates/SKILL.md) has_templates=1 ;;
-  esac
-done < members 3< types
+starter_directory=""
+check_archive_paths() {
+  : > selected
+  while IFS= read -r member; do
+    IFS= read -r type <&3 || fail 'Replica source archive has an invalid listing.'
+    if [[ "$member" == "$root/" ]]; then
+      path=""
+    else
+      path="${member#"$root/"}"
+      path="${path%/}"
+    fi
+    case "$path" in
+      ""|starters|starters/shared|starters/shared/*|"$starter_directory"|"$starter_directory"/*|scripts|"$catalog"|"$helper"|"$script")
+        if [[ "$member" != "$root/"* ||
+              "$path" == /* || "$path" == */ || "$path" == *//* ||
+              "$path" =~ $unsafe || "$path" =~ $device ]]; then
+          fail "Replica source archive contains an unsafe path: $member"
+        fi
+        if [[ "$path" == starters/* && "$path" =~ $git_metadata ]]; then
+          fail 'Replica source archive contains Git metadata.'
+        fi
+        expected="-"
+        if [[ "$member" == */ ]]; then
+          expected="d"
+        fi
+        if [[ "${type:0:1}" != "$expected" ]]; then
+          fail "Replica source archive contains a linked or unsupported file: $member"
+        fi
+        printf '%s\n' "$path" >> selected
+        ;;
+    esac
+    case "$path" in
+      "$script") has_script=1 ;;
+      "$helper") has_helper=1 ;;
+      "$catalog") has_catalog=1 ;;
+      starters/shared/.agents/skills/setup-skills/SKILL.md) has_skills=1 ;;
+      starters/shared/.agents/context-templates/SKILL.md) has_templates=1 ;;
+    esac
+  done < members 3< types
+}
 
 # Compare whole names with Bash's Unicode-aware matching. Validation above
 # rejects newlines, so they can separate paths without making partial matches.
@@ -168,6 +171,7 @@ check_duplicates() (
     seen+="$path"$'\n'
   done < selected
 )
+check_archive_paths
 check_duplicates
 
 if (( ! has_script || ! has_helper || ! has_catalog || ! has_skills || ! has_templates )); then
@@ -194,6 +198,8 @@ if ((list_starters)); then
 fi
 read_starter_catalog "$root/$catalog" || exit
 select_starter || exit
+check_archive_paths
+check_duplicates
 if [[ -z "$destination_argument" ]]; then
   usage >&2
   exit 2
