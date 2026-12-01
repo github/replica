@@ -45,7 +45,12 @@ The API's `/api/ready` includes configured storage. `isReady()` has a two-second
 
 ### Private preview output
 
-The GitHub import worker can publish newly imported, compatible `proto/*` Builds from enabled GitHub repositories to the dedicated private `private-preview-artifacts` container. Publication is off by default and does not enable [the reader](build-previews.md#runtime-settings). To opt in on the import worker, set `HUB_PRIVATE_PREVIEW_WRITE_ENABLED=true`, `HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID` to one or more comma-separated numeric repository IDs, and `HUB_PRIVATE_PREVIEW_WRITE_CONTAINER` to `private-preview-artifacts`. The writer uses the ordinary Azure storage account and worker managed identity; the destination must differ from the ordinary container. The worker needs blob create and read access on the dedicated container for writes and retry verification. It does not need overwrite, list, or delete access. This setting does not grant access. Keep the reader's own identity read-only, without blob listing, and scoped to the dedicated container. In the Azure reference installation, the setup wizard sets these values and the create-only grant from the repository IDs you enter; see [private prototype service](../../infrastructure/README.md#private-prototype-service).
+The GitHub import worker can publish newly imported, compatible `proto/*` Builds to dedicated private preview storage. Publication is off by default and does not enable [the reader](build-previews.md#runtime-settings).
+
+On the import worker, set `HUB_PRIVATE_PREVIEW_WRITE_ENABLED=true` and set `HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID` to one or more comma-separated numeric GitHub repository IDs. Set only the destination that matches the ordinary artifact provider:
+
+- **Azure Blob:** Set `HUB_PRIVATE_PREVIEW_WRITE_CONTAINER` to a dedicated container such as `private-preview-artifacts`. The writer uses the ordinary Azure storage account and worker managed identity. Give it create and read access to the private container, not overwrite, list, or delete access. Give the reader's identity read-only access to that container without blob listing. The [Azure setup wizard](../../infrastructure/README.md#private-prototype-service) configures these settings and grants.
+- **Local filesystem:** Set `HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY` to an absolute [Linux filesystem directory](#local-filesystem). It must not be the same as, contain, or be contained by the ordinary artifacts directory. Give the writer permission to write there. Mount only that directory read-only in the reader, and set the reader's `ARTIFACT_STORAGE_PROVIDER=filesystem` and `ARTIFACT_STORAGE_DIRECTORY` to its path in the reader.
 
 The on-demand worker validates writer settings before accepting jobs; invalid settings stop it at startup. Setup and the scheduled worker do not need writer settings.
 
@@ -53,7 +58,7 @@ After the ordinary import commits, the worker checks the exact owning run and mo
 
 ### Replay a pending private preview
 
-After import job retries stop, use the `buildId` and owning `runId` from the publication failure log and confirm the numeric GitHub repository ID. Fix the underlying issue first. Run one replay from `hub/` in the approved runtime environment with the same writer settings, storage account, database, and managed identity as the importer. The writer must already be enabled for that repository; the reader may remain off.
+After import job retries stop, use the `buildId` and owning `runId` from the publication failure log and confirm the numeric GitHub repository ID. Fix the underlying issue first. Run one replay from `hub/` in the approved runtime environment with the same writer settings, storage access, and database as the importer. The writer must already be enabled for that repository; the reader may remain off.
 
 From source, run:
 
