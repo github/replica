@@ -95,6 +95,7 @@ describe("createDecisionModelStore()", () => {
     since.setUTCDate(1)
     since.setUTCHours(0, 0, 0, 0)
     await expect(store.getMonthlyUsageCredits(repository.id, since)).resolves.toBe("2")
+    await expect(store.getMonthlyCommittedCredits(repository.id, since)).resolves.toBe("2")
     await prisma.decisionBuildEvaluation.update({
       where: { id: evaluation.id },
       data: { createdAt: new Date(since.getTime() - 1) },

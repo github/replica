@@ -84,6 +84,7 @@ function dependencies(state: "RUNNING" | "SUCCEEDED"): DecisionModelDependencies
         monthlyBudgetCredits: "10",
       }),
       getMonthlyUsageCredits: vi.fn(),
+      getMonthlyCommittedCredits: vi.fn(),
       createOrGetJob: vi.fn(),
       getJob: vi.fn().mockResolvedValue(trainingJob),
       markJobSubmitted: vi.fn(),

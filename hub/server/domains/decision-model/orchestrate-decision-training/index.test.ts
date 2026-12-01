@@ -120,6 +120,7 @@ function dependencies(
         generation: 3,
       }),
       getMonthlyUsageCredits: vi.fn().mockResolvedValue("0"),
+      getMonthlyCommittedCredits: vi.fn().mockResolvedValue("0"),
       createOrGetJob: vi.fn(),
       getJob: vi.fn(),
       markJobSubmitted: vi.fn(),
@@ -1196,9 +1197,9 @@ describe("decision training orchestration", () => {
     )
   })
 
-  it("refuses a Build evaluation when the repository has spent its monthly credits", async () => {
+  it("refuses a Build evaluation when training has reserved all remaining credits", async () => {
     const deps = dependencies()
-    vi.spyOn(deps.store, "getMonthlyUsageCredits").mockResolvedValue("100")
+    vi.spyOn(deps.store, "getMonthlyCommittedCredits").mockResolvedValue("100")
     const prepare = vi.spyOn(deps, "prepareBuildEvaluation")
     const evaluate = vi.spyOn(deps.runtime, "evaluate")
     const save = vi.spyOn(deps.store, "saveBuildEvaluation")
@@ -1231,5 +1232,24 @@ describe("decision training orchestration", () => {
 
     expect(prepare).not.toHaveBeenCalled()
     expect(evaluate).not.toHaveBeenCalled()
+  })
+
+  it("does not reserve training credits while a decision-control operation holds the lock", async () => {
+    const deps = dependencies({
+      withControlLock: vi.fn().mockRejectedValue(new Error("control lock busy")),
+    })
+    const createJob = vi.spyOn(deps.store, "createOrGetJob")
+    await expect(
+      requestDecisionTraining(
+        {
+          repositoryId,
+          actorMembershipId: membershipId,
+          idempotencyKey: "reserved-during-evaluation",
+          expectedConfigurationGeneration: 3,
+        },
+        deps,
+      ),
+    ).rejects.toThrow("control lock busy")
+    expect(createJob).not.toHaveBeenCalled()
   })
 })

@@ -131,6 +131,17 @@ describe("decision training job repositories", () => {
     expect(
       await prisma.securityAudit.count({ where: { action: "decision.training.requested" } }),
     ).toBe(1)
+    const since = new Date()
+    since.setUTCDate(1)
+    since.setUTCHours(0, 0, 0, 0)
+    await expect(store.getMonthlyUsageCredits(repository.id, since)).resolves.toBe("0")
+    await expect(store.getMonthlyCommittedCredits(repository.id, since)).resolves.toBe("10")
+    await prisma.decisionTrainingJob.updateMany({ data: { state: "FAILED" } })
+    await expect(store.getMonthlyCommittedCredits(repository.id, since)).resolves.toBe("10")
+    await prisma.decisionTrainingJob.updateMany({
+      data: { usageQuantity: "2", usageUnit: "credits" },
+    })
+    await expect(store.getMonthlyCommittedCredits(repository.id, since)).resolves.toBe("2")
   })
 
   it("does not replace or re-audit a terminal state", async () => {

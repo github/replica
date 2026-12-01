@@ -77,6 +77,29 @@ export function createDecisionModelStore(
 ): DecisionModelStore {
   const authorize =
     options.authorizeRepositoryAdministration ?? lockRepositoryAdministratorAuthority
+  async function monthlyCommittedCredits(
+    transaction: Pick<Prisma.TransactionClient, "decisionTrainingJob" | "$queryRaw">,
+    repositoryId: string,
+    since: Date,
+  ) {
+    const [groups, evaluationCredits] = await Promise.all([
+      transaction.decisionTrainingJob.groupBy({
+        by: ["state", "usageUnit"],
+        where: { repositoryId, createdAt: { gte: since } },
+        _sum: { budgetCredits: true, usageQuantity: true },
+      }),
+      sumDecisionBuildEvaluationCredits(transaction, repositoryId, since),
+    ])
+    let committed = new Prisma.Decimal(evaluationCredits)
+    for (const group of groups) {
+      if (activeStates.some((state) => state === group.state) || group.usageUnit === null) {
+        committed = committed.plus(group._sum.budgetCredits ?? 0)
+      } else if (group.usageUnit === "credits") {
+        committed = committed.plus(group._sum.usageQuantity ?? 0)
+      }
+    }
+    return committed.toString()
+  }
   async function revokedByRuntimeGrant(
     repositoryId: string,
     tasksetDigest: string,
@@ -125,6 +148,8 @@ export function createDecisionModelStore(
       ])
       return new Prisma.Decimal(training).plus(evaluation).toString()
     },
+    getMonthlyCommittedCredits: (repositoryId, since) =>
+      monthlyCommittedCredits(database, repositoryId, since),
     async createOrGetJob(input) {
       return database.$transaction(
         async (transaction) => {
@@ -166,41 +191,10 @@ export function createDecisionModelStore(
           const since = new Date()
           since.setUTCDate(1)
           since.setUTCHours(0, 0, 0, 0)
-          const [active, used, unknownTerminal, evaluationCredits] = await Promise.all([
-            transaction.decisionTrainingJob.aggregate({
-              where: {
-                repositoryId: input.repositoryId,
-                createdAt: { gte: since },
-                state: { in: [...activeStates] },
-              },
-              _sum: { budgetCredits: true },
-            }),
-            transaction.decisionTrainingJob.aggregate({
-              where: {
-                repositoryId: input.repositoryId,
-                createdAt: { gte: since },
-                usageUnit: "credits",
-                state: { in: ["SUCCEEDED", "FAILED", "CANCELLED"] },
-              },
-              _sum: { usageQuantity: true },
-            }),
-            transaction.decisionTrainingJob.aggregate({
-              where: {
-                repositoryId: input.repositoryId,
-                createdAt: { gte: since },
-                state: { in: ["SUCCEEDED", "FAILED", "CANCELLED"] },
-                usageQuantity: null,
-              },
-              _sum: { budgetCredits: true },
-            }),
-            sumDecisionBuildEvaluationCredits(transaction, input.repositoryId, since),
-          ])
+          const committed = await monthlyCommittedCredits(transaction, input.repositoryId, since)
           const remaining =
             decimalUnits(configuration.monthlyBudgetCredits.toFixed(9)) -
-            decimalUnits(active._sum.budgetCredits?.toFixed(9) ?? "0.000000000") -
-            decimalUnits(unknownTerminal._sum.budgetCredits?.toFixed(9) ?? "0.000000000") -
-            decimalUnits(used._sum.usageQuantity?.toFixed(9) ?? "0.000000000") -
-            decimalUnits(new Prisma.Decimal(evaluationCredits).toFixed(9))
+            decimalUnits(new Prisma.Decimal(committed).toFixed(9))
           if (remaining < 1_000_000_000n) {
             throw new DecisionModelError(
               409,

@@ -155,6 +155,7 @@ export interface DecisionModelStore {
     | null
   >
   getMonthlyUsageCredits(repositoryId: string, since: Date): Promise<string>
+  getMonthlyCommittedCredits(repositoryId: string, since: Date): Promise<string>
   createOrGetJob(input: {
     repositoryId: string
     requestedByMembershipId: string

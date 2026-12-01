@@ -33,7 +33,7 @@ export async function evaluateBuildWithDecisionModel(
         const since = new Date(dependencies.now())
         since.setUTCDate(1)
         since.setUTCHours(0, 0, 0, 0)
-        const usage = await dependencies.store.getMonthlyUsageCredits(input.repositoryId, since)
+        const usage = await dependencies.store.getMonthlyCommittedCredits(input.repositoryId, since)
         if (Number(usage) >= Number(configuration.monthlyBudgetCredits)) {
           throw new DecisionModelError(
             409,
