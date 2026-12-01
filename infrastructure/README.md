@@ -25,7 +25,7 @@ If your organization requires an npm proxy, use it for this initial dependency i
 
 ```sh
 npm ci --prefix infrastructure --ignore-scripts --engine-strict \
-  --registry=https://packagefeedproxy.microsoft.io/npm/ --replace-registry-host=never
+  --registry=https://packagefeedproxy.microsoft.io/npm/
 npm run setup:server
 ```
 
