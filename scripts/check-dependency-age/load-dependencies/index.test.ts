@@ -22,7 +22,7 @@ function fixture(files: Record<string, unknown>) {
 }
 
 describe("loadDependencies()", () => {
-  it("loads nested and aliased npm packages, excluding Starter and installed dependencies", () => {
+  it("loads nested and aliased npm packages, excluding starters and installed dependencies", () => {
     const lock = {
       lockfileVersion: 3,
       packages: {
@@ -36,6 +36,7 @@ describe("loadDependencies()", () => {
       "hub/package-lock.json": lock,
       "packages/learning/package-lock.json": lock,
       "starter/package-lock.json": lock,
+      "starters/minimal/package-lock.json": lock,
       "hub/node_modules/installed/package-lock.json": lock,
     })
     const loaded = loadDependencies(root)
