@@ -6,6 +6,7 @@ import { getUrlOrigin } from "@utils/get-url-origin"
 import { inlinePreviewMount } from "@utils/inline-preview-mount"
 import { isPreviewNavigationRoute } from "@utils/is-preview-navigation-route"
 import {
+  OPTIONS_TOGGLE_EVENT,
   PREVIEW_BRIDGE_ANCHORS_PER_MESSAGE,
   PREVIEW_BRIDGE_PROTOCOL_VERSION,
 } from "@utils/preview-bridge/constants"
@@ -18,12 +19,7 @@ import { previewLogicalPathname } from "@utils/preview-logical-pathname"
 import { readPreviewReturnPath } from "@utils/read-preview-return-path"
 import type { AnchorResolution, ReviewAnchor, ReviewRoute } from "@utils/review-anchor/types"
 
-import type {
-  PreviewBridgeOptions,
-  PreviewBridgeState,
-  ReviewSelectionFailure,
-  ReviewSelectionMode,
-} from "./types"
+import type { PreviewBridgeOptions, PreviewBridgeState, ReviewSelectionFailure } from "./types"
 
 // The inline launch shell reports each new prototype document; only it can send this type.
 function isInlineFrameLoad(data: unknown) {
@@ -59,6 +55,7 @@ export function usePreviewBridge({
   onToggleSidebar,
   selectionBlocked = false,
   sidebarToggleBlocked = false,
+  optionsShortcut = false,
 }: PreviewBridgeOptions): PreviewBridgeState {
   const [ready, setReady] = useState(false)
   const [reportedRoute, setReportedRoute] = useState<{
@@ -66,7 +63,7 @@ export function usePreviewBridge({
     route: ReviewRoute
     mount?: string | null
   } | null>(null)
-  const [selectionMode, setSelectionMode] = useState<ReviewSelectionMode | null>(null)
+  const [selecting, setSelecting] = useState(false)
   const [selectedAnchor, setSelectedAnchor] = useState<ReviewAnchor | null>(null)
   const [selectionFailure, setSelectionFailure] = useState<ReviewSelectionFailure | null>(null)
   const [resolutions, setResolutions] = useState<Map<number, AnchorResolution>>(new Map())
@@ -111,6 +108,7 @@ export function usePreviewBridge({
         type !== "replica:bridge:request-ready" &&
         type !== "replica:bridge:request-navigation-ready" &&
         type !== "replica:bridge:restore-fragment" &&
+        type !== "replica:bridge:set-options-shortcut" &&
         type !== "replica:bridge:set-theme"
       )
         return null
@@ -137,7 +135,7 @@ export function usePreviewBridge({
     setReady(false)
     setReportedRoute(null)
     if (scoped) setSelectedAnchor(null)
-    setSelectionMode(null)
+    setSelecting(false)
     setSelectionFailure(null)
     setResolutions(new Map())
     pendingSelectionRequest.current = null
@@ -151,8 +149,8 @@ export function usePreviewBridge({
       id && previewUrl && frame ? { id, url: previewUrl, frame, ready: false } : null
   }, [iframeRef, scoped, post, previewUrl])
 
-  const startElementSelection = useCallback(() => {
-    if (!currentReady || selectedAnchor || selectionMode || selectionBlocked) return
+  const startSelection = useCallback(() => {
+    if (!currentReady || selectedAnchor || selecting || selectionBlocked) return
 
     const requestId = post("replica:bridge:select-element", {})
     if (!requestId) return
@@ -160,75 +158,63 @@ export function usePreviewBridge({
     pendingSelectionRequest.current = requestId
     onSelectionStart?.()
     setSelectionFailure(null)
-    setSelectionMode("element")
-  }, [currentReady, onSelectionStart, post, selectedAnchor, selectionBlocked, selectionMode])
-
-  const startAreaSelection = useCallback(() => {
-    if (!currentReady || selectedAnchor || selectionMode || selectionBlocked) return
-
-    const requestId = post("replica:bridge:select-area", {})
-    if (!requestId) return
-
-    pendingSelectionRequest.current = requestId
-    onSelectionStart?.()
-    setSelectionFailure(null)
-    setSelectionMode("area")
-  }, [currentReady, onSelectionStart, post, selectedAnchor, selectionBlocked, selectionMode])
-
-  useEffect(() => {
-    if (!reviewEnabled) return
-
-    function handleCommentShortcut(event: KeyboardEvent) {
-      const key = event.key.toLowerCase()
-      const startSelection =
-        !event.shiftKey && key === "c"
-          ? startElementSelection
-          : !event.shiftKey && key === "h"
-            ? startAreaSelection
-            : null
-      const toggleComments = event.shiftKey && key === "c" ? onToggleSidebar : null
-      if (
-        !currentReady ||
-        selectedAnchor !== null ||
-        selectionMode !== null ||
-        (toggleComments ? sidebarToggleBlocked : selectionBlocked) ||
-        event.defaultPrevented ||
-        event.repeat ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        (!startSelection && !toggleComments) ||
-        isEditableTarget(event.target)
-      ) {
-        return
-      }
-
-      event.preventDefault()
-      if (toggleComments) toggleComments()
-      else startSelection?.()
-    }
-
-    window.addEventListener("keydown", handleCommentShortcut)
-    return () => window.removeEventListener("keydown", handleCommentShortcut)
-  }, [
-    onToggleSidebar,
-    reviewEnabled,
-    currentReady,
-    selectedAnchor,
-    selectionBlocked,
-    selectionMode,
-    sidebarToggleBlocked,
-    startAreaSelection,
-    startElementSelection,
-  ])
+    setSelecting(true)
+  }, [currentReady, onSelectionStart, post, selectedAnchor, selectionBlocked, selecting])
 
   const cancelSelection = useCallback(() => {
     const requestId = post("replica:bridge:cancel-selection", {})
     if (!requestId) return
 
     pendingSelectionRequest.current = requestId
-    setSelectionMode(null)
+    setSelecting(false)
   }, [post])
+
+  useEffect(() => {
+    if (!reviewEnabled) return
+
+    function handleCommentShortcut(event: KeyboardEvent) {
+      const key = event.key.toLowerCase()
+      const toggleComments = event.shiftKey
+      const action =
+        key !== "c"
+          ? null
+          : toggleComments
+            ? (onToggleSidebar ?? null)
+            : selecting
+              ? cancelSelection
+              : startSelection
+      if (
+        !currentReady ||
+        selectedAnchor !== null ||
+        (toggleComments ? sidebarToggleBlocked : !selecting && selectionBlocked) ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        !action ||
+        isEditableTarget(event.target)
+      ) {
+        return
+      }
+
+      event.preventDefault()
+      action()
+    }
+
+    window.addEventListener("keydown", handleCommentShortcut)
+    return () => window.removeEventListener("keydown", handleCommentShortcut)
+  }, [
+    cancelSelection,
+    onToggleSidebar,
+    reviewEnabled,
+    currentReady,
+    selectedAnchor,
+    selectionBlocked,
+    selecting,
+    sidebarToggleBlocked,
+    startSelection,
+  ])
 
   const clearSelection = useCallback(() => {
     post("replica:bridge:clear-selection", {})
@@ -393,7 +379,7 @@ export function usePreviewBridge({
           if (JSON.stringify(message.payload.route) === JSON.stringify(route)) return
 
           setSelectedAnchor(null)
-          setSelectionMode(null)
+          setSelecting(false)
           setSelectionFailure(null)
           pendingSelectionRequest.current = null
           post("replica:bridge:clear-selection", {})
@@ -411,6 +397,12 @@ export function usePreviewBridge({
         setReportedRoute({ previewUrl, route: message.payload.route, mount: current?.mount })
         return
       }
+
+      if (message.type === "replica:bridge:options-toggle-requested") {
+        if (!selecting) window.dispatchEvent(new Event(OPTIONS_TOGGLE_EVENT))
+        return
+      }
+
       if (!reviewEnabled) return
 
       if (message.type === "replica:bridge:conversation-dismiss-requested") {
@@ -418,29 +410,13 @@ export function usePreviewBridge({
         return
       }
 
-      if (
-        message.type === "replica:bridge:element-selection-requested" ||
-        message.type === "replica:bridge:area-selection-requested"
-      ) {
-        if (!currentReady || selectedAnchor || selectionMode || selectionBlocked) return
-
-        const mode =
-          message.type === "replica:bridge:element-selection-requested" ? "element" : "area"
-        const requestId = post(
-          mode === "element" ? "replica:bridge:select-element" : "replica:bridge:select-area",
-          {},
-        )
-        if (!requestId) return
-
-        pendingSelectionRequest.current = requestId
-        onSelectionStart?.()
-        setSelectionFailure(null)
-        setSelectionMode(mode)
+      if (message.type === "replica:bridge:element-selection-requested") {
+        startSelection()
         return
       }
 
       if (message.type === "replica:bridge:sidebar-toggle-requested") {
-        if (currentReady && !selectedAnchor && !selectionMode && !sidebarToggleBlocked) {
+        if (currentReady && !selectedAnchor && !sidebarToggleBlocked) {
           onToggleSidebar?.()
         }
         return
@@ -467,7 +443,7 @@ export function usePreviewBridge({
       if (message.requestId !== pendingSelectionRequest.current) return
 
       pendingSelectionRequest.current = null
-      setSelectionMode(null)
+      setSelecting(false)
       if (
         message.type === "replica:bridge:element-selected" ||
         message.type === "replica:bridge:area-selected"
@@ -488,7 +464,6 @@ export function usePreviewBridge({
     handleFrameLoad,
     inlineMount,
     isolated,
-    onSelectionStart,
     onToggleSidebar,
     post,
     previewOrigin,
@@ -498,13 +473,18 @@ export function usePreviewBridge({
     reviewEnabled,
     selectedAnchor,
     selectionBlocked,
-    selectionMode,
+    selecting,
     sidebarToggleBlocked,
+    startSelection,
   ])
 
   useEffect(() => {
     if (currentReady) post("replica:bridge:set-theme", { theme: previewTheme })
   }, [currentReady, post, previewTheme])
+
+  useEffect(() => {
+    if (currentReady) post("replica:bridge:set-options-shortcut", { enabled: optionsShortcut })
+  }, [currentReady, optionsShortcut, post])
 
   useEffect(() => {
     if (!currentReady || !reviewEnabled) return
@@ -524,14 +504,12 @@ export function usePreviewBridge({
     ready: Boolean(currentReady),
     route,
     previewMount,
-    selecting: selectionMode !== null,
-    selectionMode,
+    selecting,
     selectedAnchor: !scoped || currentReady ? selectedAnchor : null,
     selectionFailure,
     resolutions,
     handleFrameLoad,
-    startElementSelection,
-    startAreaSelection,
+    startSelection,
     cancelSelection,
     clearSelection,
     focusAnchor,

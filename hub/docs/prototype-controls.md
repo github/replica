@@ -1,4 +1,6 @@
-# Prototype Controls
+# Prototype Options
+
+The panel is named **Options** in the canvas and Hub. On Hub prototype pages, `O` opens or closes it when focus is not in an editable field, menu or dialog. Existing `controls.replica.json` files, schema fields, APIs, skill names and action names keep the `controls` name.
 
 Ordinary prototypes declare bindings in `public/controls.replica.json`. For example, a text control can bind to an existing native field without adding a Replica import to the app. The Copilot plugin and hosted Build previews inject the shared engine and adapter; Build screenshots use the generated `browser.js`.
 
