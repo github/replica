@@ -99,5 +99,10 @@ export async function publishPublicSharePolicy(
       return "written"
     }
   }
+  if (wrote) {
+    const link = await findPublicShareExport(database, shareLinkId)
+    const key = link && publicShareStorageKey(link.publicId, { kind: "policy" })
+    if (key && link.filesDeletedAt) await storage.delete(key)
+  }
   return "unavailable"
 }
