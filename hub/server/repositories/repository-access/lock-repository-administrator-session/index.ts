@@ -124,14 +124,11 @@ export async function lockRepositoryAdministratorSession(
     FOR SHARE
   `
   if (!repository || repository.removedAt !== null) return false
+  // A local path wins over a GitHub ID: the decision model walkthrough keeps a
+  // verified GitHub ID for learning on a local repository. Local sign-in only runs in
+  // development, and GitHub-connected repositories never get a local path.
   if (repository.localPath !== null) {
-    if (
-      candidate.providerKey !== "local" ||
-      repository.githubRepositoryId !== null ||
-      !localIdentity
-    ) {
-      return false
-    }
+    if (candidate.providerKey !== "local" || !localIdentity) return false
   } else {
     const githubProvider = providers.find(({ key }) => key === "github")
     if (

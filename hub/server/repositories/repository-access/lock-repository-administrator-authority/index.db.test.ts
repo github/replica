@@ -101,6 +101,16 @@ describe("lockRepositoryAdministratorAuthority()", () => {
     await expect(authorize(membership.id, repository.id)).resolves.toBe(true)
   })
 
+  it("authorizes the local developer for a local repository with a GitHub ID", async () => {
+    const { membership, repository } = await createLocalAuthority()
+    await prisma.repository.update({
+      data: { githubRepositoryId: 17n },
+      where: { id: repository.id },
+    })
+
+    await expect(authorize(membership.id, repository.id)).resolves.toBe(true)
+  })
+
   it("does not substitute an ordinary identity for fixed local authority", async () => {
     const { membership, repository } = await createLocalAuthority({
       issuer: "https://github.com",
@@ -118,15 +128,6 @@ describe("lockRepositoryAdministratorAuthority()", () => {
         await prisma.authenticationProvider.update({
           data: { enabled: false, selectedRevisionId: null },
           where: { id: provider.id },
-        })
-      },
-    ],
-    [
-      "GitHub-linked repository",
-      async ({ repository }: Awaited<ReturnType<typeof createLocalAuthority>>) => {
-        await prisma.repository.update({
-          data: { githubRepositoryId: 17n },
-          where: { id: repository.id },
         })
       },
     ],

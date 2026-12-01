@@ -90,6 +90,50 @@ function ok(repo, args, options) {
   return JSON.parse(result.stdout)
 }
 
+it("reads redaction follow-ups from provider summaries when available", async () => {
+  const provider = createInMemoryProvider()
+  const followUps = {
+    memoriesNeedingRebuild: ["memory-1"],
+    exportsToFollowUp: [{ id: "export-1", destination: "private/export.json" }],
+  }
+  let summaryCalls = 0
+  provider.scopeMigrationSummaries = async () => {
+    summaryCalls += 1
+    return [{ oldScope: scope, redactionFollowUps: followUps }]
+  }
+  provider.scopeMigrations = async () => {
+    throw new Error("Full migration metadata should not be read.")
+  }
+  const store = await createLearningStore({ provider })
+
+  assert.deepEqual(
+    await store.redactionFollowUps({
+      scope,
+      principal: { kind: "human", id: "github:ana-designer" },
+    }),
+    followUps,
+  )
+  assert.equal(summaryCalls, 1)
+})
+
+it("falls back to full migration records for providers without summaries", async () => {
+  const provider = createInMemoryProvider()
+  const followUps = {
+    memoriesNeedingRebuild: ["memory-2"],
+    exportsToFollowUp: [{ id: "export-2", destination: "private/another-export.json" }],
+  }
+  provider.scopeMigrations = async () => [{ redactionFollowUps: followUps }]
+  const store = await createLearningStore({ provider })
+
+  assert.deepEqual(
+    await store.redactionFollowUps({
+      scope,
+      principal: { kind: "human", id: "github:ana-designer" },
+    }),
+    followUps,
+  )
+})
+
 // These databases were created with the previous scope rules, before the new resolver ran.
 function installLegacyStore(repo, fixture) {
   const directory = path.join(repo, ".replica", "learning")
@@ -1200,6 +1244,10 @@ it("reports redaction follow-ups on migration and retry", async () => {
           item.id === anotherExport.manifest.id &&
           item.destination === "private/exports/other.json",
       ),
+    )
+    assert.deepEqual(
+      ok(repo, ["status", "--follow-ups"], { failLookup: true }).migrationRedactionFollowUps,
+      followUps,
     )
     const retry = ok(repo, migrate, { failLookup: true })
     assert.deepEqual(retry.redactionFollowUps, followUps)

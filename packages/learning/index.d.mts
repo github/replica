@@ -996,6 +996,10 @@ export interface LearningStore {
   readonly manifest: ProviderManifest
   health(): Promise<{ ok: boolean; detail: string }>
   close(): Promise<void>
+  redactionFollowUps(context: LearningContext): Promise<{
+    memoriesNeedingRebuild: string[]
+    exportsToFollowUp: Array<{ id: string; purpose: Purpose; destination: string }>
+  }>
   addGrant(
     context: LearningContext,
     input: {

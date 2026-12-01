@@ -118,6 +118,9 @@ async function scenario() {
     }),
     AZURE_KEY_VAULT_SECRET_REFERENCES: JSON.stringify({
       DATABASE_URL: reference("database-runtime").secret_id,
+      ...(value.learning_database_secret && {
+        REPLICA_LEARNING_DATABASE_URL: value.learning_database_secret.secret_id,
+      }),
       ...Object.fromEntries(
         Object.entries(value.runtime_secret_references ?? {}).map(([key, value]) => [
           key,
@@ -602,6 +605,12 @@ it("retains leases and resumes when the completion marker cannot be saved", asyn
 
 it("uses the deployed digest despite stale deploy_hub=false and preserves settings across verification and configuration reruns", async () => {
   const test = await scenario()
+  test.inputs.learning_database_secret = test.reference("learning-runtime")
+  await writeFile(test.inputsPath, JSON.stringify(test.inputs), { mode: 0o600 })
+  test.state.environment.AZURE_KEY_VAULT_SECRET_REFERENCES = JSON.stringify({
+    ...JSON.parse(test.state.environment.AZURE_KEY_VAULT_SECRET_REFERENCES!),
+    REPLICA_LEARNING_DATABASE_URL: test.inputs.learning_database_secret.secret_id,
+  })
   expect(test.state.environment.HUB_TRUSTED_PROXY_HOPS).toBe("1")
   test.state.verifyFailures = 1
   test.state.recovery = "verify"

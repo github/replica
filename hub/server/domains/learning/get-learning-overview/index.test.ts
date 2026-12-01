@@ -19,6 +19,52 @@ describe("getLearningOverview()", () => {
     vi.mocked(access).mockResolvedValue(undefined)
   })
 
+  it("reads database learnings without a local configuration", async () => {
+    vi.mocked(access).mockRejectedValue(Object.assign(new Error("missing"), { code: "ENOENT" }))
+    vi.mocked(runLearningCommand)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ text: "Useful guidance", memories: [] })
+    const learningDatabaseUrl = "postgresql://learning.example/replica"
+
+    const result = await getLearningOverview({
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      learningDatabaseUrl,
+      nodePath: "/node",
+      repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+      viewer: "human:mona",
+    })
+
+    expect(result.recall.text).toBe("Useful guidance")
+    expect(runLearningCommand).toHaveBeenCalledTimes(3)
+    for (const [arguments_, options] of vi.mocked(runLearningCommand).mock.calls) {
+      expect(arguments_).not.toContain(learningDatabaseUrl)
+      expect(options).toMatchObject({ learningDatabaseUrl })
+    }
+  })
+
+  it("returns an empty overview for a missing local store", async () => {
+    vi.mocked(access).mockRejectedValue(Object.assign(new Error("missing"), { code: "ENOENT" }))
+
+    const result = await getLearningOverview({
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      nodePath: "/node",
+      repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+      viewer: "human:mona",
+    })
+
+    expect(result.suggestions).toEqual([])
+    expect(runLearningCommand).not.toHaveBeenCalled()
+  })
+
   it("uses only the review source's exact event resolution for displayed evidence", async () => {
     vi.mocked(runLearningCommand)
       .mockResolvedValueOnce([
@@ -56,6 +102,7 @@ describe("getLearningOverview()", () => {
           },
         },
       ])
+      .mockResolvedValueOnce({})
       .mockResolvedValueOnce({ text: "", memories: [] })
       .mockResolvedValueOnce({
         events: [
@@ -91,6 +138,7 @@ describe("getLearningOverview()", () => {
       evidenceSource: { resolveEvidence },
       nodePath: "/node",
       repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
       root: "/private/learning",
       staticDirectories: [],
       viewer: "github:mona",
@@ -137,6 +185,16 @@ describe("getLearningOverview()", () => {
       },
     ])
     expect(result.suggestions[0]?.otherEvidenceCount).toBe(1)
+    for (const [arguments_] of vi.mocked(runLearningCommand).mock.calls) {
+      expect(arguments_).toEqual(
+        expect.arrayContaining([
+          "--repository",
+          "github.com/repositories/123",
+          "--legacy-repository",
+          "github.com/repositories/11111111-2222-4333-8444-555555555555",
+        ]),
+      )
+    }
   })
 
   it("propagates an inaccessible store instead of reporting an empty overview", async () => {
@@ -148,11 +206,67 @@ describe("getLearningOverview()", () => {
         cliPath: "/app/replica-learning.mjs",
         nodePath: "/node",
         repositoryId: "11111111-2222-4333-8444-555555555555",
+        repositoryScope: "github.com/repositories/123",
         root: "/private/learning",
         staticDirectories: [],
         viewer: "human:mona",
       }),
     ).rejects.toMatchObject({ code: "EACCES" })
+  })
+
+  it("returns migration redaction follow-ups again when the overview reloads", async () => {
+    const learningId = "mem_111111111111111111111111"
+    const exportId = "exp_222222222222222222222222"
+    const destination = "private/exports/team.json"
+    const followUps = {
+      memoriesNeedingRebuild: [learningId],
+      exportsToFollowUp: [
+        {
+          id: exportId,
+          purpose: "instruction",
+          destination,
+        },
+      ],
+    }
+    vi.mocked(runLearningCommand).mockImplementation((arguments_) => {
+      if (arguments_[0] === "memories") return Promise.resolve([])
+      if (arguments_[0] === "recall") return Promise.resolve({ text: "", memories: [] })
+      if (arguments_[0] === "status")
+        return Promise.resolve({ migrationRedactionFollowUps: followUps })
+      throw new Error(`Unexpected learning command: ${arguments_[0]}`)
+    })
+    const input = {
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      nodePath: "/node",
+      repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+      viewer: "human:mona",
+    }
+
+    const first = await getLearningOverview(input)
+    const reloaded = await getLearningOverview(input)
+    for (const result of [first, reloaded]) {
+      expect(result.loadError).toContain(learningId)
+      expect(result.loadError).toContain(exportId)
+      expect(result.loadError).toContain(destination)
+    }
+    const statusCalls = vi
+      .mocked(runLearningCommand)
+      .mock.calls.filter(([arguments_]) => arguments_[0] === "status")
+    expect(statusCalls).toHaveLength(2)
+    for (const [arguments_] of statusCalls)
+      expect(arguments_).toEqual(
+        expect.arrayContaining([
+          "--follow-ups",
+          "--repository",
+          "github.com/repositories/123",
+          "--legacy-repository",
+          "github.com/repositories/11111111-2222-4333-8444-555555555555",
+        ]),
+      )
   })
 
   it("loads observations and the repository snapshot once for all suggestions", async () => {
@@ -184,6 +298,7 @@ describe("getLearningOverview()", () => {
     const memories = [proposal("mem_1", "event-1", 17), proposal("mem_2", "event-2", 18)]
     vi.mocked(runLearningCommand)
       .mockResolvedValueOnce(memories)
+      .mockResolvedValueOnce({})
       .mockResolvedValueOnce({ text: "", memories: [] })
       .mockResolvedValueOnce({
         events: [
@@ -209,12 +324,13 @@ describe("getLearningOverview()", () => {
       evidenceSource: { resolveEvidence },
       nodePath: "/node",
       repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
       root: "/private/learning",
       staticDirectories: [],
       viewer: "human:mona",
     })
 
     expect(resolveEvidence).toHaveBeenCalledOnce()
-    expect(vi.mocked(runLearningCommand)).toHaveBeenCalledTimes(3)
+    expect(vi.mocked(runLearningCommand)).toHaveBeenCalledTimes(4)
   })
 })

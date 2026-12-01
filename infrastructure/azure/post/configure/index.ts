@@ -374,9 +374,10 @@ export async function configurePostSetup(
     action === "sign-in"
       ? Object.keys(shared)
       : ["GITHUB_CLIENT_SECRET", "GITHUB_APP_PRIVATE_KEY_BASE64", "GITHUB_WEBHOOK_SECRET"]
-  if (new Set([...Object.keys(references), ...requiredReferences]).size > 63)
+  const maximumReferences = next.learning_database_secret ? 62 : 63
+  if (new Set([...Object.keys(references), ...requiredReferences]).size > maximumReferences)
     throw new Error(
-      "This configuration would exceed the runtime limit of 63 additional secret references. Review unused references separately before creating secrets.",
+      `This configuration would exceed the runtime limit of ${maximumReferences} additional secret references. Review unused references separately before creating secrets.`,
     )
   if (action === "sign-in") {
     if (
