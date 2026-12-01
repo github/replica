@@ -45,7 +45,7 @@ const signInLabels: Record<HomeSignInAction["provider"], string> = {
   local: "Sign in as local developer",
 }
 
-export function HubApplication({ canvasReturnTo }: { canvasReturnTo?: string } = {}) {
+export function HubApplication({ signInReturnTo }: { signInReturnTo?: string } = {}) {
   const { resolvedColorMode } = useHubTheme()
   const [session, setSession] = useState<SessionState>({ status: "loading" })
   const authentication = new URLSearchParams(window.location.search).get("authentication")
@@ -197,9 +197,9 @@ export function HubApplication({ canvasReturnTo }: { canvasReturnTo?: string } =
                 : null,
         badge: "Collaborative prototyping",
         badgeAlternate: "Built for feedback",
-        description: canvasReturnTo?.startsWith("/agents/")
+        description: signInReturnTo?.startsWith("/agents/")
           ? "Sign in to connect your coding agent to Replica Hub."
-          : canvasReturnTo
+          : signInReturnTo?.startsWith("/canvas/")
             ? "Sign in to continue to your Replica canvas connection."
             : "Sign in with an active Replica Hub membership.",
         footerNote: "\u00a9 2026 GitHub, Inc.",
@@ -209,7 +209,7 @@ export function HubApplication({ canvasReturnTo }: { canvasReturnTo?: string } =
         pauseAnimationLabel: "Pause animation",
         resumeAnimationLabel: "Resume animation",
         signInActions: providerActions,
-        signInReturnTo: canvasReturnTo,
+        signInReturnTo,
       }}
     />
   )

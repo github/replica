@@ -5,7 +5,7 @@ const inputSchema = z
     expiresAt: z.date(),
     name: z.string().regex(/^[A-Za-z0-9_-]+$/),
     secure: z.boolean(),
-    value: z.string().min(1).max(500),
+    value: z.string().min(1).max(1_100),
   })
   .strict()
 

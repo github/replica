@@ -162,7 +162,7 @@ A deployment host needs SPA fallback for page URLs while routing `/api` separate
 
 Vite bundles Primer's CommonJS entries for the framework's development and build-time rendering. Storybook uses its own Vite configuration so the Framework plugin does not take over its renderer. The separate Controls and prototype canvas entry points keep their existing source paths and build configuration.
 
-The `/` and `/repositories` entry points send signed-out viewers to sign-in and viewers with repositories to their first repository. When no repositories are available, the empty page keeps account access and permitted Hub navigation without inventing repository context.
+The `/` and `/repositories` entry points send signed-out viewers to sign-in and viewers with repositories to their first repository. Other signed-in pages show sign-in in place for signed-out viewers and return to the same path and query afterwards; see [authentication](authentication.md#http-boundary). When no repositories are available, the empty page keeps account access and permitted Hub navigation without inventing repository context.
 
 ### Create, templates, and Welcome
 

@@ -101,7 +101,7 @@ describe("Real authentication route integration", () => {
     {
       label: "a signed-out repositories visit",
       path: "/repositories",
-      destination: "/",
+      destination: "/repositories",
       mode: "development",
       dev: true,
       authenticated: false,

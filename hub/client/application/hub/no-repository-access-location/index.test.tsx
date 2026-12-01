@@ -158,7 +158,7 @@ describe("repository access recovery redirects", () => {
       const router = renderHub(path)
 
       expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeInTheDocument()
-      expect(router.state.location.pathname).toBe("/")
+      expect(router.state.location.pathname).toBe(path)
       expect(
         screen.queryByRole("heading", {
           name: "You don't have access to any Replica repositories",

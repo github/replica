@@ -1,10 +1,11 @@
 import type { Response } from "express"
 
 import { browserAuthenticationCookieName } from "../browser-authentication-cookie-name/index.ts"
-import { bindCanvasSignInReturn, canvasSignInReturnCookie } from "../canvas-sign-in-return/index.ts"
+import { bindSignInReturn } from "../bind-sign-in-return/index.ts"
 import { clearAuthenticationCookie } from "../clear-authentication-cookie/index.ts"
 import { createAuthenticationCookie } from "../create-authentication-cookie/index.ts"
 import { githubRepositoryDenialCookieName } from "../github-repository-denial-cookie-name/index.ts"
+import { signInReturnCookieName } from "../sign-in-return-cookie-name/index.ts"
 
 export function redirectAuthenticationStart(
   response: Response,
@@ -14,7 +15,7 @@ export function redirectAuthenticationStart(
     browserBinding: string
     expiresAt: Date
   },
-  canvasReturnTo?: string,
+  returnTo?: string,
 ): void {
   response.setHeader("Set-Cookie", [
     createAuthenticationCookie({
@@ -24,13 +25,13 @@ export function redirectAuthenticationStart(
       value: result.browserBinding,
     }),
     clearAuthenticationCookie(githubRepositoryDenialCookieName, secureCookie),
-    ...(canvasReturnTo
+    ...(returnTo
       ? [
           createAuthenticationCookie({
             expiresAt: result.expiresAt,
-            name: canvasSignInReturnCookie,
+            name: signInReturnCookieName,
             secure: secureCookie,
-            value: bindCanvasSignInReturn(result.browserBinding, canvasReturnTo),
+            value: bindSignInReturn(result.browserBinding, returnTo),
           }),
         ]
       : []),

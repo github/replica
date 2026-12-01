@@ -1,14 +1,14 @@
 import type { RequestHandler } from "express"
 import { z } from "zod"
 
-import { canvasSignInReturnPattern } from "../../../../../integrations/express/canvas-sign-in-return/index.ts"
+import { isSignInReturnPath } from "../../../../../integrations/express/is-sign-in-return-path/index.ts"
 import { redirectAuthenticationStart } from "../../../../../integrations/express/redirect-authentication-start/index.ts"
 import type { StartAuthenticationDependencies } from "../../types.ts"
 
 const bodySchema = z
   .object({
     switch_account: z.literal("true").optional(),
-    return_to: z.string().regex(canvasSignInReturnPattern).optional(),
+    return_to: z.string().max(4_096).optional(),
   })
   .strict()
 
@@ -35,7 +35,7 @@ export function post(dependencies: StartAuthenticationDependencies): RequestHand
         response,
         dependencies.secureCookie,
         await dependencies.start({ switchAccount: body.data.switch_account === "true" }),
-        body.data.return_to,
+        isSignInReturnPath(body.data.return_to) ? body.data.return_to : undefined,
       )
     } catch (error) {
       next(error)
