@@ -234,16 +234,7 @@ class LocalTasksetConnector(_ScopedConnector):
         os.chmod(self.root, 0o700)
         os.chmod(self.idempotency, 0o700)
         self._lock = threading.RLock()
-        for staging in self.root.glob(".register-*"):
-            try:
-                shutil.rmtree(staging)
-            except OSError as error:
-                raise ConnectorError(
-                    "taskset_staging_unavailable",
-                    "Staged taskset data could not be removed.",
-                    category="unavailable",
-                    retryable=True,
-                ) from error
+        self.recover_staging()
         self.taskset = None
         self.digest = None
         self.reference = None
@@ -253,6 +244,60 @@ class LocalTasksetConnector(_ScopedConnector):
             self.digest = taskset_digest(self.taskset)
             self.reference = f"mounted-taskset:{self.digest.value}"
             self._mounted[self.reference] = self.taskset
+
+    def recover_staging(self) -> None:
+        """Remove abandoned registration data before privacy completion."""
+        for staging in self.root.glob(".register-*"):
+            try:
+                shutil.rmtree(staging)
+                _sync_directory(self.root)
+            except OSError as error:
+                raise ConnectorError(
+                    "taskset_staging_unavailable",
+                    "Staged taskset data could not be removed.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
+
+    def has_other_registration(
+        self,
+        reference: str,
+        *,
+        excluding_idempotency_key: str,
+        context: OperationContext,
+    ) -> bool:
+        """Return whether another successful retry record claims this taskset."""
+        self._check(context)
+        excluded = hashlib.sha256(excluding_idempotency_key.encode()).hexdigest()
+        for path in self.idempotency.iterdir():
+            if not path.is_file() or path.name == excluded:
+                continue
+            saved = _read_object(
+                path,
+                code="taskset_idempotency_not_found",
+                message="The taskset retry record was not found.",
+            )
+            if saved.get("reference") == reference:
+                return True
+        return False
+
+    def delete_if_unclaimed(
+        self,
+        reference: str,
+        *,
+        excluding_idempotency_key: str,
+        context: OperationContext,
+    ) -> bool:
+        """Delete a failed registration only when no other retry record claims it."""
+        self._check(context)
+        with self._lock:
+            if self.has_other_registration(
+                reference,
+                excluding_idempotency_key=excluding_idempotency_key,
+                context=context,
+            ):
+                return False
+            return self.delete(reference, context)
 
     def register(
         self, bundle: TasksetBundle, context: OperationContext
@@ -299,6 +344,7 @@ class LocalTasksetConnector(_ScopedConnector):
                         category="conflict",
                     )
             staging = self.root / f".register-{uuid.uuid4().hex}"
+            destination: Path | None = None
             try:
                 check_context(context)
                 staging.mkdir(mode=0o700)
@@ -354,6 +400,17 @@ class LocalTasksetConnector(_ScopedConnector):
                     str(error),
                     category="invalid_input",
                 ) from None
+            except OSError as error:
+                raise ConnectorError(
+                    "taskset_registration_unavailable",
+                    (
+                        "The taskset registration may have committed and needs recovery."
+                        if destination is not None and destination.exists()
+                        else "The taskset registration could not be stored."
+                    ),
+                    category="unavailable",
+                    retryable=True,
+                ) from error
             finally:
                 if staging.exists():
                     try:
@@ -2080,21 +2137,33 @@ class LocalInferenceConnector(_ScopedConnector):
 
     persists_results = True
 
-    def __init__(self, root: Path, backend: Any, scope: RuntimeScope):
+    def __init__(
+        self,
+        root: Path,
+        configured_name: str,
+        backend: Any,
+        scope: RuntimeScope,
+    ):
         super().__init__(scope)
         self.backend = backend
-        self.name = backend.name
+        self.name = configured_name
+        self.legacy_name = backend.name
         self.requires_credential = getattr(backend, "requires_credential", True)
         self.max_concurrent_inference = getattr(
             backend,
             "max_concurrent_inference",
             None,
         )
-        self.idempotency = root / "inference" / ".idempotency"
+        self.legacy_idempotency = root / "inference" / ".idempotency"
+        backend_directory = hashlib.sha256(self.name.encode()).hexdigest()
+        self.idempotency = self.legacy_idempotency / backend_directory
         self.idempotency.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.legacy_idempotency.parent, 0o700)
+        os.chmod(self.legacy_idempotency, 0o700)
         os.chmod(self.idempotency.parent, 0o700)
         os.chmod(self.idempotency, 0o700)
         self._lock = threading.RLock()
+        self._remove_staging_files(self.idempotency)
 
     def __getstate__(self) -> dict[str, Any]:
         state = self.__dict__.copy()
@@ -2166,6 +2235,13 @@ class LocalInferenceConnector(_ScopedConnector):
                         "The idempotency key was reused with different input.",
                         category="conflict",
                     )
+                saved_candidate = saved.get("candidateId")
+                if saved_candidate != adapter.parent.name:
+                    raise ConnectorError(
+                        "idempotency_conflict",
+                        "The idempotency key was reused for another candidate.",
+                        category="conflict",
+                    )
                 result = saved.get("result")
                 if not isinstance(result, dict):
                     raise ConnectorError(
@@ -2193,6 +2269,7 @@ class LocalInferenceConnector(_ScopedConnector):
                 path,
                 _json_bytes(
                     {
+                        "backend": self.name,
                         "requestDigest": request_digest,
                         "candidateId": adapter.parent.name,
                         "createdAt": _timestamp(),
@@ -2201,6 +2278,121 @@ class LocalInferenceConnector(_ScopedConnector):
                 ),
             )
             return saved_result
+
+    def adopt_legacy_results(
+        self,
+        candidate_backends: Mapping[str, str],
+        context: OperationContext,
+    ) -> Sequence[tuple[str, str]]:
+        """Move pre-namespace retry results to the backend that created their candidate."""
+        self._check(context)
+        migrated_references = []
+        with self._lock:
+            self._remove_staging_files(self.legacy_idempotency)
+            for path in sorted(self.legacy_idempotency.iterdir()):
+                if not path.is_file() or not re.fullmatch(r"[0-9a-f]{64}", path.name):
+                    continue
+                saved = _read_object(
+                    path,
+                    code="inference_idempotency_not_found",
+                    message="The inference retry record was not found.",
+                )
+                candidate_id = saved.get("candidateId")
+                configured_owner = (
+                    candidate_backends.get(candidate_id)
+                    if isinstance(candidate_id, str)
+                    else None
+                )
+                recorded_owner = saved.get("backend")
+                if configured_owner != self.name or recorded_owner not in (
+                    None,
+                    self.name,
+                    self.legacy_name,
+                ):
+                    continue
+                destination = self.idempotency / path.name
+                migrated = dict(saved, backend=self.name)
+                if destination.exists():
+                    existing = _read_object(
+                        destination,
+                        code="inference_idempotency_not_found",
+                        message="The inference retry record was not found.",
+                    )
+                    if existing != migrated:
+                        raise ConnectorError(
+                            "inference_idempotency_damaged",
+                            "The inference retry record conflicts with its backend namespace.",
+                            category="integrity",
+                        )
+                    path.unlink()
+                else:
+                    _write_immutable(destination, _json_bytes(migrated))
+                    path.unlink()
+                _sync_directory(self.legacy_idempotency)
+                migrated_references.append(
+                    (
+                        f"inference:{self.legacy_name}:{path.name}",
+                        f"inference:{self.name}:{path.name}",
+                    )
+                )
+        return tuple(migrated_references)
+
+    def result_candidate(
+        self, reference: str, context: OperationContext
+    ) -> str | None:
+        """Return the candidate lineage for one persisted retry result."""
+        self._check(context, hide=True)
+        prefix = f"inference:{self.name}:"
+        if not reference.startswith(prefix):
+            return None
+        digest = reference.removeprefix(prefix)
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            return None
+        path = self.idempotency / digest
+        if not path.is_file():
+            return None
+        saved = _read_object(
+            path,
+            code="inference_idempotency_not_found",
+            message="The inference retry record was not found.",
+        )
+        candidate_id = saved.get("candidateId")
+        return candidate_id if isinstance(candidate_id, str) else None
+
+    def purge_unowned_legacy_results(
+        self,
+        candidate_backends: Mapping[str, str],
+        configured_backends: Sequence[str],
+        context: OperationContext,
+    ) -> None:
+        """Remove legacy results whose candidate cannot identify a configured owner."""
+        self._check(context)
+        configured = set(configured_backends)
+        with self._lock:
+            for path in sorted(self.legacy_idempotency.iterdir()):
+                if not path.is_file() or not re.fullmatch(r"[0-9a-f]{64}", path.name):
+                    continue
+                saved = _read_object(
+                    path,
+                    code="inference_idempotency_not_found",
+                    message="The inference retry record was not found.",
+                )
+                candidate_id = saved.get("candidateId")
+                owner = saved.get("backend")
+                if owner is None and isinstance(candidate_id, str):
+                    owner = candidate_backends.get(candidate_id)
+                if owner in configured:
+                    continue
+                try:
+                    path.unlink()
+                    _sync_directory(self.legacy_idempotency)
+                except OSError as error:
+                    raise ConnectorError(
+                        "inference_provenance_cleanup_unavailable",
+                        "A legacy inference retry result could not be removed.",
+                        category="unavailable",
+                        retryable=True,
+                    ) from error
 
     def reference(self, idempotency_key: str) -> str:
         return f"inference:{self.name}:{hashlib.sha256(idempotency_key.encode()).hexdigest()}"
@@ -2222,11 +2414,12 @@ class LocalInferenceConnector(_ScopedConnector):
                 category="not_found",
             )
         path = self.idempotency / digest
+        removed = False
         try:
             path.unlink()
-            _sync_directory(self.idempotency)
+            removed = True
         except FileNotFoundError:
-            return False
+            pass
         except OSError as error:
             raise ConnectorError(
                 "inference_result_delete_unavailable",
@@ -2234,15 +2427,29 @@ class LocalInferenceConnector(_ScopedConnector):
                 category="unavailable",
                 retryable=True,
             ) from error
-        return True
+        for staging in self.idempotency.glob(f".{digest}.*"):
+            try:
+                staging.unlink()
+                removed = True
+            except OSError as error:
+                raise ConnectorError(
+                    "inference_result_delete_unavailable",
+                    "The inference retry result could not be deleted.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
+        if removed:
+            _sync_directory(self.idempotency)
+        return removed
 
     def list_results(
         self, context: OperationContext
     ) -> Sequence[Mapping[str, Any]]:
         self._check(context)
+        self._remove_staging_files(self.idempotency)
         records = []
-        for path in sorted(self.idempotency.iterdir()):
-            if not path.is_file():
+        for path in sorted(self.idempotency.iterdir(), key=lambda item: item.name):
+            if not path.is_file() or not re.fullmatch(r"[0-9a-f]{64}", path.name):
                 continue
             saved = _read_object(
                 path,
@@ -2251,7 +2458,11 @@ class LocalInferenceConnector(_ScopedConnector):
             )
             candidate_id = saved.get("candidateId")
             created_at = saved.get("createdAt")
-            if not isinstance(candidate_id, str) or not isinstance(created_at, str):
+            if (
+                saved.get("backend") != self.name
+                or not isinstance(candidate_id, str)
+                or not isinstance(created_at, str)
+            ):
                 try:
                     path.unlink()
                     _sync_directory(self.idempotency)
@@ -2271,6 +2482,22 @@ class LocalInferenceConnector(_ScopedConnector):
                 }
             )
         return tuple(records)
+
+    @staticmethod
+    def _remove_staging_files(directory: Path) -> None:
+        for path in directory.iterdir():
+            if not path.is_file() or not re.fullmatch(r"\.[0-9a-f]{64}\.[0-9a-f]+", path.name):
+                continue
+            try:
+                path.unlink()
+                _sync_directory(directory)
+            except OSError as error:
+                raise ConnectorError(
+                    "inference_staging_cleanup_unavailable",
+                    "An abandoned inference retry result could not be removed.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
 
     def has_result(self, reference: str, context: OperationContext) -> bool:
         self._check(context, hide=True)
@@ -2424,7 +2651,9 @@ class LocalPrivacyConnector(_ScopedConnector):
                 category="invalid_input",
             )
         selected = []
-        for path in sorted(self.copies.glob("*.json")):
+        for path in sorted(self.copies.glob("*.json"), key=lambda item: item.stem):
+            if cursor is not None and path.stem <= cursor:
+                continue
             record = self._validated_copy(
                 _read_object(
                     path,
@@ -2432,8 +2661,6 @@ class LocalPrivacyConnector(_ScopedConnector):
                     message="The runtime copy was not found.",
                 )
             )
-            if cursor is not None and record["id"] <= cursor:
-                continue
             if _copy_matches(record, selectors):
                 selected.append(record)
             if len(selected) > limit:
@@ -2517,15 +2744,23 @@ class LocalPrivacyConnector(_ScopedConnector):
                     and existing.get("reason") == request_data.get("reason")
                     and existing.get("retention") == request_data.get("retention")
                 ):
-                    _write_immutable(
-                        retry_path,
-                        _json_bytes(
-                            {
-                                "deletionId": existing["id"],
-                                "requestDigest": request_digest,
-                            }
-                        ),
-                    )
+                    try:
+                        _write_immutable(
+                            retry_path,
+                            _json_bytes(
+                                {
+                                    "deletionId": existing["id"],
+                                    "requestDigest": request_digest,
+                                }
+                            ),
+                        )
+                    except OSError as error:
+                        raise ConnectorError(
+                            "deletion_receipt_unavailable",
+                            "The deletion request could not be stored durably.",
+                            category="unavailable",
+                            retryable=True,
+                        ) from error
                     return existing
             deletion_id = "deletion_" + hashlib.sha256(
                 (
@@ -2556,16 +2791,24 @@ class LocalPrivacyConnector(_ScopedConnector):
             }
             if request_data.get("retention") is not None:
                 receipt["retention"] = request_data["retention"]
-            _write_immutable(self._deletion_path(deletion_id), _json_bytes(receipt))
-            _write_immutable(
-                retry_path,
-                _json_bytes(
-                    {
-                        "deletionId": deletion_id,
-                        "requestDigest": request_digest,
-                    }
-                ),
-            )
+            try:
+                _write_immutable(self._deletion_path(deletion_id), _json_bytes(receipt))
+                _write_immutable(
+                    retry_path,
+                    _json_bytes(
+                        {
+                            "deletionId": deletion_id,
+                            "requestDigest": request_digest,
+                        }
+                    ),
+                )
+            except OSError as error:
+                raise ConnectorError(
+                    "deletion_receipt_unavailable",
+                    "The deletion request could not be stored durably.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
             return receipt
 
     def get_deletion(
@@ -2631,7 +2874,15 @@ class LocalPrivacyConnector(_ScopedConnector):
                     "The deletion update must preserve the receipt identity.",
                     category="invalid_input",
                 )
-            _write_json_atomic(self._deletion_path(deletion_id), saved)
+            try:
+                _write_json_atomic(self._deletion_path(deletion_id), saved)
+            except OSError as error:
+                raise ConnectorError(
+                    "deletion_receipt_unavailable",
+                    "The deletion receipt could not be updated durably.",
+                    category="unavailable",
+                    retryable=True,
+                ) from error
             return saved
 
     def _validated_copy(self, value: Mapping[str, Any]) -> dict[str, Any]:
@@ -2861,7 +3112,7 @@ def create_local_connector_bundle(
             for name, backend in backends.items()
         }
         inference = {
-            name: LocalInferenceConnector(root, backend, scope)
+            name: LocalInferenceConnector(root, name, backend, scope)
             for name, backend in backends.items()
         }
         local_credentials = LocalCredentialConnector(root, scope)

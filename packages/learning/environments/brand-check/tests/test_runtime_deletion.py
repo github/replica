@@ -16,7 +16,14 @@ from replica_brand_check.connectors import ConnectorError, RuntimeOwner, Runtime
 from replica_brand_check.runtime import FixtureBackend, LocalRuntime, RuntimeFailure
 from replica_brand_check.runtime_server import RuntimeHTTPServer
 from replica_brand_check.taskset import TasksetError
-from tests.support import PNG, RULE, make_task, taskset_upload, write_taskset
+from tests.support import (
+    PNG,
+    RULE,
+    make_task,
+    taskset_bundle,
+    taskset_upload,
+    write_taskset,
+)
 
 TOKEN = "runtime-deletion-test-token-0123456789"
 EXPORT_ID = "export_privacy_contract"
@@ -85,6 +92,21 @@ class InvalidInferenceResultBackend(FixtureBackend):
     def predict(self, *args, **kwargs):
         del args, kwargs
         return {RULE: {"probabilities": {"yes": 2, "no": -1}}}
+
+
+class LegacyNamedFixtureBackend(FixtureBackend):
+    name = "legacy-fixture"
+
+
+class FailingObservability:
+    def record(self, usage, context):
+        del usage, context
+        raise ConnectorError(
+            "usage_unavailable",
+            "Usage storage is unavailable.",
+            category="unavailable",
+            retryable=True,
+        )
 
 
 class RuntimeDeletionTest(unittest.TestCase):
@@ -426,11 +448,8 @@ class RuntimeDeletionTest(unittest.TestCase):
             idempotency_key="promote-before-retry-deletion",
         )
         runtime.evaluate(self._evaluation(), idempotency_key="durable-inference")
-        inference_path = (
-            self.state_dir
-            / "inference"
-            / ".idempotency"
-            / __import__("hashlib").sha256(b"durable-inference").hexdigest()
+        inference_path = runtime.inference_connectors["fixture"].idempotency / (
+            __import__("hashlib").sha256(b"durable-inference").hexdigest()
         )
         self.assertTrue(inference_path.is_file())
         self.assertTrue(runtime._tasksets)
@@ -469,7 +488,12 @@ class RuntimeDeletionTest(unittest.TestCase):
         )
 
         self.assertEqual(receipt["state"], "completed")
-        self.assertFalse(any((self.state_dir / "inference" / ".idempotency").iterdir()))
+        self.assertFalse(
+            any(
+                path.is_file()
+                for path in (self.state_dir / "inference" / ".idempotency").rglob("*")
+            )
+        )
 
     def test_retention_offsets_are_normalized_to_utc(self):
         runtime = self._runtime()
@@ -540,8 +564,99 @@ class RuntimeDeletionTest(unittest.TestCase):
             scope=RuntimeScope("tenant-one", "github/example"),
         )
         self.addCleanup(reopened.close)
-
         self.assertFalse(legacy.exists())
+
+    def test_backend_alias_migrates_legacy_inference_copy_before_deletion(self):
+        configured_backend = "configured-fixture"
+        runtime = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            backends={configured_backend: LegacyNamedFixtureBackend()},
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        finished = self._train(runtime, backend=configured_backend)
+        candidate = next(
+            item
+            for item in runtime.disclose({"exportId": EXPORT_ID})["items"]
+            if item["kind"] == "candidate"
+        )
+        retry_digest = __import__("hashlib").sha256(b"legacy-alias-retry").hexdigest()
+        legacy_reference = f"inference:legacy-fixture:{retry_digest}"
+        current_reference = f"inference:{configured_backend}:{retry_digest}"
+        legacy_result = (
+            self.state_dir / "inference" / ".idempotency" / retry_digest
+        )
+        legacy_result.write_text(
+            json.dumps(
+                {
+                    "backend": "legacy-fixture",
+                    "requestDigest": "sha256:" + "3" * 64,
+                    "candidateId": finished["candidateId"],
+                    "createdAt": "2026-11-30T00:00:00Z",
+                    "result": {"answers": {}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        legacy_copy_id = "copy_" + __import__("hashlib").sha256(
+            f"inference\0{legacy_reference}".encode()
+        ).hexdigest()[:32]
+        context = runtime._operation_context(
+            "legacy-alias-copy",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "test"),
+        )
+        runtime.connectors.privacy.put_copy(
+            {
+                **candidate,
+                "id": legacy_copy_id,
+                "kind": "inference",
+                "runtimeCopyId": legacy_reference,
+                "storage": {
+                    "connector": "legacy-fixture",
+                    "reference": legacy_reference,
+                },
+                "promotionState": "not_applicable",
+                "retention": {"mode": "delete_on_withdrawal"},
+                "parentRuntimeCopyIds": [candidate["id"]],
+            },
+            context,
+        )
+        runtime.close()
+
+        reopened = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            backends={configured_backend: LegacyNamedFixtureBackend()},
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(reopened.close)
+        disclosed = reopened.disclose({"exportId": EXPORT_ID})["items"]
+        copies_by_reference = {
+            item["runtimeCopyId"]: item
+            for item in disclosed
+            if item["kind"] == "inference"
+        }
+
+        self.assertIn(legacy_reference, copies_by_reference)
+        self.assertIn(current_reference, copies_by_reference)
+        self.assertEqual(copies_by_reference[legacy_reference]["useState"], "deleted")
+        self.assertEqual(copies_by_reference[current_reference]["useState"], "active")
+        receipt = reopened.request_deletion(
+            {"exportId": EXPORT_ID},
+            requested_by="privacy-operator",
+            reason="withdraw migrated alias result",
+            idempotency_key="delete-migrated-alias-result",
+        )
+        self.assertEqual(receipt["state"], "completed")
+        self.assertFalse(
+            (
+                reopened.inference_connectors[configured_backend].idempotency
+                / retry_digest
+            ).exists()
+        )
 
     def test_upgrade_reconciles_backfilled_copies_against_completed_withdrawal(self):
         digest, upload = taskset_upload(self.taskset_dir)
@@ -796,6 +911,56 @@ class RuntimeDeletionTest(unittest.TestCase):
         receipt = self._wait_for_deletion(runtime, deletion["id"])
         self.assertEqual(receipt["state"], "completed")
 
+    def test_cancelling_a_queued_job_does_not_keep_deletion_pending(self):
+        started = self._control("queued-cancellation-started")
+        release = self._control("queued-cancellation-release")
+        runtime = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            backends={"blocking": BlockingBackend(started, release)},
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(release.write_text, "release", encoding="utf-8")
+        self.addCleanup(runtime.close)
+        running = runtime.submit(
+            backend="blocking",
+            max_updates=2,
+            max_seconds=30,
+            max_credits=2,
+            idempotency_key="running-before-queued",
+        )
+        self.assertTrue(self._wait_for_path(started))
+        queued = runtime.submit(
+            backend="blocking",
+            max_updates=2,
+            max_seconds=30,
+            max_credits=2,
+            idempotency_key="queued-during-deletion",
+        )
+
+        receipt = runtime.request_deletion(
+            {"exportId": EXPORT_ID},
+            requested_by="privacy-operator",
+            reason="cancel queued training",
+            idempotency_key="delete-with-queued-job",
+        )
+
+        self.assertNotIn(
+            queued["id"],
+            {item["runtimeCopyId"] for item in receipt["pendingItems"]},
+        )
+        self.assertIn(
+            queued["id"],
+            {
+                item["runtimeCopyId"]
+                for item in receipt["items"]
+                if item["state"] == "cancelled"
+            },
+        )
+        release.write_text("release", encoding="utf-8")
+        self.assertEqual(self._wait_for_job(runtime, running["id"])["state"], "cancelled")
+
     def test_withdrawal_cancels_in_flight_inference_before_receipt_completion(self):
         started = self._control("deletion-inference-started")
         release = self._control("deletion-inference-release")
@@ -890,14 +1055,30 @@ class RuntimeDeletionTest(unittest.TestCase):
             idempotency_key="delete-during-durable-retry",
         )
         self.assertEqual(receipt["state"], "pending")
+        disclosed_retry = next(
+            item
+            for item in runtime.disclose({"exportId": EXPORT_ID})["items"]
+            if item["kind"] == "inference"
+        )
+        pending_retry = next(
+            item for item in receipt["pendingItems"] if item["kind"] == "inference"
+        )
         release.write_text("release", encoding="utf-8")
         thread.join(5)
+        self.assertEqual(
+            pending_retry["runtimeCopyId"],
+            disclosed_retry["runtimeCopyId"],
+        )
         completed = self._wait_for_deletion(runtime, receipt["id"])
 
         self.assertEqual(completed["state"], "completed")
         self.assertEqual(len(failures), 1)
         self.assertEqual(failures[0].code, "deletion_revoked")
-        remaining = list((self.state_dir / "inference" / ".idempotency").iterdir())
+        remaining = [
+            path
+            for path in (self.state_dir / "inference" / ".idempotency").rglob("*")
+            if path.is_file()
+        ]
         self.assertEqual(remaining, [])
 
     def test_candidate_inventory_is_durable_before_candidate_bytes(self):
@@ -1144,7 +1325,11 @@ class RuntimeDeletionTest(unittest.TestCase):
 
         self.assertEqual(receipt["state"], "completed")
         self.assertTrue((self.state_dir / "tasksets" / digest).is_dir())
-        retained = next(item for item in receipt["items"] if item["runtimeCopyId"] == legacy["id"])
+        retained = next(
+            item
+            for item in receipt["items"]
+            if item["runtimeCopyId"] == legacy["runtimeCopyId"]
+        )
         self.assertEqual(retained["state"], "retained")
 
     def test_mounting_an_uploaded_taskset_reconciles_operator_retention(self):
@@ -1218,6 +1403,12 @@ class RuntimeDeletionTest(unittest.TestCase):
 
         self.assertEqual(mounted_copy["useState"], "retained")
         self.assertEqual(mounted_copy["retention"]["mode"], "operator_managed")
+        reconciled = mounted.deletion(receipt["id"])
+        self.assertEqual(reconciled["completedAt"], receipt["completedAt"])
+        self.assertIn(
+            mounted_copy["runtimeCopyId"],
+            {item["runtimeCopyId"] for item in reconciled["items"]},
+        )
         with self.assertRaises(RuntimeFailure) as blocked:
             mounted.submit(
                 backend="fixture",
@@ -1226,6 +1417,193 @@ class RuntimeDeletionTest(unittest.TestCase):
                 max_credits=1,
             )
         self.assertEqual(blocked.exception.code, "deletion_revoked")
+
+    def test_disclosure_succeeds_when_best_effort_telemetry_fails(self):
+        runtime = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+            observability=FailingObservability(),
+        )
+        self.addCleanup(runtime.close)
+
+        disclosed = runtime.disclose({"exportId": EXPORT_ID})
+
+        self.assertTrue(disclosed["items"])
+
+    def test_superseded_registration_retention_does_not_retain_candidates(self):
+        runtime = self._runtime()
+        finished = self._train(runtime)
+        candidate = next(
+            item
+            for item in runtime.disclose({"exportId": EXPORT_ID})["items"]
+            if item["kind"] == "candidate"
+        )
+        context = runtime._operation_context(
+            "mark-candidate-superseded",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "test"),
+        )
+        runtime.connectors.privacy.tombstone_copy(
+            candidate["id"],
+            state="active",
+            retention={
+                "mode": "superseded_registration",
+                "reason": "legacy registration",
+                "authority": "runtime migration",
+            },
+            context=context,
+        )
+
+        receipt = runtime.request_deletion(
+            {"exportId": EXPORT_ID},
+            requested_by="privacy-operator",
+            reason="withdraw candidate",
+            idempotency_key="delete-superseded-candidate",
+        )
+
+        candidate_item = next(
+            item
+            for item in receipt["items"]
+            if item["runtimeCopyId"] == candidate["runtimeCopyId"]
+        )
+        self.assertEqual(candidate_item["state"], "deleted")
+        with self.assertRaises(RuntimeFailure):
+            runtime.candidate(finished["candidateId"])
+
+    def test_taskset_rollback_does_not_delete_a_concurrently_accepted_registration(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        first = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(first.close)
+        inventory_started = threading.Event()
+        allow_failure = threading.Event()
+        real_put = first.connectors.privacy.put_copy
+
+        def fail_after_concurrent_registration(record, context):
+            if record["kind"] == "taskset":
+                inventory_started.set()
+                if not allow_failure.wait(5):
+                    raise AssertionError("concurrent registration was not released")
+                raise ConnectorError(
+                    "privacy_unavailable",
+                    "Privacy inventory is unavailable.",
+                    category="unavailable",
+                    retryable=True,
+                )
+            return real_put(record, context)
+
+        failures = []
+
+        def register_first():
+            try:
+                first.register_taskset(
+                    digest,
+                    upload,
+                    idempotency_key="uncertain-first-registration",
+                )
+            except Exception as error:
+                failures.append(error)
+
+        with mock.patch.object(
+            first.connectors.privacy,
+            "put_copy",
+            side_effect=fail_after_concurrent_registration,
+        ):
+            thread = threading.Thread(target=register_first)
+            thread.start()
+            self.assertTrue(inventory_started.wait(5))
+            accepted = first.connectors.tasksets.register(
+                taskset_bundle(self.taskset_dir),
+                first._operation_context(
+                    "accepted-second-registration",
+                    max_seconds=30,
+                    owner=RuntimeOwner("service", "test"),
+                    idempotency_key="accepted-second-registration",
+                ),
+            )
+            allow_failure.set()
+            thread.join(5)
+
+        self.assertEqual(len(failures), 1)
+        self.assertFalse(accepted.created)
+        resolved = first.connectors.tasksets.resolve(
+            f"uploaded-taskset:{digest}",
+            first._operation_context(
+                "resolve-concurrent-registration",
+                max_seconds=30,
+                owner=RuntimeOwner("service", "test"),
+            ),
+        )
+        self.assertEqual(str(resolved.digest), f"sha256:{digest}")
+
+    def test_privacy_recovery_is_retried_before_normal_training_use(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(runtime.close)
+        inventory_failure = ConnectorError(
+            "privacy_unavailable",
+            "Privacy inventory is unavailable.",
+            category="unavailable",
+            retryable=True,
+        )
+        cleanup_failure = ConnectorError(
+            "taskset_delete_unavailable",
+            "Taskset storage is unavailable.",
+            category="unavailable",
+            retryable=True,
+        )
+
+        with mock.patch.object(
+            runtime.connectors.privacy,
+            "put_copy",
+            side_effect=inventory_failure,
+        ), mock.patch.object(
+            runtime.connectors.tasksets,
+            "delete",
+            side_effect=cleanup_failure,
+        ), self.assertRaises(RuntimeFailure):
+            runtime.register_taskset(
+                digest,
+                upload,
+                idempotency_key="normal-use-recovery-failure",
+            )
+
+        finished = self._wait_for_job(
+            runtime,
+            runtime.submit(
+                backend="fixture",
+                max_updates=1,
+                max_seconds=5,
+                max_credits=1,
+            )["id"],
+        )
+        self.assertEqual(finished["state"], "succeeded")
+
+    def test_created_at_is_normalized_in_disclosure_metadata(self):
+        manifest_path = self.taskset_dir / "taskset.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["createdAt"] = "2026-11-30T08:30:00+00:00"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        runtime = self._runtime()
+
+        mounted = next(
+            item
+            for item in runtime.disclose({"exportId": EXPORT_ID})["items"]
+            if item["kind"] == "taskset"
+        )
+
+        self.assertEqual(mounted["createdAt"], "2026-11-30T08:30:00Z")
 
     def test_concurrent_inference_retries_share_one_backend_execution(self):
         started = self._control("retry-inference-started")
@@ -1310,6 +1688,98 @@ class RuntimeDeletionTest(unittest.TestCase):
             first,
         )
 
+    def test_retry_waiter_refreshes_promotion_metadata_before_reusing_result(self):
+        started = self._control("metadata-refresh-started")
+        release = self._control("metadata-refresh-release")
+        calls = self._control("metadata-refresh-calls")
+        runtime = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            backends={
+                "fixture": CountingBlockingInferenceBackend(started, release, calls)
+            },
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(release.write_text, "release", encoding="utf-8")
+        self.addCleanup(runtime.close)
+        first_candidate = self._train(runtime)
+        runtime.promote(
+            first_candidate["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=0,
+            idempotency_key="promote-first-lineage",
+        )
+
+        second_taskset = write_taskset(
+            self,
+            [
+                make_task(10, answer=False),
+                make_task(11, split="test", answer=False),
+            ],
+        )
+        second_manifest_path = second_taskset / "taskset.json"
+        second_manifest = json.loads(second_manifest_path.read_text(encoding="utf-8"))
+        first_manifest = json.loads(
+            (self.taskset_dir / "taskset.json").read_text(encoding="utf-8")
+        )
+        second_manifest.update(
+            {
+                "exportId": first_manifest["exportId"],
+                "provenance": first_manifest["provenance"],
+                "retention": first_manifest["retention"],
+            }
+        )
+        second_manifest_path.write_text(json.dumps(second_manifest), encoding="utf-8")
+        second_digest, second_upload = taskset_upload(second_taskset)
+        runtime.register_taskset(
+            second_digest,
+            second_upload,
+            idempotency_key="register-second-lineage",
+        )
+        second_candidate = self._wait_for_job(
+            runtime,
+            runtime.submit(
+                backend="fixture",
+                max_updates=8,
+                max_seconds=5,
+                max_credits=8,
+                taskset_digest=f"sha256:{second_digest}",
+                idempotency_key="train-second-lineage",
+            )["id"],
+        )
+        self.assertEqual(second_candidate["state"], "succeeded")
+        failures = []
+
+        def evaluate():
+            try:
+                runtime.evaluate(
+                    self._evaluation(),
+                    idempotency_key="wait-across-promotion",
+                )
+            except Exception as error:
+                failures.append(error)
+
+        first = threading.Thread(target=evaluate)
+        second = threading.Thread(target=evaluate)
+        first.start()
+        self.assertTrue(self._wait_for_path(started))
+        second.start()
+        time.sleep(0.05)
+        runtime.promote(
+            second_candidate["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=1,
+            idempotency_key="promote-second-lineage",
+        )
+        release.write_text("release", encoding="utf-8")
+        first.join(5)
+        second.join(5)
+
+        self.assertEqual(len(failures), 1)
+        self.assertIsInstance(failures[0], RuntimeFailure)
+        self.assertEqual(failures[0].code, "idempotency_conflict")
+
     def test_inference_work_directory_failure_releases_retry_and_cancellation_state(self):
         runtime = self._runtime()
         finished = self._train(runtime)
@@ -1375,6 +1845,110 @@ class RuntimeDeletionTest(unittest.TestCase):
         self.assertEqual(runtime._inference_idempotency_locks, {})
         self.assertEqual(runtime._inference_cancellations, {})
 
+    def test_inference_work_cleanup_failure_keeps_withdrawal_pending(self):
+        runtime = self._runtime()
+        finished = self._train(runtime)
+        runtime.promote(
+            finished["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=0,
+            idempotency_key="promote-before-cleanup-failure",
+        )
+        real_rmtree = shutil.rmtree
+
+        def fail_inference_cleanup(path, *args, **kwargs):
+            path = Path(path)
+            if path.parent.name == "work" and path.name.startswith("inference_"):
+                raise OSError("work cleanup unavailable")
+            return real_rmtree(path, *args, **kwargs)
+
+        with mock.patch(
+            "replica_brand_check.runtime.shutil.rmtree",
+            side_effect=fail_inference_cleanup,
+        ):
+            with self.assertRaises(RuntimeFailure) as cleanup_failure:
+                runtime.evaluate(
+                    self._evaluation(),
+                    idempotency_key="cleanup-failure-inference",
+                )
+            self.assertEqual(
+                cleanup_failure.exception.code,
+                "private_work_cleanup_unavailable",
+            )
+            self.assertTrue(list((self.state_dir / "work").glob("inference_*")))
+            receipt = runtime.request_deletion(
+                {"exportId": EXPORT_ID},
+                requested_by="privacy-operator",
+                reason="withdraw with residual work",
+                idempotency_key="delete-with-residual-work",
+            )
+
+        self.assertEqual(receipt["state"], "pending")
+        self.assertTrue(
+            any(
+                item["code"] == "work_directory_cleanup_unavailable"
+                for item in receipt["pendingItems"]
+            )
+        )
+
+    def test_training_work_cleanup_failure_keeps_withdrawal_pending(self):
+        runtime = self._runtime()
+        real_remove = runtime._remove_private_work_directory
+
+        def fail_terminal_job_cleanup(work):
+            if work.name.startswith("job_") and work.exists():
+                raise ConnectorError(
+                    "private_work_cleanup_unavailable",
+                    "Temporary private runtime data could not be removed.",
+                    category="unavailable",
+                    retryable=True,
+                )
+            return real_remove(work)
+
+        with mock.patch.object(
+            runtime,
+            "_remove_private_work_directory",
+            side_effect=fail_terminal_job_cleanup,
+        ):
+            job = runtime.submit(
+                backend="fixture",
+                max_updates=2,
+                max_seconds=5,
+                max_credits=2,
+                idempotency_key="training-cleanup-failure",
+            )
+            terminal = self._wait_for_job(runtime, job["id"])
+            deadline = time.monotonic() + 5
+            while (
+                job["id"] not in runtime._private_work_cleanup_pending
+                and time.monotonic() < deadline
+            ):
+                time.sleep(0.01)
+
+            self.assertIn(job["id"], runtime._private_work_cleanup_pending)
+            self.assertTrue((self.state_dir / "work" / job["id"]).is_dir())
+            receipt = runtime.request_deletion(
+                {"exportId": EXPORT_ID},
+                requested_by="privacy-operator",
+                reason="withdraw with residual training work",
+                idempotency_key="delete-with-training-cleanup-failure",
+            )
+
+        self.assertIn(terminal["state"], {"succeeded", "failed", "cancelled"})
+        self.assertEqual(receipt["state"], "pending")
+        self.assertIn(
+            {
+                "kind": "job",
+                "runtimeCopyId": job["id"],
+                "code": "work_directory_cleanup_unavailable",
+                "retryable": True,
+            },
+            receipt["pendingItems"],
+        )
+        completed = self._wait_for_deletion(runtime, receipt["id"])
+        self.assertEqual(completed["state"], "completed")
+        self.assertFalse((self.state_dir / "work" / job["id"]).exists())
+
     def test_invalid_inference_response_removes_uninventoried_retry_result(self):
         runtime = LocalRuntime(
             self.state_dir,
@@ -1400,7 +1974,11 @@ class RuntimeDeletionTest(unittest.TestCase):
 
         self.assertEqual(invalid.exception.code, "inference_failed")
         self.assertEqual(
-            list((self.state_dir / "inference" / ".idempotency").iterdir()),
+            [
+                path
+                for path in (self.state_dir / "inference" / ".idempotency").rglob("*")
+                if path.is_file()
+            ],
             [],
         )
         with self.assertRaises(RuntimeFailure):
@@ -1409,7 +1987,11 @@ class RuntimeDeletionTest(unittest.TestCase):
                 idempotency_key="invalid-response-retry",
             )
         self.assertEqual(
-            list((self.state_dir / "inference" / ".idempotency").iterdir()),
+            [
+                path
+                for path in (self.state_dir / "inference" / ".idempotency").rglob("*")
+                if path.is_file()
+            ],
             [],
         )
 
@@ -1539,6 +2121,13 @@ class RuntimeDeletionTest(unittest.TestCase):
         return self.state_dir.with_name(f"{self.state_dir.name}-{name}")
 
     @staticmethod
+    def _wait_for_path(path):
+        deadline = time.monotonic() + 5
+        while not path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return path.exists()
+
+    @staticmethod
     def _aggregate_digest(values):
         import hashlib
 
@@ -1546,9 +2135,9 @@ class RuntimeDeletionTest(unittest.TestCase):
             json.dumps(values, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
 
-    def _train(self, runtime):
+    def _train(self, runtime, *, backend="fixture"):
         job = runtime.submit(
-            backend="fixture", max_updates=8, max_seconds=5, max_credits=8
+            backend=backend, max_updates=8, max_seconds=5, max_credits=8
         )
         finished = self._wait_for_job(runtime, job["id"])
         self.assertEqual(finished["state"], "succeeded")

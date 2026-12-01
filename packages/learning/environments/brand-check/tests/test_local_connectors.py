@@ -31,6 +31,7 @@ from replica_brand_check.connectors import (
     TrainingResult,
     Usage,
 )
+from replica_brand_check import local_connectors
 from replica_brand_check.local_connectors import create_local_connector_bundle
 from tests.support import make_task, taskset_bundle, write_taskset
 
@@ -76,6 +77,17 @@ class _CountingInferenceBackend(_FixtureBackend):
         self.calls += 1
         time.sleep(0.05)
         return super().predict_with_context(*args, **kwargs)
+
+
+class _NamedInferenceBackend(_FixtureBackend):
+    def __init__(self, name):
+        self.name = name
+
+    def predict_with_context(self, *args, **kwargs):
+        return {
+            "backend": self.name,
+            **super().predict_with_context(*args, **kwargs),
+        }
 
 
 class _OverBudgetBackend(_FixtureBackend):
@@ -210,6 +222,212 @@ def _cleanup_resources():
 
 
 class LocalConnectorPersistenceTest(unittest.TestCase):
+    def test_inference_startup_removes_abandoned_atomic_staging_files(self):
+        bundle, state_directory, scope = _new_bundle(self)
+        connector = bundle.connectors.inference["fixture"]
+        staging = connector.idempotency / f".{'a' * 64}.{'b' * 32}"
+        staging.write_text(
+            json.dumps(
+                {
+                    "requestDigest": "sha256:" + "1" * 64,
+                    "candidateId": "candidate_abandoned",
+                    "createdAt": "2026-11-30T00:00:00Z",
+                    "result": {"answer": "staged"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        bundle.close()
+
+        reopened = create_local_connector_bundle(
+            state_directory,
+            None,
+            {"fixture": _FixtureBackend()},
+            scope=scope,
+        )
+        self.addCleanup(reopened.close)
+
+        self.assertFalse(staging.exists())
+        self.assertEqual(
+            reopened.connectors.inference["fixture"].list_results(
+                _context(scope, "list-recovered-inference")
+            ),
+            (),
+        )
+
+    def test_inference_backends_own_separate_retry_namespaces(self):
+        bundle, state_directory, scope = _new_bundle(
+            self,
+            backends={
+                "first": _NamedInferenceBackend("first"),
+                "second": _NamedInferenceBackend("second"),
+            },
+        )
+        request = {"questions": {"learning-1": {"type": "noul"}}}
+        adapters = []
+        for name in ("first", "second"):
+            adapter = state_directory / f"candidate_{name}" / "adapter.bin"
+            adapter.parent.mkdir()
+            adapter.write_bytes(b"same adapter")
+            adapters.append(adapter)
+
+        first = bundle.connectors.inference["first"].predict(
+            adapters[0],
+            request,
+            context=_context(scope, "shared-retry-key"),
+            credential=None,
+        )
+        second = bundle.connectors.inference["second"].predict(
+            adapters[1],
+            request,
+            context=_context(scope, "shared-retry-key"),
+            credential=None,
+        )
+
+        self.assertEqual(first["operationId"], "shared-retry-key")
+        self.assertEqual(second["operationId"], "shared-retry-key")
+        self.assertEqual(first["backend"], "first")
+        self.assertEqual(second["backend"], "second")
+        self.assertEqual(
+            len(
+                bundle.connectors.inference["first"].list_results(
+                    _context(scope, "list-first-results")
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                bundle.connectors.inference["second"].list_results(
+                    _context(scope, "list-second-results")
+                )
+            ),
+            1,
+        )
+
+    def test_inference_retry_key_cannot_cross_candidate_lineage(self):
+        bundle, state_directory, scope = _new_bundle(self)
+        connector = bundle.connectors.inference["fixture"]
+        first = state_directory / "candidate_first" / "adapter.bin"
+        second = state_directory / "candidate_second" / "adapter.bin"
+        first.parent.mkdir()
+        second.parent.mkdir()
+        first.write_bytes(b"same adapter")
+        second.write_bytes(b"same adapter")
+        request = {"questions": {"learning-1": {"type": "noul"}}}
+
+        connector.predict(
+            first,
+            request,
+            context=_context(scope, "lineage-retry"),
+            credential=None,
+        )
+        with self.assertRaises(ConnectorError) as conflict:
+            connector.predict(
+                second,
+                request,
+                context=_context(scope, "lineage-retry"),
+                credential=None,
+            )
+
+        self.assertEqual(conflict.exception.code, "idempotency_conflict")
+
+    def test_inference_result_listing_has_stable_reference_order(self):
+        bundle, state_directory, scope = _new_bundle(self)
+        connector = bundle.connectors.inference["fixture"]
+        adapter = state_directory / "candidate_ordered" / "adapter.bin"
+        adapter.parent.mkdir()
+        adapter.write_bytes(b"adapter")
+        request = {"questions": {"learning-1": {"type": "noul"}}}
+        for key in ("later-call", "earlier-call"):
+            connector.predict(
+                adapter,
+                request,
+                context=_context(scope, key),
+                credential=None,
+            )
+
+        references = [
+            item["reference"]
+            for item in connector.list_results(
+                _context(scope, "list-results-in-order")
+            )
+        ]
+
+        self.assertEqual(references, sorted(references))
+
+    def test_deletion_receipt_writes_translate_filesystem_failures(self):
+        bundle, _, scope = _new_bundle(self)
+        connector = bundle.connectors.privacy
+        context = _context(scope, "deletion-filesystem-failure")
+        deletion_request = {
+            "selectors": {"exportId": "export-one"},
+            "requestedBy": "privacy-operator",
+            "reason": "withdrawal",
+            "retention": None,
+        }
+
+        with mock.patch.object(
+            local_connectors,
+            "_write_immutable",
+            side_effect=OSError("disk unavailable"),
+        ), self.assertRaises(ConnectorError) as create_failure:
+            connector.create_deletion(deletion_request, context)
+
+        self.assertEqual(create_failure.exception.category, "unavailable")
+        self.assertTrue(create_failure.exception.retryable)
+
+        receipt = connector.create_deletion(
+            deletion_request,
+            _context(scope, "deletion-update-failure"),
+        )
+        with mock.patch.object(
+            local_connectors,
+            "_write_json_atomic",
+            side_effect=OSError("disk unavailable"),
+        ), self.assertRaises(ConnectorError) as update_failure:
+            connector.update_deletion(
+                receipt["id"],
+                {**receipt, "state": "pending"},
+                expected_version=receipt["version"],
+                context=_context(scope, "update-deletion"),
+            )
+
+        self.assertEqual(update_failure.exception.category, "unavailable")
+        self.assertTrue(update_failure.exception.retryable)
+
+    def test_taskset_registration_reports_uncertain_commit_after_retry_write_failure(self):
+        bundle, state_directory, scope = _new_bundle(self)
+        uploaded = taskset_bundle(bundle.tasksets.taskset.directory)
+        real_write = local_connectors._write_immutable
+
+        def fail_retry_record(path, data):
+            if path.parent.name == ".idempotency":
+                raise OSError("retry storage unavailable")
+            return real_write(path, data)
+
+        with mock.patch.object(
+            local_connectors,
+            "_write_immutable",
+            side_effect=fail_retry_record,
+        ), self.assertRaises(ConnectorError) as uncertain:
+            bundle.connectors.tasksets.register(
+                uploaded,
+                _context(scope, "uncertain-taskset-registration"),
+            )
+
+        self.assertEqual(
+            uncertain.exception.code,
+            "taskset_registration_unavailable",
+        )
+        self.assertTrue(
+            (
+                state_directory
+                / "tasksets"
+                / bundle.taskset_digest.value
+            ).is_dir()
+        )
+
     def test_pickled_inference_connector_recreates_its_process_local_lock(self):
         backend = _CountingInferenceBackend()
         bundle, state_directory, scope = _new_bundle(
