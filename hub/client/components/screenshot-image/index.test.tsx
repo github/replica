@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
 
-import { HubThemeProvider, useHubTheme } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
+import { useHubTheme } from "@hooks/use-hub-theme"
 
 import { ScreenshotImage } from "."
 

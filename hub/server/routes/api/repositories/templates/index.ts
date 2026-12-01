@@ -11,8 +11,7 @@ import {
   templateReturnPath,
 } from "../../../../domains/build-preview/read-template-manifest/index.ts"
 import { templateScreenshotPath } from "../../../../domains/build-preview/template-screenshot-path/index.ts"
-import { hubSessionCookieName } from "../../../../integrations/express/hub-session-cookie-name/index.ts"
-import { readCookie } from "../../../../integrations/express/read-cookie/index.ts"
+import { readHubSessionCookie } from "../../../../integrations/express/read-hub-session-cookie/index.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
 import type { BuildPreviewRouteDependencies } from "../../../build-preview/types.ts"
 import type { CurrentSessionDependencies } from "../../auth/types.ts"
@@ -37,6 +36,7 @@ const accessQuery = z.discriminatedUnion("target", [
   z.strictObject({
     target: z.literal("preview"),
     route: z.string().max(2048),
+    route_kind: z.literal("logical").optional(),
     preview_origin: z.url(),
   }),
   z.strictObject({
@@ -66,6 +66,7 @@ function presentTemplate(
   build: Build | null,
   preview: BuildPreviewRouteDependencies | undefined,
   initialRoute: string,
+  logicalRoute = false,
 ) {
   const previewable = preview && build?.artifacts.some(({ path }) => path === "dist/index.html")
   function screenshot(theme: "light" | "dark") {
@@ -86,6 +87,7 @@ function presentTemplate(
         ? accessUrl(preview, repositoryId, build.id, {
             target: "preview",
             route: initialRoute,
+            ...(logicalRoute ? { route_kind: "logical" } : {}),
             preview_origin: createBuildPreviewOrigin(build.id, preview.previewBaseOrigin),
           })
         : null,
@@ -109,7 +111,7 @@ export function templateRoutes(
   ): RequestHandler {
     return async (request, response, next) => {
       try {
-        const cookie = readCookie(request, hubSessionCookieName)
+        const cookie = readHubSessionCookie(request)
         const initial = await readProductSession(cookie, session)
         if (!cookie || !initial) {
           response.status(401).json({ error: "Sign in to continue." })
@@ -179,7 +181,14 @@ export function templateRoutes(
         const entry = templates.find(({ id: templateId }) => templateId === id.data)
         if (!entry) return null
         const route = initialRoute ?? entry.path
-        const template = presentTemplate(entry, repositoryId, build, preview, route)
+        const template = presentTemplate(
+          entry,
+          repositoryId,
+          build,
+          preview,
+          route,
+          initialRoute !== null && request.query.return_path_kind === "logical",
+        )
         return {
           ...context,
           template,
@@ -223,7 +232,7 @@ export function templateRoutes(
         if (query.data.target === "preview") {
           const route = templateReturnPath(query.data.route)
           return route && query.data.preview_origin === origin
-            ? { buildId: buildId.data, origin, route }
+            ? { buildId: buildId.data, origin, route, routeKind: query.data.route_kind }
             : null
         }
         const { template, theme } = query.data
@@ -250,6 +259,7 @@ export function templateRoutes(
           ),
         )
         if (result.route) destination.searchParams.set("route", result.route)
+        if (result.routeKind) destination.searchParams.set("route_kind", result.routeKind)
         response.setHeader("Referrer-Policy", "no-referrer")
         response.redirect(302, destination.toString())
       },

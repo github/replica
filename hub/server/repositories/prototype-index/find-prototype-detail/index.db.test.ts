@@ -5,6 +5,155 @@ import { prisma } from "../../../integrations/prisma"
 import { findPrototypeDetail } from "."
 
 describe("findPrototypeDetail()", () => {
+  it("projects only eligible retained private Builds without exposing internal repository fields", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main", githubRepositoryId: 2001n },
+    })
+    const prototype = await prisma.prototype.create({
+      data: {
+        repositoryId: repository.id,
+        branchName: "prototype/checkout",
+        branchDeletedAt: new Date(),
+      },
+    })
+    const index = {
+      path: "dist/index.html",
+      kind: "dist" as const,
+      storageKey: "html",
+      byteLength: 10,
+    }
+    const marker = {
+      path: "dist/replica-preview-base.json",
+      kind: "dist" as const,
+      storageKey: "base",
+      byteLength: 20,
+    }
+    for (const [number, runId, state, privatePreviewState, files] of [
+      [1, 4001n, "successful", "ready", [index, marker]],
+      [2, 4002n, "successful", "ready", [index]],
+      [3, 4003n, "failed", "ready", [index, marker]],
+      [4, 0n, "successful", "ready", [index, marker]],
+      [5, 4005n, "successful", "pending", [index, marker]],
+      [6, 4006n, "successful", null, [index, marker]],
+    ] as const) {
+      await prisma.build.create({
+        data: {
+          prototypeId: prototype.id,
+          number,
+          githubWorkflowRunId: runId,
+          state,
+          privatePreviewState,
+          artifacts: {
+            create: files.map((file) => ({ ...file, storageKey: `${file.storageKey}-${number}` })),
+          },
+        },
+      })
+    }
+    const hub = "https://hub.example.com"
+    function find(origin?: string, number = 1, inline = false) {
+      return findPrototypeDetail(
+        prisma,
+        repository.id,
+        prototype.id,
+        number,
+        undefined,
+        null,
+        undefined,
+        origin,
+        inline,
+      )
+    }
+
+    const detail = await find(hub)
+    expect(detail?.selectedBuild?.privatePreviewUrl).toBe(
+      `${hub}/api/private-preview/launch/2001/4001`,
+    )
+    const { id: buildId } = await prisma.build.findFirstOrThrow({
+      where: { prototypeId: prototype.id, number: 1 },
+    })
+    expect(detail?.selectedBuild?.privatePreviewBuildId).toBe(buildId)
+    expect(
+      detail?.prototype.builds
+        .filter(({ privatePreviewUrl }) => privatePreviewUrl)
+        .map(({ number }) => number),
+    ).toEqual([1])
+    expect(detail?.selectedBuild?.inlinePreviewUrl).toBeUndefined()
+    const inline = await find(hub, 1, true)
+    expect(inline?.selectedBuild?.inlinePreviewUrl).toBe(
+      `/api/private-preview/inline/2001/4001/${buildId}`,
+    )
+    expect(
+      inline?.prototype.builds
+        .filter(({ inlinePreviewUrl }) => inlinePreviewUrl)
+        .map(({ number }) => number),
+    ).toEqual([1])
+    expect((await find(undefined, 1, true))?.selectedBuild?.inlinePreviewUrl).toBeUndefined()
+    for (const number of [5, 6]) {
+      const hidden = await find(hub, number, true)
+      expect(hidden?.selectedBuild?.number).toBe(number)
+      expect(hidden?.selectedBuild?.privatePreviewUrl).toBeUndefined()
+      expect(hidden?.selectedBuild?.inlinePreviewUrl).toBeUndefined()
+    }
+    expect(detail?.repository).toEqual({
+      id: repository.id,
+      nameWithOwner: "team/design",
+      defaultBranch: "main",
+    })
+    expect((await find())?.selectedBuild?.privatePreviewUrl).toBeUndefined()
+    await prisma.repository.update({
+      where: { id: repository.id },
+      data: { localPath: "/local/design" },
+    })
+    expect((await find(hub))?.selectedBuild?.privatePreviewUrl).toBeUndefined()
+  })
+
+  it("omits a private preview link when another prototype in the same repository owns the run", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main", githubRepositoryId: 2001n },
+    })
+    const { id: prototypeId } = await prisma.prototype.create({
+      data: { repositoryId: repository.id, branchName: "prototype/checkout" },
+    })
+    const githubWorkflowRunId = 4001n
+    await prisma.build.create({
+      data: {
+        prototypeId,
+        number: 1,
+        state: "successful",
+        privatePreviewState: "ready",
+        githubWorkflowRunId,
+        artifacts: {
+          create: ["dist/index.html", "dist/replica-preview-base.json"].map((path) => ({
+            path,
+            kind: "dist",
+            storageKey: randomUUID(),
+            byteLength: 10,
+          })),
+        },
+      },
+    })
+    const otherPrototype = await prisma.prototype.create({
+      data: { repositoryId: repository.id, branchName: "prototype/replaced" },
+    })
+    await prisma.build.create({
+      data: { prototypeId: otherPrototype.id, number: 1, state: "failed", githubWorkflowRunId },
+    })
+
+    const detail = await findPrototypeDetail(
+      prisma,
+      repository.id,
+      prototypeId,
+      1,
+      { page: 1, pageSize: 1 },
+      null,
+      undefined,
+      "https://hub.example.com",
+    )
+    expect(detail?.selectedBuild?.number).toBe(1)
+    expect(detail?.selectedBuild?.privatePreviewUrl).toBeUndefined()
+    expect(detail?.prototype.builds[0]?.privatePreviewUrl).toBeUndefined()
+  })
+
   it("uses the current Build's author on every history page without creating an owner", async () => {
     const repository = await prisma.repository.create({
       data: { nameWithOwner: "octo/demo", defaultBranch: "main" },

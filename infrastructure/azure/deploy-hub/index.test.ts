@@ -66,6 +66,7 @@ function installationScenario({
   commandFailure,
   commandOutput,
   onPlan,
+  liveEnvironment = [],
 }: {
   appCreated?: boolean
   setupStatus?: string
@@ -82,6 +83,8 @@ function installationScenario({
   commandFailure?: { args: string[]; error: Error; occurrence?: number }
   commandOutput?: { args: string[]; stdout: string }
   onPlan?: (path: string) => void
+  // The running Hub container's settings.
+  liveEnvironment?: { name: string; value: string }[]
 } = {}) {
   const installation = {
     name: "test-hub",
@@ -202,6 +205,7 @@ function installationScenario({
         return JSON.stringify(revisionResponse)
       default:
         if (args.slice(0, 2).join(" ") === "containerapp show") {
+          if (args[args.indexOf("--query") + 1]?.endsWith(".env")) return JSON.stringify(liveEnvironment)
           return JSON.stringify(appResponse)
         }
         throw new Error(`Unexpected Azure command: ${command.join(" ")}`)
@@ -687,6 +691,60 @@ describe("deployHub()", () => {
       assert.equal(completion.mock.callCount(), 0)
     })
   }
+
+  describe("with settings copied from the running Hub", () => {
+    const copied = {
+      HUB_PUBLIC_SHARE_ENABLED: "true",
+      HUB_PUBLIC_SHARE_ORIGIN: "https://share.example.net",
+    }
+    function keptRelease(live: Record<string, string>) {
+      const scenario = installationScenario({
+        liveEnvironment: Object.entries(live).map(([name, value]) => ({ name, value })),
+      })
+      const variables = resolve(fixtureDirectory, "installation.tfvars.json")
+      writeFileSync(variables, JSON.stringify({
+        runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1", ...copied },
+      }))
+      const args = [...scenario.args, "--keep-live-prefix", "HUB_PUBLIC_SHARE_"]
+      args[args.indexOf("--variables") + 1] = variables
+      return { ...scenario, args }
+    }
+    const liveRead = (event: string[]) =>
+      event.slice(0, 3).join(" ") === "az containerapp show" && event.includes("--query")
+
+    it("stops before Hub when setup changed a copied setting under the release lease", async () => {
+      const { args, events } = keptRelease({ ...copied, HUB_PUBLIC_SHARE_ENABLED: "false", HUB_TRUSTED_PROXY_HOPS: "1" })
+
+      await assert.rejects(deployHub(args), /HUB_PUBLIC_SHARE_ settings changed after this release copied them/)
+
+      const acquire = events.findIndex((event) => event.slice(0, 5).join(" ") === "az storage blob lease acquire")
+      const read = events.findIndex(liveRead)
+      const release = events.findIndex((event) => event.slice(0, 5).join(" ") === "az storage blob lease release")
+      assert.ok(acquire >= 0 && acquire < read && read < release)
+      assert.ok(!events.some((event) => event.includes("deactivate")))
+      assert.ok(!events.some((event) => event.slice(0, 4).join(" ") === "az containerapp job start"))
+      assert.ok(!events.some((event) => event[0] === "terraform" && event[2] === "apply"))
+    })
+
+    it("releases normally when only settings outside the copied prefix changed", async () => {
+      const { args, events } = keptRelease({ ...copied, HUB_TRUSTED_PROXY_HOPS: "2" })
+      const completion = mock.method(console, "log", () => undefined)
+
+      await deployHub(args)
+
+      const read = events.findIndex(liveRead)
+      const deactivate = events.findIndex((event) => event.includes("deactivate"))
+      assert.ok(read >= 0 && read < deactivate)
+      assert.equal(completion.mock.callCount(), 1)
+    })
+
+    it("rejects a kept prefix that does not name Hub settings before running commands", async () => {
+      const { args, events } = keptRelease(copied)
+
+      await assert.rejects(deployHub([...args, "--keep-live-prefix", "PUBLIC_SHARE_"]), /--keep-live-prefix/)
+      assert.deepEqual(events, [])
+    })
+  })
 
   it("does not stop Hub or run setup while another release holds the lease", async () => {
     const { args, events } = installationScenario({ lockAvailable: false })

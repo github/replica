@@ -13,9 +13,14 @@ import { installationSecrets } from "./secrets/index.ts"
 import { installationNames } from "./settings.ts"
 import { verifyInstallationGroup } from "./group/index.ts"
 import { recoverLease } from "./lease/recover/index.ts"
+import { leaseOwnership } from "./lease/ownership/index.ts"
 import { deploymentResult } from "./result/index.ts"
 import type { AzureInstallation, DeploymentResult, Foundation, Installation } from "./types.ts"
 import { openInstallationWorkspace } from "./workspace/index.ts"
+import { preparePrivatePreview } from "./private-preview/index.ts"
+import { checkPrivatePreviewChoice } from "./private-preview/hub-environment/index.ts"
+import { preparePublicShare } from "./public-share/index.ts"
+import { checkPublicShareChoice } from "./public-share/hub-environment/index.ts"
 import { readInstallationInputs } from "./inputs/index.ts"
 import { approveDeployment } from "./approval/index.ts"
 import { retryableProvisioningFailure } from "./retryable-provisioning-failure/index.ts"
@@ -89,6 +94,8 @@ async function install(
   },
 ): Promise<DeploymentResult> {
   const operatorInputs = await readInstallationInputs(directory, config)
+  checkPrivatePreviewChoice(config.privatePreview, operatorInputs)
+  checkPublicShareChoice(config.publicShare, operatorInputs)
   const postgres = {
     postgres_sku: operatorInputs.postgres_sku ?? guidedPostgresProfile.postgres_sku,
     postgres_version: operatorInputs.postgres_version ?? guidedPostgresProfile.postgres_version,
@@ -110,9 +117,10 @@ async function install(
     "foundation-backend.hcl",
     "app-backend.hcl",
     "provision-backend.hcl",
+    "learning-provision-backend.hcl",
   ])
     await privateFile(join(directory, file))
-  for (const module of ["foundation", "app", "provision"])
+  for (const module of ["foundation", "app", "provision", "learning-provision"])
     await privateDirectory(join(directory, "terraform", module))
   const env: NodeJS.ProcessEnv = {
     ARM_SUBSCRIPTION_ID: config.azure.subscriptionId,
@@ -242,6 +250,15 @@ async function install(
       )
     }
     const appCreated = appState.includes("azurerm_container_app.hub[0]")
+    const databaseProvisioned = await secrets.provisioned()
+    if (
+      (appCreated || databaseProvisioned) &&
+      !operatorInputs.learning_database_secret
+    ) {
+      throw new Error(
+        "An existing installation cannot be released without durable learning storage. Import and verify any SQLite learning history, configure learning_database_secret, then retry.",
+      )
+    }
     const variables = join(directory, "installation.tfvars.json")
     const inputs = {
       ...postgres,
@@ -256,12 +273,20 @@ async function install(
       acr_id: resources.registry_id,
       runtime_database_secret: { key_vault_id: resources.vault_id, secret_id: secrets.runtimeUrl },
       setup_database_secret: { key_vault_id: resources.vault_id, secret_id: secrets.migrationUrl },
+      ...(!appCreated && !databaseProvisioned && !operatorInputs.learning_database_secret
+        ? {
+            learning_database_secret: {
+              key_vault_id: resources.vault_id,
+              secret_id: secrets.learningUrl,
+            },
+          }
+        : {}),
     }
     await writePrivateFile(variables, JSON.stringify({ ...inputs, ...operatorInputs }))
     if (!appCreated) {
       ui.status("Bootstrapping infrastructure with Hub stopped")
       await app.apply(variables)
-    } else if (!(await secrets.provisioned())) {
+    } else if (!databaseProvisioned) {
       throw new Error(
         "An app exists without the wizard's database provisioning marker. Review ownership; do not provision database roles again.",
       )
@@ -280,7 +305,36 @@ async function install(
       secrets,
       image,
       await state.backend("provision"),
+      await state.backend("learning-provision"),
     )
+    // A failed earlier release can retain the release lock. Offer the usual recovery first,
+    // unless the preview or sharing step itself retained it and can resume by proof of ownership.
+    const previewLease = (
+      await leaseOwnership(context, installation.storage_account, "releases", "deployment.lock", "private-preview")
+    ).lease
+    const previewOwnsLock = previewLease !== undefined && await azure(
+      "storage", "blob", "lease", "renew", "--account-name", installation.storage_account,
+      "--container-name", "releases", "--blob-name", "deployment.lock", "--auth-mode", "login",
+      "--lease-id", previewLease,
+    ).then(() => true, () => false)
+    if (!previewOwnsLock)
+      await recoverLease(context, installation.storage_account, "releases", "deployment.lock")
+    const preview = await preparePrivatePreview(context, {
+      image,
+      foundation: resources,
+      installation,
+      inputs: operatorInputs,
+      readerSecret: () => secrets.privatePreviewReader(),
+      lock,
+    })
+    const share = await preparePublicShare(context, {
+      image,
+      foundation: resources,
+      inputs: preview.inputs,
+      lock,
+      releaseAccount: installation.storage_account,
+    })
+    await writePrivateFile(variables, JSON.stringify({ ...inputs, ...share.inputs }))
     await ui.phase?.("release")
     await recoverLease(context, installation.storage_account, "releases", "deployment.lock")
     ui.status("Running the serialized maintenance-window release")
@@ -315,6 +369,7 @@ async function install(
       )
       throw error
     }
+    const notes = [...(await preview.finish()), ...(await share.finish())]
     await ui.phase?.("verify")
     const released = await app.output<Installation>("installation")
     const result = deploymentResult({
@@ -323,6 +378,7 @@ async function install(
       foundation: resources,
       stateStorageId: state.id,
       image,
+      notes,
     })
     await lock.release()
     return result

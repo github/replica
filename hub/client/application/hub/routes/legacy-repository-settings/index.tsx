@@ -17,7 +17,7 @@ export async function clientLoader({
   if (parsed && !parsed.success) {
     throw new Response("Invalid repository context.", { status: 400 })
   }
-  const workspace = await getWorkspace(request)
+  const workspace = await getWorkspace(request, "navigation")
   const repository = parsed?.success
     ? workspace.repositories.find(({ id }) => id === parsed.data)
     : workspace.repositories[0]

@@ -14,7 +14,7 @@ Object(async (page) => {
   if (!browser) throw new Error("The smoke test needs a browser that can create isolated contexts.")
 
   // Keep the CLI's automatic snapshot on the landing page, away from share URLs.
-  const adminContext = await browser.newContext()
+  const adminContext = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   let signedOutContext
   let shareFailure
   try {
@@ -30,9 +30,36 @@ Object(async (page) => {
     const welcome = prototypes.getByRole("link", { name: "Welcome", exact: true })
     const noBuild = prototypes.getByRole("link", { name: "No Build", exact: true })
     await welcome.waitFor()
+    const screenshot = prototypes.getByRole("img", { name: "Welcome, Build 1", exact: true })
+    await screenshot.scrollIntoViewIfNeeded()
+    const screenshotLoaded = await screenshot.evaluate(async (image) => {
+      await image.decode()
+      return image.naturalWidth === 1 && image.naturalHeight === 1
+    })
+    if (!screenshotLoaded) {
+      throw new Error("The gallery did not display the saved Welcome screenshot.")
+    }
     const galleryNames = await prototypes.getByRole("link").allTextContents()
 
     await admin.getByRole("link", { name: "Edit prototype listings", exact: true }).click()
+    const listings = admin.getByRole("region", { name: "Prototypes in Hub", exact: true })
+    await listings.getByRole("heading", { name: "Prototypes in Hub", exact: true }).hover()
+    const lastEdit = await listings
+      .getByRole("button", { name: /^Edit details:/ })
+      .last()
+      .elementHandle()
+    const isInViewport = (button) => {
+      const { top, bottom } = button.getBoundingClientRect()
+      return top >= 0 && bottom <= window.innerHeight
+    }
+    if (await lastEdit.evaluate(isInViewport)) {
+      throw new Error("The smoke fixture must put the last prototype listing below the fold.")
+    }
+    await admin.mouse.wheel(0, 2000)
+    await admin.waitForFunction(isInViewport, lastEdit, { timeout: 5000 }).catch((error) => {
+      throw new Error("Could not scroll to the last prototype listing.", { cause: error })
+    })
+
     const draftBranch = "prototype/listing-draft"
     const addBranch = admin
       .getByRole("region", { name: "Available branches", exact: true })
@@ -48,8 +75,7 @@ Object(async (page) => {
     const registeredName = "Local listing smoke"
     await name.fill(registeredName)
     await registration.getByRole("button", { name: "Add to Hub", exact: true }).click()
-    await admin
-      .getByRole("region", { name: "Prototypes in Hub", exact: true })
+    await listings
       .getByRole("listitem")
       .filter({
         has: admin.getByRole("button", { name: `Edit details: ${draftBranch}`, exact: true }),
@@ -65,14 +91,22 @@ Object(async (page) => {
     const galleryUrl = admin.url()
     await admin.getByRole("link", { name: "Security audit", exact: true }).click()
     await admin.getByRole("heading", { name: "Security audit", exact: true }).waitFor()
+    await admin.getByRole("button", { name: "Audit scope", exact: true }).click()
+    await admin
+      .getByRole("menuitem", { name: "local/validation", exact: true })
+      .getByRole("link", { name: "local/validation", exact: true })
+      .click()
     await admin.getByRole("row").filter({ hasText: "prototype.registered" }).waitFor()
     await admin.goto(galleryUrl, { waitUntil: "domcontentloaded" })
 
+    const collapsedNavigation = admin.getByRole("button", { name: "Expand sidebar", exact: true })
+    await admin.getByRole("button", { name: "Collapse sidebar", exact: true }).click()
     const navigation = admin.getByRole("navigation", { name: "Repository navigation", exact: true })
     const welcomeLink = navigation.getByRole("link", { name: "Welcome", exact: true })
     await welcomeLink.click()
     const hideWelcome = admin.getByRole("button", { name: "Hide welcome", exact: false })
     await hideWelcome.waitFor()
+    await collapsedNavigation.waitFor()
     const welcomePageUrl = admin.url()
     await hideWelcome.click()
     await welcomeLink.waitFor({ state: "hidden" })
@@ -108,10 +142,17 @@ Object(async (page) => {
     }, brief)
     await admin.goto(galleryUrl, { waitUntil: "domcontentloaded" })
 
+    await admin.getByRole("button", { name: "Collapse sidebar", exact: true }).click()
     await admin.getByRole("link", { name: "Canvas connections", exact: true }).click()
     await admin.getByRole("heading", { name: "Canvas connections", exact: true }).waitFor()
     await admin.getByText(/^No active connections\./).waitFor()
-    await admin.goto(galleryUrl, { waitUntil: "domcontentloaded" })
+    await collapsedNavigation.waitFor()
+    await admin.getByRole("link", { name: "Hub administrators", exact: true }).click()
+    await admin.getByRole("heading", { name: "Hub administrators", exact: true }).waitFor()
+    await collapsedNavigation.waitFor()
+    await navigation.getByRole("link", { name: "Prototypes", exact: true }).click()
+    await prototypes.waitFor()
+    await collapsedNavigation.waitFor()
 
     await admin.getByRole("radio", { name: "List view", exact: true }).press("Space")
     function row(name) {
@@ -122,16 +163,8 @@ Object(async (page) => {
     await row("Welcome").getByText("passing", { exact: true }).waitFor()
     await row("No Build").getByText("No Build yet", { exact: true }).waitFor()
 
-    async function dismissIntroduction(name) {
-      const dismiss = admin
-        .getByRole("dialog", { name, exact: true })
-        .getByRole("button", { name: "View prototype", exact: true })
-      if (await dismiss.isVisible()) await dismiss.click()
-    }
-
     await noBuild.click()
     await admin.getByRole("heading", { name: "No preview available", exact: true }).waitFor()
-    await dismissIntroduction("No Build")
     await admin.locator("iframe").waitFor({ state: "detached" })
     await admin
       .getByRole("link", { name: "Close and return to the prototype gallery", exact: true })
@@ -140,11 +173,18 @@ Object(async (page) => {
     await welcome.click()
     const privatePreview = admin.getByTitle("Welcome, Build 1 preview", { exact: true })
     await privatePreview.waitFor()
-    await dismissIntroduction("Welcome")
+    if (await admin.getByRole("dialog", { name: "Welcome", exact: true }).isVisible()) {
+      throw new Error("Opening a prototype from the list must not show an introduction dialog.")
+    }
     await privatePreview
       .contentFrame()
       .getByRole("heading", { name: "Welcome prototype", exact: true })
       .waitFor()
+    await collapsedNavigation.waitFor()
+    await admin.getByRole("button", { name: "Minimize Hub UI", exact: true }).click()
+    await navigation.waitFor({ state: "hidden" })
+    await admin.getByRole("button", { name: "Maximize Hub UI", exact: true }).click()
+    await collapsedNavigation.waitFor()
     const welcomeUrl = admin.url()
 
     await admin.goto(new URL("/settings/sharing", root).href, { waitUntil: "domcontentloaded" })

@@ -87,7 +87,15 @@ The optional [build action](../../actions/build/action.yml) is still available. 
 
 To use the build and publish actions as separate steps, set `build-only: 'true'` on the build action, then call the publish action. Build-only mode leaves the static output in the workspace without packaging, uploads, browser installation, or screenshot capture. Without this option, both actions upload `replica-build-v1`, and GitHub rejects the duplicate artifact name.
 
+For the [private prototype service](build-previews.md#private-prototype-service), compile the site for `/previews/github/<githubRepositoryId>/<owningWorkflowRunId>/` and pass that path as `base-path` to the action that packages the output. Pass the same path to the standalone screenshot action, if used. Leave the input unset for existing root-based workflows. Setting the input records the mount in the package and changes the capture server's mount; it does not change compiled URLs.
+
 If Hub is offline during an update, the workflow can still upload both artifacts to GitHub. GitHub does not automatically retry failed webhook deliveries. Once Hub returns, polling or requested redelivery can import the retained packages. Hub still needs GitHub API and artifact-download access. Recovery is bounded by the three-day artifact retention and polling window; expired packages cannot be recovered automatically. Re-running the workflow is safe because successful Builds and artifacts are never replaced.
+
+### Screenshot dimensions
+
+The [shared viewport settings](../client/utils/screenshot-viewports/viewports.json) define the capture width and minimum height for desktop and narrow screenshots. The build action uses these settings for both capture and package validation. Hub uses the same desktop ratio for prototype cards, template cards, and template-picker thumbnails, so a viewport-height image fills its frame without changing shape. Taller pages retain their full height; prototype and template cards reveal the remaining content on hover, keyboard focus, or manual scrolling.
+
+Change these settings rather than adding independent sizes to workflow YAML or card styles. Capture at least the configured height, not a fixed full-page height. The widths remain part of the versioned artifact contract; changing them also requires updating Hub's import and decision-model consumers. Existing Build images are immutable. To use revised capture settings, pin the prototype workflow's Replica actions to the new implementation commit and push a new Build. Deploy the matching Hub change to update displayed frame ratios.
 
 ## Flow
 
@@ -128,6 +136,8 @@ One Build exists per prototype identity and commit. Each pass is idempotent:
 GitHub lists named artifacts across rerun attempts. Hub prefers packages created at or after the current attempt's `run_started_at`. If that attempt has no dist package, Hub reuses an unexpired dist from an earlier attempt of the same run only when the Build already has that digest or the current attempt's screenshots name it. This supports **Re-run failed jobs** when only screenshots failed and GitHub keeps the successful publish job's artifact. During a full rerun, the current attempt has no screenshots yet, so Hub waits for that attempt's own dist instead of fixing the Build to the earlier one. If the run completes without a matching dist, the Build fails without storing the earlier package. The first successful dist import fixes the Build's digest; subsequent attempts never replace it, and screenshots attach only when their digest matches that Build.
 
 Hub records each contributing run's completed attempt only after author resolution, registration, and screenshot processing finish. A provider, transport, or storage error leaves that run pending for recovery even if the dist preview is already available. The awaiting-import retry and workflow discovery both retry failed Builds without an author or completed watermark, without reopening the Build or replacing its failure details. A deselected completed run settles that attempt, so it leaves both scans; reselection needs a new run or attempt, or the repair command. The existing deselected-workflow failure summary distinguishes a stopped unfinished Build, so keep its stored text stable. A newer attempt still needs its own pass; delayed completion from an older attempt cannot undo a newer receipt. Owning-run completion and immutable dist ownership remain unchanged.
+
+The optional [private preview writer](artifact-storage.md#private-preview-output) runs after ordinary import work. Its failure uses the import job's retries without undoing the ordinary Build or its completion record. Scheduled import recovery does not revisit completed imports solely for preview publication. After the retries stop, an operator can [replay one pending preview](artifact-storage.md#replay-a-pending-private-preview) without changing the import record.
 
 Storage keys derive from the Build, file path, and content. Retries reuse identical objects, a key with different bytes stops the import, and keys are never deleted. Unreferenced keys left by an interrupted import are harmless.
 
@@ -179,13 +189,13 @@ Deletion events are still recorded when received, rather than confirmed synchron
 
 Both packages use the same path, size, and entry-count limits as local Builds:
 
-| Content                       | Limit                     |
-| ----------------------------- | ------------------------- |
-| Each static file              | 100 MiB (104,857,600 bytes) |
-| All uncompressed `dist/` files | 100 MiB                   |
-| Each screenshot               | 25 MiB                    |
-| All extracted package files   | 150 MiB                   |
-| Downloaded ZIP                | 160 MiB                   |
+| Content                        | Limit                       |
+| ------------------------------ | --------------------------- |
+| Each static file               | 100 MiB (104,857,600 bytes) |
+| All uncompressed `dist/` files | 100 MiB                     |
+| Each screenshot                | 25 MiB                      |
+| All extracted package files    | 150 MiB                     |
+| Downloaded ZIP                 | 160 MiB                     |
 
 A separate data asset must leave room for `index.html` and the rest of the app within the total `dist/` budget. Package validation also enforces path, entry-count, and archive protections.
 
@@ -196,6 +206,8 @@ To publish larger files, run Hub with this limit and update every selected workf
 ## Screenshots
 
 Each pass after the dist import also looks for screenshots. Hub attaches them only when their `distDigest` matches the successful Build. Repeated passes add no duplicates and never replace existing artifact records. Invalid packages are logged and ignored; a digest mismatch leaves screenshots unattached. A Build whose screenshots never arrive stays successful and previewable without them.
+
+The capture job takes the prototype screenshot at `/` and captures declared template routes separately. The Prototypes gallery shows the newest successful Build with a saved desktop screenshot, even if a newer Build is pending, failed, or has not yet imported its screenshot. The current Build status does not change. If a thumbnail is missing, check the `replica-screenshots-v1` upload and Hub import before changing the workflow.
 
 ## Recovery
 

@@ -3,12 +3,20 @@
 }
 
 .review-workspace-layer[data-minimized="true"] .repository-navigation,
+.repository-workspace:has(
+    > .repository-workspace__content .review-workspace-layer[data-minimized="true"]
+  )
+  .repository-navigation,
 .review-workspace-layer[data-minimized="true"] .review-shell__header,
 .review-page--minimized .review-branch-composer {
   display: none;
 }
 
-.review-workspace-layer[data-minimized="true"] .repository-workspace__content {
+.review-workspace-layer[data-minimized="true"] .repository-workspace__content,
+.repository-workspace:has(
+    > .repository-workspace__content .review-workspace-layer[data-minimized="true"]
+  )
+  > .repository-workspace__content {
   inset: 0;
   transition: none;
 }
@@ -76,6 +84,10 @@
   min-height: 0;
   border: 0;
   border-radius: 0 0 0.75rem 0.75rem;
+}
+
+.review-shell__frame[hidden] {
+  display: none;
 }
 
 .review-shell__preview--minimized {

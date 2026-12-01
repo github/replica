@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, it } from "vitest"
 
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import { PrototypeManagementPage } from "."
 import story from "./stories"

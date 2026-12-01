@@ -2,7 +2,7 @@
 
 These checks cover the Hub API, database setup, and frontend. See [Architecture](architecture.md) for the features that are implemented.
 
-Run commands directly from `hub/` after `npm ci`. The database command also needs PostgreSQL and `TEST_DATABASE_URL`, as described in [parallel database tests](#parallel-database-tests):
+Run commands directly from `hub/` after `npm ci`. For database tests, also install the learning runtime as described in [Development](development.md), start PostgreSQL, and set `TEST_DATABASE_URL` as described in [parallel database tests](#parallel-database-tests):
 
 ```sh
 npm run lint
@@ -53,9 +53,11 @@ Use `.test.ts` or `.test.tsx` for ordinary cases. Use `.db.test.ts` or `.db.test
 
 `npm test` selects `node` and `browser` without requiring PostgreSQL. `npm run test:database` selects both database-enabled projects. To select one project, run `npx vitest run --project=node-database --passWithNoTests` or use `--project=browser-database` instead.
 
-Start the PostgreSQL service as described in [Development](development.md) and set `TEST_DATABASE_URL` using `.env.example`. The devcontainer supplies this variable. Use a local database user with permission to create and drop databases, never a production connection.
+Start the PostgreSQL service as described in [Development](development.md) and set `TEST_DATABASE_URL` using `.env.example`. The devcontainer supplies this variable. Use a local database user with permission to create and drop databases, never a production connection. The learning database grant test also creates a temporary login role, so its user needs `CREATEROLE`.
 
 The database command uses `--passWithNoTests` so an empty selection exits successfully. It still fails when tests fail. The job integration cases exercise real PostgreSQL queues, schedules, and database resets.
+
+To check private preview publication and playback, run `npm run test:database -- server/domains/github-builds/import-github-workflow-run/index.db.test.ts`. The tests use synthetic GitHub Builds and separate in-memory stores for ordinary and preview artifacts. The playback case exercises the one-click Hub handoff, the reader's same-site return, renewal, and the shared reader over loopback HTTP. It does not check browser cookie, form, or content security policy enforcement, deployed HTTPS ingress, or Azure managed identity and Blob permissions.
 
 Database-enabled jsdom tests use the browser setup and database hooks together. They can arrange records through server code, but frontend code must not import server modules. The setup does not start an API or connect frontend requests to one.
 
@@ -85,9 +87,9 @@ npm run build:runtime
 npm run test:local
 ```
 
-The test starts the built client and Express on one loopback port with an isolated PostgreSQL worker database. It signs in as the fixed local administrator, registers a draft, and verifies its gallery listing and audit record. It hides **Welcome** and revisits the direct page, opens a named template from the latest successful default-branch Build, and copies a prompt including the current preview route. It opens **Canvas connections** and exercises public sharing in a second signed-out browser context. Reloading after revocation must no longer open the preview. No `.env` or external account is needed. The test removes its database, private storage, and browser session.
+The test starts the built client and Express on one loopback port with an isolated PostgreSQL worker database. It signs in as the fixed local administrator, scrolls to the last row in **Edit prototype listings**, registers a draft, and verifies its gallery listing and audit record. It hides **Welcome** and revisits the direct page, opens a named template from the latest successful default-branch Build, and copies a prompt including the current preview route. It opens **Canvas connections**, opens a prototype directly from the list, and exercises public sharing in a second signed-out browser context. Reloading after revocation must no longer open the preview. No `.env` or external account is needed. The test removes its database, private storage, and browser session.
 
-The test seeds a small SQL fixture and saved preview bytes, not a Git history. Use the [local Build workflow](development.md#build-local-prototype-repositories) to check Git discovery, Build execution, screenshot capture, and packaging separately. Use the [mock frontend](frontend.md#start-with-mock-data) to explore slow or failing responses, not as evidence that the real API persists changes.
+The test seeds a small SQL fixture and saved preview bytes, not a Git history. Use the [local Build workflow](development.md#build-local-prototype-repositories) to check Git discovery, Build execution, screenshot capture, and packaging separately. Use [Storybook](storybook.md) to inspect loading, error, and recovery states without an API. Use request and integration tests to verify how HTTP responses, session changes, and saved records produce those states.
 
 ## Shared code
 

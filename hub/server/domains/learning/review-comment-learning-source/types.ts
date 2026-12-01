@@ -5,6 +5,7 @@ export interface LearningEvidenceReference {
   eventIds: string[]
   source: {
     kind?: string
+    sessionId?: string
     hubOrigin?: string
     repositoryId?: string
     prototypeId?: string
@@ -32,6 +33,8 @@ export interface ReviewCommentLearningSource {
   captureCompleteSnapshot(input: { repositoryId: string }): Promise<{
     collection: unknown
     digest: `sha256:${string}`
+    legacyDigest: `sha256:${string}`
+    repositoryScope: string
     capturedAt: Date
     reviewActivitySnapshot: Record<string, number>
   }>

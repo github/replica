@@ -4,9 +4,11 @@
   // Preview hosts serve this script directly, so it cannot import Vite modules.
   const HUB_ORIGIN = "__REPLICA_HUB_ORIGIN__"
   const REVIEW_ENABLED = "__REPLICA_REVIEW_ENABLED__" !== "false"
+  const previewMount = document.currentScript?.getAttribute("data-replica-preview-mount")
   const PROTOCOL_VERSION = 1
   const ANCHOR_SCHEMA_VERSION = 1
   const REQUEST_ID_MAXIMUM_BYTES = 128
+  const NAVIGATION_ID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
   const ANCHORS_PER_MESSAGE = 200
   const ANCHOR_MAXIMUM_BYTES = 16_384
   const PATHNAME_MAXIMUM_BYTES = 2_048
@@ -47,6 +49,7 @@
   let geometryFrame = null
   let pendingFragmentRoute = null
   let fragmentRestoreToken = null
+  let navigationId = null
   const anchors = new Map()
   const geometry = new Map()
 
@@ -238,6 +241,10 @@
       return false
     }
 
+    if (message.type === "replica:bridge:request-navigation-ready") {
+      return NAVIGATION_ID.test(message.requestId) && hasExactKeys(message.payload, [])
+    }
+
     if (
       message.type === "replica:bridge:request-ready" ||
       message.type === "replica:bridge:select-element" ||
@@ -274,6 +281,12 @@
       )
     }
 
+    if (message.type === "replica:bridge:navigate") {
+      return (
+        hasExactKeys(message.payload, ["route"]) && navigationTarget(message.payload.route) !== null
+      )
+    }
+
     if (message.type === "replica:bridge:resolve-anchors") {
       if (
         !hasExactKeys(message.payload, ["replace", "anchors"]) ||
@@ -296,6 +309,50 @@
     }
 
     return false
+  }
+
+  // A thread route may open only a page of this preview: same origin, inside its Build mount.
+  function navigationTarget(route) {
+    if (
+      !isRoute(route) ||
+      route.pathname.startsWith("//") ||
+      /[\\\u0000-\u001f\u007f]/.test(`${route.pathname}${route.search}${route.hash}`)
+    )
+      return null
+    let url
+    try {
+      url = new URL(`${route.pathname}${route.search}${route.hash}`, location.origin)
+    } catch {
+      return null
+    }
+    if (url.origin !== location.origin || /^\/__replica(?:\/|$)/i.test(url.pathname)) return null
+    if (previewMount) {
+      // The server and its path-scoped cookies serve the mount root only with its slash.
+      if (url.pathname === previewMount.slice(0, -1)) url.pathname = previewMount
+      if (!url.pathname.startsWith(previewMount)) return null
+    }
+    return url
+  }
+
+  function navigateTo(route) {
+    const url = navigationTarget(route)
+    if (!url) return
+    // Saved routes omit Controls parameters, so compare and carry them separately.
+    if (url.pathname === location.pathname && url.search === controlFreeSearch()) {
+      // A hash-router or section change stays in this document.
+      if (url.hash !== location.hash) location.hash = url.hash
+      return
+    }
+    const controls = location.search
+      .slice(1)
+      .split("&")
+      .filter((part) => {
+        const key = new URLSearchParams(part).keys().next().value
+        return key === "rc" || key?.startsWith("rc.")
+      })
+    if (controls.length > 0)
+      url.search = [url.search.slice(1), ...controls].filter(Boolean).join("&")
+    location.assign(url.href)
   }
 
   function createRequestId() {
@@ -322,9 +379,15 @@
     return search ? `?${search}` : ""
   }
 
-  function post(type, requestId, payload) {
+  function post(type, requestId, payload, scope = navigationId) {
     window.parent.postMessage(
-      { protocolVersion: PROTOCOL_VERSION, requestId, type, payload },
+      {
+        protocolVersion: PROTOCOL_VERSION,
+        requestId,
+        type,
+        payload,
+        ...(scope ? { navigationId: scope } : {}),
+      },
       HUB_ORIGIN,
     )
   }
@@ -1529,8 +1592,18 @@
       return
 
     const message = event.data
-    if (message.type === "replica:bridge:request-ready") {
+    if (message.type === "replica:bridge:request-navigation-ready") {
+      navigationId = message.requestId
+      if (typeof previewMount === "string") {
+        // Older parents ignore this message and still accept the unchanged ready envelope.
+        post("replica:bridge:preview-mount", message.requestId, { mount: previewMount || null })
+      }
       post("replica:bridge:ready", message.requestId, { route: currentRoute() })
+      return
+    }
+    if (message.type === "replica:bridge:request-ready") {
+      // Older parents reject fields outside the original v1 message shape.
+      post("replica:bridge:ready", message.requestId, { route: currentRoute() }, null)
       return
     }
     if (message.type === "replica:bridge:set-theme") {
@@ -1565,6 +1638,11 @@
     }
     if (message.type === "replica:bridge:focus-anchor") {
       focusAnchor(message.payload.commentId, message.requestId)
+      return
+    }
+    if (message.type === "replica:bridge:navigate") {
+      stopSelection(true)
+      navigateTo(message.payload.route)
       return
     }
     if (message.payload.replace) {

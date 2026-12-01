@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useLocation, useRouteLoaderData, useSearchParams } from "react-router"
+import { useLocation, useSearchParams } from "react-router"
 
 import { useHubTheme } from "@hooks/use-hub-theme"
 import { usePrototypeReview } from "@hooks/use-prototype-review"
@@ -8,18 +8,23 @@ import { MentionProvider } from "@components/mention-provider"
 import { PrototypesShowPage } from "@pages/prototypes-show-page"
 import type { PrototypeDetailsInput } from "@pages/prototypes-show-page/types"
 import type { PrototypeResponse, WorkspaceResponse } from "@application/hub/contracts/types"
+import type { AppliedLearningResponse } from "@application/hub/learnings-contracts/types"
 import { prototypeShowData } from "@application/hub/view-models/prototype-show-data"
 import { createReviewTransport } from "@application/hub/create-review-transport"
-import type { SessionResponse } from "@application/hub/session-contracts/types"
 import { readReviewQuery } from "@application/hub/read-review-query"
 import { authorizeCopilotHandoff } from "@application/hub/requests/authorize-copilot-handoff"
 import { requestJson } from "@application/hub/requests/request-json"
 import { acknowledgeInboxActivity } from "@application/hub/requests/acknowledge-inbox-activity"
 import { MENTION_CANDIDATES_SCHEMA } from "@utils/mention-candidate/schemas"
+import { getUrlOrigin } from "@utils/get-url-origin"
+import { privateReviewLink } from "@utils/private-review-link"
+import { previewLogicalPathname } from "@utils/preview-logical-pathname"
+import { readPreviewReturnPath } from "@utils/read-preview-return-path"
 
 export function PrototypeScreen({
   workspace,
   data,
+  appliedLearnings,
   onSaveDetails,
   savingDetails,
   detailsError,
@@ -27,6 +32,7 @@ export function PrototypeScreen({
 }: {
   workspace: WorkspaceResponse
   data: PrototypeResponse
+  appliedLearnings?: AppliedLearningResponse[]
   onSaveDetails: (details: PrototypeDetailsInput) => void
   savingDetails: boolean
   detailsError: string | null
@@ -37,19 +43,16 @@ export function PrototypeScreen({
   const query = useMemo(() => readReviewQuery(params), [params])
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const { resolvedColorMode } = useHubTheme()
-  const session = useRouteLoaderData<SessionResponse>("root")
-  const mock = import.meta.env.DEV && import.meta.env.MODE === "mock"
-  // Mock canEdit still protects its separate management and sharing workflows.
-  const canEditDetails = mock ? Boolean(session?.viewer) : data.prototype.canEdit
   const repositoryCapabilities = workspace.repositories.find(
     ({ id }) => id === data.repository.id,
   )?.capabilities
-  const pageData = prototypeShowData(workspace, data, new URLSearchParams(location.search), {
-    real: !mock,
-  })
-  pageData.reviewReadOnly = mock
-    ? !session?.capabilities.reviewPrototypes
-    : !repositoryCapabilities?.reviewPrototypes
+  const pageData = prototypeShowData(
+    workspace,
+    data,
+    new URLSearchParams(location.search),
+    appliedLearnings,
+  )
+  pageData.reviewReadOnly = !repositoryCapabilities?.reviewPrototypes
   if (pageData.reviewReadOnly) {
     pageData.reviewComments = {
       ...pageData.reviewComments,
@@ -60,6 +63,28 @@ export function PrototypeScreen({
     }
   }
   const routeUrl = `${window.location.origin}${location.pathname}`
+  const preview = pageData.selectedBuild && new URL(pageData.selectedBuild.previewUrl, routeUrl)
+  const isolated = Boolean(preview && getUrlOrigin(preview.href) !== preview.origin)
+  const requestedRoutes = params.getAll("return_path")
+  const requestedRoute =
+    requestedRoutes.length === 1 ? readPreviewReturnPath(requestedRoutes[0]) : null
+  const logicalRequest = params.get("return_path_kind") === "logical"
+  if (isolated && requestedRoute && preview && pageData.selectedBuild) {
+    preview.searchParams.set("route", requestedRoute)
+    if (logicalRequest) preview.searchParams.set("route_kind", "logical")
+    pageData.selectedBuild.previewUrl = preview.href
+  }
+  const inline = pageData.inlinePreviewUrl
+  if (inline) {
+    const shell = new URL(inline, window.location.origin)
+    if (requestedRoute) {
+      shell.searchParams.set("route", requestedRoute)
+      if (logicalRequest) shell.searchParams.set("route_kind", "logical")
+    }
+    pageData.inlinePreviewUrl = `${shell.pathname}${shell.search}`
+    // The review bridge needs the shell's absolute address to check its origin and Build mount.
+    if (pageData.selectedBuild) pageData.selectedBuild.previewUrl = shell.href
+  }
   const transport = useMemo(() => createReviewTransport(routeUrl), [routeUrl])
   const mentionSource = useMemo(
     () => ({
@@ -104,6 +129,7 @@ export function PrototypeScreen({
     reviewCommentsPath: pageData.reviewCommentsPath,
     viewerLogin: workspace.viewer.login,
     selectedBuild: pageData.selectedBuild,
+    reviewReadOnly: pageData.reviewReadOnly,
     transport,
     filters: query.filters,
     selectedThreadId: query.commentId,
@@ -128,8 +154,30 @@ export function PrototypeScreen({
     },
   })
   const { notificationId, messageId, commentId } = query
+  const thread = review.selectedThread
+  const route = thread?.root.anchor.route ?? review.bridge.route
+  // A thread from a different Build keeps its original address.
+  const mount =
+    !thread || thread.root.buildNumber === data.selectedBuild?.number
+      ? review.bridge.previewMount
+      : undefined
+  const reviewLink = !pageData.privatePreviewUrl
+    ? undefined
+    : inline && !thread
+      ? // Inline playback copies a link to this Build, as its label says, rather than its current page.
+        privateReviewLink({ baseUrl: routeUrl, buildNumber: data.selectedBuild?.number })
+      : privateReviewLink({
+          baseUrl: routeUrl,
+          buildNumber:
+            thread?.root.buildNumber ??
+            (pageData.buildPinned ? data.selectedBuild?.number : undefined),
+          route: route
+            ? `${previewLogicalPathname(route.pathname, mount)}${route.search}${route.hash}`
+            : (requestedRoute ?? pageData.startPage ?? undefined),
+          logicalRoute: route ? mount !== undefined : Boolean(requestedRoute && logicalRequest),
+          threadId: thread?.root.id,
+        })
   const channel =
-    !mock &&
     !pageData.reviewReadOnly &&
     /^[\da-f-]{36}$/i.test(data.repository.id) &&
     /^[\da-f-]{36}$/i.test(data.prototype.id)
@@ -152,9 +200,9 @@ export function PrototypeScreen({
       !message.deletedAt &&
       (message.kind === "root" ? message.id : message.rootId) === commentId,
   )
+  const viewerId = workspace.viewer.id
   useEffect(() => {
     if (
-      mock ||
       !notificationId ||
       !commentId ||
       !messageId ||
@@ -166,6 +214,7 @@ export function PrototypeScreen({
     const controller = new AbortController()
     void acknowledgeInboxActivity(
       {
+        viewerId,
         notificationId,
         prototypeId: data.prototype.id,
         threadId: commentId,
@@ -176,7 +225,7 @@ export function PrototypeScreen({
       if (!controller.signal.aborted) setFailedNotification(notificationId)
     })
     return () => controller.abort()
-  }, [mock, notificationId, commentId, messageId, targetExists, opened, data.prototype.id])
+  }, [notificationId, commentId, messageId, targetExists, opened, data.prototype.id, viewerId])
   let notificationError: string | undefined
   if (notificationId !== null) {
     if (!review.comments.loading && !targetExists) {
@@ -186,26 +235,30 @@ export function PrototypeScreen({
     }
   }
 
-  const page = (
-    <PrototypesShowPage
-      key={`${data.repository.id}:${data.prototype.id}`}
-      data={{
-        ...pageData,
-        initialNotificationId: notificationId ?? undefined,
-        initialCommentId: messageId ?? undefined,
-        notificationErrorLabel: notificationError,
-      }}
-      iframeRef={iframeRef}
-      previewTheme={resolvedColorMode}
-      review={review}
-      onNotificationMessageOpened={messageOpened}
-      initialMinimized={pageData.minimizedPreview}
-      onSaveDetails={canEditDetails ? onSaveDetails : undefined}
-      savingDetails={savingDetails}
-      detailsError={detailsError}
-      detailsSaved={detailsSaved}
-      authorizeHandoff={mock ? undefined : () => authorizeCopilotHandoff(data.repository.id)}
-    />
+  return (
+    <MentionProvider source={mentionSource}>
+      <PrototypesShowPage
+        key={`${data.repository.id}:${data.prototype.id}`}
+        data={{
+          ...pageData,
+          privateReviewLink: reviewLink,
+          initialNotificationId: notificationId ?? undefined,
+          initialCommentId: messageId ?? undefined,
+          notificationErrorLabel: notificationError,
+        }}
+        iframeRef={iframeRef}
+        previewTheme={resolvedColorMode}
+        // Branch prompts describe a page only after an isolated or inline preview is ready.
+        monitorPreview={isolated || Boolean(inline)}
+        review={review}
+        onNotificationMessageOpened={messageOpened}
+        initialMinimized={pageData.minimizedPreview}
+        onSaveDetails={data.prototype.canEdit ? onSaveDetails : undefined}
+        savingDetails={savingDetails}
+        detailsError={detailsError}
+        detailsSaved={detailsSaved}
+        authorizeHandoff={() => authorizeCopilotHandoff(data.repository.id)}
+      />
+    </MentionProvider>
   )
-  return mock ? page : <MentionProvider source={mentionSource}>{page}</MentionProvider>
 }

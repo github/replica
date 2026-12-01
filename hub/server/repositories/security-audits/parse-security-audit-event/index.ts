@@ -289,7 +289,25 @@ const eventSchema = z.discriminatedUnion("type", [
   z
     .object({
       actorMembershipId: z.uuid(),
-      decision: z.enum(["accept", "reject", "retire"]),
+      id: z.uuid(),
+      learningId: z.string().min(1).max(255),
+      repositoryId: z.uuid(),
+      shared: z.boolean(),
+      type: z.literal("learning_share"),
+    })
+    .strict(),
+  z
+    .object({
+      actorMembershipId: z.uuid(),
+      decision: z.enum([
+        "accept",
+        "reject",
+        "retire",
+        "edit",
+        "reinstate",
+        "apply_update",
+        "dismiss_update",
+      ]),
       id: z.uuid(),
       learningId: z.string().min(1).max(255),
       operationId: z.uuid(),
@@ -314,7 +332,13 @@ const eventSchema = z.discriminatedUnion("type", [
     .object({
       actorMembershipId: z.uuid(),
       id: z.uuid(),
-      operation: z.enum(["learning_overview", "learning_run", "learning_decision"]),
+      operation: z.enum([
+        "learning_share",
+        "learning_overview",
+        "learning_run",
+        "learning_decision",
+        "learning_settings",
+      ]),
       reason: z.literal("authority_missing"),
       repositoryId: z.uuid(),
       type: z.literal("repository_administration_denied"),

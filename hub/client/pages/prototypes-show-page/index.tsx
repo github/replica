@@ -1,5 +1,5 @@
-import { HistoryIcon } from "@primer/octicons-react"
-import { Stack } from "@primer/react-brand"
+import { HistoryIcon, LinkExternalIcon } from "@primer/octicons-react"
+import { Link, Stack } from "@primer/react-brand"
 import { useEffect, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
@@ -7,8 +7,12 @@ import { HubAlert } from "@components/hub-alert"
 import type { CopilotAppSubmission } from "@components/copilot-app-continuation/types"
 import { CopilotAppContinuationDialog } from "@components/copilot-app-continuation-dialog"
 import { HubEmptyState } from "@components/hub-empty-state"
+import { HubIconButton } from "@components/hub-icon-button"
+import { CopyableTextInput } from "@components/copyable-text-input"
+import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
 import { PrototypePreview } from "@features/prototype-preview"
+import { PreviewUnavailable } from "@features/preview-unavailable"
 import { MinimizedReviewToolbar } from "@features/minimized-review-toolbar"
 import { PrototypeWorkspace } from "@features/prototype-workspace"
 import type { PrototypeWorkspaceHeaderProps } from "@features/prototype-workspace-header/types"
@@ -19,6 +23,8 @@ import { ReviewThreadConversation } from "@features/review-thread-conversation"
 import { useCopilotHandoff } from "@hooks/use-copilot-handoff"
 import { createPrototypeSubmission } from "@utils/create-prototype-submission"
 import { createPreviewPrototypePrompt } from "@utils/create-preview-prototype-prompt"
+import { previewLogicalPathname } from "@utils/preview-logical-pathname"
+import { readPreviewReturnPath } from "@utils/read-preview-return-path"
 
 import { PrototypeDescriptionDialog } from "./prototype-description-dialog"
 import type { PrototypePreviewOnlyPageProps, PrototypesShowPageProps } from "./types"
@@ -33,12 +39,12 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
     previewTheme,
     review,
     reviewUnavailableLabel,
-    initialInfoOpen = data.showPrototypeInfo || Boolean(data.alert),
     initialComposerExpanded = false,
     onNotificationMessageOpened,
     onOpenApp,
     authorizeHandoff,
     viewerUrl,
+    monitorPreview,
     minimized: controlledMinimized,
     initialMinimized = false,
     onMinimizedChange,
@@ -49,13 +55,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   } = props
   const canEditDetails = Boolean(data.detailsEditPath || onSaveDetails)
   const [localMinimized, setLocalMinimized] = useState(initialMinimized)
+  const [agentReportedUseOpen, setAgentReportedUseOpen] = useState(false)
   const [controlsToolbar, setControlsToolbar] = useState<HTMLSpanElement | null>(null)
   const [workspaceControlsToolbar, setWorkspaceControlsToolbar] = useState<HTMLSpanElement | null>(
     null,
   )
-  const minimized = controlledMinimized ?? localMinimized
+  // Inline private playback has no minimized view, so it always stays expanded.
+  const minimized = !data.inlinePreviewUrl && (controlledMinimized ?? localMinimized)
   const [infoMode, setInfoMode] = useState<"view" | "edit" | null>(
-    initialInfoOpen ? (data.alert && canEditDetails ? "edit" : "view") : null,
+    data.alert ? (canEditDetails ? "edit" : "view") : null,
   )
   const infoOpen = infoMode !== null
   const [composerExpanded, setComposerExpanded] = useState(initialComposerExpanded)
@@ -64,7 +72,22 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   const [submission, setSubmission] = useState<CopilotAppSubmission | null>(null)
   const handoff = useCopilotHandoff(authorizeHandoff)
   const canBranch = data.branchSubmissionMode === "copilot" && Boolean(data.newPrototypePath)
-  const modalOpen = infoOpen || Boolean(submission)
+  const matchingAgentReport =
+    data.agentReportedUse &&
+    data.agentReportedUse.buildNumber === (data.selectedBuild?.number ?? data.selectedBuildNumber)
+      ? data.agentReportedUse
+      : undefined
+  const agentReportedUseDialogOpen = agentReportedUseOpen && Boolean(matchingAgentReport)
+  const modalOpen = infoOpen || Boolean(submission) || agentReportedUseDialogOpen
+  const desktopScreenshot =
+    previewTheme === "dark"
+      ? (data.desktopDarkScreenshotUrl ?? data.desktopScreenshotUrl)
+      : data.desktopScreenshotUrl
+  const narrowScreenshot =
+    previewTheme === "dark"
+      ? (data.narrowDarkScreenshotUrl ?? data.narrowScreenshotUrl)
+      : data.narrowScreenshotUrl
+  const savedScreenshot = desktopScreenshot ?? narrowScreenshot
   const selectedThread = review?.selectedThread
   const reviewControls: PrototypeWorkspaceHeaderProps["reviewControls"] = review
     ? {
@@ -114,10 +137,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       viewerUrl.search = bridge.route.search
       viewerUrl.hash = bridge.route.hash
       address = viewerUrl.toString()
-      authorizationUrl.searchParams.set(
-        "route",
-        `${bridge.route.pathname}${bridge.route.search}${bridge.route.hash}`,
+      const returnPath = readPreviewReturnPath(
+        `${previewLogicalPathname(bridge.route.pathname, bridge.previewMount)}${bridge.route.search}${bridge.route.hash}`,
       )
+      if (returnPath) {
+        authorizationUrl.searchParams.set("route", returnPath)
+        if (bridge.previewMount !== undefined)
+          authorizationUrl.searchParams.set("route_kind", "logical")
+        else authorizationUrl.searchParams.delete("route_kind")
+      }
       externalAddress = authorizationUrl.toString()
     } else {
       authorizationUrl.pathname = bridge.route.pathname
@@ -131,6 +159,36 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
     address = viewerUrl ?? address
     externalAddress = viewerUrl ?? externalAddress
   }
+  const privatePreviewActions =
+    data.privatePreviewUrl && data.privatePreviewBuildId ? (
+      <div className="review-shell__address-bar">
+        {data.privateReviewLink ? (
+          <CopyableTextInput
+            compact
+            value={data.privateReviewLink}
+            label={data.privatePreviewLinkLabel}
+            copyLabel={data.copyPrivatePreviewLinkLabel}
+            copiedLabel={data.copiedPrivatePreviewLinkLabel}
+            copyErrorLabel={data.copyPreviewUrlErrorLabel}
+          />
+        ) : (
+          <span role="status">This exact review location cannot be copied.</span>
+        )}
+        {/* One same-origin POST opens the exact Build in a new tab without a confirmation page. */}
+        <form method="post" action={data.privatePreviewUrl} target="_blank" rel="noopener">
+          <input type="hidden" name="start" value="one-click" />
+          <input type="hidden" name="buildId" value={data.privatePreviewBuildId} />
+          <HubIconButton
+            type="submit"
+            icon={LinkExternalIcon}
+            aria-label={data.openPrivatePreviewInNewTabLabel}
+            description={data.openPrivatePreviewInNewTabLabel}
+            variant="invisible"
+            size="small"
+          />
+        </form>
+      </div>
+    ) : null
 
   function branchFromHere() {
     setInfoMode(null)
@@ -147,8 +205,10 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       branchInstructions: data.branchInstructions,
       branchPageInstructions: data.branchPageInstructions,
       previewUrl: data.selectedBuild?.previewUrl,
+      previewReady: monitorPreview ? bridge.ready : undefined,
       initialRoute: data.branchInitialRoute,
       route: bridge.route,
+      previewMount: bridge.previewMount,
     })
     await handoff.prepare(() =>
       setSubmission(
@@ -220,6 +280,51 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       </div>
     ) : null
 
+  // Pins, the conversation and the composer sit over whichever frame runs the review bridge.
+  const reviewOverlays = (
+    <>
+      {review?.showPins ? (
+        <ReviewCommentMarkers
+          threads={review.visibleThreads}
+          resolutions={review.bridge.resolutions}
+          selectedThreadId={review.selectedThreadId}
+          selectionBlocked={review.bridge.selectedAnchor !== null || review.conversationDraftActive}
+          copy={data.reviewComments.copy}
+          onSelect={review.selectThread}
+        />
+      ) : null}
+
+      {conversation}
+
+      {bridge.selectionFailure ? (
+        <div className="review-shell__notice">
+          <HubAlert
+            variant="critical"
+            title={
+              bridge.selectionFailure === "area-too-small"
+                ? data.reviewComments.copy.areaTooSmallLabel
+                : bridge.selectionFailure === "area-unavailable"
+                  ? data.reviewComments.copy.areaUnavailableLabel
+                  : data.reviewComments.copy.selectionFailedLabel
+            }
+            layout="compact"
+          />
+        </div>
+      ) : null}
+
+      {review && bridge.selectedAnchor && review.selectedAnchorPoint ? (
+        <ReviewCommentComposer
+          anchorPoint={review.selectedAnchorPoint}
+          bodyMaximumBytes={data.reviewComments.bodyMaximumBytes}
+          copy={data.reviewComments.copy}
+          creating={review.comments.mutation?.kind === "create"}
+          onSubmit={review.createComment}
+          onDiscard={review.bridge.clearSelection}
+        />
+      ) : null}
+    </>
+  )
+
   return (
     <>
       <div className="review-workspace-layer" data-minimized={minimized}>
@@ -227,6 +332,9 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           data={data}
           preview
           onShowInfo={() => setInfoMode("view")}
+          onShowAgentReportedUse={
+            matchingAgentReport ? () => setAgentReportedUseOpen(true) : undefined
+          }
           editDetails={
             canEditDetails && data.editDetailsLabel
               ? { label: data.editDetailsLabel, onClick: () => setInfoMode("edit") }
@@ -260,7 +368,27 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                 <HubAlert variant="warning" title={data.notificationErrorLabel} layout="compact" />
               ) : null}
 
-              {data.selectedBuild ? (
+              {data.inlinePreviewUrl ? (
+                <>
+                  {privatePreviewActions}
+                  <div className="review-shell__inline-preview">
+                    <iframe
+                      key={data.inlinePreviewUrl}
+                      ref={iframeRef}
+                      src={data.inlinePreviewUrl}
+                      title={`${data.prototypeName} private preview`}
+                      sandbox="allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts"
+                      tabIndex={modalOpen ? -1 : undefined}
+                      style={{ colorScheme: previewTheme }}
+                      onLoad={bridge.handleFrameLoad}
+                    />
+                    {reviewOverlays}
+                  </div>
+                </>
+              ) : data.selectedBuild && !minimized ? (
+                privatePreviewActions
+              ) : null}
+              {data.inlinePreviewUrl ? null : data.selectedBuild ? (
                 <PrototypePreview
                   address={address}
                   externalAddress={externalAddress}
@@ -274,58 +402,38 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                   controlsToolbar={workspaceControlsToolbar}
                   minimizedControlsToolbar={controlsToolbar}
                   onLoad={bridge.handleFrameLoad}
+                  ready={monitorPreview ? bridge.ready : undefined}
+                  fallback={
+                    <PreviewUnavailable
+                      heading="Interactive preview unavailable"
+                      description="Your browser may block this preview when embedded."
+                      openUrl={externalAddress}
+                      screenshot={savedScreenshot}
+                      narrowScreenshot={narrowScreenshot}
+                    />
+                  }
                   minimized={minimized}
                   minimize={{ label: data.minimizeHubLabel, onClick: () => changeMinimized(true) }}
                 >
-                  {review?.showPins ? (
-                    <ReviewCommentMarkers
-                      threads={review.visibleThreads}
-                      resolutions={review.bridge.resolutions}
-                      selectedThreadId={review.selectedThreadId}
-                      selectionBlocked={
-                        review.bridge.selectedAnchor !== null || review.conversationDraftActive
-                      }
-                      copy={data.reviewComments.copy}
-                      onSelect={review.selectThread}
-                    />
-                  ) : null}
-
-                  {conversation}
-
-                  {bridge.selectionFailure ? (
-                    <div className="review-shell__notice">
-                      <HubAlert
-                        variant="critical"
-                        title={
-                          bridge.selectionFailure === "area-too-small"
-                            ? data.reviewComments.copy.areaTooSmallLabel
-                            : bridge.selectionFailure === "area-unavailable"
-                              ? data.reviewComments.copy.areaUnavailableLabel
-                              : data.reviewComments.copy.selectionFailedLabel
-                        }
-                        layout="compact"
-                      />
-                    </div>
-                  ) : null}
-
-                  {review && bridge.selectedAnchor && review.selectedAnchorPoint ? (
-                    <ReviewCommentComposer
-                      anchorPoint={review.selectedAnchorPoint}
-                      bodyMaximumBytes={data.reviewComments.bodyMaximumBytes}
-                      copy={data.reviewComments.copy}
-                      creating={review.comments.mutation?.kind === "create"}
-                      onSubmit={review.createComment}
-                      onDiscard={review.bridge.clearSelection}
-                    />
-                  ) : null}
+                  {reviewOverlays}
                 </PrototypePreview>
               ) : (
                 <div className="review-shell__empty">
-                  <HubEmptyState
-                    visual={<HistoryIcon size={24} />}
-                    heading={data.emptyHeading}
-                    description={data.emptyLabel}
-                  />
+                  {savedScreenshot ? (
+                    <PreviewUnavailable
+                      heading={data.emptyHeading}
+                      description={data.emptyLabel}
+                      screenshot={savedScreenshot}
+                      narrowScreenshot={narrowScreenshot}
+                    />
+                  ) : (
+                    <HubEmptyState
+                      visual={<HistoryIcon size={24} />}
+                      heading={data.emptyHeading}
+                      description={data.emptyLabel}
+                    />
+                  )}
+                  {privatePreviewActions}
                   {conversation}
                 </div>
               )}
@@ -408,6 +516,49 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           detailsError={detailsError}
           detailsSaved={detailsSaved}
         />
+      ) : null}
+      {agentReportedUseDialogOpen && matchingAgentReport ? (
+        <CanvasDialog
+          title={matchingAgentReport.copy.heading}
+          closeLabel={data.closeLabel}
+          onClose={() => setAgentReportedUseOpen(false)}
+        >
+          <table className="review-page__applied-learnings">
+            <caption>{matchingAgentReport.copy.caption}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{matchingAgentReport.copy.learningLabel}</th>
+                <th scope="col">{matchingAgentReport.copy.beforeLabel}</th>
+                <th scope="col">{matchingAgentReport.copy.afterLabel}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matchingAgentReport.learnings.map((learning) => (
+                <tr key={learning.id}>
+                  <th scope="row">{learning.label}</th>
+                  {[learning.beforeScreenshot, learning.afterScreenshot].map(
+                    (screenshot, index) => (
+                      <td key={index}>
+                        {screenshot ? (
+                          <Link
+                            href={screenshot.url}
+                            aria-label={screenshot.label}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {matchingAgentReport.copy.viewLabel}
+                          </Link>
+                        ) : (
+                          matchingAgentReport.copy.notAttachedLabel
+                        )}
+                      </td>
+                    ),
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CanvasDialog>
       ) : null}
       {submission && canBranch ? (
         <CopilotAppContinuationDialog

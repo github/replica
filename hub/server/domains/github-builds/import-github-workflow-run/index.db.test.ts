@@ -1,25 +1,44 @@
-import { createHash, randomInt, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { createServer, request as httpRequest, type RequestListener } from "node:http"
 
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
-import { prisma } from "../../../integrations/prisma"
-import { GitHubCommitLookupError } from "../../../integrations/github/errors"
+import { createApp } from "../../../create-app"
+import type { AzureBlobArtifactSettings } from "../../../integrations/azure-blob/create-azure-blob-artifact-storage/types"
 import type {
   GitHubWorkflowArtifact,
   GitHubWorkflowRun,
 } from "../../../integrations/github/create-github-actions-client/types"
+import { GitHubCommitLookupError } from "../../../integrations/github/errors"
+import { createLogger } from "../../../integrations/pino/create-logger"
+import { prisma } from "../../../integrations/prisma"
+import { createAuthorityClient } from "../../../integrations/private-preview/create-authority-client"
 import { findBuildArtifact } from "../../../repositories/build-artifacts/find-build-artifact"
 import { listGitHubBuildsAwaitingImport } from "../../../repositories/github-builds/list-github-builds-awaiting-import"
+import { createPrivatePreviewAccessStore } from "../../../repositories/private-previews/create-private-preview-access-store"
+import { findPrivatePreviewDistFile } from "../../../repositories/private-previews/find-private-preview-dist-file"
+import { findPrivatePreviewTarget } from "../../../repositories/private-previews/find-private-preview-target"
+import { findPrototypeDetail } from "../../../repositories/prototype-index/find-prototype-detail"
 import { createGitHubWebhookRouteDependencies } from "../../../routes/api/github/webhooks/create-github-webhook-route-dependencies"
+import { createPrivatePreviewReader } from "../../../routes/private-preview-reader"
 import { createZipArchive } from "../../../test/create-zip-archive"
+import { privatePreviewAddress } from "../../../utils/private-preview-address"
 import type { ArtifactStorage } from "../../artifacts/create-artifact-storage/types"
 import { extractDistPackage } from "../../build-artifacts/extract-dist-package"
 import { readBuildPreviewFile } from "../../build-preview/read-build-preview-file"
+import { createPrivatePreviewAuthority } from "../../private-preview/create-authority"
+import {
+  readerAuthorizePath,
+  readerExchangePath,
+  sessionLifetime,
+} from "../../private-preview/types"
 import { distArtifactName, screenshotArtifactName } from "../constants"
 import { discoverGitHubWorkflowRuns } from "../discover-github-workflow-runs"
 import type { GitHubWorkflowRunJob } from "../get-github-workflow-run-job-definition"
 import { refreshGitHubBranchHeads } from "../refresh-github-branch-heads"
 import { importGitHubWorkflowRun } from "."
+import type { ImportGitHubWorkflowRunDependencies } from "./types"
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])
 const logger = { info() {}, warn() {} }
@@ -58,7 +77,7 @@ function createImmutableStorage(): ArtifactStorage {
 
 async function createFixture() {
   const githubRepositoryId = randomInt(1, 2 ** 31)
-  await prisma.repository.create({
+  const repository = await prisma.repository.create({
     data: {
       githubRepositoryId,
       nameWithOwner: `octo/${randomUUID()}`,
@@ -118,8 +137,14 @@ async function createFixture() {
         : { status: "gone" as const }
     },
   }
-  function importRun(job = { githubRepositoryId, runId: run.id }) {
-    return importGitHubWorkflowRun({ database: prisma, storage, client, logger }, job)
+  function importRun(
+    job = { githubRepositoryId, runId: run.id },
+    privatePreviewWriter?: ImportGitHubWorkflowRunDependencies["privatePreviewWriter"],
+  ) {
+    return importGitHubWorkflowRun(
+      { database: prisma, storage, client, logger, privatePreviewWriter },
+      job,
+    )
   }
   function findBuild(buildId?: string) {
     return prisma.build.findFirstOrThrow({
@@ -135,6 +160,7 @@ async function createFixture() {
     })
   }
   return {
+    repository,
     run,
     packages,
     hooks,
@@ -147,7 +173,955 @@ async function createFixture() {
   }
 }
 
+async function createPrototypeFixture() {
+  const fixture = await createFixture()
+  fixture.run.headBranch = "proto/welcome"
+  return fixture
+}
+
+function privatePreviewPackage(basePath: string, asset = Buffer.from([0, 255, 9])) {
+  return createZipArchive([
+    { name: "dist/index.html", bytes: "<h1>Home</h1>" },
+    { name: "dist/assets/app.bin", bytes: asset },
+    { name: "dist/replica-preview-base.json", bytes: JSON.stringify({ basePath }) },
+    { name: "templates.json", bytes: JSON.stringify({ version: 1, templates: [] }) },
+  ])
+}
+
+function createPrivatePreviewDestination(repositoryId: number) {
+  const storage = createImmutableStorage()
+  return {
+    storage,
+    writer: {
+      repositoryId: String(repositoryId),
+      storage: {
+        read: vi.fn(storage.read.bind(storage)),
+        write: vi.fn(storage.write.bind(storage)),
+      },
+    },
+  }
+}
+
+async function preparePrivatePreviewReplay(source: ArtifactStorage, destination: ArtifactStorage) {
+  const originalEnvironment = process.env
+  process.env = {
+    NODE_ENV: originalEnvironment.NODE_ENV,
+    DATABASE_URL: originalEnvironment.DATABASE_URL,
+    ARTIFACT_STORAGE_PROVIDER: "azure",
+    AZURE_STORAGE_ACCOUNT: "synthetic",
+    AZURE_STORAGE_CONTAINER: "ordinary-artifacts",
+    LOG_LEVEL: "info",
+  }
+  function monitor(storage: ArtifactStorage) {
+    return {
+      isReady: vi.fn(() => storage.isReady()),
+      read: vi.fn((key: string) => storage.read(key)),
+      write: vi.fn((key: string, bytes: Uint8Array) => storage.write(key, bytes)),
+      delete: vi.fn((key: string) => storage.delete(key)),
+    }
+  }
+  const ordinary = monitor(source)
+  const preview = monitor(destination)
+  const blobOperations = [...Object.values(ordinary), ...Object.values(preview)]
+  function blobCalls() {
+    return blobOperations.reduce((count, operation) => count + operation.mock.calls.length, 0)
+  }
+  vi.doMock("../../../integrations/azure-blob/create-azure-blob-artifact-storage", () => ({
+    createAzureBlobArtifactStorage({ container }: AzureBlobArtifactSettings) {
+      if (container === "ordinary-artifacts") return ordinary
+      if (container === "private-preview-artifacts") return preview
+      throw new Error("Unexpected synthetic Blob container.")
+    },
+  }))
+  onTestFinished(() => {
+    vi.doUnmock("../../../integrations/azure-blob/create-azure-blob-artifact-storage")
+    process.env = originalEnvironment
+  })
+  vi.spyOn(prisma, "$disconnect").mockResolvedValue(undefined)
+  const { runPrivatePreviewReplay } = await import("../../../scripts/replay-private-preview/run")
+
+  return async function replay(
+    { repositoryId, runId, buildId }: { repositoryId: number; runId: number; buildId: string },
+    enabledFor?: number,
+    prepareDistDigest?: string,
+  ) {
+    if (enabledFor === undefined) {
+      delete process.env.HUB_PRIVATE_PREVIEW_WRITE_ENABLED
+      delete process.env.HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID
+      delete process.env.HUB_PRIVATE_PREVIEW_WRITE_CONTAINER
+    } else {
+      process.env.HUB_PRIVATE_PREVIEW_WRITE_ENABLED = "true"
+      process.env.HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID = String(enabledFor)
+      process.env.HUB_PRIVATE_PREVIEW_WRITE_CONTAINER = "private-preview-artifacts"
+    }
+    const callsBefore = blobCalls()
+    const originalExitCode = process.exitCode
+    const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true)
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true)
+    process.exitCode = undefined
+    try {
+      await runPrivatePreviewReplay([
+        "--repository-id",
+        String(repositoryId),
+        "--run-id",
+        String(runId),
+        "--build-id",
+        buildId,
+        ...(prepareDistDigest === undefined ? [] : ["--prepare-dist-digest", prepareDistDigest]),
+      ])
+      return {
+        exitCode: process.exitCode,
+        stdout: stdout.mock.calls.map(([chunk]) => String(chunk)).join(""),
+        stderr: stderr.mock.calls.map(([chunk]) => String(chunk)).join(""),
+        blobCalls: blobCalls() - callsBefore,
+      }
+    } finally {
+      process.exitCode = originalExitCode
+      stdout.mockRestore()
+      stderr.mockRestore()
+    }
+  }
+}
+
+async function readPrivatePreviewAvailability(
+  build: { prototype: { repositoryId: string }; prototypeId: string; number: number },
+  address: NonNullable<ReturnType<typeof privatePreviewAddress>>,
+) {
+  const detail = await findPrototypeDetail(
+    prisma,
+    build.prototype.repositoryId,
+    build.prototypeId,
+    build.number,
+    undefined,
+    null,
+    undefined,
+    "https://hub.example.com",
+  )
+  return [
+    detail?.selectedBuild?.privatePreviewUrl,
+    detail?.prototype.builds.find(({ number }) => number === build.number)?.privatePreviewUrl,
+    (await findPrivatePreviewTarget(prisma, address))?.buildId,
+  ]
+}
+
+async function expectPrivatePreviewHidden(
+  build: Parameters<typeof readPrivatePreviewAvailability>[0],
+  address: Parameters<typeof readPrivatePreviewAvailability>[1],
+) {
+  await expect(readPrivatePreviewAvailability(build, address)).resolves.toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ])
+}
+
+async function listenBehindProxy(origin: string, app: RequestListener) {
+  const host = new URL(origin).host
+  const server = createServer((request, response) => {
+    request.headers.host = host
+    request.headers["x-forwarded-proto"] = "https"
+    app(request, response)
+  }).listen(0, "127.0.0.1")
+  await once(server, "listening")
+  onTestFinished(
+    () =>
+      new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      ),
+  )
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("Missing test server address.")
+  return `http://127.0.0.1:${address.port}`
+}
+
 describe("importGitHubWorkflowRun", () => {
+  describe("private preview publishing", () => {
+    it("serves the owning run's published Build only after a Hub handoff", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id } = fixture.run
+      const address = privatePreviewAddress(String(repositoryId), String(id))!
+      const { storage, writer } = createPrivatePreviewDestination(repositoryId)
+      const asset = Buffer.from([0, 255, 37, 128])
+      const archive = privatePreviewPackage(`/previews/github/${repositoryId}/${id}/`, asset)
+      fixture.packages.set(distArtifactName, archive)
+      fixture.packages.set(
+        screenshotArtifactName,
+        screenshotPackage(extractDistPackage(archive).distDigest),
+      )
+
+      const settings = {
+        hubOrigin: "https://hub.example.com",
+        readerOrigin: "https://preview.hub.example.com",
+        readerSecret: randomBytes(32).toString("base64url"),
+        inline: false,
+      }
+      const launch = `${settings.hubOrigin}/api/private-preview/launch/${repositoryId}/${id}`
+      const session = randomBytes(32).toString("base64url")
+      const sessionDigest = createHash("sha256").update(session).digest("hex")
+      const hubCookie = `__Host-hub_session=${session}`
+      const viewer = {
+        userId: randomUUID(),
+        membershipId: randomUUID(),
+        role: "MEMBER" as const,
+        sessionProvider: "github",
+      }
+      // Sign-in and GitHub permissions are fixture boundaries; the grant and playback checks are real.
+      function hasAccess(_viewer: typeof viewer, repo: string) {
+        return Promise.resolve(repo === fixture.repository.id)
+      }
+      const authority = createPrivatePreviewAuthority({
+        readerOrigin: settings.readerOrigin,
+        storage: fixture.storage,
+        access: createPrivatePreviewAccessStore(prisma, sessionLifetime),
+        restoreSession: (digest) => Promise.resolve(digest === sessionDigest ? viewer : null),
+        isRepositoryVisible: hasAccess,
+        hasCurrentRepositoryAccess: hasAccess,
+        findTarget: (target) => findPrivatePreviewTarget(prisma, target),
+        findDistFile: (buildId, path) => findPrivatePreviewDistFile(prisma, buildId, path),
+      })
+      const hub = await listenBehindProxy(
+        settings.hubOrigin,
+        createApp({
+          logger: createLogger({ level: "silent" }),
+          trustedProxyHops: 1,
+          privatePreview: {
+            settings,
+            authority,
+            hasCurrentHubSession: (digest) => Promise.resolve(digest === sessionDigest),
+          },
+        }),
+      )
+      const client = createAuthorityClient(hub, settings.readerSecret)
+      // Fetch replaces Sec-Fetch-Mode, so send the browser navigation headers directly.
+      function navigate(url: string, headers: Record<string, string>, body?: string) {
+        return new Promise<Response>((resolve, reject) => {
+          const target = new URL(url)
+          httpRequest(
+            {
+              host: target.hostname,
+              port: target.port,
+              path: `${target.pathname}${target.search}`,
+              method: body === undefined ? "GET" : "POST",
+              headers: { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate", ...headers },
+            },
+            (response) => {
+              const chunks: Buffer[] = []
+              response.on("data", (chunk: Buffer) => chunks.push(chunk))
+              response.on("error", reject)
+              response.on("end", () => {
+                const responseHeaders = new Headers()
+                for (const [name, value] of Object.entries(response.headers)) {
+                  for (const item of [value ?? []].flat()) responseHeaders.append(name, item)
+                }
+                resolve(
+                  new Response(Buffer.concat(chunks), {
+                    status: response.statusCode!,
+                    headers: responseHeaders,
+                  }),
+                )
+              })
+            },
+          )
+            .on("error", reject)
+            .end(body)
+        })
+      }
+      // Hub and the reader share a site, so every handoff form is a same-site navigation.
+      function post(
+        base: string,
+        path: string,
+        fields: Record<string, string>,
+        origin: string,
+        cookie?: string,
+      ) {
+        return navigate(
+          `${base}${path}`,
+          {
+            origin,
+            "content-type": "application/x-www-form-urlencoded",
+            "sec-fetch-site":
+              base === hub && origin === settings.hubOrigin ? "same-origin" : "same-site",
+            ...(cookie ? { cookie } : {}),
+          },
+          new URLSearchParams(fields).toString(),
+        )
+      }
+      async function formValue(response: Response, action: string, field: string) {
+        expect(response.status).toBe(200)
+        const html = await response.text()
+        expect(html).toContain(`<form method="post" action="${action}">`)
+        return html.match(new RegExp(`name="${field}" value="([^"]+)"`))![1]!
+      }
+      const reader = await listenBehindProxy(
+        settings.readerOrigin,
+        createPrivatePreviewReader({
+          settings,
+          trustedProxyHops: 1,
+          exchange: (grant, { repositoryId, runId }, challengeDigest) =>
+            client.exchange(readerExchangePath, { repositoryId, runId, grant, challengeDigest }),
+          authorizeFile: (access, { repositoryId, runId }, path, allowEntryPointFallback) =>
+            client.authorizeFile(readerAuthorizePath, {
+              access,
+              repositoryId,
+              runId,
+              path,
+              allowEntryPointFallback,
+            }),
+          readArtifact: (key) => storage.read(key),
+        }),
+      )
+
+      writer.storage.write.mockImplementationOnce(async (key, bytes) => {
+        const pending = await fixture.findBuild()
+        expect(pending).toMatchObject({ state: "successful", privatePreviewState: "pending" })
+        await expectPrivatePreviewHidden(pending, address)
+        const response = await post(
+          hub,
+          address.launch,
+          { start: "one-click", buildId: pending.id },
+          settings.hubOrigin,
+          hubCookie,
+        )
+        expect(response.status).toBe(404)
+        await expect(storage.read(key)).resolves.toEqual({ status: "not-found" })
+        return storage.write(key, bytes)
+      })
+      await expect(fixture.importRun(undefined, writer)).resolves.toEqual({
+        dist: "imported",
+        screenshots: "attached",
+      })
+
+      const build = await fixture.findBuild()
+      expect(build).toMatchObject({ state: "successful", privatePreviewState: "ready" })
+      expect(build.artifacts.map(({ path }) => path)).toEqual([
+        "dist/assets/app.bin",
+        "dist/index.html",
+        "dist/replica-preview-base.json",
+        "screenshots/desktop.png",
+        "templates.json",
+      ])
+      const served = build.artifacts.filter(({ path }) =>
+        ["dist/assets/app.bin", "dist/index.html"].includes(path),
+      )
+      expect(writer.storage.write.mock.calls.map(([key]) => key).sort()).toEqual(
+        served.map(({ storageKey }) => storageKey).sort(),
+      )
+      await expect(readPrivatePreviewAvailability(build, address)).resolves.toEqual([
+        launch,
+        launch,
+        build.id,
+      ])
+
+      const assetPath = `${address.mount}assets/app.bin`
+      const oneClick = { start: "one-click", buildId: build.id }
+      expect((await post(hub, address.launch, oneClick, settings.hubOrigin)).status).toBe(401)
+
+      // One click on the Build page reaches the exact Build without a confirmation page.
+      const intent = await formValue(
+        await post(hub, address.launch, oneClick, settings.hubOrigin, hubCookie),
+        `${settings.readerOrigin}${address.begin}`,
+        "intent",
+      )
+      const begun = await post(reader, address.begin, { intent }, settings.hubOrigin)
+      const challengeCookie = begun.headers.getSetCookie()[0]!.split(";")[0]!
+      const continuation = await formValue(
+        begun,
+        `${settings.hubOrigin}${address.launchReturn}`,
+        "continuation",
+      )
+      // The same-site return carries the Hub session, so Hub issues the handoff directly.
+      const handoff = await post(
+        hub,
+        address.launchReturn,
+        { continuation },
+        settings.readerOrigin,
+        hubCookie,
+      )
+      const ticket = await formValue(
+        handoff,
+        `${settings.readerOrigin}${address.exchange}`,
+        "grant",
+      )
+      const replay = await post(
+        hub,
+        address.launchReturn,
+        { continuation },
+        settings.readerOrigin,
+        hubCookie,
+      )
+      expect(replay.status).toBe(404)
+      const exchanged = await post(
+        reader,
+        address.exchange,
+        { grant: ticket },
+        settings.hubOrigin,
+        challengeCookie,
+      )
+      expect(exchanged.status).toBe(303)
+      expect(exchanged.headers.get("location")).toBe(address.mount)
+      const readerCookies = exchanged.headers.getSetCookie().map((value) => value.split(";")[0]!)
+      const readerCookie = readerCookies.find((value) =>
+        value.startsWith(`__Secure-replica-preview-${repositoryId}-`),
+      )!
+      const browserCookie = readerCookies.find((value) =>
+        value.startsWith("__Host-replica-preview-browser="),
+      )!
+      const markerCookie = readerCookies.find((value) =>
+        value.startsWith("__Secure-replica-preview-build-"),
+      )!
+
+      const file = await fetch(`${reader}${assetPath}`, {
+        headers: { cookie: `${readerCookie}; ${browserCookie}` },
+      })
+      expect(file.status).toBe(200)
+      expect(Buffer.from(await file.arrayBuffer())).toEqual(asset)
+      expect((await fetch(`${reader}${assetPath}`)).status).toBe(404)
+
+      for (const path of [address.mount, `${address.mount}settings/display`]) {
+        const page = await fetch(`${reader}${path}`, {
+          headers: { cookie: `${readerCookie}; ${browserCookie}`, "sec-fetch-dest": "document" },
+        })
+        expect(page.status).toBe(200)
+        expect(await page.text()).toBe("<h1>Home</h1>")
+      }
+
+      // After the reader session ends, an in-prototype navigation renews and keeps its route.
+      await prisma.privatePreviewAccess.updateMany({
+        where: { buildId: build.id },
+        data: { expiresAt: new Date(Date.now() - 1_000) },
+      })
+      const destination = `${address.mount}settings/display?tab=2`
+      const navigation = await navigate(`${reader}${destination}`, {
+        cookie: `${readerCookie}; ${markerCookie}; ${browserCookie}`,
+        "sec-fetch-site": "same-origin",
+      })
+      const resumeCookie = navigation.headers.getSetCookie()[0]!.split(";")[0]!
+      const resume = await formValue(
+        navigation,
+        `${settings.hubOrigin}${address.launchReturn}`,
+        "resume",
+      )
+      const signedOut = await post(hub, address.launchReturn, { resume }, settings.readerOrigin)
+      expect(signedOut.status).toBe(303)
+      expect(signedOut.headers.get("location")).toBe("/")
+      const renewalHandoff = await post(
+        hub,
+        address.launchReturn,
+        { resume },
+        settings.readerOrigin,
+        hubCookie,
+      )
+      const exchangeAction = `${settings.readerOrigin}${address.exchange}`
+      // Hub returns the signed renewal state beside the grant, as the browser's form would.
+      const renewal = await formValue(renewalHandoff.clone(), exchangeAction, "grant")
+      const echoed = await formValue(renewalHandoff, exchangeAction, "resume")
+      expect(echoed).toBe(resume)
+      const renewed = await post(
+        reader,
+        address.exchange,
+        { grant: renewal, resume: echoed },
+        settings.hubOrigin,
+        `${resumeCookie}; ${browserCookie}`,
+      )
+      expect(renewed.status).toBe(303)
+      expect(renewed.headers.get("location")).toBe(destination)
+      const renewedCookie = renewed.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0]!)
+        .find((value) => value.startsWith(`__Secure-replica-preview-${repositoryId}-`))!
+      const page = await fetch(`${reader}${destination}`, {
+        headers: { cookie: `${renewedCookie}; ${browserCookie}`, "sec-fetch-dest": "document" },
+      })
+      expect(page.status).toBe(200)
+      expect(await page.text()).toBe("<h1>Home</h1>")
+    })
+
+    it.each([
+      { condition: "another configured repository", otherWriterRepository: true },
+      { condition: "a marker for another repository", markerRepositoryOffset: 1 },
+      { condition: "a marker for another run", markerRunOffset: 1 },
+      { condition: "a missing trailing slash", noTrailingSlash: true },
+      { condition: "no marker", noMarker: true },
+      { condition: "a local repository", local: true },
+      { condition: "a branch outside proto/", headBranch: "prototype/welcome" },
+    ])(
+      "does not publish for $condition",
+      async ({
+        otherWriterRepository,
+        markerRepositoryOffset = 0,
+        markerRunOffset = 0,
+        noTrailingSlash,
+        noMarker,
+        local,
+        headBranch,
+      }) => {
+        const fixture = await createPrototypeFixture()
+        if (headBranch) fixture.run.headBranch = headBranch
+        const { repositoryId, id } = fixture.run
+        const address = privatePreviewAddress(String(repositoryId), String(id))!
+        const { writer } = createPrivatePreviewDestination(
+          otherWriterRepository ? repositoryId + 1 : repositoryId,
+        )
+        if (local) {
+          await prisma.repository.update({
+            where: { githubRepositoryId: repositoryId },
+            data: { localPath: "/synthetic/repository" },
+          })
+        }
+        const basePath = `/previews/github/${repositoryId + markerRepositoryOffset}/${id + markerRunOffset}${noTrailingSlash ? "" : "/"}`
+        fixture.packages.set(
+          distArtifactName,
+          noMarker ? distPackage() : privatePreviewPackage(basePath),
+        )
+
+        await expect(fixture.importRun(undefined, writer)).resolves.toMatchObject({
+          dist: "imported",
+        })
+
+        const build = await fixture.findBuild()
+        expect(build.state).toBe("successful")
+        expect(writer.storage.read).not.toHaveBeenCalled()
+        expect(writer.storage.write).not.toHaveBeenCalled()
+        await expectPrivatePreviewHidden(build, address)
+      },
+    )
+
+    it("keeps a partial publication private until the owner retries with the retained dist bytes", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id } = fixture.run
+      const address = privatePreviewAddress(String(repositoryId), String(id))!
+      const { storage, writer } = createPrivatePreviewDestination(repositoryId)
+      writer.storage.write
+        .mockResolvedValue({ status: "unavailable" })
+        .mockImplementationOnce(storage.write.bind(storage))
+      fixture.packages.set(distArtifactName, privatePreviewPackage(address.mount))
+      fixture.run.status = "completed"
+      fixture.run.conclusion = "success"
+
+      await expect(fixture.importRun(undefined, writer)).rejects.toThrow()
+
+      const build = await fixture.findBuild()
+      expect(build).toMatchObject({
+        state: "successful",
+        privatePreviewState: "pending",
+        workflowCompletedAt: fixture.run.updatedAt,
+      })
+      const [storedKey] = writer.storage.write.mock.calls[0]!
+      await expect(storage.read(storedKey)).resolves.toMatchObject({ status: "ok" })
+      await expect(
+        readBuildPreviewFile(
+          { acceptsHtml: false, buildId: build.id, requestPath: "/assets/app.bin" },
+          {
+            storage: fixture.storage,
+            findArtifact: (buildId, file) => findBuildArtifact(prisma, buildId, file),
+          },
+        ),
+      ).resolves.toMatchObject({ status: "ok", bytes: Buffer.from([0, 255, 9]) })
+      await expectPrivatePreviewHidden(build, address)
+
+      writer.storage.read.mockClear()
+      writer.storage.write.mockClear().mockImplementation(storage.write.bind(storage))
+      fixture.run.id = id + 1
+      const contributor = privatePreviewAddress(String(repositoryId), String(fixture.run.id))!
+      fixture.packages.set(distArtifactName, privatePreviewPackage(contributor.mount))
+      fixture.packages.set(screenshotArtifactName, screenshotPackage(build.distDigest!))
+      await expect(fixture.importRun(undefined, writer)).resolves.toEqual({
+        dist: "unchanged",
+        screenshots: "attached",
+      })
+      expect(writer.storage.read).not.toHaveBeenCalled()
+      expect(writer.storage.write).not.toHaveBeenCalled()
+      await expect(findPrivatePreviewTarget(prisma, contributor)).resolves.toBeNull()
+      await expectPrivatePreviewHidden(build, address)
+
+      fixture.run.id = id
+      fixture.packages.set(distArtifactName, privatePreviewPackage(address.mount, Buffer.from([5])))
+      await expect(fixture.importRun(undefined, writer)).resolves.toMatchObject({
+        dist: "unchanged",
+      })
+
+      expect(await fixture.findBuild()).toMatchObject({
+        id: build.id,
+        privatePreviewState: "ready",
+        distDigest: build.distDigest,
+      })
+      for (const { path, storageKey } of build.artifacts) {
+        if (path !== "dist/assets/app.bin" && path !== "dist/index.html") continue
+        const original = await fixture.storage.read(storageKey)
+        expect(original.status).toBe("ok")
+        await expect(storage.read(storageKey)).resolves.toEqual(original)
+      }
+      const launch = `https://hub.example.com/api/private-preview/launch/${repositoryId}/${id}`
+      await expect(readPrivatePreviewAvailability(build, address)).resolves.toEqual([
+        launch,
+        launch,
+        build.id,
+      ])
+    })
+
+    it("does not replace conflicting destination bytes or expose the Build", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id } = fixture.run
+      const address = privatePreviewAddress(String(repositoryId), String(id))!
+      const { storage, writer } = createPrivatePreviewDestination(repositoryId)
+      const collision = Buffer.from([0, 80, 9])
+      fixture.packages.set(distArtifactName, privatePreviewPackage(address.mount))
+      const writeSource = fixture.storage.write.bind(fixture.storage)
+      const asset = Buffer.from([0, 255, 9])
+      vi.spyOn(fixture.storage, "write").mockImplementation(async (key, bytes) => {
+        if (Buffer.from(bytes).equals(asset)) await storage.write(key, collision)
+        return writeSource(key, bytes)
+      })
+
+      await expect(fixture.importRun(undefined, writer)).rejects.toThrow()
+
+      const build = await fixture.findBuild()
+      expect(build).toMatchObject({ state: "successful", privatePreviewState: "pending" })
+      const { storageKey } = build.artifacts.find(({ path }) => path === "dist/assets/app.bin")!
+      await expect(storage.read(storageKey)).resolves.toEqual({ status: "ok", bytes: collision })
+      await expect(fixture.storage.read(storageKey)).resolves.toEqual({
+        status: "ok",
+        bytes: asset,
+      })
+      await expectPrivatePreviewHidden(build, address)
+    })
+
+    it("replays only the exact owning run after normal import recovery has stopped", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id: runId } = fixture.run
+      const address = privatePreviewAddress(String(repositoryId), String(runId))!
+      const { storage: destination, writer } = createPrivatePreviewDestination(repositoryId)
+      writer.storage.write.mockResolvedValue({ status: "unavailable" })
+      const dist = privatePreviewPackage(address.mount)
+      fixture.packages.set(distArtifactName, dist)
+      fixture.packages.set(
+        screenshotArtifactName,
+        screenshotPackage(extractDistPackage(dist).distDigest),
+      )
+      fixture.run.status = "completed"
+      fixture.run.conclusion = "success"
+
+      await expect(fixture.importRun(undefined, writer)).rejects.toThrow()
+
+      const before = await fixture.findBuild()
+      const buildId = before.id
+      const target = { repositoryId, runId, buildId }
+      expect(before).toMatchObject({
+        state: "successful",
+        privatePreviewState: "pending",
+        workflowCompletedAt: fixture.run.updatedAt,
+      })
+      expect(before.artifacts).toContainEqual(
+        expect.objectContaining({ path: "screenshots/desktop.png" }),
+      )
+      function readReceipts() {
+        return prisma.gitHubBuildRunCompletion.findMany({
+          where: { buildId },
+          orderBy: { githubWorkflowRunId: "asc" },
+        })
+      }
+      await expect(readReceipts()).resolves.toEqual([
+        expect.objectContaining({
+          githubWorkflowRunId: BigInt(runId),
+          runAttempt: fixture.run.runAttempt,
+          completedAt: fixture.run.updatedAt,
+        }),
+      ])
+      const contributorRunId = runId + 1
+      await prisma.gitHubBuildRunCompletion.create({
+        data: {
+          buildId,
+          githubWorkflowRunId: BigInt(contributorRunId),
+          runAttempt: 1,
+          completedAt: fixture.run.updatedAt,
+        },
+      })
+      const receipts = await readReceipts()
+      await expect(
+        listGitHubBuildsAwaitingImport(prisma, { createdAfter: new Date(0) }),
+      ).resolves.not.toContainEqual({ githubRepositoryId: repositoryId, runId })
+      const author = await prisma.user.create({ data: {} })
+      const thread = await prisma.reviewThread.create({
+        data: {
+          repositoryId: fixture.repository.id,
+          prototypeId: before.prototypeId,
+          buildId,
+          anchor: { schemaVersion: 1, kind: "element", selector: "#content" },
+          comments: {
+            create: { authorId: author.id, authorLogin: "octocat", body: "Retained review" },
+          },
+        },
+        include: { comments: true },
+      })
+      const originals = await Promise.all(
+        before.artifacts.map(async ({ path, storageKey }) => ({
+          path,
+          storageKey,
+          original: await fixture.storage.read(storageKey),
+        })),
+      )
+
+      fixture.packages.clear()
+      const sourceRead = vi.spyOn(fixture.storage, "read")
+      const replay = await preparePrivatePreviewReplay(fixture.storage, destination)
+      for (const [wrongTarget, enabledFor] of [
+        [target, undefined],
+        [{ ...target, repositoryId: repositoryId + 1 }, repositoryId],
+        [{ ...target, runId: contributorRunId }, repositoryId],
+        [{ ...target, buildId: randomUUID() }, repositoryId],
+      ] as const) {
+        const denied = await replay(wrongTarget, enabledFor)
+        expect(denied).toMatchObject({ exitCode: 1, stdout: "", blobCalls: 0 })
+        expect(denied.stderr).toMatch(/\S/)
+      }
+
+      const sourceError = new Error("synthetic backend details")
+      sourceRead.mockRejectedValueOnce(sourceError)
+      const failed = await replay(target, repositoryId)
+      expect(failed).toMatchObject({ exitCode: 1, stdout: "" })
+      const warning = failed.stderr.split("\n").find((line) => line.startsWith("{"))
+      expect(JSON.parse(warning ?? "null")).toMatchObject({
+        level: 40,
+        buildId,
+        runId: String(runId),
+        stage: "verify-source",
+        reason: "source-unavailable",
+      })
+      expect(failed.stderr).not.toContain(sourceError.message)
+      await expect(fixture.findBuild(buildId)).resolves.toEqual(before)
+      for (const { storageKey } of originals) {
+        await expect(destination.read(storageKey)).resolves.toEqual({ status: "not-found" })
+      }
+
+      const result = await replay(target, repositoryId)
+      expect(result.exitCode).toBeUndefined()
+      expect(result.stdout.trimEnd().split("\n")).toHaveLength(1)
+      expect(JSON.parse(result.stdout)).toEqual({ status: "ready", buildId, runId: String(runId) })
+      expect(JSON.parse(result.stderr)).toMatchObject({ level: 30, buildId, runId: String(runId) })
+      const after = await fixture.findBuild(buildId)
+      expect(after).toEqual({ ...before, updatedAt: after.updatedAt, privatePreviewState: "ready" })
+      await expect(readReceipts()).resolves.toEqual(receipts)
+      await expect(
+        prisma.reviewThread.findUniqueOrThrow({
+          where: { id: thread.id },
+          include: { comments: true },
+        }),
+      ).resolves.toEqual(thread)
+      for (const { path, storageKey, original } of originals) {
+        if (original.status !== "ok") throw new Error(`Missing retained fixture artifact: ${path}`)
+        await expect(fixture.storage.read(storageKey)).resolves.toEqual(original)
+        const served = path === "dist/assets/app.bin" || path === "dist/index.html"
+        await expect(destination.read(storageKey)).resolves.toEqual(
+          served
+            ? { status: "ok", bytes: Uint8Array.from(original.bytes) }
+            : { status: "not-found" },
+        )
+      }
+      await expect(replay(target, repositoryId)).resolves.toEqual({
+        ...result,
+        stderr: "",
+        blobCalls: 0,
+      })
+    })
+
+    it("writes nothing when retained source bytes no longer match the imported dist digest", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id } = fixture.run
+      const address = privatePreviewAddress(String(repositoryId), String(id))!
+      const { writer } = createPrivatePreviewDestination(repositoryId)
+      const original = Buffer.from([0, 255, 9])
+      fixture.packages.set(distArtifactName, privatePreviewPackage(address.mount, original))
+      const readSource = fixture.storage.read.bind(fixture.storage)
+      vi.spyOn(fixture.storage, "read").mockImplementation(async (key) => {
+        const stored = await readSource(key)
+        return stored.status === "ok" && original.equals(stored.bytes)
+          ? { status: "ok", bytes: Buffer.from([0, 80, 9]) }
+          : stored
+      })
+
+      await expect(fixture.importRun(undefined, writer)).rejects.toThrow()
+
+      expect(writer.storage.write).not.toHaveBeenCalled()
+      expect(await fixture.findBuild()).toMatchObject({
+        state: "successful",
+        privatePreviewState: "pending",
+      })
+    })
+
+    it("does not backfill an earlier compatible Build when publishing is enabled", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id } = fixture.run
+      const address = privatePreviewAddress(String(repositoryId), String(id))!
+      fixture.packages.set(distArtifactName, privatePreviewPackage(address.mount))
+
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+      const build = await fixture.findBuild()
+      expect(build).toMatchObject({ state: "successful", privatePreviewState: null })
+
+      const { storage: destination, writer } = createPrivatePreviewDestination(repositoryId)
+      await expect(fixture.importRun(undefined, writer)).resolves.toMatchObject({
+        dist: "unchanged",
+      })
+
+      expect(writer.storage.read).not.toHaveBeenCalled()
+      expect(writer.storage.write).not.toHaveBeenCalled()
+      expect(await fixture.findBuild()).toMatchObject({ id: build.id, privatePreviewState: null })
+      await expectPrivatePreviewHidden(build, address)
+
+      const replay = await preparePrivatePreviewReplay(fixture.storage, destination)
+      const denied = await replay({ repositoryId, runId: id, buildId: build.id }, repositoryId)
+      expect(denied).toMatchObject({ exitCode: 1, stdout: "", blobCalls: 0 })
+      expect(denied.stderr).toMatch(/\S/)
+      await expect(fixture.findBuild(build.id)).resolves.toEqual(build)
+    })
+
+    it("prepares a retained Build only for its exact enabled repository, owning run, Build, and digest", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id: runId } = fixture.run
+      fixture.run.status = "completed"
+      fixture.run.conclusion = "success"
+      const address = privatePreviewAddress(String(repositoryId), String(runId))!
+      const asset = Buffer.from([8, 0, 5])
+      const archive = privatePreviewPackage(address.mount, asset)
+      const { distDigest } = extractDistPackage(archive)
+      fixture.packages.set(distArtifactName, archive)
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+
+      const before = await fixture.findBuild()
+      expect(before).toMatchObject({ state: "successful", privatePreviewState: null, distDigest })
+      const target = { repositoryId, runId, buildId: before.id }
+      const destination = createImmutableStorage()
+      const replay = await preparePrivatePreviewReplay(fixture.storage, destination)
+      fixture.packages.clear()
+      for (const [requested, enabledFor, digest] of [
+        [target, undefined, distDigest],
+        [target, repositoryId + 1, distDigest],
+        [{ ...target, repositoryId: repositoryId + 1 }, repositoryId, distDigest],
+        [{ ...target, runId: runId + 1 }, repositoryId, distDigest],
+        [{ ...target, buildId: randomUUID() }, repositoryId, distDigest],
+        [target, repositoryId, `sha256:${"f".repeat(64)}`],
+      ] as const) {
+        await expect(replay(requested, enabledFor, digest)).resolves.toMatchObject({
+          exitCode: 1,
+          stdout: "",
+          blobCalls: 0,
+        })
+        await expect(fixture.findBuild(before.id)).resolves.toEqual(before)
+      }
+
+      const write = destination.write.bind(destination)
+      vi.spyOn(destination, "write").mockImplementationOnce(async (key, bytes) => {
+        await expect(fixture.findBuild(before.id)).resolves.toMatchObject({
+          privatePreviewState: "pending",
+        })
+        await expectPrivatePreviewHidden(before, address)
+        return write(key, bytes)
+      })
+      const result = await replay(target, repositoryId, distDigest)
+      expect(result.exitCode).toBeUndefined()
+      expect(JSON.parse(result.stdout)).toEqual({
+        buildId: before.id,
+        runId: String(runId),
+        status: "ready",
+      })
+      const after = await fixture.findBuild(before.id)
+      expect(after).toEqual({ ...before, updatedAt: after.updatedAt, privatePreviewState: "ready" })
+      const file = before.artifacts.find(({ path }) => path === "dist/assets/app.bin")!
+      const copied = await destination.read(file.storageKey)
+      expect(copied.status).toBe("ok")
+      if (copied.status === "ok") expect(Buffer.from(copied.bytes)).toEqual(asset)
+      await expect(findPrivatePreviewTarget(prisma, address)).resolves.toMatchObject({
+        buildId: before.id,
+      })
+      await expect(replay(target, repositoryId, distDigest)).resolves.toEqual({
+        ...result,
+        stderr: "",
+        blobCalls: 0,
+      })
+    })
+
+    it("does not prepare a retained Build when its owning run gains another Build during verification", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id: runId } = fixture.run
+      const address = privatePreviewAddress(String(repositoryId), String(runId))!
+      const archive = privatePreviewPackage(address.mount)
+      const { distDigest } = extractDistPackage(archive)
+      fixture.packages.set(distArtifactName, archive)
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+      const before = await fixture.findBuild()
+      const destination = createImmutableStorage()
+      const replay = await preparePrivatePreviewReplay(fixture.storage, destination)
+      const readSource = fixture.storage.read.bind(fixture.storage)
+      vi.spyOn(fixture.storage, "read").mockImplementationOnce(async (key) => {
+        await prisma.prototype.create({
+          data: {
+            repositoryId: fixture.repository.id,
+            branchName: "proto/competing",
+            builds: {
+              create: {
+                number: 1,
+                state: "successful",
+                githubWorkflowRunId: BigInt(runId),
+                githubWorkflowRunAttempt: 1,
+              },
+            },
+          },
+        })
+        return readSource(key)
+      })
+
+      const skipped = await replay(
+        { repositoryId, runId, buildId: before.id },
+        repositoryId,
+        distDigest,
+      )
+
+      expect(skipped).toMatchObject({ exitCode: 1, stdout: "" })
+      expect(skipped.stderr).not.toContain("database-error")
+      await expect(fixture.findBuild(before.id)).resolves.toEqual(before)
+      for (const { storageKey } of before.artifacts) {
+        await expect(destination.read(storageKey)).resolves.toEqual({ status: "not-found" })
+      }
+    })
+
+    it("keeps a prepared Build pending without overwriting a conflicting preview object", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id: runId } = fixture.run
+      const address = privatePreviewAddress(String(repositoryId), String(runId))!
+      const archive = privatePreviewPackage(address.mount)
+      const { distDigest } = extractDistPackage(archive)
+      fixture.packages.set(distArtifactName, archive)
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+      const before = await fixture.findBuild()
+      const { storageKey } = before.artifacts.find(({ path }) => path === "dist/assets/app.bin")!
+      const destination = createImmutableStorage()
+      const collision = Buffer.from([0, 80, 9])
+      await destination.write(storageKey, collision)
+      const replay = await preparePrivatePreviewReplay(fixture.storage, destination)
+
+      const failed = await replay(
+        { repositoryId, runId, buildId: before.id },
+        repositoryId,
+        distDigest,
+      )
+
+      expect(failed).toMatchObject({ exitCode: 1, stdout: "" })
+      const warning = failed.stderr.split("\n").find((line) => line.startsWith("{"))
+      expect(JSON.parse(warning ?? "null")).toMatchObject({
+        stage: "copy-files",
+        reason: "destination-conflict",
+      })
+      await expect(destination.read(storageKey)).resolves.toEqual({
+        status: "ok",
+        bytes: collision,
+      })
+      await expect(fixture.findBuild(before.id)).resolves.toMatchObject({
+        privatePreviewState: "pending",
+      })
+      await expectPrivatePreviewHidden(before, address)
+    })
+  })
+
   it("imports a selected custom caller from its webhook without letting a competing selected workflow replace its dist", async () => {
     const fixture = await createFixture()
     fixture.workflowPaths.splice(
@@ -1283,14 +2257,22 @@ describe("importGitHubWorkflowRun", () => {
       where: { githubRepositoryId: fixture.run.repositoryId },
       data: { defaultBranch: fixture.run.headBranch },
     })
-    fixture.packages.set(distArtifactName, distPackage())
+    const { repositoryId, id } = fixture.run
+    const address = privatePreviewAddress(String(repositoryId), String(id))!
+    const { writer } = createPrivatePreviewDestination(repositoryId)
+    fixture.packages.set(distArtifactName, privatePreviewPackage(address.mount))
 
-    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+    await expect(fixture.importRun(undefined, writer)).resolves.toMatchObject({ dist: "imported" })
 
-    expect(await fixture.findBuild()).toMatchObject({
+    const build = await fixture.findBuild()
+    expect(build).toMatchObject({
       state: "successful",
+      privatePreviewState: null,
       prototype: { replica: true, registeredAt: null },
     })
+    expect(writer.storage.read).not.toHaveBeenCalled()
+    expect(writer.storage.write).not.toHaveBeenCalled()
+    await expect(findPrivatePreviewTarget(prisma, address)).resolves.toBeNull()
     await expect(fixture.findAnalyticsEvents()).resolves.toEqual([])
   })
 

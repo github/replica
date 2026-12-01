@@ -89,6 +89,17 @@ describe("deleteExpiredLearningRuns()", () => {
         createdAt: new Date("2026-03-01T09:00:00Z"),
       },
     })
+    const latestNotes = await prisma.learningRun.create({
+      data: {
+        repositoryId,
+        scheduled: true,
+        reviewCommentsDue: false,
+        state: "SUCCEEDED",
+        startedAt: new Date("2026-04-01T09:00:00Z"),
+        finishedAt: new Date("2026-04-01T10:00:00Z"),
+        createdAt: new Date("2026-04-01T09:00:00Z"),
+      },
+    })
 
     await deleteExpiredLearningRuns(prisma, new Date("2026-08-20T10:00:00Z"))
 
@@ -96,7 +107,9 @@ describe("deleteExpiredLearningRuns()", () => {
       where: { repositoryId },
       select: { id: true },
     })
-    expect(new Set(retained.map(({ id }) => id))).toEqual(new Set([latestSuccess.id, latestRun.id]))
+    expect(new Set(retained.map(({ id }) => id))).toEqual(
+      new Set([latestSuccess.id, latestRun.id, latestNotes.id]),
+    )
     await expect(prisma.learningRun.findUnique({ where: { id: oldest.id } })).resolves.toBeNull()
   })
 })

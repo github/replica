@@ -6,6 +6,7 @@ import { logger } from "./integrations/pino"
 import { runApi } from "./run-api"
 import { startServerProcesses } from "./start-server-processes"
 import { parseRuntimeConfig } from "./utils/parse-runtime-config"
+import { runJobWorker } from "./workers/run-job-worker"
 
 vi.mock("./domains/artifacts/create-configured-artifact-storage", () => ({
   createConfiguredArtifactStorage: vi.fn(),
@@ -26,7 +27,6 @@ vi.mock("./routes/api/public-sharing/create-public-sharing-route-dependencies/in
 vi.mock("./scripts/setup", () => ({ setup: vi.fn() }))
 vi.mock("./start-server-processes", () => ({ startServerProcesses: vi.fn() }))
 vi.mock("./utils/parse-runtime-config", () => ({ parseRuntimeConfig: vi.fn() }))
-vi.mock("./workers/configuration", () => ({ jobProcessors: {} }))
 vi.mock("./workers/run-job-worker", () => ({ runJobWorker: vi.fn() }))
 
 const apiConfiguration = {
@@ -85,6 +85,53 @@ describe("server runtime", () => {
     )
   })
 
+  it("refuses the on-demand runtime before starting a worker with an invalid preview writer", async () => {
+    vi.stubEnv("HUB_PRIVATE_PREVIEW_WRITE_ENABLED", "true")
+    vi.stubEnv("HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID", "not-a-repository-id")
+    vi.mocked(parseRuntimeConfig).mockReturnValue({
+      ...apiConfiguration,
+      mode: "on-demand",
+      databaseUrl: "postgresql://hub.example.test/replica",
+    })
+
+    await expect(import(".")).rejects.toThrow("Unexpected process exit: 1")
+
+    expect(runJobWorker).not.toHaveBeenCalled()
+    expect(logger.fatal).toHaveBeenCalledWith(
+      expect.stringContaining("HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID"),
+    )
+  })
+
+  it("refuses public sharing while Hub uses a generated hostname unless the override is set", async () => {
+    const exportSettings = {
+      HUB_APPLICATION_ORIGIN: "https://hub.blue-sky.eastus.azurecontainerapps.io",
+      HUB_PUBLIC_SHARE_ENABLED: "true",
+      HUB_PUBLIC_SHARE_ORIGIN: "https://share.example.net",
+      HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares",
+      HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+    }
+    for (const [key, value] of Object.entries(exportSettings)) vi.stubEnv(key, value)
+    vi.mocked(parseRuntimeConfig).mockReturnValue({ ...apiConfiguration, hasArtifactStorage: true })
+
+    await expect(import(".")).rejects.toThrow("Unexpected process exit: 1")
+    expect(runApi).not.toHaveBeenCalled()
+    expect(logger.fatal).toHaveBeenCalledWith(
+      expect.stringContaining("generated azurecontainerapps.io hostname"),
+    )
+
+    vi.resetModules()
+    vi.mocked(logger.fatal).mockClear()
+    vi.stubEnv("HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE", "true")
+    // Startup then stops for the missing database, after accepting the sharing settings.
+    await expect(import(".")).rejects.toThrow("Unexpected process exit: 1")
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining("HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE"),
+    )
+    expect(logger.fatal).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("DATABASE_URL is required"),
+    )
+  })
+
   it("reports the invalid learning root that prevents startup", async () => {
     vi.stubEnv("REPLICA_LEARNING_ROOT", "public/learning")
 
@@ -136,6 +183,7 @@ describe("server runtime", () => {
     const disableAuthenticationProviders = vi.fn().mockResolvedValue(undefined)
     const githubSetup = { readStatus: vi.fn() }
     configureSharedSettings()
+    vi.stubEnv("HUB_TRUSTED_PROXY_HOPS", undefined)
     vi.mocked(parseRuntimeConfig).mockReturnValue({
       ...apiConfiguration,
       databaseUrl: "postgresql://hub.example.test/replica",
@@ -153,7 +201,12 @@ describe("server runtime", () => {
 
     expect(disableAuthenticationProviders).toHaveBeenCalledOnce()
     expect(runApi).toHaveBeenCalledWith(
-      expect.objectContaining({ authentication: undefined, githubSetup, product: undefined }),
+      expect.objectContaining({
+        authentication: undefined,
+        githubSetup,
+        product: undefined,
+        trustedProxyHops: 0,
+      }),
     )
   })
 
@@ -266,6 +319,7 @@ describe("server runtime", () => {
     vi.stubEnv("HUB_AUTHENTICATION_ENCRYPTION_KEY", "")
     vi.stubEnv("HUB_BOOTSTRAP_SECRET", "")
     vi.stubEnv("HUB_LOCAL_SIGN_IN", "true")
+    vi.stubEnv("HUB_TRUSTED_PROXY_HOPS", undefined)
     vi.stubEnv("NODE_ENV", "development")
     vi.mocked(parseRuntimeConfig).mockReturnValue({
       ...apiConfiguration,
@@ -310,7 +364,13 @@ describe("server runtime", () => {
       { scopeGitHubMembers: false },
     )
     expect(runApi).toHaveBeenCalledWith(
-      expect.objectContaining({ authentication, copilotConnection, learnings, product }),
+      expect.objectContaining({
+        authentication,
+        copilotConnection,
+        learnings,
+        product,
+        trustedProxyHops: 0,
+      }),
     )
   })
 
@@ -324,6 +384,68 @@ describe("server runtime", () => {
     expect(logger.fatal).toHaveBeenCalledWith(
       "DATABASE_URL is required when authentication settings are configured.",
     )
+  })
+
+  it.each([
+    { provider: "GitHub", mode: "api", hops: undefined, label: "omitted" },
+    { provider: "Entra", mode: "combined", hops: "0", label: "zero" },
+  ] as const)(
+    "rejects HTTPS authentication before creating $provider providers in $mode mode with $label proxy hops",
+    async ({ provider, mode, hops }) => {
+      const createAuthenticationRouteDependencies = vi
+        .fn()
+        .mockRejectedValue(new Error("Unexpected provider creation"))
+      const disableAuthenticationProviders = vi.fn()
+      configureSharedSettings()
+      if (provider === "GitHub") {
+        configureGitHubApp()
+      } else {
+        vi.stubEnv("ENTRA_OIDC_CLIENT_AUTHENTICATION", "client-secret")
+        vi.stubEnv("ENTRA_OIDC_CLIENT_ID", "00000000-0000-4000-8000-000000000001")
+        vi.stubEnv("ENTRA_OIDC_CLIENT_SECRET", "synthetic-client-secret")
+        vi.stubEnv(
+          "ENTRA_OIDC_ISSUER",
+          "https://login.microsoftonline.com/00000000-0000-4000-8000-000000000002/v2.0",
+        )
+        vi.stubEnv("ENTRA_OIDC_PROVIDER_REVISION", "1")
+      }
+      vi.stubEnv("HUB_TRUSTED_PROXY_HOPS", hops)
+      vi.mocked(parseRuntimeConfig).mockReturnValue({
+        ...apiConfiguration,
+        mode,
+        databaseUrl: "postgresql://hub.example.test/replica",
+      })
+      vi.doMock("./routes/api/auth/create-authentication-route-dependencies/index.ts", () => ({
+        createAuthenticationRouteDependencies,
+        disableAuthenticationProviders,
+      }))
+
+      await expect(import("./index.ts")).rejects.toThrow("Unexpected process exit: 1")
+
+      expect(createAuthenticationRouteDependencies).not.toHaveBeenCalled()
+      expect(disableAuthenticationProviders).not.toHaveBeenCalled()
+      expect(logger.fatal).toHaveBeenCalledWith(expect.stringContaining("HUB_TRUSTED_PROXY_HOPS"))
+      expect(runApi).not.toHaveBeenCalled()
+      expect(startServerProcesses).not.toHaveBeenCalled()
+    },
+  )
+
+  it("starts the scheduled worker without HTTPS authentication proxy hops", async () => {
+    configureSharedSettings()
+    configureGitHubApp()
+    vi.stubEnv("HUB_TRUSTED_PROXY_HOPS", "0")
+    vi.mocked(parseRuntimeConfig).mockReturnValue({
+      ...apiConfiguration,
+      mode: "scheduled",
+      databaseUrl: "postgresql://hub.example.test/replica",
+    })
+
+    await expect(import("./index.ts")).resolves.toBeDefined()
+
+    expect(runJobWorker).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: "scheduled" }),
+    )
+    expect(runApi).not.toHaveBeenCalled()
   })
 
   it.each(["api", "combined"] as const)(
@@ -401,6 +523,7 @@ describe("server runtime", () => {
     }
     configureSharedSettings()
     configureGitHubApp()
+    vi.stubEnv("HUB_TRUSTED_PROXY_HOPS", "1")
     const copilotConnection = {
       applicationOrigin: "https://hub.example.test",
     }
@@ -465,6 +588,7 @@ describe("server runtime", () => {
         githubSetup,
         learnings,
         product,
+        trustedProxyHops: 1,
       }),
     )
   })

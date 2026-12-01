@@ -8,6 +8,8 @@ export function copilotConnectionPageData(
 ): CopilotConnectionPageData {
   const verification =
     "Hub checks your live administrator session again after Copilot answers, before saving the change."
+  const reviewCommentConsent =
+    "If deployment-wide review-comment consent is enabled, connecting or checking Copilot records your consent to learn from comments in every repository. Repository administrators can turn this off for their repository."
   return {
     administrationWorkspace: workspace,
     heading: "Copilot",
@@ -51,9 +53,10 @@ export function copilotConnectionPageData(
               ? "Check and connect Copilot"
               : "Connect Copilot",
           consequence: status.credentialIdentity
-            ? `Hub asks Copilot to verify a fresh credential for the ${status.credentialIdentity.organization} organization through GitHub App ${status.credentialIdentity.appId}. Later learning runs may send review comment text without reviewer identity. The organization's Copilot model policy, budget, and App installation revocation continue to apply.`
-            : "Hub asks Copilot to verify the configured credential. Later learning runs may send review comment text without reviewer identity. The available local providers attribute usage to the signed-in account or user-token identity.",
-          confirmLabel: "I understand and confirm connecting Copilot for this Hub.",
+            ? `Hub asks Copilot to verify a fresh credential for the ${status.credentialIdentity.organization} organization through GitHub App ${status.credentialIdentity.appId}. Later learning runs may send review comment text without reviewer identity. The organization's Copilot model policy, budget, and App installation revocation continue to apply. ${reviewCommentConsent}`
+            : `Hub asks Copilot to verify the configured credential. Later learning runs may send review comment text without reviewer identity. The available local providers attribute usage to the signed-in account or user-token identity. ${reviewCommentConsent}`,
+          confirmLabel:
+            "I understand this review-comment consent behavior and confirm connecting or checking Copilot for this Hub.",
           verification,
         },
     disconnect: status.savedConnection

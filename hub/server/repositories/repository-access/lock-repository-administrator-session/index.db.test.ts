@@ -150,6 +150,22 @@ describe("lockRepositoryAdministratorSession()", () => {
     ).resolves.toBe(true)
   })
 
+  it("authorizes the local session for a local repository with a GitHub ID", async () => {
+    const { membership, repository, sessionDigest } = await createLocalSessionAuthority()
+    await prisma.repository.update({
+      data: { githubRepositoryId: 17n },
+      where: { id: repository.id },
+    })
+
+    await expect(
+      authorize({
+        membershipId: membership.id,
+        repositoryId: repository.id,
+        sessionDigest,
+      }),
+    ).resolves.toBe(true)
+  })
+
   it("does not substitute an ordinary identity for the fixed local session", async () => {
     const { membership, repository, sessionDigest } = await createLocalSessionAuthority({
       issuer: "local",
@@ -173,15 +189,6 @@ describe("lockRepositoryAdministratorSession()", () => {
         await prisma.authenticationProvider.update({
           data: { enabled: false, selectedRevisionId: null },
           where: { id: provider.id },
-        })
-      },
-    ],
-    [
-      "GitHub-linked repository",
-      async ({ repository }: Awaited<ReturnType<typeof createLocalSessionAuthority>>) => {
-        await prisma.repository.update({
-          data: { githubRepositoryId: 17n },
-          where: { id: repository.id },
         })
       },
     ],

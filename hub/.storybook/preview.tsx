@@ -3,7 +3,7 @@ import { addons } from "storybook/preview-api"
 
 import componentUsageIndex from "virtual:storybook-component-usage"
 
-import { HubThemeProvider } from "@/hooks/use-hub-theme"
+import { HubThemeProvider } from "@/components/hub-theme-provider"
 
 import "@/tokens/base.css"
 

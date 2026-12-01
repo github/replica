@@ -4,6 +4,7 @@ import { Label } from "@primer/react-brand"
 import { BuildStateLabel } from "@components/build-state-label"
 import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ScrollingScreenshot } from "@components/scrolling-screenshot"
+import { screenshotViewportStyles } from "@utils/screenshot-viewports"
 
 import type { PrototypeCardData } from "./types"
 
@@ -29,7 +30,7 @@ export function PrototypeCard({
     <HubUserAvatar src={prototype.author.avatarUrl} size={layout === "gallery" ? 28 : 24} />
   )
   const preview = (
-    <div className="prototype-card__preview">
+    <div className="prototype-card__preview" style={screenshotViewportStyles.desktop}>
       {prototype.reviewBuild ? (
         <ScrollingScreenshot
           src={prototype.reviewBuild.screenshotSrc}
@@ -117,12 +118,8 @@ export function PrototypeCard({
           <h2 className="prototype-card__branch-name">{title}</h2>
 
           {prototype.author.url ? (
-            <a
-              href={prototype.author.url}
-              className="prototype-card__author-link"
-              aria-label={prototype.author.label}
-            >
-              {prototype.author.label}
+            <a href={prototype.author.url} className="prototype-card__author-link">
+              {prototype.author.ownerLabel}
             </a>
           ) : (
             <span className="prototype-card__author">{prototype.author.label}</span>

@@ -1,12 +1,12 @@
 import type { RequestHandler } from "express"
 import { z } from "zod"
 
-import { hubSessionCookieName } from "../../../../../integrations/express/hub-session-cookie-name/index.ts"
-import { readCookie } from "../../../../../integrations/express/read-cookie/index.ts"
+import { readHubSessionCookie } from "../../../../../integrations/express/read-hub-session-cookie/index.ts"
 import type { CurrentSessionDependencies } from "../../../auth/types.ts"
 import { readProductSession } from "../../../product/read-product-session/index.ts"
 import type { ProductRouteDependencies } from "../../../product/types.ts"
 import { authorizeHostedShareLinkRequest } from "../../authorize-hosted-share-link-request/index.ts"
+import { presentShareLinkExport } from "../../present-share-link-export/index.ts"
 import { respondPublicSharingError } from "../../respond-public-sharing-error/index.ts"
 import type { PublicSharingRouteDependencies } from "../../types.ts"
 
@@ -15,6 +15,7 @@ const bodySchema = z
     label: z.string(),
     expiration: z.enum(["one_day", "seven_days", "thirty_days"]),
     buildNumber: z.number().int().positive(),
+    password: z.string().max(1024).optional(),
   })
   .strict()
 
@@ -26,7 +27,7 @@ export function post(
   return async (request, response, next) => {
     try {
       if (sharing.hosted) response.setHeader("Cache-Control", "private, no-store")
-      const cookie = readCookie(request, hubSessionCookieName)
+      const cookie = readHubSessionCookie(request)
       const initial = await readProductSession(cookie, session)
       if (!cookie || !initial) {
         response.status(401).json({ error: "Sign in to continue." })
@@ -77,6 +78,7 @@ export function post(
         ...(hosted ? { approval: hosted.approval } : {}),
         ...body.data,
       })
+      const exportLink = presentShareLinkExport(link, sharing.publicShareOrigin)
       response.status(201).json({
         notice: "Share link created.",
         link: {
@@ -90,6 +92,7 @@ export function post(
           createdAt: link.createdAt.toISOString(),
           expiresAt: link.expiresAt.toISOString(),
           revokedAt: null,
+          ...exportLink,
         },
       })
     } catch (error) {

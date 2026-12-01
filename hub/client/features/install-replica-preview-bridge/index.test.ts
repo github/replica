@@ -7,6 +7,7 @@ import { createPreviewBridgeTestHarness } from "./create-preview-bridge-test-har
 const harness = createPreviewBridgeTestHarness()
 const { anchor, areaAnchor, bridgeWindow, dispatchMessage, message, postedMessages, renderFrames } =
   harness
+const SCOPED_REQUEST_ID = "00000000-0000-4000-8000-000000000001"
 
 beforeEach(() => onTestFinished(harness.close))
 
@@ -146,51 +147,116 @@ describe("installReplicaPreviewBridge()", () => {
     )
   })
 
-  it("keeps default-branch previews browse-only without consuming application shortcuts", () => {
-    const { parent, preview, postMessage } = bridgeWindow({ reviewEnabled: false })
-    const applicationShortcut = vi.fn()
-    preview.addEventListener("keydown", applicationShortcut)
-    for (const [key, shiftKey] of [
-      ["c", false],
-      ["h", false],
-      ["C", true],
-    ] as const) {
-      const event = new preview.KeyboardEvent("keydown", { key, shiftKey, cancelable: true })
-      preview.dispatchEvent(event)
-      expect(event.defaultPrevented).toBe(false)
+  it.each(["legacy", "scoped"])(
+    "keeps default-branch previews browse-only after a %s handshake",
+    (handshake) => {
+      const { parent, preview, postMessage } = bridgeWindow({ reviewEnabled: false })
+      const request =
+        handshake === "legacy"
+          ? message("replica:bridge:request-ready")
+          : { ...message("replica:bridge:request-navigation-ready"), requestId: SCOPED_REQUEST_ID }
+      const navigation = handshake === "legacy" ? {} : { navigationId: SCOPED_REQUEST_ID }
+      dispatchMessage(preview, parent, request)
+      expect(postMessage.mock.lastCall).toEqual([
+        {
+          protocolVersion: 1,
+          requestId: request.requestId,
+          type: "replica:bridge:ready",
+          payload: { route: { pathname: "/", search: "", hash: "" } },
+          ...navigation,
+        },
+        "http://replica.localhost:19500",
+      ])
+      if (handshake === "legacy") {
+        expect(postMessage.mock.lastCall?.[0]).not.toHaveProperty("navigationId")
+      }
+      postMessage.mockClear()
+
+      const applicationShortcut = vi.fn()
+      preview.addEventListener("keydown", applicationShortcut)
+      for (const [key, shiftKey] of [
+        ["c", false],
+        ["h", false],
+        ["C", true],
+      ] as const) {
+        const event = new preview.KeyboardEvent("keydown", { key, shiftKey, cancelable: true })
+        preview.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+      }
+      expect(applicationShortcut).toHaveBeenCalledTimes(3)
+      expect(postMessage).not.toHaveBeenCalled()
+
+      dispatchMessage(preview, parent, message("replica:bridge:select-element"))
+      dispatchMessage(preview, parent, message("replica:bridge:select-area"))
+      dispatchMessage(
+        preview,
+        parent,
+        message("replica:bridge:resolve-anchors", {
+          replace: true,
+          anchors: [{ commentId: 1, originBuild: true, anchor: anchor() }],
+        }),
+      )
+      expect(preview.document.documentElement.style.cursor).toBe("")
+      expect(preview.document.querySelector("[data-replica-bridge]")).toBeNull()
+      expect(postMessage).not.toHaveBeenCalled()
+
+      dispatchMessage(preview, parent, message("replica:bridge:set-theme", { theme: "dark" }))
+      expect(preview.document.documentElement.dataset.replicaTheme).toBe("dark")
+      preview.history.pushState({}, "", "/settings?tab=profile#name")
+      expect(postMessage.mock.lastCall).toEqual([
+        {
+          protocolVersion: 1,
+          requestId: expect.any(String) as unknown,
+          type: "replica:bridge:route-changed",
+          payload: { route: { pathname: "/settings", search: "?tab=profile", hash: "#name" } },
+          ...navigation,
+        },
+        "http://replica.localhost:19500",
+      ])
+      if (handshake === "legacy") {
+        expect(postMessage.mock.lastCall?.[0]).not.toHaveProperty("navigationId")
+      }
+    },
+  )
+
+  it("requires a v4 UUID to scope replies without changing the legacy ready response", () => {
+    const { parent, preview, postMessage } = bridgeWindow()
+    const scoped = {
+      ...message("replica:bridge:request-navigation-ready"),
+      requestId: SCOPED_REQUEST_ID,
     }
-    expect(applicationShortcut).toHaveBeenCalledTimes(3)
+
+    dispatchMessage(preview, parent, { ...scoped, requestId: "legacy-request-id" })
+    dispatchMessage(preview, parent, {
+      ...scoped,
+      requestId: "00000000-0000-1000-8000-000000000001",
+    })
+    dispatchMessage(preview, parent, { ...scoped, payload: { extra: true } })
     expect(postMessage).not.toHaveBeenCalled()
 
-    dispatchMessage(preview, parent, message("replica:bridge:select-element"))
-    dispatchMessage(preview, parent, message("replica:bridge:select-area"))
-    dispatchMessage(
-      preview,
-      parent,
-      message("replica:bridge:resolve-anchors", {
-        replace: true,
-        anchors: [{ commentId: 1, originBuild: true, anchor: anchor() }],
-      }),
-    )
-    expect(preview.document.documentElement.style.cursor).toBe("")
-    expect(preview.document.querySelector("[data-replica-bridge]")).toBeNull()
-    expect(postMessage).not.toHaveBeenCalled()
-
-    dispatchMessage(preview, parent, message("replica:bridge:set-theme", { theme: "dark" }))
-    expect(preview.document.documentElement.dataset.replicaTheme).toBe("dark")
-    dispatchMessage(preview, parent, message("replica:bridge:request-ready"))
-    expect(postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "replica:bridge:ready",
-        payload: { route: { pathname: "/", search: "", hash: "" } },
-      }),
+    dispatchMessage(preview, parent, scoped)
+    const ready = {
+      protocolVersion: 1,
+      type: "replica:bridge:ready",
+      payload: { route: { pathname: "/", search: "", hash: "" } },
+    }
+    expect(postMessage.mock.lastCall).toEqual([
+      { ...ready, requestId: SCOPED_REQUEST_ID, navigationId: SCOPED_REQUEST_ID },
       "http://replica.localhost:19500",
-    )
-    preview.history.pushState({}, "", "/settings?tab=profile#name")
-    expect(postMessage).toHaveBeenCalledWith(
+    ])
+
+    const legacy = message("replica:bridge:request-ready")
+    dispatchMessage(preview, parent, legacy)
+    expect(postMessage.mock.lastCall).toEqual([
+      { ...ready, requestId: legacy.requestId },
+      "http://replica.localhost:19500",
+    ])
+    expect(postMessage.mock.lastCall?.[0]).not.toHaveProperty("navigationId")
+    preview.history.pushState({}, "", "/settings")
+    expect(postMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({
         type: "replica:bridge:route-changed",
-        payload: { route: { pathname: "/settings", search: "?tab=profile", hash: "#name" } },
+        navigationId: SCOPED_REQUEST_ID,
       }),
       "http://replica.localhost:19500",
     )
@@ -1093,6 +1159,68 @@ describe("installReplicaPreviewBridge()", () => {
         route: { pathname: "/settings", search: "?tab=profile", hash: "" },
       },
     })
+  })
+
+  it("opens a thread's page only inside this Build's mount and only for Hub", () => {
+    const mount = "/previews/github/2001/4001/"
+    const { parent, preview, documentNavigations } = bridgeWindow({
+      mount,
+      url: `http://b1.preview.replica.localhost:19500${mount}cart`,
+    })
+    function navigate(route: Record<string, string>, origin?: string, source = parent) {
+      dispatchMessage(preview, source, message("replica:bridge:navigate", { route }), origin)
+    }
+
+    for (const pathname of [
+      "/previews/github/2001/4002/cart",
+      `${mount}../4002/`,
+      `${mount}%2e%2e/4002/`,
+      "//evil.example/",
+      "/\\evil.example/",
+      `${mount}a\u0000b`,
+      "/__replica/bridge/v3.js",
+      "https://evil.example/",
+    ])
+      navigate({ pathname, search: "", hash: "" })
+    navigate({ pathname: `${mount}cart`, search: "", hash: "/checkout" })
+    navigate({ pathname: `${mount}cart`, search: "", hash: "#/checkout" }, "http://evil.example")
+    navigate({ pathname: `${mount}cart`, search: "", hash: "#/checkout" }, undefined, preview)
+    expect(preview.location.href).toBe(`http://b1.preview.replica.localhost:19500${mount}cart`)
+    expect(documentNavigations).toEqual([])
+
+    // A hash-router route stays in this document.
+    navigate({ pathname: `${mount}cart`, search: "", hash: "#/checkout" })
+    expect(preview.location.hash).toBe("#/checkout")
+    expect(documentNavigations).toEqual([])
+
+    navigate({ pathname: `${mount}orders`, search: "?status=open", hash: "" })
+    expect(documentNavigations).toEqual([
+      `http://b1.preview.replica.localhost:19500${mount}orders?status=open`,
+    ])
+  })
+
+  it("keeps Controls parameters and opens the mount root with its slash", () => {
+    const mount = "/previews/github/2001/4001/"
+    const origin = "http://b1.preview.replica.localhost:19500"
+    const { parent, preview, documentNavigations } = bridgeWindow({
+      mount,
+      url: `${origin}${mount}cart?step=2&rc=1&rc.theme=dark`,
+    })
+    function navigate(route: Record<string, string>) {
+      dispatchMessage(preview, parent, message("replica:bridge:navigate", { route }))
+    }
+
+    // Saved routes omit Controls parameters, so a fragment change stays in this document.
+    navigate({ pathname: `${mount}cart`, search: "?step=2", hash: "#total" })
+    expect(preview.location.href).toBe(`${origin}${mount}cart?step=2&rc=1&rc.theme=dark#total`)
+    expect(documentNavigations).toEqual([])
+
+    navigate({ pathname: `${mount}orders`, search: "?status=open", hash: "#latest" })
+    navigate({ pathname: mount.slice(0, -1), search: "", hash: "" })
+    expect(documentNavigations).toEqual([
+      `${origin}${mount}orders?status=open&rc=1&rc.theme=dark#latest`,
+      `${origin}${mount}?rc=1&rc.theme=dark`,
+    ])
   })
 
   it("returns resolved, route-mismatched, and missing anchors and refreshes geometry", async () => {

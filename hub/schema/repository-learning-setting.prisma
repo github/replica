@@ -1,0 +1,28 @@
+model RepositoryLearningSetting {
+  // ID columns
+  id                                  String  @id @default(uuid()) @db.Uuid
+  repositoryId                        String  @unique @map("repository_id") @db.Uuid
+  notesChangedByMembershipId          String? @map("notes_changed_by_membership_id") @db.Uuid
+  reviewCommentsChangedByMembershipId String? @map("review_comments_changed_by_membership_id") @db.Uuid
+
+  // Relations
+  repository                        Repository  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  notesChangedByMembership          Membership? @relation("NoteConsentChangedBy", fields: [notesChangedByMembershipId], references: [id], onDelete: SetNull, map: "repository_learning_settings_notes_membership_fkey")
+  reviewCommentsChangedByMembership Membership? @relation("ReviewCommentConsentChangedBy", fields: [reviewCommentsChangedByMembershipId], references: [id], onDelete: SetNull, map: "repository_learning_settings_review_membership_fkey")
+
+  // Attribute columns
+  noteGrantId             String?   @map("note_grant_id") @db.VarChar(255)
+  reviewCommentGrantId    String?   @map("review_comment_grant_id") @db.VarChar(255)
+  notesChangedAt          DateTime? @map("notes_changed_at") @db.Timestamptz(3)
+  notesReceivedAt         DateTime? @map("notes_received_at") @db.Timestamptz(3)
+  reviewCommentsTurnedOff Boolean   @default(false) @map("review_comments_turned_off")
+  reviewCommentsChangedAt DateTime? @map("review_comments_changed_at") @db.Timestamptz(3)
+
+  // Timestamp columns
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([notesChangedByMembershipId], map: "repository_learning_settings_notes_membership_idx")
+  @@index([reviewCommentsChangedByMembershipId], map: "repository_learning_settings_review_membership_idx")
+  @@map("repository_learning_settings")
+}

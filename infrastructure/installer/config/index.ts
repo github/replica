@@ -1,4 +1,4 @@
-import type { DeploymentConfig } from "../types.ts"
+import type { DeploymentConfig, PrivatePreviewChoice, PublicShareChoice } from "../types.ts"
 import { configurationFields, parseAzureId } from "./fields/index.ts"
 import { writePrivateJson } from "../write-private-json/index.ts"
 import { readPrivateFile } from "../private-files/index.ts"
@@ -41,7 +41,7 @@ export function parseConfig(value: unknown): DeploymentConfig {
     }
   }
   const config = record(value)
-  keys(config, ["version", "cloud", "name", "owner", "npmRegistry", "azure"])
+  keys(config, ["version", "cloud", "name", "owner", "npmRegistry", "azure", "privatePreview", "publicShare"])
   if (config.version !== 1 || config.cloud !== "azure") {
     throw new Error("This installer supports configuration version 1 and cloud azure.")
   }
@@ -53,18 +53,84 @@ export function parseConfig(value: unknown): DeploymentConfig {
     config.npmRegistry === undefined
       ? undefined
       : configurationFields.npmRegistry.parse(config.npmRegistry)
+  const privatePreview =
+    config.privatePreview === undefined ? undefined : parsePrivatePreview(record(config.privatePreview))
+  const publicShare =
+    config.publicShare === undefined ? undefined : parsePublicShare(record(config.publicShare))
   return {
     version: 1,
     cloud: "azure",
     name,
     owner: configurationFields.owner.parse(config.owner),
     ...(npmRegistry ? { npmRegistry } : {}),
+    ...(privatePreview ? { privatePreview } : {}),
+    ...(publicShare ? { publicShare } : {}),
     azure: {
       subscriptionId: parseAzureId(azure.subscriptionId),
       tenantId: parseAzureId(azure.tenantId),
       location: string(azure.location, "Azure region", /^[a-z][a-z0-9]+$/),
       resourceGroup: configurationFields.resourceGroup.parse(azure.resourceGroup),
     },
+  }
+}
+
+export const readerHostname = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
+// Hub's private preview addresses accept positive IDs up to the largest signed 64-bit integer.
+export function isRepositoryId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n
+}
+
+function parsePrivatePreview(value: Record<string, unknown>): PrivatePreviewChoice {
+  const invalid = () => new Error("Invalid private preview settings in installation configuration.")
+  if (Object.keys(value).some((key) => !["reader", "inline", "hostname", "writerRepositoryIds"].includes(key)))
+    throw invalid()
+  const { reader, inline, hostname, writerRepositoryIds } = value
+  if (
+    (reader !== "off" && reader !== "on" && reader !== "removed") ||
+    typeof inline !== "boolean" ||
+    (inline && reader !== "on") ||
+    (hostname !== undefined &&
+      (typeof hostname !== "string" || hostname.length > 253 || !readerHostname.test(hostname))) ||
+    !Array.isArray(writerRepositoryIds) ||
+    writerRepositoryIds.some((id) => !isRepositoryId(id)) ||
+    new Set(writerRepositoryIds).size !== writerRepositoryIds.length ||
+    (reader === "removed" && writerRepositoryIds.length > 0)
+  )
+    throw invalid()
+  return {
+    reader,
+    inline,
+    ...(typeof hostname === "string" ? { hostname } : {}),
+    writerRepositoryIds: [...(writerRepositoryIds as string[])],
+  }
+}
+
+// Every generated Container Apps hostname is one site, so a custom domain must be outside it.
+export function isShareHostname(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 253 &&
+    readerHostname.test(value) &&
+    value !== "azurecontainerapps.io" &&
+    !value.endsWith(".azurecontainerapps.io")
+  )
+}
+
+function parsePublicShare(value: Record<string, unknown>): PublicShareChoice {
+  const invalid = () => new Error("Invalid public sharing settings in installation configuration.")
+  if (Object.keys(value).some((key) => !["reader", "hostname", "allowSharedSite"].includes(key)))
+    throw invalid()
+  const { reader, hostname, allowSharedSite } = value
+  if (
+    (reader !== "off" && reader !== "on" && reader !== "removed") ||
+    (hostname !== undefined && (reader === "removed" || !isShareHostname(hostname))) ||
+    (allowSharedSite !== undefined && (allowSharedSite !== true || reader !== "on"))
+  )
+    throw invalid()
+  return {
+    reader,
+    ...(typeof hostname === "string" ? { hostname } : {}),
+    ...(allowSharedSite ? { allowSharedSite } : {}),
   }
 }
 

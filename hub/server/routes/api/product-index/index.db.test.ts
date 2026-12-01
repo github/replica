@@ -11,6 +11,7 @@ import { syncGitHubInstallationRepositories } from "../../../domains/admission/s
 import { createGitHubAuthenticationContext } from "../../../domains/authentication/create-github-authentication-context"
 import { activateGitHubRepositoryScoping } from "../../../domains/identity/activate-github-repository-scoping"
 import { createReviewCommentService } from "../../../domains/review-comments/create-review-comment-service"
+import type { Prisma } from "../../../generated/prisma/client"
 import { listInstallationRepositories } from "../../../integrations/github/list-installation-repositories"
 import { prisma } from "../../../integrations/prisma"
 import { findRepositoryIndex } from "../../../repositories/prototype-index/find-repository-index"
@@ -193,6 +194,529 @@ describe("real product index", () => {
           builds: [],
         }),
       ])
+    })
+  })
+
+  it("keeps the gallery Build and projects dark screenshot URLs from each Build's own captures", async () => {
+    const applicationOrigin = "http://127.0.0.1:5173"
+    const { id: repositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main" },
+    })
+    const { id: otherRepositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/other", defaultBranch: "main" },
+    })
+    const registeredAt = new Date("2026-10-01")
+    const entry = { kind: "dist", path: "dist/index.html" } as const
+    const desktop = { kind: "screenshot", path: "screenshots/desktop.png" } as const
+    const desktopDark = { kind: "screenshot", path: "screenshots/desktop-dark.png" } as const
+    const narrowDark = { kind: "screenshot", path: "screenshots/narrow-dark.png" } as const
+    function artifacts(...files: { kind: "dist" | "screenshot"; path: string }[]) {
+      return {
+        create: files.map((file) => ({ ...file, storageKey: randomUUID(), byteLength: 80 })),
+      }
+    }
+
+    const reviewBuildId = randomUUID()
+    const { id: prototypeId } = await prisma.prototype.create({
+      data: {
+        repositoryId,
+        branchName: "prototype/welcome",
+        name: "Welcome",
+        registeredAt,
+        builds: {
+          create: [
+            {
+              number: 9,
+              state: "successful",
+              workflowCreatedAt: new Date("2026-10-02"),
+              createdAt: new Date("2026-10-07"),
+              artifacts: artifacts(entry, desktop),
+            },
+            {
+              id: reviewBuildId,
+              number: 2,
+              state: "successful",
+              createdAt: new Date("2026-10-03"),
+              artifacts: artifacts(entry, desktop, desktopDark, narrowDark),
+            },
+            {
+              number: 3,
+              state: "successful",
+              createdAt: new Date("2026-10-04"),
+              artifacts: artifacts(entry, desktopDark),
+            },
+            {
+              number: 4,
+              state: "successful",
+              createdAt: new Date("2026-10-05"),
+              artifacts: artifacts(desktop, narrowDark),
+            },
+            {
+              number: 5,
+              state: "failed",
+              createdAt: new Date("2026-10-06"),
+              artifacts: artifacts(entry, desktop),
+            },
+          ],
+        },
+      },
+    })
+    const { id: previewOnlyPrototypeId } = await prisma.prototype.create({
+      data: {
+        repositoryId,
+        branchName: "prototype/preview-only",
+        name: "Preview only",
+        registeredAt,
+        builds: { create: { number: 1, state: "successful", artifacts: artifacts(entry) } },
+      },
+    })
+
+    const restore = vi.fn().mockResolvedValue({
+      membershipId: randomUUID(),
+      userId: randomUUID(),
+      provider: "github",
+      sessionProvider: "github",
+      login: "mona",
+      name: "Mona",
+      role: "MEMBER",
+    })
+    const desktopArtifact = await prisma.buildArtifact.findFirstOrThrow({
+      where: { buildId: reviewBuildId, path: desktop.path },
+    })
+    const screenshotBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const artifactStorage = {
+      isReady: vi.fn(),
+      read: vi.fn((key: string) =>
+        Promise.resolve(
+          key === desktopArtifact.storageKey
+            ? { status: "ok" as const, bytes: screenshotBytes }
+            : { status: "not-found" as const },
+        ),
+      ),
+      write: vi.fn(),
+      delete: vi.fn(),
+    }
+    const product = createProductRouteDependencies({ applicationOrigin, artifactStorage })
+    await withServer(restore, product, async (baseUrl) => {
+      const repositoryPath = `/api/repositories/${repositoryId}`
+      const prototypePath = `${repositoryPath}/prototypes/${prototypeId}`
+      const member = { headers: { cookie: "hub_session=member-session" } }
+      function screenshotUrl(number: number, size: string) {
+        return `${applicationOrigin}${prototypePath}/builds/${number}/screenshots/${size}`
+      }
+
+      const response = await fetch(`${baseUrl}${repositoryPath}`, member)
+      expect(response.status).toBe(200)
+      const index = (await response.json()) as {
+        prototypes: {
+          id: string
+          reviewBuild: { number: number; desktopScreenshotUrl: string | null } | null
+        }[]
+      }
+      const prototype = index.prototypes.find(({ id }) => id === prototypeId)
+      expect(prototype).toMatchObject({
+        latestBuild: { number: 5, state: "failed" },
+        reviewBuild: { number: 2, desktopScreenshotUrl: screenshotUrl(2, "desktop") },
+        builds: [],
+      })
+      expect
+        .soft(prototype?.reviewBuild)
+        .toHaveProperty("desktopDarkScreenshotUrl", screenshotUrl(2, "desktop-dark"))
+      const screenshot = await fetch(
+        `${baseUrl}${prototypePath}/builds/2/screenshots/desktop`,
+        member,
+      )
+      expect(screenshot.status).toBe(200)
+      expect(new Uint8Array(await screenshot.arrayBuffer())).toEqual(screenshotBytes)
+
+      const otherRepository = await fetch(`${baseUrl}/api/repositories/${otherRepositoryId}`, {
+        headers: { cookie: "hub_session=member-session" },
+      })
+      expect(otherRepository.status).toBe(200)
+      artifactStorage.read.mockClear()
+      const crossRepositoryScreenshot = await fetch(
+        `${baseUrl}/api/repositories/${otherRepositoryId}/prototypes/${prototypeId}/builds/2/screenshots/desktop`,
+        { headers: { cookie: "hub_session=member-session" } },
+      )
+      expect(crossRepositoryScreenshot.status).toBe(404)
+      const crossPrototypeScreenshot = await fetch(
+        `${baseUrl}/api/repositories/${repositoryId}/prototypes/${previewOnlyPrototypeId}/builds/2/screenshots/desktop`,
+        { headers: { cookie: "hub_session=member-session" } },
+      )
+      expect(crossPrototypeScreenshot.status).toBe(404)
+      expect(artifactStorage.read).not.toHaveBeenCalledWith(desktopArtifact.storageKey)
+
+      expect(index.prototypes.find(({ id }) => id === previewOnlyPrototypeId)).toMatchObject({
+        reviewBuild: null,
+        builds: [],
+      })
+
+      async function readDetail(build: number) {
+        const detail = await fetch(
+          `${baseUrl}${prototypePath}?view=minimized&build=${build}`,
+          member,
+        )
+        expect(detail.status).toBe(200)
+        return (await detail.json()) as {
+          prototype: { builds: { number: number }[] }
+          selectedBuild: { number: number }
+        }
+      }
+
+      const { prototype: detail, selectedBuild } = await readDetail(2)
+      const fullDarkBuild = {
+        number: 2,
+        desktopDarkScreenshotUrl: screenshotUrl(2, "desktop-dark"),
+        narrowDarkScreenshotUrl: screenshotUrl(2, "narrow-dark"),
+      }
+      expect.soft(selectedBuild).toMatchObject(fullDarkBuild)
+      expect.soft(detail.builds.find(({ number }) => number === 2)).toMatchObject(fullDarkBuild)
+
+      const desktopOnly = detail.builds.find(({ number }) => number === 3)
+      expect
+        .soft(desktopOnly)
+        .toHaveProperty("desktopDarkScreenshotUrl", screenshotUrl(3, "desktop-dark"))
+      expect(desktopOnly).not.toHaveProperty("narrowDarkScreenshotUrl")
+      const narrowOnly = detail.builds.find(({ number }) => number === 4)
+      expect
+        .soft(narrowOnly)
+        .toHaveProperty("narrowDarkScreenshotUrl", screenshotUrl(4, "narrow-dark"))
+      expect(narrowOnly).not.toHaveProperty("desktopDarkScreenshotUrl")
+
+      const older = await readDetail(9)
+      const olderRecord = older.prototype.builds.find(({ number }) => number === 9)
+      for (const build of [older.selectedBuild, olderRecord]) {
+        expect(build).toMatchObject({
+          number: 9,
+          desktopScreenshotUrl: screenshotUrl(9, "desktop"),
+        })
+        expect(build).not.toHaveProperty("desktopDarkScreenshotUrl")
+        expect(build).not.toHaveProperty("narrowDarkScreenshotUrl")
+      }
+    })
+  })
+
+  it("serves exact saved dark screenshot bytes only to viewers of the requested Build", async () => {
+    const { id: repositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main", githubRepositoryId: 1001 },
+    })
+    const { id: otherRepositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/other", defaultBranch: "main", githubRepositoryId: 1002 },
+    })
+    const { id: membershipId, userId } = await prisma.membership.create({
+      data: {
+        user: { create: {} },
+        repositoryAccessGrants: {
+          create: [repositoryId, otherRepositoryId].map((repositoryId) => ({
+            repositoryId,
+            observedAt: new Date(),
+          })),
+        },
+      },
+    })
+    const restore = vi.fn().mockResolvedValue({
+      membershipId,
+      userId,
+      provider: "github",
+      sessionProvider: "github",
+      login: "mona",
+      name: "Mona",
+      role: "MEMBER",
+    })
+
+    function png(marker: number) {
+      return Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, marker)
+    }
+    const darkCaptures = { "desktop-dark": png(3), "narrow-dark": png(4) }
+    const files = new Map<string, Uint8Array>()
+    function savedBuild(number: number, captures: Record<string, Uint8Array>) {
+      return {
+        number,
+        state: "successful" as const,
+        artifacts: {
+          create: Object.entries(captures).map(([size, bytes]) => {
+            const path = `screenshots/${size}.png`
+            const storageKey = `${number}/${path}`
+            files.set(storageKey, bytes)
+            return { kind: "screenshot" as const, path, storageKey, byteLength: bytes.byteLength }
+          }),
+        },
+      }
+    }
+
+    const { id: prototypeId } = await prisma.prototype.create({
+      data: {
+        repositoryId,
+        branchName: "prototype/welcome",
+        builds: {
+          create: [
+            savedBuild(1, { desktop: png(1), narrow: png(2) }),
+            savedBuild(2, { desktop: png(5), narrow: png(6), ...darkCaptures }),
+            savedBuild(3, { "desktop-dark": png(7), "narrow-dark": png(8) }),
+          ],
+        },
+      },
+    })
+    const artifactStorage = {
+      isReady: vi.fn(),
+      read: vi.fn((key: string) => {
+        const bytes = files.get(key)
+        return Promise.resolve(
+          bytes ? { status: "ok" as const, bytes } : { status: "not-found" as const },
+        )
+      }),
+      write: vi.fn(),
+      delete: vi.fn(),
+    }
+    const product = createProductRouteDependencies({ artifactStorage, scopeGitHubMembers: true })
+    await withServer(restore, product, async (baseUrl) => {
+      const member = { headers: { cookie: "hub_session=member-session" } }
+      function screenshotUrl(build: number, size: string, repository = repositoryId) {
+        return `${baseUrl}/api/repositories/${repository}/prototypes/${prototypeId}/builds/${build}/screenshots/${size}`
+      }
+
+      expect((await fetch(screenshotUrl(2, "desktop-dark"))).status).toBe(401)
+      for (const [size, bytes] of Object.entries(darkCaptures)) {
+        const response = await fetch(screenshotUrl(2, size), member)
+        expect.soft(response.status, `Serve ${size} for Build 2`).toBe(200)
+        if (response.ok) {
+          expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes)
+          expect(Object.fromEntries(response.headers)).toMatchObject({
+            "cache-control": "private, no-store",
+            "content-disposition": `inline; filename="build-2-${size}.png"`,
+            "content-length": String(bytes.byteLength),
+            "content-security-policy": "default-src 'none'; sandbox",
+            "content-type": "image/png",
+            "cross-origin-resource-policy": "same-origin",
+            "x-content-type-options": "nosniff",
+          })
+        }
+        const older = await fetch(screenshotUrl(1, size), member)
+        expect.soft(older.status, `Build 1 has no ${size} capture`).toBe(404)
+      }
+
+      const mismatched = await fetch(screenshotUrl(2, "desktop-dark", otherRepositoryId), member)
+      expect
+        .soft(mismatched.status, "The Build does not belong to the requested repository")
+        .toBe(404)
+
+      await prisma.repositoryAccessGrant.delete({
+        where: { membershipId_repositoryId: { membershipId, repositoryId } },
+      })
+      const hidden = await fetch(screenshotUrl(2, "narrow-dark"), member)
+      expect(hidden.status, "The viewer no longer has repository access").toBe(404)
+    })
+  })
+
+  it("refuses Hub-origin screenshots beyond the shared preview allowance and releases finished reads", async () => {
+    const mebibyte = 1024 * 1024
+    const { id: repositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main" },
+    })
+    const oversizedKey = randomUUID()
+    const largeKey = randomUUID()
+    const { id: prototypeId } = await prisma.prototype.create({
+      data: {
+        repositoryId,
+        branchName: "prototype/welcome",
+        name: "Welcome",
+        registeredAt: new Date("2026-10-01"),
+        builds: {
+          create: [1, 2].map((number) => ({
+            number,
+            state: "successful" as const,
+            artifacts: {
+              create: {
+                kind: "screenshot" as const,
+                path: "screenshots/desktop.png",
+                storageKey: number === 1 ? oversizedKey : largeKey,
+                byteLength: number === 1 ? 100 * mebibyte + 1 : 60 * mebibyte,
+              },
+            },
+          })),
+        },
+      },
+    })
+    const restore = vi.fn().mockResolvedValue({
+      membershipId: randomUUID(),
+      userId: randomUUID(),
+      provider: "github",
+      sessionProvider: "github",
+      login: "mona",
+      name: "Mona",
+      role: "MEMBER",
+    })
+    const artifactStorage = {
+      isReady: vi.fn(),
+      read: vi.fn(() =>
+        Promise.resolve({ status: "ok" as const, bytes: new Uint8Array([0x89, 0x50]) }),
+      ),
+      write: vi.fn(),
+      delete: vi.fn(),
+    }
+    const product = createProductRouteDependencies({
+      applicationOrigin: "http://127.0.0.1:5173",
+      artifactStorage,
+    })
+
+    await withServer(restore, product, async (baseUrl) => {
+      function screenshotUrl(buildNumber: number) {
+        return `${baseUrl}/api/repositories/${repositoryId}/prototypes/${prototypeId}/builds/${buildNumber}/screenshots/desktop`
+      }
+      const member = { headers: { cookie: "hub_session=member-session" } }
+
+      const oversized = await fetch(screenshotUrl(1), member)
+      expect(oversized.status).toBe(503)
+      expect(artifactStorage.read).not.toHaveBeenCalledWith(oversizedKey)
+
+      for (let request = 0; request < 2; request++) {
+        const large = await fetch(screenshotUrl(2), member)
+        expect(large.status).toBe(200)
+        await large.arrayBuffer()
+      }
+    })
+  })
+
+  it("reports stored screenshots it cannot serve within their reservation as unavailable", async () => {
+    const { id: repositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main" },
+    })
+    const { id: prototypeId } = await prisma.prototype.create({
+      data: {
+        repositoryId,
+        branchName: "prototype/welcome",
+        name: "Welcome",
+        registeredAt: new Date("2026-10-01"),
+        builds: {
+          create: {
+            number: 1,
+            state: "successful",
+            artifacts: {
+              create: {
+                kind: "screenshot",
+                path: "screenshots/desktop.png",
+                storageKey: randomUUID(),
+                byteLength: 2,
+              },
+            },
+          },
+        },
+      },
+    })
+    const restore = vi.fn().mockResolvedValue({
+      membershipId: randomUUID(),
+      userId: randomUUID(),
+      provider: "github",
+      sessionProvider: "github",
+      login: "mona",
+      name: "Mona",
+      role: "MEMBER",
+    })
+    const artifactStorage = {
+      isReady: vi.fn(),
+      read: vi
+        .fn()
+        .mockResolvedValueOnce({ status: "ok", bytes: new Uint8Array([0x89, 0x50, 0x4e]) })
+        .mockResolvedValueOnce({ status: "too-large" })
+        .mockResolvedValueOnce({ status: "invalid-key" }),
+      write: vi.fn(),
+      delete: vi.fn(),
+    }
+    const product = createProductRouteDependencies({
+      applicationOrigin: "http://127.0.0.1:5173",
+      artifactStorage,
+    })
+
+    await withServer(restore, product, async (baseUrl) => {
+      const screenshotUrl = `${baseUrl}/api/repositories/${repositoryId}/prototypes/${prototypeId}/builds/1/screenshots/desktop`
+      const member = { headers: { cookie: "hub_session=member-session" } }
+
+      const statuses = []
+      for (let request = 0; request < 3; request++) {
+        statuses.push((await fetch(screenshotUrl, member)).status)
+      }
+
+      expect(statuses).toEqual([503, 503, 503])
+      expect(artifactStorage.read).toHaveBeenCalledTimes(3)
+    })
+  })
+
+  it("keeps a screenshot-less Build reviewable when Hub can open its hosted preview", async () => {
+    const applicationOrigin = "http://127.0.0.1:5173"
+    const { id: repositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main" },
+    })
+    function artifacts(...paths: string[]) {
+      return {
+        create: paths.map((path) => ({
+          kind: path.startsWith("dist/") ? ("dist" as const) : ("screenshot" as const),
+          path,
+          storageKey: randomUUID(),
+          byteLength: 80,
+        })),
+      }
+    }
+    const { id: screenshotPrototypeId } = await prisma.prototype.create({
+      data: {
+        repositoryId,
+        branchName: "prototype/welcome",
+        name: "Welcome",
+        registeredAt: new Date("2026-10-01"),
+        builds: {
+          create: {
+            number: 2,
+            state: "successful",
+            artifacts: artifacts("dist/index.html", "screenshots/desktop.png"),
+          },
+        },
+      },
+    })
+    const { id: previewOnlyPrototypeId } = await prisma.prototype.create({
+      data: {
+        repositoryId,
+        branchName: "prototype/preview-only",
+        name: "Preview only",
+        registeredAt: new Date("2026-10-01"),
+        builds: {
+          create: { number: 1, state: "successful", artifacts: artifacts("dist/index.html") },
+        },
+      },
+    })
+    const restore = vi.fn().mockResolvedValue({
+      membershipId: randomUUID(),
+      userId: randomUUID(),
+      provider: "github",
+      sessionProvider: "github",
+      login: "mona",
+      name: "Mona",
+      role: "MEMBER",
+    })
+    const product = createProductRouteDependencies({
+      applicationOrigin,
+      previewBaseOrigin: "http://preview.localhost:3001",
+      artifactStorage: { isReady: vi.fn(), read: vi.fn(), write: vi.fn(), delete: vi.fn() },
+    })
+
+    await withServer(restore, product, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/repositories/${repositoryId}`, {
+        headers: { cookie: "hub_session=member-session" },
+      })
+
+      expect(response.status).toBe(200)
+      const index = (await response.json()) as {
+        prototypes: { id: string; reviewBuild: unknown }[]
+      }
+      const reviewBuild = index.prototypes.find(
+        ({ id }) => id === screenshotPrototypeId,
+      )?.reviewBuild
+      expect(reviewBuild).toMatchObject({
+        number: 2,
+        desktopScreenshotUrl: `${applicationOrigin}/api/repositories/${repositoryId}/prototypes/${screenshotPrototypeId}/builds/2/screenshots/desktop`,
+      })
+      expect(reviewBuild).not.toHaveProperty("desktopDarkScreenshotUrl")
+      expect(index.prototypes.find(({ id }) => id === previewOnlyPrototypeId)).toMatchObject({
+        reviewBuild: { number: 1, desktopScreenshotUrl: null },
+      })
     })
   })
 
@@ -550,6 +1074,121 @@ describe("real product index", () => {
         { headers },
       )
       expect(badCursor.status).toBe(400)
+    })
+  })
+
+  it("filters unowned gallery cards by the linked author of the displayed GitHub Build", async () => {
+    const { id: repositoryId } = await prisma.repository.create({
+      data: { nameWithOwner: "team/design", defaultBranch: "main" },
+    })
+    const github = { provider: "github", issuer: "https://github.com" }
+    function createAuthor(login: string, name: string, subject?: string) {
+      return prisma.user.create({
+        data: {
+          profile: { create: { provider: github.provider, login, name } },
+          ...(subject ? { externalIdentities: { create: { ...github, subject } } } : {}),
+        },
+      })
+    }
+    const [viewer, contributor, owner] = await Promise.all([
+      createAuthor("viewer", "Viewer", "101"),
+      createAuthor("contributor", "Contributor", "202"),
+      createAuthor("owner", "Owner"),
+    ])
+    await prisma.externalIdentity.create({
+      data: { ...github, userId: viewer.id, provider: "entra", subject: "101" },
+    })
+
+    function snapshot(subject: string, login: string) {
+      return {
+        authorProvider: github.provider,
+        authorIssuer: github.issuer,
+        authorProviderUserId: subject,
+        authorLogin: login,
+      }
+    }
+    const viewerSnapshot = snapshot("101", "viewer-before-rename")
+    const contributorSnapshot = snapshot("202", "contributor-before-rename")
+    const older = new Date("2026-10-01")
+    const newer = new Date("2026-10-02")
+    const currentBuildId = randomUUID()
+    function createPrototype(
+      branch: string,
+      builds: Prisma.BuildCreateWithoutPrototypeInput[],
+      authorId?: string,
+    ) {
+      return prisma.prototype.create({
+        data: {
+          repositoryId,
+          branchName: `prototype/${branch}`,
+          name: branch,
+          registeredAt: older,
+          authorId,
+          builds: { create: builds.map((build) => ({ state: "successful", ...build })) },
+        },
+      })
+    }
+    const [current, latest] = await Promise.all([
+      createPrototype("checkout", [
+        { ...viewerSnapshot, id: currentBuildId, number: 1, createdAt: older },
+        { ...contributorSnapshot, number: 2, createdAt: newer },
+      ]),
+      createPrototype("onboarding", [
+        {
+          ...contributorSnapshot,
+          number: 1,
+          createdAt: older,
+          workflowCreatedAt: new Date("2026-10-03"),
+        },
+        { ...viewerSnapshot, number: 2, createdAt: newer },
+      ]),
+      createPrototype("owned", [{ ...viewerSnapshot, number: 1 }], owner.id),
+      createPrototype("unlinked", [{ ...snapshot("999", "viewer"), number: 1 }]),
+      createPrototype("another-issuer", [
+        { ...viewerSnapshot, authorIssuer: "https://github.example.test", number: 1 },
+      ]),
+      createPrototype("another-provider", [
+        { ...viewerSnapshot, authorProvider: "entra", number: 1 },
+      ]),
+    ])
+    await prisma.prototype.update({ where: { id: current.id }, data: { currentBuildId } })
+
+    const restore = vi.fn().mockResolvedValue({
+      membershipId: randomUUID(),
+      userId: viewer.id,
+      provider: "github",
+      sessionProvider: "github",
+      login: "viewer",
+      name: "Viewer",
+      role: "MEMBER",
+    })
+    await withServer(restore, createProductRouteDependencies(), async (baseUrl) => {
+      async function read(suffix: string) {
+        const response = await fetch(`${baseUrl}/api/repositories/${repositoryId}${suffix}`, {
+          headers: { cookie: "hub_session=member-session" },
+        })
+        expect(response.status).toBe(200)
+        const body: unknown = await response.json()
+        return body
+      }
+
+      expect(await read("?author=me")).toMatchObject({
+        prototypes: [{ id: current.id, authorId: null, authorLogin: "viewer-before-rename" }],
+        pagination: { totalCount: 1 },
+      })
+      const contributorChoice = { id: contributor.id, login: "contributor", name: "Contributor" }
+      expect(await read("/authors")).toMatchObject({
+        authors: [contributorChoice, { id: owner.id, login: "owner" }],
+      })
+      expect(await read(`?author=${contributorChoice.id}&q=before-rename&page=9`)).toMatchObject({
+        prototypes: [{ id: latest.id, authorId: null, authorLogin: "contributor-before-rename" }],
+        pagination: { page: 1, totalCount: 1, pageCount: 1 },
+      })
+      expect(await read(`?author=${contributorChoice.id}&q=checkout`)).toMatchObject({
+        authors: [contributorChoice],
+        prototypes: [],
+        pagination: { totalCount: 0 },
+      })
     })
   })
 
@@ -920,14 +1559,18 @@ describe("real product index", () => {
         await activate()
         return {
           loadError: null,
+          solo: false,
+          localLearningSetupNeeded: false,
           identityReviewCount: 0,
           suggestions: [],
           learnings: [],
+          rejected: [],
           recall: { text: secret, count: 1 },
         }
       })
       vi.spyOn(learnings, "getCopilot").mockResolvedValue({ state: "not-connected" })
       vi.spyOn(learnings, "listRuns").mockResolvedValue({
+        needsReviewConsent: false,
         runs: [],
         usageCredits: "0",
         active: null,
@@ -944,12 +1587,7 @@ describe("real product index", () => {
           const headers = { cookie: "hub_session=member-session" }
           const before = await fetch(`${baseUrl}${path}`, { headers })
           expect(before.status).toBe(200)
-          const beforeBody = await before.text()
-          if (resource === "review comments") {
-            expect(beforeBody).toContain(secret)
-          } else {
-            expect(beforeBody).not.toContain(secret)
-          }
+          expect(await before.text()).toContain(secret)
 
           activateDuringRead = true
           if (resource === "learnings") {
@@ -962,7 +1600,7 @@ describe("real product index", () => {
         learnings,
       )
       expect(resource === "review comments" ? list : overview).toHaveBeenCalledTimes(
-        resource === "review comments" ? 2 : 0,
+        resource === "review comments" ? 2 : 1,
       )
       await expect(
         prisma.repository.findUniqueOrThrow({ where: { id: repository.id }, include: history }),
@@ -990,6 +1628,17 @@ describe("real product index", () => {
       { restore },
       pino({ level: "silent" }),
     )
+    vi.spyOn(learnings, "getOverview").mockResolvedValue({
+      loadError: null,
+      solo: false,
+      localLearningSetupNeeded: false,
+      identityReviewCount: 0,
+      suggestions: [],
+      learnings: [],
+      rejected: [],
+      recall: { text: "", count: 0 },
+    })
+    vi.spyOn(learnings, "getCopilot").mockResolvedValue({ state: "not-connected" })
     const findRepository = learnings.findRepository.bind(learnings)
     let activateDuringLookup = false
     vi.spyOn(learnings, "findRepository").mockImplementation(async (viewer, repositoryId) => {
@@ -1189,9 +1838,12 @@ describe("real product index", () => {
     )
     const getOverview = vi.spyOn(learnings, "getOverview").mockResolvedValue({
       loadError: null,
+      solo: false,
+      localLearningSetupNeeded: false,
       identityReviewCount: 0,
       suggestions: [],
       learnings: [],
+      rejected: [],
       recall: { text: "", count: 0 },
     })
     await withServer(
@@ -1221,10 +1873,13 @@ describe("real product index", () => {
         )
         expect(currentLearnings.status).toBe(200)
         expect(await currentLearnings.json()).toMatchObject({
-          accessDenied: true,
+          accessDenied: false,
           capabilities: { administerHub: true, administerRepository: false },
         })
-        expect(getOverview).not.toHaveBeenCalled()
+        expect(getOverview).toHaveBeenCalledOnce()
+        expect(getOverview).toHaveBeenCalledWith(
+          expect.objectContaining({ repositoryId: current.id }),
+        )
       },
       learnings,
     )
@@ -1333,6 +1988,7 @@ describe("real product index", () => {
     }
     for (const [key, value] of Object.entries(entra)) vi.stubEnv(key, value)
     vi.stubEnv("RUNTIME_MODE", "api")
+    vi.stubEnv("HUB_TRUSTED_PROXY_HOPS", "1")
     vi.stubEnv("OTEL_SDK_DISABLED", "true")
     vi.stubEnv("REPLICA_LEARNING_ROOT", "storage/learning")
     vi.stubGlobal(

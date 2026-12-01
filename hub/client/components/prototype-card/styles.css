@@ -20,7 +20,6 @@
   position: relative;
   background: var(--hub-canvas-muted);
   width: 100%;
-  aspect-ratio: 395 / 280.480255;
   flex: none;
   overflow: hidden;
   border: 1px solid var(--hub-border-muted);
@@ -105,7 +104,15 @@
 }
 
 .prototype-card__author-link {
+  width: fit-content;
+  max-width: 100%;
   text-decoration: none;
+}
+
+.prototype-card__author-link:hover,
+.prototype-card__author-link:focus-visible {
+  color: var(--hub-fg-default);
+  text-decoration: underline;
 }
 
 .prototype-card__arrow {
@@ -140,7 +147,6 @@
 
 .prototype-card--list .prototype-card__preview {
   width: 5.25rem;
-  aspect-ratio: 16 / 10;
   border-radius: var(--hub-radius-small);
 }
 

@@ -5,6 +5,7 @@ interface StoredRepository {
   defaultBranch: string
   githubRepositoryId: bigint | null
   id: string
+  localPath: string | null
   nameWithOwner: string
   removedAt: Date | null
 }
@@ -18,12 +19,14 @@ const storedFields = {
   defaultBranch: true,
   githubRepositoryId: true,
   id: true,
+  localPath: true,
   nameWithOwner: true,
   removedAt: true,
 } as const
 
 /**
  * Records repositories the GitHub App can read, matching only immutable GitHub IDs.
+ * A local repository is never adopted as a connected repository.
  * Returns Hub IDs in order using bounded queries for the supported installation size.
  */
 export async function upsertConnectedRepositories(
@@ -55,6 +58,9 @@ export async function upsertConnectedRepositories(
       continue
     }
     const existing = byGitHubId.get(githubRepositoryId)
+    if (existing && existing.localPath !== null) {
+      throw new Error("GitHub synchronization cannot adopt a locally registered repository.")
+    }
     if (existing?.removedAt && !options.allowReconnect) {
       throw new Error("User evidence cannot reconnect a disconnected GitHub repository.")
     }

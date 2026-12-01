@@ -150,7 +150,9 @@ async function startHub(
       return fetch(`http://127.0.0.1:${port}${path}`, {
         redirect: "manual",
         headers: {
-          ...(viewer ? { cookie: `hub_session=${viewer}`, origin: preview.applicationOrigin } : {}),
+          ...(viewer
+            ? { cookie: `__Host-hub_session=${viewer}`, origin: preview.applicationOrigin }
+            : {}),
           ...(body ? { "content-type": "application/json" } : {}),
         },
         method,
@@ -226,148 +228,113 @@ describe("hosted public sharing", () => {
     }
   })
 
-  it("requires both prototype ownership and a successful immutable author, or repository admin", async () => {
-    const target = await createTarget(100, "51")
-    const other = await createTarget(200, "99")
-    const selectedBuild = await createBuild(target.prototype.id, 2, "99")
-    await createBuild(other.prototype.id, 2, "51", false)
-    const wrongIssuer = await createBuild(other.prototype.id, 3, "51")
-    const wrongProvider = await createBuild(other.prototype.id, 4, "51")
-    await prisma.build.update({
-      where: { id: wrongIssuer.id },
-      data: { authorIssuer: "https://github.example.test" },
-    })
-    await prisma.build.update({
-      where: { id: wrongProvider.id },
-      data: { authorProvider: "entra" },
-    })
-    const author = await createActor("51")
-    const otherAuthor = await createActor("99")
-    const hubAdmin = await createActor("52", "ADMINISTRATOR")
-    const repoAdmin = await createActor("53")
-    await prisma.prototype.update({
-      where: { id: other.prototype.id },
-      data: { authorId: author.userId },
-    })
-    const entra = { ...author, sessionProvider: "entra", role: "ADMINISTRATOR" as const }
+  it("lets write access manage every link and lesser access revoke only its own links", async () => {
+    // An ownerless imported prototype whose only Build is credited to another GitHub account.
+    const target = await createTarget(100, "99")
+    const writer = await createActor("51")
+    const maintainer = await createActor("52")
+    const creator = await createActor("53")
+    const triager = await createActor("54")
+    const hubAdmin = await createActor("55", "ADMINISTRATOR")
+    const entra = { ...writer, sessionProvider: "entra", role: "ADMINISTRATOR" as const }
+    const permissions = new Map<string | null | undefined, Awaited<ReturnType<Permission>>>([
+      [writer.externalIdentityId, "write"],
+      [maintainer.externalIdentityId, "maintain"],
+      [creator.externalIdentityId, "write"],
+      [triager.externalIdentityId, "triage"],
+      [hubAdmin.externalIdentityId, "read"],
+    ])
     const lookup = vi.fn<Permission>((viewer) =>
-      Promise.resolve(
-        viewer.externalIdentityId === repoAdmin.externalIdentityId
-          ? "admin"
-          : viewer.externalIdentityId === hubAdmin.externalIdentityId
-            ? "write"
-            : "read",
-      ),
+      Promise.resolve(permissions.get(viewer.externalIdentityId) ?? "read"),
     )
     const sharing = await createPublicSharingService(prisma, enabledEnvironment, { mode: "hosted" })
-    const hub = await startHub(sharing, { author, otherAuthor, hubAdmin, repoAdmin, entra }, lookup)
+    const hub = await startHub(
+      sharing,
+      { writer, maintainer, creator, triager, hubAdmin, entra },
+      lookup,
+    )
+    async function capability(viewer: string) {
+      const response = await hub.request(`${target.path}?view=minimized`, viewer)
+      return ((await response.json()) as { prototype: { canManageShareLinks: boolean } }).prototype
+        .canManageShareLinks
+    }
     try {
-      const unownedPublicPath = await createLink(hub, target.links, "repoAdmin", 2)
-      const unownedShareId = unownedPublicPath.split("/").at(-1)!
-      const unowned = await hub.request(`${target.path}?view=minimized`, "author")
-      const unownedBody = (await unowned.json()) as {
-        prototype: { canManageShareLinks: boolean }
+      expect(await capability("writer")).toBe(true)
+      expect((await hub.request(target.links, "writer")).status).toBe(200)
+      const writerLink = await createLink(hub, target.links, "writer")
+      const maintainerLink = await createLink(hub, target.links, "maintainer")
+      const creatorLink = await createLink(hub, target.links, "creator")
+      function shareId(path: string) {
+        return path.split("/").at(-1)!
       }
-      expect({
-        capability: unownedBody.prototype.canManageShareLinks,
-        list: (await hub.request(target.links, "author")).status,
-        create: (await hub.request(target.links, "author", "POST", linkForm)).status,
-        revoke: (await hub.request(`${target.links}/${unownedShareId}`, "author", "DELETE")).status,
-      }).toEqual({ capability: false, list: 403, create: 403, revoke: 403 })
-      expect((await hub.request(unownedPublicPath)).status).toBe(200)
 
-      await prisma.prototype.update({
-        where: { id: target.prototype.id },
-        data: { authorId: author.userId },
-      })
-      const prototype = await hub.request(`${target.path}?view=minimized&build=2`, "author")
-      expect(await prototype.json()).toMatchObject({ prototype: { canManageShareLinks: true } })
-      const anotherAuthor = await hub.request(`${target.path}?view=minimized`, "otherAuthor")
-      expect(await anotherAuthor.json()).toMatchObject({
-        prototype: { canManageShareLinks: false },
-      })
-      expect((await hub.request(target.links, "otherAuthor")).status).toBe(403)
-      expect((await hub.request(target.links, "otherAuthor", "POST", linkForm)).status).toBe(403)
+      for (const viewer of ["triager", "hubAdmin", "entra"]) {
+        expect({
+          viewer,
+          capability: await capability(viewer),
+          list: (await hub.request(target.links, viewer)).status,
+          create: (await hub.request(target.links, viewer, "POST", linkForm)).status,
+        }).toEqual({ viewer, capability: false, list: 403, create: 403 })
+      }
+
+      // The creator's access drops to read: the page refuses them, but their own links stay
+      // revocable, and other users' links do not.
+      permissions.set(creator.externalIdentityId, "read")
+      expect(await capability("creator")).toBe(false)
+      expect((await hub.request(target.links, "creator")).status).toBe(403)
       expect(
-        (await hub.request(`${target.links}/${unownedShareId}`, "otherAuthor", "DELETE")).status,
+        (await hub.request(`${target.links}/${shareId(writerLink)}`, "creator", "DELETE")).status,
+      ).toBe(404)
+      expect((await hub.request(writerLink)).status).toBe(200)
+      expect(
+        (await hub.request(`${target.links}/${shareId(creatorLink)}`, "creator", "DELETE")).status,
+      ).toBe(200)
+      expect((await hub.request(creatorLink)).status).toBe(404)
+      expect(
+        (await hub.request(`${target.links}/${shareId(writerLink)}`, "entra", "DELETE")).status,
       ).toBe(403)
-      expect((await hub.request(unownedPublicPath)).status).toBe(200)
+
+      // Write access revokes links that someone else created.
+      expect(
+        (await hub.request(`${target.links}/${shareId(maintainerLink)}`, "writer", "DELETE"))
+          .status,
+      ).toBe(200)
+      expect((await hub.request(maintainerLink)).status).toBe(404)
+      const list = await hub.request(target.links, "maintainer")
+      expect(await list.json()).toMatchObject({ links: [{ shareId: shareId(writerLink) }] })
       expect(
         (await prisma.prototype.findUniqueOrThrow({ where: { id: target.prototype.id } })).authorId,
-      ).toBe(author.userId)
-      const failedAuthor = await hub.request(`${other.path}?view=minimized`, "author")
-      expect(await failedAuthor.json()).toMatchObject({ prototype: { canManageShareLinks: false } })
-      expect((await hub.request(other.links, "author", "POST", linkForm)).status).toBe(403)
-      expect((await hub.request(target.links, "hubAdmin", "POST", linkForm)).status).toBe(403)
-      expect((await hub.request(target.links, "entra", "POST", linkForm)).status).toBe(403)
-      expect(
-        (await hub.request(`${target.links}/${unownedShareId}`, "author", "DELETE")).status,
-      ).toBe(200)
-      expect((await hub.request(unownedPublicPath)).status).toBe(404)
-
-      const publicPath = await createLink(hub, target.links, "author", 2)
-      const shareId = publicPath.split("/").at(-1)!
-      const saved = await prisma.shareLink.findUniqueOrThrow({ where: { publicId: shareId } })
-      await createBuild(target.prototype.id, 3, "99")
-      const metadata = await hub.request(publicPath)
-      expect(await metadata.json()).toEqual({
-        state: "active",
-        prototypeName: "Shared prototype",
-        label: linkForm.label,
-        buildNumber: 2,
-        previewUrl: `${environment.HUB_APPLICATION_ORIGIN}${publicPath}/preview`,
-        expiresAt: saved.expiresAt.toISOString(),
-        controlsIdentity: `share:${shareId}`,
-        controlsOrigin: `https://${selectedBuild.id}.preview.example.net`,
-      })
-      expect((await hub.request(target.links, "hubAdmin")).status).toBe(403)
-      expect((await hub.request(`${target.links}/${shareId}`, "hubAdmin", "DELETE")).status).toBe(
-        403,
-      )
-      const list = await hub.request(target.links, "repoAdmin")
-      expect(await list.json()).toMatchObject({ links: [{ shareId, buildNumber: 2 }] })
-      expect((await hub.request(`${target.links}/${shareId}`, "repoAdmin", "DELETE")).status).toBe(
-        200,
-      )
-      expect((await hub.request(publicPath)).status).toBe(404)
+      ).toBeNull()
     } finally {
       await hub.close()
     }
   })
 
-  it("rechecks prototype ownership after the GitHub permission lookup", async () => {
+  it("rechecks the prototype after the GitHub permission lookup", async () => {
     const target = await createTarget(100, "51")
-    const author = await createActor("51")
-    const nextOwner = await createActor("52")
-    await prisma.prototype.update({
-      where: { id: target.prototype.id },
-      data: { authorId: author.userId },
-    })
+    const writer = await createActor("51")
     const started = signal()
     const release = signal()
     const lookup = vi.fn<Permission>(async () => {
       started.resolve()
       await release.promise
-      return "read"
+      return "write"
     })
     const sharing = await createPublicSharingService(prisma, enabledEnvironment, { mode: "hosted" })
-    const hub = await startHub(sharing, { author }, lookup)
+    const hub = await startHub(sharing, { writer }, lookup)
     try {
-      const pending = hub.request(target.links, "author", "POST", linkForm)
+      const pending = hub.request(target.links, "writer", "POST", linkForm)
       expect(
         await Promise.race([started.promise.then(() => "lookup"), pending.then(() => "response")]),
       ).toBe("lookup")
       await prisma.prototype.update({
         where: { id: target.prototype.id },
-        data: { authorId: nextOwner.userId },
+        data: { branchDeletedAt: new Date() },
       })
       release.resolve()
 
       expect((await pending).status).toBe(403)
       expect(await prisma.shareLink.count()).toBe(0)
-      expect(
-        (await prisma.prototype.findUniqueOrThrow({ where: { id: target.prototype.id } })).authorId,
-      ).toBe(nextOwner.userId)
     } finally {
       release.resolve()
       await hub.close()
@@ -385,7 +352,7 @@ describe("hosted public sharing", () => {
     })
     const lookup = vi.fn<Permission>((viewer) =>
       Promise.resolve(
-        viewer.externalIdentityId === repoAdmin.externalIdentityId ? "admin" : "read",
+        viewer.externalIdentityId === repoAdmin.externalIdentityId ? "admin" : "write",
       ),
     )
     const sharing = await createPublicSharingService(prisma, enabledEnvironment, { mode: "hosted" })
@@ -406,7 +373,7 @@ describe("hosted public sharing", () => {
       lookup.mockImplementationOnce(async () => {
         started.resolve()
         await release.promise
-        return "read"
+        return "write"
       })
       const pending = hub.request(target.links, "author", "POST", linkForm)
       await started.promise
@@ -432,7 +399,7 @@ describe("hosted public sharing", () => {
       where: { id: target.prototype.id },
       data: { authorId: author.userId },
     })
-    const lookup = vi.fn<Permission>().mockResolvedValue("read")
+    const lookup = vi.fn<Permission>().mockResolvedValue("write")
     const sharing = await createPublicSharingService(prisma, enabledEnvironment, { mode: "hosted" })
     const hub = await startHub(sharing, { author }, lookup)
     try {
@@ -485,7 +452,7 @@ describe("hosted public sharing", () => {
       hostedReady: true,
     })
     expect(sharing).toBeDefined()
-    const hub = await startHub(sharing!, { author }, vi.fn<Permission>().mockResolvedValue("read"))
+    const hub = await startHub(sharing!, { author }, vi.fn<Permission>().mockResolvedValue("write"))
     try {
       const path = await createLink(hub, target.links, "author")
       await revokeGitHubRepositoryAccess(

@@ -10,13 +10,19 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { CommandExecutionError } from "../../installer/command/index.ts"
+import { parseConfig } from "../../installer/config/index.ts"
 import { installationWorkspace } from "../../installer/workspace/index.ts"
 import type { DeploymentConfig, InstallerUI, RunCommand } from "../../installer/types.ts"
 import { installAzure } from "./index.ts"
+import * as recovery from "./lease/recover/index.ts"
+import { leaseOwnership } from "./lease/ownership/index.ts"
+import * as privatePreview from "./private-preview/index.ts"
+import * as publicShare from "./public-share/index.ts"
 import { installationNames } from "./settings.ts"
 import {
   guidedPostgresProfile,
@@ -58,11 +64,24 @@ afterEach(async () => {
 
 async function scenario({
   existing = false,
+  databaseProvisioned = existing,
+  learningDatabaseConfigured = true,
+  learningProvisioned = true,
   releaseFails = false,
   priorProvisioning = false,
   provisioningFails = false,
   retainedRelease = false,
   imageFailsOnce = false,
+}: {
+  existing?: boolean
+  databaseProvisioned?: boolean
+  learningDatabaseConfigured?: boolean
+  learningProvisioned?: boolean
+  releaseFails?: boolean
+  priorProvisioning?: boolean
+  provisioningFails?: boolean
+  retainedRelease?: boolean
+  imageFailsOnce?: boolean
 } = {}) {
   const directory = await mkdtemp(join(process.cwd(), ".replica-install-"))
   directories.push(directory)
@@ -80,17 +99,47 @@ async function scenario({
     },
   }
   const image = `registry.azurecr.io/replica-hub@sha256:${"a".repeat(64)}`
+  const hasLearningDatabase = learningDatabaseConfigured
   const events: { command: string[]; env?: NodeJS.ProcessEnv }[] = []
   const messages: string[] = []
-  const secretValues = new Map<string, string>(
-    existing ? [["database-provisioned", config.azure.resourceGroup]] : [],
-  )
+  const secretValues = new Map<string, string>([
+    ...(databaseProvisioned ? [["database-provisioned", config.azure.resourceGroup]] : []),
+    ...(existing && learningProvisioned
+      ? [["learning-database-provisioned", config.azure.resourceGroup]]
+      : []),
+  ] as [string, string][])
   const vaultId = `/subscriptions/${config.azure.subscriptionId}/resourceGroups/foundation/providers/Microsoft.KeyVault/vaults/testvault`
   const foundation = {
     vault_id: vaultId,
     vault_url: "https://testvault.vault.azure.net/",
     registry_id: `/subscriptions/${config.azure.subscriptionId}/resourceGroups/foundation/providers/Microsoft.ContainerRegistry/registries/registry`,
     registry_url: "registry.azurecr.io",
+  }
+  if (existing) {
+    const workspace = installationWorkspace(config, directory)
+    await mkdir(workspace, { recursive: true, mode: 0o700 })
+    const reference = (name: string) => ({
+      key_vault_id: vaultId,
+      secret_id: `https://testvault.vault.azure.net/secrets/${name}/${"a".repeat(32)}`,
+    })
+    await writeFile(
+      join(workspace, "installation.tfvars.json"),
+      JSON.stringify({
+        subscription_id: config.azure.subscriptionId,
+        name: config.name,
+        owner: config.owner,
+        location: config.azure.location,
+        resource_group_name: config.azure.resourceGroup,
+        grant_deployment_storage_access: true,
+        image,
+        deploy_hub: true,
+        acr_id: foundation.registry_id,
+        runtime_database_secret: reference("runtime-database"),
+        setup_database_secret: reference("setup-database"),
+        ...(hasLearningDatabase ? { learning_database_secret: reference("learning-database") } : {}),
+      }),
+      { mode: 0o600 },
+    )
   }
   let released = false
   let imageAttempts = 0
@@ -220,7 +269,11 @@ async function scenario({
           managed_by: "replica-installer",
         },
       })
-    if (operation === "storage blob exists") return JSON.stringify({ exists: true })
+    if (operation === "storage blob exists")
+      return JSON.stringify({
+        exists: !/\/(?:private-preview|public-share)\.tfstate$/.test(args[args.indexOf("--name") + 1]!),
+      })
+    if (operation === "storage container-rm exists") return JSON.stringify({ exists: false })
     if (operation === "storage blob show")
       return JSON.stringify(
         args[args.indexOf("--name") + 1] === "deployment.lock" && releaseLocked
@@ -367,6 +420,20 @@ it("rejects an already cancelled installation before commands, approval, or work
   expect(run).not.toHaveBeenCalled()
   expect(s.ui.confirm).not.toHaveBeenCalled()
   expect(await readdir(s.directory)).toEqual([])
+})
+
+it("blocks a saved private preview reader without Hub sign-in settings before approval or cloud changes", async () => {
+  const s = await scenario()
+  s.config.privatePreview = { reader: "on", inline: false, writerRepositoryIds: [] }
+  s.ui.confirm = vi.fn(async () => true)
+  const availability = vi.fn<PostgresAvailability>(async () => true)
+
+  await expect(installAzure(s.config, { ...s, availability })).rejects.toThrow(/^Private preview blocked: .*sign-in settings/)
+
+  // Only the read-only target check runs before installation inputs are read.
+  expect(s.events.map(({ command }) => command.slice(0, 3))).toEqual([["az", "account", "show"]])
+  expect(availability).not.toHaveBeenCalled()
+  expect(s.ui.confirm).not.toHaveBeenCalled()
 })
 
 it("stops after cancellation during compatibility lookup before approval or cloud mutation", async () => {
@@ -897,6 +964,18 @@ it("uses one deployment approval for dirty-source publication, nonempty plans, t
     ),
   ).toBe(false)
   expect(s.secretValues.get("database-provisioned")).toBe(s.config.azure.resourceGroup)
+  expect(s.secretValues.get("learning-database-provisioned")).toBe(s.config.azure.resourceGroup)
+  const workspace = installationWorkspace(s.config, s.directory)
+  const provision = JSON.parse(await readFile(join(workspace, "provision.tfvars.json"), "utf8"))
+  expect(provision.mode).toBe("provision")
+  expect(Object.keys(provision.secret_urls).sort()).toEqual([
+    "DATABASE_URL",
+    "HUB_LEARNING_PASSWORD",
+    "HUB_MIGRATION_PASSWORD",
+    "HUB_RUNTIME_PASSWORD",
+  ])
+  const inputs = JSON.parse(await readFile(join(workspace, "installation.tfvars.json"), "utf8"))
+  expect(inputs.learning_database_secret.secret_id).toContain("/secrets/postgres-learning-url/")
   const serialized = JSON.stringify({ commands, messages: s.messages })
   for (const [name, value] of s.secretValues) {
     if (name.includes("password") || name.endsWith("-url")) expect(serialized).not.toContain(value)
@@ -1054,6 +1133,114 @@ it("updates an installed app only through the release orchestrator and never rer
         ["plan", "apply"].includes(command[2]!),
     ),
   ).toBe(false)
+})
+
+it("provisions only the learning role when durable learning storage is configured", async () => {
+  const s = await scenario({ existing: true, learningProvisioned: false })
+
+  await installAzure(s.config, s)
+
+  const workspace = installationWorkspace(s.config, s.directory)
+  const provision = JSON.parse(await readFile(join(workspace, "provision.tfvars.json"), "utf8"))
+  expect(provision.mode).toBe("provision-learning")
+  expect(Object.keys(provision.secret_urls).sort()).toEqual([
+    "DATABASE_URL",
+    "HUB_LEARNING_PASSWORD",
+  ])
+  const inputs = JSON.parse(await readFile(join(workspace, "installation.tfvars.json"), "utf8"))
+  expect(inputs.learning_database_secret.secret_id).toContain("/secrets/learning-database/")
+  expect(s.secretValues.get("learning-database-provisioned")).toBe(s.config.azure.resourceGroup)
+  expect(
+    s.events.filter(({ command }) => command.slice(0, 4).join(" ") === "az containerapp job start"),
+  ).toHaveLength(1)
+  expect(s.released()).toBe(true)
+})
+
+it("blocks an existing SQLite installation until durable learning storage is configured", async () => {
+  const s = await scenario({
+    existing: true,
+    databaseProvisioned: false,
+    learningDatabaseConfigured: false,
+  })
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/durable learning storage/)
+
+  expect(s.released()).toBe(false)
+  expect(
+    s.events.some(
+      ({ command }) =>
+        command[0] === process.execPath &&
+        command.includes("release"),
+    ),
+  ).toBe(false)
+})
+
+it("blocks a provisioned database without an app until durable learning storage is configured", async () => {
+  const s = await scenario({
+    databaseProvisioned: true,
+    learningDatabaseConfigured: false,
+  })
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/durable learning storage/)
+
+  expect(s.released()).toBe(false)
+  expect(
+    s.events.some(
+      ({ command }) =>
+        command[0] === process.execPath &&
+        command.includes("release"),
+    ),
+  ).toBe(false)
+})
+
+it("cleans up a completed learning provisioning job without rerunning it", async () => {
+  const s = await scenario({ existing: true })
+  const run: RunCommand = async (executable, args, options) => {
+    const result = await s.run(executable, args, options)
+    if (
+      executable === "terraform" &&
+      args[1] === "state" &&
+      options?.env?.TF_DATA_DIR?.endsWith("/learning-provision")
+    )
+      return "azurerm_container_app_job.provision"
+    return result
+  }
+
+  await installAzure(s.config, { ...s, run })
+
+  expect(
+    s.events.some(({ command }) => command.slice(0, 4).join(" ") === "az containerapp job start"),
+  ).toBe(false)
+  expect(
+    s.events.some(
+      ({ command, env }) =>
+        command[0] === "terraform" &&
+        command[2] === "plan" &&
+        command.includes("-destroy") &&
+        env?.TF_DATA_DIR?.endsWith("/learning-provision"),
+    ),
+  ).toBe(true)
+  expect(s.released()).toBe(true)
+})
+
+it("refuses to replay learning provisioning with prior executions but no marker", async () => {
+  const s = await scenario({ existing: true, learningProvisioned: false, priorProvisioning: true })
+  const run: RunCommand = async (executable, args, options) => {
+    const result = await s.run(executable, args, options)
+    if (
+      executable === "terraform" &&
+      args[1] === "state" &&
+      options?.env?.TF_DATA_DIR?.endsWith("/learning-provision")
+    )
+      return "azurerm_container_app_job.provision"
+    return result
+  }
+
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow("prior executions")
+  expect(
+    s.events.some(({ command }) => command.slice(0, 4).join(" ") === "az containerapp job start"),
+  ).toBe(false)
+  expect(s.released()).toBe(false)
 })
 
 it("corrects an image-build proxy under the same installation lease without replaying infrastructure or credentials", async () => {
@@ -1616,4 +1803,246 @@ it("propagates a failed provisioning mutation instead of waiting and starting it
   expect(s.ui.wait).not.toHaveBeenCalled()
   expect(s.released()).toBe(false)
   expect(s.messages).toContainEqual(expect.stringContaining("deployment.lock"))
+})
+
+async function withSignIn(s: Awaited<ReturnType<typeof scenario>>) {
+  await installAzure(s.config, s)
+  const filename = join(installationWorkspace(s.config, s.directory), "installation.tfvars.json")
+  const vault = `/subscriptions/${s.config.azure.subscriptionId}/resourceGroups/secrets/providers/Microsoft.KeyVault/vaults/service`
+  await writeFile(filename, JSON.stringify({
+    ...JSON.parse(await readFile(filename, "utf8")),
+    hub_application_origin: "https://test-hub.example.eastus2.azurecontainerapps.io",
+    runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1", HUB_LOCAL_SIGN_IN: "true" },
+    runtime_secret_references: {
+      HUB_AUTHENTICATION_ENCRYPTION_KEY: { key_vault_id: vault, secret_id: "https://service.vault.azure.net/secrets/authentication-encryption-key" },
+      HUB_BOOTSTRAP_SECRET: { key_vault_id: vault, secret_id: "https://service.vault.azure.net/secrets/bootstrap-secret" },
+    },
+  }), { mode: 0o600 })
+  s.config.privatePreview = { reader: "on", inline: true, writerRepositoryIds: [] }
+}
+
+function previewStep(order: string[]) {
+  const note = "Private prototype service: https://reader.example.eastus2.azurecontainerapps.io (new tab and inline)."
+  const finish = vi.fn(async () => {
+    order.push("finish")
+    return [note]
+  })
+  vi.spyOn(privatePreview, "preparePrivatePreview").mockImplementation(async (_, { inputs }) => {
+    order.push("prepare")
+    return {
+      inputs: {
+        ...inputs,
+        runtime_environment_variables: { ...inputs.runtime_environment_variables, HUB_PRIVATE_PREVIEW_ENABLED: "true" },
+      },
+      finish,
+    }
+  })
+  return { note, finish }
+}
+
+it("turns on private preview settings before the release and finishes the service only after it succeeds", async () => {
+  const s = await scenario()
+  await withSignIn(s)
+  const order: string[] = []
+  const { note } = previewStep(order)
+  let releasedPlayback: unknown
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (executable === process.execPath) {
+      order.push("release")
+      const variables = JSON.parse(await readFile(args[args.indexOf("--variables") + 1]!, "utf8"))
+      releasedPlayback = variables.runtime_environment_variables?.HUB_PRIVATE_PREVIEW_ENABLED
+    }
+    return s.run(executable, args, options)
+  })
+
+  const result = await installAzure(s.config, { ...s, run })
+
+  expect(order).toEqual(["prepare", "release", "finish"])
+  expect(releasedPlayback).toBe("true")
+  expect(result.notes).toEqual([note])
+})
+
+it("does not finish the private prototype service when the release fails", async () => {
+  const s = await scenario()
+  await withSignIn(s)
+  const order: string[] = []
+  const { finish } = previewStep(order)
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (executable === process.execPath) throw new CommandExecutionError("Release failed")
+    return s.run(executable, args, options)
+  })
+
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow("Release failed")
+
+  expect(order).toEqual(["prepare"])
+  expect(finish).not.toHaveBeenCalled()
+})
+
+function shareStep(order: string[]) {
+  const note = "Public sharing: new links use https://test-hub-share.example.eastus2.azurecontainerapps.io."
+  const finish = vi.fn(async () => {
+    order.push("share finish")
+    return [note]
+  })
+  vi.spyOn(publicShare, "preparePublicShare").mockImplementation(async (_, { inputs }) => {
+    order.push("share prepare")
+    return {
+      inputs: {
+        ...inputs,
+        runtime_environment_variables: { ...inputs.runtime_environment_variables, HUB_PUBLIC_SHARE_ENABLED: "true" },
+      },
+      finish,
+    }
+  })
+  return { note, finish }
+}
+
+it("releases Hub with both services' settings and finishes public sharing after the release and the private prototype service", async () => {
+  const s = await scenario()
+  await withSignIn(s)
+  const order: string[] = []
+  const preview = previewStep(order)
+  const share = shareStep(order)
+  let released: Record<string, string> | undefined
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (executable === process.execPath) {
+      order.push("release")
+      released = JSON.parse(await readFile(args[args.indexOf("--variables") + 1]!, "utf8")).runtime_environment_variables
+    }
+    return s.run(executable, args, options)
+  })
+
+  const result = await installAzure(s.config, { ...s, run })
+
+  // The existing service's cleanup runs first, so public sharing can never block it.
+  expect(order).toEqual(["prepare", "share prepare", "release", "finish", "share finish"])
+  expect(released).toMatchObject({ HUB_PRIVATE_PREVIEW_ENABLED: "true", HUB_PUBLIC_SHARE_ENABLED: "true" })
+  expect(result.notes).toEqual(expect.arrayContaining([preview.note, share.note]))
+})
+
+it("does not finish public sharing when the release fails", async () => {
+  const s = await scenario()
+  await withSignIn(s)
+  const order: string[] = []
+  previewStep(order)
+  const { finish } = shareStep(order)
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (executable === process.execPath) throw new CommandExecutionError("Release failed")
+    return s.run(executable, args, options)
+  })
+
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow("Release failed")
+
+  expect(order).toEqual(["prepare", "share prepare"])
+  expect(finish).not.toHaveBeenCalled()
+})
+
+it("blocks a saved shared-site override for a Hub on a custom domain before approval or cloud changes", async () => {
+  const s = await scenario()
+  await withSignIn(s)
+  const filename = join(installationWorkspace(s.config, s.directory), "installation.tfvars.json")
+  const saved = JSON.parse(await readFile(filename, "utf8"))
+  const vault = `/subscriptions/${s.config.azure.subscriptionId}/resourceGroups/secrets/providers/Microsoft.KeyVault/vaults/service`
+  const secret = (name: string) => ({ key_vault_id: vault, secret_id: `https://service.vault.azure.net/secrets/${name}` })
+  // Complete GitHub sign-in, so only the override can block sharing.
+  await writeFile(filename, JSON.stringify({
+    ...saved,
+    hub_application_origin: "https://replica.coreai.design",
+    github_app_id: "123",
+    github_client_id: "Iv23synthetic",
+    github_app_installation_id: "456",
+    github_provider_revision: 1,
+    runtime_secret_references: {
+      ...saved.runtime_secret_references,
+      GITHUB_APP_PRIVATE_KEY_BASE64: secret("github-app-private-key"),
+      GITHUB_WEBHOOK_SECRET: secret("github-webhook-secret"),
+      GITHUB_CLIENT_SECRET: secret("github-client-secret"),
+    },
+  }), { mode: 0o600 })
+  delete s.config.privatePreview
+  s.config.publicShare = { reader: "on", allowSharedSite: true }
+  s.events.length = 0
+  s.ui.confirm = vi.fn(async () => true)
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/^Public sharing blocked: .*shared-site override/)
+
+  expect(s.events.map(({ command }) => command.slice(0, 3))).toEqual([["az", "account", "show"]])
+  expect(s.ui.confirm).not.toHaveBeenCalled()
+})
+
+it.each([
+  { record: "no private preview lease record", saved: false, renews: true, recoversFirst: true },
+  { record: "a record whose lease Azure no longer accepts", saved: true, renews: false, recoversFirst: true },
+  { record: "a record whose lease still holds the lock", saved: true, renews: true, recoversFirst: false },
+])("recovers the release lock before the private preview step only when it has $record", async ({ saved, renews, recoversFirst }) => {
+  const s = await scenario()
+  await installAzure(s.config, s)
+  const lease = randomUUID()
+  if (saved)
+    await (await leaseOwnership(
+      { config: s.config, directory: installationWorkspace(s.config, s.directory) },
+      "artifactstore", "releases", "deployment.lock", "private-preview",
+    )).save(lease)
+  const recover = vi.spyOn(recovery, "recoverLease")
+  const prepare = vi.spyOn(privatePreview, "preparePrivatePreview")
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (!renews && args.includes("renew") && args.includes(lease)) throw new CommandExecutionError("LeaseIdMismatch")
+    return s.run(executable, args, options)
+  })
+
+  await installAzure(s.config, { ...s, run })
+
+  const releaseRecoveries = recover.mock.calls
+    .map((call, index) => ({ call, order: recover.mock.invocationCallOrder[index]! }))
+    .filter(({ call }) => call.slice(1).join("/") === "artifactstore/releases/deployment.lock")
+  const beforePreview = releaseRecoveries.filter(({ order }) => order < prepare.mock.invocationCallOrder[0]!)
+  expect(beforePreview).toHaveLength(recoversFirst ? 1 : 0)
+  expect(releaseRecoveries.length).toBe(beforePreview.length + 1)
+})
+
+it("resumes an owned preview lease before recovering completed provisioning", async () => {
+  const s = await scenario({ existing: true })
+  await withSignIn(s)
+  const lease = randomUUID()
+  await (await leaseOwnership(
+    { config: parseConfig(s.config), directory: installationWorkspace(s.config, s.directory) },
+    "artifactstore",
+    "releases",
+    "deployment.lock",
+    "private-preview",
+  )).save(lease)
+  const order: string[] = []
+  previewStep(order)
+  const recover = vi
+    .spyOn(recovery, "recoverLease")
+    .mockImplementation(async (_context, account, container, blob) => {
+      if (account === "artifactstore" && container === "releases" && blob === "deployment.lock")
+        order.push("recover")
+    })
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (
+      executable === "az" &&
+      args.slice(0, 3).join(" ") === "storage blob show" &&
+      args[args.indexOf("--name") + 1] === "deployment.lock"
+    )
+      return JSON.stringify({ state: "leased", status: "locked", duration: "infinite" })
+    if (
+      executable === "az" &&
+      args.slice(0, 4).join(" ") === "storage blob lease renew" &&
+      args.includes(lease)
+    )
+      return ""
+    if (executable === process.execPath) order.push("release")
+    return s.run(executable, args, options)
+  })
+
+  await installAzure(s.config, { ...s, run })
+
+  expect(order).toEqual(["prepare", "recover", "release", "finish"])
+  expect(
+    recover.mock.calls.filter(
+      ([, account, container, blob]) =>
+        account === "artifactstore" && container === "releases" && blob === "deployment.lock",
+    ),
+  ).toHaveLength(1)
 })

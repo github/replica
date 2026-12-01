@@ -18,6 +18,7 @@ export function usePrototypeReview({
   viewerLogin,
   selectedBuild,
   transport,
+  reviewReadOnly = false,
   filters: controlledFilters,
   onFiltersChange,
   selectedThreadId: controlledThreadId,
@@ -95,7 +96,8 @@ export function usePrototypeReview({
     anchors: anchorReferences,
     onSelectionStart: handleSelectionStart,
     onToggleSidebar: toggleSidebar,
-    selectionBlocked: conversationDraftActive,
+    selectionBlocked: conversationDraftActive || reviewReadOnly,
+    sidebarToggleBlocked: conversationDraftActive,
   })
   const visibleThreads = useMemo(
     () =>
@@ -116,6 +118,51 @@ export function usePrototypeReview({
   const selectedResolution = selectedThread
     ? bridge.resolutions.get(selectedThread.root.id)
     : undefined
+  const focusedThread = useRef<string | null>(null)
+  const navigatedThread = useRef<string | null>(null)
+  const focusAnchor = bridge.focusAnchor
+  const navigateTo = bridge.navigateTo
+  const selectedKey = selectedThread
+    ? `${selectedBuild?.previewUrl}:${selectedThread.root.id}`
+    : null
+  // Only a thread's own Build can open its saved page; other Builds keep their Build link.
+  const selectedThreadOnBuild = selectedThread?.root.buildNumber === selectedBuild?.number
+  // The first resolution after opening a thread decides once: a thread saved on another page of
+  // this Build navigates there, and the focus effect below centers its pin. Later browsing in the
+  // frame, or a route it cannot reach, keeps the "another page" status until it is selected again.
+  useEffect(() => {
+    if (navigatedThread.current !== selectedKey) navigatedThread.current = null
+    if (
+      !selectedThread ||
+      !selectedKey ||
+      !bridge.ready ||
+      !selectedResolution ||
+      navigatedThread.current === selectedKey
+    )
+      return
+    navigatedThread.current = selectedKey
+    if (selectedResolution.status === "route-mismatch" && selectedThreadOnBuild)
+      navigateTo(selectedThread.root.anchor.route)
+  }, [
+    bridge.ready,
+    navigateTo,
+    selectedKey,
+    selectedResolution,
+    selectedThread,
+    selectedThreadOnBuild,
+  ])
+  useEffect(() => {
+    if (!selectedThread || !bridge.ready) {
+      focusedThread.current = null
+      return
+    }
+    if (selectedResolution?.status !== "resolved" && selectedResolution?.status !== "moved") return
+
+    const key = `${selectedBuild?.previewUrl}:${selectedThread.root.id}`
+    if (focusedThread.current === key) return
+    focusedThread.current = key
+    focusAnchor(selectedThread.root.id)
+  }, [bridge.ready, focusAnchor, selectedBuild?.previewUrl, selectedResolution, selectedThread])
   const selectedThreadPoint =
     selectedThread &&
     selectedResolution &&
@@ -155,15 +202,22 @@ export function usePrototypeReview({
   function selectThread(thread: ReviewThread) {
     if (conversationDraftActive && selectedThreadId !== thread.root.id) return
 
-    setSelectedThreadId(thread.root.id)
-    const status = bridge.resolutions.get(thread.root.id)?.status
-    if (status === "resolved" || status === "moved") {
-      bridge.focusAnchor(thread.root.id)
+    if (selectedThreadId === thread.root.id && !conversationDraftActive && bridge.ready) {
+      if (selectedResolution?.status === "resolved" || selectedResolution?.status === "moved") {
+        focusAnchor(thread.root.id)
+        return
+      }
+      // Selecting the open thread again returns to its page after the viewer navigated away.
+      if (selectedResolution?.status === "route-mismatch" && selectedThreadOnBuild) {
+        navigateTo(thread.root.anchor.route)
+        return
+      }
     }
+    setSelectedThreadId(thread.root.id)
   }
 
   async function createComment(body: string) {
-    if (!selectedBuild || !bridge.selectedAnchor) return false
+    if (reviewReadOnly || !selectedBuild || !bridge.selectedAnchor) return false
 
     const saved = await comments.createComment(selectedBuild.number, body, bridge.selectedAnchor)
     if (!saved || saved.kind !== "root") return false

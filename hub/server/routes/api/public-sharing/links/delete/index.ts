@@ -1,8 +1,7 @@
 import type { RequestHandler } from "express"
 import { z } from "zod"
 
-import { hubSessionCookieName } from "../../../../../integrations/express/hub-session-cookie-name/index.ts"
-import { readCookie } from "../../../../../integrations/express/read-cookie/index.ts"
+import { readHubSessionCookie } from "../../../../../integrations/express/read-hub-session-cookie/index.ts"
 import type { CurrentSessionDependencies } from "../../../auth/types.ts"
 import { readProductSession } from "../../../product/read-product-session/index.ts"
 import type { ProductRouteDependencies } from "../../../product/types.ts"
@@ -18,7 +17,7 @@ export function del(
   return async (request, response, next) => {
     try {
       if (sharing.hosted) response.setHeader("Cache-Control", "private, no-store")
-      const cookie = readCookie(request, hubSessionCookieName)
+      const cookie = readHubSessionCookie(request)
       const initial = await readProductSession(cookie, session)
       if (!cookie || !initial) {
         response.status(401).json({ error: "Sign in to continue." })
@@ -40,6 +39,7 @@ export function del(
             hosted: sharing.hosted,
             repositoryId: repositoryId.data,
             prototypeId: prototypeId.data,
+            require: "creator",
           })
         : undefined
       const current = hosted?.current ?? (await readProductSession(cookie, session))
@@ -51,19 +51,26 @@ export function del(
         response.status(401).json({ error: "Sign in to continue." })
         return
       }
-      if (
-        !(await sharing.revokeLink({
-          repositoryId: repositoryId.data,
-          prototypeId: prototypeId.data,
-          publicId: publicId.data,
-          actorMembershipId: current.membershipId,
-          ...(hosted ? { approval: hosted.approval } : {}),
-        }))
-      ) {
+      const revoked = await sharing.revokeLink({
+        repositoryId: repositoryId.data,
+        prototypeId: prototypeId.data,
+        publicId: publicId.data,
+        actorMembershipId: current.membershipId,
+        ...(hosted ? { approval: hosted.approval } : {}),
+      })
+      if (!revoked) {
         response.status(404).json({ error: "Active share link not found." })
         return
       }
-      response.json({ notice: "Share link revoked." })
+      response.json(
+        revoked === "revoking"
+          ? {
+              notice:
+                "Share link revoked. Hub is still turning off the public copy and will keep retrying.",
+              exportStatus: "revoking",
+            }
+          : { notice: "Share link revoked." },
+      )
     } catch (error) {
       if (!respondPublicSharingError(response, error, Boolean(sharing.hosted))) next(error)
     }

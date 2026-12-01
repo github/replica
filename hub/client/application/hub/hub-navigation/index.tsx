@@ -6,14 +6,9 @@ import { Button } from "@primer/react-brand"
 import { HubAlert } from "@components/hub-alert"
 import { HubLoadingBar } from "@components/hub-loading-bar"
 
-import { reportClientIssue } from "../report-client-issue"
-
 import "./styles.css"
 
-export function HubNavigation({
-  children,
-  onSignOut,
-}: PropsWithChildren<{ onSignOut?: () => void }>) {
+export function HubNavigation({ children }: PropsWithChildren) {
   const location = useLocation()
   const navigate = useNavigate()
   const navigation = useNavigation()
@@ -28,7 +23,9 @@ export function HubNavigation({
   }
 
   useEffect(() => {
-    const main = content.current?.querySelector("main")
+    const main =
+      content.current?.querySelector<HTMLElement>(".hub-route-feedback") ??
+      content.current?.querySelector("main")
     if (main instanceof HTMLElement) {
       main.tabIndex = -1
       main.focus({ preventScroll: true })
@@ -72,10 +69,17 @@ export function HubNavigation({
     if (
       destination.origin !== current.origin ||
       !["http:", "https:"].includes(destination.protocol) ||
-      /^\/(?:api(?:\/|$)|assets\/|previews\/)/.test(destination.pathname)
+      /^\/(?:api(?:\/|$)|assets\/)/.test(destination.pathname)
     )
       return
     event.preventDefault()
+    if (
+      navigation.state === "idle" &&
+      anchor.getAttribute("aria-current") === "page" &&
+      destination.href === current.href
+    ) {
+      return
+    }
     void navigate(`${destination.pathname}${destination.search}${destination.hash}`)
   }
 
@@ -88,17 +92,25 @@ export function HubNavigation({
       submitter?.getAttribute("formaction") ?? event.target.action,
       document.baseURI,
     )
+    const opensPrivatePrototype =
+      (submitter?.getAttribute("formtarget") ?? event.target.target) === "_blank" &&
+      /^\/api\/private-preview\/launch\/[1-9][0-9]{0,18}\/[1-9][0-9]{0,18}$/.test(
+        destination.pathname,
+      ) &&
+      !destination.search &&
+      !destination.hash
     if (
       method === "post" &&
       destination.origin === window.location.origin &&
-      [
-        "/api/auth/github/start",
-        "/api/auth/github/admin-enrollment/start",
-        "/api/auth/entra/start",
-        "/api/auth/entra/admin-enrollment/start",
-        "/api/auth/local/start",
-        "/api/auth/session/sign-out",
-      ].includes(destination.pathname)
+      (opensPrivatePrototype ||
+        [
+          "/api/auth/github/start",
+          "/api/auth/github/admin-enrollment/start",
+          "/api/auth/entra/start",
+          "/api/auth/entra/admin-enrollment/start",
+          "/api/auth/local/start",
+          "/api/auth/session/sign-out",
+        ].includes(destination.pathname))
     )
       return
     if (method === "get") {
@@ -119,16 +131,7 @@ export function HubNavigation({
       return
     }
     event.preventDefault()
-    if (
-      destination.origin === window.location.origin &&
-      destination.pathname === "/session" &&
-      onSignOut
-    ) {
-      onSignOut()
-      return
-    }
     setBlockedAction("This action is unavailable. No changes were saved.")
-    reportClientIssue("This action is not connected yet. No request was sent.")
   }
 
   return (

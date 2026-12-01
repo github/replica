@@ -1,7 +1,10 @@
-import { createRef } from "react"
+import { createRef, useEffect, useRef, useState } from "react"
+import type { ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
+import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
 import { resolvedAnchor } from "@/storybook/fixtures/review/anchors"
 import {
   defaultReviewFilters,
@@ -9,11 +12,17 @@ import {
   singleReviewThread,
 } from "@/storybook/fixtures/review/comments"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
+import type { ReviewReply } from "@utils/review-comment/types"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
 import { mona, octocat } from "@/storybook/fixtures/users"
+import { keepFormsLocal } from "@/storybook/keep-forms-local"
 
 import { PrototypesShowPage } from "."
-import type { PrototypesShowPageData, PrototypesShowPageProps } from "./types"
+import type {
+  PrototypeDetailsInput,
+  PrototypesShowPageData,
+  PrototypesShowPageProps,
+} from "./types"
 import { ReviewStory } from "./fixtures/review-story"
 import { PreviewOnlyStory } from "./fixtures/preview-only-story"
 
@@ -29,7 +38,6 @@ const data: PrototypesShowPageData = {
   branchName: "prototype/welcome",
   prototypeName: "Welcome prototype",
   prototypeDescription: "A simpler welcome experience for repository contributors.",
-  showPrototypeInfo: false,
   detailsEditPath: "/repositories/2001/prototypes/1/registration",
   editDetailsLabel: "Edit details",
   editDetailsHeading: "Edit prototype details",
@@ -87,6 +95,10 @@ const data: PrototypesShowPageData = {
   historyPath: "/repositories/2001/prototypes/1/builds",
   moreActionsLabel: "More actions",
   openInNewTabLabel: "Open in new tab",
+  privatePreviewLinkLabel: "Private Hub link",
+  copyPrivatePreviewLinkLabel: "Copy private Hub link",
+  copiedPrivatePreviewLinkLabel: "Private Hub link copied",
+  openPrivatePreviewInNewTabLabel: "Open private preview in new tab",
   minimizeHubLabel: "Minimize Hub UI",
   maximizeHubLabel: "Maximize Hub UI",
   dragControlsLabel: "Move review controls. Drag or use arrow keys.",
@@ -176,6 +188,7 @@ function reviewState(
       cancelSelection: noop,
       clearSelection: noop,
       focusAnchor: noop,
+      navigateTo: () => false,
     },
     closeThread: noop,
     comments: {
@@ -219,6 +232,105 @@ function reviewState(
   }
 }
 
+function DetailsStory({
+  failFirstSave = false,
+  ...args
+}: ComponentProps<typeof PrototypesShowPage> & { failFirstSave?: boolean }) {
+  const [savedDetails, setSavedDetails] = useState<PrototypeDetailsInput | null>(null)
+  const [detailsError, setDetailsError] = useState<string | null>(null)
+  const [pendingDetails, setPendingDetails] = useState<PrototypeDetailsInput | null>(null)
+  const [failSave, setFailSave] = useState(failFirstSave)
+  useEffect(() => {
+    if (!pendingDetails) return
+
+    const timer = window.setTimeout(() => {
+      if (failSave) {
+        setFailSave(false)
+        setDetailsError("Hub could not save the prototype details. Your changes are still here.")
+      } else {
+        setSavedDetails(pendingDetails)
+      }
+      setPendingDetails(null)
+    }, 200)
+
+    return () => window.clearTimeout(timer)
+  }, [failSave, pendingDetails])
+
+  return (
+    <ReviewStory
+      {...args}
+      data={
+        savedDetails
+          ? {
+              ...args.data,
+              prototypeName: savedDetails.name,
+              prototypeDescription: savedDetails.description,
+              startPage: savedDetails.startPage,
+              pageTitle: `${savedDetails.name} · ${args.data.repositoryName}`,
+              branchFromLabel: `Branch from: ${savedDetails.name}`,
+            }
+          : args.data
+      }
+      onSaveDetails={(details) => {
+        setDetailsError(null)
+        setPendingDetails(details)
+      }}
+      savingDetails={pendingDetails !== null}
+      detailsError={detailsError}
+      detailsSaved={savedDetails !== null && pendingDetails === null && detailsError === null}
+    />
+  )
+}
+
+function ReplyRetryStory(args: PrototypesShowPageProps) {
+  const [thread, setThread] = useState(repliedReviewThread)
+  const [draftActive, setDraftActive] = useState(false)
+  const failedOnce = useRef(false)
+
+  return (
+    <ReviewStory
+      {...args}
+      review={{
+        ...args.review,
+        threads: [thread],
+        visibleThreads: [thread],
+        conversationDraftActive: draftActive,
+        setConversationDraftActive: setDraftActive,
+        comments: {
+          ...args.review.comments,
+          createReply: (rootId, body) => {
+            if (!failedOnce.current) {
+              failedOnce.current = true
+              return Promise.resolve(null)
+            }
+            const now = new Date().toISOString()
+            const savedReply: ReviewReply = {
+              id: (thread.replies.at(-1)?.id ?? rootId) + 1,
+              kind: "reply",
+              rootId,
+              body,
+              createdAt: now,
+              updatedAt: now,
+              editedAt: null,
+              deletedAt: null,
+              author: octocat,
+              viewerCanEdit: true,
+              viewerCanDelete: true,
+              reactions: [],
+            }
+            setThread({
+              ...thread,
+              replies: [...thread.replies, savedReply],
+              lastActivityAt: now,
+            })
+            return Promise.resolve(savedReply)
+          },
+        },
+      }}
+    />
+  )
+}
+
 const meta = {
   title: "Hub/Pages/Prototype Review",
   component: PrototypesShowPage,
@@ -228,7 +340,6 @@ const meta = {
     iframeRef: createRef<HTMLIFrameElement>(),
     previewTheme: "light",
     review: reviewState(),
-    initialInfoOpen: false,
   },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof PrototypesShowPage>
@@ -246,6 +357,74 @@ export const Empty: Story = {
       ],
       latestBuild: { number: 2, state: "running", stateLabel: "Running" },
       selectedBuild: undefined,
+    },
+  },
+}
+
+export const StandalonePrivatePreview: Story = {
+  args: {
+    data: {
+      ...data,
+      selectedBuild: undefined,
+      emptyHeading: "Private preview",
+      emptyLabel: "This Build opens in a separate tab.",
+      privatePreviewUrl: "https://hub.example.com/api/private-preview/launch/2001/4001",
+      privatePreviewBuildId: "00000000-0000-4000-8000-000000000003",
+      privateReviewLink: "https://hub.example.com/repositories/2001/prototypes/1?build=3",
+    },
+  },
+}
+
+export const InlinePrivatePreview: Story = {
+  args: {
+    data: {
+      ...data,
+      // Inline playback relays the review bridge, so pins and Comments stay available.
+      privatePreviewUrl: "https://hub.example.com/api/private-preview/launch/2001/4001",
+      // Storybook frames the static prototype fixture in place of Hub's launch shell.
+      inlinePreviewUrl: previewUrl,
+      privatePreviewLinkLabel: "Private Hub link to this Build",
+      copyPrivatePreviewLinkLabel: "Copy private Hub link to this Build",
+      copiedPrivatePreviewLinkLabel: "Private Hub link to this Build copied",
+      privatePreviewBuildId: "00000000-0000-4000-8000-000000000003",
+      privateReviewLink: "https://hub.example.com/repositories/2001/prototypes/1?build=3",
+    },
+    review: reviewState({
+      threads: [singleReviewThread, secondReviewThread],
+      visibleThreads: [singleReviewThread, secondReviewThread],
+    }),
+  },
+}
+
+export const PrivateLinkWithEmbeddedReview: Story = {
+  args: {
+    data: {
+      ...data,
+      privatePreviewUrl: "https://hub.example.com/api/private-preview/launch/2001/4001",
+      privatePreviewBuildId: "00000000-0000-4000-8000-000000000003",
+      privateReviewLink: "https://hub.example.com/repositories/2001/prototypes/1?build=3",
+    },
+  },
+}
+
+export const PrivateReviewLocationUnavailable: Story = {
+  args: {
+    data: {
+      ...data,
+      privatePreviewUrl: "https://hub.example.com/api/private-preview/launch/2001/4001",
+      privatePreviewBuildId: "00000000-0000-4000-8000-000000000003",
+      privateReviewLink: null,
+    },
+  },
+}
+
+export const ReviewScreenshotFallback: Story = {
+  args: {
+    monitorPreview: true,
+    review: reviewState({ bridge: { ...reviewState().bridge, ready: false } }),
+    data: {
+      ...data,
+      ...themedBuildScreenshots,
     },
   },
 }
@@ -285,11 +464,7 @@ export const PreviewHostingUnavailable: Story = {
   },
 }
 
-export const Introduction: Story = {
-  args: { initialInfoOpen: true },
-}
-
-export const ReturningOwner: Story = {}
+export const Default: Story = {}
 
 export const PreviewOnly: Story = {
   render: (args) => <PreviewOnlyStory {...args} />,
@@ -304,14 +479,64 @@ export const PreviewOnly: Story = {
   },
 }
 
-export const ReturningVisitor: Story = {
+export const Minimized: Story = {
+  args: { initialMinimized: true },
+}
+
+const appliedLearningsCopy = {
+  heading: "Applied learnings for Build 1",
+  caption: "Reported by the agent; not independently verified.",
+  learningLabel: "Learning",
+  beforeLabel: "Before",
+  afterLabel: "After",
+  viewLabel: "View",
+  notAttachedLabel: "Not attached",
+}
+
+export const AppliedLearnings: Story = {
   args: {
-    data: { ...data, detailsEditPath: undefined },
+    data: {
+      ...data,
+      agentReportedUseLabel: "Applied learnings",
+      agentReportedUse: {
+        buildNumber: 1,
+        copy: appliedLearningsCopy,
+        learnings: [
+          {
+            id: "clear-primary-action",
+            label: "Make the primary action clear · v1",
+            beforeScreenshot: {
+              url: "/prototype-preview/templates/default.png",
+              label: "View before screenshot for Make the primary action clear",
+            },
+            afterScreenshot: {
+              url: "/prototype-preview/templates/welcome.png",
+              label: "View after screenshot for Make the primary action clear",
+            },
+          },
+        ],
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
+    await userEvent.click(canvas.getByRole("menuitem", { name: "Applied learnings" }))
   },
 }
 
-export const Minimized: Story = {
-  args: { initialMinimized: true },
+export const AppliedLearningsWithoutScreenshots: Story = {
+  ...AppliedLearnings,
+  args: {
+    data: {
+      ...data,
+      agentReportedUseLabel: "Applied learnings",
+      agentReportedUse: {
+        buildNumber: 1,
+        copy: appliedLearningsCopy,
+        learnings: [{ id: "visible-form-labels", label: "Label every form field · v1" }],
+      },
+    },
+  },
 }
 
 const controlsPreviewUrl = new URL(
@@ -361,7 +586,7 @@ export const MinimizedWithComments: Story = {
 }
 
 export const EditingDetails: Story = {
-  args: { initialInfoOpen: false, onSaveDetails: noop },
+  render: (args, { id }) => <DetailsStory key={id} {...args} />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details" }))
   },
@@ -392,12 +617,41 @@ export const EditingDraft: Story = {
   },
 }
 
+export const DetailsSaveRetry: Story = {
+  render: (args, { id }) => <DetailsStory key={id} {...args} failFirstSave />,
+  args: {
+    data: {
+      ...data,
+      authenticityToken: "",
+      detailsEditPath: undefined,
+      signOutPath: "/api/auth/session/sign-out",
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit details" }))
+    const editor = within(await canvas.findByRole("dialog", { name: "Edit prototype details" }))
+    const name = editor.getByRole("textbox", { name: "Name" })
+    const description = editor.getByRole("textbox", { name: "Description" })
+    const startPage = editor.getByRole("textbox", { name: "Start page (optional)" })
+    await userEvent.clear(name)
+    await userEvent.type(name, "Contributor welcome")
+    await userEvent.clear(description)
+    await userEvent.type(description, "A shorter welcome flow for new contributors.")
+    await userEvent.clear(startPage)
+    await userEvent.type(startPage, "/welcome?step=2#basics")
+    await userEvent.click(editor.getByRole("button", { name: "Save details" }))
+    await editor.findByText(
+      "Hub could not save the prototype details. Your changes are still here.",
+    )
+  },
+}
+
 export const ExpandedBranchInput: Story = {
-  args: { initialInfoOpen: false, initialComposerExpanded: true },
+  args: { initialComposerExpanded: true },
 }
 
 export const BranchHandoff: Story = {
-  args: { initialInfoOpen: false, initialComposerExpanded: true },
+  args: { initialComposerExpanded: true },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(
       canvas.getByRole("textbox", { name: data.branchPlaceholder }),
@@ -407,17 +661,36 @@ export const BranchHandoff: Story = {
   },
 }
 
-export const ReadOnly: Story = {
+export const ReviewUnavailable: Story = {
+  name: "Member can edit details; review is unavailable",
+  decorators: [keepFormsLocal],
+  render: (args, { id }) => <DetailsStory key={id} {...args} />,
   args: {
-    ...HubToolbarControls.args,
     data: {
       ...HubToolbarControls.args!.data!,
+      accountMenuLabel: `Account menu for @${mona.login}`,
+      authenticityToken: "",
       branchSubmissionMode: "disabled",
+      currentUser: mona,
       detailsEditPath: undefined,
       newPrototypePath: null,
+      securityAuditPath: null,
       shareLinksPath: undefined,
+      signOutPath: "/api/auth/session/sign-out",
       reviewReadOnly: true,
+      reviewComments: {
+        ...data.reviewComments,
+        copy: {
+          ...reviewCommentsCopy,
+          selectionBlockedLabel: "You do not have permission to add review comments.",
+        },
+      },
     },
+    review: reviewState({
+      bridge: HubToolbarControls.args!.review!.bridge,
+      sidebarOpen: true,
+      comments: { ...reviewState().comments, loadFailed: true },
+    }),
   },
 }
 
@@ -500,6 +773,25 @@ export const Conversation: Story = {
       threads: [repliedReviewThread],
       visibleThreads: [repliedReviewThread],
     }),
+  },
+}
+
+export const ReplyRetry: Story = {
+  args: Conversation.args,
+  render: (args, { id }) =>
+    args.review ? <ReplyRetryStory key={id} {...args} /> : <ReviewStory key={id} {...args} />,
+  play: async ({ canvas, userEvent }) => {
+    const conversation = within(
+      await canvas.findByRole("dialog", { name: reviewCommentsCopy.threadHeading }),
+    )
+    await userEvent.type(
+      conversation.getByRole("textbox", { name: reviewCommentsCopy.replyLabel }),
+      "I checked the new spacing on a narrow screen.",
+    )
+    await userEvent.click(
+      conversation.getByRole("button", { name: reviewCommentsCopy.replySubmitLabel }),
+    )
+    await conversation.findByText(reviewCommentsCopy.replyErrorLabel)
   },
 }
 

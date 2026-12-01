@@ -9,6 +9,19 @@ import type { ReviewCommentsCopy } from "@utils/review-comment/types"
 
 export interface PrototypesShowPageData extends PrototypeWorkspaceData {
   buildPinned: boolean
+  privatePreviewUrl?: string
+  /** Hub launch shell that plays the selected private Build inline. */
+  inlinePreviewUrl?: string
+  privatePreviewBuildId?: string
+  privatePreviewLinkLabel: string
+  copyPrivatePreviewLinkLabel: string
+  copiedPrivatePreviewLinkLabel: string
+  openPrivatePreviewInNewTabLabel: string
+  privateReviewLink?: string | null
+  desktopScreenshotUrl?: string
+  narrowScreenshotUrl?: string
+  desktopDarkScreenshotUrl?: string
+  narrowDarkScreenshotUrl?: string
   mentionCandidatesPath?: string
   mentionCopy?: MentionSource["copy"]
   initialCommentId?: number
@@ -17,7 +30,6 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
   controlsIdentity?: string
   prototypeName: string
   prototypeDescription: string | null
-  showPrototypeInfo: boolean
   alert?: string | null
   detailsEditPath?: string
   editDetailsLabel?: string
@@ -70,6 +82,24 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
     frameTitle: string
     previewUrl: string
   }
+  agentReportedUse?: {
+    buildNumber: number
+    copy: {
+      heading: string
+      caption: string
+      learningLabel: string
+      beforeLabel: string
+      afterLabel: string
+      viewLabel: string
+      notAttachedLabel: string
+    }
+    learnings: Array<{
+      id: string
+      label: string
+      beforeScreenshot?: { url: string; label: string }
+      afterScreenshot?: { url: string; label: string }
+    }>
+  }
 }
 
 export interface PrototypeDetailsInput {
@@ -92,12 +122,12 @@ export interface PrototypesShowPageProps extends PrototypeDetailsControls {
   review: ReturnType<typeof usePrototypeReview>
   previewBridge?: never
   reviewUnavailableLabel?: never
-  initialInfoOpen?: boolean
   initialComposerExpanded?: boolean
   onNotificationMessageOpened?: (commentId: number) => void
   onOpenApp?: (url: string) => void
   authorizeHandoff?: () => Promise<boolean | "copy">
   viewerUrl?: string
+  monitorPreview?: boolean
   minimized?: boolean
   initialMinimized?: boolean
   onMinimizedChange?: (minimized: boolean) => void

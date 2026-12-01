@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { once } from "node:events"
 import { mkdir, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
+import { Prisma } from "../generated/prisma/client"
 import { createLogger } from "../integrations/pino/create-logger"
 import type { AuthenticationRouteDependencies } from "../routes/api/auth/types"
 import type { ProductRouteDependencies } from "../routes/api/product/types"
@@ -108,6 +109,43 @@ describe("createApp()", () => {
     }
   })
 
+  it("lets browsers keep hashed build assets while revalidating pages and unhashed files", async () => {
+    const clientDirectory = join(process.cwd(), `runtime-client-test-${randomUUID()}`)
+    await mkdir(join(clientDirectory, "assets"), { recursive: true })
+    onTestFinished(() => rm(clientDirectory, { recursive: true, force: true }))
+    await writeFile(join(clientDirectory, "index.html"), "<!doctype html><title>Built Hub</title>")
+    await writeFile(join(clientDirectory, "icon.svg"), "<svg></svg>")
+    await writeFile(join(clientDirectory, "assets", "root-B9c_kZ_a.css"), "body{}")
+    await writeFile(join(clientDirectory, "assets", "notes.txt"), "unhashed")
+    const server = createServer(
+      createApp({ clientDirectory, logger: createLogger({ level: "silent" }) }),
+    )
+
+    try {
+      server.listen(0, "127.0.0.1")
+      await once(server, "listening")
+      const { port } = server.address() as AddressInfo
+      const base = `http://127.0.0.1:${port}`
+
+      const hashed = await fetch(`${base}/assets/root-B9c_kZ_a.css`)
+      expect(hashed.status).toBe(200)
+      expect(hashed.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
+
+      const page = await fetch(`${base}/repositories`, { headers: { accept: "text/html" } })
+      expect(page.status).toBe(200)
+      expect(page.headers.get("cache-control")).toBe("no-cache")
+      for (const path of ["/icon.svg", "/assets/notes.txt"]) {
+        const unhashed = await fetch(`${base}${path}`)
+        expect(unhashed.status, path).toBe(200)
+        expect(unhashed.headers.get("cache-control"), path).not.toMatch(/immutable|max-age=[1-9]/)
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
+  })
+
   it("reports unavailable dependencies safely without making process health fail", async () => {
     const isReady = vi.fn<() => Promise<boolean>>().mockResolvedValue(false)
     const server = createServer(createApp({ isReady, logger: createLogger({ level: "silent" }) }))
@@ -158,6 +196,225 @@ describe("createApp()", () => {
     }
   })
 
+  it.each([
+    {
+      outcome: "hits a statement timeout",
+      lookup: () =>
+        Promise.reject(
+          new Prisma.PrismaClientKnownRequestError("Unread query timed out", {
+            code: "P2010",
+            clientVersion: "test",
+            meta: { code: "57014" },
+          }),
+        ),
+    },
+    {
+      outcome: "loses the PostgreSQL connection",
+      lookup: () => Promise.reject(new Error("Connection terminated unexpectedly")),
+    },
+    {
+      outcome: "never settles",
+      lookup: () => new Promise<boolean>(() => {}),
+    },
+  ])("keeps navigation available when the unread lookup $outcome", async ({ lookup }) => {
+    const viewer = {
+      membershipId: randomUUID(),
+      userId: randomUUID(),
+      provider: "github",
+      sessionProvider: "github",
+      login: "octocat",
+      name: "The Octocat",
+      role: "MEMBER" as const,
+    }
+    const repository = {
+      id: randomUUID(),
+      nameWithOwner: "team/alpha",
+      defaultBranch: "main",
+      localPath: null,
+    }
+    const restore = vi
+      .fn<AuthenticationRouteDependencies["currentSession"]["restore"]>()
+      .mockResolvedValue(viewer)
+    const authentication: AuthenticationRouteDependencies = {
+      currentSession: { restore },
+      signOut: { applicationOrigin: "http://127.0.0.1:5173", secureCookie: false, end: vi.fn() },
+    }
+    const getRepositoryPermission = vi.fn().mockResolvedValue("admin")
+    const hasUnread = vi.fn(lookup)
+    const product: ProductRouteDependencies = {
+      getRepositoryPermission,
+      reviewInbox: { hasUnread, list: vi.fn(), find: vi.fn(), setRead: vi.fn() },
+      isRepositoryVisible: vi.fn().mockResolvedValue(true),
+      listRepositories: vi.fn().mockResolvedValue([repository]),
+      findRepositoryIndex: vi.fn(),
+      findPrototypeDetail: vi.fn(),
+      findPrototypeManagement: vi.fn(),
+      readPrototypeWithIntroduction: vi.fn(),
+      findRepositoryAuthors: vi.fn(),
+      editPrototypeMetadata: vi.fn(),
+      findBuildPreviewTarget: vi.fn(),
+    }
+    const server = createServer(
+      createApp({ authentication, product, logger: createLogger({ level: "silent" }) }),
+    )
+
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    onTestFinished(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          server.close((error) => (error ? reject(error) : resolve()))
+          server.closeAllConnections()
+        }),
+    )
+    const { port } = server.address() as AddressInfo
+    const base = `http://127.0.0.1:${port}/api/workspace`
+    const protectedCookie = "__Host-hub_session=hosted-session"
+    const headers = { cookie: `${protectedCookie}; hub_session=github-session` }
+
+    expect((await fetch(`${base}?view=navigation`)).status).toBe(401)
+    expect(
+      (await fetch(`${base}?view=navigation`, { headers: { cookie: protectedCookie } })).status,
+    ).toBe(401)
+    expect(restore).not.toHaveBeenCalled()
+    const navigation = await fetch(`${base}?view=navigation`, { headers })
+    expect(navigation.status).toBe(200)
+    expect(restore).toHaveBeenCalled()
+    expect(new Set(restore.mock.calls.map(([digest]) => digest))).toEqual(
+      new Set([createHash("sha256").update("github-session").digest("hex")]),
+    )
+    expect(getRepositoryPermission).not.toHaveBeenCalled()
+    const workspace: unknown = await navigation.json()
+    expect(workspace).toMatchObject({
+      viewer: { id: viewer.userId },
+      repositoryPermissionsAvailable: true,
+      reviewInboxAvailable: true,
+      repositories: [
+        {
+          id: repository.id,
+          nameWithOwner: repository.nameWithOwner,
+          capabilities: { reviewPrototypes: true },
+        },
+      ],
+    })
+    expect(workspace).not.toHaveProperty("inboxHasUnread")
+    expect(workspace).not.toHaveProperty("repositories.0.capabilities.administerRepository")
+    expect(workspace).not.toHaveProperty("repositories.0.capabilities.managePrototypeListings")
+
+    const verified = await fetch(`${base}?repositoryId=${repository.id}`, { headers })
+    expect(verified.status).toBe(200)
+    expect(hasUnread).toHaveBeenCalledTimes(1)
+    expect(getRepositoryPermission).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ membershipId: viewer.membershipId, sessionProvider: "github" }),
+      repository.id,
+    )
+    expect(await verified.json()).toMatchObject({
+      repositories: [
+        {
+          id: repository.id,
+          capabilities: { administerRepository: true, managePrototypeListings: true },
+        },
+      ],
+    })
+  })
+
+  it("keeps database capacity for navigation when several unread lookups stall", async () => {
+    const viewer = {
+      userId: randomUUID(),
+      membershipId: randomUUID(),
+      role: "MEMBER" as const,
+      provider: "local",
+      sessionProvider: "local",
+      login: "octocat",
+      name: null,
+    }
+    const repository = {
+      id: randomUUID(),
+      nameWithOwner: "team/alpha",
+      defaultBranch: "main",
+      localPath: "/workspace/alpha",
+    }
+    const poolSize = 10
+    let release!: (unread: boolean) => void
+    const stalled = new Promise<boolean>((resolve) => {
+      release = resolve
+    })
+    let activeLookups = 0
+    const hasUnread = vi.fn(async () => {
+      activeLookups += 1
+      try {
+        return await stalled
+      } finally {
+        activeLookups -= 1
+      }
+    })
+    const server = createServer(
+      createApp({
+        authentication: {
+          currentSession: {
+            restore: async () => {
+              if (activeLookups >= poolSize) await stalled
+              return viewer
+            },
+          },
+          signOut: {
+            applicationOrigin: "https://hub.example.com",
+            secureCookie: false,
+            end: vi.fn(),
+          },
+        },
+        product: {
+          reviewInbox: { hasUnread, list: vi.fn(), find: vi.fn(), setRead: vi.fn() },
+          isRepositoryVisible: vi.fn().mockResolvedValue(true),
+          listRepositories: vi.fn().mockResolvedValue([repository]),
+          findRepositoryIndex: vi.fn(),
+          findPrototypeDetail: vi.fn(),
+          readPrototypeWithIntroduction: vi.fn(),
+          findRepositoryAuthors: vi.fn(),
+          editPrototypeMetadata: vi.fn(),
+          findBuildPreviewTarget: vi.fn(),
+        },
+        logger: createLogger({ level: "silent" }),
+      }),
+    )
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    onTestFinished(() => {
+      release(true)
+      return new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+        server.closeAllConnections()
+      })
+    })
+    const { port } = server.address() as AddressInfo
+    function navigate() {
+      return fetch(`http://127.0.0.1:${port}/api/workspace?view=navigation`, {
+        headers: { cookie: "hub_session=local-session" },
+      })
+    }
+
+    const responses = await Promise.all(Array.from({ length: poolSize }, navigate))
+    for (const response of responses) {
+      expect(response.status).toBe(200)
+      const workspace: unknown = await response.json()
+      expect(workspace).toMatchObject({ repositories: [{ id: repository.id }] })
+      expect(workspace).not.toHaveProperty("inboxHasUnread")
+    }
+    expect(activeLookups).toBeGreaterThan(0)
+    expect(activeLookups).toBeLessThan(poolSize)
+    const started = hasUnread.mock.calls.length
+
+    const whileStalled = await navigate()
+    expect(whileStalled.status).toBe(200)
+    expect(await whileStalled.json()).not.toHaveProperty("inboxHasUnread")
+    expect(hasUnread).toHaveBeenCalledTimes(started)
+
+    release(true)
+    const recovered = await navigate()
+    expect(recovered.status).toBe(200)
+    expect(await recovered.json()).toMatchObject({ inboxHasUnread: true })
+  })
+
   it("composes review and public sharing routes without crossing their authorities", async () => {
     const repositoryId = randomUUID()
     const prototypeId = randomUUID()
@@ -186,11 +443,13 @@ describe("createApp()", () => {
       startPage: "/",
     })
     const readAvailableLink = vi.fn()
+    const hasUnread = vi.fn().mockResolvedValue(true)
     const authentication: AuthenticationRouteDependencies = {
       currentSession: { restore },
-      signOut: { applicationOrigin: "https://hub.example.com", secureCookie: false, end: vi.fn() },
+      signOut: { applicationOrigin: "https://hub.example.com", secureCookie: true, end: vi.fn() },
     }
     const product: ProductRouteDependencies = {
+      reviewInbox: { hasUnread, list: vi.fn(), find: vi.fn(), setRead: vi.fn() },
       reviewComments: {
         listPrototypeThreads,
         createThread: vi.fn(),
@@ -233,6 +492,8 @@ describe("createApp()", () => {
       listLinks: vi.fn(),
       createLink: vi.fn(),
       revokeLink: vi.fn(),
+      changePassword: vi.fn(),
+      isShareableBuild: vi.fn(),
       readPublicLink,
       readAvailableLink,
     }
@@ -274,7 +535,7 @@ describe("createApp()", () => {
 
       const review = await fetch(
         `${base}/api/repositories/${repositoryId}/prototypes/${prototypeId}/review-comments`,
-        { headers: { cookie: "hub_session=local-session" } },
+        { headers: { cookie: "__Host-hub_session=local-session" } },
       )
       expect(review.status).toBe(200)
       expect(await review.json()).toEqual({ comments: [], nextCursor: null, hasMore: false })
@@ -282,7 +543,7 @@ describe("createApp()", () => {
       expect(readPublicLink).toHaveBeenCalledOnce()
 
       const workspace = await fetch(`${base}/api/workspace`, {
-        headers: { cookie: "hub_session=local-session" },
+        headers: { cookie: "__Host-hub_session=local-session" },
       })
       expect(workspace.status).toBe(200)
       expect(await workspace.json()).toMatchObject({
@@ -298,7 +559,7 @@ describe("createApp()", () => {
         ],
       })
 
-      restore.mockResolvedValue({
+      const hostedViewer = {
         membershipId: randomUUID(),
         userId: randomUUID(),
         provider: "github",
@@ -306,11 +567,16 @@ describe("createApp()", () => {
         login: "octocat",
         name: "The Octocat",
         role: "MEMBER",
+      }
+      restore.mockResolvedValue(hostedViewer)
+      const hostedSession = randomBytes(32).toString("base64url")
+      const hostedWorkspace = await fetch(`${base}/api/workspace?view=navigation`, {
+        headers: { cookie: `__Host-hub_session=${hostedSession}` },
       })
-      const hostedWorkspace = await fetch(`${base}/api/workspace`, {
-        headers: { cookie: "hub_session=github-session" },
-      })
+      expect(hostedWorkspace.status).toBe(200)
       expect(await hostedWorkspace.json()).toMatchObject({
+        viewer: { id: hostedViewer.userId },
+        inboxHasUnread: true,
         repositories: [
           {
             id: repositoryId,
@@ -322,6 +588,12 @@ describe("createApp()", () => {
           },
         ],
       })
+      expect(hasUnread).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          sessionDigest: createHash("sha256").update(hostedSession).digest("hex"),
+        }),
+        expect.arrayContaining([expect.objectContaining({ id: remoteRepositoryId })]),
+      )
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))
@@ -374,6 +646,100 @@ describe("createApp()", () => {
       expect(JSON.stringify(records)).not.toMatch(
         /missing-private-path|query-secret|untrusted-request-id/,
       )
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
+  })
+
+  it("omits MCP requests and OAuth token exchanges from logs before parsing", async () => {
+    const records: Record<string, unknown>[] = []
+    const logger = createLogger({
+      destination: { write: (line) => records.push(parseRecord(line)) },
+    })
+    const server = createServer(
+      createApp({
+        authentication: {
+          currentSession: { restore: vi.fn().mockResolvedValue(null) },
+          signOut: {
+            applicationOrigin: "http://127.0.0.1",
+            secureCookie: false,
+            end: vi.fn(),
+          },
+        },
+        product: {
+          getRepositoryPermission: vi.fn().mockResolvedValue("admin" as const),
+          isRepositoryVisible: vi.fn().mockResolvedValue(false),
+          listRepositories: vi.fn().mockResolvedValue([]),
+          findRepositoryIndex: vi.fn(),
+          findPrototypeDetail: vi.fn(),
+          readPrototypeWithIntroduction: vi.fn(),
+          findRepositoryAuthors: vi.fn(),
+          editPrototypeMetadata: vi.fn(),
+          findBuildPreviewTarget: vi.fn(),
+        } satisfies ProductRouteDependencies,
+        agentConnections: {
+          applicationOrigin: "http://127.0.0.1",
+          databaseUrl: "postgresql://test:test@127.0.0.1:5432/test",
+          learning: {
+            cliPath: "/missing/cli.mjs",
+            nodePath: "node",
+            root: "/",
+            staticDirectories: [],
+          },
+        },
+        logger,
+      }),
+    )
+
+    try {
+      server.listen(0, "127.0.0.1")
+      await once(server, "listening")
+      const { port } = server.address() as AddressInfo
+      const url = `http://127.0.0.1:${port}/mcp/repositories/${randomUUID()}`
+      const privateNote = "private-pick-and-polish-note"
+      const valid = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ method: "tools/call", params: { note: privateNote } }),
+      })
+      expect(valid.status).toBe(401)
+      await valid.arrayBuffer()
+      await vi.waitFor(() => expect(records).toHaveLength(1))
+      expect(records[0]).not.toHaveProperty("body")
+      expect(JSON.stringify(records)).not.toContain(privateNote)
+
+      const malformed = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: '{"note":"malformed-private-note"',
+      })
+      // Even malformed bodies do not reach the larger MCP parser without a token.
+      expect(malformed.status).toBe(401)
+      expect(malformed.headers.get("cache-control")).toBe("no-store")
+      await malformed.arrayBuffer()
+
+      await vi.waitFor(() => expect(records).toHaveLength(2))
+      expect(records[0]).toMatchObject({ method: "POST", statusCode: 401, outcome: "completed" })
+      expect(records[1]).toMatchObject({ method: "POST", statusCode: 401, outcome: "completed" })
+      expect(records[0]).not.toHaveProperty("body")
+      expect(records[1]).not.toHaveProperty("body")
+      expect(JSON.stringify(records)).not.toMatch(
+        /private-pick-and-polish-note|malformed-private-note/,
+      )
+      const token = await fetch(`http://127.0.0.1:${port}/token`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: "private-fixture-code",
+          code_verifier: "private-fixture-verifier",
+        }),
+      })
+      await token.arrayBuffer()
+      await vi.waitFor(() => expect(records).toHaveLength(3))
+      expect(records[2]).not.toHaveProperty("body")
+      expect(JSON.stringify(records[2])).not.toContain("private-fixture")
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))

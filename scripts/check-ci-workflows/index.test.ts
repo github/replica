@@ -39,6 +39,19 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(root)).not.toThrow()
   })
 
+  it("rejects Hub checks without the learning runtime", () => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    assert(workflow.jobs.check.steps)
+    workflow.jobs.check.steps = workflow.jobs.check.steps.filter(
+      (step) =>
+        step.run !== "npm ci --prefix ../packages/learning --ignore-scripts --engine-strict",
+    )
+    writeFileSync(path, stringify(workflow))
+    expect(() => checkWorkflows(directory)).toThrow(/learning runtime/)
+  })
+
   it("rejects an aggregate result gate", () => {
     const directory = fixture()
     const path = join(directory, ".github/workflows/hub-ci.yml")
@@ -182,6 +195,18 @@ describe("checkWorkflows()", () => {
         )
       },
     },
+    ...["HUB_PRIVATE_PREVIEW_", "HUB_PUBLIC_SHARE_"].map((prefix) => ({
+      name: `a release that does not recheck the copied ${prefix} settings`,
+      mutate(workflow: Workflow) {
+        const release = workflow.jobs.deploy.steps?.find((step) =>
+          step.run?.includes("deploy-hub/index.ts release"),
+        )
+        assert(release?.run)
+        const mutated = release.run.replace(`--keep-live-prefix ${prefix}`, "--keep-live-prefix HUB_OTHER_")
+        assert.notEqual(mutated, release.run)
+        release.run = mutated
+      },
+    })),
     {
       name: "deployment configuration that drops the preserved storage principal",
       mutate(workflow: Workflow) {

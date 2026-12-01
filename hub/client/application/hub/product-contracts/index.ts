@@ -1,7 +1,6 @@
 import { z } from "zod"
 
 import {
-  prototypeDetailsSchema,
   prototypeResponseSchema,
   prototypeSchema,
   prototypeStartPageSchema,
@@ -50,10 +49,6 @@ export const productTemplateResponseSchema = z.object({
   controlsIdentity: z.string().min(1).max(128).optional(),
 })
 
-export const productMetadataInputSchema = prototypeDetailsSchema
-  .extend({ startPage: productStartPageSchema })
-  .strict()
-
 export const productCandidateSchema = z.object({
   id: z.union([identifier, recordIdentifierSchema]),
   branchName: z.string().min(1),
@@ -84,7 +79,29 @@ export const productShareLinkSchema = z.object({
   createdAt: timestamp,
   expiresAt: timestamp,
   revokedAt: timestamp.nullable(),
+  // Public share export links only.
+  url: httpUrl.optional(),
+  exportStatus: z
+    .enum(["pending", "ready", "updating", "failed", "revoking"])
+    .nullable()
+    .optional(),
+  hasPassword: z.boolean().optional(),
 })
+
+const productSharePasswordSchema = z
+  .string()
+  .refine(
+    (value) => [...value.normalize("NFC")].length >= 8,
+    "Use a password with at least 8 characters.",
+  )
+  .refine(
+    (value) => new TextEncoder().encode(value).byteLength <= 256,
+    "Use at most 256 bytes for the password.",
+  )
+
+export const productSharePasswordInputSchema = z
+  .object({ password: productSharePasswordSchema.nullable() })
+  .strict()
 
 export const productShareInputSchema = z
   .object({
@@ -98,6 +115,7 @@ export const productShareInputSchema = z
       ),
     expiration: z.enum(["one_day", "seven_days", "thirty_days"]),
     buildNumber: identifier,
+    password: productSharePasswordSchema.optional(),
   })
   .strict()
 
@@ -107,6 +125,8 @@ export const productSharingResponseSchema = z.object({
   enabled: z.boolean(),
   canManage: z.boolean(),
   expirationOptions: z.array(z.enum(["one_day", "seven_days", "thirty_days"])),
+  backend: z.enum(["legacy", "export"]).optional(),
+  selectedBuildShareable: z.boolean().optional(),
 })
 
 export const productSharingSettingsSchema = z.object({

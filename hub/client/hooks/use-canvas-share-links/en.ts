@@ -45,8 +45,7 @@ export const shareCopy = {
   build: (number: number) => `Build ${number}`,
   buildDetails: (commit: string, author: string, published: string) =>
     `Commit: ${commit}\nAuthor: @${author}\nPublished: ${published}`,
-  denied:
-    "Managing public share links requires repository admin access or authorship of any successful Build for this Prototype, with current read access. Write access alone is not sufficient.",
+  denied: "Managing public share links requires current write access to this repository.",
   disabled:
     "Public sharing is disabled for this Hub. A Hub administrator must explicitly enable it. Previously revoked links never return.",
   disconnected: "Connect to Hub before managing share links.",

@@ -1,16 +1,21 @@
 import { Client } from "pg"
+import { LearningExecutionBusyError } from "./errors.ts"
 
 export async function withLearningExecutionLock<T>({
   databaseUrl,
+  publication = false,
   protectSessionAuthority = false,
   run,
   signal,
 }: {
   databaseUrl: string
+  /** Publication reads may overlap one another, but not a learning-store writer. */
+  publication?: boolean
   protectSessionAuthority?: boolean
   run: (
     signal: AbortSignal,
     controls: {
+      client: Pick<Client, "query">
       runWithoutRepositoryAuthorityLock: <Result>(
         operation: () => Promise<Result>,
       ) => Promise<Result>
@@ -40,15 +45,23 @@ export async function withLearningExecutionLock<T>({
     controller.signal.throwIfAborted()
     await client.connect()
     const result = await client.query<{ locked: boolean }>(
-      "SELECT pg_try_advisory_lock(1919242348, 2) AS locked",
+      publication
+        ? "SELECT pg_try_advisory_lock_shared(1919242348, 2) AS locked"
+        : "SELECT pg_try_advisory_lock(1919242348, 2) AS locked",
     )
-    if (!result.rows[0]?.locked) throw new Error("Another learning operation is still running.")
-    await client.query("SELECT pg_advisory_lock_shared(1919242348, 3)")
+    if (!result.rows[0]?.locked) throw new LearningExecutionBusyError()
+    if (publication) {
+      const authority = await client.query<{ locked: boolean }>(
+        "SELECT pg_try_advisory_lock_shared(1919242348, 3) AS locked",
+      )
+      if (!authority.rows[0]?.locked) throw new LearningExecutionBusyError()
+    } else await client.query("SELECT pg_advisory_lock_shared(1919242348, 3)")
     if (protectSessionAuthority) {
       await client.query("SELECT pg_advisory_lock_shared(1919242348, 4)")
     }
     controller.signal.throwIfAborted()
     running = run(controller.signal, {
+      client,
       runWithoutRepositoryAuthorityLock: async <Result>(operation: () => Promise<Result>) => {
         const unlocked = await client.query<{ unlocked: boolean }>(
           "SELECT pg_advisory_unlock_shared(1919242348, 3) AS unlocked",

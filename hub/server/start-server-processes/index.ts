@@ -6,13 +6,15 @@ import type { AgentVisualCriticRouteDependencies } from "../routes/api/canvas/de
 import type { CopilotConnectionRouteDependencies } from "../routes/api/copilot-connection/types.ts"
 import type { DecisionModelRouteDependencies } from "../routes/api/decision-model/types.ts"
 import type { GitHubWebhookRouteDependencies } from "../routes/api/github/webhooks/types.ts"
+import type { AgentConnectionRouteDependencies } from "../routes/agent-connections/types.ts"
 import type { LearningsRouteDependencies } from "../routes/api/learnings/types.ts"
 import type { ProductRouteDependencies } from "../routes/api/product/types.ts"
 import type { PublicSharingRouteDependencies } from "../routes/api/public-sharing/types.ts"
 import type { GitHubSetupRouteDependencies } from "../routes/api/settings/github/types.ts"
 import type { BuildPreviewRouteDependencies } from "../routes/build-preview/types.ts"
+import type { PrivatePreviewRouteDependencies } from "../routes/private-preview/types.ts"
 import { runApi } from "../run-api/index.ts"
-import { jobProcessors } from "../workers/configuration.ts"
+import { getJobProcessors } from "../workers/configuration.ts"
 import { runJobWorker } from "../workers/run-job-worker/index.ts"
 
 export async function startServerProcesses(options: {
@@ -25,6 +27,7 @@ export async function startServerProcesses(options: {
   onDemandConcurrency: number
   scheduledConcurrency: number
   isStorageReady?: () => Promise<boolean>
+  agentConnections?: AgentConnectionRouteDependencies
   agentVisualCritic?: AgentVisualCriticRouteDependencies
   authentication?: AuthenticationRouteDependencies
   copilotConnection?: CopilotConnectionRouteDependencies
@@ -33,10 +36,13 @@ export async function startServerProcesses(options: {
   product?: ProductRouteDependencies
   publicSharing?: PublicSharingRouteDependencies
   preview?: BuildPreviewRouteDependencies
+  privatePreview?: PrivatePreviewRouteDependencies
   githubSetup?: GitHubSetupRouteDependencies
   githubWebhooks?: GitHubWebhookRouteDependencies
   trustedProxyHops?: number
 }) {
+  const onDemandProcessors = getJobProcessors("on-demand")
+  const scheduledProcessors = getJobProcessors("scheduled")
   const controller = new AbortController()
   function stop() {
     controller.abort(null)
@@ -63,7 +69,7 @@ export async function startServerProcesses(options: {
               name === "on-demand" ? options.onDemandConcurrency : options.scheduledConcurrency,
             shutdownTimeoutMs: options.shutdownTimeoutMs,
             logger: options.logger,
-            processors: jobProcessors[name],
+            processors: name === "on-demand" ? onDemandProcessors : scheduledProcessors,
             signal: controller.signal,
             onReady: () => ready.add(name),
           }),

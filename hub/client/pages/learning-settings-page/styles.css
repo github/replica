@@ -1,0 +1,46 @@
+.learning-settings {
+  min-height: 100%;
+}
+
+.learning-settings__content {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: var(--hub-space-24);
+}
+
+.learning-settings h1,
+.learning-settings h2,
+.learning-settings p {
+  margin: 0;
+}
+
+.learning-settings__header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.learning-settings__section {
+  display: grid;
+  gap: 0.75rem;
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--hub-border-default);
+}
+
+.learning-settings__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.learning-settings__row > p:last-child {
+  grid-column: 1 / -1;
+  color: var(--hub-fg-muted);
+}
+
+.learning-settings__label {
+  font-weight: 600;
+}

@@ -19,7 +19,7 @@ export function checkWorkflows(root: string): void {
   for (const [name, ids] of [
     ["hub-ci", ["check", "integration"]],
     ["actions-ci", ["test", "publish", "screenshots"]],
-    ["starter-ci", ["test"]],
+    ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
     ["scripts-ci", ["check"]],
   ] as const) {
@@ -78,6 +78,13 @@ export function checkWorkflows(root: string): void {
     "test:database",
   ])
   assert(hub.check.steps?.some((step) => step.run === "npm run ${{ matrix.command }}"))
+  assert(
+    hub.check.steps?.some(
+      (step) =>
+        step.run === "npm ci --prefix ../packages/learning --ignore-scripts --engine-strict",
+    ),
+    "Hub checks must install the learning runtime",
+  )
   for (const command of [
     "controls:test",
     "extension:test",
@@ -242,14 +249,35 @@ export function checkWorkflows(root: string): void {
       configuration.run.includes("runtime_secret_references: references"),
     "Deployment must preserve the storage principal and separate public runtime settings from secret references",
   )
+  const names = deploy.steps?.map((step) => step.name) ?? []
+  const preview = deploy.steps?.find((step) => step.name === "Keep the private prototype service")
+  assert(
+    preview?.run?.includes("node infrastructure/azure/deploy-hub/private-preview/index.ts") &&
+      preview.run.includes('--image "$HUB_IMAGE"') &&
+      preview.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
+      names.indexOf("Prepare non-secret deployment configuration") < names.indexOf("Keep the private prototype service") &&
+      names.indexOf("Keep the private prototype service") < names.indexOf("Run the serialized maintenance-window release"),
+    "Deployment must keep the private prototype service settings and image before the release",
+  )
+  const share = deploy.steps?.find((step) => step.name === "Keep public sharing")
+  assert(
+    share?.run?.includes("node infrastructure/azure/deploy-hub/public-share/index.ts") &&
+      share.run.includes('--image "$HUB_IMAGE"') &&
+      share.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
+      names.indexOf("Keep the private prototype service") < names.indexOf("Keep public sharing") &&
+      names.indexOf("Keep public sharing") < names.indexOf("Run the serialized maintenance-window release"),
+    "Deployment must keep the public sharing settings and image before the release",
+  )
   const release = deploy.steps?.find(
     (step) => step.name === "Run the serialized maintenance-window release",
   )
   assert(
     release?.run?.includes("node infrastructure/azure/deploy-hub/index.ts release") &&
       release.run.includes('--image "$HUB_IMAGE"') &&
+      release.run.includes("--keep-live-prefix HUB_PRIVATE_PREVIEW_") &&
+      release.run.includes("--keep-live-prefix HUB_PUBLIC_SHARE_") &&
       release.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}",
-    "Deployment must use the serialized Hub release path",
+    "Deployment must use the serialized Hub release path and recheck the settings it kept",
   )
 }
 

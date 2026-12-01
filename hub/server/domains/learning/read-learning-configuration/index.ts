@@ -4,12 +4,14 @@ import { validatePrivateStorageRoot } from "../../../utils/validate-private-stor
 import { createCopilotCredentialProvider } from "../../copilot-credentials/create-copilot-credential-provider/index.ts"
 import { LearningConfigurationError } from "../errors.ts"
 import { readAutomaticLearningRunsEnabled } from "../read-automatic-learning-runs-enabled/index.ts"
+import { readReviewCommentConsent } from "../read-review-comment-consent/index.ts"
 
 export async function readLearningConfiguration(
   environment: NodeJS.ProcessEnv,
   applicationRoot = process.cwd(),
 ) {
   const automaticRuns = readAutomaticLearningRunsEnabled(environment)
+  const reviewCommentConsent = readReviewCommentConsent(environment)
   const clientDirectory = environment.CLIENT_DIRECTORY?.trim()
   let root: string
   try {
@@ -33,6 +35,7 @@ export async function readLearningConfiguration(
     environment.REPLICA_LEARNING_CLI ?? "../packages/learning/bin/replica-learning.mjs",
   )
   const nodePath = environment.REPLICA_LEARNING_NODE?.trim() || process.execPath
+  const learningDatabaseUrl = environment.REPLICA_LEARNING_DATABASE_URL?.trim() || undefined
   let copilotCredentialProvider
   try {
     copilotCredentialProvider = createCopilotCredentialProvider(environment)
@@ -46,7 +49,9 @@ export async function readLearningConfiguration(
     automaticRuns,
     cliPath,
     copilotCredentialProvider,
+    learningDatabaseUrl,
     nodePath,
+    reviewCommentConsent,
     root,
     staticDirectories: [
       resolve(applicationRoot, "public"),

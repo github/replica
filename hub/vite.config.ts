@@ -2,19 +2,21 @@ import { reactRouter } from "@react-router/dev/vite"
 import { defineConfig } from "vite"
 
 import { viteAliases } from "./vite-aliases.ts"
-import { mockAssetsPlugin } from "./client/application/hub/mocks/assets-plugin.ts"
 import {
   controlsValidatorPlugin,
   controlsValidatorModule,
   controlsValidatorPath,
 } from "./controls-validator-plugin.ts"
 
-export default defineConfig(({ mode }) => ({
-  plugins: [
-    reactRouter(),
-    controlsValidatorPlugin(),
-    ...(mode === "mock" ? [mockAssetsPlugin()] : []),
-  ],
+const apiProxy = Object.fromEntries(
+  ["/api", "/mcp", "/register", "/authorize", "/token", "/revoke", "/.well-known"].map((path) => [
+    path,
+    { target: "http://127.0.0.1:3001", ws: true },
+  ]),
+)
+
+export default defineConfig({
+  plugins: [reactRouter(), controlsValidatorPlugin()],
   ssr: {
     noExternal: ["@primer/react-brand", "@primer/octicons-react"],
     optimizeDeps: {
@@ -25,13 +27,13 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { "/api": { target: "http://127.0.0.1:3001", ws: true } },
+    proxy: apiProxy,
   },
   preview: {
     port: 5173,
     strictPort: true,
-    proxy: { "/api": { target: "http://127.0.0.1:3001", ws: true } },
+    proxy: apiProxy,
   },
   resolve: { alias: { ...viteAliases, [controlsValidatorModule]: controlsValidatorPath } },
   optimizeDeps: { include: [controlsValidatorModule] },
-}))
+})

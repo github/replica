@@ -174,6 +174,65 @@ describe("deployment configuration", () => {
     expect(() => parseConfig({ ...configuration(), npmRegistry })).toThrow()
   })
 
+  it("accepts private preview settings with a reader hostname and writer repositories", () => {
+    const config = {
+      ...configuration(),
+      privatePreview: {
+        reader: "on",
+        inline: true,
+        hostname: "preview.replica.coreai.design",
+        writerRepositoryIds: ["123", "456"],
+      },
+    }
+    expect(parseConfig(config)).toEqual(config)
+  })
+
+  it.each([
+    ["the largest signed 64-bit repository ID", "9223372036854775807", true],
+    ["one past it", "9223372036854775808", false],
+  ])("checks %s against Hub's repository ID limit", (_, id, accepted) => {
+    const config = { ...configuration(), privatePreview: { reader: "off", inline: false, writerRepositoryIds: [id] } }
+    if (accepted) expect(parseConfig(config).privatePreview?.writerRepositoryIds).toEqual([id])
+    else expect(() => parseConfig(config)).toThrow(/private preview/)
+  })
+
+  it.each([
+    ["inline playback while the reader is off", { reader: "off", inline: true, writerRepositoryIds: [] }],
+    ["writer repositories when the reader is removed", { reader: "removed", inline: false, writerRepositoryIds: ["123"] }],
+    ["an uppercase hostname", { reader: "on", inline: false, hostname: "Preview.example.com", writerRepositoryIds: [] }],
+    ["a hostname with a scheme", { reader: "on", inline: false, hostname: "https://preview.example.com", writerRepositoryIds: [] }],
+    ["a repository name instead of an ID", { reader: "off", inline: false, writerRepositoryIds: ["org/repo"] }],
+    ["a duplicate repository ID", { reader: "off", inline: false, writerRepositoryIds: ["123", "123"] }],
+    ["an unknown reader mode", { reader: "disabled", inline: false, writerRepositoryIds: [] }],
+    ["an unknown field", { reader: "off", inline: false, writerRepositoryIds: [], stage: "expand" }],
+  ])("rejects private preview settings with %s", (_, privatePreview) => {
+    expect(() => parseConfig({ ...configuration(), privatePreview })).toThrow(/private preview/)
+  })
+
+  it("saves and reloads a public sharing choice so non-interactive updates keep it", async () => {
+    const file = path.join(await configDirectory(), "installation.json")
+    const config = {
+      ...configuration(),
+      publicShare: { reader: "on" as const, hostname: "share.example.net", allowSharedSite: true as const },
+    }
+
+    await saveConfig(file, config, { exclusive: true })
+
+    expect(await loadConfig(file)).toEqual(config)
+  })
+
+  it.each([
+    ["a hostname under azurecontainerapps.io", { reader: "on", hostname: "share.eastus2.azurecontainerapps.io" }],
+    ["the azurecontainerapps.io apex", { reader: "on", hostname: "azurecontainerapps.io" }],
+    ["a hostname with a scheme", { reader: "on", hostname: "https://share.example.net" }],
+    ["a hostname when the reader is removed", { reader: "removed", hostname: "share.example.net" }],
+    ["a shared-site override other than true", { reader: "on", allowSharedSite: false }],
+    ["an unknown reader mode", { reader: "disabled" }],
+    ["an unknown field", { reader: "on", origin: "https://share.example.net" }],
+  ])("rejects public sharing settings with %s", (_, publicShare) => {
+    expect(() => parseConfig({ ...configuration(), publicShare })).toThrow(/public sharing/)
+  })
+
   it("saves and reloads only the non-secret configuration with private file permissions", async () => {
     const directory = await configDirectory()
     const filename = path.join(directory, "config.json")

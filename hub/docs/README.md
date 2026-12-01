@@ -3,7 +3,7 @@
 Hub is being rebuilt. The [Hub overview](../README.md) describes what the baseline provides and which product capabilities are not implemented.
 
 - [Architecture](architecture.md): accepted stack, boundaries, and non-goals.
-- [Routed frontend](frontend.md): connected routes, provisional API contracts, local modes, and retained-page inventory.
+- [Routed frontend](frontend.md): connected routes, API contracts, and the signed-in workspace.
 - [Rails conversion route map](frontend.md#rails-conversion-route-map): Rails page URLs, current React Router destinations, and compatibility redirects.
 - [Code architecture conventions](backend-architecture.md): repositories, integrations, utilities, and domains.
 - [Coding conventions](coding-conventions.md): frontend layers and interface rules.
@@ -13,6 +13,7 @@ Hub is being rebuilt. The [Hub overview](../README.md) describes what the baseli
 - [GitHub Actions Builds](github-actions-builds.md): workflow events, dist and screenshot artifact contracts, and idempotent import.
 - [Build previews](build-previews.md): authenticated access, isolated Build origins, file behavior, screenshots, and bridge injection.
 - [Build share links](share-links.md): local and hosted opt-in, Build-pinned public links, revocation, and the separate public preview session.
+- [Public share reader](public-share-reader.md): export contract, per-request checks, and runtime settings for the isolated read-only reader.
 - [Database](database.md): Prisma schema conventions, migrations, and the shared client.
 - [Authentication and Hub sessions](authentication.md): provider-neutral proof, reusable administrator enrollment, admission, browser sessions, and existing-user administrator management.
 - [Copilot connection](copilot.md): operator token configuration, fresh administrator authorization, durable connection state, and credential safety.
@@ -20,13 +21,13 @@ Hub is being rebuilt. The [Hub overview](../README.md) describes what the baseli
 - [Logging](logging.md): application events, automatic request records, and payload safety.
 - [Telemetry](telemetry.md): explicit OpenTelemetry spans, safe attributes, and process lifetime.
 - [Background jobs](background-jobs.md): PostgreSQL queues, workers, schedules, setup, and test isolation.
-- [Learning foundation](learning-foundation.md): Copilot connection, private storage, secure command execution, and deferred repository seams.
+- [Learning foundation](learning-foundation.md): local learning mode in Hub, one-time deployed setup, private storage, and secure command execution.
 - [Decision-model control plane](decision-model-control-plane.md): repository settings, customer runtime contracts, bounded training, explicit promotion, and Build evaluation.
 - [Review collaboration backend](review-collaboration.md): persisted threads, product APIs, authorization, deletion state, and the learning snapshot seam.
 - [Repository Analytics](analytics.md): event retention, destination settings, access, and outbound delivery.
 - [WebSocket updates](websockets.md): local broadcasts, subscriptions, access hooks, and connection limits.
 - [Testing and operations](testing-and-operations.md): baseline checks and their limits.
-- [Storybook](storybook.md): retained presentation, fixtures, and screenshot evidence.
+- [Storybook](storybook.md): isolated page states, route-to-story map, and screenshot evidence.
 - [Prototype canvas](prototype-canvas.md): the separately retained extension.
 - [Prototype Controls](prototype-controls.md): shared Controls source and generated assets.
 

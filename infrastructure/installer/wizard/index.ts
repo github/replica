@@ -5,6 +5,19 @@ import type { DeploymentConfig, RunCommand, WizardUI } from "../types.ts"
 import type { WizardSession } from "../session/index.ts"
 import { formatDeploymentSummary } from "../deployment-summary/index.ts"
 import { createPostgresAvailability } from "../../azure/install/postgres-availability/index.ts"
+import { askPrivatePreview } from "../private-preview-choice/index.ts"
+import { installationWorkspace } from "../workspace/index.ts"
+import { readInstallationInputs } from "../../azure/install/inputs/index.ts"
+import {
+  checkPrivatePreviewChoice,
+  hubOrigin,
+  PrivatePreviewChoiceError,
+} from "../../azure/install/private-preview/hub-environment/index.ts"
+import {
+  checkPublicShareChoice,
+  PublicShareChoiceError,
+} from "../../azure/install/public-share/hub-environment/index.ts"
+import { askPublicShare } from "../public-share-choice/index.ts"
 
 export async function runWizard({
   ui,
@@ -81,6 +94,10 @@ export async function runWizard({
       await terminal.phase?.(phase)
     },
   }
+  if (session?.draft?.answers.privatePreviewStage)
+    throw new Error(
+      "This draft is from the earlier private preview preparation step, which Update now replaces. The draft was preserved. After confirming no setup is running, move the draft aside and run Update to choose private preview settings.",
+    )
   if (entryAction === "resume" && session?.draft?.deploymentStarted) {
     if (!existing)
       throw new Error(
@@ -110,6 +127,47 @@ export async function runWizard({
       "The saved installation target or owner changed. Use a new --config file for another installation; existing configuration was not overwritten.",
     )
   }
+  // Resuming a started deployment keeps the saved choice instead of changing its target.
+  let privatePreview = existing?.privatePreview
+  let publicShare = existing?.publicShare
+  if (!(entryAction === "resume" && existing)) {
+    const inputs = await readInstallationInputs(installationWorkspace(config, directory), config)
+    // Ask again until the choice fits Hub's saved settings, so a saved choice never blocks Resume.
+    while (true) {
+      privatePreview = await askPrivatePreview(ui, privatePreview, { firstInstall: !existing })
+      try {
+        checkPrivatePreviewChoice(privatePreview, inputs, existing?.privatePreview)
+        break
+      } catch (error) {
+        if (!(error instanceof PrivatePreviewChoiceError)) throw error
+        ui.notice?.("error", error.message)
+      }
+    }
+    const origin = hubOrigin(inputs)
+    const hubHost = origin ? new URL(origin).hostname : undefined
+    while (true) {
+      publicShare = await askPublicShare(ui, publicShare, {
+        firstInstall: !existing,
+        ...(hubHost && { hubHost }),
+        ...(existing?.publicShare && { persisted: existing.publicShare }),
+      })
+      try {
+        checkPublicShareChoice(publicShare, inputs, existing?.publicShare)
+        break
+      } catch (error) {
+        if (!(error instanceof PublicShareChoiceError)) throw error
+        ui.notice?.("error", error.message)
+      }
+    }
+  }
+  // The default needs no saved setting, so earlier configurations stay unchanged.
+  if (
+    privatePreview &&
+    (existing?.privatePreview || privatePreview.reader !== "off" || privatePreview.writerRepositoryIds.length)
+  )
+    config.privatePreview = privatePreview
+  if (publicShare && (existing?.publicShare || publicShare.reader !== "off" || publicShare.hostname))
+    config.publicShare = publicShare
   await ui.phase?.("review")
   const save = async (next: DeploymentConfig, previous?: DeploymentConfig) =>
     checkpoint(async () => {
@@ -142,7 +200,8 @@ export async function runWizard({
       config.npmRegistry = registry
     },
   })
+  const summary = formatDeploymentSummary(result, path)
   await session?.complete()
   ui.complete?.()
-  return formatDeploymentSummary(result, path)
+  return summary
 }

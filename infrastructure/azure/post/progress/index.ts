@@ -15,6 +15,7 @@ const publicAnswers = [
   "github_client_id",
   "github_app_installation_id",
   "github_provider_revision",
+  "learningConsent",
 ] as const
 const credentialKeys = [
   "GITHUB_CLIENT_SECRET",
@@ -27,7 +28,7 @@ type Reference = NonNullable<PostInputs["runtime_secret_references"]>[string]
 interface Progress {
   version: 1
   target: string
-  action: "sign-in" | "github"
+  action: "sign-in" | "github" | "learning"
   answers: Record<string, string>
   references: Record<string, Reference>
   pending?: string
@@ -42,7 +43,7 @@ interface Progress {
 
 export async function postSetupProgress(
   context: Pick<AzureInstallation, "config" | "directory" | "ui" | "signal">,
-  action: "sign-in" | "github",
+  action: "sign-in" | "github" | "learning",
   inputs?: PostInputs,
   verifiedImage?: string,
 ) {
@@ -98,13 +99,17 @@ export async function postSetupProgress(
     if (!value || typeof value !== "object" || Array.isArray(value)) invalid()
     return value as Record<string, unknown>
   }
-  const keys: readonly string[] = action === "github" ? credentialKeys : sharedKeys
+  const keys: readonly string[] =
+    action === "github" ? credentialKeys : action === "sign-in" ? sharedKeys : []
   const pinned = (secretId: string) =>
     /\/secrets\/[a-z0-9-]{1,127}\/[a-f0-9]{32}$/i.test(secretId)
   function answer(key: string, value: unknown): string {
     if (typeof value !== "string" || value.length > 4096 || /[\u0000-\u001f\u007f]/.test(value))
       invalid()
     if (publicAnswers.includes(key as (typeof publicAnswers)[number])) {
+      if (key === "learningConsent") {
+        if (action !== "learning" || !["true", "false"].includes(value)) invalid()
+      } else {
       if (action === "sign-in" && !["origin", "proxyHops"].includes(key)) invalid()
       if (action === "github" && ["origin", "proxyHops"].includes(key)) invalid()
       if (key === "origin") {
@@ -114,6 +119,7 @@ export async function postSetupProgress(
       } else if (key === "github_client_id") {
         if (!/^\S{1,200}$/.test(value)) invalid()
       } else if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) invalid()
+      }
     } else if (
       !credentialKeys.some((name) => key === `${name}_FILE`) ||
       action !== "github" ||
@@ -232,6 +238,8 @@ export async function postSetupProgress(
         github_client_id: inputs?.github_client_id,
         github_app_installation_id: inputs?.github_app_installation_id,
         github_provider_revision: inputs?.github_provider_revision,
+        learningConsent:
+          inputs?.runtime_environment_variables?.REPLICA_LEARNING_REVIEW_COMMENT_CONSENT,
       }
       const retainedReferences = { ...data.secretOrigin?.references, ...data.references }
       const currentReferences = inputs?.runtime_secret_references ?? {}

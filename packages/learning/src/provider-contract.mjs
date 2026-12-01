@@ -1,3 +1,4 @@
+import { digestOf } from "./canonical-json.mjs"
 import { LearningError, ProviderConflictError } from "./errors.mjs"
 import { sameScope } from "./policy.mjs"
 
@@ -42,11 +43,64 @@ import { sameScope } from "./policy.mjs"
  * { redacted: false } when the stored event has no payload already, and throws not_found,
  * conflict, or invalid_input as redactionProblem describes. This is the only
  * rewrite the contract allows, because an event's digest leaves out its payload.
+ *
+ * A provider that declares the optional records.delete capability also implements
+ * deleteRecords(scope, { records, memories }, { audit }). records maps stream names to record
+ * IDs, and memories lists learning IDs. In one atomic write it removes those records and every
+ * version of those learnings in scope, then appends the audit entries; if any part fails,
+ * nothing changes. It skips IDs it does not hold and returns { records, memories } with how
+ * many it removed from each stream and how many learning versions it removed. Deletion serves
+ * retention and a person's request to remove a learning or a repository; with redaction, it is
+ * the only change to stored records the contract allows.
+ *
+ * A provider with atomicScopeDelete === true also accepts { all: true } as the selection.
+ * It removes every record and memory version in the scope under the same write lock.
+ *
+ * A provider with atomicUsageReferences === true checks requiredUsageReferences in appendBatch
+ * and unreferencedGuidance in deleteRecords under the write lock. It refuses a report whose
+ * guidance or deliveries are missing, and refuses to delete guidance named by a report.
+ *
+ * A provider with atomicUpdateDecision === true accepts an updateDecision with a memory version.
+ * The version, decision, and audit entries are stored together or not at all. It also checks
+ * expectedMemoryVersion in appendBatch under the same lock as the write.
+ *
+ * A provider with atomicScoreTail === true checks expectedScoreTail in appendBatch under
+ * the same lock as score writes. It refuses the batch if the scope's last score changed.
+ *
+ * A provider with atomicDecisionFence === true implements decisionFence(scope). The returned
+ * opaque token changes when eligibility records, memory versions, or scope migrations change.
+ * A caller obtains it before reading eligibility and passes it as expectedDecisionFence to
+ * appendMemoryVersion. The provider compares it under the same lock as the version and audit
+ * write, and throws conflict without writing if any covered state changed.
+ *
+ * A provider with atomicObservationFence === true implements decisionFence(scope) and accepts
+ * expectedObservationFence: { scope, token } in appendBatch and appendRecords. It compares
+ * that token under the same lock as the batch and audit write, and throws conflict without
+ * writing if the state changed. Agent-session imports require this capability and
+ * atomicObservationCommit so consent cannot end unnoticed during an import. Other
+ * operations remain available to providers without them.
+ *
+ * A provider with atomicObservationCommit === true also accepts a synchronous
+ * beforeObservationCommit callback with an expectedObservationFence. After checking that
+ * fence, it calls the callback under the same lock as the batch write, as the last step
+ * before the batch commits, so a check that depends on the time covers the whole write. A
+ * callback error aborts the batch. The callback must not call the provider or return a promise.
+ *
+ * A provider that supports indexed learning decisions also implements
+ * readDecisionMemoryIds(scope, ids). It returns the supplied IDs and the connected replacement
+ * histories using indexed links, and refuses a component larger than 1,000 IDs.
+ * readRelatedEpisodeIds(scope, ids) returns those IDs and other episodes of the same Hub
+ * review threads, using indexed source identities.
+ * readDecisionInputs(scope, selection) returns only grants, withdrawals, stable-identity
+ * collections, and migration origins relevant to the selected episodes and events.
  */
 export const PROVIDER_CONTRACT = Object.freeze({ name: "replica.memory-provider", version: 1 })
 
 /** The optional capability for removing an event's payload; see redactRecord above. */
 export const REDACT_CAPABILITY = "observation.redact"
+
+/** The optional capability for removing records and learnings; see deleteRecords above. */
+export const DELETE_CAPABILITY = "records.delete"
 
 export const REQUIRED_CAPABILITIES = Object.freeze([
   "observation.append",
@@ -67,7 +121,149 @@ export const STREAMS = Object.freeze({
   collections: "capturedAt",
   audit: "at",
   exports: "createdAt",
+  guidance: "requestedAt",
+  deliveries: "deliveredAt",
+  usageReports: "reportedAt",
+  usedLearnings: "reportedAt",
+  screenshots: "capturedAt",
+  scores: "scoredAt",
+  updateProposals: "proposedAt",
+  updateDecisions: "decidedAt",
 })
+
+/** Streams whose contents can change whether evidence or a learning may be used. */
+export const DECISION_FENCE_STREAMS = Object.freeze([
+  "grants",
+  "withdrawals",
+  "collections",
+  "episodes",
+  "events",
+])
+
+/** Bind a scope's change generation to an opaque decision token. */
+export function decisionGenerationFence(scope, generation) {
+  assertQuery({ scope })
+  return digestOf({ scope, generation: String(generation) })
+}
+
+/** Hash complete records, including redacted event bodies, without returning their contents. */
+export function decisionFenceDigest(scope, { records = {}, memories = [], migrations = [] } = {}) {
+  assertQuery({ scope })
+  try {
+    return digestOf({
+      scope,
+      records: Object.fromEntries(
+        DECISION_FENCE_STREAMS.map((stream) => [
+          stream,
+          (records[stream] ?? []).map((record) => digestOf(record)),
+        ]),
+      ),
+      memories: memories.map((record) => digestOf(record)),
+      migrations: migrations.map((migration) => digestOf(migration)),
+    })
+  } catch {
+    throw new LearningError("storage_corrupt", "Could not read the decision eligibility state.")
+  }
+}
+
+/** Refuse an invalid or stale fence without exposing its contents. */
+export function assertDecisionFence(expected, actual) {
+  if (expected === undefined) return
+  if (typeof expected !== "string" || !/^sha256:[0-9a-f]{64}$/.test(expected))
+    throw new LearningError("invalid_input", "The decision fence is invalid.")
+  if (expected !== actual)
+    throw new ProviderConflictError("Decision eligibility changed during the write.")
+}
+
+/** Validate a batch fence before acquiring the scoped write lock. */
+export function observationFenceScope(expected) {
+  assertQuery(expected)
+  if (typeof expected.token !== "string")
+    throw new LearningError("invalid_input", "The decision fence is invalid.")
+  assertDecisionFence(expected.token, expected.token)
+  return expected.scope
+}
+
+/** Require a fenced, synchronous callback for consent-protected writes. */
+export function assertObservationCommit(expected, callback) {
+  if (callback === undefined) return
+  if (expected === undefined || typeof callback !== "function")
+    throw new LearningError("invalid_input", "The write needs an atomic consent fence.")
+}
+
+/** Check usage references before a provider queries them. */
+export function assertUsageReferenceRequest(expected) {
+  if (expected === undefined) return
+  assertQuery(expected)
+  if (
+    !Array.isArray(expected.guidanceIds) ||
+    expected.guidanceIds.some((id) => typeof id !== "string") ||
+    !Array.isArray(expected.deliveryIds) ||
+    expected.deliveryIds.some((id) => typeof id !== "string")
+  )
+    throw new LearningError("invalid_input", "Usage references must name guidance and deliveries.")
+}
+
+/** Refuse a usage write if any of its referenced records have disappeared. */
+export function assertUsageReferences(expected, guidance, deliveries) {
+  if (expected === undefined) return
+  assertUsageReferenceRequest(expected)
+  if (
+    expected.guidanceIds.some((id) => !guidance.some((record) => record.id === id)) ||
+    expected.deliveryIds.some((id) => !deliveries.some((record) => record.id === id))
+  )
+    throw new ProviderConflictError("Guidance changed while recording usage.")
+}
+
+/** Refuse to expire guidance that a concurrent usage report names. */
+export function assertUnreferencedGuidance(ids, reports) {
+  if (ids === undefined) return
+  if (!Array.isArray(ids))
+    throw new LearningError("invalid_input", "Guidance to expire must be a list.")
+  const selected = new Set(ids)
+  for (const report of reports) {
+    if (!Array.isArray(report.guidanceIds))
+      throw new LearningError("storage_corrupt", "A usage report has invalid guidance.")
+    if (report.guidanceIds.some((id) => selected.has(id)))
+      throw new ProviderConflictError("Guidance was named by a concurrent usage report.")
+  }
+}
+
+/** Refuse a decision if the learning changed since the person reviewed it. */
+export function assertExpectedMemory(expected, record) {
+  if (expected === undefined) return
+  assertQuery(expected)
+  if (typeof expected.id !== "string" || typeof expected.digest !== "string")
+    throw new LearningError("invalid_input", "The expected memory version is invalid.")
+  if (!record || !sameScope(record.scope, expected.scope) || record.digest !== expected.digest)
+    throw new ProviderConflictError("The learning changed while recording the decision.")
+}
+
+/** Check a score boundary before a provider queries it. */
+export function assertExpectedScoreTailRequest(expected) {
+  if (expected === undefined) return
+  assertQuery(expected)
+  if (expected.id !== null && typeof expected.id !== "string")
+    throw new LearningError("invalid_input", "The expected score boundary is invalid.")
+}
+
+/** Refuse a dismissal if a score was appended after its boundary was read. */
+export function assertExpectedScoreTail(expected, actual) {
+  assertExpectedScoreTailRequest(expected)
+  if (expected === undefined) return
+  if (expected.id !== actual)
+    throw new ProviderConflictError("Scores changed while recording the decision.")
+}
+
+/**
+ * Refuse a stable-identity collection without a snapshot ID. Its snapshot proves which
+ * reviewers were adopted, so skipping it would quietly let withheld evidence through.
+ */
+export function assertSnapshotIds(collections) {
+  for (const collection of collections)
+    if (typeof collection.snapshotId !== "string")
+      throw new LearningError("storage_corrupt", "A stable-identity collection has no snapshot.")
+}
 
 export function assertStream(stream) {
   if (!Object.hasOwn(STREAMS, stream))
@@ -132,6 +328,28 @@ export function redactionProblem(stored, record) {
       )
   }
   return null
+}
+
+/**
+ * The records and learnings a deleteRecords call removes, checked before a provider changes
+ * anything: a scope, known streams, and string IDs.
+ *
+ * @returns {{ records: Map<string, Set<string>>, memories: Set<string> }}
+ */
+export function deletionPlan(scope, { records = {}, memories = [] } = {}) {
+  assertQuery({ scope })
+  if (!records || typeof records !== "object" || Array.isArray(records) || !Array.isArray(memories))
+    throw new LearningError("invalid_input", "A deletion names records by stream and learning IDs.")
+  const plan = new Map()
+  for (const [stream, ids] of Object.entries(records)) {
+    assertStream(stream)
+    if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string"))
+      throw new LearningError("invalid_input", "A deletion names records by their string IDs.")
+    plan.set(stream, new Set(ids))
+  }
+  if (memories.some((id) => typeof id !== "string"))
+    throw new LearningError("invalid_input", "A deletion names learnings by their string IDs.")
+  return { records: plan, memories: new Set(memories) }
 }
 
 /** Check that records are objects with an ID and a digest before a provider stores them. */

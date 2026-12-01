@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import type { provisionDatabaseAccess } from "../../provision-database-access"
+import type { provisionLearningDatabaseAccess } from "../../provision-learning-database-access"
 import type { loadAzureSecretEnvironment } from "../load-secret-environment"
 
 const mocks = vi.hoisted(() => ({
@@ -11,10 +12,14 @@ const mocks = vi.hoisted(() => ({
   loggerImported: vi.fn(),
   setup: vi.fn<() => Promise<void>>(),
   provision: vi.fn<typeof provisionDatabaseAccess>(),
+  provisionLearning: vi.fn<typeof provisionLearningDatabaseAccess>(),
+  provisionLearningImported: vi.fn(),
   repairImported: vi.fn(),
   checkImported: vi.fn(),
+  replayImported: vi.fn(),
   repair: vi.fn<() => Promise<void>>(),
   check: vi.fn<() => Promise<void>>(),
+  replay: vi.fn<(args: string[]) => Promise<void>>(),
   info: vi.fn(),
 }))
 vi.mock("../load-secret-environment", () => ({
@@ -40,6 +45,10 @@ describe("runAzureEntrypoint()", () => {
       mocks.provisionImported()
       return { provisionDatabaseAccess: mocks.provision }
     })
+    vi.doMock("../../provision-learning-database-access", () => {
+      mocks.provisionLearningImported()
+      return { provisionLearningDatabaseAccess: mocks.provisionLearning }
+    })
     vi.doMock("../../../integrations/pino", () => {
       mocks.loggerImported()
       return { logger: { info: mocks.info } }
@@ -52,18 +61,27 @@ describe("runAzureEntrypoint()", () => {
       mocks.checkImported(process.env.DATABASE_URL)
       return { runGitHubWebhookCheck: mocks.check }
     })
+    vi.doMock("../../replay-private-preview/run", () => {
+      mocks.replayImported(process.env.DATABASE_URL)
+      return { runPrivatePreviewReplay: mocks.replay }
+    })
   })
 
   it.each([
     ["repair-github-build-author", "repair"],
     ["check-github-webhooks", "check"],
+    ["replay-private-preview", "replay"],
   ] as const)(
     "loads runtime secrets before importing the %s maintenance command and forwards its arguments",
     async (target, command) => {
       const originalEnvironment = process.env
       const originalArguments = process.argv
+      const args = ["--repository-id", "56"]
+      if (command === "replay") {
+        args.push("--run-id", "123", "--build-id", "00000000-0000-0000-0000-000000000001")
+      }
       process.env = { RUNTIME_MODE: "combined" }
-      process.argv = ["node", "azure-entrypoint", target, "--repository-id", "56"]
+      process.argv = ["node", "azure-entrypoint", target, ...args]
       onTestFinished(() => {
         process.env = originalEnvironment
         process.argv = originalArguments
@@ -71,6 +89,7 @@ describe("runAzureEntrypoint()", () => {
       mocks.loadSecrets.mockImplementation((environment) => {
         expect(mocks.repairImported).not.toHaveBeenCalled()
         expect(mocks.checkImported).not.toHaveBeenCalled()
+        expect(mocks.replayImported).not.toHaveBeenCalled()
         environment.DATABASE_URL = "synthetic-database-secret"
         return Promise.resolve()
       })
@@ -81,7 +100,7 @@ describe("runAzureEntrypoint()", () => {
       expect(mocks[`${command}Imported`]).toHaveBeenCalledExactlyOnceWith(
         "synthetic-database-secret",
       )
-      expect(mocks[command]).toHaveBeenCalledExactlyOnceWith(["--repository-id", "56"])
+      expect(mocks[command]).toHaveBeenCalledExactlyOnceWith(args)
       expect(mocks.runtimeImported).not.toHaveBeenCalled()
     },
   )
@@ -101,6 +120,7 @@ describe("runAzureEntrypoint()", () => {
                 DATABASE_URL: "postgresql://synthetic-admin:fixture@database.invalid/replica",
                 HUB_MIGRATION_PASSWORD: "synthetic-migration-password",
                 HUB_RUNTIME_PASSWORD: "synthetic-runtime-password",
+                HUB_LEARNING_PASSWORD: "synthetic-learning-password",
               }
       const environment: NodeJS.ProcessEnv = {
         NODE_ENV: "production",
@@ -174,6 +194,7 @@ describe("runAzureEntrypoint()", () => {
           databaseUrl: secrets.DATABASE_URL,
           migrationPassword: secrets.HUB_MIGRATION_PASSWORD,
           runtimePassword: secrets.HUB_RUNTIME_PASSWORD,
+          learningPassword: secrets.HUB_LEARNING_PASSWORD,
         })
         expect(mocks.info).toHaveBeenCalledTimes(1)
         expect(JSON.stringify(mocks.info.mock.calls)).not.toMatch(/synthetic-|postgresql:/)
@@ -183,6 +204,32 @@ describe("runAzureEntrypoint()", () => {
       }
     },
   )
+
+  it("provisions only the learning role for an existing installation", async () => {
+    const originalEnvironment = process.env
+    process.env = { NODE_ENV: "production" }
+    onTestFinished(() => {
+      process.env = originalEnvironment
+    })
+    mocks.loadSecrets.mockImplementation((environment, target) => {
+      expect(target).toBe("provision-learning")
+      expect(mocks.provisionLearningImported).not.toHaveBeenCalled()
+      environment.DATABASE_URL = "postgresql://admin@database.invalid/replica"
+      environment.HUB_LEARNING_PASSWORD = "synthetic-learning-password"
+      return Promise.resolve()
+    })
+    mocks.provisionLearning.mockResolvedValue(undefined)
+
+    await runAzureEntrypoint("provision-learning")
+
+    expect(mocks.provisionLearning).toHaveBeenCalledExactlyOnceWith({
+      databaseUrl: "postgresql://admin@database.invalid/replica",
+      learningPassword: "synthetic-learning-password",
+    })
+    expect(mocks.provisionImported).not.toHaveBeenCalled()
+    expect(mocks.provision).not.toHaveBeenCalled()
+    expect(mocks.setupImported).not.toHaveBeenCalled()
+  })
 
   it.each(["runtime", "setup", "provision"] as const)(
     "does not import any workload or begin database work after %s secret loading fails",

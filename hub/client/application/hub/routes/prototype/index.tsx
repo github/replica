@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { data, useFetcher, useOutletContext } from "react-router"
 
 import { prototypeEditSchema } from "@application/hub/contracts"
@@ -9,11 +10,19 @@ import type {
 import { readRecordIdentifier } from "@application/hub/read-record-identifier"
 import { ApiContractError } from "@application/hub/requests/api-contract-error"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
+import { getAppliedLearnings } from "@application/hub/requests/get-applied-learnings"
 import { getPrototype } from "@application/hub/requests/get-prototype"
+import type { AppliedLearningResponse } from "@application/hub/learnings-contracts/types"
 import { updatePrototype } from "@application/hub/requests/update-prototype"
 import { PrototypeScreen } from "@application/hub/screens/prototype-screen"
 
 import type { Route } from "./+types/index"
+import type { WorkspaceRouteHandle } from "../workspace/types"
+
+export const handle = {
+  workspaceSection: "prototypes",
+  defaultNavigationCollapsed: true,
+} satisfies WorkspaceRouteHandle
 
 type ActionResponse = ReturnType<typeof data<PrototypeActionResult>>
 
@@ -26,6 +35,34 @@ export async function clientLoader({
     readRecordIdentifier(params.repositoryId, "repository"),
     readRecordIdentifier(params.prototypeId, "prototype"),
   )
+}
+
+/**
+ * Reads what agents applied in the selected Build after the page shows. Learnings are
+ * optional, so a slow or failed read never holds up or breaks the prototype page.
+ */
+function useAppliedLearnings(prototype: PrototypeResponse) {
+  const repositoryId = prototype.repository.id
+  const prototypeId = prototype.prototype.id
+  const commitSha = prototype.selectedBuild?.commitSha?.toLowerCase()
+  const key = `${repositoryId}/${prototypeId}/${commitSha}`
+  const [loaded, setLoaded] = useState<{ key: string; learnings: AppliedLearningResponse[] }>()
+  useEffect(() => {
+    if (!commitSha || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(commitSha)) return
+    const controller = new AbortController()
+    getAppliedLearnings(
+      new Request(window.location.href, { signal: controller.signal }),
+      repositoryId,
+      prototypeId,
+      commitSha,
+    ).then(
+      (response) => setLoaded({ key, learnings: response.learnings }),
+      () => undefined,
+    )
+    return () => controller.abort()
+  }, [commitSha, key, prototypeId, repositoryId])
+  // Learnings from a previously selected Build must not show beside this one.
+  return loaded?.key === key ? loaded.learnings : []
 }
 
 export async function clientAction({
@@ -88,11 +125,13 @@ export default function Prototype({ loaderData }: Pick<Route.ComponentProps, "lo
     key: `prototype-details:${loaderData.repository.id}/${loaderData.prototype.id}`,
   })
   const saving = fetcher.state !== "idle"
+  const appliedLearnings = useAppliedLearnings(loaderData)
   return (
     <PrototypeScreen
       key={`${loaderData.repository.id}/${loaderData.prototype.id}`}
       workspace={workspace}
       data={loaderData}
+      appliedLearnings={appliedLearnings}
       onSaveDetails={(details) => {
         void fetcher.submit(
           {

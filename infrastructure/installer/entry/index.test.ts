@@ -100,6 +100,7 @@ it("exits post-setup without creating a local directory or requesting installati
   expect(vi.mocked(ui.select).mock.calls[0]![1].map(({ value }) => value)).toEqual([
     "sign-in",
     "github",
+    "learning",
     "restart",
     "exit",
   ])
@@ -109,7 +110,7 @@ it("exits post-setup without creating a local directory or requesting installati
   expect(ui.confirm).not.toHaveBeenCalled()
 })
 
-it.each(["sign-in", "github", "restart"] as const)(
+it.each(["sign-in", "github", "learning", "restart"] as const)(
   "selects a complete saved installation for post-setup %s without changing its files",
   async (postAction) => {
     const root = await directory()

@@ -19,11 +19,13 @@ export interface PreviewBridgeOptions {
   onSelectionStart?: () => void
   onToggleSidebar?: () => void
   selectionBlocked?: boolean
+  sidebarToggleBlocked?: boolean
 }
 
 export interface PreviewBridgeState {
   ready: boolean
   route: ReviewRoute | null
+  previewMount?: string | null
   selecting: boolean
   selectionMode: ReviewSelectionMode | null
   selectedAnchor: ReviewAnchor | null
@@ -35,4 +37,6 @@ export interface PreviewBridgeState {
   cancelSelection: () => void
   clearSelection: () => void
   focusAnchor: (commentId: number) => void
+  /** Opens a page of the same Build in the frame; returns false for any other route. */
+  navigateTo: (route: ReviewRoute) => boolean
 }

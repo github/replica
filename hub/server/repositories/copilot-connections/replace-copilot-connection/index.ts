@@ -7,6 +7,7 @@ export async function replaceCopilotConnection(
     credentialDigest: string
     credentialProvider: string
     id: string
+    reviewCommentConsentAt: Date | null
     verifiedAt: Date
   },
 ) {

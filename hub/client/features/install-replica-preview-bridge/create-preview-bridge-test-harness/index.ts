@@ -15,12 +15,16 @@ export function createPreviewBridgeTestHarness() {
   const windows: JSDOM[] = []
   const animationFrameTimers = new Map<JSDOM, Set<number>>()
 
-  function bridgeWindow({ reviewEnabled = true } = {}) {
+  function bridgeWindow({
+    reviewEnabled = true,
+    mount,
+    url = PREVIEW_ORIGIN,
+  }: { reviewEnabled?: boolean; mount?: string; url?: string } = {}) {
     const parent = new JSDOM("", { url: HUB_ORIGIN })
     const preview = new JSDOM("<!doctype html><body></body>", {
       pretendToBeVisual: true,
       runScripts: "outside-only",
-      url: PREVIEW_ORIGIN,
+      url,
     })
     windows.push(parent, preview)
     Object.defineProperty(preview.window, "parent", { value: parent.window })
@@ -42,8 +46,24 @@ export function createPreviewBridgeTestHarness() {
     }
     animationFrameTimers.set(preview, timers)
     const postMessage = vi.spyOn(parent.window, "postMessage").mockImplementation(() => undefined)
-    preview.window.eval(BRIDGE_SOURCE.replace("__REPLICA_REVIEW_ENABLED__", String(reviewEnabled)))
-    return { parent: parent.window, postMessage, preview: preview.window }
+    // jsdom cannot load another document, so record the bridge's document navigations instead.
+    const documentNavigations: string[] = []
+    Object.defineProperty(preview.window, "__recordNavigation", {
+      value: (href: string) => documentNavigations.push(href),
+    })
+    const source = BRIDGE_SOURCE.replace(
+      "__REPLICA_REVIEW_ENABLED__",
+      String(reviewEnabled),
+    ).replace("location.assign(", "window.__recordNavigation(")
+    preview.window.eval(
+      mount === undefined
+        ? source
+        : source.replace(
+            'document.currentScript?.getAttribute("data-replica-preview-mount")',
+            JSON.stringify(mount),
+          ),
+    )
+    return { parent: parent.window, postMessage, preview: preview.window, documentNavigations }
   }
 
   function message(type: string, payload: Record<string, unknown> = {}) {

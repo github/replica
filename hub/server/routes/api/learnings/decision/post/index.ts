@@ -1,18 +1,26 @@
 import type { RequestHandler } from "express"
 import { z } from "zod"
 
+import { learningIdSchema } from "../../../../../domains/learning/learning-id/index.ts"
 import { readLearningSession } from "../../read-learning-session/index.ts"
 import { readLearningSessionDigest } from "../../read-learning-session-digest/index.ts"
 import { respondLearningError } from "../../respond-learning-error/index.ts"
 import type { LearningsRouteDependencies } from "../../types.ts"
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/)
+// JSON Schema measures Solo guidance in Unicode characters, not UTF-16 code units.
+const guidance = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((value) => Array.from(value).length <= 4000)
+const proposalId = z.string().regex(/^[a-z][a-z0-9]{1,15}_[A-Za-z0-9_-]{8,128}$/)
 const decisionSchema = z.discriminatedUnion("decision", [
   z
     .object({
       decision: z.literal("accept"),
       digest,
-      content: z.string().trim().min(1).max(2000).optional(),
+      content: guidance.optional(),
     })
     .strict(),
   z
@@ -28,12 +36,40 @@ const decisionSchema = z.discriminatedUnion("decision", [
       reason: z.string().trim().min(1).max(500),
     })
     .strict(),
+  z
+    .object({
+      decision: z.literal("edit"),
+      digest,
+      title: z.string().trim().min(1).max(120).optional(),
+      content: guidance.optional(),
+      reason: z.string().trim().min(1).max(500),
+    })
+    .strict()
+    .refine((value) => value.title !== undefined || value.content !== undefined),
+  z
+    .object({
+      decision: z.literal("reinstate"),
+      digest,
+      reason: z.string().trim().min(1).max(500),
+    })
+    .strict(),
+  z
+    .object({
+      decision: z.literal("apply_update"),
+      proposalId,
+      title: z.string().trim().min(1).max(120).optional(),
+      content: guidance.optional(),
+      reason: z.string().trim().min(1).max(500),
+    })
+    .strict(),
+  z
+    .object({
+      decision: z.literal("dismiss_update"),
+      proposalId,
+      reason: z.string().trim().min(1).max(500),
+    })
+    .strict(),
 ])
-const learningIdSchema = z
-  .string()
-  .regex(/^[a-z0-9._~-]+$/i)
-  .refine((value) => value !== "." && value !== "..")
-
 export function post(dependencies: LearningsRouteDependencies): RequestHandler {
   return async (request, response, next) => {
     try {

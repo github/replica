@@ -11,6 +11,10 @@ const rejectedDecisionCodes = new Set([
   "not_found",
   "not_installed",
   "purpose_not_granted",
+  "repository_scope_unavailable",
+  "solo_setup_required",
+  "solo_identity_unresolved",
+  "solo_store_unusable",
   "stale_review",
 ])
 

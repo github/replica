@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react"
 
-import { useOptionalHubTheme } from "@hooks/use-hub-theme"
+import { useOptionalHubTheme } from "@hooks/use-optional-hub-theme"
 
 /** Selects a retained screenshot using Hub's resolved theme, including explicit overrides. */
 export function ScreenshotImage({

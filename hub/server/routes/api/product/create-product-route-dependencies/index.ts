@@ -3,6 +3,7 @@ import { createAnalyticsDestinationService } from "../../../../domains/analytics
 import { createHostedAnalyticsAuthorization } from "../../../../domains/analytics/hosted-authorization/index.ts"
 import { recordAnalyticsEvent } from "../../../../domains/analytics/record-event/index.ts"
 import type { AnalyticsSettings } from "../../../../domains/analytics/types.ts"
+import type { ArtifactStorage } from "../../../../domains/artifacts/create-artifact-storage/types.ts"
 import { restoreHubSession } from "../../../../domains/admission/restore-hub-session/index.ts"
 import { runSessionRestoreTransaction } from "../../../../domains/admission/run-session-restore-transaction/index.ts"
 import { createBuildPreviewOrigin } from "../../../../domains/build-preview/create-build-preview-origin/index.ts"
@@ -25,7 +26,9 @@ import type {
   RepositoryPermissionInput,
 } from "../../../../integrations/github/read-repository-permission/types.ts"
 import { lockAuthenticationProvidersForPrototypeEdit } from "../../../../repositories/authentication-providers/lock-authentication-providers-for-prototype-edit/index.ts"
+import { findBuildArtifact } from "../../../../repositories/build-artifacts/find-build-artifact/index.ts"
 import { findBuildPreviewTarget } from "../../../../repositories/build-artifacts/find-build-preview-target/index.ts"
+import type { BuildArtifactUrl } from "../../../../repositories/build-artifacts/types.ts"
 import { findDefaultTemplateBuild } from "../../../../repositories/build-artifacts/find-default-template-build/index.ts"
 import { lockGitHubRepositoryAccessState } from "../../../../repositories/github-repository-access-states/lock-github-repository-access-state/index.ts"
 import { readGitHubRepositoryAccessState } from "../../../../repositories/github-repository-access-states/read-github-repository-access-state/index.ts"
@@ -60,11 +63,15 @@ import { readWithPersistedRepositoryScope } from "../read-with-persisted-reposit
 import { resolvePersistedRepositoryScope } from "../resolve-persisted-repository-scope/index.ts"
 import type { resolveRepositoryScope } from "../resolve-repository-scope/index.ts"
 import type { ProductViewer, WorkspaceProductRouteDependencies } from "../types.ts"
+import { canViewPrivatePreview } from "../../../../domains/private-preview/can-view-private-preview/index.ts"
 
 interface CreateProductRouteDependenciesOptions {
   analyticsSettings?: AnalyticsSettings
   localAnalyticsAdministration?: boolean
+  registerLocalRepositories?: () => Promise<void>
   applicationOrigin?: string
+  /** Lets Hub serve Build screenshots from its own origin. */
+  artifactStorage?: ArtifactStorage
   githubRepositoryCredentials?: RepositoryPermissionInput["credentials"]
   requestGitHub?: typeof fetch
   scopeGitHubMembers?: boolean
@@ -75,12 +82,16 @@ interface CreateProductRouteDependenciesOptions {
     userId: string,
     repositoryId: string,
   ) => Promise<boolean>
+  deploymentReviewConsent?: boolean
   onReviewCommentDeleted?: (input: {
     repositoryId: string
     commentId: number
     actorLogin: string
   }) => Promise<void>
   previewBaseOrigin?: string
+  privatePreviewHubOrigin?: string
+  privatePreviewInline?: boolean
+  privatePreviewLocalSignIn?: boolean
   getRepositoryPermission?: WorkspaceProductRouteDependencies["getRepositoryPermission"]
   withReviewCommentDeleteLock?: <T>(operation: () => Promise<T>) => Promise<T>
 }
@@ -88,17 +99,42 @@ interface CreateProductRouteDependenciesOptions {
 export function createProductRouteDependencies({
   analyticsSettings,
   localAnalyticsAdministration = false,
+  registerLocalRepositories,
   applicationOrigin,
+  artifactStorage,
   githubRepositoryCredentials,
   requestGitHub,
   scopeGitHubMembers = false,
   githubReviewDirectory,
   authorizeReviewMutation,
+  deploymentReviewConsent,
   onReviewCommentDeleted,
   previewBaseOrigin,
+  privatePreviewHubOrigin,
+  privatePreviewInline = false,
+  privatePreviewLocalSignIn = false,
   getRepositoryPermission: permissionOverride,
   withReviewCommentDeleteLock,
 }: CreateProductRouteDependenciesOptions = {}): WorkspaceProductRouteDependencies {
+  let localRepositoryRegistration: Promise<void> | null = null
+  async function registerLocalRepositoriesForViewer(viewer: ProductViewer) {
+    if (
+      !localAnalyticsAdministration ||
+      viewer.sessionProvider !== "local" ||
+      viewer.role !== "ADMINISTRATOR" ||
+      !registerLocalRepositories
+    ) {
+      return
+    }
+    const registration = localRepositoryRegistration ?? registerLocalRepositories()
+    localRepositoryRegistration = registration
+    try {
+      await registration
+    } catch (error) {
+      if (localRepositoryRegistration === registration) localRepositoryRegistration = null
+      throw error
+    }
+  }
   function scope(
     viewer: Parameters<typeof resolveRepositoryScope>[0],
     database: Pick<Prisma.TransactionClient, "gitHubRepositoryAccessState"> = prisma,
@@ -157,15 +193,19 @@ export function createProductRouteDependencies({
     viewer: ProductViewer,
     repositoryId: string,
     branchName?: string,
+    knownGitHubRepositoryId?: bigint,
   ): Promise<{ permission: RepositoryPermission | null; accessRevision: number | null }> {
     const denied = { permission: null, accessRevision: null }
     const { revision } = await readGitHubRepositoryAccessState(prisma)
-    const repository = await readScoped(viewer, (repositoryScope) =>
-      prisma.repository.findFirst({
-        where: { id: repositoryId, ...visibleRepositoryWhere(repositoryScope) },
-        select: { githubRepositoryId: true, localPath: true },
-      }),
-    )
+    const repository =
+      knownGitHubRepositoryId === undefined
+        ? await readScoped(viewer, (repositoryScope) =>
+            prisma.repository.findFirst({
+              where: { id: repositoryId, ...visibleRepositoryWhere(repositoryScope) },
+              select: { githubRepositoryId: true, localPath: true },
+            }),
+          )
+        : { githubRepositoryId: knownGitHubRepositoryId, localPath: null }
     if (!repository) return denied
     if (repository.localPath) {
       return viewer.sessionProvider === "local" && viewer.role === "ADMINISTRATOR"
@@ -264,19 +304,16 @@ export function createProductRouteDependencies({
       }
       return true
     })
-  const buildArtifactUrl =
-    applicationOrigin && previewBaseOrigin
-      ? (
-          buildId: string,
-          repositoryId: string,
-          prototypeId: string,
-          buildNumber: number,
-          target: "preview" | "desktop" | "narrow",
-        ) => {
-          const url = new URL(
-            `/api/repositories/${repositoryId}/prototypes/${prototypeId}/builds/${buildNumber}/access`,
-            applicationOrigin,
-          )
+  // Hub serves screenshots under isolating headers; only the dist needs an isolated Build origin.
+  const buildArtifactUrl: BuildArtifactUrl | undefined =
+    applicationOrigin && artifactStorage
+      ? (buildId, repositoryId, prototypeId, buildNumber, target) => {
+          const buildPath = `/api/repositories/${repositoryId}/prototypes/${prototypeId}/builds/${buildNumber}`
+          if (target !== "preview") {
+            return new URL(`${buildPath}/screenshots/${target}`, applicationOrigin).toString()
+          }
+          if (!previewBaseOrigin) return null
+          const url = new URL(`${buildPath}/access`, applicationOrigin)
           url.searchParams.set("target", target)
           url.searchParams.set(
             "preview_origin",
@@ -288,9 +325,16 @@ export function createProductRouteDependencies({
   const mentions = createReviewMentionDirectory(prisma, githubReviewDirectory)
   return {
     getRepositoryPermission,
-    async getVerifiedRepositoryPermission(viewer, repositoryId) {
+    async getVerifiedRepositoryPermission(viewer, repositoryId, knownGitHubRepositoryId) {
       if (permissionOverride) return permissionOverride(viewer, repositoryId)
-      return (await getRepositoryPermissionEvidence(viewer, repositoryId)).permission
+      return (
+        await getRepositoryPermissionEvidence(
+          viewer,
+          repositoryId,
+          undefined,
+          knownGitHubRepositoryId,
+        )
+      ).permission
     },
     templates: {
       findBuild: (viewer, repositoryId, buildId) =>
@@ -349,6 +393,7 @@ export function createProductRouteDependencies({
           }
         : undefined,
     reviewComments: createReviewCommentService(prisma, authorizeReview, {
+      deploymentReviewConsent,
       onDeleted: onReviewCommentDeleted,
       withDeleteLock: withReviewCommentDeleteLock,
       resolveMentions: (input, logins) => mentions.resolve(input, logins),
@@ -407,8 +452,10 @@ export function createProductRouteDependencies({
     },
     isRepositoryVisible: (viewer, repositoryId) =>
       repositoryIsVisible(prisma, repositoryId, viewer),
-    listRepositories: (viewer) =>
-      readScoped(viewer, (repositoryScope) => listRepositories(prisma, repositoryScope)),
+    listRepositories: async (viewer) => {
+      await registerLocalRepositoriesForViewer(viewer)
+      return readScoped(viewer, (repositoryScope) => listRepositories(prisma, repositoryScope))
+    },
     findLocalPrototypeManagement: async (viewer, repositoryId) =>
       viewer.sessionProvider === "local" && viewer.role === "ADMINISTRATOR"
         ? findLocalPrototypeManagement(prisma, repositoryId)
@@ -423,7 +470,7 @@ export function createProductRouteDependencies({
     },
     findRepositoryIndex: (viewer, repositoryId, filters) =>
       readScoped(viewer, (repositoryScope) =>
-        findRepositoryIndex(prisma, repositoryId, filters, repositoryScope),
+        findRepositoryIndex(prisma, repositoryId, filters, repositoryScope, buildArtifactUrl),
       ),
     findPrototypeDetail: (viewer, repositoryId, prototypeId, buildNumber, buildPage) =>
       readScoped(viewer, (repositoryScope) =>
@@ -435,6 +482,10 @@ export function createProductRouteDependencies({
           buildPage,
           repositoryScope,
           buildArtifactUrl,
+          canViewPrivatePreview(viewer, privatePreviewLocalSignIn)
+            ? privatePreviewHubOrigin
+            : undefined,
+          privatePreviewInline,
         ),
       ),
     readPrototypeWithIntroduction: (input, prepare) =>
@@ -460,6 +511,10 @@ export function createProductRouteDependencies({
                     undefined,
                     await scope(viewer, transaction),
                     buildArtifactUrl,
+                    canViewPrivatePreview(viewer, privatePreviewLocalSignIn)
+                      ? privatePreviewHubOrigin
+                      : undefined,
+                    privatePreviewInline,
                   ),
                 recordIntroduction: (userId, prototypeId) =>
                   recordPrototypeIntroduction(transaction, userId, prototypeId),
@@ -567,6 +622,10 @@ export function createProductRouteDependencies({
                     undefined,
                     await scope(viewer, transaction),
                     buildArtifactUrl,
+                    canViewPrivatePreview(viewer, privatePreviewLocalSignIn)
+                      ? privatePreviewHubOrigin
+                      : undefined,
+                    privatePreviewInline,
                   ),
               })
             },
@@ -576,5 +635,28 @@ export function createProductRouteDependencies({
     },
     findBuildPreviewTarget: (repositoryId, prototypeId, buildNumber, target) =>
       findBuildPreviewTarget(prisma, { repositoryId, prototypeId, buildNumber, target }),
+    ...(artifactStorage
+      ? {
+          readBuildArtifact: async (
+            buildId: string,
+            path: string,
+            reserveBytes: (byteLength: number) => boolean,
+          ) => {
+            const artifact = await findBuildArtifact(prisma, buildId, path)
+            if (!artifact) return { status: "not-found" as const }
+            if (!reserveBytes(artifact.byteLength)) return { status: "unavailable" as const }
+            const stored = await artifactStorage.read(artifact.storageKey)
+            if (stored.status !== "ok") {
+              return {
+                status: stored.status === "not-found" ? "not-found" : "unavailable",
+              } as const
+            }
+            // A read larger than its reservation would exceed the shared allowance.
+            return stored.bytes.byteLength > artifact.byteLength
+              ? ({ status: "unavailable" } as const)
+              : stored
+          },
+        }
+      : {}),
   }
 }

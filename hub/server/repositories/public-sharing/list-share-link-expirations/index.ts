@@ -6,6 +6,6 @@ export function listShareLinkExpirations(database: PrismaClient, hosted = false)
       expiresAt: { gt: new Date(0) },
       createdByExternalIdentityId: hosted ? { not: null } : null,
     },
-    select: { id: true, createdAt: true, expiresAt: true },
+    select: { id: true, createdAt: true, expiresAt: true, backend: true },
   })
 }

@@ -26,12 +26,13 @@ export function Progress({
   compact?: boolean
   blocked?: boolean
 }) {
-  const phases = configureOnly ? wizardPhases.slice(0, 4) : wizardPhases
-  const current = phases.indexOf(phase)
+  const phases: readonly WizardPhase[] = configureOnly ? wizardPhases.slice(0, 4) : wizardPhases
+  const activePhase = phase
+  const current = phases.indexOf(activePhase)
   if (compact)
     return (
       <Text>
-        {complete ? "Complete" : `${blocked ? "Waiting: " : ""}${labels[phase]}`} ({current + 1}/
+        {complete ? "Complete" : `${blocked ? "Waiting: " : ""}${labels[activePhase]}`} ({current + 1}/
         {phases.length})
       </Text>
     )
@@ -39,7 +40,7 @@ export function Progress({
     <Text>
       {phases.map((step, index) => {
         const done = complete || index < current
-        const active = !complete && step === phase
+        const active = !complete && step === activePhase
         return (
           <Text
             key={step}

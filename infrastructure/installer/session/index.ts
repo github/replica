@@ -3,7 +3,7 @@ import { lstat, rename, rm } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 
 import { configurationFields, InputValidationError, parseAzureId } from "../config/fields/index.ts"
-import { wizardPhases, type WizardPhase } from "../types.ts"
+import { wizardPhases, type DeploymentConfig, type WizardPhase } from "../types.ts"
 import { writePrivateJson } from "../write-private-json/index.ts"
 import { lockSession } from "./lock/index.ts"
 import { privateDirectory, readPrivateFile } from "../private-files/index.ts"
@@ -18,6 +18,8 @@ export interface DraftAnswers {
   resourceGroup?: string
   useProxy?: boolean
   npmRegistry?: string
+  // Written only by the earlier standalone preparation step; read so those drafts stay reviewable.
+  privatePreviewStage?: "after-create" | "prepare"
 }
 
 export interface WizardDraft {
@@ -54,6 +56,7 @@ const answerKeys = [
   "resourceGroup",
   "useProxy",
   "npmRegistry",
+  "privatePreviewStage",
 ] as const
 const dependencies: Partial<Record<keyof DraftAnswers, (keyof DraftAnswers)[]>> = {
   tenantId: ["subscriptionId", "location"],
@@ -75,6 +78,8 @@ function parseAnswer(key: keyof DraftAnswers, value: unknown): string | boolean 
   }
   if (key === "cloud" && value === "azure") return value
   if (key === "useProxy" && typeof value === "boolean") return value
+  if (key === "privatePreviewStage" && (value === "after-create" || value === "prepare"))
+    return value
   if (key === "tenantId" || key === "subscriptionId") return parseAzureId(value)
   if (key === "location" && typeof value === "string" && /^[a-z][a-z0-9]+$/.test(value))
     return value

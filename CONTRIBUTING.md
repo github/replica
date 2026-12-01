@@ -29,15 +29,15 @@ Each Node.js project's `engines.node` declares its supported versions. Hub, Star
 
 ### Replica Hub
 
-Hub has a TypeScript Express API, React + Vite frontend, and PostgreSQL with Prisma. Hosting and review features are not built yet. Use the [Hub devcontainer](hub/docs/development.md#devcontainer), or npm and a Node.js version matching `engines.node` in [hub/package.json](hub/package.json):
+Hub has a TypeScript Express API, React + Vite frontend, and PostgreSQL with Prisma. To work on the UI without running Hub, use [Storybook](hub/docs/storybook.md):
 
 ```sh
 cd hub
 npm ci
-npm run dev:mock
+npm run storybook
 ```
 
-See [Hub development](hub/docs/development.md) for setup and [Routed frontend](hub/docs/frontend.md) for the current frontend workflow and API contracts. A GitHub App is not required.
+See [Hub development](hub/docs/development.md) to start the real app and [Routed frontend](hub/docs/frontend.md) for routes and API contracts. Local developer sign-in does not require a GitHub App.
 
 ### Replica Starter
 
@@ -52,7 +52,14 @@ npm test
 npm run build
 ```
 
-Update starter skills and context templates directly under `starter/.agents/`. Keep authored context in consuming repositories separate from those shared files. For starter-copy, static context library/link and plugin setup checks, run `node --test scripts/create-prototype-repo.test.mjs scripts/setup-replica-plugin.test.mjs` from the repository root. These checks do not verify agent authoring, semantic preservation or activation behavior; use the setup skill's real-host evaluation protocol for that evidence.
+Update starter skills and context templates directly under `starter/.agents/`. Keep authored context in consuming repositories separate from those shared files.
+
+Run the setup checks from the repository root:
+
+- On Linux, run `node --test scripts/create-prototype-repo.test.mjs scripts/setup-replica-plugin.test.mjs` to check starter creation, the context library, and plugin setup.
+- On native Windows, install the full Git for Windows with Git Bash and run `node --test scripts/create-prototype-repo.test.mjs` for the starter setup checks. The Windows suite does not include plugin setup.
+
+These checks do not verify agent authoring, semantic preservation or activation behavior; use the setup skill's real-host evaluation protocol for that evidence.
 
 Reuse an existing compatible Node.js installation. If it is unavailable on macOS or Linux, get approval before installing [nodenv](https://github.com/nodenv/nodenv), [node-build](https://github.com/nodenv/node-build), or Node.js, or changing shell configuration. The starter installer does not install them.
 
@@ -77,7 +84,6 @@ cd packages/learning
 npm ci
 npm run schema:check
 npm test
-npm run demo
 ```
 
 `npm ci` also installs the optional Copilot SDK, which labels review comments; the tests replace it with a stand-in, so they need no Copilot access. After changing a schema in `contracts/v1`, run `npm run schema:generate` and commit the regenerated `src/contracts-validators.cjs`. Hub's `npm run lint` lints and checks the formatting of this package. A new memory provider must pass the conformance suite described in [the package guide](packages/learning/README.md).
@@ -111,12 +117,12 @@ Run `npm run test:database` for server cases that save records. Follow the [data
 
 Useful focused commands include:
 
-| Goal            | Command                                         |
-| --------------- | ----------------------------------------------- |
-| TypeScript test | `npm test -- PATH`                             |
-| Type check      | `npm run typecheck`                            |
-| Storybook build | `npm run storybook:build`                      |
-| Prose review    | `bin/review-prose`                              |
+| Goal            | Command                   |
+| --------------- | ------------------------- |
+| TypeScript test | `npm test -- PATH`        |
+| Type check      | `npm run typecheck`       |
+| Storybook build | `npm run storybook:build` |
+| Prose review    | `bin/review-prose`        |
 
 From the repository root, run `hub/bin/review-prose` to include changed prose across all projects. Hub and build-action dependency updates must satisfy the [shared dependency policy](docs/testing-and-review.md#update-dependencies). See [Hub testing and operations](hub/docs/testing-and-operations.md) for the complete Hub check and review workflow.
 

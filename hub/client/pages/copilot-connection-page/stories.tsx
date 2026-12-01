@@ -4,6 +4,7 @@ import {
   authenticatedHubWorkspaceData,
   hubAdministrationData,
 } from "@/storybook/fixtures/hub-administration"
+import { keepFormsLocal } from "@/storybook/keep-forms-local"
 
 import { CopilotConnectionPage } from "."
 import type { CopilotConnectionPageData } from "./types"
@@ -26,12 +27,14 @@ const shared = {
 
 const verification =
   "Hub checks your live administrator session again after Copilot answers, before saving the change."
+const reviewCommentConsent =
+  "If deployment-wide review-comment consent is enabled, connecting or checking Copilot records your consent to learn from comments in every repository. Repository administrators can turn this off for their repository."
 
 const connect = {
   label: "Connect Copilot",
-  consequence:
-    "Hub asks Copilot to verify the configured credential. Later learning runs may send review comment text without reviewer identity. The available local providers attribute usage to the signed-in account or user-token identity.",
-  confirmLabel: "I understand and confirm connecting Copilot for this Hub.",
+  consequence: `Hub asks Copilot to verify the configured credential. Later learning runs may send review comment text without reviewer identity. The available local providers attribute usage to the signed-in account or user-token identity. ${reviewCommentConsent}`,
+  confirmLabel:
+    "I understand this review-comment consent behavior and confirm connecting or checking Copilot for this Hub.",
   verification,
 }
 
@@ -66,6 +69,7 @@ const connected: AvailableData = {
 const meta = {
   title: "Hub/Pages/Security/Copilot",
   component: CopilotConnectionPage,
+  decorators: [keepFormsLocal],
   parameters: { layout: "fullscreen" },
   args: { data },
 } satisfies Meta<typeof CopilotConnectionPage>
@@ -82,8 +86,7 @@ export const OrganizationInstallation: Story = {
         "Copilot usage is billed to the github organization through GitHub App 12345. Organization model policy, budget, and installation revocation continue to apply.",
       connect: {
         ...connect,
-        consequence:
-          "Hub asks Copilot to verify a fresh credential for the github organization through GitHub App 12345. Later learning runs may send review comment text without reviewer identity. The organization's Copilot model policy, budget, and App installation revocation continue to apply.",
+        consequence: `Hub asks Copilot to verify a fresh credential for the github organization through GitHub App 12345. Later learning runs may send review comment text without reviewer identity. The organization's Copilot model policy, budget, and App installation revocation continue to apply. ${reviewCommentConsent}`,
       },
     },
   },
@@ -98,8 +101,7 @@ export const ConnectedOrganizationInstallation: Story = {
       connect: {
         ...connect,
         label: "Check Copilot connection",
-        consequence:
-          "Hub asks Copilot to verify a fresh credential for the github organization through GitHub App 12345. Later learning runs may send review comment text without reviewer identity. The organization's Copilot model policy, budget, and App installation revocation continue to apply.",
+        consequence: `Hub asks Copilot to verify a fresh credential for the github organization through GitHub App 12345. Later learning runs may send review comment text without reviewer identity. The organization's Copilot model policy, budget, and App installation revocation continue to apply. ${reviewCommentConsent}`,
       },
     },
   },

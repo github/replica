@@ -62,11 +62,12 @@ export async function lockRepositoryAdministratorAuthority(
     FOR SHARE
   `
   if (grant?.accessLevel !== "ADMIN") return false
+  // A local path wins over a GitHub ID: the decision model walkthrough keeps a
+  // verified GitHub ID for learning on a local repository. Local sign-in only runs in
+  // development, and GitHub-connected repositories never get a local path.
   if (repository.localPath !== null) {
     return (
-      repository.githubRepositoryId === null &&
-      Boolean(localIdentity) &&
-      Boolean(localProvider?.enabled && localProvider.selectedRevisionId)
+      Boolean(localIdentity) && Boolean(localProvider?.enabled && localProvider.selectedRevisionId)
     )
   }
   return (

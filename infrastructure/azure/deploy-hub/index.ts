@@ -1,6 +1,6 @@
 import childProcess from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdir, rm } from "node:fs/promises"
+import { mkdir, readFile, rm } from "node:fs/promises"
 import { resolve } from "node:path"
 import timers from "node:timers/promises"
 import { pathToFileURL } from "node:url"
@@ -8,6 +8,7 @@ import { parseArgs } from "node:util"
 
 import { describeCommand } from "../../installer/command/describe/index.ts"
 import { stopHub } from "../stop-hub/index.ts"
+import { keptSettingsChanged } from "./kept-settings/index.ts"
 import type { ContainerApp, DeploymentPlan, Installation, JobExecution, Revision } from "./types.ts"
 
 export async function deployHub(args: string[] = process.argv.slice(2)): Promise<void> {
@@ -20,6 +21,8 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       variables: { type: "string" },
       image: { type: "string" },
       "accept-maintenance": { type: "boolean" },
+      // Settings a workflow release copied from the running Hub; rechecked under the release lease.
+      "keep-live-prefix": { type: "string", multiple: true },
       help: { type: "boolean" },
     },
   })
@@ -27,7 +30,7 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
     console.log(
       "Usage: node infrastructure/azure/deploy-hub/index.ts bootstrap|release " +
         "--subscription ID --backend FILE --variables FILE --image REGISTRY/IMAGE@sha256:DIGEST " +
-        "[--accept-maintenance]",
+        "[--accept-maintenance] [--keep-live-prefix HUB_EXAMPLE_ ...]",
     )
     return
   }
@@ -45,6 +48,10 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
   }
   if (!/^[a-z0-9][a-z0-9.:/-]+@sha256:[a-f0-9]{64}$/.test(image)) {
     throw new Error("--image must name an immutable SHA-256 digest.")
+  }
+  const keptPrefixes = values["keep-live-prefix"] ?? []
+  if (keptPrefixes.some((prefix) => !/^HUB_[A-Z0-9_]*_$/.test(prefix))) {
+    throw new Error("--keep-live-prefix must name a Hub setting prefix ending in an underscore.")
   }
   if (operation !== "bootstrap" && !values["accept-maintenance"]) {
     throw new Error("Releases stop Hub. Supply --accept-maintenance.")
@@ -387,6 +394,25 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
     lease = acquired
     installation = readInstallation()
     verifyOwnership(installation)
+    if (keptPrefixes.length && installation.app_created) {
+      const live = azure<{ name?: unknown; value?: unknown }[] | null>(
+        "containerapp",
+        "show",
+        ...appArguments(installation),
+        "--query",
+        "properties.template.containers[?name=='hub'] | [0].env",
+      )
+      const released = JSON.parse(await readFile(variablesPath, "utf8")) as {
+        runtime_environment_variables?: Record<string, string>
+      }
+      const changed = keptSettingsChanged(live, released.runtime_environment_variables, keptPrefixes)
+      if (changed) {
+        // Nothing has stopped yet, so the lease is not needed for recovery.
+        azureCommand("storage", "blob", "lease", "release", ...blobArguments(installation), "--lease-id", lease)
+        lease = undefined
+        throw new Error(changed)
+      }
+    }
     const executions = azure<JobExecution[]>(
       "containerapp",
       "job",
