@@ -17,6 +17,7 @@ describe("BuildStateLabel()", () => {
     expect(screen.getByText(label)).toBeVisible()
     const visual = container.querySelector(".hub-spinner, svg")
     if (icon) {
+      expect(visual).not.toBeNull()
       expect(visual).toBe(container.querySelector(icon))
       expect(visual?.closest('[aria-hidden="true"]')).not.toBeNull()
     } else {

@@ -6,7 +6,7 @@
   padding: var(--base-size-6);
   gap: var(--base-size-4);
 
-  /* Tints an opaque canvas so the colour stays consistent on grey surfaces. */
+  /* Tints an opaque canvas so the color stays consistent on grey surfaces. */
   background:
     linear-gradient(var(--build-state-label-tint), var(--build-state-label-tint)),
     var(--hub-canvas-default);
