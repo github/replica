@@ -421,9 +421,12 @@ export function createJsonLinesMemoryProvider({
    * @param {Array<{ stream: string, records: object[], current: object }>} writes each with what
    *   readStream returned for its stream
    */
-  async function appendAll(writes) {
+  async function appendAll(writes, { beforeCommit } = {}) {
     const changed = writes.filter(({ records }) => records.length)
-    if (!changed.length) return
+    if (!changed.length) {
+      beforeCommit?.()
+      return
+    }
     const lengths = Object.fromEntries(
       changed.map(({ stream, current }) => [stream, current.completeBytes]),
     )
@@ -446,6 +449,9 @@ export function createJsonLinesMemoryProvider({
         await syncPath()
         pathSynced = true
       } else if (changed.some(({ current }) => !current.exists)) await syncStoreDirectory()
+      // The writes above can take a while, so a check that depends on the time, like
+      // consent expiring, runs here, where an error still cuts the whole write back.
+      beforeCommit?.()
       await commit()
     } catch (error) {
       // Writing the commit line may have put it on the disk. Cut the files back only once it is
@@ -559,9 +565,9 @@ export function createJsonLinesMemoryProvider({
         const current = await readStream(stream, (record) => ids.has(record.id))
         planned.push({ stream, current, ...newRecords(stream, current.records, records) })
       }
-      beforeObservationCommit?.()
       await appendAll(
         planned.map(({ stream, current, fresh }) => ({ stream, current, records: fresh })),
+        { beforeCommit: beforeObservationCommit },
       )
       return Object.fromEntries(
         planned

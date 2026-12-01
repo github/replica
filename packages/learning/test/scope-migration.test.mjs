@@ -1344,9 +1344,11 @@ it("does not label the same migrated comment version twice", async () => {
   const requests = []
   const labeler = {
     manifest: { id: "copilot", name: "Copilot", version: "test" },
-    async label(request) {
-      requests.push(structuredClone(request))
-      return { labels: [], usage: [] }
+    async label({ authorizeSend, ...request }) {
+      return authorizeSend(async () => {
+        requests.push(structuredClone(request))
+        return { labels: [], usage: [] }
+      })
     },
   }
   try {

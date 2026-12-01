@@ -151,9 +151,13 @@ export function updateAllowed({ support, successes, dismissedBuilds, content, cu
  *
  * @param {object} store A learning store.
  * @param {object} context The store context, with the drafting agent as principal.
- * @param {{ drafter: ReturnType<typeof createCopilotDrafter>, memoryId: string }} request
+ * @param {{
+ *   drafter: ReturnType<typeof createCopilotDrafter>,
+ *   memoryId: string,
+ *   requestBudget?: { authorize: (start: () => Promise<unknown>) => Promise<unknown> },
+ * }} request
  */
-export async function proposeUpdates(store, context, { drafter, memoryId }) {
+export async function proposeUpdates(store, context, { drafter, memoryId, requestBudget }) {
   // Drafting sends the learning to Copilot, so it needs the evaluation purpose.
   const { record, status, withheld } = await store.getMemory(context, memoryId, {
     purpose: "evaluation",
@@ -221,11 +225,14 @@ export async function proposeUpdates(store, context, { drafter, memoryId }) {
   function authorize(start) {
     return store.authorizeUpdateDraft(context, { memoryId, versionDigest: record.digest }, start)
   }
+  function authorizeSend(start) {
+    return authorize(() => (requestBudget ? requestBudget.authorize(start) : start()))
+  }
   const {
     result: answer,
     route,
     usage,
-  } = await authorize(() => drafter.draft({ prompt, authorizeSend: authorize }))
+  } = await authorize(() => drafter.draft({ prompt, authorizeSend }))
   if (!Array.isArray(answer?.groups))
     throw new LearningError("unavailable", "Copilot answered without issue groups.", { usage })
   const byId = new Map(shown.map((outcome) => [outcome.id, outcome]))

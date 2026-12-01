@@ -1,9 +1,8 @@
-import { canonicalJson } from "./canonical-json.mjs"
 import { LearningError } from "./errors.mjs"
 import { OBSERVATIONS, SIGNALS, STANCES } from "./labelers/copilot.mjs"
+import { labelingView } from "./labeling-view.mjs"
 import { oneLine } from "./recall.mjs"
 import { feedbackText } from "./records.mjs"
-import { stableReviewer } from "./sources/hub-review-comments.mjs"
 import { isTimestamp } from "./time.mjs"
 import { withoutModelInstructions } from "./untrusted.mjs"
 
@@ -14,10 +13,11 @@ const THEMES = 200
 
 /**
  * Label the review comments a labeler has not been asked about. Messages a person sent a coding
- * agent count as comments too, grouped by session. The labeler sees only comments the
- * review purpose may use now, grouped in their threads, without who wrote them, and the themes
- * already in use so it can reuse their keys. Each label it returns is checked, then recorded as
- * the labeler's judgment under context.principal. Only a person turns a theme into a learning.
+ * agent count as comments too, grouped by session. The labeler sees only feedback the review
+ * purpose may use now, grouped in their threads, without who wrote it, and the themes already in
+ * use so it can reuse their keys. Agent replies are not sent as context. Each label it returns is
+ * checked, then recorded as the labeler's judgment under context.principal. Only a person turns a
+ * theme into a learning.
  *
  * Every comment the labeler was asked about ends up labeled or marked as having nothing to
  * label, including one whose label the contract refused, so it is not asked about that comment
@@ -49,15 +49,17 @@ export async function labelComments(
   const { episodes, events } = await store.queryObservations(context, {
     purpose: "review",
   })
-  const { comments, waiting } = labelingView(episodes, events, context.principal.id, since)
+  const { comments, waiting, annotations } = labelingView(
+    episodes,
+    events,
+    context.principal.id,
+    since,
+  )
   const selected = relabel
     ? comments.filter((event) => since === undefined || event.at >= since)
     : waiting
-  const annotations = events.filter(
-    (event) => event.type === "annotation" && event.payload !== undefined,
-  )
   const chosen = new Set(selected.slice(0, limit).map((event) => event.id))
-  const themes = knownThemes(annotations)
+  let themeEntries = knownThemes(annotations)
   const result = {
     considered: 0,
     labeled: 0,
@@ -73,6 +75,13 @@ export async function labelComments(
   try {
     for (const batch of groups) {
       if (maxRequests !== undefined && invocations >= maxRequests) break
+      if (relabel && result.considered > 0) {
+        const current = await store.queryObservations(context, { purpose: "review" })
+        themeEntries = knownThemes(
+          labelingView(current.episodes, current.events, context.principal.id, since).annotations,
+        )
+      }
+      const themes = themeEntries.map(({ key, statement }) => ({ key, statement }))
       const asked = new Set(
         batch.flatMap((thread) =>
           thread.comments.filter((comment) => comment.label).map((comment) => comment.id),
@@ -83,7 +92,18 @@ export async function labelComments(
       result.considered += asked.size
       let answer
       try {
-        answer = await labeler.label({ threads: batch, themes })
+        const eventIds = [
+          ...new Set([
+            ...batch.flatMap((thread) => thread.comments.map((comment) => comment.id)),
+            ...themeEntries.map(({ eventId }) => eventId),
+          ]),
+        ]
+        function authorizeSend(start) {
+          return store.authorizeLabeling(context, eventIds, start)
+        }
+        answer = await store.authorizeLabeling(context, eventIds, () =>
+          labeler.label({ threads: batch, themes, authorizeSend }),
+        )
       } catch (error) {
         try {
           addUsage(error?.details?.usage ?? [])
@@ -224,86 +244,19 @@ export function labelingError(error) {
     : new LearningError(typeof error?.code === "string" ? error.code : "unavailable", message)
 }
 
-function labelingView(episodes, events, principalId, since) {
-  const retracted = new Set(
-    events.filter((event) => event.type === "retraction").map((event) => event.parentEventId),
-  )
-  const superseded = new Set(events.map((event) => event.supersedes).filter(Boolean))
-  const episodeById = new Map(episodes.map((episode) => [episode.id, episode]))
-  function identity(event) {
-    const source = episodeById.get(event.episodeId)?.source
-    const commentId = event.payload?.commentId
-    if (
-      source?.kind !== "hub_review_comments" ||
-      [source.hubOrigin, source.repositoryId, source.prototypeId, source.threadId, commentId].some(
-        (value) => value === undefined,
-      )
-    )
-      return event.id
-    return canonicalJson([
-      source.hubOrigin,
-      source.repositoryId,
-      source.prototypeId,
-      source.threadId,
-      commentId,
-    ])
-  }
-  const candidates = events.filter(
-    (event) =>
-      feedbackText(event) !== null && !retracted.has(event.id) && !superseded.has(event.id),
-  )
-  function keyOf(event) {
-    return canonicalJson([identity(event), event.at])
-  }
-  const byId = new Map(candidates.map((event) => [event.id, event]))
-  const done = new Set(
-    events
-      .filter(
-        (event) =>
-          ["annotation", "no_annotation"].includes(event.type) &&
-          event.payload !== undefined &&
-          event.actor.id === principalId,
-      )
-      .map((event) => byId.get(event.parentEventId))
-      .filter(Boolean)
-      .map(keyOf),
-  )
-  const latest = new Map()
-  for (const event of candidates) {
-    const key = identity(event)
-    if (!latest.has(key) || latest.get(key) < event.at) latest.set(key, event.at)
-  }
-  const copies = new Map()
-  for (const event of candidates) {
-    if (event.at < latest.get(identity(event))) continue
-    const key = keyOf(event)
-    const previous = copies.get(key)
-    const episode = episodeById.get(event.episodeId)
-    const stable = stableReviewer(event.actor, episode.scope, episode.source)
-    const oldEpisode = previous && episodeById.get(previous.episodeId)
-    const oldStable =
-      previous && stableReviewer(previous.actor, oldEpisode.scope, oldEpisode.source)
-    if (!previous || (stable && !oldStable) || (stable === oldStable && event.id < previous.id))
-      copies.set(key, event)
-  }
-  const comments = [...copies.values()]
-  return {
-    comments,
-    waiting: comments.filter(
-      (event) => !done.has(keyOf(event)) && (since === undefined || event.at >= since),
-    ),
-  }
-}
-
 /** Why a label cannot be recorded, or null. Each asked comment takes at most one label. */
 function labelProblem(label, asked) {
   if (!label || typeof label !== "object") return "It is not a label."
-  if (!asked.has(label.comment))
+  if (typeof label.comment !== "string" || !asked.has(label.comment))
     return "It names a comment that was not asked about or already has a label."
+  if (typeof label.theme?.key !== "string") return "Its theme key is not kebab-case."
   const key = themeKey(label.theme?.key)
   if (!key || key.length > 128 || !SLUG.test(key)) return "Its theme key is not kebab-case."
-  const statement = oneLine(label.theme?.statement ?? "")
+  if (typeof label.theme?.statement !== "string") return "Its statement is empty or too long."
+  const statement = oneLine(label.theme.statement)
   if (!statement || statement.length > 1000) return "Its statement is empty or too long."
+  if (withoutModelInstructions(statement) !== statement)
+    return "Its statement contains instruction-like text."
   if (!SIGNALS.includes(label.signal)) return "Its signal is not one the contract allows."
   if (!OBSERVATIONS.includes(label.observation))
     return "Its observation is not one the contract allows."
@@ -327,20 +280,20 @@ function knownThemes(annotations) {
   const themes = new Map()
   for (const event of annotations) {
     const { key, statement } = event.payload.theme
-    const entry = themes.get(key) ?? { key, statement, uses: 0 }
+    const entry = themes.get(key) ?? { key, statement, uses: 0, eventId: event.id }
     entry.statement = statement
+    entry.eventId = event.id
     entry.uses++
     themes.set(key, entry)
   }
   return [...themes.values()]
     .sort((left, right) => right.uses - left.uses || (left.key < right.key ? -1 : 1))
     .slice(0, THEMES)
-    .map(({ key, statement }) => ({ key, statement }))
+    .map(({ key, statement, eventId }) => ({ key, statement, eventId }))
 }
 
 /**
- * Threads that hold a chosen comment, each with its live comments in order. Earlier comments
- * come along as context, marked label: false, so a reply can be read against what it answers.
+ * Split long threads into bounded sections. Other feedback provides context, marked label: false.
  */
 function threadsOf(comments, chosen) {
   const threads = new Map()
@@ -349,16 +302,49 @@ function threadsOf(comments, chosen) {
     list.push(event)
     threads.set(event.episodeId, list)
   }
-  return [...threads.values()]
-    .filter((list) => list.some((event) => chosen.has(event.id)))
-    .map((list) => ({
-      comments: inOrder(list).map((event) => ({
+  const sections = []
+  for (const list of threads.values()) {
+    if (!list.some((event) => chosen.has(event.id))) continue
+    let section = []
+    let size = JSON.stringify({ comments: [] }).length
+    function finish() {
+      if (section.some((comment) => comment.label)) sections.push({ comments: section })
+      section = []
+      size = JSON.stringify({ comments: [] }).length
+    }
+    for (const event of inOrder(list)) {
+      const comment = {
         id: event.id,
         label: chosen.has(event.id),
         text: withoutModelInstructions(oneLine(feedbackText(event))).slice(0, COMMENT_CHARS),
         ...where(event.payload.context),
-      })),
-    }))
+      }
+      const length = JSON.stringify(comment).length + (section.length ? 1 : 0)
+      if (section.length && size + length > BATCH_CHARS - 2) {
+        const preceding = section
+          .slice(-2)
+          .map(({ id, text }) => ({ id, label: false, text }))
+          .reverse()
+        finish()
+        for (const context of preceding) {
+          let contextLength = JSON.stringify(context).length + (section.length ? 1 : 0)
+          const nextLength = JSON.stringify(comment).length + 1
+          while (context.text.length > 1 && size + contextLength + nextLength > BATCH_CHARS - 2) {
+            context.text = context.text.slice(-Math.floor(context.text.length / 2))
+            contextLength = JSON.stringify(context).length + (section.length ? 1 : 0)
+          }
+          if (size + contextLength + nextLength <= BATCH_CHARS - 2) {
+            section.unshift(context)
+            size += contextLength
+          }
+        }
+      }
+      size += JSON.stringify(comment).length + (section.length ? 1 : 0)
+      section.push(comment)
+    }
+    finish()
+  }
+  return sections
 }
 
 /**
@@ -386,20 +372,20 @@ function where(context) {
   }
 }
 
-/** Threads in groups that fit one request. A thread larger than a group goes alone. */
+/** Sections in groups that fit one request. */
 function batches(threads) {
   const groups = []
   let current = []
-  let size = 0
+  let size = 2
   for (const thread of threads) {
-    const length = JSON.stringify(thread).length
+    const length = JSON.stringify(thread).length + (current.length ? 1 : 0)
     if (current.length && size + length > BATCH_CHARS) {
       groups.push(current)
       current = []
-      size = 0
+      size = 2
     }
     current.push(thread)
-    size += length
+    size += JSON.stringify(thread).length + (current.length > 1 ? 1 : 0)
   }
   if (current.length) groups.push(current)
   return groups

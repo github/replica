@@ -679,9 +679,10 @@ describe("learning decisions", () => {
     assert.equal((await store.queryMemory(designer()))[0].record.accepted.note, editReason)
     await store.withdrawGrant(designer(), reviewGrant.id, { purposes: ["review"] })
     const withheldAccepted = await store.getMemory(designer(), proposal.id, { history: true })
-    const acceptedListing = await store.queryMemory(designer())
+    const acceptedListing = await store.queryMemory(designer(), { history: true })
     assert.equal(withheldAccepted.withheld, true)
     assert.equal(acceptedListing[0].withheld, true)
+    assert.ok(acceptedListing[0].versions.every((version) => version.withheld))
     for (const reason of [rejectReason, restoreReason, editReason]) {
       assert.ok(!JSON.stringify(withheldAccepted).includes(reason))
       assert.ok(!JSON.stringify(acceptedListing).includes(reason))

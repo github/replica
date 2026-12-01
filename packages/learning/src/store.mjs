@@ -1,6 +1,7 @@
 import { canonicalJson, digestOf } from "./canonical-json.mjs"
 import { LearningError } from "./errors.mjs"
 import { derivedId, randomId } from "./ids.mjs"
+import { labelingView } from "./labeling-view.mjs"
 import { PURPOSES, createEligibility, sameScope } from "./policy.mjs"
 import {
   DELETE_CAPABILITY,
@@ -88,6 +89,7 @@ const FOLLOWED = ["followed", "not_followed", "unclear"]
 const SCORE_INPUTS = ["screenshots", "build_diff", "reviewer_verification"]
 /** The grant source a person names to allow evaluating agent screenshots. */
 const SCREENSHOT_SOURCE = "agent_screenshots"
+
 const DAY_MS = 24 * 60 * 60 * 1000
 // The streams that hold what agents received and said they used.
 const MEMORY_STATES = ["proposed", "accepted", "rejected", "retired"]
@@ -203,6 +205,16 @@ export function scopeProblem(scope) {
 export function assertContext(context) {
   const problem = scopeProblem(context?.scope)
   if (problem) throw new LearningError("invalid_input", problem)
+  if (
+    context.allowedGrantIds !== undefined &&
+    (!Array.isArray(context.allowedGrantIds) ||
+      context.allowedGrantIds.some((id) => typeof id !== "string" || !RECORD_ID.test(id)) ||
+      new Set(context.allowedGrantIds).size !== context.allowedGrantIds.length)
+  )
+    throw new LearningError(
+      "invalid_input",
+      "The grant allowlist must contain different grant IDs.",
+    )
   const principal = context.principal
   if (
     !principal ||
@@ -785,10 +797,10 @@ class LearningStore {
   }
 
   /** An audit entry for an operation in this context, for a write to carry or #audit to append. */
-  #auditEntry(context, operation, subjects, { purpose, outcome = "ok", reason } = {}) {
+  #auditEntry(context, operation, subjects, { id, purpose, outcome = "ok", reason } = {}) {
     const entry = sealRecord({
       schemaVersion: SCHEMA_VERSIONS.auditEntry,
-      id: randomId("audit"),
+      id: id ?? randomId("audit"),
       at: this.#now(),
       actor: context.principal,
       operation,
@@ -867,6 +879,10 @@ class LearningStore {
       withdrawals = result[1]
       collections = result[2]
       migrations = result[3]
+    }
+    if (context.allowedGrantIds !== undefined) {
+      const allowed = new Set(context.allowedGrantIds)
+      grants = grants.filter((grant) => allowed.has(grant.id))
     }
     const eligibility = createEligibility({ grants, withdrawals, at })
     const origins = new Map()
@@ -2075,7 +2091,7 @@ class LearningStore {
    * change and refuse the other as a conflict.
    *
    * The grant must name agent_session and currently permit review, so a person decides whether
-   * sessions may become learning evidence, separately from review comments. Pick & Polish notes
+   * sessions may become learning evidence, separately from review comments. Pick & polish notes
    * sent with the session come under the same grant, each stored as its own episode.
    *
    * @param {object} context the principal is the agent that ran the session
@@ -2086,115 +2102,231 @@ class LearningStore {
     assertContext(context)
     if (context.principal.kind !== "agent")
       throw new LearningError("invalid_input", "The agent that ran the session sends it.")
-    const expectedObservationFence = await this.#observationFence(context)
     const session = readAgentSession(input)
     const now = this.#now()
-    const { eligibility, grants } = await this.#eligibility(context, now)
     if (!grantIds.length)
       throw new LearningError(
         "purpose_not_granted",
         "Name the consent grant that covers agent sessions with --grant.",
       )
-    for (const grantId of grantIds) {
-      const grant = grants.find((item) => item.id === grantId)
-      if (!grant) throw new LearningError("not_found", `No grant ${grantId} in this scope.`)
-      if (!grant.sources.includes(SESSION_SOURCE))
+    if (
+      this.#provider.atomicObservationFence !== true ||
+      this.#provider.atomicObservationCommit !== true ||
+      typeof this.#provider.decisionFence !== "function"
+    )
+      throw new LearningError(
+        "provider_incompatible",
+        "Agent-session imports need a provider that can guard consent during a write.",
+      )
+    let grantExpiresAt
+    const authorize = async () => {
+      const token = await this.#provider.decisionFence(context.scope)
+      const { eligibility, grants } = await this.#eligibility(context)
+      const namedGrants = []
+      for (const grantId of grantIds) {
+        const grant = grants.find((item) => item.id === grantId)
+        if (!grant) throw new LearningError("not_found", `No grant ${grantId} in this scope.`)
+        if (!grant.sources.includes(SESSION_SOURCE))
+          throw new LearningError(
+            "purpose_not_granted",
+            `Grant ${grantId} does not name ${SESSION_SOURCE}.`,
+          )
+        if (!eligibility.activePurposes(grant).includes("review"))
+          throw new LearningError(
+            "grant_inactive",
+            `Grant ${grantId} does not currently permit review.`,
+          )
+        namedGrants.push(grant)
+      }
+      if (
+        (session.messages.some((message) => !message.at) ||
+          session.outcome ||
+          session.notes.length) &&
+        !namedGrants.some((grant) => !grant.evidenceFrom && !grant.evidenceUntil)
+      )
+        throw new LearningError(
+          "invalid_input",
+          "Undated session evidence needs a grant without an evidence time limit.",
+        )
+      if (
+        session.messages.some(
+          (message) =>
+            message.at &&
+            !namedGrants.some(
+              (grant) =>
+                (!grant.evidenceFrom || message.at >= grant.evidenceFrom) &&
+                (!grant.evidenceUntil || message.at < grant.evidenceUntil),
+            ),
+        )
+      )
         throw new LearningError(
           "purpose_not_granted",
-          `Grant ${grantId} does not name ${SESSION_SOURCE}.`,
+          "A session message is outside the named grants' evidence time limits.",
         )
-      if (!eligibility.activePurposes(grant).includes("review"))
-        throw new LearningError(
-          "grant_inactive",
-          `Grant ${grantId} does not currently permit review.`,
-        )
+      grantExpiresAt = namedGrants
+        .map((grant) => grant.expiresAt)
+        .filter(Boolean)
+        .sort()[0]
+      return { scope: context.scope, token }
     }
-    // A migration keeps episode IDs, so a session first sent before it has its old ID.
-    const { legacyScopes } = await this.#migrationContext(context.scope)
-    const candidates = [context.scope, ...legacyScopes].map((scope) =>
-      sessionEpisodeId(scope, session.sessionId),
-    )
-    const [stored] = await this.#read("episodes", context, { ids: candidates })
-    const episodeId = stored?.id ?? candidates[0]
-    const episodes = stored
-      ? []
-      : [
-          sealEpisode(
-            sessionEpisode({
-              session,
-              scope: context.scope,
-              grantIds,
-              principal: context.principal,
-              importedAt: now,
-            }),
-          ),
-        ]
-    const existing = await this.#read("events", context, { episodeIds: [episodeId] })
-    const events = sessionEvents({
-      session,
-      scope: context.scope,
-      episodeId,
-      principal: context.principal,
-      existing,
-      now,
-    }).map(sealEvent)
-    // Each Pick & Polish note is its own episode, found the same way after a migration.
-    for (const note of session.notes) {
-      const noteCandidates = [context.scope, ...legacyScopes].map((scope) =>
-        noteEpisodeId(scope, note.localId),
+    let expectedObservationFence = await authorize()
+    const prepare = async () => {
+      // A migration keeps episode IDs, so a session first sent before it has its old ID.
+      const { legacyScopes } = await this.#migrationContext(context.scope)
+      const candidates = [context.scope, ...legacyScopes].map((scope) =>
+        sessionEpisodeId(scope, session.sessionId),
       )
-      const [storedNote] = await this.#read("episodes", context, { ids: noteCandidates })
-      const noteId = storedNote?.id ?? noteCandidates[0]
-      if (!storedNote)
-        episodes.push(
-          sealEpisode(
-            noteEpisode({
-              note,
-              session,
-              scope: context.scope,
-              grantIds,
-              principal: context.principal,
-              importedAt: now,
-            }),
-          ),
+      const [stored] = await this.#read("episodes", context, { ids: candidates })
+      const episodeId = stored?.id ?? candidates[0]
+      const episodeIdentity = new Map([[episodeId, `session:${session.sessionId}`]])
+      const episodes = stored
+        ? []
+        : [
+            sealEpisode(
+              sessionEpisode({
+                session,
+                scope: context.scope,
+                grantIds,
+                principal: context.principal,
+                importedAt: now,
+              }),
+            ),
+          ]
+      const existing = await this.#read("events", context, { episodeIds: [episodeId] })
+      const events = sessionEvents({
+        session,
+        scope: context.scope,
+        episodeId,
+        principal: context.principal,
+        existing,
+        now,
+      }).map(sealEvent)
+      // Each Pick & polish note is its own episode, found the same way after a
+      // migration.
+      for (const note of session.notes) {
+        const noteCandidates = [context.scope, ...legacyScopes].map((scope) =>
+          noteEpisodeId(scope, note.localId),
         )
-      const noteExisting = storedNote
-        ? await this.#read("events", context, { episodeIds: [noteId] })
-        : []
-      events.push(
-        ...noteEvents({
-          note,
-          session,
-          scope: context.scope,
-          episodeId: noteId,
-          principal: context.principal,
-          existing: noteExisting,
-          now,
-        }).map(sealEvent),
-      )
+        const [storedNote] = await this.#read("episodes", context, { ids: noteCandidates })
+        const noteId = storedNote?.id ?? noteCandidates[0]
+        episodeIdentity.set(noteId, `note:${note.localId}`)
+        if (!storedNote)
+          episodes.push(
+            sealEpisode(
+              noteEpisode({
+                note,
+                session,
+                scope: context.scope,
+                grantIds,
+                principal: context.principal,
+                importedAt: now,
+              }),
+            ),
+          )
+        const noteExisting = storedNote
+          ? await this.#read("events", context, { episodeIds: [noteId] })
+          : []
+        events.push(
+          ...noteEvents({
+            note,
+            session,
+            scope: context.scope,
+            episodeId: noteId,
+            principal: context.principal,
+            existing: noteExisting,
+            now,
+          }).map(sealEvent),
+        )
+      }
+      for (const episode of episodes) assertValid("episode", episode)
+      for (const event of events) assertValid("event", event)
+      return { episodeId, episodes, events, episodeIdentity }
     }
-    for (const episode of episodes) assertValid("episode", episode)
-    for (const event of events) assertValid("event", event)
-    if (episodes.length || events.length)
-      await this.#provider.appendBatch(
-        { episodes, events },
+    const append = async (prepared) => {
+      if (!prepared.episodes.length && !prepared.events.length) return { episodes: 0, events: 0 }
+      const result = await this.#provider.appendBatch(
+        { episodes: prepared.episodes, events: prepared.events },
         {
-          ...(expectedObservationFence ? { expectedObservationFence } : {}),
+          expectedObservationFence,
+          beforeObservationCommit: () => {
+            if (grantExpiresAt && this.#now() >= grantExpiresAt)
+              throw new LearningError(
+                "grant_inactive",
+                "Session consent expired before the import.",
+              )
+          },
           audit: this.#auditEntries(context, "observation.append", [
-            ...episodes.map((episode) => ({
+            ...prepared.episodes.map((episode) => ({
               kind: "episode",
               id: episode.id,
               digest: episode.digest,
             })),
-            ...events.map((event) => ({ kind: "event", id: event.id, digest: event.digest })),
+            ...prepared.events.map((event) => ({
+              kind: "event",
+              id: event.id,
+              digest: event.digest,
+            })),
           ]),
         },
       )
+      return {
+        episodes: result.episodes?.appended ?? prepared.episodes.length,
+        events: result.events?.appended ?? prepared.events.length,
+      }
+    }
+    let prepared = await prepare()
+    // A retry may only send the same edit at the same logical source position. Event IDs can
+    // change after a scope migration, while matching only by text could confuse two notes.
+    function planKey(event, identities) {
+      return canonicalJson({
+        source: identities.get(event.episodeId),
+        position: event.payload?.sequence ?? event.type,
+        type: event.type,
+        actor: event.actor.id,
+        payload: event.payload,
+        edit: Boolean(event.supersedes),
+      })
+    }
+    const planned = new Set(
+      prepared.events.map((event) => planKey(event, prepared.episodeIdentity)),
+    )
+    let added
+    for (let attempt = 0; ; attempt++) {
+      try {
+        added = await append(prepared)
+        break
+      } catch (error) {
+        if (error?.code !== "conflict" || attempt >= 7) throw error
+        if (prepared.events.length) {
+          const current = await this.#read("events", context, {
+            episodeIds: [...new Set(prepared.events.map((event) => event.episodeId))],
+          })
+          const byId = new Map(current.map((event) => [event.id, event]))
+          for (const proposed of prepared.events) {
+            const storedEvent = byId.get(proposed.id)
+            if (
+              storedEvent &&
+              (storedEvent.payload === undefined ||
+                storedEvent.type !== proposed.type ||
+                storedEvent.actor.id !== proposed.actor.id ||
+                storedEvent.supersedes !== proposed.supersedes ||
+                canonicalJson(storedEvent.payload) !== canonicalJson(proposed.payload) ||
+                current.some((event) => event.supersedes === proposed.id))
+            )
+              throw error
+          }
+        }
+        expectedObservationFence = await authorize()
+        prepared = await prepare()
+        if (prepared.events.some((event) => !planned.has(planKey(event, prepared.episodeIdentity))))
+          throw error
+      }
+    }
     return {
-      episodeId,
+      episodeId: prepared.episodeId,
       sessionId: session.sessionId,
-      addedEpisodes: episodes.length,
-      addedEvents: events.length,
+      addedEpisodes: added.episodes,
+      addedEvents: added.events,
       skippedMessages: session.skipped,
     }
   }
@@ -2659,17 +2791,24 @@ class LearningStore {
     if (!item) throw new LearningError("not_found", `No memory ${id} in this scope.`)
     const status = recall.items.find((entry) => entry.id === id).status
     const projected = this.#project(item)
-    const versions = item.versions.map((version) =>
-      !item.problems.length && this.#evidenceEligible(dependencies(version), view.eligible)
-        ? version
-        : { ...metadataOf(version), withheld: true },
-    )
     return {
       record: projected.record,
       status,
       withheld: projected.withheld,
-      ...(history ? { versions } : {}),
+      ...(history ? { versions: this.#visibleVersions(item, view.eligible) } : {}),
     }
+  }
+
+  /**
+   * A memory's versions, each reduced to lifecycle metadata when its evidence no longer
+   * permits the read or its history is damaged. One helper keeps every history read the same.
+   */
+  #visibleVersions(item, eligible) {
+    return item.versions.map((version) =>
+      !item.problems.length && this.#evidenceEligible(dependencies(version), eligible)
+        ? version
+        : { ...metadataOf(version), withheld: true },
+    )
   }
 
   /** Find one host decision marker in intact history without returning learning content. */
@@ -2687,7 +2826,7 @@ class LearningStore {
   }
 
   /** Memories in scope, newest version of each, with their recall status, read for a purpose. */
-  async queryMemory(context, { states, kinds, purpose = "review" } = {}) {
+  async queryMemory(context, { states, kinds, purpose = "review", history = false } = {}) {
     assertContext(context)
     const [recall, view] = await Promise.all([
       this.#statuses(context, "instruction"),
@@ -2706,6 +2845,7 @@ class LearningStore {
           record: projected.record,
           status: statuses.get(item.id),
           withheld: projected.withheld,
+          ...(history ? { versions: this.#visibleVersions(item, view.eligible) } : {}),
         }
       })
   }
@@ -3436,16 +3576,21 @@ class LearningStore {
       input.used.some((item) => item?.before !== undefined || item?.after !== undefined)
     if (hasScreenshots) {
       const owners = await this.#screenshotOwners(context)
-      return this.#withScreenshotLocks(owners, () => this.#reportUsage(context, input, owners))
+      return this.#withScreenshotLocks(owners, () => this.#reportUsage(context, input, owners, 0))
     }
-    return this.#reportUsage(context, input)
+    return this.#reportUsage(context, input, [context.scope], 0)
   }
 
-  async #reportUsage(
-    context,
-    { reportId, guidanceIds, commitSha, session, prototypeId, used = [], consentGrantId },
-    owners = [context.scope],
-  ) {
+  async #reportUsage(context, input, owners = [context.scope], attempt = 0) {
+    const {
+      reportId,
+      guidanceIds,
+      commitSha,
+      session,
+      prototypeId,
+      used = [],
+      consentGrantId,
+    } = input
     assertContext(context)
     if (typeof reportId !== "string" || !REPORT_ID.test(reportId))
       throw new LearningError(
@@ -3693,7 +3838,14 @@ class LearningStore {
         owners,
         retainedScreenshots,
       )
-      throw error
+      if (
+        error?.code !== "conflict" ||
+        !needsConsent ||
+        attempt >= 7 ||
+        (await this.#provider.decisionFence(context.scope)) === expectedObservationFence.token
+      )
+        throw error
+      return this.#reportUsage(context, input, owners, attempt + 1)
     }
     return { id, reportId, stored: result.usageReports.appended === 1 }
   }
@@ -3770,8 +3922,8 @@ class LearningStore {
    * purpose. Retiring or superseding keeps the content, so the version must also predate the
    * delivery, or a later version would be named for text the agent got earlier.
    */
-  async #deliveredVersions(context, purpose) {
-    const view = await this.#statuses(context, purpose)
+  async #deliveredVersions(context, purpose, view) {
+    view ??= await this.#statuses(context, purpose)
     const items = new Map(view.items.map((item) => [item.id, item]))
     return (memoryId, { contentDigest, deliveredAt }) => {
       const item = items.get(memoryId)
@@ -3831,9 +3983,22 @@ class LearningStore {
     }
   }
 
-  /** Start an evaluator request only while its evidence and screenshots remain authorized. */
-  async authorizeEvaluation(context, { usedLearningId, screenshots }, start) {
+  /**
+   * Start an evaluator request only while its evidence and screenshots remain authorized.
+   * A request that carries a commit's changes also needs chats to allow evaluation, since
+   * those changes come from the agent's session.
+   */
+  async authorizeEvaluation(
+    context,
+    { usedLearningId, screenshots, requireSessionEvaluation = false },
+    start,
+  ) {
     return this.#startWhileConsented(context, "evaluation", start, async () => {
+      if (requireSessionEvaluation && !(await this.#allowsSessionEvaluation(context)))
+        throw new LearningError(
+          "unavailable",
+          "Chat evaluation consent changed before evaluation or needs an unbounded grant because the commit time is unknown.",
+        )
       const current = await this.evaluationInputs(context, { usedLearningId })
       function key({ sha256, role, route, viewport, theme, capturedAt }) {
         return canonicalJson({ sha256, role, route, viewport, theme, capturedAt })
@@ -3841,6 +4006,43 @@ class LearningStore {
       const allowed = new Set(current.screenshots.map(key))
       if (screenshots.some((shot) => !allowed.has(key(shot))))
         throw new LearningError("unavailable", "Screenshot consent changed before evaluation.")
+    })
+  }
+
+  /**
+   * Start a labeler request only while every observation it will read still allows review.
+   * The labeler calls start after connecting, immediately before sending the batch.
+   */
+  async authorizeLabeling(context, eventIds, start) {
+    assertContext(context)
+    if (
+      !Array.isArray(eventIds) ||
+      !eventIds.length ||
+      eventIds.some((id) => typeof id !== "string" || !RECORD_ID.test(id))
+    )
+      throw new LearningError("invalid_input", "Labeling needs observation event IDs.")
+    const ids = [...new Set(eventIds)]
+    return this.#startWhileConsented(context, "labeling", start, async () => {
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        const batch = ids.slice(offset, offset + 100)
+        const current = await this.queryObservations(context, {
+          purpose: "review",
+          eventIds: batch,
+        })
+        if (current.events.length !== batch.length)
+          throw new LearningError("unavailable", "Consent or feedback changed before labeling.")
+        const episodeIds = unique(current.events.map((event) => event.episodeId))
+        const latest = await this.queryObservations(context, {
+          purpose: "review",
+          episodeIds,
+        })
+        const view = labelingView(latest.episodes, latest.events, context.principal.id)
+        if (batch.some((id) => !view.currentEventIds.has(id)))
+          throw new LearningError(
+            "conflict",
+            "Feedback changed before labeling. Run labeling again to use the current feedback.",
+          )
+      }
     })
   }
 
@@ -3856,6 +4058,17 @@ class LearningStore {
       if (withheld || record.state !== "accepted" || record.digest !== versionDigest)
         throw new LearningError("unavailable", "Consent or the learning changed before drafting.")
     })
+  }
+
+  /** Whether an active grant lets agent sessions be evaluated now. */
+  async #allowsSessionEvaluation(context) {
+    return (await this.listGrants(context)).some(
+      ({ grant, activePurposes }) =>
+        grant.sources.includes("agent_session") &&
+        activePurposes.includes("evaluation") &&
+        !grant.evidenceFrom &&
+        !grant.evidenceUntil,
+    )
   }
 
   /**
@@ -4023,14 +4236,20 @@ class LearningStore {
       (typeof throughScoreId !== "string" || !RECORD_ID.test(throughScoreId))
     )
       throw new LearningError("invalid_input", "Name the score with its ID.")
-    let scores = (await this.#read("scores", context)).filter(
-      (record) => record.memoryId === memoryId,
+    return (await this.#outcomesFor(context, [memoryId], undefined, throughScoreId)).get(memoryId)
+  }
+
+  async #outcomesFor(context, memoryIds, reviewView, throughScoreId) {
+    const selected = new Set(memoryIds)
+    const outcomes = new Map(memoryIds.map((id) => [id, []]))
+    let scores = (await this.#read("scores", context)).filter((record) =>
+      selected.has(record.memoryId),
     )
     if (throughScoreId !== undefined) {
       const last = scores.findIndex((score) => score.id === throughScoreId)
       if (last >= 0) scores = scores.slice(0, last + 1)
     }
-    if (!scores.length) return []
+    if (!scores.length) return outcomes
     const used = new Map(
       (
         await this.#read("usedLearnings", context, {
@@ -4057,39 +4276,38 @@ class LearningStore {
         .filter((record) => reports.has(record.usageReportId))
         .map((record) => [record.id, record]),
     )
-    const delivered = await this.#deliveredVersions(context, "review")
+    const delivered = await this.#deliveredVersions(context, "review", reviewView)
     function screenshot(id) {
       const record = shots.get(id)
       if (!record) return undefined
       const { sha256, route, consentGrantId } = record
       return { sha256, route, ...(consentGrantId ? { consentGrantId } : {}) }
     }
-    return scores.flatMap((score) => {
+    for (const score of scores) {
       const record = used.get(score.usedLearningId)
       const report = reports.get(score.usageReportId)
       const delivery = record && deliveries.get(record.deliveryId)
-      const match = delivery && delivered(memoryId, delivery)
-      if (!report || !match?.allowed) return []
+      const match = delivery && delivered(score.memoryId, delivery)
+      if (!report || !match?.allowed) continue
       const before = screenshot(record.beforeScreenshotId)
       const after = screenshot(record.afterScreenshotId)
-      return [
-        {
-          id: score.id,
-          usedLearningId: score.usedLearningId,
-          version: match.version.version,
-          commitSha: report.commitSha,
-          ...(report.prototypeId ? { prototypeId: report.prototypeId } : {}),
-          efficiency: score.efficiency,
-          followed: score.followed,
-          reasoning: score.reasoning,
-          ...(score.issue ? { issue: score.issue } : {}),
-          inputs: score.inputs,
-          scoredAt: score.scoredAt,
-          ...(before ? { before } : {}),
-          ...(after ? { after } : {}),
-        },
-      ]
-    })
+      outcomes.get(score.memoryId)?.push({
+        id: score.id,
+        usedLearningId: score.usedLearningId,
+        version: match.version.version,
+        commitSha: report.commitSha,
+        ...(report.prototypeId ? { prototypeId: report.prototypeId } : {}),
+        efficiency: score.efficiency,
+        followed: score.followed,
+        reasoning: score.reasoning,
+        ...(score.issue ? { issue: score.issue } : {}),
+        inputs: score.inputs,
+        scoredAt: score.scoredAt,
+        ...(before ? { before } : {}),
+        ...(after ? { after } : {}),
+      })
+    }
+    return outcomes
   }
 
   /**
@@ -4300,85 +4518,119 @@ class LearningStore {
   }
 
   /**
-   * One learning's update proposals, oldest first, each with its state. A proposal is open
-   * until a person applies or dismisses it. It goes stale when the learning's wording
-   * changes, when a score it relied on can no longer be shown, or when a newer proposal for
-   * the same issue replaces it, so a person only ever sees one open proposal per issue.
+   * Update proposals for one or more learnings, oldest first, each with its
+   * state. A proposal stays open until a person applies or dismisses it. It
+   * goes stale when the learning's wording changes, when a score it relied on
+   * can no longer be shown, or when a newer proposal for the same issue
+   * replaces it, so a person only ever sees one open proposal per issue.
    */
-  async updatesFor(context, { memoryId } = {}) {
+  async updatesFor(context, { memoryId, memoryIds } = {}) {
     assertContext(context)
-    if (typeof memoryId !== "string" || !RECORD_ID.test(memoryId))
-      throw new LearningError("invalid_input", "Name the learning with its memory ID.")
-    const proposals = (await this.#read("updateProposals", context)).filter(
-      (record) => record.memoryId === memoryId,
+    if (memoryId !== undefined && memoryIds !== undefined)
+      throw new LearningError("invalid_input", "Name a learning once.")
+    const selectedIds = memoryId === undefined ? memoryIds : [memoryId]
+    if (
+      !Array.isArray(selectedIds) ||
+      !selectedIds.length ||
+      selectedIds.some((id) => typeof id !== "string" || !RECORD_ID.test(id))
+    )
+      throw new LearningError("invalid_input", "Name one or more learnings with their memory IDs.")
+    const ids = [...new Set(selectedIds)]
+    const selected = new Set(ids)
+    const proposals = (await this.#read("updateProposals", context)).filter((record) =>
+      selected.has(record.memoryId),
     )
     if (!proposals.length) return []
     const decisions = new Map(
       (await this.#read("updateDecisions", context))
-        .filter((record) => record.memoryId === memoryId)
+        .filter((record) => selected.has(record.memoryId))
         .map((record) => [record.proposalId, record]),
     )
-    const entry = (await this.#memories(context, [memoryId])).get(memoryId)
-    const current = entry && !entry.problems.length ? entry.record : null
-    const shown = new Set((await this.outcomesFor(context, { memoryId })).map((item) => item.id))
-    const updatable = await this.#updatable(context, memoryId)
-    const sorted = proposals.sort((a, b) => a.proposedAt.localeCompare(b.proposedAt))
-    return sorted.map((proposal, index) => {
-      const decision = decisions.get(proposal.id)
-      const replaced = sorted
-        .slice(index + 1)
-        .some(
-          (later) =>
-            later.versionDigest === proposal.versionDigest && later.issueKey === proposal.issueKey,
-        )
-      // Wording drawn from scores that may no longer be read is withheld, like the scores.
-      const withheld = !proposal.support.every((id) => shown.has(id))
-      const state = decision
-        ? decision.decision
-        : current?.state !== "accepted" ||
-            current.digest !== proposal.versionDigest ||
-            withheld ||
-            replaced ||
-            !updatable
-          ? "stale"
-          : "open"
-      return {
-        id: proposal.id,
-        memoryId,
-        version: proposal.version,
-        issueKey: proposal.issueKey,
-        ...(withheld
-          ? { withheld: true }
-          : {
-              issue: proposal.issue,
-              ...(proposal.title !== undefined ? { title: proposal.title } : {}),
-              content: proposal.content,
-              reasoning: proposal.reasoning,
-            }),
-        support: proposal.support,
-        counter: proposal.counter,
-        proposedAt: proposal.proposedAt,
-        ...(proposal.evidenceThrough !== undefined
-          ? { evidenceThrough: proposal.evidenceThrough }
-          : {}),
-        ...(proposal.evidenceDigest !== undefined
-          ? { evidenceDigest: proposal.evidenceDigest }
-          : {}),
-        state,
-        ...(decision
-          ? {
-              decision: {
-                reason: decision.reason,
-                decidedBy: decision.decidedBy,
-                decidedAt: decision.decidedAt,
-                ...(decision.appliedVersion ? { appliedVersion: decision.appliedVersion } : {}),
-                ...(decision.lastScoreId ? { lastScoreId: decision.lastScoreId } : {}),
-                ...(decision.operationId ? { operationId: decision.operationId } : {}),
-              },
-            }
-          : {}),
-      }
-    })
+    const [memories, reviewView, instructionView] = await Promise.all([
+      this.#memories(context, ids),
+      this.#statuses(context, "review"),
+      this.#statuses(context, "instruction"),
+    ])
+    const shownByMemory = await this.#outcomesFor(context, ids, reviewView)
+    const updatable = new Map(
+      instructionView.items.map((item) => [
+        item.id,
+        !item.status.superseded && !item.status.conflicts.length,
+      ]),
+    )
+    const byMemory = new Map()
+    for (const proposal of proposals) {
+      const group = byMemory.get(proposal.memoryId) ?? []
+      group.push(proposal)
+      byMemory.set(proposal.memoryId, group)
+    }
+    const updates = []
+    for (const [id, group] of byMemory) {
+      const entry = memories.get(id)
+      const current = entry && !entry.problems.length ? entry.record : null
+      const shown = new Set((shownByMemory.get(id) ?? []).map((item) => item.id))
+      const sorted = group.sort((a, b) => a.proposedAt.localeCompare(b.proposedAt))
+      updates.push(
+        ...sorted.map((proposal, index) => {
+          const decision = decisions.get(proposal.id)
+          const replaced = sorted
+            .slice(index + 1)
+            .some(
+              (later) =>
+                later.versionDigest === proposal.versionDigest &&
+                later.issueKey === proposal.issueKey,
+            )
+          // Wording drawn from scores that may no longer be read is withheld, like the scores.
+          const withheld = !proposal.support.every((supportId) => shown.has(supportId))
+          const state = decision
+            ? decision.decision
+            : current?.state !== "accepted" ||
+                current.digest !== proposal.versionDigest ||
+                withheld ||
+                replaced ||
+                !updatable.get(id)
+              ? "stale"
+              : "open"
+          return {
+            id: proposal.id,
+            memoryId: id,
+            version: proposal.version,
+            issueKey: proposal.issueKey,
+            ...(withheld
+              ? { withheld: true }
+              : {
+                  issue: proposal.issue,
+                  ...(proposal.title !== undefined ? { title: proposal.title } : {}),
+                  content: proposal.content,
+                  reasoning: proposal.reasoning,
+                }),
+            support: proposal.support,
+            counter: proposal.counter,
+            proposedAt: proposal.proposedAt,
+            ...(proposal.evidenceThrough !== undefined
+              ? { evidenceThrough: proposal.evidenceThrough }
+              : {}),
+            ...(proposal.evidenceDigest !== undefined
+              ? { evidenceDigest: proposal.evidenceDigest }
+              : {}),
+            state,
+            ...(decision
+              ? {
+                  decision: {
+                    ...(!withheld ? { reason: decision.reason } : {}),
+                    decidedBy: decision.decidedBy,
+                    decidedAt: decision.decidedAt,
+                    ...(decision.appliedVersion ? { appliedVersion: decision.appliedVersion } : {}),
+                    ...(decision.lastScoreId ? { lastScoreId: decision.lastScoreId } : {}),
+                    ...(decision.operationId ? { operationId: decision.operationId } : {}),
+                  },
+                }
+              : {}),
+          }
+        }),
+      )
+    }
+    return updates.sort((left, right) => left.proposedAt.localeCompare(right.proposedAt))
   }
 
   /**

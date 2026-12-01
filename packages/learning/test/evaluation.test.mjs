@@ -48,6 +48,7 @@ function fakeSdk({ fusionTier, chosenModel = "gpt-test", refuse = () => false })
       const session = {
         options,
         sent: [],
+        schemas: [],
         model: null,
         on(handler) {
           handlers.push(handler)
@@ -60,8 +61,9 @@ function fakeSdk({ fusionTier, chosenModel = "gpt-test", refuse = () => false })
           session.model = { model, ...settings }
         },
         rpc: { model: { getCurrent: async () => ({ modelId: "auto", fusionTier }) } },
-        async sendAndWait(message) {
+        async sendAndWait(message, schema) {
           session.sent.push(message)
+          session.schemas.push(schema)
           for (const handler of handlers) {
             handler({ type: "session.auto_mode_resolved", data: { chosenModel } })
             handler({ type: "assistant.usage", data: { model: chosenModel, inputTokens: 1 } })
@@ -78,6 +80,29 @@ function fakeSdk({ fusionTier, chosenModel = "gpt-test", refuse = () => false })
 }
 
 describe("connectCopilot().askBest()", () => {
+  it("authorizes a Copilot request after opening its session and before sending", async () => {
+    const { sdk, sessions } = fakeSdk({ fusionTier: "max" })
+    const connection = await connectCopilot({ sdk })
+    let authorized = false
+
+    const { result } = await connection.ask({
+      model: "gpt-test",
+      system: "Label comments.",
+      prompt: "Label this comment.",
+      authorizeSend: async (start) => {
+        authorized = true
+        assert.equal(sessions.length, 1)
+        assert.equal(sessions[0].sent.length, 0)
+        return start()
+      },
+    })
+    await connection.close()
+
+    assert.equal(authorized, true)
+    assert.deepEqual(result, ANSWER)
+    assert.equal(sessions[0].sent.length, 1)
+  })
+
   it("answers with Copilot Fusion at its max tier when the turn confirms it", async () => {
     const { sdk, sessions } = fakeSdk({ fusionTier: "max" })
     const connection = await connectCopilot({ sdk })
@@ -93,13 +118,47 @@ describe("connectCopilot().askBest()", () => {
   it("falls back to Auto's chosen model at its highest reasoning effort", async () => {
     const { sdk, sessions } = fakeSdk({ fusionTier: undefined })
     const connection = await connectCopilot({ sdk })
-    const answer = await connection.askBest({ system: "Judge.", prompt: "Score this." })
+    const schema = { type: "object", properties: { score: { type: "number" } } }
+    const answer = await connection.askBest({
+      system: "Judge.",
+      prompt: "Score this.",
+      schema,
+    })
     await connection.close()
 
     assert.deepEqual(answer.route, { kind: "auto", model: "gpt-test", reasoningEffort: "xhigh" })
     assert.deepEqual(sessions[1].model, { model: "gpt-test", reasoningEffort: "xhigh" })
     assert.equal(sessions[1].sent.at(-1).prompt, "Score this.")
+    assert.equal(sessions[1].schemas[0], undefined)
+    assert.equal(sessions[1].schemas[1], schema)
     assert.equal(answer.usage.length, 3)
+  })
+
+  it("reports completed request usage when Auto authorization is denied", async () => {
+    const { sdk } = fakeSdk({ fusionTier: undefined })
+    const connection = await connectCopilot({ sdk })
+    const authorizationError = new LearningError("unauthorized", "Request was not authorized.")
+    let authorizationAttempts = 0
+
+    await assert.rejects(
+      connection.askBest({
+        system: "Judge.",
+        prompt: "Score this.",
+        authorizeSend: async (start) => {
+          authorizationAttempts++
+          if (authorizationAttempts === 3) throw authorizationError
+          return start()
+        },
+      }),
+      (error) => {
+        assert.equal(error, authorizationError)
+        assert.equal(error.code, "unauthorized")
+        assert.equal(error.details.usage.length, 2)
+        assert.ok(error.details.usage.every((call) => call.inputTokens === 1))
+        return true
+      },
+    )
+    await connection.close()
   })
 
   it("falls back to Auto when Copilot refuses to open a Fusion session", async () => {
@@ -510,6 +569,109 @@ describe("scoreUsedLearning()", () => {
 
     assert.equal(read, true)
     assert.deepEqual(attachments, [])
+  })
+
+  it("does not send a commit's changes when chat evaluation consent ends while Copilot connects", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const sessionGrant = await store.addGrant(designer(), {
+      purposes: ["evaluation"],
+      sources: ["agent_session"],
+      basis: "Test agreement.",
+    })
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const sent = []
+    const evaluator = {
+      async evaluate({ prompt, authorizeSend }) {
+        await store.withdrawGrant(designer(), sessionGrant.id, { purposes: ["evaluation"] })
+        return authorizeSend(async () => {
+          sent.push(prompt)
+          return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+        })
+      },
+    }
+
+    await assert.rejects(
+      scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "44444444-4444-4444-8444-444444444444",
+        diff: "diff --git a/form.tsx b/form.tsx",
+      }),
+      { code: "unavailable" },
+    )
+    assert.deepEqual(sent, [])
+  })
+
+  it("requires an unbounded chat evaluation grant for evidence with unknown time", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const reviewGrant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, reviewGrant)
+    const sessionGrant = await store.addGrant(designer(), {
+      purposes: ["evaluation"],
+      sources: ["agent_session"],
+      evidenceFrom: "2026-10-01T00:00:00.000000Z",
+      evidenceUntil: "2026-10-10T00:00:00.000000Z",
+      basis: "Only dated chats may be evaluated.",
+    })
+    const commitSha = "b".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "unknown-time-evaluation",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    let sends = 0
+    const evaluator = {
+      async evaluate({ authorizeSend }) {
+        return authorizeSend(async () => {
+          sends++
+          return {
+            result: ANSWER,
+            route: { kind: "fusion", fusionTier: "max" },
+            usage: [],
+          }
+        })
+      },
+    }
+
+    await assert.rejects(
+      scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "55555555-5555-4555-8555-555555555555",
+        diff: "diff --git a/form.tsx b/form.tsx",
+      }),
+      { code: "unavailable" },
+    )
+    assert.equal(sends, 0)
+    assert.equal(
+      (await store.listGrants(designer())).some(({ grant }) => grant.id === sessionGrant.id),
+      true,
+    )
   })
 
   it("removes known secrets from scoring evidence before sending it to the evaluator", async () => {

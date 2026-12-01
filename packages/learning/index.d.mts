@@ -32,7 +32,7 @@ export interface AgentSessionRef {
 }
 
 /**
- * A note a person left on the prototype in the Replica canvas, as its improvement_batch returns
+ * A note a person left on the prototype in the Replica canvas, as its improvement_results returns
  * it. Other fields the canvas returns are ignored.
  */
 export interface PickAndPolishNote {
@@ -41,6 +41,7 @@ export interface PickAndPolishNote {
   body?: string | null
   anchor?: { route?: { pathname?: string }; tagName?: string; accessibleName?: string }
   thread?: {
+    messageOffset?: number
     originalAuthor?: { login: string }
     messages?: Array<{
       id: string
@@ -95,6 +96,8 @@ export interface LearningContext {
   principal: Actor
   /** Source repository name, authenticated by the host when it differs from the scope. */
   sourceRepository?: string
+  /** Optional grant allowlist applied to every store read and eligibility check. */
+  allowedGrantIds?: string[]
 }
 
 export interface SourcePin {
@@ -454,8 +457,9 @@ export interface UpdateDecisionRecord {
 }
 
 /**
- * An update proposal as a person sees it, with its state. Its wording is withheld, and the
- * proposal is stale, once a score behind it may no longer be read.
+ * An update proposal as a person sees it, with its state. Its wording and decision reason
+ * are withheld once a score behind it may no longer be read. An undecided proposal
+ * becomes stale.
  */
 export type LearningUpdate = {
   id: string
@@ -471,7 +475,7 @@ export type LearningUpdate = {
   evidenceDigest?: Digest
   state: "open" | "applied" | "dismissed" | "stale"
   decision?: {
-    reason: string
+    reason?: string
     decidedBy: Actor
     decidedAt: Timestamp
     appliedVersion?: number
@@ -872,8 +876,9 @@ export interface LabelingUsage {
 }
 
 /**
- * Labels review comments. It receives only comments the review purpose may use, grouped in
- * threads, without their authors, and the themes already in use. It records nothing itself.
+ * Labels review feedback. It receives only feedback the review purpose may use, grouped in
+ * threads, without its authors or agent replies, and the themes already in use. It records
+ * nothing itself. Before each external request, it must call authorizeSend after connecting.
  */
 export interface MemoryLabeler {
   manifest: {
@@ -885,6 +890,7 @@ export interface MemoryLabeler {
   label(request: {
     threads: Array<{ comments: LabelingComment[] }>
     themes: Array<{ key: string; statement: string }>
+    authorizeSend<T>(start: () => Promise<T>): Promise<T>
   }): Promise<{ labels: ProposedLabel[]; usage?: LabelingUsage[] }>
   status?(): Promise<{
     signedIn: boolean
@@ -1093,9 +1099,10 @@ export interface LearningStore {
       task?: string
       user?: string
       startedAt?: string
+      messageOffset?: number
       messages: Array<{ role: "user" | "agent" | "tool"; text: string; at?: string }>
       outcome?: { status: "success" | "failure" | "partial" | "unknown"; summary?: string }
-      /** Notes from the Replica canvas's improvement_batch. Each becomes its own episode. */
+      /** Notes from improvement_results; each becomes an episode. */
       pickAndPolishNotes?: PickAndPolishNote[]
     },
     options: { grantIds: string[] },
@@ -1142,8 +1149,14 @@ export interface LearningStore {
   ): Promise<{ state: MemoryState | null }>
   queryMemory(
     context: LearningContext,
-    query?: { states?: MemoryState[]; kinds?: MemoryKind[]; purpose?: Purpose },
-  ): Promise<MemoryReading[]>
+    query?: { states?: MemoryState[]; kinds?: MemoryKind[]; purpose?: Purpose; history?: boolean },
+  ): Promise<
+    Array<
+      MemoryReading & {
+        versions?: Array<MemoryRecord | (MemoryMetadata & { withheld: true })>
+      }
+    >
+  >
   acceptMemory(
     context: LearningContext,
     id: string,
@@ -1313,6 +1326,8 @@ export interface LearningStore {
     context: LearningContext,
     request: {
       usedLearningId: string
+      /** Also require chat evaluation consent, for a request that carries a commit's changes. */
+      requireSessionEvaluation?: boolean
       screenshots: Array<{
         sha256: string
         role: "before" | "after"
@@ -1322,6 +1337,12 @@ export interface LearningStore {
         capturedAt: string
       }>
     },
+    start: () => Promise<T>,
+  ): Promise<T>
+  /** Start a labeler request only while every observation it will read still allows review. */
+  authorizeLabeling<T>(
+    context: LearningContext,
+    eventIds: string[],
     start: () => Promise<T>,
   ): Promise<T>
   /** Start a drafting request only while the learning's evidence allows evaluation. */
@@ -1416,7 +1437,10 @@ export interface LearningStore {
     },
   ): Promise<Array<{ id: string; stored: boolean; proposal: UpdateProposalRecord }>>
   /** One learning's update proposals, oldest first, each with its state. */
-  updatesFor(context: LearningContext, request: { memoryId: string }): Promise<LearningUpdate[]>
+  updatesFor(
+    context: LearningContext,
+    request: { memoryId: string; memoryIds?: never } | { memoryId?: never; memoryIds: string[] },
+  ): Promise<LearningUpdate[]>
   /**
    * Make an open proposal's wording, or a person's edit of it, the learning's next version.
    * Needs a person.
@@ -1516,6 +1540,8 @@ export interface ScreenshotStore {
   putSync?(bytes: Uint8Array, scope: Scope): Digest
   /** Keeps the bytes for the repository with this scope. */
   put(bytes: Uint8Array, scope: Scope): Promise<Digest>
+  /** Keeps bytes synchronously when the provider holds the consent write lock. */
+  putSync?(bytes: Uint8Array, scope: Scope): Digest
   read(digest: Digest): Promise<Uint8Array | null>
   /**
    * Releases the bytes for one repository, named by its scope and any it used before a
