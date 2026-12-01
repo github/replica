@@ -54,6 +54,8 @@
     "start": "node dist/server/index.js",
     "start:preview-reader": "node dist/server/scripts/start-private-preview-reader/index.js",
     "dev:preview-reader": "node server/scripts/start-private-preview-reader/index.ts",
+    "start:public-share-reader": "node dist/server/scripts/start-public-share-reader/index.js",
+    "dev:public-share-reader": "node server/scripts/start-public-share-reader/index.ts",
     "preview": "vite preview --host 127.0.0.1",
     "extension:assets:check": "node ../.github/extensions/replica-prototype/check-assets/index.mjs",
     "extension:build": "npm run extension:modules:build && vite build --config vite.prototype-canvas.config.mjs && node script/build-prototype-preview-bridge.mjs",
