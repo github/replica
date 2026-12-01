@@ -75,7 +75,11 @@ export function checkWorkflows(root: string): void {
       assert.equal(job.strategy["fail-fast"], false, `${name}/${id}: independent matrix results`)
       assert(job.name?.endsWith(suffix), `${name}/${id}: distinguish Node 26 check names`)
       const setup = job.steps.find((step) => step.uses?.startsWith("actions/setup-node@"))
-      assert.equal(expression(setup?.with?.["node-version"]), "matrix.node")
+      assert.equal(
+        expression(setup?.with?.["node-version"]),
+        "matrix.node",
+        `${name}/${id}: execute the selected Node version`,
+      )
       const installs =
         name === "starter-ci"
           ? readFileSync(resolve(root, "scripts/check-starter.sh"), "utf8")

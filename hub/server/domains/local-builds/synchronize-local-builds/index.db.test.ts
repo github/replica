@@ -387,6 +387,100 @@ describe("synchronizeLocalBuilds()", () => {
     expect(successful.prototypes[0]!.builds[0]!.artifacts).toHaveLength(4)
   })
 
+  it("persists the upload failure and continues other branches when artifact cleanup throws", async () => {
+    await createLocalDeveloper()
+    const root = createRoot()
+    const repositoryPath = `${root}/prototype`
+    const packageDirectory = await createPackage(root, "package")
+    const cleanup = vi.fn().mockResolvedValue(undefined)
+    const runBuild = vi.fn<LocalReplicaBuildRunner>().mockResolvedValue({
+      packageDirectory,
+      cleanup,
+    })
+    const discovered = discovery([
+      {
+        path: repositoryPath,
+        name: "prototype",
+        branch: "broken",
+        commitSha: "e".repeat(40),
+      },
+    ])
+    discovered.repositories[0]!.branches.push({
+      ...discovered.repositories[0]!.branches[0]!,
+      name: "working",
+      commitSha: "f".repeat(40),
+    })
+    const { files, storage } = createMemoryStorage()
+    const write = storage.write.bind(storage)
+    const writes = vi
+      .spyOn(storage, "write")
+      .mockImplementationOnce(write)
+      .mockImplementationOnce(write)
+      .mockImplementationOnce(write)
+      .mockRejectedValueOnce(new Error("original upload failure"))
+    const remove = storage.delete.bind(storage)
+    const deletions = vi
+      .spyOn(storage, "delete")
+      .mockImplementationOnce((key) => Promise.reject(new TypeError(`private key: ${key}`)))
+      .mockImplementationOnce((key) => Promise.reject(new RangeError(`private key: ${key}`)))
+      .mockImplementationOnce(remove)
+    const logLines: string[] = []
+    const cleanupLogger = pino({ level: "trace" }, { write: (line) => logLines.push(line) })
+
+    await expect(
+      synchronizeLocalBuilds({
+        database: prisma,
+        storage,
+        prototypeRoot: root,
+        actionRoot: `${root}/action`,
+        temporaryRoot: `${root}/temporary`,
+        logger: cleanupLogger,
+        discover: vi.fn().mockResolvedValue(discovered),
+        runBuild,
+      }),
+    ).resolves.toMatchObject({ queued: 2, failed: 1, successful: 1 })
+
+    const failed = await prisma.build.findFirstOrThrow({
+      where: { prototype: { repository: { localPath: repositoryPath }, branchName: "broken" } },
+      include: { artifacts: true },
+    })
+    expect(failed).toMatchObject({
+      state: "failed",
+      failureSummary: "original upload failure",
+      localLeaseId: null,
+      localLeaseExpiresAt: null,
+      artifacts: [],
+    })
+    expect(failed.finishedAt).toBeInstanceOf(Date)
+    const writtenKeys = writes.mock.calls.slice(0, 3).map(([key]) => key)
+    expect(deletions.mock.calls.map(([key]) => key)).toEqual(writtenKeys)
+    expect(files.has(writtenKeys[2]!)).toBe(false)
+    const logs = logLines.map(
+      (line) => JSON.parse(line) as { buildId?: string; errorType?: string },
+    )
+    for (const errorType of ["TypeError", "RangeError"]) {
+      expect(
+        logs.filter((entry) => entry.buildId === failed.id && entry.errorType === errorType),
+      ).toHaveLength(1)
+    }
+    for (const key of writes.mock.calls.map(([key]) => key)) {
+      expect(logLines.join("")).not.toContain(key)
+    }
+    expect(logLines.join("")).not.toContain("private key:")
+    const successful = await prisma.build.findFirstOrThrow({
+      where: {
+        prototype: { repository: { localPath: repositoryPath }, branchName: "working" },
+      },
+      include: { artifacts: true },
+    })
+    expect(successful.state).toBe("successful")
+    expect(successful.artifacts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "dist/index.html" })]),
+    )
+    expect(runBuild).toHaveBeenCalledTimes(2)
+    expect(cleanup).toHaveBeenCalledTimes(2)
+  })
+
   it("allows only one overlapping scan to execute and finalize a Build", async () => {
     await createLocalDeveloper()
     const root = createRoot()

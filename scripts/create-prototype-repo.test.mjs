@@ -677,17 +677,61 @@ test("an initial commit without configured identity leaves no repository or stag
   assertNoTemporaryFiles(fixture.directory)
 })
 
-test("ignores an unrelated symlink in the archive", t => {
-  const fixture = archiveFixture(t, {
-    extraPath: "replica-main/hub/linked",
-    link: "/missing/outside",
-  })
+test("ignores unrelated unsafe names and symlinks in the archive", async t => {
+  for (const options of [
+    { extraPath: "replica-main/hub/linked", link: "/missing/outside" },
+    { extraPath: "replica-main/hub/file:stream" },
+    { extraPath: "replica-main/hub/NUL.txt" },
+    { extraPath: "replica-main/hub/../unsafe.txt" },
+  ]) {
+    await t.test(options.extraPath, member => {
+      const fixture = archiveFixture(member, options)
+      const destination = join(fixture.directory, "prototype")
+      const result = runInstaller(destination, fixture)
+      assert.equal(result.status, 0, result.stderr)
+      assert.ok(existsSync(join(destination, ".agents/skills/setup-skills/SKILL.md")))
+      assert.ok(!existsSync(join(destination, "hub")))
+      assertNoTemporaryFiles(fixture.directory)
+    })
+  }
+})
+
+test("explains temporary directory creation failure before downloading", t => {
+  const fixture = installerFixture(t)
+  shellFixture(fixture.directory, "mktemp", "exit 1")
+  const destination = join(fixture.directory, "prototype")
+
+  assertRejected(runInstaller(destination, fixture), /writable directory/)
+  assert.ok(!existsSync(fixture.curlLog))
+  assert.ok(!existsSync(destination))
+})
+
+test("uses an available UTF-8 locale when the platform default is missing", t => {
+  const fixture = archiveFixture(t)
+  const available = runBash(["-c", "locale -a"], fixture.directory)
+    .stdout.trim().split(/\r?\n/).find(name => /utf.*8/i.test(name))
+  assert.ok(available, "This test requires an installed UTF-8 locale")
+  shellFixture(fixture.directory, "locale", `
+if [ "$1" = "-a" ]; then
+  printf '%s\\n' C "${available}"
+elif [ "$1" = "charmap" ] && [ "$LC_ALL" = "${available}" ]; then
+  printf '%s\\n' UTF-8
+else
+  exit 1
+fi`)
   const destination = join(fixture.directory, "prototype")
   const result = runInstaller(destination, fixture)
   assert.equal(result.status, 0, result.stderr)
   assert.ok(existsSync(join(destination, ".agents/skills/setup-skills/SKILL.md")))
-  assert.ok(!existsSync(join(destination, "hub")))
   assertNoTemporaryFiles(fixture.directory)
+})
+
+test("does not attribute generated initial commits to an agent", t => {
+  const { directory, bootstrap } = checkoutFixture(t)
+  const destination = join(directory, "prototype")
+  const result = run(destination, directory, bootstrap)
+  assert.equal(result.status, 0, result.stderr)
+  assert.doesNotMatch(fixtureGit(destination, ["log", "-1", "--format=%B"]), /Co-authored-by:/i)
 })
 
 test("rejects missing, linked, and unsafe archive members before writing the destination", async t => {
@@ -702,7 +746,6 @@ test("rejects missing, linked, and unsafe archive members before writing the des
     [{ extraPath: `replica-main/${catalogPath}`, link: "/missing/outside" }, /linked or unsupported file/],
     [{ extraPath: `replica-main/${catalogHelper}`, link: "/missing/outside" }, /linked or unsupported file/],
     [{ extraPath: "replica-main/starters/minimal/../unsafe.txt" }, /unsafe path/],
-    [{ extraPath: "replica-main/hub/../unsafe.txt" }, /unsafe path/],
     [{ extraPath: "replica-main/starters/minimal/src/file:stream" }, /unsafe path/],
     [{ extraPath: "replica-main/starters/minimal/src/NUL.txt" }, /unsafe path/],
     [{ extraPath: "replica-main/starters/minimal/src/alias." }, /unsafe path/],

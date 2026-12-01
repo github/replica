@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { randomUUID } from "node:crypto"
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { promisify } from "node:util"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
@@ -11,7 +11,8 @@ const execute = promisify(execFile)
 
 describe("runLocalReplicaBuild()", () => {
   it("runs the shared action stages in the action's pinned image against only the requested committed checkout", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "replica-local-runner-test-"))
+    const root = path.resolve(import.meta.dirname, `.test-${randomUUID()}`)
+    await mkdir(root)
     onTestFinished(() => rm(root, { force: true, recursive: true }))
     const repository = path.join(root, "prototype")
     const actionRoot = path.join(root, "action")
@@ -74,23 +75,26 @@ await cp(screenshots, output + "/screenshots", { recursive: true })
     await writeFile(
       fakeDocker,
       `#!/usr/bin/env node
-import { access, mkdir, readFile, writeFile } from "node:fs/promises"
+import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises"
+await appendFile(process.env.DOCKER_COMMAND_LOG, JSON.stringify(process.argv.slice(2)) + "\\n")
 if (process.argv[2] === "rm") process.exit(0)
-if (process.env.HANG_BUILD === "true") {
-  setInterval(() => {}, 1_000)
-  await new Promise(() => {})
-}
 const mount = process.argv[process.argv.indexOf("--mount") + 1]
 const source = mount.slice("type=bind,source=".length, mount.indexOf(",target="))
-if (!process.argv.includes("npm_config_registry=https://packagefeedproxy.microsoft.io/npm/")) {
-  process.exit(3)
-}
-if (!process.argv.includes("--memory=2g") || !process.argv.includes("--cpus=2")) process.exit(4)
-if (!process.argv.includes(process.env.ACTION_BUILD_IMAGE)) process.exit(5)
 try {
   await access(source + "/untracked.txt")
   process.exit(2)
 } catch {}
+const commandArguments = process.argv.slice(process.argv.indexOf(process.env.ACTION_BUILD_IMAGE) + 1)
+const command = commandArguments[0] === "sh" ? commandArguments.at(-1) : commandArguments.join(" ")
+if (command === "npm ci" || command === "npm ci && npm run build") {
+  await writeFile(source + "/dependencies-installed", "ready")
+  if (command === "npm ci") process.exit(0)
+}
+await access(source + "/dependencies-installed")
+if (process.env.HANG_BUILD === "true") {
+  setInterval(() => {}, 1_000)
+  await new Promise(() => {})
+}
 const content = await readFile(source + "/source.txt", "utf8")
 await mkdir(source + "/dist")
 await writeFile(source + "/dist/index.html", content)
@@ -101,7 +105,11 @@ await writeFile(source + "/dist/index.html", content)
       path.resolve(import.meta.dirname, "../../../../../actions/build/action.yml"),
       "utf8",
     )
-    vi.stubEnv("ACTION_BUILD_IMAGE", action.match(/node:\S+@sha256:[0-9a-f]{64}/)?.[0] ?? "")
+    const image = action.match(/node:\S+@sha256:[0-9a-f]{64}/)?.[0]
+    expect(image).toBeDefined()
+    vi.stubEnv("ACTION_BUILD_IMAGE", image)
+    const commandLog = path.join(root, "docker-commands.jsonl")
+    vi.stubEnv("DOCKER_COMMAND_LOG", commandLog)
     vi.stubEnv("PATH", `${bin}:${process.env.PATH}`)
     vi.stubEnv("npm_config_registry", "https://packagefeedproxy.microsoft.io/npm/")
 
@@ -120,8 +128,45 @@ await writeFile(source + "/dist/index.html", content)
     await expect(
       access(path.join(result.packageDirectory, "screenshots/desktop.png")),
     ).resolves.toBe(undefined)
+    const commands: string[][] = (await readFile(commandLog, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as string[])
+    expect(commands).toHaveLength(2)
+    for (const command of commands) {
+      expect(command[0]).toBe("run")
+      expect(command).toEqual(
+        expect.arrayContaining([
+          "--rm",
+          "--cap-drop=ALL",
+          "--security-opt=no-new-privileges",
+          "--pids-limit=512",
+          "--memory=2g",
+          "--cpus=2",
+          "--user",
+          `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
+          "--workdir",
+          "/workspace",
+          image,
+        ]),
+      )
+    }
+    const [install, build] = commands as [string[], string[]]
+    const npmCommands = commands.map((command) => {
+      const arguments_ = command.slice(command.indexOf(image!) + 1)
+      return arguments_[0] === "sh" ? arguments_.at(-1) : arguments_.join(" ")
+    })
+    expect(npmCommands).toEqual(["npm ci", "npm run build"])
+    expect(install).toContain("npm_config_registry=https://packagefeedproxy.microsoft.io/npm/")
+    expect(install).not.toContain("--network=none")
+    expect(install[install.indexOf("--network") + 1]).not.toBe("none")
+    expect(
+      build.includes("--network=none") || build[build.indexOf("--network") + 1] === "none",
+    ).toBe(true)
+    expect(build[build.indexOf("--mount") + 1]).toBe(install[install.indexOf("--mount") + 1])
     await result.cleanup()
 
+    await writeFile(commandLog, "")
     vi.stubEnv("HANG_BUILD", "true")
     await expect(
       runLocalReplicaBuild({
@@ -129,8 +174,19 @@ await writeFile(source + "/dist/index.html", content)
         commitSha: stdout.trim(),
         actionRoot,
         temporaryRoot: root,
-        executionTimeoutMs: 50,
+        executionTimeoutMs: 5_000,
       }),
     ).rejects.toThrow("Prototype build exceeded 1 minutes.")
-  })
+    const timedOutCommands: string[][] = (await readFile(commandLog, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as string[])
+    expect(timedOutCommands.map((command) => command[0])).toEqual(["run", "run", "rm"])
+    const timedOutBuild = timedOutCommands[1]!
+    expect(timedOutCommands[2]).toEqual([
+      "rm",
+      "--force",
+      timedOutBuild[timedOutBuild.indexOf("--name") + 1],
+    ])
+  }, 15_000)
 })

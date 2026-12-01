@@ -113,6 +113,23 @@ appendFileSync(process.env.TRACE, JSON.stringify({ command: process.argv[1].spli
 }
 
 describe("Replica composite action", () => {
+  it("rejects mutually exclusive build options before running any tools", async () => {
+    const action = await readFile(actionFile, "utf8")
+    const check = steps(action).find((step) => step.name === "Check action options")
+    await assert.rejects(
+      promisify(execFile)("bash", ["-e", "-c", script(check)], {
+        env: {
+          ...process.env,
+          REPLICA_BUILD_ONLY: "true",
+          REPLICA_SKIP_BUILD: "true",
+          REPLICA_SCREENSHOTS: "inline",
+        },
+      }),
+      (error) =>
+        error.code === 1 && error.stdout.includes("build-only and skip-build cannot both be true"),
+    )
+  })
+
   for (const options of [
     { builds: true, captures: true },
     {

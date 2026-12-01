@@ -108,44 +108,51 @@ export async function runLocalReplicaBuild({
       "npm_config_fetch_retry_mintimeout",
       "npm_config_fetch_retry_maxtimeout",
     ].flatMap((name) => (process.env[name] ? ["--env", `${name}=${process.env[name]}`] : []))
-    await run(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "--cap-drop=ALL",
-        "--security-opt=no-new-privileges",
-        "--pids-limit=512",
-        "--memory=2g",
-        "--cpus=2",
-        "--name",
-        containerName,
-        "--user",
-        user,
-        "--env",
-        "HOME=/tmp",
-        ...npmEnvironment,
-        "--mount",
-        `type=bind,source=${checkout},target=/workspace`,
-        "--workdir",
-        "/workspace",
-        nodeImage,
-        "sh",
-        "-lc",
-        "npm ci && npm run build",
-      ],
-      "Prototype build",
-      {
-        timeoutMs: executionTimeoutMs,
-        onTimeout: async () => {
-          await run(
-            "docker",
-            ["rm", "--force", containerName],
-            "Prototype container cleanup",
-          ).catch(() => undefined)
+    const deadline = Date.now() + executionTimeoutMs
+    for (const stage of [
+      { command: "npm ci", label: "Prototype dependency installation", network: [] },
+      { command: "npm run build", label: "Prototype build", network: ["--network", "none"] },
+    ]) {
+      await run(
+        "docker",
+        [
+          "run",
+          "--rm",
+          "--cap-drop=ALL",
+          "--security-opt=no-new-privileges",
+          "--pids-limit=512",
+          "--memory=2g",
+          "--cpus=2",
+          "--name",
+          containerName,
+          "--user",
+          user,
+          "--env",
+          "HOME=/tmp",
+          ...stage.network,
+          ...npmEnvironment,
+          "--mount",
+          `type=bind,source=${checkout},target=/workspace`,
+          "--workdir",
+          "/workspace",
+          nodeImage,
+          "sh",
+          "-lc",
+          stage.command,
+        ],
+        stage.label,
+        {
+          timeoutMs: Math.max(1, deadline - Date.now()),
+          onTimeout: async () => {
+            await run(
+              "docker",
+              ["rm", "--force", containerName],
+              "Prototype container cleanup",
+            ).catch(() => undefined)
+          },
         },
-      },
-    )
+      )
+    }
     await mkdir(buildRoot, { recursive: true })
     await cp(path.join(checkout, "dist"), path.join(buildRoot, "dist"), {
       recursive: true,

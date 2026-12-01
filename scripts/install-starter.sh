@@ -49,7 +49,9 @@ if [[ "$last" != -* && "$previous" != --starter ]]; then
   resolve_destination "$last"
 fi
 
-temporary="$(mktemp -d "$invocation/.replica-download.XXXXXX")"
+if ! temporary="$(mktemp -d "$invocation/.replica-download.XXXXXX")"; then
+  fail 'Could not create a temporary download directory. Run the installer from a writable directory.'
+fi
 active=""
 cleanup() {
   local status=$?
@@ -82,11 +84,19 @@ if ! run_and_wait curl -q -fLSs --output "$archive" \
 fi
 
 # Use a UTF-8 locale so the tar listing retains non-ASCII names.
-if [[ "$OSTYPE" == darwin* ]]; then
-  export LC_ALL=en_US.UTF-8
-else
-  export LC_ALL=C.UTF-8
-fi
+utf8_locale=""
+while IFS= read -r candidate; do
+  case "$candidate" in
+    *[Uu][Tt][Ff]*8*)
+      if [[ "$(LC_ALL="$candidate" locale charmap 2>/dev/null)" == "UTF-8" ]]; then
+        utf8_locale="$candidate"
+        break
+      fi
+      ;;
+  esac
+done < <(locale -a)
+[[ -n "$utf8_locale" ]] || fail 'A UTF-8 locale is required to check archive filenames. Enable one before retrying.'
+export LC_ALL="$utf8_locale"
 # Relative archive names keep GNU tar from interpreting a Windows drive as a host.
 if ! tar -tzf "$archive" > members || ! tar -tvzf "$archive" > types; then
   fail 'Could not read the Replica source archive.'
@@ -115,17 +125,17 @@ while IFS= read -r member; do
   else
     path="${member#"$root/"}"
     path="${path%/}"
-    if [[ "$member" != "$root/"* || -z "$path" ||
-          "$path" == /* || "$path" == */ || "$path" == *//* ||
-          "$path" =~ $unsafe || "$path" =~ $device ]]; then
-      fail "Replica source archive contains an unsafe path: $member"
-    fi
-  fi
-  if [[ "$path" == starters/* && "$path" =~ $git_metadata ]]; then
-    fail 'Replica source archive contains Git metadata.'
   fi
   case "$path" in
     ""|starters|starters/*|scripts|"$helper"|"$script")
+      if [[ "$member" != "$root/"* ||
+            "$path" == /* || "$path" == */ || "$path" == *//* ||
+            "$path" =~ $unsafe || "$path" =~ $device ]]; then
+        fail "Replica source archive contains an unsafe path: $member"
+      fi
+      if [[ "$path" == starters/* && "$path" =~ $git_metadata ]]; then
+        fail 'Replica source archive contains Git metadata.'
+      fi
       expected="-"
       if [[ "$member" == */ ]]; then
         expected="d"
