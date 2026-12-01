@@ -23,6 +23,19 @@ export type {
   RejectedLearning,
 }
 
+interface LearningHistory {
+  outcomes: LearningOutcome[]
+  sessions?: { supporting: number; opposing: number }
+  updateNeedsMoreEvidence: boolean
+  earlierGuidance: EarlierLearningGuidance[]
+  updates: LearningUpdateSuggestion[]
+  decisions: LearningDecisionRecord[]
+  evidence: LearningEvidence[]
+  otherEvidenceCount: number
+  contradictions: LearningEvidence[]
+  otherContradictionsCount: number
+}
+
 export interface LearningRun {
   id: number
   startedAt: string
@@ -128,18 +141,11 @@ export interface LearningsRouteDependencies {
     sharedCandidates?: LearningShareCandidate[]
     recall: { text: string; count: number }
   }>
-  getHistory(input: { repositoryId: string; learningId: string }): Promise<{
-    outcomes: LearningOutcome[]
-    sessions?: { supporting: number; opposing: number }
-    updateNeedsMoreEvidence: boolean
-    earlierGuidance: EarlierLearningGuidance[]
-    updates: LearningUpdateSuggestion[]
-    decisions: LearningDecisionRecord[]
-    evidence: LearningEvidence[]
-    otherEvidenceCount: number
-    contradictions: LearningEvidence[]
-    otherContradictionsCount: number
-  }>
+  /** Prepare the scoped history, then project it under current consent after reader checks. */
+  prepareHistory(input: {
+    repositoryId: string
+    learningId: string
+  }): Promise<() => Promise<LearningHistory>>
   getAppliedLearnings(input: {
     repositoryId: string
     prototypeId: string

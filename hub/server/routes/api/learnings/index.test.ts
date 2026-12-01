@@ -59,13 +59,15 @@ function dependencies(
     }),
     withSharedLearnings: (_repositoryId, _candidates, send) => send(() => []),
     share: vi.fn(),
-    getHistory: vi.fn().mockResolvedValue({
-      decisions: [],
-      evidence: [],
-      otherEvidenceCount: 0,
-      contradictions: [],
-      otherContradictionsCount: 0,
-    }),
+    prepareHistory: vi.fn().mockResolvedValue(
+      vi.fn().mockResolvedValue({
+        decisions: [],
+        evidence: [],
+        otherEvidenceCount: 0,
+        contradictions: [],
+        otherContradictionsCount: 0,
+      }),
+    ),
     getAppliedLearnings: vi.fn().mockResolvedValue([]),
     readScreenshot: vi.fn().mockResolvedValue(null),
     isScreenshotGrantActive: vi.fn().mockResolvedValue(true),
@@ -909,7 +911,7 @@ describe("learning routes", () => {
     )
   })
 
-  it("shows a learning's history to a repository member", async () => {
+  it("checks screenshot consent after the member's final repository visibility check", async () => {
     const history = {
       decisions: [
         {
@@ -926,10 +928,24 @@ describe("learning routes", () => {
       contradictions: [],
       otherContradictionsCount: 2,
     }
-    const getHistory = vi.fn().mockResolvedValue(history)
+    let consent = true
+    const currentHistory = vi.fn(() =>
+      Promise.resolve({
+        ...history,
+        updates: consent ? [{ content: "From a withdrawn screenshot." }] : [],
+      }),
+    )
+    const prepareHistory = vi.fn().mockResolvedValue(currentHistory)
     const deps = dependencies({
       authorizeRepositoryAdministration: vi.fn().mockResolvedValue(false),
-      getHistory,
+      findRepository: vi
+        .fn()
+        .mockResolvedValueOnce(repository)
+        .mockImplementationOnce(() => {
+          consent = false
+          return Promise.resolve(repository)
+        }),
+      prepareHistory,
     })
 
     await withRoute(
@@ -942,15 +958,15 @@ describe("learning routes", () => {
           { headers },
         )
         expect(invalid.status).toBe(400)
-        expect(getHistory).not.toHaveBeenCalled()
+        expect(prepareHistory).not.toHaveBeenCalled()
         const response = await fetch(
           `${baseUrl}/api/repositories/${repositoryId}/learnings/mem_1/history`,
           { headers },
         )
 
         expect(response.status).toBe(200)
-        expect(await response.json()).toEqual(history)
-        expect(getHistory).toHaveBeenCalledWith({ repositoryId, learningId: "mem_1" })
+        expect(await response.json()).toEqual({ ...history, updates: [] })
+        expect(prepareHistory).toHaveBeenCalledWith({ repositoryId, learningId: "mem_1" })
       },
     )
   })

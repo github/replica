@@ -286,7 +286,13 @@ export async function createLearningsRouteDependencies(
     })
   }
 
-  async function isScreenshotGrantActive({repositoryId, grantId}: {repositoryId:string;grantId:string}) {
+  async function isScreenshotGrantActive({
+    repositoryId,
+    grantId,
+  }: {
+    repositoryId: string
+    grantId: string
+  }) {
     const setting = await getRepositoryEvaluationSetting(prisma, repositoryId)
     return Boolean(setting?.enabled && setting.screenshotGrantId === grantId)
   }
@@ -333,51 +339,54 @@ export async function createLearningsRouteDependencies(
       // Scope and reader authorization may take time. Even re-enabling screenshots
       // creates a new grant; it cannot make wording from this old grant visible.
       return async function currentHistory() {
-        const consented = captured && await isScreenshotGrantActive({repositoryId, grantId:captured.grantId}) ? captured : null
-      // The scorer's words may describe a screenshot that consent no longer covers.
-      function withheld({ before, after }: Pick<(typeof scored)[number], "before" | "after">) {
-        return Boolean(
-          (before && !consentedScreenshot(consented, before)) ||
-          (after && !consentedScreenshot(consented, after)),
-        )
-      }
-      // A score with no Build left to show is hidden rather than shown without context.
-      function shown(outcomes: typeof scored) {
-        return outcomes.flatMap((reported) => {
-          const { commitSha, prototypeId, before, after, ...outcome } = reported
-          const build = buildOf({ commitSha, prototypeId })
-          if (!build) return []
-          return [
-            {
-              ...outcome,
-              ...(withheld(reported) ? { reasoning: "", issue: null } : {}),
-              build: {
-                prototypeId: build.prototypeId,
-                prototypeName: build.prototypeName,
-                number: build.number,
+        const consented =
+          captured && (await isScreenshotGrantActive({ repositoryId, grantId: captured.grantId }))
+            ? captured
+            : null
+        // The scorer's words may describe a screenshot that consent no longer covers.
+        function withheld({ before, after }: Pick<(typeof scored)[number], "before" | "after">) {
+          return Boolean(
+            (before && !consentedScreenshot(consented, before)) ||
+            (after && !consentedScreenshot(consented, after)),
+          )
+        }
+        // A score with no Build left to show is hidden rather than shown without context.
+        function shown(outcomes: typeof scored) {
+          return outcomes.flatMap((reported) => {
+            const { commitSha, prototypeId, before, after, ...outcome } = reported
+            const build = buildOf({ commitSha, prototypeId })
+            if (!build) return []
+            return [
+              {
+                ...outcome,
+                ...(withheld(reported) ? { reasoning: "", issue: null } : {}),
+                build: {
+                  prototypeId: build.prototypeId,
+                  prototypeName: build.prototypeName,
+                  number: build.number,
+                },
+                ...consentedScreenshotPair(consented, { before, after }),
               },
-              ...consentedScreenshotPair(consented, { before, after }),
-            },
-          ]
-        })
-      }
-      // Suggested wording is written from its supporting scores, so it may repeat what a
-      // hidden Build or a withdrawn screenshot showed.
-      const updates = history.updates.flatMap((update) =>
-        update.support.every((outcome) => buildOf(outcome) && !withheld(outcome))
-          ? [{ ...update, support: shown(update.support).map(({ build }) => build) }]
-          : [],
-      )
-      return {
-        ...history,
-        updateNeedsMoreEvidence: lastCheck === "insufficient_evidence",
-        outcomes: shown(history.outcomes),
-        earlierGuidance: history.earlierGuidance.map((guidance) => ({
-          ...guidance,
-          outcomes: shown(guidance.outcomes),
-        })),
-        updates,
-      }
+            ]
+          })
+        }
+        // Suggested wording is written from its supporting scores, so it may repeat what a
+        // hidden Build or a withdrawn screenshot showed.
+        const updates = history.updates.flatMap((update) =>
+          update.support.every((outcome) => buildOf(outcome) && !withheld(outcome))
+            ? [{ ...update, support: shown(update.support).map(({ build }) => build) }]
+            : [],
+        )
+        return {
+          ...history,
+          updateNeedsMoreEvidence: lastCheck === "insufficient_evidence",
+          outcomes: shown(history.outcomes),
+          earlierGuidance: history.earlierGuidance.map((guidance) => ({
+            ...guidance,
+            outcomes: shown(guidance.outcomes),
+          })),
+          updates,
+        }
       }
     })
   }
@@ -1279,8 +1288,11 @@ export async function createLearningsRouteDependencies(
             if (decision.decision === "apply_update" || decision.decision === "dismiss_update") {
               const currentHistory = await prepareHistory(input)
               const history = await currentHistory()
-              if (!history.updates.some(({id}) => id === decision.proposalId)) {
-                throw new LearningCommandError("stale_review", "That suggested update is no longer available for review.")
+              if (!history.updates.some(({ id }) => id === decision.proposalId)) {
+                throw new LearningCommandError(
+                  "stale_review",
+                  "That suggested update is no longer available for review.",
+                )
               }
             }
             return executeLearningDecision({

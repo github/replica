@@ -31,7 +31,7 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         response.status(404).json({ code: "repository_not_found", error: "Repository not found." })
         return
       }
-      const history = await dependencies.getHistory({
+      const currentHistory = await dependencies.prepareHistory({
         repositoryId: repositoryId.data,
         learningId: learningId.data,
       })
@@ -44,7 +44,7 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         response.status(404).json({ code: "repository_not_found", error: "Repository not found." })
         return
       }
-      response.json(history)
+      response.set("Cache-Control", "private, no-store").json(await currentHistory())
     } catch (error) {
       if (!respondLearningError(response, error)) next(error)
     }

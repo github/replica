@@ -98,7 +98,11 @@ describe("learning outcomes", () => {
       pino({ level: "silent" }),
     )
 
-    const history = await learnings.getHistory({ repositoryId: repository.id, learningId: "mem_1" })
+    const currentHistory = await learnings.prepareHistory({
+      repositoryId: repository.id,
+      learningId: "mem_1",
+    })
+    const history = await currentHistory()
 
     expect(history.outcomes.map((outcome) => [outcome.id, outcome.build])).toEqual([
       ["score_checkout", { prototypeId: checkout.id, prototypeName: "Checkout", number: 3 }],
@@ -107,7 +111,7 @@ describe("learning outcomes", () => {
     ])
   })
 
-  it("hides the scorer's words, and suggestions drawn from them, when a screenshot is no longer shown", async () => {
+  it("withholds screenshot-derived text, images and suggestions when a grant changes after history loads", async () => {
     const repository = await prisma.repository.create({
       data: { defaultBranch: "main", githubRepositoryId: 18n, nameWithOwner: "octo/consent" },
     })
@@ -162,20 +166,62 @@ describe("learning outcomes", () => {
       otherEvidenceCount: 0,
       contradictions: [],
       otherContradictionsCount: 0,
-      earlierGuidance: [],
+      earlierGuidance: [
+        {
+          version: 1,
+          title: null,
+          content: "Earlier accepted wording.",
+          outcomes: [withScreenshot],
+        },
+      ],
       updates: [
-        { ...suggestion, id: "upd_from_screenshot", support: [withScreenshot, fromDiff] },
+        {
+          ...suggestion,
+          content: "Private screenshot-based suggestion.",
+          id: "upd_from_screenshot",
+          support: [withScreenshot, fromDiff],
+        },
         { ...suggestion, id: "upd_from_diff", support: [fromDiff] },
       ],
       outcomes: [withScreenshot],
+    })
+    await prisma.repositoryEvaluationSetting.create({
+      data: { repositoryId: repository.id, enabled: true, screenshotGrantId: "grant_old" },
+    })
+    await prisma.agentScreenshot.create({
+      data: {
+        repositoryId: repository.id,
+        grantId: "grant_old",
+        sha256: withScreenshot.after.sha256,
+        storageKey: "test-shot",
+      },
     })
     const learnings = await createLearningsRouteDependencies(
       { HUB_APPLICATION_ORIGIN: "https://hub.example.test", DATABASE_URL: getDatabaseUrl() },
       { restore: vi.fn() },
       pino({ level: "silent" }),
+      { artifactStorage: { read: vi.fn() } },
     )
 
-    const history = await learnings.getHistory({ repositoryId: repository.id, learningId: "mem_1" })
+    const currentHistory = await learnings.prepareHistory({
+      repositoryId: repository.id,
+      learningId: "mem_1",
+    })
+    const permitted = await currentHistory()
+    expect(permitted.outcomes[0]).toMatchObject({
+      reasoning: withScreenshot.reasoning,
+      after: { sha256: withScreenshot.after.sha256 },
+    })
+    expect(permitted.updates.map((item) => item.id)).toContain("upd_from_screenshot")
+    // Re-enabling during the reader check cannot authorize anything from grant_old.
+    await prisma.repositoryEvaluationSetting.update({
+      where: { repositoryId: repository.id },
+      data: { screenshotGrantId: "grant_new" },
+    })
+    const history = await currentHistory()
+    expect(history.earlierGuidance[0]?.outcomes[0]).toMatchObject({ reasoning: "", issue: null })
+    expect(history.earlierGuidance[0]?.outcomes[0]).not.toHaveProperty("after")
+    expect(JSON.stringify(history)).not.toContain("Private screenshot-based suggestion.")
 
     expect(history.outcomes).toEqual([
       expect.objectContaining({ id: "score_with_screenshot", reasoning: "", issue: null }),
