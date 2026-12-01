@@ -95,6 +95,7 @@ async function withServeRoute(
     templateCookie: string
   }) => Promise<void>,
   observeResponse?: (response: ServerResponse, requestPath: string) => void,
+  previewHost = "preview.localhost",
 ) {
   const key = randomBytes(32)
   const buildId = randomUUID()
@@ -117,7 +118,7 @@ async function withServeRoute(
     .mockResolvedValue({ userId: randomUUID() })
   const dependencies: BuildPreviewRouteDependencies = {
     applicationOrigin: "https://hub.example.com",
-    previewBaseOrigin: `http://preview.localhost:${port}`,
+    previewBaseOrigin: `http://${previewHost}:${port}`,
     encryptionKey: key,
     storage: {
       isReady: vi.fn(),
@@ -200,9 +201,14 @@ async function withServeRoute(
   }
 }
 
-function requestHeaders(buildId: string, origin: string, cookie: string) {
+function requestHeaders(
+  buildId: string,
+  origin: string,
+  cookie: string,
+  previewHost = "preview.localhost",
+) {
   return {
-    host: `${buildId}.preview.localhost:${new URL(origin).port}`,
+    host: `${buildId}.${previewHost}:${new URL(origin).port}`,
     cookie,
   }
 }
@@ -692,6 +698,71 @@ describe("get()", () => {
           expect(response.body.byteLength).toBe(0)
         }
       },
+    )
+  })
+
+  it("uses an unprefixed cookie signed for this Build beside a sibling's on a plain HTTP host", async () => {
+    const previewHost = "preview.example.test"
+    await withServeRoute(
+      async ({ origin, buildId, cookie, dependencies, findArtifact, read }) => {
+        findArtifact.mockResolvedValue({ storageKey: "asset-key", byteLength: 2 })
+        read.mockResolvedValue({ status: "ok", bytes: Uint8Array.of(7, 8) })
+        const value = cookie.slice(cookie.indexOf("=") + 1)
+        const sibling = createPreviewSession(
+          randomUUID(),
+          "a".repeat(64),
+          new Date(Date.now() + 15 * 60_000),
+          dependencies.encryptionKey,
+        )
+
+        const shadowed = await request(
+          origin,
+          "/asset.bin",
+          requestHeaders(
+            buildId,
+            origin,
+            `replica_preview=${encodeURIComponent(sibling)}; replica_preview=${value}`,
+            previewHost,
+          ),
+        )
+        const prefixed = await request(
+          origin,
+          "/asset.bin",
+          requestHeaders(buildId, origin, cookie, previewHost),
+        )
+
+        expect(shadowed.status).toBe(200)
+        expect(shadowed.body).toEqual(Buffer.from([7, 8]))
+        expect(prefixed.status).toBe(404)
+      },
+      undefined,
+      previewHost,
+    )
+  })
+
+  it("uses an unprefixed share cookie signed for this Build beside an invalid one on a plain HTTP host", async () => {
+    const previewHost = "preview.example.test"
+    await withServeRoute(
+      async ({ origin, buildId, shareCookie, findArtifact, read }) => {
+        findArtifact.mockResolvedValue({ storageKey: "asset-key", byteLength: 2 })
+        read.mockResolvedValue({ status: "ok", bytes: Uint8Array.of(7, 8) })
+        const value = shareCookie.slice(shareCookie.indexOf("=") + 1)
+
+        const response = await request(
+          origin,
+          "/asset.bin",
+          requestHeaders(
+            buildId,
+            origin,
+            `replica_share_preview=invalid; replica_share_preview=${value}`,
+            previewHost,
+          ),
+        )
+
+        expect(response.status).toBe(200)
+      },
+      undefined,
+      previewHost,
     )
   })
 
