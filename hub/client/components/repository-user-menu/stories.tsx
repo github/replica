@@ -9,7 +9,6 @@ const meta = {
   component: RepositoryUserMenu,
   args: {
     accountMenuLabel: authenticatedHeaderData.accountMenuLabel,
-    authenticityToken: authenticatedHeaderData.authenticityToken,
     currentUser: authenticatedHeaderData.currentUser,
     darkThemeLabel: authenticatedHeaderData.darkThemeLabel,
     lightThemeLabel: authenticatedHeaderData.lightThemeLabel,

@@ -136,7 +136,6 @@ const PROTOTYPES_SHOW_PAGE_DATA: PrototypesShowPageData = {
     label: "by @octocat",
     url: "https://github.com/octocat",
   },
-  authenticityToken: "token",
   branchName: "prototype/welcome",
   buildPinned: false,
   prototypeName: "Welcome prototype",
@@ -449,7 +448,6 @@ function TestPage({
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const { resolvedColorMode: previewTheme } = useHubTheme()
   const review = usePrototypeReview({
-    authenticityToken: PROTOTYPES_SHOW_PAGE_DATA.authenticityToken,
     iframeRef,
     prototypeId: PROTOTYPES_SHOW_PAGE_DATA.prototypeId,
     repositoryId: PROTOTYPES_SHOW_PAGE_DATA.repositoryId,
@@ -653,7 +651,7 @@ describe("PrototypesShowPage()", () => {
       document.querySelector("#prototype-description-edit")
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/1/registration")
     expect(form?.querySelector('[name="_method"]')).toHaveValue("patch")
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("token")
+    expect(form?.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('[name="return_to"]')).toHaveValue("review")
     expect(form?.querySelector('[name="build"]')).toHaveValue("2")
     expect(form?.querySelector('[name="prototype[name]"]')).toHaveValue("Welcome prototype")

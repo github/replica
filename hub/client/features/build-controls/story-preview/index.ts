@@ -1,4 +1,4 @@
-import { installControlsBridge } from "@application/prototype-preview-bridge/controls"
+import { installControlsBridge } from "@utils/install-controls-bridge"
 
 const state = { enabled: true, title: "Build preview", items: 3 }
 

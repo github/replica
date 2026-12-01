@@ -11,7 +11,6 @@ import { DEFAULT_REVIEW_COMMENT_FILTERS } from "./constants"
 import type { PrototypeReviewOptions } from "./types"
 
 export function usePrototypeReview({
-  authenticityToken,
   iframeRef,
   previewTheme,
   reviewCommentsPath,
@@ -61,7 +60,7 @@ export function usePrototypeReview({
       ?.querySelector<HTMLButtonElement>(".review-shell__comments-toggle")
       ?.focus({ preventScroll: true })
   }, [iframeRef, sidebarOpen])
-  const comments = useReviewComments(reviewCommentsPath, authenticityToken, transport)
+  const comments = useReviewComments(reviewCommentsPath, transport)
   const threads = useMemo(
     () => groupReviewCommentsIntoThreads(comments.comments),
     [comments.comments],

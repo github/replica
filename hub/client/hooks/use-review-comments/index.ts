@@ -25,7 +25,6 @@ function threadActivityVersion(commentId: number, comments: ReviewComment[]) {
 /** Loads review data and sends authorized comment changes. */
 export function useReviewComments(
   path: string,
-  authenticityToken: string,
   transport?: ReviewCommentsTransport,
 ): ReviewCommentsState {
   const [mutation, setMutation] = useState<ReviewCommentMutation | null>(null)
@@ -33,7 +32,6 @@ export function useReviewComments(
   const [mutationError, setMutationError] = useState<string | null>(null)
   const reviewState = useReviewCommentsState()
   const reviewClient = useReviewCommentsClient({
-    authenticityToken,
     path,
     onCommentsChanged: reviewState.mergeChangedComments,
     onCommentsLoadFailed: reviewState.markCommentsLoadFailed,

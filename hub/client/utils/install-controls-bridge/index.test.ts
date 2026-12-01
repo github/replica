@@ -2,7 +2,7 @@
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
 import { getControlsRuntime } from "@utils/prototype-controls/controls.mjs"
-import { installControlsBridge } from "./controls"
+import { installControlsBridge } from "."
 import { controlsEnvelope } from "@utils/prototype-controls-protocol"
 
 const origin = "http://127.0.0.1:1234"

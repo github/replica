@@ -49,9 +49,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const composerOpen = selection !== null && !discarding && saved.state !== null
   const notesCount = notes.filter((note) => note.status !== "resolved").length
   const syncError =
-    saved.state?.syncError === "Notes are saved locally until Hub discovers this branch."
-      ? null
-      : saved.state?.syncError
+    saved.state?.syncErrorKind === "branch-undiscovered" ? null : saved.state?.syncError
 
   const receiveSelection = useCallback(
     (anchor: ReviewAnchor) => {
@@ -193,8 +191,18 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         }
         onSelect={(id) => {
           const note = notes.find((item) => item.id === id)
-          if (note && note.route !== route)
-            canvas.onNavigate(new URL(note.route, canvas.prototypeUrl).href)
+          if (!note || note.route === route) return
+          const base = new URL(canvas.prototypeUrl)
+          if (!URL.canParse(note.route, base)) {
+            setMessage(copy.previewUnavailable)
+            return
+          }
+          const destination = new URL(note.route, base)
+          if (destination.origin !== base.origin || destination.username || destination.password) {
+            setMessage(copy.previewUnavailable)
+            return
+          }
+          canvas.onNavigate(destination.href)
         }}
         onFollowUp={(thread, body) =>
           saved.change("follow-up", {

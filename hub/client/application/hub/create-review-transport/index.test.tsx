@@ -37,7 +37,7 @@ describe("createReviewTransport()", () => {
         )
       vi.stubGlobal("fetch", fetchMock)
       const transport = createReviewTransport(window.location.href)
-      const { result } = renderHook(() => useReviewComments(path, "", transport))
+      const { result } = renderHook(() => useReviewComments(path, transport))
       await waitFor(() => expect(result.current.comments).toEqual([comment]))
       expect(result.current.loadFailed).toBe(false)
 
@@ -81,7 +81,7 @@ describe("createReviewTransport()", () => {
       )
     vi.stubGlobal("fetch", fetchMock)
     const transport = createReviewTransport(window.location.href)
-    const { result } = renderHook(() => useReviewComments(path, "", transport))
+    const { result } = renderHook(() => useReviewComments(path, transport))
     await waitFor(() => expect(result.current.comments).toEqual([comment]))
 
     act(() => result.current.refreshComments())

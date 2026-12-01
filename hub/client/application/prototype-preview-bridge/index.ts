@@ -1,4 +1,4 @@
-import { installControlsBridge } from "./controls"
+import { installControlsBridge } from "@utils/install-controls-bridge"
 import { targetIssue } from "@utils/prototype-controls/dom-target.mjs"
 
 type ReviewRoute = { pathname: string; search: string; hash: string }

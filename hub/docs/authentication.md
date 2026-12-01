@@ -62,7 +62,7 @@ With `GITHUB_WEBHOOK_SECRET` set, `POST /api/github/webhooks` accepts signed del
 | `organization`              | `member_removed`          | Removes all of the user's grants.                              |
 | `membership`                | `removed` from a team     | Invalidates all of the user's cached grants.                   |
 | `team`                      | `removed_from_repository` | Invalidates every cached grant for that repository.            |
-| `team`                      | `edited` permission        | Invalidates every cached grant for that repository.            |
+| `team`                      | `edited` permission       | Invalidates every cached grant for that repository.            |
 | `team`                      | `deleted`                 | Invalidates every cached GitHub grant.                         |
 
 The `organization`, `membership`, and `team` events require the App's Organization Members read permission. Enable and subscribe the App webhook to those events; an existing installation also needs the organization owner's approval of any permission update. The setup page lists every required permission and event. GitHub delivers events available to the installed App and its selected repositories; personal installations do not have organization teams. Hub does not rely on team deletion producing separate events for every affected user or repository.
@@ -167,7 +167,7 @@ All administrator routes, the Hub-wide security-audit route, and global session-
 
 Start and sign-out requests require the exact configured application origin. Authentication routes use database-backed per-address-digest rate limits, disable response storage, and omit query, form, and cookie payloads from request completion logs. Callback rate limiting runs before callback parsing.
 
-Home sign-in forms submit native, form-encoded requests without a legacy `authenticity_token` field. The start routes accept only the optional `switch_account=true` choice and reject unknown fields. Exact-origin checks protect these submissions against cross-site requests; OAuth state and the browser-binding cookie protect the callback.
+Hub forms and JSON mutations do not send legacy Rails authenticity tokens or CSRF headers. Exact-origin checks protect mutations against cross-site requests. Home sign-in forms submit native, form-encoded requests; the start routes accept only the optional `switch_account=true` choice and reject unknown fields. OAuth state and the browser-binding cookie protect the callback.
 
 The address digest uses the trusted client address. For HTTPS sign-in, set `HUB_TRUSTED_PROXY_HOPS` to the exact protected proxy-chain length (1–10). Leave it at zero for direct HTTP loopback access.
 

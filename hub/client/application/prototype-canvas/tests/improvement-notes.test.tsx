@@ -48,6 +48,7 @@ function savedNotesFixture(captureFails = false) {
     revision: 0,
     notes: [] as Note[],
     syncError: null as string | null,
+    syncErrorKind: null as "branch-undiscovered" | null | undefined,
     activeBatch: null as string | null,
   }
   fetch.mockImplementation(async (path, options) => {
@@ -371,34 +372,122 @@ describe("App()", () => {
   })
 
   it.each([
-    ["Notes are saved locally until Hub discovers this branch.", false],
-    ["Hub sync failed: Connection refused. Your notes remain saved locally.", true],
-  ])("only hides the informational branch-discovery notice: %s", async (syncError, visible) => {
-    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
-    const { saved } = savedNotesFixture()
-    saved.syncError = syncError
-    const view = render(
-      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
-    )
-    await waitFor(() => expect(saved.revision).toBeGreaterThan(0))
-    const frame = screen.getByTitle("Demo prototype")
-    if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
-    receive(frame, {
-      type: "replica:canvas:ready",
-      protocolVersion: 1,
-      improvementSelection: true,
-      route: { pathname: "/", search: "", hash: "" },
-    })
-    await waitFor(() => expect(screen.getByRole("button", { name: copy.annotate })).toBeEnabled())
-    if (visible) {
-      const alert = await screen.findByText(syncError)
-      expect(alert).toHaveAttribute("role", "alert")
-    } else {
-      expect(screen.queryByText(syncError)).not.toBeInTheDocument()
-    }
-    expect(saved.syncError).toBe(syncError)
-    view.unmount()
-  })
+    {
+      syncError: "Notes are saved locally until Hub discovers this branch.",
+      kind: undefined,
+      visible: true,
+    },
+    {
+      syncError: "Notes are saved locally until Hub discovers this branch.",
+      kind: "branch-undiscovered" as const,
+      visible: false,
+    },
+    {
+      syncError: "Waiting for repository discovery.",
+      kind: "branch-undiscovered" as const,
+      visible: false,
+    },
+    {
+      syncError: "Hub sync failed: Connection refused. Your notes remain saved locally.",
+      kind: null,
+      visible: true,
+    },
+  ])(
+    "uses the error kind rather than copy to suppress a sync notice: $kind $syncError",
+    async ({ syncError, kind, visible }) => {
+      vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+      const { saved } = savedNotesFixture()
+      saved.syncError = syncError
+      saved.syncErrorKind = kind
+      const view = render(
+        <App
+          config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }}
+        />,
+      )
+      await waitFor(() => expect(saved.revision).toBeGreaterThan(0))
+      const frame = screen.getByTitle("Demo prototype")
+      if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
+      receive(frame, {
+        type: "replica:canvas:ready",
+        protocolVersion: 1,
+        improvementSelection: true,
+        route: { pathname: "/", search: "", hash: "" },
+      })
+      await waitFor(() => expect(screen.getByRole("button", { name: copy.annotate })).toBeEnabled())
+      if (visible) {
+        const alert = await screen.findByText(syncError)
+        expect(alert).toHaveAttribute("role", "alert")
+      } else {
+        expect(screen.queryByText(syncError)).not.toBeInTheDocument()
+      }
+      expect(saved.syncError).toBe(syncError)
+      view.unmount()
+    },
+  )
+
+  it.each([
+    {
+      route: "/settings?tab=account#profile",
+      destination: `${origin}/settings?tab=account#profile`,
+    },
+    {
+      route: `${origin}/settings?tab=account#profile`,
+      destination: `${origin}/settings?tab=account#profile`,
+    },
+    { route: "https://untrusted.example/settings", destination: null },
+    { route: "//untrusted.example/settings", destination: null },
+    { route: "http://user:password@localhost:4321/settings", destination: null },
+  ])(
+    "only navigates to a safe same-origin saved note route: $route",
+    async ({ route, destination }) => {
+      const { saved } = savedNotesFixture()
+      saved.notes.push({
+        id: 1,
+        localId: "original",
+        kind: "improvement_note",
+        author: "local",
+        body: "Make the save action clearer.",
+        route,
+        target: "Save",
+        selector: "#save",
+        rect: anchor.rect,
+        thread: { originalStatus: "open", messages: [] },
+        anchor: REVIEW_ANCHOR_SCHEMA.parse(anchor),
+        status: "open",
+        sync: "local",
+        revision: 1,
+      })
+      const onNavigate = vi.fn()
+      const view = render(
+        <ImprovementNotesPrototype
+          canvas={{
+            token: "local",
+            frameRef: { current: null },
+            toolbarTarget: null,
+            prototypeUrl: `${origin}/projects`,
+            hubOpen: false,
+            onOpenNotes: vi.fn(),
+            onNavigate,
+          }}
+        />,
+      )
+
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Open improvement: Make the save action clearer.",
+        }),
+      )
+
+      if (destination) {
+        expect(onNavigate).toHaveBeenCalledExactlyOnceWith(destination)
+        expect(screen.queryByText(copy.previewUnavailable)).not.toBeInTheDocument()
+      } else {
+        expect(onNavigate).not.toHaveBeenCalled()
+        expect(screen.getByText(copy.previewUnavailable)).toHaveAttribute("role", "status")
+      }
+      view.unmount()
+    },
+  )
 
   it("mounts sample threads instead of accessing real improvement notes only with explicit opt-in", async () => {
     const { fetch } = savedNotesFixture()

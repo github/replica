@@ -122,6 +122,7 @@ type ImprovementNotesRecord = {
   batches: ImprovementBatch[]
   owner: NoteOwner | null
   syncError?: string | null
+  syncErrorKind?: "branch-undiscovered" | null
 }
 type ImprovementNotesView = {
   identity: string
@@ -130,6 +131,7 @@ type ImprovementNotesView = {
   profileError: string | null
   currentAuthor: (NoteOwner & { avatarUrl: string | null }) | null
   syncError: string | null
+  syncErrorKind: "branch-undiscovered" | null
   activeBatch: string | null
 }
 type CachedProfile = {
@@ -465,6 +467,13 @@ function checkRecord(value: unknown): ImprovementNotesRecord {
   )
     fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
   const syncError = value.syncError
+  const syncErrorKind = value.syncErrorKind
+  if (
+    syncErrorKind !== undefined &&
+    syncErrorKind !== null &&
+    syncErrorKind !== "branch-undiscovered"
+  )
+    fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
   return {
     revision: value.revision,
     nextId: value.nextId,
@@ -472,6 +481,7 @@ function checkRecord(value: unknown): ImprovementNotesRecord {
     batches,
     owner,
     ...(syncError !== undefined ? { syncError } : {}),
+    ...(syncErrorKind !== undefined ? { syncErrorKind } : {}),
   }
 }
 
@@ -685,6 +695,9 @@ export function createImprovementNotes(
         record.batches.find((batch) => batch.state === "delivery_unknown")?.deliveryError ??
         record.syncError ??
         null,
+      syncErrorKind: record.batches.some((batch) => batch.state === "delivery_unknown")
+        ? null
+        : (record.syncErrorKind ?? null),
       activeBatch:
         record.batches.find((batch) => ["requested", "delivery_unknown"].includes(batch.state))
           ?.id ?? null,
@@ -779,6 +792,7 @@ export function createImprovementNotes(
         fail("The prototype branch changed while saving notes.", 409)
       if (input.revision !== record.revision)
         fail("These notes changed in another panel. Reload before making changes.", 409)
+      record.syncErrorKind = null
       await action(record, current.context, profile)
       record.revision++
       await store.write(`${current.key}.json`, record)
@@ -930,6 +944,10 @@ export function createImprovementNotes(
         }
         const status = await hub.status({ register: false, ...requestOptions })
         if (status.state !== "connected") {
+          record.syncErrorKind =
+            record.notes.length && status.state === "undiscovered" && !status.message
+              ? "branch-undiscovered"
+              : null
           record.syncError = record.notes.length
             ? status.message || "Notes are saved locally until Hub discovers this branch."
             : null

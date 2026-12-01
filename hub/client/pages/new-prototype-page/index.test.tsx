@@ -11,7 +11,6 @@ const PAGE_DATA: NewPrototypePageData = {
   feedbackLabel: "Feedback",
   lightThemeLabel: "Light",
   systemThemeLabel: "System",
-  authenticityToken: "token",
   collapseNavigationLabel: "Collapse sidebar",
   currentUser: { avatarUrl: null, login: "octocat", name: "Octocat" },
   expandNavigationLabel: "Expand sidebar",

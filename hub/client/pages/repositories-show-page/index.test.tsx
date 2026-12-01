@@ -16,7 +16,6 @@ const PAGE_DATA: RepositoriesShowPageData = {
   lightThemeLabel: "Light",
   systemThemeLabel: "System",
   alert: null,
-  authenticityToken: "token",
   clearSearchLabel: "Clear search",
   collapseNavigationLabel: "Collapse sidebar",
   currentUser: { avatarUrl: null, login: "octocat", name: "Octocat" },
@@ -408,7 +407,7 @@ describe("RepositoriesShowPage()", () => {
         `/repositories/2001/prototypes/${index + 2}/registration`,
       )
       expect(form).toHaveAttribute("method", "post")
-      expect(form.querySelector('[name="authenticity_token"]')).toHaveValue("token")
+      expect(form.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
       expect(form.querySelector('[name="_method"]')).toHaveValue("patch")
       expect(form.querySelector('[name="intent"]')).toHaveValue("register_only")
       expect(form.querySelector('[name="return_to"]')).toHaveValue("repository")
@@ -425,7 +424,7 @@ describe("RepositoriesShowPage()", () => {
         `/repositories/2001/prototypes/${index + 2}/branch_banner_dismissal`,
       )
       expect(form).toHaveAttribute("method", "post")
-      expect(form.querySelector('[name="authenticity_token"]')).toHaveValue("token")
+      expect(form.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
       expect(form.querySelector('[name="user_id"]')).toBeNull()
       expect(form.querySelector('[name="prototype[name]"]')).toBeNull()
     }

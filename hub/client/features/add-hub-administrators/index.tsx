@@ -15,14 +15,12 @@ import "./styles.css"
 export function AddHubAdministrators({
   data,
   errorMessage,
-  authenticityToken,
   onSearch,
   onClose,
   pending,
 }: {
   data: AddHubAdministratorsData
   errorMessage?: string | null
-  authenticityToken: string
   onSearch: (query: string) => Promise<HubAdministratorSearchResults>
   onClose: () => void
   pending?: boolean
@@ -198,7 +196,6 @@ export function AddHubAdministrators({
               <input type="hidden" name="operation" value={data.operation} />
             ) : (
               <>
-                <input type="hidden" name="authenticity_token" value={authenticityToken} />
                 <input type="hidden" name="confirmed" value={confirmed ? "1" : "0"} />
               </>
             )}

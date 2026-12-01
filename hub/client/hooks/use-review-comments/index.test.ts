@@ -64,7 +64,7 @@ describe("useReviewComments()", () => {
       )
       .mockResolvedValueOnce(Response.json({ comments: [unread] }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     await act(async () => {
@@ -74,9 +74,10 @@ describe("useReviewComments()", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe(`${REVIEW_COMMENTS_PATH}/1/read`)
     expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
       method: "DELETE",
-      headers: { "X-CSRF-Token": "csrf-token" },
+      headers: { Accept: "application/json" },
     })
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBeUndefined()
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).not.toHaveProperty("X-CSRF-Token")
     expect(result.current.comments).toEqual([COMMENT_2, unread])
   })
 
@@ -93,7 +94,7 @@ describe("useReviewComments()", () => {
       )
       .mockResolvedValueOnce(Response.json({ comments: [unread] }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     await act(async () => {
@@ -128,7 +129,7 @@ describe("useReviewComments()", () => {
         Response.json({ comments: [reacted], nextCursor: null, hasMore: false }),
       )
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
     let read: Promise<ReviewComment | null> | undefined
     await act(async () => {
@@ -154,7 +155,7 @@ describe("useReviewComments()", () => {
       .mockReturnValueOnce(reactionResponse.promise)
       .mockResolvedValueOnce(Response.json({ comments: [COMMENT_1] }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
     let reaction: Promise<ReviewComment | null> | undefined
     await act(async () => {
@@ -186,7 +187,7 @@ describe("useReviewComments()", () => {
         Response.json({ code: "rate_limited", errors: [message], retryAfter: 60 }, { status: 429 }),
       )
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
     await act(async () => {
       expect(await result.current.createReply(1, "Keep this draft")).toBeNull()
@@ -204,7 +205,7 @@ describe("useReviewComments()", () => {
       )
     vi.stubGlobal("fetch", fetchMock)
 
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
 
     await waitFor(() => expect(result.current.comments).toHaveLength(2))
     expect(result.current.comments.map(({ id }) => id)).toEqual([2, 1])
@@ -227,7 +228,7 @@ describe("useReviewComments()", () => {
       )
       .mockResolvedValueOnce(Response.json({ comments: [CREATED_COMMENT] }, { status: 201 }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     let saved: ReviewComment | null = null
@@ -239,7 +240,7 @@ describe("useReviewComments()", () => {
     expect(result.current.comments.map(({ id }) => id)).toEqual([2, 1])
     expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
       method: "POST",
-      headers: { "X-CSRF-Token": "csrf-token" },
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
     })
   })
 
@@ -297,7 +298,7 @@ describe("useReviewComments()", () => {
       .mockResolvedValueOnce(Response.json({ comments: [resolved] }))
       .mockResolvedValueOnce(Response.json({ comments: [COMMENT_1] }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     await act(async () => {
@@ -332,7 +333,7 @@ describe("useReviewComments()", () => {
       .mockResolvedValueOnce(Response.json({ comments: "invalid" }))
     vi.stubGlobal("fetch", fetchMock)
 
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
 
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.loadFailed).toBe(true)
@@ -356,7 +357,7 @@ describe("useReviewComments()", () => {
       .mockResolvedValueOnce(Response.json({ comments: [read] }))
       .mockResolvedValueOnce(Response.json({ comments: [read] }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     await act(async () => {
@@ -411,7 +412,7 @@ describe("useReviewComments()", () => {
       )
       .mockResolvedValueOnce(Response.json({ comments: [reactedReply, root] }, { status: 201 }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     await act(async () => {
@@ -434,7 +435,7 @@ describe("useReviewComments()", () => {
       )
       .mockImplementationOnce(() => refreshResponse.promise)
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     act(() => result.current.refreshComments())
@@ -462,7 +463,7 @@ describe("useReviewComments()", () => {
       .mockResolvedValueOnce(Response.json({ comments: [], nextCursor: null, hasMore: false }))
       .mockImplementationOnce(() => refreshResponse.promise)
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     act(() => result.current.refreshComments())
@@ -485,7 +486,7 @@ describe("useReviewComments()", () => {
       .mockResolvedValueOnce(new Response(null, { status: 500 }))
       .mockImplementationOnce(() => retryResponse.promise)
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loadFailed).toBe(true))
 
     act(() => result.current.refreshComments())
@@ -513,7 +514,7 @@ describe("useReviewComments()", () => {
       .mockImplementationOnce(() => firstRefreshResponse.promise)
       .mockImplementationOnce(() => secondRefreshResponse.promise)
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     act(() => {
@@ -561,7 +562,7 @@ describe("useReviewComments()", () => {
       .mockResolvedValueOnce(Response.json({ comments: [edited] }))
       .mockImplementationOnce(() => canonicalRefreshResponse.promise)
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     act(() => result.current.refreshComments())
@@ -611,7 +612,7 @@ describe("useReviewComments()", () => {
       .mockResolvedValueOnce(Response.json({ comments: [edited] }))
       .mockResolvedValueOnce(Response.json({ comments: [reacted] }, { status: 201 }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     await act(async () => {
@@ -640,7 +641,7 @@ describe("useReviewComments()", () => {
         )
         .mockResolvedValueOnce(new Response(null, { status }))
       vi.stubGlobal("fetch", fetchMock)
-      const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+      const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
       await waitFor(() => expect(result.current.loading).toBe(false))
 
       act(() => result.current.refreshComments())
@@ -659,7 +660,7 @@ describe("useReviewComments()", () => {
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     await act(async () => {
@@ -679,7 +680,7 @@ describe("useReviewComments()", () => {
       )
       .mockResolvedValueOnce(new Response(null, { status: 500 }))
     vi.stubGlobal("fetch", fetchMock)
-    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH, "csrf-token"))
+    const { result } = renderHook(() => useReviewComments(REVIEW_COMMENTS_PATH))
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     act(() => result.current.refreshComments())

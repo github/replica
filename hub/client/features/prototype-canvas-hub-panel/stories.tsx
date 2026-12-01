@@ -56,7 +56,7 @@ function ConnectedDemo({
 }: ComponentProps<typeof PrototypeCanvasHubPanel> & {
   preview?: boolean
   rateLimited?: boolean
-  commentsState?: "single" | "empty" | "loading" | "failed" | "live-failed"
+  commentsState?: "single" | "empty" | "loading" | "failed"
   failure?: "metadata" | "disconnect"
 }) {
   const [ready, setReady] = useState(false)
@@ -99,21 +99,6 @@ function ConnectedDemo({
             { status: 429 },
           ),
         )
-      if (path === "/api/hub/events") {
-        if (commentsState === "live-failed")
-          return Promise.resolve(
-            Response.json({ error: "Live updates are unavailable." }, { status: 503 }),
-          )
-        return Promise.resolve(
-          new Response(
-            new ReadableStream({
-              start(controller) {
-                init?.signal?.addEventListener("abort", () => controller.close(), { once: true })
-              },
-            }),
-          ),
-        )
-      }
       if (path === "/api/hub/comments" || path.startsWith("/api/hub/comments?")) {
         if (commentsState === "loading") return new Promise(() => {})
         if (commentsState === "failed")
@@ -816,14 +801,6 @@ export const CommentsFailed: Story = {
   ...CommentsEmpty,
   render: (args) => <ConnectedDemo {...args} commentsState="failed" />,
 }
-export const LiveUpdatesFailed: Story = {
-  ...CanvasComments,
-  render: (args) => <ConnectedDemo {...args} commentsState="live-failed" />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 1/ }))
-    await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
-  },
-}
 export const ReviewRevisionFailed: Story = {
   ...LocalDraftComments,
   args: {
@@ -832,5 +809,8 @@ export const ReviewRevisionFailed: Story = {
       reviewError: "Could not prepare this checkout for commenting. Retry after reconnecting.",
     },
   },
-  play: LiveUpdatesFailed.play,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 1/ }))
+    await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
+  },
 }

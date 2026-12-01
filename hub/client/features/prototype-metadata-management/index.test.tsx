@@ -72,7 +72,7 @@ HTMLDialogElement.prototype.close = function () {
 
 describe("PrototypeMetadataManagement()", () => {
   it("shows loading instead of empty results while keeping registered edits available", () => {
-    render(<PrototypeMetadataManagement authenticityToken="token" data={data} loading />)
+    render(<PrototypeMetadataManagement data={data} loading />)
     expect(screen.getByRole("status")).toHaveTextContent(data.candidateLoadingLabel)
     expect(screen.queryByText(data.emptyLabel)).not.toBeInTheDocument()
     expect(
@@ -83,14 +83,7 @@ describe("PrototypeMetadataManagement()", () => {
 
   it("offers an explicit retry when the async branch request fails", () => {
     const retry = vi.fn()
-    render(
-      <PrototypeMetadataManagement
-        authenticityToken="token"
-        data={data}
-        loadFailed
-        onRetry={retry}
-      />,
-    )
+    render(<PrototypeMetadataManagement data={data} loadFailed onRetry={retry} />)
     expect(screen.getByText(data.candidateCheckFailedLabel)).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: data.candidateRetryLabel }))
     expect(retry).toHaveBeenCalledOnce()
@@ -99,7 +92,6 @@ describe("PrototypeMetadataManagement()", () => {
     const message = "Could not import .prototype: fix the file or set the start page here."
     render(
       <PrototypeMetadataManagement
-        authenticityToken="token"
         data={{
           ...data,
           unlisted: data.unlisted.map((entry) => ({ ...entry, startPageImportError: message })),
@@ -113,7 +105,6 @@ describe("PrototypeMetadataManagement()", () => {
   it("groups branches and listed prototypes in separate row lists", () => {
     render(
       <PrototypeMetadataManagement
-        authenticityToken="token"
         data={{
           ...data,
           unlisted: [
@@ -154,7 +145,7 @@ describe("PrototypeMetadataManagement()", () => {
   })
 
   it("opens a branch form and returns focus when the dialog closes", () => {
-    render(<PrototypeMetadataManagement authenticityToken="token" data={data} />)
+    render(<PrototypeMetadataManagement data={data} />)
 
     const add = screen.getByRole("button", { name: "Add to Hub: prototype/new" })
     fireEvent.click(add)
@@ -165,7 +156,6 @@ describe("PrototypeMetadataManagement()", () => {
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/2/registration")
     expect(Object.fromEntries(new FormData(form as HTMLFormElement))).toEqual({
       _method: "patch",
-      authenticity_token: "token",
       "prototype[name]": "prototype/new",
       "prototype[description]": "",
       "prototype[start_page]": "",
@@ -177,7 +167,7 @@ describe("PrototypeMetadataManagement()", () => {
   })
 
   it("opens registered details for editing", () => {
-    render(<PrototypeMetadataManagement authenticityToken="token" data={data} />)
+    render(<PrototypeMetadataManagement data={data} />)
 
     fireEvent.click(screen.getByRole("button", { name: "Edit details: prototype/welcome" }))
     const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
@@ -198,7 +188,6 @@ describe("PrototypeMetadataManagement()", () => {
   it("keeps registered edits available when branch checks fail", () => {
     render(
       <PrototypeMetadataManagement
-        authenticityToken="token"
         data={{ ...data, candidateCheckFailed: true, candidatePageCount: 2 }}
       />,
     )
@@ -212,10 +201,7 @@ describe("PrototypeMetadataManagement()", () => {
 
   it("links to eligible pages and marks the current page", () => {
     render(
-      <PrototypeMetadataManagement
-        authenticityToken="token"
-        data={{ ...data, candidatePage: 2, candidatePageCount: 3 }}
-      />,
+      <PrototypeMetadataManagement data={{ ...data, candidatePage: 2, candidatePageCount: 3 }} />,
     )
 
     const pages = screen.getByRole("navigation", { name: data.paginationLabel })
@@ -238,17 +224,12 @@ describe("PrototypeMetadataManagement()", () => {
   })
 
   it("shows no pagination for a single page or an empty set", () => {
-    const { rerender } = render(
-      <PrototypeMetadataManagement authenticityToken="token" data={data} />,
-    )
+    const { rerender } = render(<PrototypeMetadataManagement data={data} />)
 
     expect(screen.queryByRole("navigation", { name: data.paginationLabel })).not.toBeInTheDocument()
 
     rerender(
-      <PrototypeMetadataManagement
-        authenticityToken="token"
-        data={{ ...data, candidatePageCount: 0, unlisted: [] }}
-      />,
+      <PrototypeMetadataManagement data={{ ...data, candidatePageCount: 0, unlisted: [] }} />,
     )
     expect(screen.getByText(data.emptyLabel)).toBeInTheDocument()
     expect(screen.queryByText(data.unlistedDescription)).not.toBeInTheDocument()
@@ -256,9 +237,7 @@ describe("PrototypeMetadataManagement()", () => {
   })
 
   it("keeps the Hub section visible when empty regardless of available branches", () => {
-    const { rerender } = render(
-      <PrototypeMetadataManagement authenticityToken="token" data={{ ...data, registered: [] }} />,
-    )
+    const { rerender } = render(<PrototypeMetadataManagement data={{ ...data, registered: [] }} />)
 
     const listed = screen.getByRole("region", { name: data.registeredHeading })
     expect(within(listed).getByText(data.registeredEmptyLabel)).toBeInTheDocument()
@@ -267,7 +246,6 @@ describe("PrototypeMetadataManagement()", () => {
 
     rerender(
       <PrototypeMetadataManagement
-        authenticityToken="token"
         data={{ ...data, candidatePageCount: 0, unlisted: [], registered: [] }}
       />,
     )

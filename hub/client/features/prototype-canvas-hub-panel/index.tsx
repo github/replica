@@ -177,7 +177,6 @@ export function PrototypeCanvasHubPanel({
   const [selectionFailure, setSelectionFailure] = useState<
     "element-unavailable" | "area-too-small" | "area-unavailable" | null
   >(null)
-  const [liveError, setLiveError] = useState(false)
   const [mutation, setMutation] = useState<ReviewCommentMutation | null>(null)
   const mutationRef = useRef(false)
   const commentMutationRevisionRef = useRef(0)
@@ -491,51 +490,6 @@ export function PrototypeCanvasHubPanel({
     const interval = window.setInterval(() => void loadComments(), 30_000)
     return () => window.clearInterval(interval)
   }, [canLoadComments, loadComments])
-
-  useEffect(() => {
-    if (!prototypeId) return
-    const controller = new AbortController()
-    let retry: number
-    let retryDelay = 5_000
-    async function listen() {
-      const startedAt = Date.now()
-      try {
-        const response = await fetch("/api/hub/events", {
-          headers: { "X-Replica-Canvas-Token": config.token },
-          signal: controller.signal,
-        })
-        if (!response.ok || !response.body) throw new Error("Live review connection unavailable.")
-        setLiveError(false)
-        const reader = response.body.getReader()
-        const decoder = new TextDecoder()
-        let text = ""
-        while (!controller.signal.aborted) {
-          const { value, done } = await reader.read()
-          if (done) throw new Error("Live review connection closed.")
-          text += decoder.decode(value, { stream: true })
-          const events = text.split("\n\n")
-          text = events.pop() || ""
-          for (const event of events) {
-            if (event.startsWith("event: comments\n")) void loadComments()
-            if (event.startsWith("event: error\n"))
-              throw new Error("Live review connection failed.")
-          }
-        }
-      } catch {
-        if (!controller.signal.aborted) setLiveError(true)
-      }
-      if (!controller.signal.aborted) {
-        if (Date.now() - startedAt >= 30_000) retryDelay = 5_000
-        retry = window.setTimeout(() => void listen(), retryDelay)
-        retryDelay = Math.min(retryDelay * 2, 60_000)
-      }
-    }
-    void listen()
-    return () => {
-      controller.abort()
-      window.clearTimeout(retry)
-    }
-  }, [identity, prototypeId, config.token, loadComments])
 
   const sendBridge = useCallback(
     (type: string, payload: Record<string, unknown> = {}) => {
@@ -1494,13 +1448,8 @@ export function PrototypeCanvasHubPanel({
           loading={loading}
           loadFailed={commentsLoadFailed}
           notice={
-            liveError || status?.reviewError || status?.localCommentsError || draftRevisionId ? (
+            status?.reviewError || status?.localCommentsError || draftRevisionId ? (
               <div className="canvas-comments-live-notices">
-                {liveError ? (
-                  <p className="canvas-comments-live-status" role="status">
-                    {copy.commentLiveUpdatesPaused}
-                  </p>
-                ) : null}
                 {status?.reviewError ? (
                   <p className="canvas-comments-live-status">{status.reviewError}</p>
                 ) : null}

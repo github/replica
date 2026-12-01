@@ -25,9 +25,11 @@ export function useWorkspaceRepositoryPermissions(
   const { id: viewerId, provider } = workspace.viewer
   const administerHub = workspace.capabilities?.administerHub
   const repositoryId = workspace.repositoryPermissionsAvailable
-    ? (
-        workspace.repositories.find(({ id }) => id === requestedRepositoryId) ??
-        workspace.repositories[0]
+    ? (requestedRepositoryId === null
+        ? workspace.repositories[0]
+        : workspace.repositories.find(
+            ({ id }) => id.toLowerCase() === requestedRepositoryId.toLowerCase(),
+          )
       )?.id
     : undefined
   const scope = repositoryId

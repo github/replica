@@ -16,7 +16,6 @@ function requireInboxResponse(response: Response) {
 
 export function useNotificationInbox({
   path,
-  authenticityToken,
   initialUnreadCount = 0,
   initialUnreadOnly = false,
   unreadOnly: controlledUnreadOnly,
@@ -27,7 +26,6 @@ export function useNotificationInbox({
   onUnreadCountChange,
 }: {
   path: string | undefined
-  authenticityToken: string
   initialUnreadCount?: number
   initialUnreadOnly?: boolean
   unreadOnly?: boolean
@@ -266,7 +264,7 @@ export function useNotificationInbox({
       const response = await fetch(notification.updatePath, {
         method: "PATCH",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": authenticityToken },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           notification: { read: !notification.read, version: notification.version },
         }),
@@ -311,7 +309,10 @@ export function useNotificationInbox({
     onFilter: setUnreadOnly,
     onToggleRead: (id: number) => {
       const notification = notifications.find((item) => item.id === id)
-      if (!notification) throw new Error("Notification is not in the loaded inbox")
+      if (!notification) {
+        setFailed(true)
+        return
+      }
 
       void toggleRead(notification)
     },

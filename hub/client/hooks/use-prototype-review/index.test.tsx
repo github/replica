@@ -55,7 +55,6 @@ async function openReview({
   )
   const { result } = renderHook(() =>
     usePrototypeReview({
-      authenticityToken: "csrf-token",
       iframeRef,
       previewTheme: "light",
       prototypeId: "1",
