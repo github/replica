@@ -57,7 +57,7 @@ Authors open a running local prototype in the canvas and approve the displayed r
 
 ## Publish the prototype
 
-Publishing needs a configured repository and its existing `.github/workflows/replica.yml` push workflow. Repository creation alone does not configure Hub or create that workflow. Follow the [environment setup guide](https://github.com/github/replica/blob/main/docs/prototype-environment.md) when hosted publishing is requested.
+Publishing needs a configured repository and a selected push workflow that creates Replica artifacts. Repository creation alone does not configure Hub or create a workflow. Follow the [environment setup guide](https://github.com/github/replica/blob/main/docs/prototype-environment.md) when hosted publishing is requested.
 
 Before starting on a new branch, [check the repository's publishing workflow](REPLICA-AGENTS.md#choose-a-prototype-branch) for its `push` filters. For example, `proto/about-sans-serif` matches `proto/**` and uses Hub's automatic registration prefix.
 
