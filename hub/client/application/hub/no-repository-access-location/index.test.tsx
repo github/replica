@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react"
 import { createMemoryRouter, Outlet, RouterProvider, useLoaderData } from "react-router"
-import { describe, expect, it, onTestFinished, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
+import * as hubApplication from "@application/hub-application"
 import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import routeConfig from "../routes"
@@ -75,6 +76,11 @@ function noAccess(login: string | null) {
     { status: 401 },
   )
 }
+
+// The workspace lazy-loads sign-in after setup resets modules; reuse the instance that shares this file's theme context.
+beforeEach(() => {
+  vi.doMock("@application/hub-application", () => hubApplication)
+})
 
 describe("repository access recovery redirects", () => {
   it("registers the public recovery route without a redirect loop", async () => {

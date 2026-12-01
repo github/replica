@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import {
   Outlet,
@@ -22,11 +22,16 @@ import { RouteFeedback } from "@application/hub/route-feedback"
 import { useWorkspaceRepositoryPermissions } from "@application/hub/use-workspace-repository-permissions"
 import { hubWorkspace } from "@application/hub/view-models/hub-workspace"
 import { WorkspaceCompletionContext } from "@application/hub/workspace-completion-context"
-import { HubApplication } from "@application/hub-application"
 import { HubWorkspace } from "@features/hub-workspace"
+import { SessionLoadingPage } from "@pages/session-loading-page"
 
 import type { Route } from "./+types/index"
 import type { WorkspaceRouteHandle } from "./types"
+
+// Signed-in pages rarely need sign-in, so its screen stays out of their first load.
+const HubApplication = lazy(() =>
+  import("@application/hub-application").then((module) => ({ default: module.HubApplication })),
+)
 
 type WorkspaceData = {
   workspace: WorkspaceResponse
@@ -106,7 +111,11 @@ export default function Workspace({ loaderData }: Pick<Route.ComponentProps, "lo
   const match = matches.at(-1)
   const handle = match?.handle as WorkspaceRouteHandle | undefined
   if (!loaderData && !handle?.signedOutEntry) {
-    return <HubApplication signInReturnTo={`${pathname}${search}`} />
+    return (
+      <Suspense fallback={<SessionLoadingPage />}>
+        <HubApplication signInReturnTo={`${pathname}${search}`} />
+      </Suspense>
+    )
   }
   // Either API can observe session expiry while entering Canvas connections.
   if (!loaderData || (handle?.signedOutEntry === "canvas" && match?.loaderData === null)) {

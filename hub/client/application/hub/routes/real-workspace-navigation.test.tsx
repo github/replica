@@ -9,11 +9,12 @@ import {
   type RouteObject,
   type ShouldRevalidateFunction,
 } from "react-router"
-import { describe, expect, it, onTestFinished, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { http, stubHubFetch, type HubHttpHandler } from "@/test/stub-hub-fetch"
 import { stubHubSocket } from "@/test/stub-hub-socket"
 import type { RepositoryRecord, WorkspaceResponse } from "@application/hub/contracts/types"
+import * as hubApplication from "@application/hub-application"
 import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import routes from "../routes"
@@ -201,6 +202,11 @@ function sidebarDestinations() {
     })
     .sort()
 }
+
+// The workspace lazy-loads sign-in after setup resets modules; reuse the instance that shares this file's theme context.
+beforeEach(() => {
+  vi.doMock("@application/hub-application", () => hubApplication)
+})
 
 describe("real workspace navigation", () => {
   it("updates the collapsed sidebar's Inbox dot from navigation without extra Inbox reads", async () => {
@@ -875,7 +881,9 @@ describe("real workspace navigation", () => {
       return permission.pending
     })
 
-    expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Sign in with GitHub" })).toBeVisible(),
+    )
     expect(
       screen.queryByRole("button", { name: "Account menu for @octocat" }),
     ).not.toBeInTheDocument()
