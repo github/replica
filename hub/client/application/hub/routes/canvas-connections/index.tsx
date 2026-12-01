@@ -121,6 +121,10 @@ export default function CanvasConnections({ loaderData }: Route.ComponentProps) 
         }
       : null
   return (
-    <CanvasConnectionScreen page={page} returnTo={canvasConnectionsPath} embedded={!!workspace} />
+    <CanvasConnectionScreen
+      page={page}
+      returnTo={`${canvasConnectionsPath}${search}`}
+      embedded={!!workspace}
+    />
   )
 }
