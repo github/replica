@@ -31,7 +31,7 @@
   min-block-size: 0;
   overflow: auto;
   flex: 1;
-  contain: layout;
+  isolation: isolate;
 }
 
 @media (width < 48rem) {

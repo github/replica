@@ -2,10 +2,13 @@ import { randomBytes } from "node:crypto"
 import express, { type Request, type Response } from "express"
 import { z } from "zod"
 
+import { hostedReviewBridgeSource } from "../../assets/hosted-review-bridge.ts"
 import { hashAuthenticationValue } from "../../domains/authentication/hash-authentication-value/index.ts"
 import type { ArtifactReadResult } from "../../domains/artifacts/create-artifact-storage/types.ts"
 import { contentTypeForBuildPath } from "../../domains/build-artifacts/content-type-for-build-path/index.ts"
 import { normalizeBuildArtifactPath } from "../../domains/build-artifacts/normalize-build-artifact-path/index.ts"
+import { PREVIEW_BRIDGE_PATH } from "../../domains/build-preview/inject-preview-bridge/constants.ts"
+import { injectPreviewBridge } from "../../domains/build-preview/inject-preview-bridge/index.ts"
 import { reserveBuildPreviewBytes } from "../../domains/build-preview/reserve-build-preview-bytes/index.ts"
 import { createLaunchProof } from "../../domains/private-preview/create-launch-proof/index.ts"
 import type { PrivatePreviewSettings } from "../../domains/private-preview/read-settings/index.ts"
@@ -13,6 +16,7 @@ import {
   buildMarkerLifetime,
   grantLifetime,
   maximumPrivatePreviewFileBytes,
+  maximumResumeTokenLength,
   previewStorageKeyPattern,
   previewTokenPattern,
   sessionLifetime,
@@ -46,6 +50,7 @@ const intentForm = z.strictObject({
 const exchangeForm = z.strictObject({
   grant: z.string().max(256),
   page: z.string().max(2048).optional(),
+  resume: z.string().max(maximumResumeTokenLength).optional(),
 })
 const contentPolicy = [
   "default-src 'none'",
@@ -158,6 +163,17 @@ export function createPrivatePreviewReader({
     next()
   })
   app.get("/health", (_request, response) => response.sendStatus(204))
+  if (settings.inline) {
+    // Inline documents load the review bridge, which reports only to the Hub launch shell. It has
+    // no Hub credentials and cannot save; Hub validates every message and writes only from its UI.
+    const reviewBridge = hostedReviewBridgeSource
+      .replace('"__REPLICA_HUB_ORIGIN__"', JSON.stringify(settings.hubOrigin))
+      .replace('"__REPLICA_REVIEW_ENABLED__"', '"true"')
+    app.get(PREVIEW_BRIDGE_PATH, (_request, response) => {
+      response.setHeader("Cache-Control", "private, max-age=300")
+      response.type("text/javascript").send(reviewBridge)
+    })
+  }
   app.post(
     "/__replica/begin/:repositoryId/:runId",
     (request, response, next) => {
@@ -202,13 +218,9 @@ export function createPrivatePreviewReader({
       ensureBrowser(request, response)
       if (framed(request))
         return sendPrivatePreviewMessage(response, settings.hubOrigin, "continuation", continuation)
-      return sendPrivatePreviewForm(
-        response,
-        settings.hubOrigin,
-        address.launchReturn,
-        "continuation",
+      return sendPrivatePreviewForm(response, settings.hubOrigin, address.launchReturn, {
         continuation,
-      )
+      })
     },
   )
   app.post(
@@ -222,7 +234,7 @@ export function createPrivatePreviewReader({
       }
       next()
     },
-    express.urlencoded({ extended: false, limit: "4kb", parameterLimit: 2, inflate: false }),
+    express.urlencoded({ extended: false, limit: "16kb", parameterLimit: 3, inflate: false }),
     async (request, response) => {
       const address = privatePreviewAddress(request.params.repositoryId, request.params.runId)
       const form = exchangeForm.safeParse(request.body)
@@ -239,16 +251,20 @@ export function createPrivatePreviewReader({
         !previewTokenPattern.test(grant)
       )
         return response.sendStatus(404)
-      // A renewal keeps its signed destination beside its challenge; a launch keeps only the challenge.
+      // Hub returns a renewal's signed destination with its grant. The host-only cookie keeps only
+      // the challenge, which binds that destination to the browser that started the renewal.
       const resumeName = `${resumeCookie}-${id}`
       const renewing = readCookie(request, resumeName) !== null
       const name = renewing ? resumeName : `${challengeCookie}-${id}`
-      const [challenge, ...stateParts] = (readCookie(request, name) ?? "").split(".")
-      const resume = renewing ? proof.readResume(stateParts.join("."), address) : null
+      const challenge = readCookie(request, name)
+      const resume =
+        renewing && form.data.resume !== undefined
+          ? proof.readResume(form.data.resume, address)
+          : null
       if (
         !challenge ||
         !previewTokenPattern.test(challenge) ||
-        (!renewing && stateParts.length > 0) ||
+        (!renewing && form.data.resume !== undefined) ||
         (renewing && launchPage !== undefined) ||
         (renewing &&
           (!resume ||
@@ -295,17 +311,27 @@ export function createPrivatePreviewReader({
   )
   app.get("/{*path}", async (request, response) => {
     const matched = readPrivatePreviewAddress(request.path)
-    if (!matched) return response.sendStatus(404)
+    if (!matched) {
+      // A client router can show the mount root without its slash, but only the slashed mount is
+      // served and receives its path-scoped cookies. Redirect by syntax alone, before any lookup.
+      const root = readPrivatePreviewAddress(`${request.path}/`)
+      if (root?.relativePath !== "") return response.sendStatus(404)
+      const queryStart = request.originalUrl.indexOf("?")
+      const query = queryStart < 0 ? "" : request.originalUrl.slice(queryStart)
+      return response.status(308).location(`${root.address.mount}${query}`).end()
+    }
     const { address, relativePath } = matched
     const inFrame = framed(request)
     const document = request.get("sec-fetch-dest") === "document" || inFrame
     const browser = readBrowser(request)
-    // Only a prototype's own navigation renews a Build this browser already opened.
+    // Only a prototype's own navigation, or the viewer's reload, typed address or bookmark in a
+    // top-level tab, renews a Build this browser already opened. Other sites never renew.
     function renew() {
+      const site = request.get("sec-fetch-site")
       if (
         !document ||
         request.method !== "GET" ||
-        request.get("sec-fetch-site") !== "same-origin" ||
+        !(site === "same-origin" || (site === "none" && !inFrame)) ||
         request.get("sec-fetch-mode") !== "navigate" ||
         !request.originalUrl.startsWith(address.mount) ||
         countCookies(request, `${resumeCookie}-`) >= maximumPendingResumes ||
@@ -322,20 +348,12 @@ export function createPrivatePreviewReader({
       const page = `/${request.originalUrl.slice(address.mount.length)}`
       const state = proof.startResume(address, buildId, hashAuthenticationValue(challenge), page)
       if (!state) return null
-      response.cookie(
-        `${resumeCookie}-${state.id}`,
-        `${challenge}.${state.token}`,
-        handoffCookieOptions,
-      )
+      response.cookie(`${resumeCookie}-${state.id}`, challenge, handoffCookieOptions)
       if (inFrame)
         return sendPrivatePreviewMessage(response, settings.hubOrigin, "resume", state.token)
-      return sendPrivatePreviewForm(
-        response,
-        settings.hubOrigin,
-        address.launchReturn,
-        "resume",
-        state.token,
-      )
+      return sendPrivatePreviewForm(response, settings.hubOrigin, address.launchReturn, {
+        resume: state.token,
+      })
     }
     const access =
       browser &&
@@ -386,6 +404,8 @@ export function createPrivatePreviewReader({
         if (stored.status === "not-found") return response.sendStatus(404)
         if (stored.status !== "ok" || stored.bytes.byteLength !== file.byteLength)
           return unavailable(response)
+        const contentType = contentTypeForBuildPath(file.path)
+        let bytes: Uint8Array = stored.bytes
         if (inFrame) {
           response.removeHeader("X-Frame-Options")
           response.setHeader(
@@ -395,10 +415,13 @@ export function createPrivatePreviewReader({
               `frame-ancestors ${settings.hubOrigin}`,
             ),
           )
+          // Only inline documents get the bridge, scoped to this Build's mount; a new tab is unchanged.
+          if (contentType.startsWith("text/html"))
+            bytes = injectPreviewBridge(stored.bytes, address.mount)
         }
-        response.type(contentTypeForBuildPath(file.path))
-        response.setHeader("Content-Length", file.byteLength)
-        return response.end(request.method === "HEAD" ? undefined : stored.bytes)
+        response.type(contentType)
+        response.setHeader("Content-Length", bytes.byteLength)
+        return response.end(request.method === "HEAD" ? undefined : bytes)
       } finally {
         reading = false
         if (closed) release()

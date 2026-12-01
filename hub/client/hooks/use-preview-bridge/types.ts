@@ -37,4 +37,6 @@ export interface PreviewBridgeState {
   cancelSelection: () => void
   clearSelection: () => void
   focusAnchor: (commentId: number) => void
+  /** Opens a page of the same Build in the frame; returns false for any other route. */
+  navigateTo: (route: ReviewRoute) => boolean
 }

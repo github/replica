@@ -14,6 +14,7 @@ export interface PreviewBridgeCommandPayloads {
   "replica:bridge:cancel-selection": Record<string, never>
   "replica:bridge:clear-selection": Record<string, never>
   "replica:bridge:focus-anchor": { commentId: number }
+  "replica:bridge:navigate": { route: ReviewRoute }
   "replica:bridge:resolve-anchors": { replace: boolean; anchors: AnchorReference[] }
 }
 

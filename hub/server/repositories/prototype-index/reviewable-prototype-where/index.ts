@@ -1,9 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 
-/**
- * Shares one eligibility rule between the index and its user choices, so the
- * user filter never offers someone whose prototypes the index would hide.
- */
+/** Prisma eligibility rule for a visible, registered prototype. */
 export function reviewablePrototypeWhere(repository: {
   id: string
   defaultBranch: string

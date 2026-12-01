@@ -112,7 +112,7 @@ async function renderApplication(path: string, handlers: Parameters<typeof stubH
   }
   const [{ default: routes }, { HubThemeProvider }] = await Promise.all([
     import("../routes"),
-    import("@hooks/use-hub-theme"),
+    import("@components/hub-theme-provider"),
   ])
   window.history.replaceState(null, "", path)
   const router = createBrowserRouter(

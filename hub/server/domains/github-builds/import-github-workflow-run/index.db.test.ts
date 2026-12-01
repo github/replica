@@ -604,15 +604,22 @@ describe("importGitHubWorkflowRun", () => {
       const signedOut = await post(hub, address.launchReturn, { resume }, settings.readerOrigin)
       expect(signedOut.status).toBe(303)
       expect(signedOut.headers.get("location")).toBe("/")
-      const renewal = await formValue(
-        await post(hub, address.launchReturn, { resume }, settings.readerOrigin, hubCookie),
-        `${settings.readerOrigin}${address.exchange}`,
-        "grant",
+      const renewalHandoff = await post(
+        hub,
+        address.launchReturn,
+        { resume },
+        settings.readerOrigin,
+        hubCookie,
       )
+      const exchangeAction = `${settings.readerOrigin}${address.exchange}`
+      // Hub returns the signed renewal state beside the grant, as the browser's form would.
+      const renewal = await formValue(renewalHandoff.clone(), exchangeAction, "grant")
+      const echoed = await formValue(renewalHandoff, exchangeAction, "resume")
+      expect(echoed).toBe(resume)
       const renewed = await post(
         reader,
         address.exchange,
-        { grant: renewal },
+        { grant: renewal, resume: echoed },
         settings.hubOrigin,
         `${resumeCookie}; ${browserCookie}`,
       )

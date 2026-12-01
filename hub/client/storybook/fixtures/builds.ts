@@ -2,6 +2,26 @@ import type { BuildsIndexPageData } from "@pages/builds-index-page/types"
 
 import { octocat } from "./users"
 
+function themedWelcomeScreenshot(width: number, height: number, background: string, text: string) {
+  return `data:image/svg+xml,${encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+      <rect width="100%" height="100%" fill="${background}"/>
+      <g fill="${text}" font-family="system-ui">
+        <text x="8%" y="8%" font-size="${width / 22}" font-weight="700">Welcome prototype</text>
+        <text x="8%" y="12%" font-size="${width / 34}">Review the new onboarding flow.</text>
+        <text x="8%" y="92%" font-size="${width / 34}">End of the prototype</text>
+      </g>
+    </svg>
+  `)}`
+}
+
+export const themedBuildScreenshots = {
+  desktopScreenshotUrl: themedWelcomeScreenshot(1440, 1440, "#fff1cf", "#252036"),
+  desktopDarkScreenshotUrl: themedWelcomeScreenshot(1440, 1440, "#142b45", "#edf6ff"),
+  narrowScreenshotUrl: themedWelcomeScreenshot(390, 1000, "#fff1cf", "#252036"),
+  narrowDarkScreenshotUrl: themedWelcomeScreenshot(390, 1000, "#142b45", "#edf6ff"),
+}
+
 export const welcomeScreenshot = `data:image/svg+xml,${encodeURIComponent(`
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800">
     <rect width="1280" height="800" fill="#f6f8fa"/>

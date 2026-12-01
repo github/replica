@@ -4,12 +4,13 @@ import { z } from "zod"
 import { reserveBuildPreviewBytes } from "../../../../../../../domains/build-preview/reserve-build-preview-bytes/index.ts"
 import { trackResponseReservations } from "../../../../../../../integrations/express/track-response-reservations/index.ts"
 import { readHubSessionCookie } from "../../../../../../../integrations/express/read-hub-session-cookie/index.ts"
+import { buildScreenshotSizes } from "../../../../../../../repositories/build-artifacts/types.ts"
 import type { CurrentSessionDependencies } from "../../../../../auth/types.ts"
 import { readProductSession } from "../../../../../product/read-product-session/index.ts"
 import { readProductWithCurrentAuthority } from "../../../../../product/read-product-with-current-authority/index.ts"
 import type { ProductRouteDependencies } from "../../../../../product/types.ts"
 
-const sizeSchema = z.enum(["desktop", "narrow"])
+const sizeSchema = z.enum(buildScreenshotSizes)
 
 /** Serves a Build's stored screenshot from the Hub origin to members who can see it. */
 export function get(

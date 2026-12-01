@@ -44,7 +44,6 @@ describe("Hub retained prototype interactions", () => {
   it("lets a reader use the real Controls overlay and retains its state across Builds", async () => {
     const reader = previewRecords({ canEdit: false, canBranch: false })
     const router = await renderHubFlow(servePreview(reader), `${reader.path}?build=3`)
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
 
     const controls = screen.getByRole("button", { name: "Controls" })
     expect(controls).toHaveAttribute("aria-expanded", "false")
@@ -65,25 +64,11 @@ describe("Hub retained prototype interactions", () => {
     )
   })
 
-  it("does not reopen a dismissed introduction when returning to another Build of the prototype", async () => {
-    const data = previewRecords()
-    const router = await renderHubFlow(servePreview(data), `${data.path}?build=3`)
-    expect(screen.getByRole("dialog", { name: "Welcome" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
-
-    await router.settle(() => router.navigate(`${data.path}/builds`))
-    await router.settle(() => router.navigate(`${data.path}?build=1`))
-
-    expect(screen.getByTitle("Welcome, Build 1 preview")).toBeInTheDocument()
-    expect(screen.queryByRole("dialog", { name: "Welcome" })).not.toBeInTheDocument()
-  })
-
   it("uses only the viewed pathname in the branch prompt while preserving the pinned Build and route", async () => {
     const data = previewRecords()
     const api = servePreview(data)
     const route = { pathname: "/welcome", search: "?step=2", hash: "#heading" }
     const router = await renderHubFlow(api, `${data.path}?build=1`)
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
     fireEvent.click(screen.getByRole("button", { name: "Branch from here" }))
     const brief = screen.getByRole("textbox", { name: "What changes would you like to make?" })
     expect(brief).toHaveFocus()
@@ -131,13 +116,42 @@ describe("Hub retained prototype interactions", () => {
     expect(router.state.location.pathname).toBe(data.path)
   })
 
+  it("does not describe a page in the branch prompt before inline playback is ready", async () => {
+    const data = previewRecords()
+    const buildId = "00000000-0000-4000-8000-000000000003"
+    data.selectedBuild = {
+      ...data.selectedBuild!,
+      previewUrl: null,
+      privatePreviewUrl: `${window.location.origin}/api/private-preview/launch/2001/4001`,
+      privatePreviewBuildId: buildId,
+      inlinePreviewUrl: `/api/private-preview/inline/2001/4001/${buildId}`,
+    }
+    await renderHubFlow(servePreview(data), data.path)
+    expect(screen.getByTitle("Welcome private preview")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Branch from here" }))
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What changes would you like to make?" }),
+      {
+        target: { value: "Make the first step easier." },
+      },
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
+
+    const dialog = await screen.findByRole("dialog", { name: "Continue in Copilot app" })
+    const open = within(dialog).getByRole<HTMLAnchorElement>("link", {
+      name: /open copilot app/i,
+    })
+    const prompt = new URL(new URL(open.href).searchParams.get("open")!).searchParams.get("prompt")
+    expect(prompt).toContain("Make the first step easier.")
+    expect(prompt).not.toContain("viewing the prototype page")
+  })
+
   it("allows a creator to branch without any Build while omitting unavailable preview Controls", async () => {
     const data = previewRecords({ name: "Settings" })
     data.prototype.builds = []
     data.prototype.latestBuild = null
     data.selectedBuild = null
     await renderHubFlow(servePreview(data), data.path)
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
 
     expect(document.querySelector("iframe")).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Controls" })).not.toBeInTheDocument()

@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react"
 import { userEvent, within } from "storybook/test"
 import { describe, expect, it } from "vitest"
 
-import { HubThemeProvider } from "@hooks/use-hub-theme"
+import { HubThemeProvider } from "@components/hub-theme-provider"
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import * as browserStories from "@components/prototype-browser-bar/stories"
 import * as buildStories from "@components/prototype-build-details-dialog/stories"

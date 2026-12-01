@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest"
 
 import { http, stubHubFetch } from "@/test/stub-hub-fetch"
 
+import { authenticatedWorkspace } from "./fixtures/authenticated-workspace"
+import { previewHandlers } from "./fixtures/preview-handlers"
+import { previewRecords } from "./fixtures/preview-records"
 import { renderHubFlow } from "./fixtures/render-hub-flow"
 
 function detailLinks(results: HTMLElement, repositoryId: string) {
@@ -538,6 +541,119 @@ describe("real prototype index", () => {
     expect(await screen.findByRole("region", { name: "Prototypes" })).toBeVisible()
     expect(screen.getByRole("button", { name: "Expand sidebar", expanded: false })).toBeVisible()
   }, 15_000)
+
+  it("uses Hub theme for gallery and responsive saved Build screenshots", async () => {
+    const data = previewRecords({ canBranch: false })
+    const { galleryPath, path, repository, prototype, historical, latest } = data
+    function screenshotUrl(number: number, variant: string) {
+      return `${window.location.origin}/api${path}/builds/${number}/screenshots/${variant}`
+    }
+    function savedBuild(build: typeof historical) {
+      return {
+        ...build,
+        previewUrl: null,
+        privatePreviewUrl: undefined,
+        desktopScreenshotUrl: screenshotUrl(build.number, "desktop"),
+        narrowScreenshotUrl: screenshotUrl(build.number, "narrow"),
+      }
+    }
+    const current = {
+      ...savedBuild(latest),
+      desktopDarkScreenshotUrl: screenshotUrl(latest.number, "desktop-dark"),
+      narrowDarkScreenshotUrl: screenshotUrl(latest.number, "narrow-dark"),
+    }
+    const partial = {
+      ...savedBuild({ ...historical, number: 2 }),
+      desktopDarkScreenshotUrl: screenshotUrl(2, "desktop-dark"),
+    }
+    const older = savedBuild(historical)
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([repository]),
+      ...previewHandlers({
+        ...data,
+        prototype: { ...prototype, builds: [current, partial, older] },
+        selectedBuild: current,
+        showPrototypeInfo: false,
+      }),
+      http.get(`/api${galleryPath}`, () =>
+        Response.json({
+          repository,
+          prototypes: [
+            {
+              ...prototype,
+              builds: [],
+              reviewBuild: {
+                number: current.number,
+                desktopScreenshotUrl: current.desktopScreenshotUrl,
+                desktopDarkScreenshotUrl: current.desktopDarkScreenshotUrl,
+              },
+            },
+          ],
+          authors: [],
+          pagination: { page: 1, pageSize: 24, pageCount: 1, totalCount: 1 },
+        }),
+      ),
+    )
+    const narrowQuery = "(max-width: 40rem)"
+    const matchMedia = window.matchMedia.bind(window)
+    const mediaEvents = new EventTarget()
+    const narrowViewport = {
+      ...matchMedia(narrowQuery),
+      matches: false,
+      addEventListener: mediaEvents.addEventListener.bind(mediaEvents),
+      removeEventListener: mediaEvents.removeEventListener.bind(mediaEvents),
+    }
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      query === narrowQuery ? narrowViewport : matchMedia(query),
+    )
+
+    const router = await renderHubFlow(api, galleryPath)
+    const gallery = screen.getByRole("region", { name: "Prototypes" })
+    function galleryImage() {
+      return within(gallery).getByRole("img", {
+        name: `${prototype.name}, Build ${current.number}`,
+      })
+    }
+    expect(galleryImage()).toHaveAttribute("src", current.desktopScreenshotUrl)
+    fireEvent.click(screen.getByRole("button", { name: "Account menu for @octocat" }))
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Dark" }))
+    expect.soft(galleryImage()).toHaveAttribute("src", current.desktopDarkScreenshotUrl)
+
+    await router.settle(() =>
+      fireEvent.click(within(gallery).getByRole("link", { name: prototype.name })),
+    )
+    function expectSavedScreenshot(url: string) {
+      const image = screen.getByRole("img", { name: "Saved Build screenshot" })
+      // jsdom does not select picture sources; check the first matching source or the image.
+      const source = [...(image.closest("picture")?.querySelectorAll("source") ?? [])].find(
+        ({ media }) => !media || window.matchMedia(media).matches,
+      )
+      const link = screen.getByRole("link", { name: "Open saved screenshot" })
+      expect
+        .soft({
+          image: source?.srcset ?? image.getAttribute("src"),
+          link: link.getAttribute("href"),
+        })
+        .toEqual({ image: url, link: url })
+    }
+
+    expectSavedScreenshot(current.desktopDarkScreenshotUrl)
+    act(() => {
+      narrowViewport.matches = true
+      mediaEvents.dispatchEvent(
+        Object.assign(new Event("change"), { matches: true, media: narrowQuery }),
+      )
+    })
+    expectSavedScreenshot(current.narrowDarkScreenshotUrl)
+    fireEvent.click(screen.getByRole("button", { name: "Use light theme" }))
+    expectSavedScreenshot(current.narrowScreenshotUrl)
+    fireEvent.click(screen.getByRole("button", { name: "Use dark theme" }))
+
+    await router.settle(() => router.navigate(`${path}?build=${partial.number}`))
+    expectSavedScreenshot(partial.narrowScreenshotUrl)
+    await router.settle(() => router.navigate(`${path}?build=${older.number}`))
+    expectSavedScreenshot(older.narrowScreenshotUrl)
+  })
 
   it("sends a member's draft edit in real mode and shows its registration without extra permissions", async () => {
     const repositoryId = "11111111-1111-4111-8111-111111111111"

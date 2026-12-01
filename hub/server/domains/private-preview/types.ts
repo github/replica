@@ -8,7 +8,8 @@ export const grantLifetime = 30_000
 export const sessionLifetime = 8 * 60 * 60_000
 export const buildMarkerLifetime = 24 * 60 * 60_000
 export const resumeTokenPattern = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/
-export const maximumResumeTokenLength = 3500
+// Fits a 2,048-byte renewal path and 2,048-byte query after JSON escaping and signing.
+export const maximumResumeTokenLength = 12_000
 export const readerExchangePath = "/api/private-preview/reader/exchange"
 export const readerAuthorizePath = "/api/private-preview/reader/file"
 

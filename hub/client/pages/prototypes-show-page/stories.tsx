@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
+import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
 import { resolvedAnchor } from "@/storybook/fixtures/review/anchors"
 import {
   defaultReviewFilters,
@@ -37,7 +38,6 @@ const data: PrototypesShowPageData = {
   branchName: "prototype/welcome",
   prototypeName: "Welcome prototype",
   prototypeDescription: "A simpler welcome experience for repository contributors.",
-  showPrototypeInfo: false,
   detailsEditPath: "/repositories/2001/prototypes/1/registration",
   editDetailsLabel: "Edit details",
   editDetailsHeading: "Edit prototype details",
@@ -188,6 +188,7 @@ function reviewState(
       cancelSelection: noop,
       clearSelection: noop,
       focusAnchor: noop,
+      navigateTo: () => false,
     },
     closeThread: noop,
     comments: {
@@ -339,7 +340,6 @@ const meta = {
     iframeRef: createRef<HTMLIFrameElement>(),
     previewTheme: "light",
     review: reviewState(),
-    initialInfoOpen: false,
   },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof PrototypesShowPage>
@@ -379,7 +379,7 @@ export const InlinePrivatePreview: Story = {
   args: {
     data: {
       ...data,
-      selectedBuild: undefined,
+      // Inline playback relays the review bridge, so pins and Comments stay available.
       privatePreviewUrl: "https://hub.example.com/api/private-preview/launch/2001/4001",
       // Storybook frames the static prototype fixture in place of Hub's launch shell.
       inlinePreviewUrl: previewUrl,
@@ -389,6 +389,10 @@ export const InlinePrivatePreview: Story = {
       privatePreviewBuildId: "00000000-0000-4000-8000-000000000003",
       privateReviewLink: "https://hub.example.com/repositories/2001/prototypes/1?build=3",
     },
+    review: reviewState({
+      threads: [singleReviewThread, secondReviewThread],
+      visibleThreads: [singleReviewThread, secondReviewThread],
+    }),
   },
 }
 
@@ -420,10 +424,7 @@ export const ReviewScreenshotFallback: Story = {
     review: reviewState({ bridge: { ...reviewState().bridge, ready: false } }),
     data: {
       ...data,
-      desktopScreenshotUrl: new URL(
-        "/prototype-preview/templates/welcome.png",
-        window.location.href,
-      ).href,
+      ...themedBuildScreenshots,
     },
   },
 }
@@ -463,11 +464,7 @@ export const PreviewHostingUnavailable: Story = {
   },
 }
 
-export const Introduction: Story = {
-  args: { initialInfoOpen: true },
-}
-
-export const ReturningOwner: Story = {}
+export const Default: Story = {}
 
 export const PreviewOnly: Story = {
   render: (args) => <PreviewOnlyStory {...args} />,
@@ -650,11 +647,11 @@ export const DetailsSaveRetry: Story = {
 }
 
 export const ExpandedBranchInput: Story = {
-  args: { initialInfoOpen: false, initialComposerExpanded: true },
+  args: { initialComposerExpanded: true },
 }
 
 export const BranchHandoff: Story = {
-  args: { initialInfoOpen: false, initialComposerExpanded: true },
+  args: { initialComposerExpanded: true },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(
       canvas.getByRole("textbox", { name: data.branchPlaceholder }),

@@ -2,7 +2,7 @@ import { BrowserIcon, CheckIcon, ChevronDownIcon } from "@primer/octicons-react"
 import { useEffect, useRef, useState } from "react"
 import type { KeyboardEvent } from "react"
 
-import { useOptionalHubTheme } from "@hooks/use-hub-theme"
+import { useOptionalHubTheme } from "@hooks/use-optional-hub-theme"
 import { screenshotViewportStyles } from "@utils/screenshot-viewports"
 
 import type { StartingTemplate } from "./types"

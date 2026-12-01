@@ -281,6 +281,12 @@
       )
     }
 
+    if (message.type === "replica:bridge:navigate") {
+      return (
+        hasExactKeys(message.payload, ["route"]) && navigationTarget(message.payload.route) !== null
+      )
+    }
+
     if (message.type === "replica:bridge:resolve-anchors") {
       if (
         !hasExactKeys(message.payload, ["replace", "anchors"]) ||
@@ -303,6 +309,50 @@
     }
 
     return false
+  }
+
+  // A thread route may open only a page of this preview: same origin, inside its Build mount.
+  function navigationTarget(route) {
+    if (
+      !isRoute(route) ||
+      route.pathname.startsWith("//") ||
+      /[\\\u0000-\u001f\u007f]/.test(`${route.pathname}${route.search}${route.hash}`)
+    )
+      return null
+    let url
+    try {
+      url = new URL(`${route.pathname}${route.search}${route.hash}`, location.origin)
+    } catch {
+      return null
+    }
+    if (url.origin !== location.origin || /^\/__replica(?:\/|$)/i.test(url.pathname)) return null
+    if (previewMount) {
+      // The server and its path-scoped cookies serve the mount root only with its slash.
+      if (url.pathname === previewMount.slice(0, -1)) url.pathname = previewMount
+      if (!url.pathname.startsWith(previewMount)) return null
+    }
+    return url
+  }
+
+  function navigateTo(route) {
+    const url = navigationTarget(route)
+    if (!url) return
+    // Saved routes omit Controls parameters, so compare and carry them separately.
+    if (url.pathname === location.pathname && url.search === controlFreeSearch()) {
+      // A hash-router or section change stays in this document.
+      if (url.hash !== location.hash) location.hash = url.hash
+      return
+    }
+    const controls = location.search
+      .slice(1)
+      .split("&")
+      .filter((part) => {
+        const key = new URLSearchParams(part).keys().next().value
+        return key === "rc" || key?.startsWith("rc.")
+      })
+    if (controls.length > 0)
+      url.search = [url.search.slice(1), ...controls].filter(Boolean).join("&")
+    location.assign(url.href)
   }
 
   function createRequestId() {
@@ -1588,6 +1638,11 @@
     }
     if (message.type === "replica:bridge:focus-anchor") {
       focusAnchor(message.payload.commentId, message.requestId)
+      return
+    }
+    if (message.type === "replica:bridge:navigate") {
+      stopSelection(true)
+      navigateTo(message.payload.route)
       return
     }
     if (message.payload.replace) {

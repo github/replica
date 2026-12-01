@@ -39,7 +39,6 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
     previewTheme,
     review,
     reviewUnavailableLabel,
-    initialInfoOpen = data.showPrototypeInfo || Boolean(data.alert),
     initialComposerExpanded = false,
     onNotificationMessageOpened,
     onOpenApp,
@@ -64,7 +63,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   // Inline private playback has no minimized view, so it always stays expanded.
   const minimized = !data.inlinePreviewUrl && (controlledMinimized ?? localMinimized)
   const [infoMode, setInfoMode] = useState<"view" | "edit" | null>(
-    initialInfoOpen ? (data.alert && canEditDetails ? "edit" : "view") : null,
+    data.alert ? (canEditDetails ? "edit" : "view") : null,
   )
   const infoOpen = infoMode !== null
   const [composerExpanded, setComposerExpanded] = useState(initialComposerExpanded)
@@ -80,6 +79,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       : undefined
   const agentReportedUseDialogOpen = agentReportedUseOpen && Boolean(matchingAgentReport)
   const modalOpen = infoOpen || Boolean(submission) || agentReportedUseDialogOpen
+  const desktopScreenshot =
+    previewTheme === "dark"
+      ? (data.desktopDarkScreenshotUrl ?? data.desktopScreenshotUrl)
+      : data.desktopScreenshotUrl
+  const narrowScreenshot =
+    previewTheme === "dark"
+      ? (data.narrowDarkScreenshotUrl ?? data.narrowScreenshotUrl)
+      : data.narrowScreenshotUrl
+  const savedScreenshot = desktopScreenshot ?? narrowScreenshot
   const selectedThread = review?.selectedThread
   const reviewControls: PrototypeWorkspaceHeaderProps["reviewControls"] = review
     ? {
@@ -272,6 +280,51 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       </div>
     ) : null
 
+  // Pins, the conversation and the composer sit over whichever frame runs the review bridge.
+  const reviewOverlays = (
+    <>
+      {review?.showPins ? (
+        <ReviewCommentMarkers
+          threads={review.visibleThreads}
+          resolutions={review.bridge.resolutions}
+          selectedThreadId={review.selectedThreadId}
+          selectionBlocked={review.bridge.selectedAnchor !== null || review.conversationDraftActive}
+          copy={data.reviewComments.copy}
+          onSelect={review.selectThread}
+        />
+      ) : null}
+
+      {conversation}
+
+      {bridge.selectionFailure ? (
+        <div className="review-shell__notice">
+          <HubAlert
+            variant="critical"
+            title={
+              bridge.selectionFailure === "area-too-small"
+                ? data.reviewComments.copy.areaTooSmallLabel
+                : bridge.selectionFailure === "area-unavailable"
+                  ? data.reviewComments.copy.areaUnavailableLabel
+                  : data.reviewComments.copy.selectionFailedLabel
+            }
+            layout="compact"
+          />
+        </div>
+      ) : null}
+
+      {review && bridge.selectedAnchor && review.selectedAnchorPoint ? (
+        <ReviewCommentComposer
+          anchorPoint={review.selectedAnchorPoint}
+          bodyMaximumBytes={data.reviewComments.bodyMaximumBytes}
+          copy={data.reviewComments.copy}
+          creating={review.comments.mutation?.kind === "create"}
+          onSubmit={review.createComment}
+          onDiscard={review.bridge.clearSelection}
+        />
+      ) : null}
+    </>
+  )
+
   return (
     <>
       <div className="review-workspace-layer" data-minimized={minimized}>
@@ -321,11 +374,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                   <div className="review-shell__inline-preview">
                     <iframe
                       key={data.inlinePreviewUrl}
+                      ref={iframeRef}
                       src={data.inlinePreviewUrl}
                       title={`${data.prototypeName} private preview`}
                       sandbox="allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts"
+                      tabIndex={modalOpen ? -1 : undefined}
+                      style={{ colorScheme: previewTheme }}
+                      onLoad={bridge.handleFrameLoad}
                     />
-                    {conversation}
+                    {reviewOverlays}
                   </div>
                 </>
               ) : data.selectedBuild && !minimized ? (
@@ -351,63 +408,23 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                       heading="Interactive preview unavailable"
                       description="Your browser may block this preview when embedded."
                       openUrl={externalAddress}
-                      screenshot={data.desktopScreenshotUrl ?? data.narrowScreenshotUrl}
-                      narrowScreenshot={data.narrowScreenshotUrl}
+                      screenshot={savedScreenshot}
+                      narrowScreenshot={narrowScreenshot}
                     />
                   }
                   minimized={minimized}
                   minimize={{ label: data.minimizeHubLabel, onClick: () => changeMinimized(true) }}
                 >
-                  {review?.showPins ? (
-                    <ReviewCommentMarkers
-                      threads={review.visibleThreads}
-                      resolutions={review.bridge.resolutions}
-                      selectedThreadId={review.selectedThreadId}
-                      selectionBlocked={
-                        review.bridge.selectedAnchor !== null || review.conversationDraftActive
-                      }
-                      copy={data.reviewComments.copy}
-                      onSelect={review.selectThread}
-                    />
-                  ) : null}
-
-                  {conversation}
-
-                  {bridge.selectionFailure ? (
-                    <div className="review-shell__notice">
-                      <HubAlert
-                        variant="critical"
-                        title={
-                          bridge.selectionFailure === "area-too-small"
-                            ? data.reviewComments.copy.areaTooSmallLabel
-                            : bridge.selectionFailure === "area-unavailable"
-                              ? data.reviewComments.copy.areaUnavailableLabel
-                              : data.reviewComments.copy.selectionFailedLabel
-                        }
-                        layout="compact"
-                      />
-                    </div>
-                  ) : null}
-
-                  {review && bridge.selectedAnchor && review.selectedAnchorPoint ? (
-                    <ReviewCommentComposer
-                      anchorPoint={review.selectedAnchorPoint}
-                      bodyMaximumBytes={data.reviewComments.bodyMaximumBytes}
-                      copy={data.reviewComments.copy}
-                      creating={review.comments.mutation?.kind === "create"}
-                      onSubmit={review.createComment}
-                      onDiscard={review.bridge.clearSelection}
-                    />
-                  ) : null}
+                  {reviewOverlays}
                 </PrototypePreview>
               ) : (
                 <div className="review-shell__empty">
-                  {data.desktopScreenshotUrl || data.narrowScreenshotUrl ? (
+                  {savedScreenshot ? (
                     <PreviewUnavailable
                       heading={data.emptyHeading}
                       description={data.emptyLabel}
-                      screenshot={data.desktopScreenshotUrl ?? data.narrowScreenshotUrl}
-                      narrowScreenshot={data.narrowScreenshotUrl}
+                      screenshot={savedScreenshot}
+                      narrowScreenshot={narrowScreenshot}
                     />
                   ) : (
                     <HubEmptyState

@@ -62,10 +62,22 @@ describe("createLaunchProof()", () => {
     { reason: "a reserved reader route", page: "/__replica/exchange/901/1201" },
     { reason: "an absolute URL", page: "https://example.com/" },
     { reason: "an unnormalized path", page: "checkout" },
+    { reason: "traversal before a query", page: "/../admin?step=2" },
+    { reason: "a fragment", page: "/checkout#total" },
+    { reason: "a control character in its query", page: "/checkout?note=a\nb" },
+    { reason: "a query over 2,048 bytes", page: `/checkout?${"q".repeat(2048)}` },
   ])("does not sign a renewal destination with $reason", ({ page }) => {
     expect(
       createLaunchProof(settings).startResume(address, randomUUID(), challenge, page),
     ).toBeNull()
+  })
+
+  it("signs a long renewal query that a start page would refuse", () => {
+    const proof = createLaunchProof(settings)
+    const page = `/${"p".repeat(2047)}?q=C%3A%5CUsers\\&note=%0A&${"q".repeat(2000)}`
+    const token = proof.startResume(address, randomUUID(), challenge, page)!.token
+
+    expect(proof.readResume(token, address)?.page).toBe(page)
   })
 
   it("does not read a renewal state beyond the size limit", () => {

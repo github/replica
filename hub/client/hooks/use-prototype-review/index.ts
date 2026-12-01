@@ -119,7 +119,38 @@ export function usePrototypeReview({
     ? bridge.resolutions.get(selectedThread.root.id)
     : undefined
   const focusedThread = useRef<string | null>(null)
+  const navigatedThread = useRef<string | null>(null)
   const focusAnchor = bridge.focusAnchor
+  const navigateTo = bridge.navigateTo
+  const selectedKey = selectedThread
+    ? `${selectedBuild?.previewUrl}:${selectedThread.root.id}`
+    : null
+  // Only a thread's own Build can open its saved page; other Builds keep their Build link.
+  const selectedThreadOnBuild = selectedThread?.root.buildNumber === selectedBuild?.number
+  // The first resolution after opening a thread decides once: a thread saved on another page of
+  // this Build navigates there, and the focus effect below centers its pin. Later browsing in the
+  // frame, or a route it cannot reach, keeps the "another page" status until it is selected again.
+  useEffect(() => {
+    if (navigatedThread.current !== selectedKey) navigatedThread.current = null
+    if (
+      !selectedThread ||
+      !selectedKey ||
+      !bridge.ready ||
+      !selectedResolution ||
+      navigatedThread.current === selectedKey
+    )
+      return
+    navigatedThread.current = selectedKey
+    if (selectedResolution.status === "route-mismatch" && selectedThreadOnBuild)
+      navigateTo(selectedThread.root.anchor.route)
+  }, [
+    bridge.ready,
+    navigateTo,
+    selectedKey,
+    selectedResolution,
+    selectedThread,
+    selectedThreadOnBuild,
+  ])
   useEffect(() => {
     if (!selectedThread || !bridge.ready) {
       focusedThread.current = null
@@ -171,14 +202,16 @@ export function usePrototypeReview({
   function selectThread(thread: ReviewThread) {
     if (conversationDraftActive && selectedThreadId !== thread.root.id) return
 
-    if (
-      selectedThreadId === thread.root.id &&
-      !conversationDraftActive &&
-      bridge.ready &&
-      (selectedResolution?.status === "resolved" || selectedResolution?.status === "moved")
-    ) {
-      focusAnchor(thread.root.id)
-      return
+    if (selectedThreadId === thread.root.id && !conversationDraftActive && bridge.ready) {
+      if (selectedResolution?.status === "resolved" || selectedResolution?.status === "moved") {
+        focusAnchor(thread.root.id)
+        return
+      }
+      // Selecting the open thread again returns to its page after the viewer navigated away.
+      if (selectedResolution?.status === "route-mismatch" && selectedThreadOnBuild) {
+        navigateTo(thread.root.anchor.route)
+        return
+      }
     }
     setSelectedThreadId(thread.root.id)
   }

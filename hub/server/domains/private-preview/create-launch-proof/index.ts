@@ -32,6 +32,21 @@ const buildMarker = intent
   .pick({ buildId: true, repositoryId: true, runId: true, deadline: true })
   .extend({ browser: z.string().regex(previewTokenPattern) })
 
+const maximumResumeQueryBytes = 2048
+
+// A renewal returns to a page the reader already received. Its path keeps the start-page rules,
+// while its query only needs a size bound and no characters that could end or extend the URL.
+function isResumePage(page: string) {
+  const queryStart = page.indexOf("?")
+  const path = queryStart < 0 ? page : page.slice(0, queryStart)
+  const query = queryStart < 0 ? "" : page.slice(queryStart)
+  return (
+    normalizeStartPage(path) === path &&
+    Buffer.byteLength(query) <= maximumResumeQueryBytes &&
+    !/[\p{Cc}#]/u.test(page)
+  )
+}
+
 /** Signs the browser handoff states that Hub and the reader pass through each other. */
 export function createLaunchProof({
   hubOrigin,
@@ -123,7 +138,7 @@ export function createLaunchProof({
       return { id, buildId, expiresAt: new Date(deadline), challenge: data.challenge }
     },
     startResume(address: PrivatePreviewAddress, buildId: string, challenge: string, page: string) {
-      if (normalizeStartPage(page) !== page) return null
+      if (!isResumePage(page)) return null
       const id = randomUUID()
       const token = seal("resume", {
         id,
@@ -139,8 +154,7 @@ export function createLaunchProof({
     readResume(value: string, address: PrivatePreviewAddress) {
       if (value.length > maximumResumeTokenLength || !resumeTokenPattern.test(value)) return null
       const data = open("resume", value, resume)
-      if (!data || !matches(data, address) || normalizeStartPage(data.page) !== data.page)
-        return null
+      if (!data || !matches(data, address) || !isResumePage(data.page)) return null
       return {
         id: data.id,
         buildId: data.buildId,

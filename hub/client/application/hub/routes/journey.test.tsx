@@ -24,6 +24,18 @@ function editorApi(data = previewRecords()) {
 }
 
 describe("Hub repository journey", () => {
+  it("opens a first-time prototype directly from the list", async () => {
+    const data = previewRecords()
+    const router = await renderHubFlow(editorApi(data), `${data.galleryPath}?view=list`)
+    const results = screen.getByRole("region", { name: "Prototypes" })
+    await router.settle(() =>
+      fireEvent.click(within(results).getByRole("link", { name: data.prototype.name })),
+    )
+
+    expect(screen.getByTitle("Welcome, Build 3 preview")).toBeVisible()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
   it("restores applied search, author, page and view state through back navigation", async () => {
     const { repository, prototype, galleryPath } = previewRecords()
     const author = {
@@ -185,7 +197,6 @@ describe("Hub repository journey", () => {
       }),
     )
     const router = await renderHubFlow(server, `${data.path}?build=1`)
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
     const dialog = screen.getByRole("dialog")
     const heading = within(dialog).getByRole("heading", { level: 2 })
@@ -250,7 +261,6 @@ describe("Hub repository journey", () => {
     const data = previewRecords()
     const server = editorApi(data)
     const router = await renderHubFlow(server, data.path)
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
     const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
     const name = within(dialog).getByRole("textbox", { name: "Name" })
@@ -272,7 +282,6 @@ describe("Hub repository journey", () => {
     const data = previewRecords()
     const server = editorApi(data)
     const router = await renderHubFlow(server, data.path)
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
     const dialog = screen.getByRole("dialog")
     const name = within(dialog).getByRole("textbox", { name: "Name" })

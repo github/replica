@@ -76,7 +76,6 @@ describe("Hub listing management", () => {
 
     await router.settle(() => router.navigate(path))
     expect(screen.getByTitle(`${draft.name}, Build ${latest.number} preview`)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "View prototype" }))
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     expect(
       within(screen.getByRole("dialog")).getByRole("textbox", { name: "Description" }),

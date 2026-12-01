@@ -28,6 +28,7 @@ import type {
 import { lockAuthenticationProvidersForPrototypeEdit } from "../../../../repositories/authentication-providers/lock-authentication-providers-for-prototype-edit/index.ts"
 import { findBuildArtifact } from "../../../../repositories/build-artifacts/find-build-artifact/index.ts"
 import { findBuildPreviewTarget } from "../../../../repositories/build-artifacts/find-build-preview-target/index.ts"
+import type { BuildArtifactUrl } from "../../../../repositories/build-artifacts/types.ts"
 import { findDefaultTemplateBuild } from "../../../../repositories/build-artifacts/find-default-template-build/index.ts"
 import { lockGitHubRepositoryAccessState } from "../../../../repositories/github-repository-access-states/lock-github-repository-access-state/index.ts"
 import { readGitHubRepositoryAccessState } from "../../../../repositories/github-repository-access-states/read-github-repository-access-state/index.ts"
@@ -304,15 +305,9 @@ export function createProductRouteDependencies({
       return true
     })
   // Hub serves screenshots under isolating headers; only the dist needs an isolated Build origin.
-  const buildArtifactUrl =
+  const buildArtifactUrl: BuildArtifactUrl | undefined =
     applicationOrigin && artifactStorage
-      ? (
-          buildId: string,
-          repositoryId: string,
-          prototypeId: string,
-          buildNumber: number,
-          target: "preview" | "desktop" | "narrow",
-        ) => {
+      ? (buildId, repositoryId, prototypeId, buildNumber, target) => {
           const buildPath = `/api/repositories/${repositoryId}/prototypes/${prototypeId}/builds/${buildNumber}`
           if (target !== "preview") {
             return new URL(`${buildPath}/screenshots/${target}`, applicationOrigin).toString()

@@ -63,7 +63,7 @@ export function PrototypeScreen({
     }
   }
   const routeUrl = `${window.location.origin}${location.pathname}`
-  const preview = pageData.selectedBuild && new URL(pageData.selectedBuild.previewUrl)
+  const preview = pageData.selectedBuild && new URL(pageData.selectedBuild.previewUrl, routeUrl)
   const isolated = Boolean(preview && getUrlOrigin(preview.href) !== preview.origin)
   const requestedRoutes = params.getAll("return_path")
   const requestedRoute =
@@ -75,11 +75,15 @@ export function PrototypeScreen({
     pageData.selectedBuild.previewUrl = preview.href
   }
   const inline = pageData.inlinePreviewUrl
-  if (inline && requestedRoute) {
+  if (inline) {
     const shell = new URL(inline, window.location.origin)
-    shell.searchParams.set("route", requestedRoute)
-    if (logicalRequest) shell.searchParams.set("route_kind", "logical")
+    if (requestedRoute) {
+      shell.searchParams.set("route", requestedRoute)
+      if (logicalRequest) shell.searchParams.set("route_kind", "logical")
+    }
     pageData.inlinePreviewUrl = `${shell.pathname}${shell.search}`
+    // The review bridge needs the shell's absolute address to check its origin and Build mount.
+    if (pageData.selectedBuild) pageData.selectedBuild.previewUrl = shell.href
   }
   const transport = useMemo(() => createReviewTransport(routeUrl), [routeUrl])
   const mentionSource = useMemo(
@@ -160,7 +164,7 @@ export function PrototypeScreen({
   const reviewLink = !pageData.privatePreviewUrl
     ? undefined
     : inline && !thread
-      ? // Inline playback cannot report its route, so link to this Build rather than a guess.
+      ? // Inline playback copies a link to this Build, as its label says, rather than its current page.
         privateReviewLink({ baseUrl: routeUrl, buildNumber: data.selectedBuild?.number })
       : privateReviewLink({
           baseUrl: routeUrl,
@@ -244,7 +248,8 @@ export function PrototypeScreen({
         }}
         iframeRef={iframeRef}
         previewTheme={resolvedColorMode}
-        monitorPreview={isolated}
+        // Branch prompts describe a page only after an isolated or inline preview is ready.
+        monitorPreview={isolated || Boolean(inline)}
         review={review}
         onNotificationMessageOpened={messageOpened}
         initialMinimized={pageData.minimizedPreview}

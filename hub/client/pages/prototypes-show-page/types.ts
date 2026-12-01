@@ -20,6 +20,8 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
   privateReviewLink?: string | null
   desktopScreenshotUrl?: string
   narrowScreenshotUrl?: string
+  desktopDarkScreenshotUrl?: string
+  narrowDarkScreenshotUrl?: string
   mentionCandidatesPath?: string
   mentionCopy?: MentionSource["copy"]
   initialCommentId?: number
@@ -28,7 +30,6 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
   controlsIdentity?: string
   prototypeName: string
   prototypeDescription: string | null
-  showPrototypeInfo: boolean
   alert?: string | null
   detailsEditPath?: string
   editDetailsLabel?: string
@@ -121,7 +122,6 @@ export interface PrototypesShowPageProps extends PrototypeDetailsControls {
   review: ReturnType<typeof usePrototypeReview>
   previewBridge?: never
   reviewUnavailableLabel?: never
-  initialInfoOpen?: boolean
   initialComposerExpanded?: boolean
   onNotificationMessageOpened?: (commentId: number) => void
   onOpenApp?: (url: string) => void

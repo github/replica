@@ -48,11 +48,13 @@ function renderHostedPreviewBridge({
   reviewEnabled = true,
   previewTheme = "light",
   anchors = EMPTY_ANCHORS,
+  frameOrigin = PREVIEW_ORIGIN,
 }: {
   previewUrl?: string
   reviewEnabled?: boolean
   previewTheme?: "light" | "dark"
   anchors?: AnchorReference[]
+  frameOrigin?: string
 } = {}) {
   const iframe = document.createElement("iframe")
   document.body.append(iframe)
@@ -73,13 +75,13 @@ function renderHostedPreviewBridge({
         ([command]) => (command as PreviewBridgeCommand).type === type,
       ) ?? []
     if (!command) throw new Error(`Expected ${type} command`)
-    expect(targetOrigin).toBe(PREVIEW_ORIGIN)
+    expect(targetOrigin).toBe(frameOrigin)
     return (command as PreviewBridgeCommand).requestId
   }
 
   function receive(
-    data: PreviewBridgeMessage & { navigationId?: string },
-    { origin = PREVIEW_ORIGIN, source }: { origin?: string; source?: Window } = {},
+    data: (PreviewBridgeMessage & { navigationId?: string }) | { type: string },
+    { origin = frameOrigin, source }: { origin?: string; source?: Window } = {},
   ) {
     act(() => {
       window.dispatchEvent(
@@ -93,7 +95,7 @@ function renderHostedPreviewBridge({
     const requestId = commandId(NAVIGATION_READY)
     expect(postMessage).toHaveBeenLastCalledWith(
       { protocolVersion: 1, requestId, type: NAVIGATION_READY, payload: {} },
-      PREVIEW_ORIGIN,
+      frameOrigin,
     )
     return requestId
   }
@@ -1146,5 +1148,248 @@ describe("usePreviewBridge()", () => {
     act(() => result.current.clearSelection())
     expect(postedMessages.at(-1)?.type).toBe("replica:bridge:clear-selection")
     expect(result.current.selectedAnchor).toBeNull()
+  })
+})
+
+describe("usePreviewBridge() fragment restoration", () => {
+  it("does not return a shared-origin preview to a fragment after a later page load", () => {
+    const { result, receive, postMessage } = renderHostedPreviewBridge({ previewUrl: PREVIEW_URL })
+    function ready() {
+      act(() => result.current.handleFrameLoad())
+      receive({ ...READY_MESSAGE, requestId: "ready" })
+    }
+    ready()
+    expect(result.current.ready).toBe(true)
+
+    // A fragment-only thread route stays in the current document.
+    expect(result.current.navigateTo({ pathname: "/", search: "", hash: "#/settings" })).toBe(true)
+    ready()
+
+    expect(
+      postMessage.mock.calls.filter(
+        ([command]) => (command as PreviewBridgeCommand).type === "replica:bridge:navigate",
+      ),
+    ).toHaveLength(1)
+  })
+})
+
+describe("usePreviewBridge() with inline private playback", () => {
+  const hubOrigin = window.location.origin
+  const inlineUrl = `${hubOrigin}/api/private-preview/inline/2001/4001/00000000-0000-4000-8000-000000000003`
+  const buildRoute = { pathname: `${PREVIEW_MOUNT}checkout`, search: "", hash: "" }
+
+  function renderInline(anchors = EMPTY_ANCHORS) {
+    const bridge = renderHostedPreviewBridge({
+      previewUrl: inlineUrl,
+      frameOrigin: hubOrigin,
+      anchors,
+    })
+    function handshake(mount: string | null, route = buildRoute) {
+      const navigationId = bridge.load()
+      bridge.receive({
+        protocolVersion: 1,
+        requestId: navigationId,
+        navigationId,
+        type: "replica:bridge:preview-mount",
+        payload: { mount },
+      })
+      bridge.receive({
+        ...READY_MESSAGE,
+        requestId: navigationId,
+        navigationId,
+        payload: { route },
+      })
+      return navigationId
+    }
+    return { ...bridge, handshake }
+  }
+
+  it("is ready only for the exact Build mount reported through the launch shell", () => {
+    const { result, handshake, receive, load } = renderInline()
+
+    // The shell has the Hub origin; a reader-origin or legacy reply is not the shell.
+    const navigationId = load()
+    receive(
+      { ...READY_MESSAGE, requestId: navigationId, navigationId },
+      { origin: "https://preview.hub.example.test" },
+    )
+    expect(result.current.ready).toBe(false)
+
+    handshake(null)
+    expect(result.current.ready).toBe(false)
+    handshake("/previews/github/2001/4002/", {
+      ...buildRoute,
+      pathname: "/previews/github/2001/4002/",
+    })
+    expect(result.current.ready).toBe(false)
+    handshake(PREVIEW_MOUNT, { ...buildRoute, pathname: "/previews/github/2001/4002/" })
+    expect(result.current.ready).toBe(false)
+    expect(result.current.route).toBeNull()
+
+    handshake(PREVIEW_MOUNT)
+    expect(result.current.ready).toBe(true)
+    expect(result.current.route).toEqual(buildRoute)
+    expect(result.current.previewMount).toBe(PREVIEW_MOUNT)
+  })
+
+  it("restarts readiness when the launch shell reports a new reader document", () => {
+    const { result, handshake, receive, commandId, postMessage } = renderInline()
+    const first = handshake(PREVIEW_MOUNT)
+    expect(result.current.ready).toBe(true)
+
+    receive({ type: "replica:inline:frame-loaded" }, { origin: "https://preview.hub.example.test" })
+    expect(result.current.ready).toBe(true)
+
+    receive({ type: "replica:inline:frame-loaded" })
+    expect(result.current.ready).toBe(false)
+    const second = commandId(NAVIGATION_READY)
+    expect(second).not.toBe(first)
+    expect(postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: NAVIGATION_READY, requestId: second }),
+      hubOrigin,
+    )
+    // The previous document's reply no longer counts.
+    receive({
+      ...READY_MESSAGE,
+      requestId: first,
+      navigationId: first,
+      payload: { route: buildRoute },
+    })
+    expect(result.current.ready).toBe(false)
+  })
+
+  it("navigates only to a page of the exact Build, through the launch shell", () => {
+    const { result, handshake, postMessage } = renderInline()
+    expect(result.current.navigateTo(buildRoute)).toBe(false)
+    handshake(PREVIEW_MOUNT)
+    postMessage.mockClear()
+
+    for (const pathname of [
+      "/previews/github/2001/4002/checkout",
+      `${PREVIEW_MOUNT}../4002/`,
+      "//evil.example/",
+      "/checkout",
+    ])
+      expect(result.current.navigateTo({ ...buildRoute, pathname })).toBe(false)
+    expect(postMessage).not.toHaveBeenCalled()
+
+    const orders = { pathname: `${PREVIEW_MOUNT}orders`, search: "?status=open", hash: "#latest" }
+    expect(result.current.navigateTo(orders)).toBe(true)
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "replica:bridge:navigate", payload: { route: orders } }),
+      hubOrigin,
+    )
+  })
+
+  it("restarts readiness when Back returns the frame into the Build mount", () => {
+    const { result, handshake, receive, commandId } = renderInline()
+    const navigationId = handshake(PREVIEW_MOUNT)
+    const outside = { pathname: "/previews/github/2001/4002/", search: "", hash: "" }
+    function routeChanged(route: typeof buildRoute, id: string) {
+      receive({
+        ...READY_MESSAGE,
+        type: "replica:bridge:route-changed",
+        requestId: "spa-route-change",
+        navigationId: id,
+        payload: { route },
+      })
+    }
+
+    routeChanged(outside, navigationId)
+    const outsideId = commandId(NAVIGATION_READY)
+    receive({
+      ...READY_MESSAGE,
+      requestId: outsideId,
+      navigationId: outsideId,
+      payload: { route: outside },
+    })
+    expect(result.current.ready).toBe(false)
+
+    // A stale navigation or another out-of-mount route does not restart it.
+    routeChanged(buildRoute, navigationId)
+    routeChanged({ ...outside, pathname: "/previews/github/2001/4003/" }, outsideId)
+    expect(commandId(NAVIGATION_READY)).toBe(outsideId)
+
+    routeChanged(buildRoute, outsideId)
+    const returnId = commandId(NAVIGATION_READY)
+    expect(returnId).not.toBe(outsideId)
+    expect(result.current.ready).toBe(false)
+    receive({
+      protocolVersion: 1,
+      requestId: returnId,
+      navigationId: returnId,
+      type: "replica:bridge:preview-mount",
+      payload: { mount: PREVIEW_MOUNT },
+    })
+    receive({
+      ...READY_MESSAGE,
+      requestId: returnId,
+      navigationId: returnId,
+      payload: { route: buildRoute },
+    })
+    expect(result.current.ready).toBe(true)
+    expect(result.current.route).toEqual(buildRoute)
+  })
+
+  it("restores a requested fragment once after the page reloads without it", () => {
+    const { result, handshake, postMessage } = renderInline()
+    handshake(PREVIEW_MOUNT)
+    const section = { pathname: `${PREVIEW_MOUNT}orders`, search: "", hash: "#latest" }
+    function navigations() {
+      return postMessage.mock.calls.filter(
+        ([command]) => (command as PreviewBridgeCommand).type === "replica:bridge:navigate",
+      )
+    }
+
+    // The mount root is sent with the slash the reader serves.
+    expect(result.current.navigateTo({ ...buildRoute, pathname: PREVIEW_MOUNT.slice(0, -1) })).toBe(
+      true,
+    )
+    expect(navigations().at(-1)?.[0]).toMatchObject({
+      payload: { route: { ...buildRoute, pathname: PREVIEW_MOUNT } },
+    })
+    handshake(PREVIEW_MOUNT, { ...buildRoute, pathname: PREVIEW_MOUNT })
+
+    expect(result.current.navigateTo(section)).toBe(true)
+    // A reader renewal returns to the page without its fragment.
+    handshake(PREVIEW_MOUNT, { ...section, hash: "" })
+    expect(navigations()).toHaveLength(3)
+    expect(navigations().at(-1)).toEqual([
+      expect.objectContaining({ payload: { route: section } }),
+      hubOrigin,
+    ])
+
+    handshake(PREVIEW_MOUNT, { ...section, hash: "" })
+    expect(navigations()).toHaveLength(3)
+  })
+
+  it("drops the route and rejects anchors after the frame leaves the Build mount", () => {
+    const { result, handshake, receive, commandId } = renderInline([ANCHOR_REFERENCE])
+    const navigationId = handshake(PREVIEW_MOUNT)
+    act(() => result.current.startElementSelection())
+    const selection = {
+      protocolVersion: 1,
+      requestId: commandId("replica:bridge:select-element"),
+      navigationId,
+      type: "replica:bridge:element-selected",
+      payload: { anchor: { ...ANCHOR_REFERENCE.anchor, route: buildRoute } },
+    } as const
+
+    const outside = { pathname: "/previews/github/2001/4002/", search: "", hash: "" }
+    receive({
+      ...READY_MESSAGE,
+      type: "replica:bridge:route-changed",
+      requestId: "spa-route-change",
+      navigationId,
+      payload: { route: outside },
+    })
+    expect(result.current.route).toBeNull()
+    expect(result.current.ready).toBe(false)
+    receive(selection)
+    receive({ ...selection, payload: { anchor: { ...selection.payload.anchor, route: outside } } })
+    expect(result.current.selectedAnchor).toBeNull()
+
+    handshake(PREVIEW_MOUNT, outside)
+    expect(result.current.ready).toBe(false)
   })
 })
