@@ -58,6 +58,9 @@ With `GITHUB_WEBHOOK_SECRET` set, `POST /api/github/webhooks` accepts signed del
 | `installation`              | `unsuspend`               | Syncs repositories.                                            |
 | `installation_repositories` | `added`                   | Syncs repositories.                                            |
 | `installation_repositories` | `removed`                 | Disconnects the removed repositories and removes their grants. |
+| `repository`                | `deleted`                 | Disconnects the repository and removes its grants.             |
+| `repository`                | `transferred`             | Disconnects the repository, removes its grants, then reloads installation access and its current name. |
+| `repository`                | `publicized`, `privatized` | Invalidates the repository's cached grants and reloads installation access. |
 | `member`                    | `removed`                 | Removes the user's grant for that repository.                  |
 | `organization`              | `member_removed`          | Removes all of the user's grants.                              |
 | `membership`                | `removed` from a team     | Invalidates all of the user's cached grants.                   |
@@ -66,6 +69,8 @@ With `GITHUB_WEBHOOK_SECRET` set, `POST /api/github/webhooks` accepts signed del
 | `team`                      | `deleted`                 | Invalidates every cached GitHub grant.                         |
 
 The `organization`, `membership`, and `team` events require the App's Organization Members read permission. Enable and subscribe the App webhook to those events; an existing installation also needs the organization owner's approval of any permission update. The setup page lists every required permission and event. GitHub delivers events available to the installed App and its selected repositories; personal installations do not have organization teams. Hub does not rely on team deletion producing separate events for every affected user or repository.
+
+Repository creation, rename, default-branch edits, archiving, and unarchiving reload the installation's repository list from GitHub rather than trusting payload metadata. An `installation_target.renamed` event reloads repository names after an account rename. Stable GitHub repository IDs preserve existing prototypes, Builds, and reviews. Transfers and visibility changes invalidate cached user access before reloading the installation; users sign in again to restore effective permissions. If that reload fails, access stays revoked and redelivery retries the reload.
 
 Team events do not identify every affected access path, and Hub does not retain the user token or the team that supplied a grant. Removing one team path therefore invalidates cached grants rather than asserting that direct or other team access is gone. For a team membership removal, Hub invalidates all of that user's cached grants. For a team-to-repository removal or repository permission edit, Hub invalidates that repository's grants for every GitHub user with a cached grant, including users with independent access. If a membership event has no member or a team-to-repository event has no repository or repository ID, Hub invalidates all cached GitHub grants, as it does for a team deletion. These events do not disconnect repositories or delete their prototypes, Builds, or reviews. The next GitHub sign-in refreshes effective access, including direct and other team paths. Events that add team access do not grant access in Hub; users must sign in with GitHub to load it.
 

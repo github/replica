@@ -61,6 +61,7 @@ Use the functions under `server/integrations/bullmq/`:
 | `migrateJobDatabase(databaseUrl)`                      | Explicitly migrate BullMQ's schema and close the migration connection.                                                                   |
 | `createJobQueue(options)`                              | Open a client for one named PostgreSQL queue. The caller must close it.                                                                  |
 | `enqueueJob(queue, definition, payload, options)`      | Validate JSON payload data and enqueue work with job-specific retries and optional delay, priority, or job ID. Failure rejects the call. |
+| `enqueueRecoverableJob(queue, definition, payload, jobId, options)` | Keep queued or active work, or atomically retry finished work with its retained payload and a fresh attempt budget. Use one stable ID for the same work. |
 | `createJobProcessor(definition, process, shouldRetry)` | Bind typed execution to runtime payload validation. Invalid stored payloads fail permanently.                                            |
 | `createJobWorker(options)`                             | Construct a stopped consumer for registered processors. The caller starts and closes it. Duplicate processor names are rejected.         |
 | `upsertJobSchedule(queue, schedule)`                   | Validate and register an interval or timezone-explicit cron schedule on `scheduled`.                                                     |

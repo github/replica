@@ -1,6 +1,6 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 
-const active = ["pending", "requesting", "waiting"] as const
+import { active, batchSize } from "./constants.ts"
 
 /**
  * Ends active redeliveries that GitHub delivered or the Hub already processed, then
@@ -15,23 +15,40 @@ export async function settleGitHubWebhookRedeliveries(
     staleBefore,
   }: { deliveredIds: string[]; maximumAttempts: number; now: Date; staleBefore: Date },
 ): Promise<void> {
-  const activeIds = (
-    await database.gitHubWebhookRedelivery.findMany({
-      select: { id: true },
-      where: { state: { in: [...active] } },
+  for (let offset = 0; offset < deliveredIds.length; offset += batchSize) {
+    await database.gitHubWebhookRedelivery.updateMany({
+      data: { state: "succeeded", failureCode: null },
+      where: {
+        id: { in: deliveredIds.slice(offset, offset + batchSize) },
+        state: { in: [...active] },
+      },
     })
-  ).map(({ id }) => id)
-  const received = await database.gitHubWebhookDelivery.findMany({
-    select: { id: true },
-    where: { id: { in: activeIds } },
-  })
-  await database.gitHubWebhookRedelivery.updateMany({
-    data: { state: "succeeded", failureCode: null },
-    where: {
-      id: { in: [...deliveredIds, ...received.map(({ id }) => id)] },
-      state: { in: [...active] },
-    },
-  })
+  }
+  let after: string | undefined
+  while (true) {
+    const batch = await database.gitHubWebhookRedelivery.findMany({
+      select: { id: true },
+      where: { state: { in: [...active] }, ...(after ? { id: { gt: after } } : {}) },
+      orderBy: { id: "asc" },
+      take: batchSize,
+    })
+    if (batch.length === 0) break
+    const received = await database.gitHubWebhookDelivery.findMany({
+      select: { id: true },
+      where: { id: { in: batch.map(({ id }) => id) } },
+    })
+    if (received.length) {
+      await database.gitHubWebhookRedelivery.updateMany({
+        data: { state: "succeeded", failureCode: null },
+        where: {
+          id: { in: received.map(({ id }) => id) },
+          state: { in: [...active] },
+        },
+      })
+    }
+    after = batch[batch.length - 1]?.id
+    if (batch.length < batchSize) break
+  }
   await database.gitHubWebhookRedelivery.updateMany({
     data: { state: "failed", failureCode: "window_expired" },
     where: { expiresAt: { lte: now }, state: { in: [...active] } },
