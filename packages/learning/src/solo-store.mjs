@@ -83,11 +83,11 @@ export async function inspectSoloStore(directory) {
     if (environment.legacyScope?.host !== "github.com")
       throw new LearningError(
         "solo_store_unusable",
-        "This checkout has neither a local learning ID nor a GitHub origin. Check its origin and .replica/learning/config.json, then rerun Solo setup.",
+        "This checkout has neither a local learning ID nor a GitHub origin. Check its origin and .replica/learning/config.json, then rerun local learning setup.",
       )
     throw new LearningError(
       "solo_identity_unresolved",
-      "Start Solo in this checkout with the Copilot CLI command printed by setup, then reload.",
+      "Start local learning mode in this checkout with the Copilot CLI command printed by setup, then reload.",
     )
   }
   return { repositoryScope, storeKey }
@@ -101,7 +101,7 @@ export async function withSoloStore({ directory, repository, storeKey, historica
     if (current.storeKey !== storeKey || (!historical && current.repositoryScope !== repository))
       throw new LearningError(
         "repository_scope_unavailable",
-        "The Solo learning store changed. Reload before trying again.",
+        "The local learning store changed. Reload before trying again.",
       )
     // Only operation-status can read a historical scope, never a different provider.
     return run({

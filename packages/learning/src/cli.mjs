@@ -76,7 +76,7 @@ Inspect
                                   recalled; --purpose instruction shows what agents see
   show <memory-id> [--history] [--purpose <p>]
                                   One learning, its evidence, and its digests
-  operation-status <memory-id> --operation-id <uuid>
+  operation-status <memory-id> --operation-id <uuid> [--dismissal <proposal-id>]
                                   Whether one host decision operation is in intact history
   verify                          Re-check every record's schema, digest, and history
   migrate                         Set up PostgreSQL using REPLICA_LEARNING_MIGRATION_DATABASE_URL
@@ -226,6 +226,7 @@ const OPTIONS = {
   grant: { type: "string", multiple: true },
   "expected-origin": { type: "string" },
   "solo-store": { type: "string" },
+  dismissal: { type: "string" },
   wait: { type: "boolean" },
   "require-session-evaluation": { type: "boolean" },
   "automatic-analysis": { type: "boolean" },
@@ -407,7 +408,7 @@ export async function main(
       requestBudget,
     }
     if (positionals[0] === "inspect-solo-store") {
-      if (!values.dir) throw new UsageError("Inspect a Solo store with --dir.")
+      if (!values.dir) throw new UsageError("Inspect a local learning store with --dir.")
       const identity = await inspectSoloStore(path.resolve(cwd, values.dir))
       out(identity, identity.repositoryScope)
       return 0
@@ -429,10 +430,17 @@ export async function main(
           "recall",
           "observations",
           "show",
+          "usage",
+          "outcomes",
+          "updates",
+          "apply-update",
+          "dismiss-update",
         ].includes(positionals[0]) ||
         !/^sha256:[a-f0-9]{64}$/.test(values["solo-store"])
       )
-        throw new UsageError("Use the inspected Solo store key with --dir and --repository.")
+        throw new UsageError(
+          "Use the inspected local learning store key with --dir and --repository.",
+        )
       return (
         (await withSoloStore(
           {
@@ -1483,7 +1491,22 @@ async function operationStatus(session) {
   const operationId = session.values["operation-id"]
   if (!operationId) throw new UsageError("Name the host operation with --operation-id.")
   const { store } = await open(session)
-  const result = await store.findMemoryOperation(context(session, actor(session)), id, operationId)
+  const principal = context(session, actor(session))
+  const proposal = session.values.dismissal
+  // A dismissal doesn't change the learning. Check its own receipt without
+  // returning proposal wording from a historical Solo scope.
+  const result = proposal
+    ? {
+        state: (await store.updatesFor(principal, { memoryId: id })).some(
+          (item) =>
+            item.id === proposal &&
+            item.state === "dismissed" &&
+            item.decision?.operationId === operationId,
+        )
+          ? "dismissed"
+          : null,
+      }
+    : await store.findMemoryOperation(principal, id, operationId)
   session.out(
     result,
     result.state ? `${operationId}: ${result.state}` : `${operationId}: not found`,

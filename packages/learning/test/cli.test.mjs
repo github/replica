@@ -383,6 +383,8 @@ describe("replica-learning CLI: the first learning milestone", () => {
       await ok(repo, ["inspect-solo-store", "--dir", directory, "--json"])
     ).json()
     const store = ["--dir", directory, "--repository", repositoryScope, "--solo-store", storeKey]
+    const usage = ["usage", "--commit", "a".repeat(40), "--json", ...store]
+    assert.deepEqual((await ok(repo, usage)).json(), { reports: [] })
     const operationId = randomUUID()
     const decision = [
       "accept",
@@ -424,6 +426,7 @@ describe("replica-learning CLI: the first learning milestone", () => {
       writeFileSync(configPath, JSON.stringify(switched))
     })
     assert.match((await lateDecision).stderr, /repository_scope_unavailable/)
+    assert.match((await cli(repo, usage)).stderr, /repository_scope_unavailable/)
 
     function receipt(id) {
       return ["operation-status", proposal.id, "--operation-id", id, "--json", ...store]
@@ -3727,8 +3730,7 @@ describe("replica-learning CLI: guard rails", () => {
     }
   })
 
-  it("offers update commands when MCP elicitation is unavailable", async () => {
-    const repo = checkout("mcp-update-review-no-elicitation")
+  async function acceptedWithUpdates(repo) {
     const { grant, proposal } = await learnFromReviews(repo)
     await ok(repo, [
       "accept",
@@ -3801,6 +3803,67 @@ describe("replica-learning CLI: guard rails", () => {
     } finally {
       await store.close()
     }
+    return { grant, proposal, update, laterUpdate }
+  }
+
+  it("reviews an update in the pinned Solo store and recovers only its own dismissal", async () => {
+    const repo = realpathSync(checkout("solo-update-recovery"))
+    const { proposal, update, laterUpdate } = await acceptedWithUpdates(repo)
+    const directory = path.join(repo, ".replica", "learning")
+    const { repositoryScope, storeKey } = (
+      await ok(repo, ["inspect-solo-store", "--dir", directory, "--json"])
+    ).json()
+    const store = [
+      "--dir",
+      directory,
+      "--repository",
+      repositoryScope,
+      "--solo-store",
+      storeKey,
+      "--json",
+    ]
+    const operationId = randomUUID()
+    assert.equal((await ok(repo, ["outcomes", proposal.id, ...store])).json().outcomes.length, 2)
+    assert.equal((await ok(repo, ["updates", proposal.id, ...store])).json().updates.length, 2)
+    await ok(repo, [
+      "dismiss-update",
+      update.proposal.id,
+      "--by",
+      "github:ana-designer",
+      "--reason",
+      "Keep it.",
+      "--operation-id",
+      operationId,
+      ...store,
+    ])
+    const configPath = path.join(directory, "config.json")
+    const config = JSON.parse(readFileSync(configPath, "utf8"))
+    writeFileSync(configPath, JSON.stringify({ ...config, localRepository: { id: randomUUID() } }))
+    assert.match(
+      (await cli(repo, ["updates", proposal.id, ...store])).stderr,
+      /repository_scope_unavailable/,
+    )
+    async function receipt(id, operation) {
+      return (
+        await ok(repo, [
+          "operation-status",
+          proposal.id,
+          "--operation-id",
+          operation,
+          "--dismissal",
+          id,
+          ...store,
+        ])
+      ).json()
+    }
+    assert.deepEqual(await receipt(update.proposal.id, operationId), { state: "dismissed" })
+    assert.deepEqual(await receipt(laterUpdate.proposal.id, operationId), { state: null })
+    assert.deepEqual(await receipt(update.proposal.id, randomUUID()), { state: null })
+  })
+
+  it("offers update commands when MCP elicitation is unavailable", async () => {
+    const repo = checkout("mcp-update-review-no-elicitation")
+    const { grant, proposal, update, laterUpdate } = await acceptedWithUpdates(repo)
 
     const mcp = await connect(repo, ["--actor", "agent:copilot", "--grant", grant.id])
     try {
