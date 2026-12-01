@@ -30,6 +30,58 @@ describe("PrototypeWorkspaceHeader()", () => {
     )
   })
 
+  it("names each Build option with its status while showing only progress or failure icons", () => {
+    render(
+      <HubThemeProvider>
+        <PrototypeWorkspaceHeader
+          {...story.args}
+          data={{
+            ...story.args.data,
+            buildOptions: [
+              {
+                number: 1,
+                label: "v1",
+                path: "?build=1",
+                state: "successful",
+                stateLabel: "Successful",
+              },
+              { number: 2, label: "v2", path: null, state: "queued", stateLabel: "Queued" },
+              { number: 3, label: "v3", path: null, state: "running", stateLabel: "Running" },
+              { number: 4, label: "v4", path: null, state: "failed", stateLabel: "Failed" },
+              { number: 5, label: "v5", path: null, state: "superseded", stateLabel: "Superseded" },
+              { number: 6, label: "v6", path: "?build=6", state: "successful" },
+            ],
+          }}
+        />
+      </HubThemeProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: /Choose build/ }))
+    const menu = screen.getByRole("menu", { name: "Choose build" })
+    for (const name of [
+      "v1 Successful",
+      "v2 Queued",
+      "v3 Running",
+      "v4 Failed",
+      "v5 Superseded",
+      "v6",
+    ]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument()
+    }
+    expect(within(menu).queryByText("Failed")).not.toBeInTheDocument()
+    expect(
+      within(menu).getByRole("menuitem", { name: "v3 Running" }).querySelector(".hub-spinner"),
+    ).not.toBeNull()
+    expect(
+      within(menu).getByRole("menuitem", { name: "v4 Failed" }).querySelector("svg"),
+    ).not.toBeNull()
+    expect(
+      within(menu)
+        .getByRole("menuitem", { name: "v1 Successful" })
+        .querySelector("svg, .hub-spinner"),
+    ).toBeNull()
+  })
+
   it("does not announce an unavailable latest Build as the current page", () => {
     render(
       <HubThemeProvider>

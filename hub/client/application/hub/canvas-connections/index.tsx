@@ -16,7 +16,7 @@ export function CanvasConnectionScreen({
 }) {
   const fetcher = useFetcher<{ error?: string; notice?: string }>()
   const { pathname, search } = useLocation()
-  if (!page) return <HubApplication canvasReturnTo={returnTo} />
+  if (!page) return <HubApplication signInReturnTo={returnTo} />
   const busy = fetcher.state !== "idle"
   return (
     <FormBoundary

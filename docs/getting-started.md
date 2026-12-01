@@ -2,13 +2,13 @@
 
 Create an interactive local prototype with GitHub Copilot and your team's design guidance. This guide helps you join a shared prototype repository, open its local canvas, and add controls.
 
-Hub is being rebuilt. Hosted publishing, sharing, comments, and deployment are not available yet. The starter and local canvas do not require Hub. To create a repository rather than join an existing one, follow [prototype repository setup](prototype-repository-setup.md).
+The starter and local canvas do not require Hub. A team with a configured Hub can publish Builds through its repository workflow, open hosted previews, and review saved Builds. Public sharing is a separate operator opt-in. The rebuilt Hub remains on `build/hub/new` while it awaits integration into `main`. To create a repository rather than join an existing one, follow [prototype repository setup](prototype-repository-setup.md).
 
 ## 1. Download the GitHub Copilot app
 
 Download the [GitHub Copilot app](https://github.com/features/ai/github-app), install it, and follow its sign-in instructions.
 
-You also need [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Install the Node.js version required by your team's prototyping repository; npm comes with Node.js. If you are creating a new starter on native Windows, use [Git for Windows with Git Bash](prototype-repository-setup.md#2-create-the-independent-starter).
+You also need [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Install the Node.js version required by your team's prototyping repository; npm comes with Node.js. If you are creating a new starter on native Windows, use [Git for Windows with Git Bash](prototype-repository-setup.md#2-choose-and-create-the-independent-starter).
 
 The canvas preview workflow supports macOS and Linux. Server discovery requires `lsof` on the machine running the canvas extension; install it with your system's package manager if it is missing. **Start dev server** is supported only on macOS and Linux.
 
@@ -66,7 +66,7 @@ to clear the search. Keep this separate from our live product.
 
 Open the canvas and choose **Connect** beside your prototype's server. If none is running, choose **Start dev server**. If startup fails, ask Copilot to explain the error before changing anything.
 
-Verify that the local prototype renders and responds to the intended interactions. The canvas may display Hub publishing controls, but the new Hub does not support them yet. See [Hub status](../hub/README.md).
+Verify that the local prototype renders and responds to the intended interactions. If your team has configured Hub, connect the canvas before using its publishing or saved-review controls. Local preview and Controls remain available without that connection. See [Hub status](../hub/README.md).
 
 ## 5. Add controls
 
@@ -83,4 +83,4 @@ panel rather than adding settings to the product UI.
 
 After Copilot adds the definitions, reload the preview and open **Controls**, the sliders icon in the canvas toolbar. Change each setting and check that the prototype responds. **Reset all controls** restores the defaults.
 
-Controls work locally without Hub. The [starter Controls guide](../starter/README.md#prototype-controls) covers authoring and recovery. If a control is disabled or reports an error, ask Copilot to investigate the displayed reason rather than assuming the change took effect.
+Controls work locally without Hub. The [starter Controls guide](../starters/shared/REPLICA.md#prototype-controls) covers authoring and recovery. If a control is disabled or reports an error, ask Copilot to investigate the displayed reason rather than assuming the change took effect.

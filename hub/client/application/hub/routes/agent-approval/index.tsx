@@ -83,7 +83,7 @@ export function meta() {
 export default function AgentApproval({ loaderData }: Route.ComponentProps) {
   const fetcher = useFetcher<{ error?: string }>()
   const { pathname } = useLocation()
-  if (!loaderData.page) return <HubApplication canvasReturnTo={loaderData.browserPath} />
+  if (!loaderData.page) return <HubApplication signInReturnTo={loaderData.browserPath} />
   const busy = fetcher.state !== "idle"
   return (
     <FormBoundary

@@ -1,0 +1,2 @@
+# id	source-directory	display-name	description
+minimal	starters/minimal	Minimal	A small React app with TanStack Router and no component library.

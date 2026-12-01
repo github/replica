@@ -128,8 +128,10 @@ appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "
         },
       })
 
-      expect(scaffoldArguments).toEqual([[createPrototypeScript, expect.any(String)]])
-      const checkout = scaffoldArguments[0]![1]!
+      expect(scaffoldArguments).toEqual([
+        [createPrototypeScript, "--starter", "minimal", expect.any(String)],
+      ])
+      const checkout = scaffoldArguments[0]![3]!
       expect(isAbsolute(checkout)).toBe(true)
       expect(checkout).toContain(" spaced")
       expectSeedDependencyInstall(checkout, root)
@@ -180,7 +182,7 @@ appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "
       expect(git(minimal, "rev-list", "--count", "main")).toBe("1")
       expect(git(minimal, "rev-list", "--count", "prototype/example")).toBe("2")
       expect(await readFile(resolve(minimal, "package.json"), "utf8")).toBe(
-        await readFile(resolve(sourceRepositoryRoot, "starter/package.json"), "utf8"),
+        await readFile(resolve(sourceRepositoryRoot, "starters/minimal/package.json"), "utf8"),
       )
       expect(first.npmDirectories[0]).toBe(first.configuration.buildActionDirectory)
       expectSeedDependencyInstall(first.npmDirectories[1]!, first.configuration.root)

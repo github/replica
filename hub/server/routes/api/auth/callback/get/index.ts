@@ -10,10 +10,6 @@ import { AuthenticationProofError } from "../../../../../domains/authentication/
 import { createOpaqueValue } from "../../../../../domains/authentication/create-opaque-value/index.ts"
 import { hashAuthenticationValue } from "../../../../../domains/authentication/hash-authentication-value/index.ts"
 import { browserAuthenticationCookieName } from "../../../../../integrations/express/browser-authentication-cookie-name/index.ts"
-import {
-  canvasSignInReturnCookie,
-  readCanvasSignInReturn,
-} from "../../../../../integrations/express/canvas-sign-in-return/index.ts"
 import { clearAuthenticationCookie } from "../../../../../integrations/express/clear-authentication-cookie/index.ts"
 import { createAuthenticationCookie } from "../../../../../integrations/express/create-authentication-cookie/index.ts"
 import { githubRepositoryDenialCookieName } from "../../../../../integrations/express/github-repository-denial-cookie-name/index.ts"
@@ -23,6 +19,8 @@ import {
 } from "../../../../../integrations/express/hub-session-cookie-name/index.ts"
 import { readCookie } from "../../../../../integrations/express/read-cookie/index.ts"
 import { readHubSessionCookie } from "../../../../../integrations/express/read-hub-session-cookie/index.ts"
+import { readSignInReturn } from "../../../../../integrations/express/read-sign-in-return/index.ts"
+import { signInReturnCookieName } from "../../../../../integrations/express/sign-in-return-cookie-name/index.ts"
 import type { AuthenticationCallbackDependencies } from "../../types.ts"
 
 const querySchema = z
@@ -123,14 +121,12 @@ export function get(
         sessionId: randomUUID(),
       })
       const returnTo =
-        completed.purpose === "SIGN_IN"
-          ? readCanvasSignInReturn(request, browserBinding.data)
-          : null
+        completed.purpose === "SIGN_IN" ? readSignInReturn(request, browserBinding.data) : null
       response.setHeader("Set-Cookie", [
         clearAuthenticationCookie(browserCookie, dependencies.secureCookie),
-        ...(returnTo
-          ? [clearAuthenticationCookie(canvasSignInReturnCookie, dependencies.secureCookie)]
-          : []),
+        ...(readCookie(request, signInReturnCookieName) === null
+          ? []
+          : [clearAuthenticationCookie(signInReturnCookieName, dependencies.secureCookie)]),
         ...(dependencies.secureCookie
           ? [clearAuthenticationCookie(hubSessionCookieName, true)]
           : []),

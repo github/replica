@@ -8,7 +8,7 @@ These guides apply across the Replica monorepo. Start with [Contributing](../CON
 
 [Set up a prototype repository](prototype-repository-setup.md) guides agents through new or existing repository targets, starter installation, the fresh-session handoff, and a verified local preview before optional product guidance or team setup.
 
-[Set up and configure your prototype environment](prototype-environment.md) walks maintainers through creating the shared repository, adding design-system guidance and starting pages, and inviting the team. Hub publishing and review are not available yet.
+[Set up and configure your prototype environment](prototype-environment.md) walks maintainers through creating the shared repository, adding design-system guidance and starting pages, and inviting the team. This local team baseline does not require Hub.
 
 ## Shared conventions
 
@@ -20,10 +20,10 @@ Commits and pull requests follow the [contribution conventions](../CONTRIBUTING.
 
 ## Project guidance
 
-- [Hub documentation](../hub/docs/README.md) covers starting and checking the TypeScript API and frontend, and what is not built yet.
+- [Hub documentation](../hub/docs/README.md) covers the TypeScript API and frontend, local development, configured deployment, and current limits.
 - [Azure Hub installation](../infrastructure/README.md) covers Terraform, release ordering, ownership, and recovery.
 - [Installer terminal design](../infrastructure/docs/terminal-design.md) records working TUI patterns for layout, field feedback, progress, and resumable sessions.
-- [Starter instructions](../starter/AGENTS.md) and [setup guide](../starter/SETUP.md) cover the copyable prototype app and skills.
+- The [shared starter instructions](../starters/shared/REPLICA-AGENTS.md), [setup guide](../starters/shared/SETUP.md) and each app in the [starter catalog](../starters/catalog.tsv) cover the copyable prototype apps and skills.
 - [Build action setup](../CONTRIBUTING.md#replica-build-action) covers the shared action.
 - [Controls documentation](../hub/docs/prototype-controls.md) covers the shared engine and definition schema owned by Hub.
 - [Prototype canvas](../hub/docs/prototype-canvas.md) covers the Copilot plugin and injected Controls integration.

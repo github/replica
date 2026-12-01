@@ -1,6 +1,6 @@
 # Deploy Hub
 
-The Hub image runs the frontend, API, and both workers together. It can expose GitHub, Microsoft Entra, or both sign-in choices and reusable administrator enrollment when their settings are configured. It does not yet implement artifact import, preview hosting, or reviews. Do not treat the health endpoint as proof of those product flows.
+The Hub image runs the frontend, API, and both workers together. With PostgreSQL, authentication, artifact storage, a connected GitHub App, and the documented preview settings, a deployment can sign users in, import GitHub Actions Builds, host previews, and store reviews. Public sharing remains off until an operator explicitly enables it, and decision-model training or inference requires a separate customer-operated runtime. Readiness proves configured dependencies are available; it does not prove repository access, artifact import, preview playback, review collaboration, or an external decision runtime end to end.
 
 ## Image and runtime
 

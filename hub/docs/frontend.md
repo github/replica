@@ -6,7 +6,7 @@ Browser source lives under [client/](../client/), with its routed entry in [appl
 
 ## Routes and state
 
-Open `/` for sign-in. Signed-in members open the selected repository or an empty workspace. The prototype detail page shows the latest successful Build by default; `?build=N` pins another successful Build. Build pickers and History list all Build states, and History shows when each Build was added in the viewer's local timezone. Previews use saved artifacts from local Builds or [GitHub Actions imports](github-actions-builds.md). Share-link management offers successful Builds with a saved preview.
+Open `/` for sign-in. Signed-in members open the selected repository or an empty workspace. The prototype detail page shows the latest successful Build by default; `?build=N` pins another successful Build. Build pickers and History list all Build states, and History shows when each Build was added in the viewer's local time zone. Build state labels use a tinted background, with a spinner while running and a stop icon after failure. History puts each Build's state beside its name, with the commit, a 16px profile picture and the author's username or name below, without a "By" prefix. Build pickers show only a spinner for queued or running Builds and an icon for failed ones; each option's accessible name includes its state. Previews use saved artifacts from local Builds or [GitHub Actions imports](github-actions-builds.md). Share-link management offers successful Builds with a saved preview and shows when each link was created and expires, with the viewer's time zone.
 
 [Review and Inbox](review-collaboration.md) use saved records and repository access checks. [Public preview links](share-links.md) pin one Build and open without private Hub navigation. [Analytics](analytics.md) and repository audit require repository administration. Hub-wide sign-in, enrollment, administration, audit, and session revocation use separate authorization.
 
@@ -162,7 +162,7 @@ A deployment host needs SPA fallback for page URLs while routing `/api` separate
 
 Vite bundles Primer's CommonJS entries for the framework's development and build-time rendering. Storybook uses its own Vite configuration so the Framework plugin does not take over its renderer. The separate Controls and prototype canvas entry points keep their existing source paths and build configuration.
 
-The `/` and `/repositories` entry points send signed-out viewers to sign-in and viewers with repositories to their first repository. When no repositories are available, the empty page keeps account access and permitted Hub navigation without inventing repository context.
+The `/` and `/repositories` entry points send signed-out viewers to sign-in and viewers with repositories to their first repository. Other signed-in pages show sign-in in place for signed-out viewers and return to the same path and query afterwards; see [authentication](authentication.md#http-boundary). When a page's data reports an ended session, Hub reloads the workspace once and shows sign-in on that page. If another tab has already signed in, the requested page opens instead. When no repositories are available, the empty page keeps account access and permitted Hub navigation without inventing repository context.
 
 ### Create, templates, and Welcome
 

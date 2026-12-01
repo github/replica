@@ -1,9 +1,21 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
+import { nodeImage } from "../../server/integrations/local-replica-build/run-local-replica-build/constants.ts"
+import { patchedImageProbe } from "./constants.ts"
+
 export async function checkImage() {
+  const learningLock = JSON.parse(
+    readFileSync(
+      resolve(import.meta.dirname, "../../../packages/learning/package-lock.json"),
+      "utf8",
+    ),
+  ) as { packages: Record<string, { version: string }> }
+  const sdkVersion = learningLock.packages["node_modules/@github/copilot-sdk"]?.version
+  assert(sdkVersion, "The learning lockfile must include @github/copilot-sdk")
   const suffix = randomUUID()
   const network = `replica-image-${suffix}`
   const database = `${network}-database`
@@ -53,13 +65,15 @@ export async function checkImage() {
       { stdio: "inherit" },
     )
     imageCreated = true
+    for (const target of [image, nodeImage])
+      docker("run", "--rm", target, "sh", "-c", patchedImageProbe)
     docker(
       "run",
       "--rm",
       image,
       "sh",
       "-c",
-      'test -w /app/storage/learning && test -f /opt/replica/learning/bin/replica-learning.mjs && cd /opt/replica/learning && node --input-type=module -e \'import {readFile} from "node:fs/promises"; await import("@github/copilot-sdk"); const manifest = JSON.parse(await readFile("node_modules/@github/copilot-sdk/package.json", "utf8")); if (manifest.version !== "1.0.34") process.exit(1)\'',
+      `test -w /app/storage/learning && test -f /opt/replica/learning/bin/replica-learning.mjs && cd /opt/replica/learning && node --input-type=module -e 'import {readFile} from "node:fs/promises"; await import("@github/copilot-sdk"); const manifest = JSON.parse(await readFile("node_modules/@github/copilot-sdk/package.json", "utf8")); if (manifest.version !== ${JSON.stringify(sdkVersion)}) process.exit(1)'`,
     )
     docker("network", "create", network)
     networkCreated = true

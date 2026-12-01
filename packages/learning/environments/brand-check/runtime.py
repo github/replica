@@ -24,6 +24,7 @@ import time
 import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Protocol
@@ -62,6 +63,9 @@ CANDIDATE_SCHEMA = "replica.decision-candidate/v1"
 CANDIDATE_REPORT_SCHEMA = "replica.decision-candidate-evaluation/v1"
 INFERENCE_SCHEMA = "replica.decision-evaluation-response/v1"
 TASKSET_UPLOAD_SCHEMA = "replica.decision-taskset-upload/v1"
+DISCLOSURE_SCHEMA = "replica.runtime-copy-disclosure/v1"
+DELETION_RECEIPT_SCHEMA = "replica.runtime-deletion-receipt/v1"
+RUNTIME_COPY_SCHEMA = "replica.runtime-copy/v1"
 MIN_UPDATES = 1
 MAX_UPDATES = 100_000
 MIN_SECONDS = 1
@@ -71,6 +75,7 @@ MAX_CREDITS = 1_000_000
 BUDGET_MODES = ("hard", "unmetered_local")
 ENVIRONMENTS = ("development", "test", "production")
 TASKSET_CACHE_LIMIT = 2
+DELETION_RECEIPT_DETAIL_LIMIT = 100
 _QUESTION_KEY = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 
@@ -81,6 +86,104 @@ class RuntimeFailure(ValueError):
         super().__init__(message)
         self.code = code
         self.status = status
+
+
+@dataclass
+class _LifecycleOperation:
+    kind: str
+    cancellation: Cancellation
+    phase: str
+    taskset_digest: str | None = None
+    provenance: Mapping[str, Any] | None = None
+
+
+class _Lifecycle:
+    """Keep live operation and private-work state behind one runtime lock."""
+
+    def __init__(self, lock: threading.RLock):
+        self._lock = lock
+        self._operations: dict[str, _LifecycleOperation] = {}
+
+    def register(
+        self,
+        operation_id: str,
+        *,
+        kind: str,
+        cancellation: Cancellation,
+        phase: str,
+        taskset_digest: str | None = None,
+        provenance: Mapping[str, Any] | None = None,
+    ) -> None:
+        with self._lock:
+            self._operations[operation_id] = _LifecycleOperation(
+                kind,
+                cancellation,
+                phase,
+                taskset_digest,
+                dict(provenance) if provenance is not None else None,
+            )
+
+    def operation(self, operation_id: str) -> _LifecycleOperation | None:
+        with self._lock:
+            return self._operations.get(operation_id)
+
+    def set_phase(self, operation_id: str, phase: str) -> None:
+        with self._lock:
+            operation = self._operations.get(operation_id)
+            if operation is not None:
+                operation.phase = phase
+
+    def finish(self, operation_id: str) -> None:
+        with self._lock:
+            self._operations.pop(operation_id, None)
+
+    def cancel(self, operation_id: str) -> None:
+        with self._lock:
+            operation = self._operations.get(operation_id)
+            if operation is not None:
+                operation.cancellation.cancel()
+
+    def matching(
+        self,
+        selectors: Mapping[str, str],
+        taskset_digests: set[str],
+    ) -> tuple[tuple[str, _LifecycleOperation], ...]:
+        with self._lock:
+            return tuple(
+                (operation_id, operation)
+                for operation_id, operation in self._operations.items()
+                if (
+                    operation.taskset_digest in taskset_digests
+                    or (
+                        operation.provenance is not None
+                        and _selectors_match_provenance(
+                            selectors, operation.provenance
+                        )
+                    )
+                )
+            )
+
+    def recovery_needed(self) -> bool:
+        with self._lock:
+            return any(
+                operation.phase == "cleanup_failed"
+                for operation in self._operations.values()
+            )
+
+    def has_kind(self, kind: str) -> bool:
+        with self._lock:
+            return any(
+                operation.kind == kind
+                for operation in self._operations.values()
+            )
+
+    def cleanup_failed(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(
+                operation_id
+                for operation_id, operation in self._operations.items()
+                if operation.phase == "cleanup_failed"
+            )
 
 
 class TrainingBackend(Protocol):
@@ -225,10 +328,16 @@ class LocalRuntime:
             and limit > 0
         }
         self._lock = threading.RLock()
-        self._job_cancellations: dict[str, Cancellation] = {}
+        self._lifecycle = _Lifecycle(self._lock)
+        self._inference_idempotency_locks: dict[
+            str, tuple[threading.Lock, int]
+        ] = {}
+        self._revoked_selectors: list[Mapping[str, str]] = []
+        self._privacy_recovery_error: ConnectorError | None = None
         self._tasksets: OrderedDict[str, TasksetArtifact] = OrderedDict()
         self._verified_taskset_directories: dict[str, Path] = {}
         try:
+            self._load_revocation_index()
             self.taskset = None
             self.taskset_digest = None
             if self.local_connectors.taskset_reference is not None:
@@ -242,12 +351,29 @@ class LocalRuntime:
                 )
                 self.taskset = resolved.taskset
                 self.taskset_digest = str(resolved.digest)
+                self._record_taskset_copy(
+                    resolved,
+                    self._operation_context(
+                        f"mounted_taskset_{uuid.uuid4().hex}",
+                        max_seconds=30,
+                        owner=RuntimeOwner("service", "decision-runtime"),
+                    ),
+                    mounted=True,
+                )
             self._executor = ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix="replica-training"
             )
             work = self.state_directory / "work"
             work.mkdir(parents=True, exist_ok=True, mode=0o700)
             os.chmod(work, 0o700)
+            for stale in work.iterdir():
+                if stale.is_dir():
+                    shutil.rmtree(stale)
+                else:
+                    stale.unlink()
+            self._recover_local_deletion_targets()
+            self._backfill_local_privacy_inventory()
+            self._recover_deletions()
             self._recover_pending_promotions()
             self._recover_interrupted_jobs()
         except Exception:
@@ -296,45 +422,73 @@ class LocalRuntime:
                 "unmetered_local training is available only in development and test.",
                 409,
             )
-        selected_taskset = _taskset_digest_value(
-            taskset_digest if taskset_digest is not None else self.taskset_digest
-        )
-        self._resolve_taskset(selected_taskset)
-        submission_key = idempotency_key or f"submit_{uuid.uuid4().hex}"
-        job_id = f"job_{hashlib.sha256(submission_key.encode()).hexdigest()[:32]}"
-        job = {
-            "schemaVersion": JOB_SCHEMA,
-            "id": job_id,
-            "state": "queued",
-            "backend": backend,
-            "tasksetDigest": selected_taskset,
-            "limits": {
-                "maxUpdates": max_updates,
-                "maxSeconds": float(max_seconds),
-                "maxCredits": float(max_credits),
-                "budgetMode": budget_mode,
-            },
-            "createdAt": _now(),
-            "updatedAt": _now(),
-        }
-        context = self._operation_context(
-            job_id,
-            max_seconds=max_seconds,
-            owner=RuntimeOwner("service", "decision-runtime"),
-            max_credits=max_credits,
-            budget_mode=budget_mode,
-            idempotency_key=submission_key,
-        )
         with self._lock:
-            existing = False
+            selected_taskset = _taskset_digest_value(
+                taskset_digest if taskset_digest is not None else self.taskset_digest
+            )
+            try:
+                privacy_context = self._operation_context(
+                    f"taskset_privacy_{uuid.uuid4().hex}",
+                    max_seconds=30,
+                    owner=RuntimeOwner("service", "decision-runtime"),
+                )
+                for copy_id in _taskset_runtime_copy_ids(selected_taskset):
+                    try:
+                        copy = self.connectors.privacy.get_copy(
+                            copy_id,
+                            privacy_context,
+                        )
+                    except ConnectorError as error:
+                        if error.category == "not_found":
+                            continue
+                        raise
+                    self._assert_not_revoked(
+                        _copy_provenance(copy), operation="training"
+                    )
+            except ConnectorError as error:
+                if error.category != "not_found":
+                    raise _runtime_connector_failure(error) from None
+            taskset = self._resolve_taskset(selected_taskset)
+            provenance = _taskset_provenance(taskset)
+            self._assert_not_revoked(provenance, operation="training")
+            if "training" not in provenance["purposes"]:
+                raise RuntimeFailure(
+                    "training_not_permitted",
+                    "The taskset provenance does not permit training.",
+                    409,
+                )
+            submission_key = idempotency_key or f"submit_{uuid.uuid4().hex}"
+            job_id = f"job_{hashlib.sha256(submission_key.encode()).hexdigest()[:32]}"
+            job = {
+                "schemaVersion": JOB_SCHEMA,
+                "id": job_id,
+                "state": "queued",
+                "backend": backend,
+                "tasksetDigest": selected_taskset,
+                "limits": {
+                    "maxUpdates": max_updates,
+                    "maxSeconds": float(max_seconds),
+                    "maxCredits": float(max_credits),
+                    "budgetMode": budget_mode,
+                },
+                "createdAt": _now(),
+                "updatedAt": _now(),
+            }
+            context = self._operation_context(
+                job_id,
+                max_seconds=max_seconds,
+                owner=RuntimeOwner("service", "decision-runtime"),
+                max_credits=max_credits,
+                budget_mode=budget_mode,
+                idempotency_key=submission_key,
+            )
             try:
                 try:
                     stored = dict(self.connectors.jobs.get(job_id, context))
-                    existing = True
                 except ConnectorError as error:
                     if error.category != "not_found":
                         raise
-                if existing:
+                else:
                     if (
                         stored.get("backend") != job["backend"]
                         or stored.get("tasksetDigest") != job["tasksetDigest"]
@@ -349,7 +503,13 @@ class LocalRuntime:
                 stored = dict(self.connectors.jobs.create(job_id, job, context))
             except ConnectorError as error:
                 raise _runtime_connector_failure(error) from None
-            self._job_cancellations[job_id] = Cancellation()
+            self._lifecycle.register(
+                job_id,
+                kind="job",
+                cancellation=Cancellation(),
+                phase="queued",
+                taskset_digest=selected_taskset,
+            )
             self._executor.submit(self._run_job, job_id)
         return _public_job(stored)
 
@@ -363,34 +523,942 @@ class LocalRuntime:
         """Validate and register one complete private taskset through its connector."""
         claimed = ContentDigest("sha256", digest)
         bundle = _taskset_bundle(claimed, request)
+        _normalize_created_at(bundle.manifest.get("createdAt"))
+        cancellation = Cancellation()
         context = self._operation_context(
             f"register_taskset_{uuid.uuid4().hex}",
             max_seconds=30,
             owner=RuntimeOwner("service", "decision-runtime"),
             idempotency_key=idempotency_key,
+            cancellation=cancellation,
         )
+        registered = None
+        provenance = _manifest_provenance(bundle.manifest, str(claimed))
+        expected_reference = f"uploaded-taskset:{claimed.value}"
+        reservation = _runtime_copy(
+            "taskset",
+            f"uploaded:{expected_reference}",
+            expected_reference,
+            provenance,
+            scope=self.scope,
+            connector=type(self.connectors.tasksets).__name__,
+            created_at=bundle.manifest.get("createdAt"),
+            retention={"mode": "delete_on_withdrawal"},
+            use_state="registering",
+        )
+        reservation_owned = False
+        cleanup_failed = False
+        with self._lock:
+            self._assert_not_revoked(
+                provenance,
+                operation="taskset upload",
+            )
+            try:
+                try:
+                    existing = self.connectors.privacy.get_copy(
+                        reservation["id"], context
+                    )
+                except ConnectorError as error:
+                    if error.category != "not_found":
+                        raise
+                    self.connectors.privacy.put_copy(reservation, context)
+                    reservation_owned = True
+                else:
+                    if existing.get("useState") != "active":
+                        self.connectors.privacy.tombstone_copy(
+                            reservation["id"],
+                            state="registering",
+                            retention=reservation["retention"],
+                            context=context,
+                        )
+                        reservation_owned = True
+            except ConnectorError as error:
+                raise _runtime_connector_failure(error) from None
+            self._lifecycle.register(
+                context.operation_id,
+                kind="upload",
+                cancellation=cancellation,
+                phase="running",
+                taskset_digest=str(claimed),
+                provenance=provenance,
+            )
         try:
             registered = self.connectors.tasksets.register(bundle, context)
-            self._cache_taskset(registered)
-            self._record_usage(
-                context,
-                connector=type(self.connectors.tasksets).__name__,
-                kind="taskset_bytes",
-                quantity=sum(len(image.data) for image in bundle.images),
-                unit="bytes",
-                metadata={
-                    "taskCount": len(bundle.tasks),
-                    "imageCount": len(bundle.images),
-                },
-            )
-        except ConnectorError as error:
-            raise _runtime_connector_failure(error) from None
+            with self._lock:
+                self._assert_not_revoked(
+                    provenance,
+                    operation="taskset upload",
+                )
+                self.connectors.privacy.tombstone_copy(
+                    reservation["id"],
+                    state="active",
+                    retention=reservation["retention"],
+                    context=context,
+                )
+                self._record_taskset_copy(registered, context, mounted=False)
+                self._cache_taskset(registered)
+                try:
+                    self._record_usage(
+                        context,
+                        connector=type(self.connectors.tasksets).__name__,
+                        kind="taskset_bytes",
+                        quantity=sum(len(image.data) for image in bundle.images),
+                        unit="bytes",
+                        metadata={
+                            "taskCount": len(bundle.tasks),
+                            "imageCount": len(bundle.images),
+                        },
+                    )
+                except ConnectorError:
+                    pass
+        except (ConnectorError, RuntimeFailure) as error:
+            with self._lock:
+                uncertain = registered
+                if (
+                    isinstance(error, ConnectorError)
+                    and error.code == "taskset_staging_unavailable"
+                ):
+                    self._privacy_recovery_error = error
+                    self._lifecycle.set_phase(
+                        context.operation_id, "cleanup_failed"
+                    )
+                    cleanup_failed = True
+                if (
+                    uncertain is None
+                    and isinstance(error, ConnectorError)
+                    and error.code == "taskset_registration_unavailable"
+                ):
+                    try:
+                        uncertain = self.connectors.tasksets.resolve(
+                            f"uploaded-taskset:{claimed.value}", context
+                        )
+                        self._record_taskset_copy(uncertain, context, mounted=False)
+                        self._cache_taskset(uncertain)
+                    except ConnectorError as recovery_error:
+                        if recovery_error.category != "not_found":
+                            self._privacy_recovery_error = recovery_error
+                if uncertain is not None and (
+                    uncertain.created
+                    or (
+                        isinstance(error, ConnectorError)
+                        and error.code == "taskset_registration_unavailable"
+                    )
+                ):
+                    try:
+                        conditional_delete = getattr(
+                            self.connectors.tasksets, "delete_if_unclaimed", None
+                        )
+                        deleted = (
+                            conditional_delete(
+                                uncertain.reference,
+                                context=context,
+                            )
+                            if conditional_delete is not None
+                            else False
+                        )
+                        if not deleted:
+                            self.connectors.privacy.tombstone_copy(
+                                reservation["id"],
+                                state="active",
+                                retention=reservation["retention"],
+                                context=context,
+                            )
+                            self._record_taskset_copy(
+                                uncertain, context, mounted=False
+                            )
+                            self._cache_taskset(uncertain)
+                        else:
+                            self._evict_taskset(str(uncertain.digest))
+                            copy_id = _runtime_copy_id(
+                                "taskset", f"uploaded:{uncertain.reference}"
+                            )
+                            try:
+                                self.connectors.privacy.tombstone_copy(
+                                    copy_id,
+                                    state="deleted",
+                                    retention={"mode": "deleted", "deletedAt": _now()},
+                                    context=context,
+                                )
+                            except ConnectorError as cleanup_error:
+                                if cleanup_error.category != "not_found":
+                                    raise
+                    except ConnectorError as cleanup_error:
+                        self._privacy_recovery_error = cleanup_error
+                        self._lifecycle.set_phase(
+                            context.operation_id, "cleanup_failed"
+                        )
+                        cleanup_failed = True
+                elif registered is None and reservation_owned:
+                    try:
+                        self.connectors.privacy.tombstone_copy(
+                            reservation["id"],
+                            state="deleted",
+                            retention={"mode": "deleted", "deletedAt": _now()},
+                            context=context,
+                        )
+                    except ConnectorError as cleanup_error:
+                        self._privacy_recovery_error = cleanup_error
+                        self._lifecycle.set_phase(
+                            context.operation_id, "cleanup_failed"
+                        )
+                        cleanup_failed = True
+            if isinstance(error, ConnectorError):
+                raise _runtime_connector_failure(error) from None
+            raise
+        finally:
+            if not cleanup_failed:
+                self._lifecycle.finish(context.operation_id)
         return {
             "schemaVersion": TASKSET_UPLOAD_SCHEMA,
             "digest": str(registered.digest),
             "reference": registered.reference,
             "tasks": len(registered.taskset.tasks),
         }
+
+    def disclose(
+        self,
+        selectors: Mapping[str, str],
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        """Return bounded, content-free metadata for matching runtime copies."""
+        self._ensure_privacy_recovered()
+        selected = _disclosure_selectors(selectors)
+        context = self._operation_context(
+            f"disclosure_{uuid.uuid4().hex}",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "decision-runtime"),
+        )
+        try:
+            copies, next_cursor = self.connectors.privacy.list_copies(
+                selected,
+                cursor=cursor,
+                limit=limit,
+                context=context,
+            )
+            try:
+                self._record_usage(
+                    context,
+                    connector=type(self.connectors.privacy).__name__,
+                    kind="privacy_disclosures",
+                    quantity=1,
+                    unit="requests",
+                    metadata={"copies": len(copies), "paginated": next_cursor is not None},
+                )
+            except ConnectorError:
+                pass
+        except ConnectorError as error:
+            raise _runtime_connector_failure(error) from None
+        return {
+            "schemaVersion": DISCLOSURE_SCHEMA,
+            "scope": {
+                "tenantId": self.scope.tenant_id,
+                "repository": self.scope.repository,
+            },
+            "items": [self._disclosed_copy(copy) for copy in copies],
+            "nextCursor": next_cursor,
+        }
+
+    def request_deletion(
+        self,
+        selectors: Mapping[str, str],
+        *,
+        requested_by: str,
+        reason: str,
+        idempotency_key: str,
+        retention: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Revoke matching runtime use, remove copies, and return a durable receipt."""
+        self._refresh_taskset_staging_recovery()
+        try:
+            self._ensure_privacy_recovered()
+        except RuntimeFailure:
+            # A deletion request must still durably revoke use while cleanup is unavailable.
+            pass
+        selected = _disclosure_selectors(selectors)
+        if not isinstance(requested_by, str) or not requested_by.strip():
+            raise RuntimeFailure("invalid_input", "requestedBy must name the operator.")
+        if not isinstance(reason, str) or not reason.strip():
+            raise RuntimeFailure("invalid_input", "reason must explain the withdrawal.")
+        retained = _retention_request(retention)
+        context = self._operation_context(
+            f"deletion_{uuid.uuid4().hex}",
+            max_seconds=30,
+            owner=RuntimeOwner("human", requested_by.strip()),
+            idempotency_key=idempotency_key,
+        )
+        request = {
+            "selectors": selected,
+            "requestedBy": requested_by.strip(),
+            "reason": reason.strip(),
+            "retention": retained,
+        }
+        try:
+            with self._lock:
+                receipt = dict(self.connectors.privacy.create_deletion(request, context))
+                if receipt["selectors"] not in self._revoked_selectors:
+                    self._revoked_selectors.append(receipt["selectors"])
+            if receipt["state"] != "completed":
+                try:
+                    receipt = self._process_deletion(receipt, context)
+                except ConnectorError as error:
+                    if error.category != "conflict":
+                        raise
+                    receipt = dict(
+                        self.connectors.privacy.get_deletion(receipt["id"], context)
+                    )
+            try:
+                self._record_usage(
+                    context,
+                    connector=type(self.connectors.privacy).__name__,
+                    kind="privacy_deletions",
+                    quantity=1,
+                    unit="requests",
+                    metadata={
+                        "state": receipt["state"],
+                        "items": len(receipt.get("items", ())),
+                        "pending": len(receipt.get("pendingItems", ())),
+                    },
+                )
+            except ConnectorError:
+                pass
+            return receipt
+        except ConnectorError as error:
+            try:
+                self._load_revocation_index()
+            except RuntimeFailure:
+                pass
+            raise _runtime_connector_failure(error) from None
+
+    def deletion(self, deletion_id: str) -> dict[str, Any]:
+        """Return one durable content-free deletion receipt."""
+        self._refresh_taskset_staging_recovery()
+        try:
+            self._ensure_privacy_recovered()
+        except RuntimeFailure:
+            # The durable receipt still needs to expose pending recovery work.
+            pass
+        context = self._operation_context(
+            f"deletion_read_{uuid.uuid4().hex}",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "decision-runtime"),
+        )
+        try:
+            receipt = dict(self.connectors.privacy.get_deletion(deletion_id, context))
+            needs_processing = receipt["state"] != "completed"
+            if not needs_processing:
+                copies = self._matching_copies(receipt["selectors"], context)
+                recorded = {
+                    item.get("runtimeCopyId"): item.get("state")
+                    for item in receipt.get("items", ())
+                    if isinstance(item, dict)
+                }
+                truncated = receipt.get("detailsTruncated") is True
+                needs_processing = any(
+                    not _copy_finalized(copy)
+                    or (
+                        not truncated
+                        and _receipt_copy_id(copy) not in recorded
+                        and copy["id"] not in recorded
+                    )
+                    or (
+                        (
+                            recorded.get(_receipt_copy_id(copy))
+                            if _receipt_copy_id(copy) in recorded
+                            else recorded.get(copy["id"])
+                        )
+                        not in (None, copy["useState"])
+                    )
+                    for copy in copies
+                )
+            if needs_processing:
+                try:
+                    return self._process_deletion(receipt, context)
+                except ConnectorError as error:
+                    if error.category != "conflict":
+                        raise
+                    return dict(
+                        self.connectors.privacy.get_deletion(deletion_id, context)
+                    )
+            return receipt
+        except ConnectorError as error:
+            raise _runtime_connector_failure(error) from None
+
+    def _process_deletion(
+        self, receipt: dict[str, Any], context: OperationContext
+    ) -> dict[str, Any]:
+        copies = self._matching_copies(receipt["selectors"], context)
+        taskset_digests = {copy["tasksetDigest"] for copy in copies}
+        pending: list[dict[str, Any]] = []
+        failures: list[dict[str, Any]] = []
+        items_by_id = {
+            item["runtimeCopyId"]: dict(item)
+            for item in receipt.get("items", ())
+            if isinstance(item, dict)
+            and isinstance(item.get("runtimeCopyId"), str)
+            and item.get("state") in ("cancelled", "deleted", "retained")
+        }
+        recovery_error = self._privacy_recovery_error
+        if recovery_error is not None:
+            pending.append(
+                {
+                    "kind": "recovery",
+                    "runtimeCopyId": "runtime-private-recovery",
+                    "code": recovery_error.code,
+                    "retryable": True,
+                }
+            )
+        actionable = [
+            copy
+            for copy in copies
+            if not _copy_finalized(copy)
+        ]
+        batch_ids = {
+            copy["id"]
+            for copy in actionable[:DELETION_RECEIPT_DETAIL_LIMIT]
+        }
+        if len(actionable) > DELETION_RECEIPT_DETAIL_LIMIT:
+            pending.append(
+                {
+                    "kind": "batch",
+                    "runtimeCopyId": "remaining-copies",
+                    "code": "deletion_batch_pending",
+                    "retryable": True,
+                    "count": len(actionable)
+                    - DELETION_RECEIPT_DETAIL_LIMIT,
+                }
+            )
+
+        for copy in copies:
+            if _copy_finalized(copy):
+                receipt_id = _receipt_copy_id(copy)
+                existing_item = items_by_id.get(receipt_id)
+                legacy_item = items_by_id.pop(copy["id"], None)
+                retained_item = existing_item or legacy_item
+                items_by_id[receipt_id] = (
+                    dict(retained_item, runtimeCopyId=receipt_id)
+                    if retained_item is not None
+                    and retained_item.get("state") == copy["useState"]
+                    else _copy_receipt_item(copy, copy["useState"])
+                )
+                continue
+            if copy["id"] not in batch_ids:
+                continue
+            if copy.get("useState") == "retained":
+                continue
+            try:
+                self.connectors.privacy.tombstone_copy(
+                    copy["id"],
+                    state="revoked",
+                    retention=None,
+                    context=self._deletion_context(
+                        receipt, context, f"revoke_{copy['id']}"
+                    ),
+                )
+            except ConnectorError as error:
+                pending.append(_pending_item(copy, error))
+
+        for job in self.connectors.jobs.list(
+            ("queued", "running"),
+            self._deletion_context(receipt, context, "jobs"),
+        ):
+            if job.get("tasksetDigest") not in taskset_digests:
+                continue
+            try:
+                cancelled = self.connectors.jobs.cancel(
+                    job["id"],
+                    expected_version=job["version"],
+                    context=self._operation_context(
+                        f"delete_cancel_{job['id']}",
+                        max_seconds=30,
+                        owner=context.owner,
+                        idempotency_key=f"{receipt['id']}:{job['id']}",
+                    ),
+                )
+                self._lifecycle.cancel(job["id"])
+                items_by_id[job["id"]] = {
+                    "kind": "job",
+                    "runtimeCopyId": job["id"],
+                    "state": cancelled["state"],
+                }
+            except ConnectorError as error:
+                if error.category == "conflict":
+                    current = self._job_record(job["id"])
+                    if current.get("state") in ("cancelled", "failed", "succeeded"):
+                        continue
+                pending.append(
+                    {
+                        "kind": "job",
+                        "runtimeCopyId": job["id"],
+                        "code": error.code,
+                        "retryable": error.retryable or error.category in ("conflict", "unavailable"),
+                    }
+                )
+
+        for operation_id, operation in self._lifecycle.matching(
+            receipt["selectors"], taskset_digests
+        ):
+            operation.cancellation.cancel()
+            if operation.phase == "queued":
+                continue
+            if operation.kind == "inference":
+                active_copy = next(
+                    (
+                        copy
+                        for copy in copies
+                        if copy["kind"] == "inference"
+                        and not _copy_finalized(copy)
+                        and _selectors_match_provenance(
+                            receipt["selectors"], _copy_provenance(copy)
+                        )
+                    ),
+                    None,
+                )
+                pending.append(
+                    {
+                        "kind": "inference",
+                        "runtimeCopyId": (
+                            _receipt_copy_id(active_copy)
+                            if active_copy is not None
+                            else operation_id
+                        ),
+                        "code": (
+                            "work_directory_cleanup_unavailable"
+                            if operation.phase == "cleanup_failed"
+                            else "operation_cancelling"
+                        ),
+                        "retryable": True,
+                    }
+                )
+            elif operation.kind == "job":
+                pending.append(
+                    {
+                        "kind": "job",
+                        "runtimeCopyId": operation_id,
+                        "code": (
+                            "work_directory_cleanup_unavailable"
+                            if operation.phase == "cleanup_failed"
+                            else "operation_cancelling"
+                        ),
+                        "retryable": True,
+                    }
+                )
+            elif operation.kind == "upload":
+                pending.append(
+                    {
+                        "kind": "taskset",
+                        "runtimeCopyId": operation_id,
+                        "code": (
+                            "work_directory_cleanup_unavailable"
+                            if operation.phase == "cleanup_failed"
+                            else "operation_cancelling"
+                        ),
+                        "retryable": True,
+                    }
+                )
+
+        retention = (
+            receipt.get("retention")
+            if _retention_active(receipt.get("retention"))
+            else None
+        )
+        operations_pending = any(
+            item["code"]
+            in (
+                "operation_cancelling",
+                "work_directory_cleanup_unavailable",
+                recovery_error.code if recovery_error is not None else "",
+            )
+            for item in pending
+        )
+        deleted_candidate_references: set[str] = set()
+        for copy in sorted(
+            copies,
+            key=lambda item: (
+                {"taskset": 0, "candidate": 1, "report": 2, "inference": 3}.get(
+                    item["kind"], 4
+                ),
+                item["id"],
+            ),
+        ):
+            if _copy_finalized(copy):
+                continue
+            if copy["id"] not in batch_ids:
+                continue
+            if operations_pending:
+                continue
+            if any(_pending_matches_copy(item, copy) for item in pending):
+                continue
+            try:
+                operation_context = self._deletion_context(
+                    receipt, context, f"copy_{copy['id']}"
+                )
+                effective_retention = retention
+                if (
+                    effective_retention is None
+                    and copy["kind"] == "taskset"
+                    and copy["storage"]["reference"].startswith("mounted-taskset:")
+                ):
+                    effective_retention = {
+                        **copy["retention"],
+                        "legalReason": (
+                            "The mounted source remains under operator-controlled retention."
+                        ),
+                        "reason": (
+                            "The mounted source remains under operator-controlled retention."
+                        ),
+                        "authority": "runtime configuration",
+                    }
+                elif (
+                    effective_retention is None
+                    and copy["kind"] == "taskset"
+                    and copy.get("retention", {}).get("mode")
+                    == "superseded_registration"
+                ):
+                    effective_retention = copy["retention"]
+                if effective_retention is not None:
+                    updated = self.connectors.privacy.tombstone_copy(
+                        copy["id"],
+                        state="retained",
+                        retention=effective_retention,
+                        context=operation_context,
+                    )
+                    state = updated["useState"]
+                else:
+                    storage = copy["storage"]
+                    if copy["kind"] == "taskset":
+                        self.connectors.tasksets.delete(
+                            storage["reference"], operation_context
+                        )
+                        self._evict_taskset(copy["tasksetDigest"])
+                    elif copy["kind"] in ("candidate", "report"):
+                        if storage["reference"] not in deleted_candidate_references:
+                            self.connectors.candidates.delete(
+                                storage["reference"], operation_context
+                            )
+                            deleted_candidate_references.add(storage["reference"])
+                    elif copy["kind"] == "inference":
+                        connector = self.inference_connectors.get(storage["connector"])
+                        if connector is None:
+                            raise ConnectorError(
+                                "inference_connector_unavailable",
+                                "The inference connector is unavailable.",
+                                category="unavailable",
+                                retryable=True,
+                            )
+                        connector.delete(storage["reference"], operation_context)
+                    else:
+                        raise ConnectorError(
+                            "runtime_copy_kind_unsupported",
+                            "The runtime copy kind cannot be deleted.",
+                            category="invalid_input",
+                        )
+                    self.connectors.privacy.tombstone_copy(
+                        copy["id"],
+                        state="deleted",
+                        retention={"mode": "deleted", "deletedAt": _now()},
+                        context=operation_context,
+                    )
+                    state = "deleted"
+                items_by_id[_receipt_copy_id(copy)] = _copy_receipt_item(
+                    copy,
+                    state,
+                    retention=updated["retention"] if state == "retained" else None,
+                )
+            except ConnectorError as error:
+                target = _pending_item(copy, error)
+                if error.category in ("invalid_input", "integrity", "unauthorized"):
+                    failures.append(target)
+                else:
+                    pending.append(target)
+
+        updated = dict(receipt)
+        all_items = sorted(
+            items_by_id.values(),
+            key=lambda item: (item["kind"], item["runtimeCopyId"]),
+        )
+        all_pending = sorted(
+            pending, key=lambda item: (item["kind"], item["runtimeCopyId"])
+        )
+        all_failures = sorted(
+            failures, key=lambda item: (item["kind"], item["runtimeCopyId"])
+        )
+        updated["items"] = all_items[:DELETION_RECEIPT_DETAIL_LIMIT]
+        updated["pendingItems"] = all_pending[:DELETION_RECEIPT_DETAIL_LIMIT]
+        updated["failures"] = all_failures[:DELETION_RECEIPT_DETAIL_LIMIT]
+        updated["itemCounts"] = {
+            state: sum(item.get("state") == state for item in all_items)
+            for state in ("cancelled", "deleted", "retained")
+        }
+        updated["pendingCount"] = len(all_pending)
+        updated["failureCount"] = len(all_failures)
+        updated["detailsTruncated"] = any(
+            len(items) > DELETION_RECEIPT_DETAIL_LIMIT
+            for items in (all_items, all_pending, all_failures)
+        )
+        updated["updatedAt"] = _now()
+        updated.pop("pending", None)
+        updated["state"] = (
+            "completed"
+            if not all_pending and not all_failures
+            else "pending"
+        )
+        updated.setdefault("revokedAt", updated["updatedAt"])
+        if updated["state"] == "completed":
+            updated.setdefault("completedAt", updated["updatedAt"])
+        else:
+            updated.pop("completedAt", None)
+        return dict(
+            self.connectors.privacy.update_deletion(
+                receipt["id"],
+                updated,
+                expected_version=receipt["version"],
+                context=self._deletion_context(
+                    receipt, context, f"receipt_{receipt['version']}"
+                ),
+            )
+        )
+
+    def _deletion_context(
+        self,
+        receipt: Mapping[str, Any],
+        context: OperationContext,
+        kind: str,
+    ) -> OperationContext:
+        return self._operation_context(
+            f"{receipt['id']}_{kind}_{uuid.uuid4().hex}",
+            max_seconds=30,
+            owner=context.owner,
+            idempotency_key=f"{receipt['id']}:{kind}",
+        )
+
+    def _matching_copies(
+        self, selectors: Mapping[str, str], context: OperationContext
+    ) -> list[dict[str, Any]]:
+        cursor = None
+        copies: list[dict[str, Any]] = []
+        while True:
+            page, cursor = self.connectors.privacy.list_copies(
+                selectors,
+                cursor=cursor,
+                limit=100,
+                context=self._operation_context(
+                    f"deletion_inventory_{uuid.uuid4().hex}",
+                    max_seconds=30,
+                    owner=context.owner,
+                ),
+            )
+            copies.extend(dict(copy) for copy in page)
+            if cursor is None:
+                return copies
+
+    def _record_taskset_copy(
+        self,
+        taskset: TasksetArtifact,
+        context: OperationContext,
+        *,
+        mounted: bool,
+    ) -> None:
+        provenance = _taskset_provenance(taskset)
+        withdrawn = mounted and any(
+            _selectors_match_provenance(selectors, provenance)
+            for selectors in self._revoked_selectors
+        )
+        identity = (
+            f"mounted:{taskset.reference}"
+            if mounted
+            else f"uploaded:{taskset.reference}"
+        )
+        record = _runtime_copy(
+            "taskset",
+            identity,
+            taskset.reference,
+            provenance,
+            scope=self.scope,
+            connector=type(self.connectors.tasksets).__name__,
+            created_at=taskset.taskset.metadata.get("createdAt"),
+            retention={
+                **dict(provenance.get("retention", {})),
+                "mode": (
+                    "operator_managed"
+                    if mounted
+                    else "delete_on_withdrawal"
+                ),
+                **(
+                    {
+                        "reason": (
+                            "The mounted source remains under operator-controlled retention "
+                            "after training consent withdrawal."
+                        ),
+                        "legalReason": (
+                            "The mounted source remains under operator-controlled retention "
+                            "after training consent withdrawal."
+                        ),
+                        "authority": "runtime configuration",
+                    }
+                    if withdrawn
+                    else {}
+                ),
+            },
+            use_state="retained" if withdrawn else "active",
+        )
+        try:
+            existing = self.connectors.privacy.get_copy(record["id"], context)
+        except ConnectorError as error:
+            if error.category != "not_found":
+                raise
+            self.connectors.privacy.put_copy(record, context)
+        else:
+            if not mounted:
+                self._reconcile_registering_copy(existing, context)
+            if mounted and (
+                existing.get("retention", {}).get("mode") != "operator_managed"
+                or withdrawn
+            ):
+                self.connectors.privacy.tombstone_copy(
+                    record["id"],
+                    state="retained" if withdrawn else existing["useState"],
+                    retention=record["retention"],
+                    context=context,
+                )
+        if not mounted:
+            legacy_copy_id = _runtime_copy_id(
+                "taskset",
+                f"uploaded:taskset:{taskset.digest.value}",
+            )
+            if legacy_copy_id != record["id"]:
+                try:
+                    self.connectors.privacy.get_copy(legacy_copy_id, context)
+                except ConnectorError as error:
+                    if error.category != "not_found":
+                        raise
+                else:
+                    self.connectors.privacy.tombstone_copy(
+                        legacy_copy_id,
+                        state="retained",
+                        retention={
+                            "mode": "superseded_registration",
+                            "reason": (
+                                "A verified taskset registration supersedes this legacy "
+                                "registration record."
+                            ),
+                            "authority": "runtime migration",
+                        },
+                        context=context,
+                    )
+
+    def _disclosed_copy(self, copy: Mapping[str, Any]) -> dict[str, Any]:
+        safe = dict(copy)
+        safe["reviewDigest"] = (safe.get("reviewDigests") or [None])[0]
+        safe["evidenceDigest"] = safe.get("evidenceDigest")
+        if safe["kind"] == "candidate":
+            promotion = self.promotion(required=False)
+            safe["promotionState"] = (
+                "promoted"
+                if promotion is not None
+                and promotion.get("candidateId") == safe["storage"]["reference"]
+                and safe["useState"] == "active"
+                else safe.get("promotionState", "eligible")
+            )
+        return safe
+
+    def _assert_not_revoked(
+        self, provenance: Mapping[str, Any], *, operation: str
+    ) -> None:
+        if (
+            self._privacy_recovery_error is not None
+            or self._lifecycle.recovery_needed()
+        ):
+            self._ensure_privacy_recovered()
+        if any(
+            _selectors_match_provenance(selectors, provenance)
+            for selectors in self._revoked_selectors
+        ):
+            raise RuntimeFailure(
+                "deletion_revoked",
+                f"Training consent is withdrawn; {operation} is not allowed.",
+                409,
+            )
+
+    def _ensure_privacy_recovered(self) -> None:
+        with self._lock:
+            observed_error = self._privacy_recovery_error
+            if observed_error is None and not self._lifecycle.recovery_needed():
+                return
+        try:
+            recover_staging = getattr(
+                self.local_connectors.tasksets, "recover_staging", None
+            )
+            if recover_staging is not None:
+                recover_staging()
+            self._recover_private_work_directories()
+            self._backfill_local_privacy_inventory()
+        except ConnectorError as error:
+            with self._lock:
+                self._privacy_recovery_error = error
+            raise _runtime_connector_failure(error) from None
+        except RuntimeFailure:
+            current = self._privacy_recovery_error or observed_error
+            if current is None:
+                raise
+            raise _runtime_connector_failure(current) from None
+        with self._lock:
+            if (
+                self._privacy_recovery_error is observed_error
+                and not self._lifecycle.recovery_needed()
+            ):
+                self._privacy_recovery_error = None
+
+    def _refresh_taskset_staging_recovery(self) -> None:
+        if self._lifecycle.has_kind("upload"):
+            return
+        recover_staging = getattr(
+            self.local_connectors.tasksets, "recover_staging", None
+        )
+        if recover_staging is None:
+            return
+        try:
+            recover_staging()
+        except ConnectorError as error:
+            with self._lock:
+                self._privacy_recovery_error = error
+
+    def _recover_private_work_directories(self) -> None:
+        for operation_id in self._lifecycle.cleanup_failed():
+            try:
+                self._remove_private_work_directory(
+                    self.state_directory / "work" / operation_id
+                )
+            except ConnectorError as error:
+                with self._lock:
+                    self._privacy_recovery_error = error
+                raise _runtime_connector_failure(error) from None
+            self._lifecycle.finish(operation_id)
+
+    def _load_revocation_index(self) -> None:
+        context = self._operation_context(
+            f"revocation_index_{uuid.uuid4().hex}",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "decision-runtime"),
+        )
+        try:
+            receipts = self.connectors.privacy.list_deletions(
+                ("revoking", "pending", "completed"), context
+            )
+        except ConnectorError as error:
+            raise _runtime_connector_failure(error) from None
+        with self._lock:
+            known = {
+                tuple(sorted(selectors.items()))
+                for selectors in self._revoked_selectors
+            }
+            for receipt in receipts:
+                selectors = dict(receipt["selectors"])
+                identity = tuple(sorted(selectors.items()))
+                if identity not in known:
+                    self._revoked_selectors.append(selectors)
+                    known.add(identity)
 
     def cancel(self, job_id: str, *, idempotency_key: str) -> dict[str, Any]:
         """Cooperatively cancel one queued or running job."""
@@ -419,9 +1487,7 @@ class LocalRuntime:
                         context=context,
                     )
                 )
-                signal = self._job_cancellations.get(identifier)
-                if signal is not None:
-                    signal.cancel()
+                self._lifecycle.cancel(identifier)
                 self._record_usage(
                     context,
                     connector=type(self.connectors.jobs).__name__,
@@ -676,24 +1742,184 @@ class LocalRuntime:
     ) -> dict[str, Any]:
         """Answer one prototype page with the promoted candidate."""
         _check_request(request)
-        promotion = self.promotion()
-        candidate_id = promotion["candidateId"]
-        manifest = self._promotable_candidate(candidate_id)
-        connector = self.inference_connectors.get(manifest["backend"])
-        if connector is None:
-            raise RuntimeFailure(
-                "backend_unavailable",
-                f"Promoted candidate backend {manifest['backend']} is not configured.",
-                503,
+        retry_lock = None
+        retry_reference = None
+        retry_copy = None
+        retry_copy_created = False
+        retry_result_preexisting = False
+        inference_succeeded = False
+        effective_idempotency_key = idempotency_key or f"inference-{uuid.uuid4().hex}"
+        with self._lock:
+            promotion = self.promotion()
+            candidate_id = promotion["candidateId"]
+            manifest = self._promotable_candidate(candidate_id)
+            connector = self.inference_connectors.get(manifest["backend"])
+            if connector is None:
+                raise RuntimeFailure(
+                    "backend_unavailable",
+                    f"Promoted candidate backend {manifest['backend']} is not configured.",
+                    503,
+                )
+            privacy_context = self._operation_context(
+                f"inference_copy_{uuid.uuid4().hex}",
+                max_seconds=30,
+                owner=RuntimeOwner("service", "decision-runtime"),
             )
-        context = self._operation_context(
-            f"inference_{uuid.uuid4().hex}",
-            max_seconds=timeout_seconds,
+            try:
+                copy = self.connectors.privacy.get_copy(
+                    _runtime_copy_id("candidate", candidate_id),
+                    privacy_context,
+                )
+            except ConnectorError as error:
+                raise _runtime_connector_failure(error) from None
+            provenance = _copy_provenance(copy)
+            if getattr(connector, "persists_results", False):
+                retry_reference = connector.reference(effective_idempotency_key)
+            if idempotency_key is not None:
+                lock, users = self._inference_idempotency_locks.get(
+                    idempotency_key,
+                    (threading.Lock(), 0),
+                )
+                self._inference_idempotency_locks[idempotency_key] = (
+                    lock,
+                    users + 1,
+                )
+                retry_lock = lock
+        if retry_lock is not None:
+            retry_lock.acquire()
+            try:
+                with self._lock:
+                    current_promotion = self.promotion()
+                    if current_promotion["candidateId"] != candidate_id:
+                        raise RuntimeFailure(
+                            "idempotency_conflict",
+                            "The idempotency key crossed a promotion change.",
+                            409,
+                        )
+                self._assert_not_revoked(provenance, operation="inference")
+            except Exception:
+                self._release_inference_idempotency_lock(
+                    idempotency_key,
+                    retry_lock,
+                )
+                raise
+        privacy_context = self._operation_context(
+            f"inference_copy_{uuid.uuid4().hex}",
+            max_seconds=30,
             owner=RuntimeOwner("service", "decision-runtime"),
-            idempotency_key=idempotency_key,
         )
+        try:
+            with self._lock:
+                self._assert_not_revoked(provenance, operation="inference")
+                if isinstance(retry_reference, str):
+                    retry_result_preexisting = connector.has_result(
+                        retry_reference, privacy_context
+                    )
+                    result_candidate = getattr(connector, "result_candidate", None)
+                    if retry_result_preexisting and result_candidate is not None:
+                        stored_candidate_id = result_candidate(
+                            retry_reference, privacy_context
+                        )
+                        if stored_candidate_id != candidate_id:
+                            raise RuntimeFailure(
+                                "idempotency_conflict",
+                                "The idempotency key was reused for another promoted candidate.",
+                                409,
+                            )
+                    retry_copy = _runtime_copy(
+                        "inference",
+                        retry_reference,
+                        retry_reference,
+                        provenance,
+                        scope=self.scope,
+                        connector=manifest["backend"],
+                        created_at=_now(),
+                        retention={"mode": "delete_on_withdrawal"},
+                        parent_copy_ids=(
+                            _runtime_copy_id("candidate", candidate_id),
+                        ),
+                        use_state="registering",
+                    )
+                    try:
+                        existing_retry = self.connectors.privacy.get_copy(
+                            retry_copy["id"], privacy_context
+                        )
+                    except ConnectorError as error:
+                        if error.category != "not_found":
+                            raise
+                        self.connectors.privacy.put_copy(retry_copy, privacy_context)
+                        retry_copy_created = True
+                    else:
+                        if existing_retry.get("parentRuntimeCopyIds") != list(
+                            retry_copy["parentRuntimeCopyIds"]
+                        ):
+                            raise RuntimeFailure(
+                                "idempotency_conflict",
+                                "The idempotency key was reused for another candidate.",
+                                409,
+                            )
+                        if existing_retry.get("useState") == "deleted":
+                            self.connectors.privacy.tombstone_copy(
+                                retry_copy["id"],
+                                state="registering",
+                                retention=retry_copy["retention"],
+                                context=privacy_context,
+                            )
+                            retry_copy_created = True
+                cancellation = Cancellation()
+                context = self._operation_context(
+                    f"inference_{uuid.uuid4().hex}",
+                    max_seconds=timeout_seconds,
+                    owner=RuntimeOwner("service", "decision-runtime"),
+                    cancellation=cancellation,
+                )
+                self._lifecycle.register(
+                    context.operation_id,
+                    kind="inference",
+                    cancellation=cancellation,
+                    phase="running",
+                    provenance=provenance,
+                )
+                if effective_idempotency_key:
+                    context = OperationContext(
+                        operation_id=context.operation_id,
+                        idempotency_key=effective_idempotency_key,
+                        scope=context.scope,
+                        owner=context.owner,
+                        deadline=context.deadline,
+                        cancellation=context.cancellation,
+                    )
+        except Exception as error:
+            if retry_lock is not None:
+                self._release_inference_idempotency_lock(
+                    idempotency_key,
+                    retry_lock,
+                )
+            if isinstance(error, ConnectorError):
+                raise _runtime_connector_failure(error) from None
+            raise
         work = self.state_directory / "work" / context.operation_id
-        work.mkdir(mode=0o700)
+        try:
+            work.mkdir(mode=0o700)
+        except OSError:
+            self._lifecycle.finish(context.operation_id)
+            self._cleanup_inference_retry_reservation(
+                connector,
+                retry_reference,
+                retry_copy,
+                owns_result=not retry_result_preexisting,
+                owns_copy=retry_copy_created,
+            )
+            if retry_lock is not None:
+                self._release_inference_idempotency_lock(
+                    idempotency_key,
+                    retry_lock,
+                )
+            raise RuntimeFailure(
+                "work_directory_unavailable",
+                "The inference work directory could not be created.",
+                500,
+            ) from None
         try:
             adapter = self.local_connectors.candidates.artifact_path(
                 candidate_id,
@@ -701,13 +1927,61 @@ class LocalRuntime:
                 context,
             )
         except ConnectorError as error:
+            cleanup_failed = False
+            try:
+                self._remove_private_work_directory(work)
+            except ConnectorError as cleanup_error:
+                with self._lock:
+                    self._privacy_recovery_error = cleanup_error
+                    self._lifecycle.set_phase(
+                        context.operation_id, "cleanup_failed"
+                    )
+                cleanup_failed = True
+            if not cleanup_failed:
+                self._lifecycle.finish(context.operation_id)
+            self._cleanup_inference_retry_reservation(
+                connector,
+                retry_reference,
+                retry_copy,
+                owns_result=not retry_result_preexisting,
+                owns_copy=retry_copy_created,
+            )
+            if retry_lock is not None:
+                self._release_inference_idempotency_lock(
+                    idempotency_key,
+                    retry_lock,
+                )
             raise _runtime_connector_failure(error) from None
         started = time.monotonic()
         operation_error: Exception | None = None
+        work_cleanup_failed = False
         capacity = self._inference_capacity.get(manifest["backend"])
         acquired = capacity is None or capacity.acquire(blocking=False)
         if not acquired:
-            shutil.rmtree(work, ignore_errors=True)
+            cleanup_failed = False
+            try:
+                self._remove_private_work_directory(work)
+            except ConnectorError as cleanup_error:
+                with self._lock:
+                    self._privacy_recovery_error = cleanup_error
+                    self._lifecycle.set_phase(
+                        context.operation_id, "cleanup_failed"
+                    )
+                cleanup_failed = True
+            if not cleanup_failed:
+                self._lifecycle.finish(context.operation_id)
+            self._cleanup_inference_retry_reservation(
+                connector,
+                retry_reference,
+                retry_copy,
+                owns_result=not retry_result_preexisting,
+                owns_copy=retry_copy_created,
+            )
+            if retry_lock is not None:
+                self._release_inference_idempotency_lock(
+                    idempotency_key,
+                    retry_lock,
+                )
             raise RuntimeFailure(
                 "capacity_temporarily_unavailable",
                 f"Promoted candidate backend {manifest['backend']} is already serving "
@@ -732,13 +2006,31 @@ class LocalRuntime:
                 )
             )
         except ConnectorError as error:
-            operation_error = _runtime_connector_failure(error)
+            if error.category == "cancelled":
+                try:
+                    self._assert_not_revoked(provenance, operation="inference")
+                except RuntimeFailure as revoked:
+                    operation_error = revoked
+                else:
+                    operation_error = _runtime_connector_failure(error)
+            else:
+                operation_error = _runtime_connector_failure(error)
         except Exception as error:
             operation_error = error
         finally:
             if capacity is not None:
                 capacity.release()
-            shutil.rmtree(work, ignore_errors=True)
+            try:
+                self._remove_private_work_directory(work)
+            except ConnectorError as error:
+                with self._lock:
+                    self._privacy_recovery_error = error
+                    self._lifecycle.set_phase(
+                        context.operation_id, "cleanup_failed"
+                    )
+                work_cleanup_failed = True
+                if operation_error is None:
+                    operation_error = _runtime_connector_failure(error)
         try:
             self._record_usage(
                 context,
@@ -750,36 +2042,138 @@ class LocalRuntime:
         except ConnectorError as error:
             if operation_error is None:
                 operation_error = _runtime_connector_failure(error)
-        if operation_error is not None:
-            raise operation_error
-        evaluations = []
-        for key, question in request["questions"].items():
-            if question.get("type") != "noul":
-                continue
-            probabilities = answers.get(key, {}).get("probabilities")
-            if not _valid_yes_no(probabilities):
-                raise RuntimeFailure(
-                    "inference_failed",
-                    f"The promoted candidate did not answer question {json.dumps(key)}.",
-                    500,
+        try:
+            if operation_error is not None:
+                raise operation_error
+            evaluations = []
+            for key, question in request["questions"].items():
+                if question.get("type") != "noul":
+                    continue
+                probabilities = answers.get(key, {}).get("probabilities")
+                if not _valid_yes_no(probabilities):
+                    raise RuntimeFailure(
+                        "inference_failed",
+                        f"The promoted candidate did not answer question {json.dumps(key)}.",
+                        500,
+                    )
+                total = probabilities.get("yes", 0) + probabilities.get("no", 0)
+                yes = probabilities.get("yes", 0) / total
+                answers[key] = {"probabilities": {"yes": yes, "no": 1.0 - yes}}
+                evaluations.append(
+                    {
+                        "learningId": key,
+                        "followsProbability": yes,
+                        "breaksProbability": 1.0 - yes,
+                    }
                 )
-            total = probabilities.get("yes", 0) + probabilities.get("no", 0)
-            yes = probabilities.get("yes", 0) / total
-            answers[key] = {"probabilities": {"yes": yes, "no": 1.0 - yes}}
-            evaluations.append(
-                {
-                    "learningId": key,
-                    "followsProbability": yes,
-                    "breaksProbability": 1.0 - yes,
-                }
-            )
-        return {
-            "schemaVersion": INFERENCE_SCHEMA,
-            "candidateId": candidate_id,
-            "promotionGeneration": promotion["generation"],
-            "answers": answers,
-            "evaluations": evaluations,
-        }
+            if retry_copy is not None:
+                activation_context = self._operation_context(
+                    f"inference_activate_{uuid.uuid4().hex}",
+                    max_seconds=30,
+                    owner=RuntimeOwner("service", "decision-runtime"),
+                )
+                with self._lock:
+                    self._assert_not_revoked(provenance, operation="inference")
+                    try:
+                        self.connectors.privacy.tombstone_copy(
+                            retry_copy["id"],
+                            state="active",
+                            retention=retry_copy["retention"],
+                            context=activation_context,
+                        )
+                    except ConnectorError as error:
+                        raise _runtime_connector_failure(error) from None
+            with self._lock:
+                self._assert_not_revoked(provenance, operation="inference")
+            inference_succeeded = True
+            return {
+                "schemaVersion": INFERENCE_SCHEMA,
+                "candidateId": candidate_id,
+                "promotionGeneration": promotion["generation"],
+                "answers": answers,
+                "evaluations": evaluations,
+            }
+        finally:
+            if not work_cleanup_failed:
+                self._lifecycle.finish(context.operation_id)
+            if (
+                isinstance(retry_reference, str)
+                and retry_copy is not None
+                and not inference_succeeded
+            ):
+                self._cleanup_inference_retry_reservation(
+                    connector,
+                    retry_reference,
+                    retry_copy,
+                    owns_result=not retry_result_preexisting,
+                    owns_copy=retry_copy_created,
+                )
+            if retry_lock is not None:
+                self._release_inference_idempotency_lock(
+                    idempotency_key,
+                    retry_lock,
+                )
+
+    def _release_inference_idempotency_lock(
+        self,
+        idempotency_key: str | None,
+        lock: threading.Lock,
+    ) -> None:
+        lock.release()
+        assert idempotency_key is not None
+        with self._lock:
+            current, users = self._inference_idempotency_locks[idempotency_key]
+            assert current is lock and users > 0
+            if users == 1:
+                del self._inference_idempotency_locks[idempotency_key]
+            else:
+                self._inference_idempotency_locks[idempotency_key] = (
+                    lock,
+                    users - 1,
+                )
+
+    def _cleanup_inference_retry_reservation(
+        self,
+        connector: InferenceConnector,
+        reference: str | None,
+        copy: Mapping[str, Any] | None,
+        *,
+        owns_result: bool = True,
+        owns_copy: bool = True,
+    ) -> None:
+        if not isinstance(reference, str) or copy is None:
+            return
+        context = self._operation_context(
+            f"inference_retry_cleanup_{uuid.uuid4().hex}",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "decision-runtime"),
+        )
+        try:
+            if owns_result:
+                connector.delete(reference, context)
+            if owns_copy or owns_result:
+                self.connectors.privacy.tombstone_copy(
+                    copy["id"],
+                    state="deleted",
+                    retention={"mode": "deleted", "deletedAt": _now()},
+                    context=context,
+                )
+        except ConnectorError:
+            # The registering inventory remains visible and retryable for deletion.
+            pass
+
+    def _remove_private_work_directory(self, work: Path) -> None:
+        try:
+            shutil.rmtree(work)
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            raise ConnectorError(
+                "private_work_cleanup_unavailable",
+                "Temporary private runtime data could not be removed.",
+                category="unavailable",
+                retryable=True,
+            ) from error
 
     def _run_job(self, job_id: str) -> None:
         job: dict[str, Any] = {}
@@ -790,8 +2184,19 @@ class LocalRuntime:
         lease = None
         try:
             with self._lock:
-                cancellation = self._job_cancellations.setdefault(job_id, Cancellation())
                 job = self._job_record(job_id)
+                operation = self._lifecycle.operation(job_id)
+                if operation is None:
+                    cancellation = Cancellation()
+                    self._lifecycle.register(
+                        job_id,
+                        kind="job",
+                        cancellation=cancellation,
+                        phase="queued",
+                        taskset_digest=job.get("tasksetDigest"),
+                    )
+                else:
+                    cancellation = operation.cancellation
                 context = self._operation_context(
                     job_id,
                     max_seconds=job["limits"]["maxSeconds"],
@@ -816,7 +2221,18 @@ class LocalRuntime:
                         context=context,
                     )
                 )
-            shutil.rmtree(work, ignore_errors=True)
+                self._lifecycle.set_phase(job_id, "running")
+            try:
+                self._remove_private_work_directory(work)
+            except ConnectorError as cleanup_error:
+                with self._lock:
+                    self._privacy_recovery_error = cleanup_error
+                    self._lifecycle.set_phase(job_id, "cleanup_failed")
+                raise RuntimeFailure(
+                    "backend_failed",
+                    "The training work directory could not be prepared.",
+                    500,
+                ) from None
             work.mkdir(mode=0o700)
             connector = self.training_connectors[job["backend"]]
             credential = (
@@ -985,9 +2401,16 @@ class LocalRuntime:
                     )
                 except ConnectorError:
                     pass
-            shutil.rmtree(work, ignore_errors=True)
-            with self._lock:
-                self._job_cancellations.pop(job_id, None)
+            cleanup_failed = False
+            try:
+                self._remove_private_work_directory(work)
+            except ConnectorError as cleanup_error:
+                with self._lock:
+                    self._privacy_recovery_error = cleanup_error
+                    self._lifecycle.set_phase(job_id, "cleanup_failed")
+                cleanup_failed = True
+            if not cleanup_failed:
+                self._lifecycle.finish(job_id)
 
     def _persist_candidate(
         self,
@@ -999,6 +2422,9 @@ class LocalRuntime:
         context: OperationContext,
     ) -> str:
         check_context(context)
+        taskset = self._resolve_taskset(taskset_digest)
+        provenance = _taskset_provenance(taskset)
+        self._assert_not_revoked(provenance, operation="candidate persistence")
         if (
             Path(result.adapter_name).name != result.adapter_name
             or result.adapter_name in ("manifest.json", "evaluation.json")
@@ -1052,23 +2478,84 @@ class LocalRuntime:
                     {"name": "evaluation.json"},
                 ),
             )
-            self.connectors.candidates.put(
-                Candidate(
+            candidate_copy = _runtime_copy(
+                "candidate",
+                candidate_id,
+                candidate_id,
+                provenance,
+                scope=self.scope,
+                connector=type(self.connectors.candidates).__name__,
+                created_at=manifest["createdAt"],
+                retention=dict(
+                    provenance.get("retention", {"mode": "delete_on_withdrawal"})
+                ),
+                promotion_state="eligible",
+                use_state="registering",
+            )
+            self.connectors.privacy.put_copy(candidate_copy, context)
+            self.connectors.privacy.put_copy(
+                _runtime_copy(
+                    "report",
+                    f"{candidate_id}:evaluation.json",
                     candidate_id,
-                    ContentDigest(
-                        "sha256",
-                        hashlib.sha256(
-                            _json_bytes(manifest)
-                            + b"\0"
-                            + result.adapter
-                            + _json_bytes(report)
-                        ).hexdigest(),
+                    provenance,
+                    scope=self.scope,
+                    connector=type(self.connectors.candidates).__name__,
+                    created_at=manifest["createdAt"],
+                    retention=dict(
+                        provenance.get("retention", {"mode": "delete_on_withdrawal"})
                     ),
-                    manifest,
-                    artifacts,
+                    parent_copy_ids=(candidate_copy["id"],),
+                    use_state="registering",
                 ),
                 context,
             )
+            try:
+                self.connectors.candidates.put(
+                    Candidate(
+                        candidate_id,
+                        ContentDigest(
+                            "sha256",
+                            hashlib.sha256(
+                                _json_bytes(manifest)
+                                + b"\0"
+                                + result.adapter
+                                + _json_bytes(report)
+                            ).hexdigest(),
+                        ),
+                        manifest,
+                        artifacts,
+                    ),
+                    context,
+                )
+                for copy_id in (
+                    candidate_copy["id"],
+                    _runtime_copy_id("report", f"{candidate_id}:evaluation.json"),
+                ):
+                    self.connectors.privacy.tombstone_copy(
+                        copy_id,
+                        state="active",
+                        retention=provenance["retention"],
+                        context=context,
+                    )
+            except ConnectorError:
+                try:
+                    self.connectors.candidates.delete(candidate_id, context)
+                except ConnectorError:
+                    # Registering inventory remains visible for deletion recovery.
+                    raise
+                else:
+                    for copy_id in (
+                        candidate_copy["id"],
+                        _runtime_copy_id("report", f"{candidate_id}:evaluation.json"),
+                    ):
+                        self.connectors.privacy.tombstone_copy(
+                            copy_id,
+                            state="deleted",
+                            retention={"mode": "deleted", "deletedAt": _now()},
+                            context=context,
+                        )
+                raise
         except ConnectorError as error:
             raise _runtime_connector_failure(error) from None
         return candidate_id
@@ -1108,6 +2595,464 @@ class LocalRuntime:
         except ConnectorError as error:
             raise _runtime_connector_failure(error) from None
 
+    def _backfill_local_privacy_inventory(self) -> None:
+        try:
+            tasksets = self.local_connectors.tasksets.list_manifests(
+                self._backfill_context("tasksets")
+            )
+            for item in tasksets:
+                context = self._backfill_context("taskset")
+                self._record_taskset_manifest_copy(item, context)
+            known_taskset_references = {item["reference"] for item in tasksets}
+            list_all_copies = getattr(
+                self.connectors.privacy, "list_all_copies", None
+            )
+            if list_all_copies is not None:
+                context = self._backfill_context("taskset-registrations")
+                for copy in list_all_copies(context):
+                    if (
+                        copy["kind"] == "taskset"
+                        and copy["useState"] == "registering"
+                        and copy["storage"]["reference"]
+                        not in known_taskset_references
+                    ):
+                        self.connectors.privacy.tombstone_copy(
+                            copy["id"],
+                            state="deleted",
+                            retention={"mode": "deleted", "deletedAt": _now()},
+                            context=context,
+                        )
+            stored_candidates = {
+                manifest["id"]: manifest
+                for manifest in self.local_connectors.candidates.list_manifests(
+                    self._backfill_context("candidates")
+                )
+            }
+            for candidate_id, manifest in stored_candidates.items():
+                context = self._backfill_context("candidate")
+                candidate_copy_id = _runtime_copy_id("candidate", candidate_id)
+                report_copy_id = _runtime_copy_id(
+                    "report", f"{candidate_id}:evaluation.json"
+                )
+                existing_candidate = None
+                existing_report = None
+                try:
+                    existing_candidate = self.connectors.privacy.get_copy(
+                        candidate_copy_id, context
+                    )
+                except ConnectorError as error:
+                    if error.category != "not_found":
+                        raise
+                try:
+                    existing_report = self.connectors.privacy.get_copy(
+                        report_copy_id, context
+                    )
+                except ConnectorError as error:
+                    if error.category != "not_found":
+                        raise
+                if existing_candidate is not None and existing_report is not None:
+                    self._reconcile_registering_copy(existing_candidate, context)
+                    self._reconcile_registering_copy(existing_report, context)
+                    continue
+                taskset_digest_value = manifest.get("tasksetDigest")
+                if not isinstance(taskset_digest_value, str):
+                    raise RuntimeFailure(
+                        "candidate_provenance_missing",
+                        f"Candidate {candidate_id} does not name its taskset.",
+                        500,
+                    )
+                taskset = self._resolve_taskset(taskset_digest_value)
+                provenance = _taskset_provenance(taskset)
+                candidate_copy = _runtime_copy(
+                    "candidate",
+                    candidate_id,
+                    candidate_id,
+                    provenance,
+                    scope=self.scope,
+                    connector=type(self.connectors.candidates).__name__,
+                    created_at=manifest.get("createdAt"),
+                    retention=provenance["retention"],
+                    promotion_state="eligible",
+                )
+                try:
+                    existing_candidate = self.connectors.privacy.get_copy(
+                        candidate_copy["id"], context
+                    )
+                except ConnectorError as error:
+                    if error.category != "not_found":
+                        raise
+                    self.connectors.privacy.put_copy(candidate_copy, context)
+                else:
+                    self._reconcile_registering_copy(existing_candidate, context)
+                report_copy = _runtime_copy(
+                    "report",
+                    f"{candidate_id}:evaluation.json",
+                    candidate_id,
+                    provenance,
+                    scope=self.scope,
+                    connector=type(self.connectors.candidates).__name__,
+                    created_at=manifest.get("createdAt"),
+                    retention=provenance["retention"],
+                    parent_copy_ids=(candidate_copy["id"],),
+                )
+                try:
+                    existing_report = self.connectors.privacy.get_copy(
+                        report_copy["id"], context
+                    )
+                except ConnectorError as error:
+                    if error.category != "not_found":
+                        raise
+                    self.connectors.privacy.put_copy(report_copy, context)
+                else:
+                    self._reconcile_registering_copy(existing_report, context)
+            for item in tasksets:
+                context = self._backfill_context("registrations")
+                cursor = None
+                while True:
+                    copies, cursor = self.connectors.privacy.list_copies(
+                        {"tasksetDigest": item["digest"]},
+                        cursor=cursor,
+                        limit=100,
+                        context=context,
+                    )
+                    for copy in copies:
+                        if (
+                            copy["kind"] in ("candidate", "report")
+                            and copy["useState"] == "registering"
+                            and copy["storage"]["reference"] not in stored_candidates
+                        ):
+                            self.connectors.privacy.tombstone_copy(
+                                copy["id"],
+                                state="deleted",
+                                retention={"mode": "deleted", "deletedAt": _now()},
+                                context=context,
+                            )
+                    if cursor is None:
+                        break
+            candidate_backends = {
+                candidate_id: manifest.get("backend")
+                for candidate_id, manifest in stored_candidates.items()
+                if isinstance(manifest.get("backend"), str)
+            }
+            migrated_inference_references: list[
+                tuple[InferenceConnector, str, str]
+            ] = []
+            for connector in self.inference_connectors.values():
+                adopt_legacy = getattr(connector, "adopt_legacy_results", None)
+                if adopt_legacy is not None:
+                    migrated_inference_references.extend(
+                        (connector, legacy, current)
+                        for legacy, current in adopt_legacy(
+                            candidate_backends,
+                            self._backfill_context("inference-migration"),
+                        )
+                    )
+            for connector, legacy_reference, current_reference in migrated_inference_references:
+                context = self._backfill_context("inference-copy-migration")
+                if legacy_reference != current_reference:
+                    legacy_copy_id = _runtime_copy_id(
+                        "inference", legacy_reference
+                    )
+                    try:
+                        self.connectors.privacy.get_copy(legacy_copy_id, context)
+                    except ConnectorError as error:
+                        if error.category != "not_found":
+                            raise
+                    else:
+                        self.connectors.privacy.tombstone_copy(
+                            legacy_copy_id,
+                            state="deleted",
+                            retention={
+                                "mode": "deleted",
+                                "deletedAt": _now(),
+                                "reason": (
+                                    "The inference result moved to its configured backend "
+                                    f"namespace {current_reference}."
+                                ),
+                                "authority": "runtime migration",
+                            },
+                            context=context,
+                        )
+                finalize_legacy = getattr(
+                    connector, "finalize_legacy_result", None
+                )
+                if finalize_legacy is not None:
+                    finalize_legacy(legacy_reference, context)
+            first_inference = next(iter(self.inference_connectors.values()), None)
+            purge_legacy = getattr(
+                first_inference, "purge_unowned_legacy_results", None
+            )
+            if purge_legacy is not None:
+                purge_legacy(
+                    candidate_backends,
+                    tuple(self.inference_connectors),
+                    self._backfill_context("inference-legacy-cleanup"),
+                )
+            stored_inference_copy_ids: set[str] = set()
+            for backend, connector in self.inference_connectors.items():
+                context = self._backfill_context("inference-results")
+                for result in connector.list_results(context):
+                    candidate_id = result["candidateId"]
+                    candidate_copy = self.connectors.privacy.get_copy(
+                        _runtime_copy_id("candidate", candidate_id),
+                        context,
+                    )
+                    provenance = _copy_provenance(candidate_copy)
+                    retry_copy = _runtime_copy(
+                        "inference",
+                        result["reference"],
+                        result["reference"],
+                        provenance,
+                        scope=self.scope,
+                        connector=backend,
+                        created_at=result["createdAt"],
+                        retention={"mode": "delete_on_withdrawal"},
+                        parent_copy_ids=(candidate_copy["id"],),
+                    )
+                    stored_inference_copy_ids.add(retry_copy["id"])
+                    try:
+                        existing_retry = self.connectors.privacy.get_copy(
+                            retry_copy["id"], context
+                        )
+                    except ConnectorError as error:
+                        if error.category != "not_found":
+                            raise
+                        self.connectors.privacy.put_copy(retry_copy, context)
+                    else:
+                        self._reconcile_registering_copy(existing_retry, context)
+            for item in tasksets:
+                context = self._backfill_context("inference-registrations")
+                cursor = None
+                while True:
+                    copies, cursor = self.connectors.privacy.list_copies(
+                        {"tasksetDigest": item["digest"]},
+                        cursor=cursor,
+                        limit=100,
+                        context=context,
+                    )
+                    for copy in copies:
+                        if (
+                            copy["kind"] == "inference"
+                            and copy["useState"] == "registering"
+                            and copy["id"] not in stored_inference_copy_ids
+                        ):
+                            self.connectors.privacy.tombstone_copy(
+                                copy["id"],
+                                state="deleted",
+                                retention={"mode": "deleted", "deletedAt": _now()},
+                                context=context,
+                            )
+                    if cursor is None:
+                        break
+        except ConnectorError as error:
+            raise _runtime_connector_failure(error) from None
+
+    def _reconcile_registering_copy(
+        self,
+        copy: Mapping[str, Any],
+        context: OperationContext,
+    ) -> None:
+        if copy.get("useState") != "registering":
+            return
+        revoked = any(
+            _selectors_match_provenance(selectors, _copy_provenance(copy))
+            for selectors in self._revoked_selectors
+        )
+        self.connectors.privacy.tombstone_copy(
+            copy["id"],
+            state="revoked" if revoked else "active",
+            retention=None,
+            context=context,
+        )
+
+    def _backfill_context(self, kind: str) -> OperationContext:
+        return self._operation_context(
+            f"privacy_backfill_{kind}_{uuid.uuid4().hex}",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "decision-runtime"),
+        )
+
+    def _record_taskset_manifest_copy(
+        self,
+        item: Mapping[str, Any],
+        context: OperationContext,
+    ) -> None:
+        provenance = _manifest_provenance(item["manifest"], item["digest"])
+        mounted = bool(item["mounted"])
+        withdrawn = mounted and any(
+            _selectors_match_provenance(selectors, provenance)
+            for selectors in self._revoked_selectors
+        )
+        identity = (
+            f"mounted:{item['reference']}"
+            if mounted
+            else f"uploaded:{item['reference']}"
+        )
+        record = _runtime_copy(
+            "taskset",
+            identity,
+            item["reference"],
+            provenance,
+            scope=self.scope,
+            connector=type(self.connectors.tasksets).__name__,
+            created_at=item["manifest"].get("createdAt"),
+            retention={
+                **provenance["retention"],
+                "mode": "operator_managed" if mounted else "delete_on_withdrawal",
+                **(
+                    {
+                        "reason": (
+                            "The mounted source remains under operator-controlled retention "
+                            "after training consent withdrawal."
+                        ),
+                        "legalReason": (
+                            "The mounted source remains under operator-controlled retention "
+                            "after training consent withdrawal."
+                        ),
+                        "authority": "runtime configuration",
+                    }
+                    if withdrawn
+                    else {}
+                ),
+            },
+            use_state="retained" if withdrawn else "active",
+        )
+        try:
+            existing = self.connectors.privacy.get_copy(record["id"], context)
+        except ConnectorError as error:
+            if error.category != "not_found":
+                raise
+            self.connectors.privacy.put_copy(record, context)
+        else:
+            if not mounted:
+                self._reconcile_registering_copy(existing, context)
+            elif (
+                existing.get("retention", {}).get("mode") != "operator_managed"
+                or withdrawn
+            ):
+                self.connectors.privacy.tombstone_copy(
+                    record["id"],
+                    state="retained" if withdrawn else existing["useState"],
+                    retention=record["retention"],
+                    context=context,
+                )
+        if not mounted:
+            legacy_copy_id = _runtime_copy_id(
+                "taskset",
+                f"uploaded:taskset:{item['digest'].removeprefix('sha256:')}",
+            )
+            if legacy_copy_id != record["id"]:
+                try:
+                    self.connectors.privacy.get_copy(legacy_copy_id, context)
+                except ConnectorError as error:
+                    if error.category != "not_found":
+                        raise
+                else:
+                    self.connectors.privacy.tombstone_copy(
+                        legacy_copy_id,
+                        state="retained",
+                        retention={
+                            "mode": "superseded_registration",
+                            "reason": (
+                                "A verified taskset registration supersedes this legacy "
+                                "registration record."
+                            ),
+                            "authority": "runtime migration",
+                        },
+                        context=context,
+                    )
+
+    def _recover_deletions(self) -> None:
+        try:
+            for receipt in self.connectors.privacy.list_deletions(
+                ("revoking", "pending", "completed"),
+                self._operation_context(
+                    f"deletion_recovery_list_{uuid.uuid4().hex}",
+                    max_seconds=30,
+                    owner=RuntimeOwner("service", "decision-runtime"),
+                ),
+            ):
+                context = self._operation_context(
+                    f"deletion_recovery_{uuid.uuid4().hex}",
+                    max_seconds=30,
+                    owner=RuntimeOwner("service", "decision-runtime"),
+                )
+                copies = self._matching_copies(receipt["selectors"], context)
+                recorded = {
+                    item.get("runtimeCopyId"): item.get("state")
+                    for item in receipt.get("items", ())
+                    if isinstance(item, dict)
+                }
+                truncated = receipt.get("detailsTruncated") is True
+                if receipt["state"] != "completed" or any(
+                    not _copy_finalized(copy)
+                    or (
+                        not truncated
+                        and _receipt_copy_id(copy) not in recorded
+                        and copy["id"] not in recorded
+                    )
+                    or (
+                        (
+                            recorded.get(_receipt_copy_id(copy))
+                            if _receipt_copy_id(copy) in recorded
+                            else recorded.get(copy["id"])
+                        )
+                        not in (None, copy["useState"])
+                    )
+                    for copy in copies
+                ):
+                    self._process_deletion(dict(receipt), context)
+        except ConnectorError as error:
+            raise _runtime_connector_failure(error) from None
+
+    def _recover_local_deletion_targets(self) -> None:
+        """Remove locally owned bytes for durable withdrawals before reading manifests."""
+        try:
+            receipts = self.connectors.privacy.list_deletions(
+                ("revoking", "pending", "completed"),
+                self._backfill_context("deletion-targets"),
+            )
+            deleted_candidates: set[str] = set()
+            for receipt in receipts:
+                if _retention_active(receipt.get("retention")):
+                    continue
+                context = self._backfill_context("deletion-target")
+                for copy in self._matching_copies(receipt["selectors"], context):
+                    if _copy_finalized(copy):
+                        continue
+                    storage = copy["storage"]
+                    if copy["kind"] == "taskset":
+                        if storage["reference"].startswith("mounted-taskset:"):
+                            continue
+                        self.connectors.tasksets.delete(
+                            storage["reference"], context
+                        )
+                    elif copy["kind"] in ("candidate", "report"):
+                        if storage["reference"] in deleted_candidates:
+                            continue
+                        self.connectors.candidates.delete(
+                            storage["reference"], context
+                        )
+                        deleted_candidates.add(storage["reference"])
+                    elif copy["kind"] == "inference":
+                        connector = self.inference_connectors.get(
+                            storage["connector"]
+                        )
+                        if connector is None:
+                            continue
+                        connector.delete(storage["reference"], context)
+                    else:
+                        continue
+                    self.connectors.privacy.tombstone_copy(
+                        copy["id"],
+                        state="deleted",
+                        retention={"mode": "deleted", "deletedAt": _now()},
+                        context=context,
+                    )
+        except ConnectorError as error:
+            if error.category not in ("not_found", "conflict", "unavailable"):
+                raise _runtime_connector_failure(error) from None
+
     def _recover_pending_promotions(
         self, context: OperationContext | None = None
     ) -> None:
@@ -1119,12 +3064,47 @@ class LocalRuntime:
         try:
             pending = self.local_connectors.candidates.pending_promotions_json(selected)
             for promotion in pending:
-                self._promotable_candidate(promotion["candidateId"])
+                try:
+                    self._promotable_candidate(promotion["candidateId"])
+                except RuntimeFailure as error:
+                    if error.code != "deletion_revoked":
+                        raise
+                    self.local_connectors.candidates.discard_pending_promotion(
+                        promotion["candidateId"],
+                        selected,
+                    )
             self.local_connectors.candidates.recover_promotion(selected)
         except ConnectorError as error:
             raise _runtime_connector_failure(error) from None
 
     def _promotable_candidate(self, candidate_id: str) -> dict[str, Any]:
+        context = self._operation_context(
+            f"candidate_privacy_{uuid.uuid4().hex}",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "decision-runtime"),
+        )
+        try:
+            copy = self.connectors.privacy.get_copy(
+                _runtime_copy_id("candidate", candidate_id),
+                context,
+            )
+            self._assert_not_revoked(
+                _copy_provenance(copy), operation="promotion or inference"
+            )
+            if copy.get("useState") != "active":
+                raise RuntimeFailure(
+                    "candidate_not_found",
+                    f"Candidate {candidate_id} is not available for promotion or inference.",
+                    404,
+                )
+        except ConnectorError as error:
+            if error.category == "not_found":
+                raise RuntimeFailure(
+                    "candidate_provenance_missing",
+                    f"Candidate {candidate_id} has no runtime provenance.",
+                    500,
+                ) from None
+            raise _runtime_connector_failure(error) from None
         candidate = self.candidate(candidate_id)["manifest"]
         try:
             self._verify_taskset(candidate["tasksetDigest"])
@@ -1223,6 +3203,12 @@ class LocalRuntime:
             self._tasksets.move_to_end(digest)
             while len(self._tasksets) > TASKSET_CACHE_LIMIT:
                 self._tasksets.popitem(last=False)
+
+    def _evict_taskset(self, digest: str) -> None:
+        normalized = _taskset_digest_value(digest)
+        with self._lock:
+            self._tasksets.pop(normalized, None)
+            self._verified_taskset_directories.pop(normalized, None)
 
     def _acquire_credential(
         self, audience: str, context: OperationContext
@@ -1389,6 +3375,410 @@ def _taskset_digest_value(value: str | None) -> str:
             "taskset_digest_invalid",
             "tasksetDigest must be a SHA-256 digest.",
         ) from None
+
+
+def _manifest_provenance(
+    manifest: Mapping[str, Any], taskset_digest: str
+) -> dict[str, Any]:
+    source = manifest.get("provenance", {})
+    if not isinstance(source, Mapping):
+        source = {}
+
+    def strings(name: str) -> list[str]:
+        value = source.get(name, ())
+        if not isinstance(value, (list, tuple)) or not value or not all(
+            isinstance(item, str) and item for item in value
+        ):
+            raise RuntimeFailure(
+                "taskset_provenance_invalid",
+                f"The taskset manifest must name non-empty {name}.",
+            )
+        return sorted(set(value))
+
+    permitting = manifest.get("permittingGrants", ())
+    permitting_grants = (
+        [item for item in permitting if isinstance(item, Mapping)]
+        if isinstance(permitting, list)
+        else []
+    )
+    grant_ids = (
+        strings("grantIds")
+        if "grantIds" in source
+        else sorted(
+            {
+                item["id"]
+                for item in permitting_grants
+                if isinstance(item.get("id"), str) and item["id"]
+            }
+        )
+    )
+    purposes = (
+        strings("purposes")
+        if "purposes" in source
+        else sorted(
+            {
+                purpose
+                for item in permitting_grants
+                for purpose in item.get("purposes", ())
+                if isinstance(purpose, str) and purpose
+            }
+        )
+    )
+    review_digests = (
+        strings("reviewDigests")
+        if "reviewDigests" in source
+        else (
+            [manifest["reviewDigest"]]
+            if isinstance(manifest.get("reviewDigest"), str)
+            else []
+        )
+    )
+    evidence_digests = (
+        strings("evidenceDigests")
+        if "evidenceDigests" in source
+        else (
+            [manifest["evidenceDigest"]]
+            if isinstance(manifest.get("evidenceDigest"), str)
+            else []
+        )
+    )
+    if not grant_ids or not purposes or not review_digests or not evidence_digests:
+        raise RuntimeFailure(
+            "taskset_provenance_invalid",
+            "The taskset manifest must name permitting grants, purposes, review digests, "
+            "and evidence digests.",
+        )
+    if any(not _is_digest(value) for value in review_digests + evidence_digests):
+        raise RuntimeFailure(
+            "taskset_provenance_invalid",
+            "Taskset review and evidence digests must be SHA-256 digests.",
+        )
+    aggregate_evidence_digest = "sha256:" + hashlib.sha256(
+        _canonical_json_bytes(evidence_digests)
+    ).hexdigest()
+    declared_evidence_digest = source.get("evidenceDigest")
+    if declared_evidence_digest is not None and declared_evidence_digest != aggregate_evidence_digest:
+        raise RuntimeFailure(
+            "taskset_provenance_invalid",
+            "The taskset aggregate evidence digest does not match its evidence digests.",
+        )
+
+    export_id = manifest.get("exportId")
+    if not isinstance(export_id, str) or not export_id:
+        raise RuntimeFailure(
+            "taskset_provenance_invalid",
+            "The taskset manifest must name its source training export.",
+        )
+    export_digest = source.get("exportDigest")
+    if not _is_digest(export_digest):
+        raise RuntimeFailure(
+            "taskset_provenance_invalid",
+            "The taskset manifest must name its source export digest.",
+        )
+    return {
+        "sourceExportId": export_id,
+        "sourceExportDigest": export_digest,
+        "grantIds": grant_ids,
+        "purposes": purposes,
+        "reviewDigests": review_digests,
+        "evidenceDigests": evidence_digests,
+        "evidenceDigest": aggregate_evidence_digest,
+        "tasksetDigest": taskset_digest,
+        "retention": _normalize_retention(
+            manifest.get("retention"),
+            default_mode="delete_on_withdrawal",
+        ),
+    }
+
+
+def _taskset_provenance(taskset: TasksetArtifact) -> dict[str, Any]:
+    return _manifest_provenance(taskset.taskset.metadata, str(taskset.digest))
+
+
+def _runtime_copy_id(kind: str, reference: str) -> str:
+    return "copy_" + hashlib.sha256(f"{kind}\0{reference}".encode()).hexdigest()[:32]
+
+
+def _taskset_runtime_copy_ids(taskset_digest: str) -> tuple[str, str]:
+    digest = taskset_digest.removeprefix("sha256:")
+    return (
+        _runtime_copy_id("taskset", f"uploaded:uploaded-taskset:{digest}"),
+        _runtime_copy_id("taskset", f"mounted:mounted-taskset:{digest}"),
+    )
+
+
+def _runtime_copy(
+    kind: str,
+    identity: str,
+    reference: str,
+    provenance: Mapping[str, Any],
+    *,
+    scope: RuntimeScope,
+    connector: str,
+    created_at: Any,
+    retention: Mapping[str, Any],
+    promotion_state: str = "not_applicable",
+    parent_copy_ids: tuple[str, ...] = (),
+    use_state: str = "active",
+) -> dict[str, Any]:
+    return {
+        "schemaVersion": RUNTIME_COPY_SCHEMA,
+        "id": _runtime_copy_id(kind, identity),
+        "kind": kind,
+        "scope": {
+            "tenantId": scope.tenant_id,
+            "repository": scope.repository,
+        },
+        "sourceTrainingExportId": provenance["sourceExportId"],
+        "sourceTrainingExportDigest": provenance.get("sourceExportDigest"),
+        "permittingGrantIds": list(provenance.get("grantIds", ())),
+        "permittedPurposes": list(provenance.get("purposes", ())),
+        "reviewDigests": list(provenance.get("reviewDigests", ())),
+        "evidenceDigests": list(provenance.get("evidenceDigests", ())),
+        "evidenceDigest": provenance.get("evidenceDigest"),
+        "tasksetDigest": provenance["tasksetDigest"],
+        "runtimeCopyId": identity,
+        "storage": {"connector": connector, "reference": reference},
+        "createdAt": _normalize_created_at(created_at),
+        "useState": use_state,
+        "promotionState": promotion_state,
+        "retention": _normalize_retention(retention),
+        "parentRuntimeCopyIds": list(parent_copy_ids),
+    }
+
+
+def _normalize_created_at(value: Any) -> str:
+    if value is None:
+        return _now()
+    if not isinstance(value, str):
+        raise RuntimeFailure("invalid_input", "createdAt must be an ISO datetime string.")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise RuntimeFailure(
+            "invalid_input", "createdAt must be an ISO datetime string."
+        ) from None
+    if parsed.tzinfo is None:
+        raise RuntimeFailure("invalid_input", "createdAt must include a timezone.")
+    return (
+        parsed.astimezone(timezone.utc)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+
+
+def _disclosure_selectors(selectors: Mapping[str, str]) -> dict[str, str]:
+    if not isinstance(selectors, Mapping):
+        raise RuntimeFailure("invalid_input", "Disclosure selectors must be an object.")
+    allowed = {"exportId", "grantId", "evidenceDigest", "tasksetDigest"}
+    selected = {
+        key: value
+        for key, value in selectors.items()
+        if key in allowed and isinstance(value, str) and value
+    }
+    if not selected or len(selected) != len(selectors):
+        raise RuntimeFailure(
+            "invalid_input",
+            "Name one or more exact exportId, grantId, evidenceDigest, or tasksetDigest selectors.",
+        )
+    return selected
+
+
+def _retention_request(retention: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    if retention is None:
+        return None
+    if (
+        not isinstance(retention, Mapping)
+        or retention.get("mode") != "retain"
+        or not isinstance(retention.get("legalReason"), str)
+        or not retention["legalReason"].strip()
+        or set(retention) - {"mode", "legalReason", "expiresAt"}
+    ):
+        raise RuntimeFailure(
+            "invalid_input",
+            "retention must document mode retain and a non-empty legalReason.",
+        )
+    result = {
+        "mode": "retain",
+        "legalReason": retention["legalReason"].strip(),
+    }
+    if "expiresAt" in retention:
+        if not isinstance(retention["expiresAt"], str) or not retention["expiresAt"]:
+            raise RuntimeFailure("invalid_input", "expiresAt must be a timestamp string.")
+        result["expiresAt"] = retention["expiresAt"]
+    return _normalize_retention(result)
+
+
+def _selectors_match_provenance(
+    selectors: Mapping[str, str], provenance: Mapping[str, Any]
+) -> bool:
+    values = {
+        "exportId": provenance.get("sourceExportId"),
+        "grantId": provenance.get("grantIds", ()),
+        "evidenceDigest": provenance.get("evidenceDigest"),
+        "tasksetDigest": provenance.get("tasksetDigest"),
+    }
+    return all(
+        selector in values[name]
+        if isinstance(values[name], (list, tuple))
+        else values[name] == selector
+        for name, selector in selectors.items()
+    )
+
+
+def _copy_provenance(copy: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "sourceExportId": copy.get("sourceTrainingExportId"),
+        "sourceExportDigest": copy.get("sourceTrainingExportDigest"),
+        "grantIds": copy.get("permittingGrantIds", ()),
+        "purposes": copy.get("permittedPurposes", ()),
+        "reviewDigests": copy.get("reviewDigests", ()),
+        "evidenceDigests": copy.get("evidenceDigests", ()),
+        "evidenceDigest": copy.get("evidenceDigest"),
+        "tasksetDigest": copy.get("tasksetDigest"),
+        "retention": copy.get("retention", {}),
+    }
+
+
+def _pending_item(copy: Mapping[str, Any], error: ConnectorError) -> dict[str, Any]:
+    return {
+        "kind": copy["kind"],
+        "runtimeCopyId": _receipt_copy_id(copy),
+        "code": error.code,
+        "retryable": error.retryable
+        or error.category in ("conflict", "deadline_exceeded", "unavailable"),
+    }
+
+
+def _receipt_copy_id(copy: Mapping[str, Any]) -> str:
+    value = copy.get("runtimeCopyId")
+    return value if isinstance(value, str) and value else str(copy["id"])
+
+
+def _pending_matches_copy(
+    pending: Mapping[str, Any], copy: Mapping[str, Any]
+) -> bool:
+    return pending.get("runtimeCopyId") in (copy.get("id"), _receipt_copy_id(copy))
+
+
+def _copy_receipt_item(
+    copy: Mapping[str, Any],
+    state: str,
+    *,
+    retention: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    if retention is None and state == "retained":
+        saved_retention = copy.get("retention")
+        if isinstance(saved_retention, Mapping):
+            retention = saved_retention
+    item = {
+        "kind": copy["kind"],
+        "runtimeCopyId": _receipt_copy_id(copy),
+        "storage": {
+            "connector": copy["storage"]["connector"],
+            "reference": copy["storage"]["reference"],
+        },
+        "state": state,
+    }
+    if retention is not None:
+        item["retention"] = dict(retention)
+    return item
+
+
+def _copy_finalized(copy: Mapping[str, Any]) -> bool:
+    state = copy.get("useState")
+    if state == "deleted":
+        return True
+    if state != "retained":
+        return False
+    return _retention_active(copy.get("retention"))
+
+
+def _retention_active(retention: Any) -> bool:
+    if not isinstance(retention, Mapping):
+        return False
+    expires_at = retention.get("expiresAt")
+    if not isinstance(expires_at, str):
+        return True
+    try:
+        expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return expiry > datetime.now(timezone.utc)
+
+
+def _is_digest(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        ContentDigest("sha256", value.removeprefix("sha256:"))
+    except ValueError:
+        return False
+    return value.startswith("sha256:")
+
+
+def _canonical_json_bytes(value: Any) -> bytes:
+    return json.dumps(
+        value,
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+
+
+def _normalize_retention(
+    value: Mapping[str, Any] | None,
+    *,
+    default_mode: str | None = None,
+) -> dict[str, Any]:
+    source = value if isinstance(value, Mapping) else {}
+    mode = source.get("mode", default_mode)
+    if not isinstance(mode, str) or not mode:
+        raise RuntimeFailure("invalid_input", "Retention needs a non-empty mode.")
+    normalized = {"mode": mode}
+    for key in ("reason", "legalReason", "authority", "expiresAt", "deletedAt"):
+        candidate = source.get(key)
+        if candidate is not None:
+            if not isinstance(candidate, str) or not candidate:
+                raise RuntimeFailure("invalid_input", f"Retention {key} must be a string.")
+            normalized[key] = candidate
+    if "retainUntil" in source and "expiresAt" not in normalized:
+        candidate = source["retainUntil"]
+        if not isinstance(candidate, str) or not candidate:
+            raise RuntimeFailure("invalid_input", "Retention retainUntil must be a string.")
+        normalized["expiresAt"] = candidate
+    for key in ("expiresAt", "deletedAt"):
+        candidate = normalized.get(key)
+        if candidate is not None:
+            try:
+                parsed = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+            except ValueError:
+                raise RuntimeFailure(
+                    "invalid_input",
+                    f"Retention {key} must be an ISO datetime.",
+                ) from None
+            if parsed.tzinfo is None:
+                raise RuntimeFailure(
+                    "invalid_input",
+                    f"Retention {key} must include a timezone.",
+                )
+            normalized[key] = (
+                parsed.astimezone(timezone.utc)
+                .isoformat(timespec="microseconds")
+                .replace("+00:00", "Z")
+            )
+    unknown = set(source) - {
+        "mode",
+        "reason",
+        "legalReason",
+        "authority",
+        "expiresAt",
+        "retainUntil",
+        "deletedAt",
+    }
+    if unknown:
+        raise RuntimeFailure("invalid_input", "Retention has unsupported fields.")
+    return normalized
 
 
 def _taskset_bundle(
@@ -1951,7 +4341,12 @@ def _run_inference(
     )
     process.start()
     try:
-        process.join(max(0.0, context.deadline - time.monotonic()))
+        while process.is_alive():
+            context.cancellation.raise_if_requested()
+            remaining = context.deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            process.join(min(0.05, remaining))
         if process.is_alive():
             context.cancellation.cancel()
             _stop_process(process)

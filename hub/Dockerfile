@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:24-bookworm-slim AS build
+FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -18,7 +18,7 @@ RUN npm run build:runtime \
     && chmod -R u=rwX,go=rX package.json package-lock.json prisma7.config.ts schema dist \
       client/utils/prototype-controls
 
-FROM node:24-bookworm-slim AS learning
+FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS learning
 WORKDIR /opt/replica/learning
 COPY packages/learning/package.json packages/learning/package-lock.json ./
 COPY hub/.npmrc ./
@@ -31,14 +31,16 @@ RUN --mount=type=cache,id=replica-learning-npm,target=/root/.npm \
     npm ci --omit=dev --include=optional --engine-strict --fetch-retries=5 --prefer-offline --no-audit --no-fund \
     && if [ ! -f node_modules/@github/copilot-sdk/package.json ]; then \
       echo "Copilot SDK was not installed" >&2; exit 1; \
-    fi \
-    && test -f node_modules/@github/copilot-sdk/package.json
+    fi
 COPY packages/learning/ .
 RUN find . -path ./node_modules -prune -o -exec chmod u=rwX,go=rX {} +
 
-FROM node:24-bookworm-slim AS runtime
+FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
 WORKDIR /app
+# Refuse a Brotli library older than the CVE-2026-111497 fix.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && brotli="$(dpkg-query -W -f='${Version}' libbrotli1 2>/dev/null || true)" \
+    && { [ -z "$brotli" ] || dpkg --compare-versions "$brotli" ge "1.0.9-2+deb12u1"; } \
     && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3001 RUNTIME_MODE=combined \
     CLIENT_DIRECTORY=/app/dist/client SHUTDOWN_TIMEOUT_MS=30000 \

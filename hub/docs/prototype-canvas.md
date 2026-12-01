@@ -2,7 +2,7 @@
 
 The Copilot prototype extension is kept while Hub is rebuilt. It opens a local prototype, shows Controls and Pick & polish, and asks Copilot to publish changes.
 
-Hub pairs the retained extension and reports repository and Build status. Canvas review writes, sharing, automatic registration, Learnings, and the complete publishing workflow are not part of this connection.
+Hub pairs the retained extension and reports repository and Build status. The extension can register an eligible imported branch, publish through the repository's existing workflow, and read or save review conversations for a matching Build. Public sharing stays in Hub rather than the Canvas connection. Learnings and decision-model guidance require their separately configured services.
 
 See the [extension guide](../../.github/extensions/replica-prototype/README.md) for installation and supported actions, and [Hub architecture](architecture.md) for the rebuild's scope.
 
@@ -26,7 +26,7 @@ Keep selection, pin placement, draft protection, and the conversation in their e
 
 ## Local prototype controls
 
-Prototypes serve `public/controls.replica.json`. The extension injects the shared Controls code into a verified local preview. The [authoring reference](../../starter/.agents/skills/prototype-controls/references/authoring.md) defines the file format and bindings.
+Prototypes serve `public/controls.replica.json`. The extension injects the shared Controls code into a verified local preview. The [authoring reference](../../starters/shared/.agents/skills/prototype-controls/references/authoring.md) defines the file format and bindings.
 
 Controls must report connection, validation, and binding errors. A healthy connection does not prove that a control changes the intended interface; inspect the result. URL values must not include credentials, private Hub addresses, or another prototype's saved state.
 
@@ -48,7 +48,7 @@ Publishing requires an explicit request. The extension checks the repository, br
 
 A workflow success is not enough to claim publication. A compatible Hub must report the imported Build for the requested commit. Do not replace a failed or uncertain result with a success response, retry a write without checking its outcome, or return an older Build as the new publication.
 
-The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. The new Hub cannot complete it yet.
+The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. The new Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
 
 ## Local preview comments
 
@@ -56,7 +56,7 @@ Comments on unpublished changes stay on the author's device until a matching Bui
 
 The local preview never receives Hub credentials. Changing the repository, branch, account, or selected target must stop an old write from being sent to the new target.
 
-The old Canvas live-update connection has been removed. The sidebar keeps its existing periodic refresh and reports that live updates are unavailable. Canvas review endpoints are not part of this connection.
+The old Canvas live-update connection has been removed. The sidebar keeps its existing periodic refresh and reports that live updates are unavailable. Review reads and writes still use the approved Canvas connection and Hub's saved review API.
 
 ## Self-contained local preview
 

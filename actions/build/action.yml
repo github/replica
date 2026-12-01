@@ -71,7 +71,7 @@ runs:
           --env HOME=/tmp \
           --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace" \
           --workdir /workspace \
-          node:24-bookworm@sha256:6dac556d980b7f0e5498d08f08cee0ca67798b4ad6c23964a9214920e67758d0 \
+          node:24-bookworm@sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f \
           sh -lc 'npm ci && npm run build'
       shell: bash
 
