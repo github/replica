@@ -246,13 +246,7 @@ it("declares taskset provenance and retention for TypeScript consumers", () => {
   )?.groups?.body
 
   assert.match(plan, /\n {2}provenance: \{/)
-  for (const field of [
-    "exportDigest",
-    "purposes",
-    "grantIds",
-    "reviewDigests",
-    "evidenceDigests",
-  ])
+  for (const field of ["exportDigest", "purposes", "grantIds", "reviewDigests", "evidenceDigests"])
     assert.match(plan, new RegExp(`\\n    ${field}:`))
   assert.match(manifest, /\n {2}provenance: DecisionTaskPlan\["provenance"\] & \{/)
   assert.match(manifest, /\n {4}evidenceDigest:/)
