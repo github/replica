@@ -6,7 +6,6 @@ import { readPreviewBuildId } from "../../../../domains/build-preview/read-previ
 import { readPreviewGrant } from "../../../../domains/build-preview/read-preview-grant/index.ts"
 import { resolveBuildPreviewLaunch } from "../../../../domains/build-preview/resolve-build-preview-launch/index.ts"
 import { createPreviewCookie } from "../../../../integrations/express/create-preview-cookie/index.ts"
-import { isSecurePreviewOrigin } from "../../../../utils/is-secure-preview-origin/index.ts"
 import { normalizeStartPage } from "../../../../utils/normalize-start-page/index.ts"
 import type { BuildPreviewRouteDependencies } from "../../types.ts"
 
@@ -84,7 +83,6 @@ export function get(dependencies: BuildPreviewRouteDependencies): RequestHandler
             grant.target === "template",
           ),
           expiresAt,
-          secure: isSecurePreviewOrigin(dependencies.previewBaseOrigin),
         }),
       )
       response.redirect(303, destination)

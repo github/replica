@@ -95,7 +95,6 @@ async function withServeRoute(
     templateCookie: string
   }) => Promise<void>,
   observeResponse?: (response: ServerResponse, requestPath: string) => void,
-  previewHost = "preview.localhost",
 ) {
   const key = randomBytes(32)
   const buildId = randomUUID()
@@ -118,7 +117,7 @@ async function withServeRoute(
     .mockResolvedValue({ userId: randomUUID() })
   const dependencies: BuildPreviewRouteDependencies = {
     applicationOrigin: "https://hub.example.com",
-    previewBaseOrigin: `http://${previewHost}:${port}`,
+    previewBaseOrigin: `http://preview.localhost:${port}`,
     encryptionKey: key,
     storage: {
       isReady: vi.fn(),
@@ -201,14 +200,9 @@ async function withServeRoute(
   }
 }
 
-function requestHeaders(
-  buildId: string,
-  origin: string,
-  cookie: string,
-  previewHost = "preview.localhost",
-) {
+function requestHeaders(buildId: string, origin: string, cookie: string) {
   return {
-    host: `${buildId}.${previewHost}:${new URL(origin).port}`,
+    host: `${buildId}.preview.localhost:${new URL(origin).port}`,
     cookie,
   }
 }
@@ -314,18 +308,22 @@ describe("get()", () => {
       expect(asset.headers["cross-origin-resource-policy"]).toBe("same-origin")
       expect(desktop.headers["cross-origin-resource-policy"]).toBe("cross-origin")
 
-      // Each revalidation still checks the viewer's authority before answering 304.
+      // Each revalidation still checks the viewer's authority, but answers 304 from artifact
+      // metadata without reading or reserving the file again.
+      read.mockClear()
       const revalidated = await request(origin, "/assets/app.css", {
         ...headers,
         "if-none-match": asset.headers.etag!,
       })
       expect(revalidated.status).toBe(304)
+      expect(revalidated.headers.etag).toBe(asset.headers.etag)
       expect(revalidated.body.byteLength).toBe(0)
+      expect(read).not.toHaveBeenCalled()
       const revoked = await request(origin, "/assets/app.css", {
         ...requestHeaders(buildId, origin, ""),
         "if-none-match": asset.headers.etag!,
       })
-      expect(revoked.status).not.toBe(304)
+      expect(revoked.status).toBe(404)
       expect(narrow.headers["cross-origin-resource-policy"]).toBe("cross-origin")
     })
   })
@@ -698,71 +696,6 @@ describe("get()", () => {
           expect(response.body.byteLength).toBe(0)
         }
       },
-    )
-  })
-
-  it("uses an unprefixed cookie signed for this Build beside a sibling's on a plain HTTP host", async () => {
-    const previewHost = "preview.example.test"
-    await withServeRoute(
-      async ({ origin, buildId, cookie, dependencies, findArtifact, read }) => {
-        findArtifact.mockResolvedValue({ storageKey: "asset-key", byteLength: 2 })
-        read.mockResolvedValue({ status: "ok", bytes: Uint8Array.of(7, 8) })
-        const value = cookie.slice(cookie.indexOf("=") + 1)
-        const sibling = createPreviewSession(
-          randomUUID(),
-          "a".repeat(64),
-          new Date(Date.now() + 15 * 60_000),
-          dependencies.encryptionKey,
-        )
-
-        const shadowed = await request(
-          origin,
-          "/asset.bin",
-          requestHeaders(
-            buildId,
-            origin,
-            `replica_preview=${encodeURIComponent(sibling)}; replica_preview=${value}`,
-            previewHost,
-          ),
-        )
-        const prefixed = await request(
-          origin,
-          "/asset.bin",
-          requestHeaders(buildId, origin, cookie, previewHost),
-        )
-
-        expect(shadowed.status).toBe(200)
-        expect(shadowed.body).toEqual(Buffer.from([7, 8]))
-        expect(prefixed.status).toBe(404)
-      },
-      undefined,
-      previewHost,
-    )
-  })
-
-  it("uses an unprefixed share cookie signed for this Build beside an invalid one on a plain HTTP host", async () => {
-    const previewHost = "preview.example.test"
-    await withServeRoute(
-      async ({ origin, buildId, shareCookie, findArtifact, read }) => {
-        findArtifact.mockResolvedValue({ storageKey: "asset-key", byteLength: 2 })
-        read.mockResolvedValue({ status: "ok", bytes: Uint8Array.of(7, 8) })
-        const value = shareCookie.slice(shareCookie.indexOf("=") + 1)
-
-        const response = await request(
-          origin,
-          "/asset.bin",
-          requestHeaders(
-            buildId,
-            origin,
-            `replica_share_preview=invalid; replica_share_preview=${value}`,
-            previewHost,
-          ),
-        )
-
-        expect(response.status).toBe(200)
-      },
-      undefined,
-      previewHost,
     )
   })
 

@@ -10,10 +10,12 @@ import { readPreviewSession } from "../../../../domains/build-preview/read-previ
 import { readTemplateScreenshotPath } from "../../../../domains/build-preview/template-screenshot-path/index.ts"
 import { reserveBuildPreviewBytes } from "../../../../domains/build-preview/reserve-build-preview-bytes/index.ts"
 import { readSharePreviewSession } from "../../../../domains/public-sharing/read-share-preview-session/index.ts"
-import { previewCookieName } from "../../../../integrations/express/preview-cookie-name/index.ts"
-import { readCookieValues } from "../../../../integrations/express/read-cookie-values/index.ts"
+import {
+  previewCookieName,
+  sharePreviewCookieName,
+} from "../../../../integrations/express/preview-cookie-name/index.ts"
+import { readCookie } from "../../../../integrations/express/read-cookie/index.ts"
 import { trackResponseReservations } from "../../../../integrations/express/track-response-reservations/index.ts"
-import { isSecurePreviewOrigin } from "../../../../utils/is-secure-preview-origin/index.ts"
 import type { BuildPreviewRouteDependencies } from "../../types.ts"
 
 function setSecurityHeaders(
@@ -66,10 +68,6 @@ export function get(
       : Boolean(target)
   }
 
-  const secureCookies = isSecurePreviewOrigin(dependencies.previewBaseOrigin)
-  const previewCookie = previewCookieName("preview", secureCookies)
-  const shareCookie = previewCookieName("share", secureCookies)
-
   return async (request, response, next) => {
     const reservations = trackResponseReservations(response, reserveBuildPreviewBytes)
     try {
@@ -78,14 +76,14 @@ export function get(
         next()
         return
       }
-      // Without the `__Host-` prefix a sibling Build host can add a same-named cookie, so every
-      // value is tried and only one signed for this Build is used.
-      const authenticated = readCookieValues(request, previewCookie)
-        .map((value) => readPreviewSession(value, buildId, dependencies.encryptionKey))
-        .find((session) => session !== null)
-      const shareSession = readCookieValues(request, shareCookie)
-        .map((value) => readSharePreviewSession(value, buildId, dependencies.encryptionKey))
-        .find((session) => session !== null)
+      const sessionValue = readCookie(request, previewCookieName)
+      const authenticated = sessionValue
+        ? readPreviewSession(sessionValue, buildId, dependencies.encryptionKey)
+        : null
+      const shareValue = readCookie(request, sharePreviewCookieName)
+      const shareSession = shareValue
+        ? readSharePreviewSession(shareValue, buildId, dependencies.encryptionKey)
+        : null
       const privateAuthorized = authenticated && (await authorizePrivate(authenticated, buildId))
       const publicLink =
         !privateAuthorized && shareSession && dependencies.readAvailableShareLink
@@ -136,6 +134,7 @@ export function get(
           acceptsHtml: Boolean(request.accepts("html")),
           buildId,
           distOnly: publicLink?.hosted,
+          ifNoneMatch: request.get("if-none-match"),
           reportMount: Boolean(privateAuthorized),
           requestPath: request.path,
         },
@@ -145,7 +144,7 @@ export function get(
         },
       )
       if (response.destroyed) return
-      if (file.status !== "ok") {
+      if (file.status === "not-found" || file.status === "unavailable") {
         response.status(file.status === "not-found" ? 404 : 503).end()
         return
       }
@@ -172,8 +171,13 @@ export function get(
           : // Browsers revalidate every file, so a revoked viewer cannot keep reading cached copies.
             "private, no-cache",
       )
+      if (file.etag) response.setHeader("ETag", file.etag)
+      if (file.status === "not-modified") {
+        response.status(304).end()
+        return
+      }
       response.setHeader("Content-Type", file.contentType)
-      // send() adds an ETag and answers a matching conditional request with 304.
+      // send() keeps an ETag set above, otherwise derives one, and answers a fresh request with 304.
       response.send(Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength))
     } catch (error) {
       next(error)

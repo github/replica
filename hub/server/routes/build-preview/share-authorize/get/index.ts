@@ -5,7 +5,6 @@ import { resolveBuildPreviewLaunch } from "../../../../domains/build-preview/res
 import { createSharePreviewSession } from "../../../../domains/public-sharing/create-share-preview-session/index.ts"
 import { readSharePreviewGrant } from "../../../../domains/public-sharing/read-share-preview-grant/index.ts"
 import { createSharePreviewCookie } from "../../../../integrations/express/create-share-preview-cookie/index.ts"
-import { isSecurePreviewOrigin } from "../../../../utils/is-secure-preview-origin/index.ts"
 import { normalizeStartPage } from "../../../../utils/normalize-start-page/index.ts"
 import type { PublicSharingRouteDependencies } from "../../../api/public-sharing/types.ts"
 import type { BuildPreviewRouteDependencies } from "../../types.ts"
@@ -54,7 +53,6 @@ export function get(
             preview.encryptionKey,
           ),
           expiresAt,
-          secure: isSecurePreviewOrigin(preview.previewBaseOrigin),
         }),
       )
       response.redirect(303, destination)
