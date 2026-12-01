@@ -1,10 +1,10 @@
-import { timingSafeEqual } from "node:crypto"
 import { extname } from "node:path"
 import express, { type Request, type Response } from "express"
 import { z } from "zod"
 
 import { createPublicShareByteAllowance } from "../../domains/public-share-export/create-public-share-byte-allowance/index.ts"
 import { createPublicShareProof } from "../../domains/public-share-export/create-public-share-proof/index.ts"
+import { readPublicShareProof } from "../../domains/public-share-export/read-public-share-proof/index.ts"
 import { createPublicShareStateReader } from "../../domains/public-share-export/create-public-share-state-reader/index.ts"
 import { publicShareStorageKey } from "../../domains/public-share-export/public-share-storage-key/index.ts"
 import { resolvePublicShareFile } from "../../domains/public-share-export/resolve-public-share-file/index.ts"
@@ -150,12 +150,6 @@ function readShareCookies(request: Request) {
   return found
 }
 
-function proofMatches(actual: string, expected: string) {
-  const left = Buffer.from(actual)
-  const right = Buffer.from(expected)
-  return left.byteLength === right.byteLength && timingSafeEqual(left, right)
-}
-
 function matchesEntityTag(header: string | undefined, entityTag: string) {
   if (!header) return false
   return header
@@ -199,18 +193,25 @@ export function createPublicShareReader({
     return response.sendStatus(404)
   }
 
-  function hasProof(request: Request, { manifest, policy }: ActiveShare) {
-    const expected = createPublicShareProof(manifest, policy)
-    return readShareCookies(request).some(
-      ({ shareId, proof }) => shareId === manifest.shareId && proofMatches(proof, expected),
-    )
+  // Returns when the browser's proof for this share was issued, if it has a current one.
+  function readProof(request: Request, { manifest, policy }: ActiveShare) {
+    for (const { shareId, proof } of readShareCookies(request)) {
+      if (shareId !== manifest.shareId) continue
+      const valid = readPublicShareProof(proof, manifest, policy, now())
+      if (valid) return valid
+    }
+    return null
   }
 
-  // Sets the share cookie for its mount and for its entry link, then opens the start page.
-  function openShare(response: Response, { manifest, policy }: ActiveShare) {
+  // Sets the share cookie for its mount and for its entry link, then opens the start page. A
+  // reopened password link keeps its original issue time, so revisiting it does not extend access.
+  function openShare(response: Response, { manifest, policy }: ActiveShare, issuedAt = now()) {
     const name = `${publicShareCookiePrefix}${manifest.shareId}`
-    const proof = createPublicShareProof(manifest, policy)
-    const maxAge = Math.min(Date.parse(policy.expiresAt) - now(), maximumPublicShareCookieLifetime)
+    const proof = createPublicShareProof(manifest, policy, issuedAt)
+    const maxAge = Math.min(
+      Date.parse(policy.expiresAt) - now(),
+      issuedAt + maximumPublicShareCookieLifetime - now(),
+    )
     for (const path of [manifest.mount, `/s/${manifest.shareId}`]) {
       const options = { httpOnly: true, secure: true, sameSite: "lax", path } as const
       // Browsers keep a replaced cookie's original age; deleting it first makes this the newest.
@@ -281,13 +282,14 @@ export function createPublicShareReader({
     if (state.status === "inactive") {
       return sendPublicSharePage(deny(response, "inactive"), 404, { kind: "unavailable" })
     }
-    if (state.policy.password && !hasProof(request, state)) {
+    const proof = state.policy.password ? readProof(request, state) : null
+    if (state.policy.password && !proof) {
       return sendPublicSharePage(deny(response, "password-required"), 200, {
         kind: "password",
         action: `/s/${shareId}`,
       })
     }
-    return openShare(response, state)
+    return openShare(response, state, proof?.issuedAt)
   })
 
   app.post(
@@ -401,7 +403,7 @@ export function createPublicShareReader({
       if (
         state.status === "active" &&
         request.path.startsWith(state.manifest.mount) &&
-        proofMatches(proof, createPublicShareProof(state.manifest, state.policy))
+        readPublicShareProof(proof, state.manifest, state.policy, now())
       ) {
         share = { shareId, proof, state }
         break
@@ -476,7 +478,7 @@ export function createPublicShareReader({
       if (current.status === "unavailable") return temporarilyUnavailable(response)
       if (
         current.status !== "active" ||
-        !proofMatches(proof, createPublicShareProof(current.manifest, current.policy))
+        !readPublicShareProof(proof, current.manifest, current.policy, now())
       )
         return notFound(request, response, "inactive")
       return sendFileHeaders(200).end(stored.bytes)

@@ -117,6 +117,8 @@ export async function readBuildPreviewFile(
   }
   if (!artifact) return { status: "not-found" }
 
+  // The release is discarded because these bytes are returned to the caller. The serve route's
+  // trackResponseReservations() releases this reservation after the response finishes or closes.
   if (dependencies.reserveBytes?.(artifact.byteLength) === null) {
     return { status: "unavailable" }
   }

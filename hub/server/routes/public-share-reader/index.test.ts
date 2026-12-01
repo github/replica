@@ -815,6 +815,36 @@ describe("createPublicShareReader()", () => {
     expect(relocked.body.toString()).toContain(`<form method="post" action="${link}">`)
   })
 
+  it("ends password access 30 days after the password was entered, even after revisiting", async () => {
+    let clock = Date.parse("2026-11-29T08:00:00.000Z")
+    const { request, writeShare } = await startReader({ now: () => clock })
+    const { shareId } = await writeShare(
+      { "index.html": "root", "assets/app.js": "app()" },
+      {
+        password: await hashPublicSharePassword("correct horse"),
+        expiresAt: clock + 60 * 24 * hour,
+      },
+    )
+    const link = `/s/${shareId}`
+    const asset = `${mount}assets/app.js`
+    const entered = await request(link, {
+      method: "POST",
+      headers: passwordHeaders(),
+      body: "password=correct+horse",
+    })
+    const cookie = openedCookie(entered.headers)
+
+    clock += 29 * 24 * hour
+    const revisited = await request(link, { headers: documentHeaders(cookie) })
+    expect(revisited.status).toBe(303)
+    expect(openedCookie(revisited.headers)).toBe(cookie)
+
+    clock += 24 * hour
+    expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(404)
+    const relocked = await request(link, { headers: documentHeaders(cookie) })
+    expect(relocked.body.toString()).toContain(`<form method="post" action="${link}">`)
+  })
+
   it("limits one caller to 5 password attempts in 10 minutes, even when they arrive together", async () => {
     let clock = Date.parse("2026-11-29T08:00:00.000Z")
     const { request, writeShare } = await startReader({ now: () => clock })

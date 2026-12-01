@@ -1,13 +1,16 @@
+import { previewCookieName } from "../preview-cookie-name/index.ts"
+
 export function createPreviewCookie(input: {
   value: string
   expiresAt: Date
   secure: boolean
 }): string {
   return [
-    `replica_preview=${encodeURIComponent(input.value)}`,
+    `${previewCookieName("preview", input.secure)}=${encodeURIComponent(input.value)}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=None",
+    // Browsers reject SameSite=None without Secure, so plain HTTP previews keep a Lax cookie.
+    input.secure ? "SameSite=None" : "SameSite=Lax",
     input.secure ? "Secure" : null,
     `Expires=${input.expiresAt.toUTCString()}`,
   ]

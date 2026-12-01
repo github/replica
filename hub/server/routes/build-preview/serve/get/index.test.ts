@@ -184,14 +184,14 @@ async function withServeRoute(
     await operation({
       origin: `http://127.0.0.1:${port}`,
       buildId,
-      cookie: `replica_preview=${encodeURIComponent(session)}`,
+      cookie: `__Host-replica_preview=${encodeURIComponent(session)}`,
       dependencies,
       findArtifact,
       read,
       readAvailableShareLink,
       restoreSession,
-      shareCookie: `replica_share_preview=${encodeURIComponent(shareSession)}`,
-      templateCookie: `replica_preview=${encodeURIComponent(templateSession)}`,
+      shareCookie: `__Host-replica_share_preview=${encodeURIComponent(shareSession)}`,
+      templateCookie: `__Host-replica_preview=${encodeURIComponent(templateSession)}`,
     })
   } finally {
     await new Promise<void>((resolve, reject) => {
@@ -276,7 +276,7 @@ describe("get()", () => {
     })
   })
 
-  it("serves immutable assets and both named screenshots with path-derived content types", async () => {
+  it("serves revalidated assets and both named screenshots with path-derived content types", async () => {
     await withServeRoute(async ({ origin, buildId, cookie, findArtifact, read }) => {
       findArtifact.mockImplementation((_buildId, path) =>
         Promise.resolve({
@@ -302,11 +302,24 @@ describe("get()", () => {
       expect(narrow.headers["content-type"]).toBe("image/png")
       for (const response of [asset, desktop, narrow]) {
         expect(response.status).toBe(200)
-        expect(response.headers["cache-control"]).toBe("private, max-age=31536000, immutable")
+        expect(response.headers["cache-control"]).toBe("private, no-cache")
         expect(response.body).toEqual(Buffer.from([7, 8]))
       }
       expect(asset.headers["cross-origin-resource-policy"]).toBe("same-origin")
       expect(desktop.headers["cross-origin-resource-policy"]).toBe("cross-origin")
+
+      // Each revalidation still checks the viewer's authority before answering 304.
+      const revalidated = await request(origin, "/assets/app.css", {
+        ...headers,
+        "if-none-match": asset.headers.etag!,
+      })
+      expect(revalidated.status).toBe(304)
+      expect(revalidated.body.byteLength).toBe(0)
+      const revoked = await request(origin, "/assets/app.css", {
+        ...requestHeaders(buildId, origin, ""),
+        "if-none-match": asset.headers.etag!,
+      })
+      expect(revoked.status).not.toBe(304)
       expect(narrow.headers["cross-origin-resource-policy"]).toBe("cross-origin")
     })
   })
@@ -428,7 +441,7 @@ describe("get()", () => {
       expect(response.status).toBe(200)
       expect(response.headers["content-length"]).toBe(String(maximumBytes))
       expect(response.headers["content-type"]).toBe("application/octet-stream")
-      expect(response.headers["cache-control"]).toBe("private, max-age=31536000, immutable")
+      expect(response.headers["cache-control"]).toBe("private, no-cache")
       expect(receivedBytes).toBe(maximumBytes)
       expect(digest.digest("hex")).toBe(expectedDigest)
     })
@@ -637,7 +650,7 @@ describe("get()", () => {
 
       expect(response.status).toBe(200)
       expect(response.headers["content-type"]).toMatch(/^text\/javascript/)
-      expect(response.headers["cache-control"]).toBe("private, max-age=300")
+      expect(response.headers["cache-control"]).toBe("private, no-store")
       expect(response.body.toString()).toBe(
         `globalThis.reviewBridge={origin:"https://hub.example.com",enabled:"true" !== "false"};\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge("https://hub.example.com");`,
       )
@@ -647,18 +660,15 @@ describe("get()", () => {
   })
 
   it.each(BRIDGE_PATHS)(
-    "serves %s without review and with the original cache policy for public shares and templates",
+    "serves %s without review and without caching for public shares and templates",
     async (path) => {
       await withServeRoute(
         async ({ origin, buildId, shareCookie, templateCookie, dependencies }) => {
           const browseSource = `globalThis.reviewBridge={origin:"https://hub.example.com",enabled:"false" !== "false"};\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge("https://hub.example.com");`
-          for (const [cookie, cacheControl] of [
-            [shareCookie, "private, no-store"],
-            [templateCookie, "private, max-age=300"],
-          ] as const) {
+          for (const cookie of [shareCookie, templateCookie]) {
             const response = await request(origin, path, requestHeaders(buildId, origin, cookie))
             expect(response.status).toBe(200)
-            expect(response.headers["cache-control"]).toBe(cacheControl)
+            expect(response.headers["cache-control"]).toBe("private, no-store")
             expect(response.body.toString()).toBe(browseSource)
           }
         },
@@ -699,7 +709,7 @@ describe("get()", () => {
         })
 
         const response = await request(origin, "/asset.bin", {
-          ...requestHeaders(buildId, origin, `${shareCookie}; replica_preview=invalid`),
+          ...requestHeaders(buildId, origin, `${shareCookie}; __Host-replica_preview=invalid`),
         })
 
         expect(response.status).toBe(200)
