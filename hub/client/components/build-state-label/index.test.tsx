@@ -1,29 +1,27 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { BuildStateLabel } from "."
-vi.mock("@primer/react-brand", () => ({
-  Label: ({ children, color }: { children: string; color: string }) => (
-    <span data-color={color}>{children}</span>
-  ),
-}))
+import type { BuildState } from "./types"
 
 describe("BuildStateLabel()", () => {
-  it("maps every persisted build state to its label color", () => {
-    render(
-      <>
-        <BuildStateLabel state="queued" label="Queued" />
-        <BuildStateLabel state="running" label="Running" />
-        <BuildStateLabel state="failed" label="Failed" />
-        <BuildStateLabel state="superseded" label="Superseded" />
-        <BuildStateLabel state="successful" label="Successful" />
-      </>,
-    )
+  it.each<[BuildState, string, string | null]>([
+    ["queued", "Queued", null],
+    ["running", "Running", ".hub-spinner"],
+    ["failed", "Failed", "svg"],
+    ["successful", "Ready to review", null],
+    ["superseded", "Superseded", null],
+  ])("shows the %s label with only its decorative state icon", (state, label, icon) => {
+    const { container } = render(<BuildStateLabel state={state} label={label} />)
 
-    expect(screen.getByText("Queued")).toHaveAttribute("data-color", "gray")
-    expect(screen.getByText("Running")).toHaveAttribute("data-color", "orange")
-    expect(screen.getByText("Failed")).toHaveAttribute("data-color", "red")
-    expect(screen.getByText("Superseded")).toHaveAttribute("data-color", "default")
-    expect(screen.getByText("Successful")).toHaveAttribute("data-color", "green")
+    expect(screen.getByText(label)).toBeVisible()
+    const visual = container.querySelector(".hub-spinner, svg")
+    if (icon) {
+      expect(visual).not.toBeNull()
+      expect(visual).toBe(container.querySelector(icon))
+      expect(visual?.closest('[aria-hidden="true"]')).not.toBeNull()
+    } else {
+      expect(visual).toBeNull()
+    }
   })
 })

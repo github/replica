@@ -170,14 +170,14 @@ describe("Hub repository journey", () => {
     )
     await renderHubFlow(server, `${path}/builds`)
 
-    expect(screen.getByText("By Sam Rivera").closest("a")).toBeNull()
-    expect(screen.getByText("By lee@example.test").closest("a")).toBeNull()
-    expect(screen.getByText("By @mona").closest("a")).toHaveAttribute(
+    expect(screen.getByText("Sam Rivera").closest("a")).toBeNull()
+    expect(screen.getByText("lee@example.test").closest("a")).toBeNull()
+    expect(screen.getByText("@mona").closest("a")).toHaveAttribute(
       "href",
       "https://github.com/mona",
     )
     expect(screen.getByText("Unknown author").closest("a")).toBeNull()
-    expect(screen.getByText("By legacy-author").closest("a")).toBeNull()
+    expect(screen.getByText("legacy-author").closest("a")).toBeNull()
   }, 15_000)
 
   it("retains a failed edit draft and publishes a successful retry consistently", async () => {
