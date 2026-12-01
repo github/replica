@@ -8,6 +8,7 @@ const statuses: Record<PublicSharingError["code"], number> = {
   forbidden: 403,
   invalid_expiration: 422,
   invalid_label: 422,
+  invalid_password: 422,
   not_found: 404,
   not_signed_in: 401,
   policy_changed: 409,

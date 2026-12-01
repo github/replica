@@ -16,7 +16,8 @@ export function get(
       const link = publicId.success ? await sharing.readPublicLink(publicId.data) : null
       response.setHeader("Cache-Control", "private, no-store")
       response.setHeader("Referrer-Policy", "no-referrer")
-      if (!link || link.state !== "active") {
+      const previewBaseOrigin = sharing.previewBaseOrigin
+      if (!link || link.state !== "active" || !previewBaseOrigin) {
         response.status(404).end()
         return
       }
@@ -30,7 +31,7 @@ export function get(
       )
       const destination = new URL(
         "/__replica/share/authorize",
-        createBuildPreviewOrigin(link.buildId, sharing.previewBaseOrigin),
+        createBuildPreviewOrigin(link.buildId, previewBaseOrigin),
       )
       destination.searchParams.set("grant", grant)
       response.redirect(302, destination.toString())

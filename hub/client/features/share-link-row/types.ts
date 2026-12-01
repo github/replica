@@ -9,6 +9,11 @@ export interface ShareLinkDisplayData {
   id: number | string
   label: string
   url: string
+  /** Extra state, such as an export that is still being prepared. */
+  statusLabel?: string
+  protectedLabel?: string
+  /** A short note shown under the copy control. */
+  copyHint?: string
 }
 
 export interface ShareLinkRowProps {

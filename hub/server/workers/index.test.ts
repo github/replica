@@ -71,6 +71,18 @@ describe("worker startup", () => {
     )
   })
 
+  it("refuses to start a worker with a partial public share configuration", async () => {
+    vi.stubEnv("HUB_PUBLIC_SHARE_ENABLED", "true")
+    vi.stubEnv("HUB_PUBLIC_SHARE_ORIGIN", "https://share.example.net")
+
+    await expect(import(".")).rejects.toThrow("exit 1")
+
+    expect(runJobWorker).not.toHaveBeenCalled()
+    expect(logger.fatal).toHaveBeenCalledWith(
+      expect.stringContaining("HUB_PUBLIC_SHARE_STORAGE_ACCOUNT"),
+    )
+  })
+
   it("still starts the scheduled worker with an invalid preview writer", async () => {
     vi.stubEnv("HUB_PRIVATE_PREVIEW_WRITE_ENABLED", "true")
     vi.stubEnv("HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID", "not-a-repository-id")

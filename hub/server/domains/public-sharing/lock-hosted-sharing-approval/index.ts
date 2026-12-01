@@ -24,11 +24,22 @@ export async function lockHostedSharingRevisions(
   return policy
 }
 
+/** GitHub write access, which maintain and admin include, lets a user manage every share link. */
+export function canManageAllShareLinks(approval: Pick<HostedSharingApproval, "permission">) {
+  return ["write", "maintain", "admin"].includes(approval.permission)
+}
+
+/**
+ * Rechecks a hosted approval inside the caller's transaction. Managing share links needs current
+ * GitHub write access. With `creatorOnly`, a user with less access passes so they can revoke the
+ * links they created; the caller must then limit the operation to those links.
+ */
 export async function lockHostedSharingApproval(
   transaction: Prisma.TransactionClient,
   approval: HostedSharingApproval | undefined,
   target: Pick<HostedSharingTarget, "prototypeId"> &
     Partial<Pick<HostedSharingTarget, "repositoryId">>,
+  { creatorOnly = false }: { creatorOnly?: boolean } = {},
 ) {
   if (
     !approval ||
@@ -38,11 +49,13 @@ export async function lockHostedSharingApproval(
     throw new PublicSharingError("forbidden", "Current GitHub sharing permission is required.")
   }
   await lockHostedSharingRevisions(transaction, approval)
-  const prototype = await findHostedSharingPrototype(
-    transaction,
-    approval,
-    approval.permission === "admin" ? undefined : { ...approval.identity, userId: approval.userId },
-  )
+  if (!creatorOnly && !canManageAllShareLinks(approval)) {
+    throw new PublicSharingError(
+      "forbidden",
+      "Write access to this repository is required to manage share links.",
+    )
+  }
+  const prototype = await findHostedSharingPrototype(transaction, approval)
   if (!prototype || prototype.branchName === prototype.repository.defaultBranch) {
     throw new PublicSharingError("forbidden", "You cannot manage share links for this prototype.")
   }

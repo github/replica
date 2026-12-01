@@ -15,7 +15,8 @@ export function get(sharing: PublicSharingRouteDependencies): RequestHandler {
       const link = await sharing.readPublicLink(publicId.data)
       response.setHeader("Cache-Control", "private, no-store")
       response.setHeader("Referrer-Policy", "no-referrer")
-      if (!link) {
+      const previewBaseOrigin = sharing.previewBaseOrigin
+      if (!link || !previewBaseOrigin) {
         response.status(404).json({ error: "Shared preview not found." })
         return
       }
@@ -35,7 +36,7 @@ export function get(sharing: PublicSharingRouteDependencies): RequestHandler {
         previewUrl: new URL(`/api/shared/${publicId.data}/preview`, sharing.applicationOrigin).href,
         expiresAt: link.expiresAt.toISOString(),
         controlsIdentity: `share:${publicId.data}`,
-        controlsOrigin: createBuildPreviewOrigin(link.buildId, sharing.previewBaseOrigin),
+        controlsOrigin: createBuildPreviewOrigin(link.buildId, previewBaseOrigin),
       })
     } catch (error) {
       next(error)

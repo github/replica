@@ -1,4 +1,4 @@
-import { Text } from "@primer/react-brand"
+import { Heading, Text } from "@primer/react-brand"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
@@ -42,7 +42,10 @@ export function ShareLinksIndexPage({
           </>
         }
         form={
-          data.publicSharingEnabled && data.selectedBuild && data.canManage !== false ? (
+          data.publicSharingEnabled &&
+          data.selectedBuild &&
+          data.canManage !== false &&
+          !data.unshareableHeading ? (
             <ShareLinksForm
               data={data.form}
               action={data.form.createPath}
@@ -79,7 +82,20 @@ export function ShareLinksIndexPage({
             />
           ) : null
         }
-        formUnavailable={data.publicSharingEnabled && data.canManage !== false ? undefined : null}
+        formUnavailable={
+          data.publicSharingEnabled && data.canManage !== false ? (
+            data.unshareableHeading ? (
+              <section className="share-links__empty">
+                <Heading as="h2" size="5">
+                  {data.unshareableHeading}
+                </Heading>
+                <Text as="p" className="share-links__empty-description">
+                  {data.unshareableLabel}
+                </Text>
+              </section>
+            ) : undefined
+          ) : null
+        }
         showEmpty={data.publicSharingEnabled && !controlSettings?.blocked}
         hasLinks={
           data.publicSharingEnabled && !controlSettings?.blocked && data.shareLinks.length > 0
@@ -103,6 +119,7 @@ export function ShareLinksIndexPage({
               canDelete={data.canManage !== false}
               openInNewTab={data.openInNewTab}
               busy={busy}
+              passwordLabels={data.passwordLabels}
             />
           ),
         )}

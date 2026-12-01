@@ -1,10 +1,10 @@
 # Public share reader
 
-The public share reader lets anyone with a share link open one exported Build without signing in. It reads exported files from a separate public export storage and never contacts Hub. Hub does not write exports or give out reader links yet; [ADR 0003](../../docs/adr/0003-public-sharing-export-reader.md) describes the planned integration and its accepted policies. Existing [Build share links](share-links.md) are unchanged.
+The public share reader lets anyone with a share link open one exported Build without signing in. It reads exported files from a separate public export storage and never contacts Hub. Hub writes those exports and gives out the reader's links when [public share exports](share-links.md#public-share-exports) are turned on; [ADR 0003](../../docs/adr/0003-public-sharing-export-reader.md) records the design and its accepted policies. Legacy [Build share links](share-links.md#legacy-links) are not served here.
 
 ## Export contract
 
-Hub will write each share as a self-contained copy. The reader only reads these objects by exact name and never lists storage.
+Hub writes each share as a self-contained copy. The reader only reads these objects by exact name and never lists storage.
 
 | Object | Contents |
 | --- | --- |
@@ -20,6 +20,7 @@ A writer copies every file first, then the manifest, then the policy. The share 
 2. For a password link, the reader asks for the password. After 5 attempts from one address within 10 minutes, that address must wait for the rest of the 10 minutes. The link keeps working, and other viewers are not affected. Each replica counts separately, so the limit grows with the number of replicas.
 3. The reader sets a cookie for the Build's mount and redirects to the start page.
 4. The prototype loads from its own mount, for example `/previews/github/901/1201/`. A request for the mount without its final slash, which routers with a base path can produce on reload, redirects to add the slash and keeps the query. The redirect depends only on the path, because the browser sends no share cookie there.
+5. The address bar now shows the mount. That address works only in this browser, because only it holds the share cookie. A page opened from a copied mount address in a browser with no share cookie returns 404 with a page asking the viewer to use the share link, which starts with `https://<public-hostname>/s/`. The reader decides this from the path and the missing cookie alone, so the page names no share and confirms no Build. Assets keep a bare 404, and a browser holding an inactive link's cookie still sees "This shared prototype isn't available".
 
 Only Builds compiled for their mount work. See [private prototype service](build-previews.md#private-prototype-service) for the base-path requirement.
 
@@ -62,6 +63,12 @@ The reader listens on `127.0.0.1:3003` and answers only HTTPS requests for its c
 | `AZURE_CLIENT_ID` | Optional user-assigned managed identity client ID |
 | `PUBLIC_SHARE_STORAGE_DIRECTORY` | Absolute trusted directory for `filesystem` |
 | `PORT`, `HOST` | Defaults to `3003` and `127.0.0.1` |
+
+## Access logs
+
+The reader writes one JSON line per request to standard output, with `event: "request"`, the method, the status, a path class (`/s`, `mount`, `health` or `other`), the duration in milliseconds and, for a refused request, a reason such as `no-share-cookie`, `inactive`, `not-in-manifest`, `password-incorrect`, `throttled` or `host`. It never logs share, run or repository IDs, full paths, queries, cookies, IP addresses or user agents.
+
+## Running the reader
 
 Run `npm run start:public-share-reader` from the built image, or `npm run dev:public-share-reader` from source. Give the reader's own managed identity `Storage Blob Data Reader` on the export container only, conditioned to deny listing. Give it no access to Hub's database, Key Vault or private storage. Both origins must be exact HTTPS origins and must differ. Keep the generated origin after adding a custom domain so existing links keep working. Every generated `azurecontainerapps.io` hostname is the same site, so enable sharing only when Hub uses a custom domain, except in a non-production installation that explicitly accepts the shared-site override; see [public hostname](../../docs/adr/0003-public-sharing-export-reader.md#public-hostname).
 

@@ -34,3 +34,13 @@ export const Invalid: Story = {
     error: "Enter a label containing no more than 100 UTF-8 bytes.",
   },
 }
+export const WithPassword: Story = {
+  args: (({ data, ...args }) => ({
+    ...args,
+    data: {
+      ...data,
+      passwordLabel: "Password (optional)",
+      passwordHint: "At least 8 characters. Leave blank for a link without a password.",
+    },
+  }))(meta.args),
+}

@@ -1,4 +1,36 @@
+import type { Logger } from "pino"
+
+import type { PublicShareExportStorage } from "../../integrations/azure-blob/create-public-share-export-storage/types.ts"
+
 export type ShareLinkExpiration = "one_day" | "seven_days" | "thirty_days"
+
+/** What the Share links page shows for an export link; legacy links have none. */
+export type PublicShareExportStatus = "pending" | "ready" | "updating" | "failed" | "revoking"
+
+export interface PublicShareExports {
+  /** Origin of the public share reader that new links use. */
+  origin: string
+  storage: PublicShareExportStorage
+  /** Enqueues export work; recovery re-enqueues anything this misses. */
+  enqueue(shareLinkIds: string[]): Promise<void>
+  logger: Pick<Logger, "warn">
+}
+
+export interface ShareLinkSummary {
+  id: string
+  publicId: string
+  prototypeId: string
+  buildId: string
+  buildNumber: number
+  label: string
+  createdByLogin: string
+  createdAt: Date
+  expiresAt: Date
+  revokedAt: Date | null
+  backend: "legacy" | "export"
+  exportStatus: PublicShareExportStatus | null
+  hasPassword: boolean
+}
 
 export type GitHubRepositoryPermission = "none" | "read" | "triage" | "write" | "maintain" | "admin"
 
@@ -23,13 +55,21 @@ export interface HostedSharingApproval extends HostedSharingTarget {
 
 export interface PublicSharingService {
   applicationOrigin: string
-  previewBaseOrigin: string
+  /** Legacy links need the Build preview origin; without it they are not served. */
+  previewBaseOrigin?: string
+  /** Set when new links are public share exports on this reader origin. */
+  publicShareOrigin?: string
   maximumDays: 1 | 7 | 30
   hosted?: {
     authorize(
       input: HostedSharingTarget & {
         viewer: HostedSharingViewer
         getRepositoryPermission(): Promise<GitHubRepositoryPermission>
+        /**
+         * `write`, the default, needs GitHub write access. `creator` also accepts lesser access,
+         * for revoking the viewer's own links only.
+         */
+        require?: "write" | "creator"
       },
     ): Promise<HostedSharingApproval>
   }
@@ -42,23 +82,7 @@ export interface PublicSharingService {
     enabled: boolean
     revision: number
   }>
-  listLinks(
-    prototypeId: string,
-    approval?: HostedSharingApproval,
-  ): Promise<
-    Array<{
-      id: string
-      publicId: string
-      prototypeId: string
-      buildId: string
-      buildNumber: number
-      label: string
-      createdByLogin: string
-      createdAt: Date
-      expiresAt: Date
-      revokedAt: Date | null
-    }>
-  >
+  listLinks(prototypeId: string, approval?: HostedSharingApproval): Promise<ShareLinkSummary[]>
   createLink(input: {
     repositoryId: string
     prototypeId: string
@@ -67,26 +91,32 @@ export interface PublicSharingService {
     createdByLogin: string
     label: string
     expiration: ShareLinkExpiration
+    /** Optional export link password; requires public share exports. */
+    password?: string
     actorMembershipId?: string
     approval?: HostedSharingApproval
-  }): Promise<{
-    id: string
-    publicId: string
-    prototypeId: string
-    buildId: string
-    buildNumber: number
-    label: string
-    createdByLogin: string
-    createdAt: Date
-    expiresAt: Date
-    revokedAt: Date | null
-  }>
+  }): Promise<ShareLinkSummary>
   revokeLink(input: {
     repositoryId: string
     prototypeId: string
     publicId: string
     actorMembershipId?: string
     approval?: HostedSharingApproval
+  }): Promise<false | "revoked" | "revoking">
+  /** Replaces or removes an export link's password; "pending" means a worker finishes it. */
+  changePassword(input: {
+    repositoryId: string
+    prototypeId: string
+    publicId: string
+    password: string | null
+    actorMembershipId?: string
+    approval?: HostedSharingApproval
+  }): Promise<"written" | "pending">
+  /** Whether new links can share this Build; exports accept only private-preview Builds. */
+  isShareableBuild(input: {
+    repositoryId: string
+    prototypeId: string
+    buildNumber: number
   }): Promise<boolean>
   readPublicLink(publicId: string): Promise<
     | {

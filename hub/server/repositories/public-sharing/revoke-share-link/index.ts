@@ -7,6 +7,8 @@ export async function revokeShareLink(
     prototypeId: string
     publicId: string
     revokedAt: Date
+    /** Limits revocation to links this hosted identity created. */
+    createdByExternalIdentityId?: string
   },
   hosted = false,
 ) {
@@ -16,7 +18,10 @@ export async function revokeShareLink(
       publicId: input.publicId,
       revokedAt: null,
       ...(hosted
-        ? { createdByExternalIdentityId: { not: null }, expiresAt: { gt: input.revokedAt } }
+        ? {
+            createdByExternalIdentityId: input.createdByExternalIdentityId ?? { not: null },
+            expiresAt: { gt: input.revokedAt },
+          }
         : { createdByExternalIdentityId: null }),
       prototype: {
         repositoryId: input.repositoryId,

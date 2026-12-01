@@ -79,6 +79,51 @@ interface PublicShareReaderOptions {
   /** A download that makes no progress for this long is dropped, releasing its allowance. */
   responseIdleMilliseconds?: number
   now?: () => number
+  /** Receives one privacy-safe access record per request. */
+  log?: (entry: PublicShareAccessLog) => void
+}
+
+/** Why the reader refused a request; never includes share, run or repository identifiers. */
+type DenialReason =
+  | "host"
+  | "service-worker"
+  | "invalid-request"
+  | "no-share-cookie"
+  | "no-active-share"
+  | "inactive"
+  | "not-in-manifest"
+  | "file-missing"
+  | "password-required"
+  | "password-incorrect"
+  | "throttled"
+  | "busy"
+  | "storage-unavailable"
+
+export interface PublicShareAccessLog {
+  method: string
+  status: number
+  path: "/s" | "mount" | "health" | "other"
+  durationMs: number
+  reason?: DenialReason
+}
+
+function pathClass(path: string): PublicShareAccessLog["path"] {
+  if (path === "/health") return "health"
+  if (path.startsWith("/s/")) return "/s"
+  if (path.startsWith("/previews/github/")) return "mount"
+  return "other"
+}
+
+function deny(response: Response, reason: DenialReason) {
+  response.locals.denial = reason
+  return response
+}
+
+// A path under a valid private prototype mount, decided from the path alone.
+function isMountPath(path: string) {
+  const [, repositoryId = "", runId = ""] =
+    /^\/previews\/github\/([^/]+)\/([^/]+)\//.exec(path) ?? []
+  return privatePreviewAddress(repositoryId, runId) !== null
 }
 
 function isDocument(request: Request) {
@@ -120,7 +165,10 @@ function matchesEntityTag(header: string | undefined, entityTag: string) {
 }
 
 function temporarilyUnavailable(response: Response) {
-  return response.status(503).type("text").send("This shared prototype is temporarily unavailable.")
+  return deny(response, "storage-unavailable")
+    .status(503)
+    .type("text")
+    .send("This shared prototype is temporarily unavailable.")
 }
 
 /** Serves exported shares read-only. It reads only export storage and never contacts Hub. */
@@ -131,6 +179,7 @@ export function createPublicShareReader({
   policyCacheMilliseconds,
   responseIdleMilliseconds = 30_000,
   now = Date.now,
+  log,
 }: PublicShareReaderOptions) {
   const app = express()
   const hosts = new Set(origins.map((origin) => new URL(origin).host))
@@ -144,7 +193,8 @@ export function createPublicShareReader({
   const passwordFailures = new Map<string, { count: number; resetAt: number }>()
   let passwordChecks = 0
 
-  function notFound(request: Request, response: Response) {
+  function notFound(request: Request, response: Response, reason: DenialReason) {
+    deny(response, reason)
     if (isDocument(request)) return sendPublicSharePage(response, 404, { kind: "unavailable" })
     return response.sendStatus(404)
   }
@@ -176,6 +226,22 @@ export function createPublicShareReader({
   app.disable("x-powered-by")
   app.disable("etag")
   app.set("trust proxy", trustedProxyHops)
+  if (log) {
+    app.use((request, response, next) => {
+      const started = performance.now()
+      response.once("close", () => {
+        const denial = response.locals.denial as DenialReason | undefined
+        log({
+          method: request.method,
+          status: response.statusCode,
+          path: pathClass(request.path),
+          durationMs: Math.round(performance.now() - started),
+          ...(denial ? { reason: denial } : {}),
+        })
+      })
+      next()
+    })
+  }
   app.use((request, response, next) => {
     response.setHeader("Cache-Control", "no-store")
     response.setHeader("Referrer-Policy", "no-referrer")
@@ -186,9 +252,11 @@ export function createPublicShareReader({
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     response.setHeader("Content-Security-Policy", contentPolicy)
-    if (!request.secure || !hosts.has(request.get("host") ?? "")) return response.sendStatus(404)
+    if (!request.secure || !hosts.has(request.get("host") ?? "")) {
+      return deny(response, "host").sendStatus(404)
+    }
     if (request.get("service-worker") || request.get("sec-fetch-dest") === "serviceworker") {
-      return response.sendStatus(404)
+      return deny(response, "service-worker").sendStatus(404)
     }
     next()
   })
@@ -207,13 +275,17 @@ export function createPublicShareReader({
 
   app.get("/s/:shareId", async (request, response) => {
     const { shareId } = request.params
-    if (!publicShareIdPattern.test(shareId)) return notFound(request, response)
+    if (!publicShareIdPattern.test(shareId)) return notFound(request, response, "invalid-request")
     const state = await readShare(shareId)
     if (state.status === "unavailable") return temporarilyUnavailable(response)
-    if (state.status === "inactive")
-      return sendPublicSharePage(response, 404, { kind: "unavailable" })
+    if (state.status === "inactive") {
+      return sendPublicSharePage(deny(response, "inactive"), 404, { kind: "unavailable" })
+    }
     if (state.policy.password && !hasProof(request, state)) {
-      return sendPublicSharePage(response, 200, { kind: "password", action: `/s/${shareId}` })
+      return sendPublicSharePage(deny(response, "password-required"), 200, {
+        kind: "password",
+        action: `/s/${shareId}`,
+      })
     }
     return openShare(response, state)
   })
@@ -227,7 +299,7 @@ export function createPublicShareReader({
         !request.is("application/x-www-form-urlencoded") ||
         !publicShareIdPattern.test(request.params.shareId)
       )
-        return response.sendStatus(404)
+        return deny(response, "invalid-request").sendStatus(404)
       next()
     },
     express.urlencoded({ extended: false, limit: "1kb", parameterLimit: 1, inflate: false }),
@@ -235,11 +307,11 @@ export function createPublicShareReader({
       const { shareId } = request.params
       const action = `/s/${shareId}`
       const form = passwordForm.safeParse(request.body)
-      if (!form.success) return response.sendStatus(400)
+      if (!form.success) return deny(response, "invalid-request").sendStatus(400)
       const state = await readShare(shareId)
       if (state.status === "unavailable") return temporarilyUnavailable(response)
       if (state.status === "inactive") {
-        return sendPublicSharePage(response, 404, { kind: "unavailable" })
+        return sendPublicSharePage(deny(response, "inactive"), 404, { kind: "unavailable" })
       }
       const password = state.policy.password
       if (!password) return openShare(response, state)
@@ -253,10 +325,18 @@ export function createPublicShareReader({
         attempts = undefined
       }
       if (attempts && attempts.count >= maximumPasswordFailures) {
-        return sendPublicSharePage(response, 429, { kind: "password", action, error: "throttled" })
+        return sendPublicSharePage(deny(response, "throttled"), 429, {
+          kind: "password",
+          action,
+          error: "throttled",
+        })
       }
       if (passwordChecks >= maximumConcurrentPasswordChecks) {
-        return sendPublicSharePage(response, 429, { kind: "password", action, error: "busy" })
+        return sendPublicSharePage(deny(response, "busy"), 429, {
+          kind: "password",
+          action,
+          error: "busy",
+        })
       }
       if (!attempts) {
         if (passwordFailures.size >= 10_000) {
@@ -277,14 +357,18 @@ export function createPublicShareReader({
         passwordChecks -= 1
       }
       if (!correct) {
-        return sendPublicSharePage(response, 401, { kind: "password", action, error: "incorrect" })
+        return sendPublicSharePage(deny(response, "password-incorrect"), 401, {
+          kind: "password",
+          action,
+          error: "incorrect",
+        })
       }
       if (passwordFailures.get(caller) === attempts) passwordFailures.delete(caller)
       // The link can be revoked, expire or change password while the hash is checked.
       const current = await readShare(shareId)
       if (current.status === "unavailable") return temporarilyUnavailable(response)
       if (current.status === "inactive" || current.policy.password?.hash !== password.hash) {
-        return sendPublicSharePage(response, 404, { kind: "unavailable" })
+        return sendPublicSharePage(deny(response, "inactive"), 404, { kind: "unavailable" })
       }
       return openShare(response, current)
     },
@@ -300,9 +384,18 @@ export function createPublicShareReader({
       if (!reading) release?.()
     })
     const document = isDocument(request)
+    const cookies = readShareCookies(request)
+    // A copied mount address opened in a browser that never opened its link. Decided from the
+    // path and the absence of any share cookie, so it reveals nothing about which shares exist.
+    if (cookies.length === 0 && document && isMountPath(request.path)) {
+      return sendPublicSharePage(deny(response, "no-share-cookie"), 404, {
+        kind: "share-link-only",
+        linkPrefix: `https://${request.get("host")}/s/`,
+      })
+    }
     let unavailable = false
     let share: { shareId: string; proof: string; state: ActiveShare } | null = null
-    for (const { shareId, proof } of readShareCookies(request)) {
+    for (const { shareId, proof } of cookies) {
       const state = await readShare(shareId)
       if (state.status === "unavailable") unavailable = true
       if (
@@ -314,18 +407,21 @@ export function createPublicShareReader({
         break
       }
     }
-    if (!share) return unavailable ? temporarilyUnavailable(response) : notFound(request, response)
+    if (!share) {
+      if (unavailable) return temporarilyUnavailable(response)
+      return notFound(request, response, cookies.length ? "no-active-share" : "no-share-cookie")
+    }
 
     const { shareId, proof, state } = share
     let relative: string
     try {
       relative = decodeURIComponent(request.path.slice(state.manifest.mount.length))
     } catch {
-      return notFound(request, response)
+      return notFound(request, response, "invalid-request")
     }
     const file = resolvePublicShareFile(state.manifest, relative, document)
     const key = file && publicShareStorageKey(shareId, { kind: "file", sha256: file.sha256 })
-    if (!file || !key) return notFound(request, response)
+    if (!file || !key) return notFound(request, response, "not-in-manifest")
     // A directory requested without a literal trailing slash would resolve its relative URLs one
     // level up. Build the redirect from the path alone, never from an absolute-form request target.
     const directoryIndex =
@@ -371,7 +467,7 @@ export function createPublicShareReader({
         AbortSignal.any([AbortSignal.timeout(fileReadTimeout), disconnected.signal]),
       )
       if (disconnected.signal.aborted) return
-      if (stored.status === "not-found") return notFound(request, response)
+      if (stored.status === "not-found") return notFound(request, response, "file-missing")
       if (stored.status !== "ok" || stored.bytes.byteLength !== file.size) {
         return temporarilyUnavailable(response)
       }
@@ -382,7 +478,7 @@ export function createPublicShareReader({
         current.status !== "active" ||
         !proofMatches(proof, createPublicShareProof(current.manifest, current.policy))
       )
-        return notFound(request, response)
+        return notFound(request, response, "inactive")
       return sendFileHeaders(200).end(stored.bytes)
     } catch {
       return temporarilyUnavailable(response)
@@ -392,12 +488,14 @@ export function createPublicShareReader({
     }
   })
 
-  app.use((request, response) => notFound(request, response))
+  app.use((request, response) => notFound(request, response, "invalid-request"))
   app.use((error: unknown, _request: Request, response: Response, next: express.NextFunction) => {
     if (response.headersSent) return next(error)
     const status =
       typeof error === "object" && error !== null && "status" in error ? error.status : null
-    if (status === 400 || status === 413 || status === 415) return response.sendStatus(status)
+    if (status === 400 || status === 413 || status === 415) {
+      return deny(response, "invalid-request").sendStatus(status)
+    }
     return temporarilyUnavailable(response)
   })
   return app

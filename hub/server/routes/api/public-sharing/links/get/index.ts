@@ -6,6 +6,7 @@ import type { CurrentSessionDependencies } from "../../../auth/types.ts"
 import { readProductSession } from "../../../product/read-product-session/index.ts"
 import type { ProductRouteDependencies } from "../../../product/types.ts"
 import { authorizeHostedShareLinkRequest } from "../../authorize-hosted-share-link-request/index.ts"
+import { presentShareLinkExport } from "../../present-share-link-export/index.ts"
 import { respondPublicSharingError } from "../../respond-public-sharing-error/index.ts"
 import type { PublicSharingRouteDependencies } from "../../types.ts"
 
@@ -55,6 +56,15 @@ export function get(
           : sharing.listLinks(prototypeId.data),
         sharing.getSettings(),
       ])
+      const selectedBuildNumber = resource?.selectedBuild?.number
+      const selectedBuildShareable =
+        selectedBuildNumber === undefined
+          ? false
+          : await sharing.isShareableBuild({
+              repositoryId: repositoryId.data,
+              prototypeId: prototypeId.data,
+              buildNumber: selectedBuildNumber,
+            })
       const current = await readProductSession(cookie, session)
       if (
         !current ||
@@ -83,6 +93,8 @@ export function get(
         },
         enabled: settings.enabled,
         canManage: true,
+        backend: sharing.publicShareOrigin ? "export" : "legacy",
+        selectedBuildShareable,
         links: links.map((link) => ({
           id: link.id,
           shareId: link.publicId,
@@ -94,6 +106,7 @@ export function get(
           createdAt: link.createdAt.toISOString(),
           expiresAt: link.expiresAt.toISOString(),
           revokedAt: link.revokedAt?.toISOString() ?? null,
+          ...presentShareLinkExport(link, sharing.publicShareOrigin),
         })),
         expirationOptions: [
           "one_day",

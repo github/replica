@@ -6,6 +6,7 @@ import type { CurrentSessionDependencies } from "../../../auth/types.ts"
 import { readProductSession } from "../../../product/read-product-session/index.ts"
 import type { ProductRouteDependencies } from "../../../product/types.ts"
 import { authorizeHostedShareLinkRequest } from "../../authorize-hosted-share-link-request/index.ts"
+import { presentShareLinkExport } from "../../present-share-link-export/index.ts"
 import { respondPublicSharingError } from "../../respond-public-sharing-error/index.ts"
 import type { PublicSharingRouteDependencies } from "../../types.ts"
 
@@ -14,6 +15,7 @@ const bodySchema = z
     label: z.string(),
     expiration: z.enum(["one_day", "seven_days", "thirty_days"]),
     buildNumber: z.number().int().positive(),
+    password: z.string().max(1024).optional(),
   })
   .strict()
 
@@ -76,6 +78,7 @@ export function post(
         ...(hosted ? { approval: hosted.approval } : {}),
         ...body.data,
       })
+      const exportLink = presentShareLinkExport(link, sharing.publicShareOrigin)
       response.status(201).json({
         notice: "Share link created.",
         link: {
@@ -89,6 +92,7 @@ export function post(
           createdAt: link.createdAt.toISOString(),
           expiresAt: link.expiresAt.toISOString(),
           revokedAt: null,
+          ...exportLink,
         },
       })
     } catch (error) {

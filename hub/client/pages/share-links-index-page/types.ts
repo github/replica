@@ -1,5 +1,5 @@
 import type { PrototypeWorkspaceData } from "@features/prototype-workspace"
-import type { ShareLinkData } from "@features/share-link-item/types"
+import type { ShareLinkData, ShareLinkPasswordLabels } from "@features/share-link-item/types"
 import type { ShareLinksFormData } from "@features/share-links-form/types"
 
 export interface ShareLinksIndexPageData extends PrototypeWorkspaceData {
@@ -27,6 +27,10 @@ export interface ShareLinksIndexPageData extends PrototypeWorkspaceData {
   canManage?: boolean
   readOnlyLabel?: string
   openInNewTab?: boolean
+  passwordLabels?: ShareLinkPasswordLabels
+  /** Set when public share exports cannot copy the selected Build. */
+  unshareableHeading?: string
+  unshareableLabel?: string
   inactiveShareLinks?: Array<{
     id: number | string
     label: string
