@@ -22,6 +22,7 @@ import { installAzure } from "./index.ts"
 import * as recovery from "./lease/recover/index.ts"
 import { leaseOwnership } from "./lease/ownership/index.ts"
 import * as privatePreview from "./private-preview/index.ts"
+import * as publicShare from "./public-share/index.ts"
 import { installationNames } from "./settings.ts"
 import {
   guidedPostgresProfile,
@@ -270,7 +271,7 @@ async function scenario({
       })
     if (operation === "storage blob exists")
       return JSON.stringify({
-        exists: !args[args.indexOf("--name") + 1]!.endsWith("/private-preview.tfstate"),
+        exists: !/\/(?:private-preview|public-share)\.tfstate$/.test(args[args.indexOf("--name") + 1]!),
       })
     if (operation === "storage container-rm exists") return JSON.stringify({ exists: false })
     if (operation === "storage blob show")
@@ -1875,6 +1876,98 @@ it("does not finish the private prototype service when the release fails", async
 
   expect(order).toEqual(["prepare"])
   expect(finish).not.toHaveBeenCalled()
+})
+
+function shareStep(order: string[]) {
+  const note = "Public sharing: new links use https://test-hub-share.example.eastus2.azurecontainerapps.io."
+  const finish = vi.fn(async () => {
+    order.push("share finish")
+    return [note]
+  })
+  vi.spyOn(publicShare, "preparePublicShare").mockImplementation(async (_, { inputs }) => {
+    order.push("share prepare")
+    return {
+      inputs: {
+        ...inputs,
+        runtime_environment_variables: { ...inputs.runtime_environment_variables, HUB_PUBLIC_SHARE_ENABLED: "true" },
+      },
+      finish,
+    }
+  })
+  return { note, finish }
+}
+
+it("releases Hub with both services' settings and finishes public sharing after the release and the private prototype service", async () => {
+  const s = await scenario()
+  await withSignIn(s)
+  const order: string[] = []
+  const preview = previewStep(order)
+  const share = shareStep(order)
+  let released: Record<string, string> | undefined
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (executable === process.execPath) {
+      order.push("release")
+      released = JSON.parse(await readFile(args[args.indexOf("--variables") + 1]!, "utf8")).runtime_environment_variables
+    }
+    return s.run(executable, args, options)
+  })
+
+  const result = await installAzure(s.config, { ...s, run })
+
+  // The existing service's cleanup runs first, so public sharing can never block it.
+  expect(order).toEqual(["prepare", "share prepare", "release", "finish", "share finish"])
+  expect(released).toMatchObject({ HUB_PRIVATE_PREVIEW_ENABLED: "true", HUB_PUBLIC_SHARE_ENABLED: "true" })
+  expect(result.notes).toEqual(expect.arrayContaining([preview.note, share.note]))
+})
+
+it("does not finish public sharing when the release fails", async () => {
+  const s = await scenario()
+  await withSignIn(s)
+  const order: string[] = []
+  previewStep(order)
+  const { finish } = shareStep(order)
+  const run = vi.fn<RunCommand>(async (executable, args, options) => {
+    if (executable === process.execPath) throw new CommandExecutionError("Release failed")
+    return s.run(executable, args, options)
+  })
+
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow("Release failed")
+
+  expect(order).toEqual(["prepare", "share prepare"])
+  expect(finish).not.toHaveBeenCalled()
+})
+
+it("blocks a saved shared-site override for a Hub on a custom domain before approval or cloud changes", async () => {
+  const s = await scenario()
+  await withSignIn(s)
+  const filename = join(installationWorkspace(s.config, s.directory), "installation.tfvars.json")
+  const saved = JSON.parse(await readFile(filename, "utf8"))
+  const vault = `/subscriptions/${s.config.azure.subscriptionId}/resourceGroups/secrets/providers/Microsoft.KeyVault/vaults/service`
+  const secret = (name: string) => ({ key_vault_id: vault, secret_id: `https://service.vault.azure.net/secrets/${name}` })
+  // Complete GitHub sign-in, so only the override can block sharing.
+  await writeFile(filename, JSON.stringify({
+    ...saved,
+    hub_application_origin: "https://replica.coreai.design",
+    github_app_id: "123",
+    github_client_id: "Iv23synthetic",
+    github_app_installation_id: "456",
+    github_provider_revision: 1,
+    runtime_secret_references: {
+      ...saved.runtime_secret_references,
+      GITHUB_APP_PRIVATE_KEY_BASE64: secret("github-app-private-key"),
+      GITHUB_WEBHOOK_SECRET: secret("github-webhook-secret"),
+      GITHUB_CLIENT_SECRET: secret("github-client-secret"),
+    },
+  }), { mode: 0o600 })
+  delete s.config.privatePreview
+  s.config.publicShare = { reader: "on", allowSharedSite: true }
+  s.events.length = 0
+  s.ui.confirm = vi.fn(async () => true)
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/^Public sharing blocked: .*shared-site override/)
+
+  expect(s.events.map(({ command }) => command.slice(0, 3))).toEqual([["az", "account", "show"]])
+  expect(s.ui.confirm).not.toHaveBeenCalled()
 })
 
 it.each([
