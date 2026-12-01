@@ -4,7 +4,9 @@ updates:
     directories:
       - "/hub"
       - "/actions/build"
-      - "/starter"
+      - "/starters/minimal"
+      - "/packages/learning"
+      - "/infrastructure"
       - "/scripts"
     schedule:
       interval: weekly
@@ -12,6 +14,20 @@ updates:
       default-days: 7
   - package-ecosystem: github-actions
     directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: docker
+    directories:
+      - "/hub"
+      - "/hub/.devcontainer"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: pip
+    directory: "/packages/learning/environments/brand-check"
     schedule:
       interval: weekly
     cooldown:
