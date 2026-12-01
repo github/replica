@@ -10,7 +10,7 @@ Local mode does not require a GitHub App. Its policy and links are separate from
 
 ## Hosted opt-in
 
-Hosted public sharing is off by default. It requires GitHub sign-in and a fresh GitHub repository-permission lookup. Legacy links also require configured Build storage and an isolated preview origin; to opt in to them, set `HUB_HOSTED_PUBLIC_SHARING_ENABLED=true` on every API instance before starting them. [Public share exports](#public-share-exports) are the newer opt-in and don't need the preview origin. To turn sharing off, restart the API instances with the setting unset or set to `false`. A hosted deployment has no browser switch: a live Hub administrator session alone is not fresh authorization to make this change.
+Hosted public sharing is off by default. It requires GitHub sign-in and a fresh GitHub repository-permission lookup. Legacy links also require configured Build storage and an isolated preview origin; to opt in to them, set `HUB_HOSTED_PUBLIC_SHARING_ENABLED=true` on every API instance before starting them. [Public share exports](#public-share-exports) are the newer opt-in and don't need the preview origin. To turn sharing off, restart the API instances with `HUB_HOSTED_PUBLIC_SHARING_ENABLED` and `HUB_PUBLIC_SHARE_ENABLED` unset or set to `false`. While either is `true`, the hosted policy stays on. A hosted deployment has no browser switch: a live Hub administrator session alone is not fresh authorization to make this change.
 
 The prototype's **Share links** action requires a GitHub session and one of these permissions:
 
