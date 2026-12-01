@@ -316,6 +316,29 @@ describe("proposeUpdates()", () => {
     assert.equal(result.state, "insufficient_evidence")
   })
 
+  it("asks Copilot once an issue people raised in review recurs in two Builds", async () => {
+    const store = {
+      getMemory: async () => ({ record: LEARNING, status: CURRENT }),
+      authorizeUpdateDraft: async (_context, _request, start) => start(),
+      outcomesFor: async () => [
+        outcome("score_a", "a", { inputs: ["review_comments"] }),
+        outcome("score_b", "b", { inputs: ["screenshots", "review_comments"] }),
+      ],
+      updatesFor: async () => [],
+    }
+    let asked = 0
+    const drafter = {
+      draft: async () => {
+        asked++
+        return { result: { groups: [] }, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+      },
+    }
+
+    await proposeUpdates(store, {}, { drafter, memoryId: "memory_1" })
+
+    assert.equal(asked, 1)
+  })
+
   it("keeps drafting within the request budget", async () => {
     const store = {
       getMemory: async () => ({ record: LEARNING, status: CURRENT }),

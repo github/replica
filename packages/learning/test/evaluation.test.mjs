@@ -1,6 +1,13 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { agent, designer, weekOneLabels, weekOneLog } from "../conformance/index.mjs"
+import {
+  agent,
+  designer,
+  weekOneLabels,
+  weekOneLog,
+  weekTwoLog,
+  weekTwoThreads,
+} from "../conformance/index.mjs"
 import { createRecurrenceConsolidator } from "../src/consolidators/recurrence.mjs"
 import {
   createCopilotEvaluator,
@@ -618,6 +625,99 @@ describe("scoreUsedLearning()", () => {
     assert.deepEqual(sent, [])
   })
 
+  it("does not send review threads when one of their comments is removed while Copilot connects", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      prototypeId: "11",
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const sent = []
+    const evaluator = {
+      async evaluate({ prompt, authorizeSend }) {
+        await store.redactHubComment(designer(), 110)
+        return authorizeSend(async () => {
+          sent.push(prompt)
+          return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+        })
+      },
+    }
+
+    await assert.rejects(
+      scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "99999999-9999-4999-8999-999999999999",
+        review: { threads: [{ id: 109 }] },
+      }),
+      { code: "unavailable" },
+    )
+    assert.deepEqual(sent, [])
+    assert.deepEqual(await provider.readRecords("scores", { scope: agent().scope }), [])
+  })
+
+  it("does not keep a score when one of its review comments is removed before the score is saved", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      prototypeId: "11",
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    let removed = false
+    const evaluator = {
+      async evaluate({ authorizeSend }) {
+        const answer = await authorizeSend(async () => ({
+          result: ANSWER,
+          route: { kind: "fusion", fusionTier: "max" },
+          usage: [],
+        }))
+        await store.redactHubComment(designer(), 110)
+        removed = true
+        return answer
+      },
+    }
+
+    await assert.rejects(
+      scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        review: { threads: [{ id: 109 }] },
+      }),
+      { code: "unavailable" },
+    )
+    assert.equal(removed, true)
+    assert.deepEqual(await provider.readRecords("scores", { scope: agent().scope }), [])
+  })
+
   it("requires an unbounded chat evaluation grant for evidence with unknown time", async () => {
     const store = await createLearningStore({
       provider: createInMemoryProvider(),
@@ -948,5 +1048,177 @@ describe("scoreUsedLearning()", () => {
       ),
       (error) => error.code === "not_found" && error.details.usage[0].nanoAiu === 7,
     )
+  })
+
+  it("shows Copilot the review threads without names, with reactions only on comments it may read", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const threads = weekTwoThreads().map((item) =>
+      item.root.id === 109
+        ? {
+            ...item,
+            root: {
+              ...item.root,
+              resolvedAt: "2026-10-06T09:00:00.000000Z",
+              resolvedBy: { login: "cy-engineer", name: null, avatarUrl: null },
+              updatedAt: "2026-10-06T09:00:00.000000Z",
+            },
+          }
+        : item,
+    )
+    await store.importHubReviewComments(agent(), weekTwoLog({ threads }), {
+      grantIds: [grant.id],
+    })
+    await store.redactHubComment(designer(), 111)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      prototypeId: "11",
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const prompts = []
+    const evaluator = {
+      async evaluate({ prompt, authorizeSend }) {
+        return authorizeSend(async () => {
+          prompts.push(prompt)
+          return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+        })
+      },
+    }
+
+    const { score } = await scoreUsedLearning(store, agent(), {
+      evaluator,
+      usedLearningId: report.used[0].id,
+      operationId: "66666666-6666-4666-8666-666666666666",
+      review: {
+        scoredBuildNumber: 4,
+        threads: [{ id: 109, reactions: { 110: { "+1": 2 }, 111: { heart: 1 } } }],
+      },
+    })
+
+    const evidence = JSON.parse(
+      prompts[0].split("<untrusted_evidence>\n")[1].slice(0, -"\n</untrusted_evidence>".length),
+    )
+    assert.equal(evidence.reviewThreads.scoredBuildNumber, 4)
+    assert.deepEqual(
+      evidence.reviewThreads.threads.map((thread) =>
+        thread.timeline.map((entry) => [entry.by, entry.text ?? entry.status, entry.reactions]),
+      ),
+      [
+        [
+          ["person 1", "Primary buttons should be full width on mobile.", undefined],
+          [
+            "person 2",
+            "I disagree. Full-width buttons crowd the payment card on our layouts.",
+            { "+1": 2 },
+          ],
+          ["person 3", "resolved", undefined],
+        ],
+      ],
+    )
+    assert.doesNotMatch(
+      JSON.stringify(evidence.reviewThreads),
+      /ana-designer|ben-manager|cy-engineer|keep them inline|heart/,
+    )
+    assert.deepEqual(score.inputs, ["review_comments"])
+  })
+
+  it("hides a score once a review comment it read is removed", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      prototypeId: "11",
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const usedLearningId = report.used[0].id
+    const operationId = "77777777-7777-4777-8777-777777777777"
+    const evaluator = {
+      async evaluate({ authorizeSend }) {
+        return authorizeSend(async () => ({
+          result: ANSWER,
+          route: { kind: "fusion", fusionTier: "max" },
+          usage: [],
+        }))
+      },
+    }
+    const { score } = await scoreUsedLearning(store, agent(), {
+      evaluator,
+      usedLearningId,
+      operationId,
+      review: { threads: [{ id: 109 }] },
+    })
+    const before = await store.outcomesFor(agent(), { memoryId: score.memoryId })
+
+    await store.redactHubComment(designer(), 110)
+
+    const after = await store.outcomesFor(agent(), { memoryId: score.memoryId })
+    assert.deepEqual([before.map((outcome) => outcome.id), after], [[score.id], []])
+    await assert.rejects(store.scoreFor(agent(), { usedLearningId, operationId }), {
+      code: "unavailable",
+    })
+  })
+
+  it("asks Copilot nothing when none of the named review threads can be shown", async () => {
+    const provider = createInMemoryProvider()
+    const store = await createLearningStore({
+      provider,
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      prototypeId: "11",
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const evaluator = {
+      async evaluate() {
+        assert.fail("Copilot should not be asked.")
+      },
+    }
+
+    // Thread 103 is on another prototype, so it says nothing about this work.
+    await assert.rejects(
+      scoreUsedLearning(store, agent(), {
+        evaluator,
+        usedLearningId: report.used[0].id,
+        operationId: "88888888-8888-4888-8888-888888888888",
+        review: { threads: [{ id: 103 }] },
+      }),
+      { code: "not_found" },
+    )
+    assert.deepEqual(await provider.readRecords("scores", { scope: agent().scope }), [])
   })
 })

@@ -7,8 +7,9 @@ import { untrustedEvidence } from "./untrusted.mjs"
 export const MIN_UPDATE_EPISODES = 2
 
 // A score counts only when it saw something the agent did not choose to show: the Build's
-// diff or a reviewer's confirmation. Screenshots alone are the agent's own framing.
-const INDEPENDENT_INPUTS = ["build_diff", "reviewer_verification"]
+// diff, a reviewer's confirmation, or what people said in review. Screenshots alone are the
+// agent's own framing.
+const INDEPENDENT_INPUTS = ["build_diff", "reviewer_verification", "review_comments"]
 const ISSUE_KEY = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/
 // A proposal keeps at most this many score IDs on each side, the newest ones.
 const MAX_SCORES = 500

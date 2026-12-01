@@ -391,7 +391,9 @@ export interface ScoreRecord {
   reasoning: string
   /** Present for an efficiency of 1 or 2. */
   issue?: string
-  inputs: Array<"screenshots" | "build_diff" | "reviewer_verification">
+  inputs: Array<"screenshots" | "build_diff" | "reviewer_verification" | "review_comments">
+  /** The review comments and resolution changes the model read, when it read any. */
+  reviewEvidence?: Array<{ episodeId: string; eventIds: string[] }>
   route: ScoreRoute
   scoredBy: Actor
   scoredAt: Timestamp
@@ -1306,10 +1308,13 @@ export interface LearningStore {
   /**
    * What an evaluator may read about one used learning. A screenshot whose consent no longer
    * allows evaluation is left out; bytes are null when the store does not keep them.
+   * reviewThreadIds names up to 100 Hub review threads on the report's prototype, by their
+   * root comments' Hub IDs. Only comments and resolution changes that allow both evaluation
+   * and review come back, and people are named "person 1", "person 2", and so on.
    */
   evaluationInputs(
     context: LearningContext,
-    request: { usedLearningId: string },
+    request: { usedLearningId: string; reviewThreadIds?: number[] },
   ): Promise<{
     usedLearning: { id: string; memoryId: string; usageReportId: string }
     learning: { version: number | null; title: string | null; text: string }
@@ -1328,6 +1333,25 @@ export interface LearningStore {
       capturedAt: string
       bytes: Uint8Array | null
     }>
+    reviewThreads: Array<{
+      threadId: number
+      buildNumber: number
+      /** Where on the page the thread was left. */
+      context?: Record<string, unknown>
+      timeline: Array<
+        | {
+            commentId: number
+            role: "root" | "reply"
+            by: string
+            at: string
+            text: string
+            edited?: true
+          }
+        | { status: "resolved" | "unresolved"; at: string; by?: string }
+      >
+      /** The events shown, for a score to cite. Never sent to the model. */
+      evidence: Array<{ episodeId: string; eventIds: string[] }>
+    }>
   }>
   /** Start a model request only while its evidence and screenshots remain authorized. */
   authorizeEvaluation<T>(
@@ -1336,6 +1360,9 @@ export interface LearningStore {
       usedLearningId: string
       /** Also require chat evaluation consent, for a request that carries a commit's changes. */
       requireSessionEvaluation?: boolean
+      /** The review threads read, and the evidence of each one sent, which must be current. */
+      reviewThreadIds?: number[]
+      reviewEvidence?: Array<{ episodeId: string; eventIds: string[] }>
       screenshots: Array<{
         sha256: string
         role: "before" | "after"
@@ -1361,7 +1388,8 @@ export interface LearningStore {
   ): Promise<T>
   /**
    * How agents' uses of one learning were scored, in stored order. Scores of a version whose
-   * evidence no longer permits review are left out. throughScoreId limits results to scores
+   * evidence no longer permits review are left out, and so are scores whose cited review
+   * comments no longer permit it. throughScoreId limits results to scores
    * through that stored score; if the score is not found, all scores are considered.
    */
   outcomesFor(
@@ -1378,7 +1406,7 @@ export interface LearningStore {
       followed: "followed" | "not_followed" | "unclear"
       reasoning: string
       issue?: string
-      inputs: Array<"screenshots" | "build_diff" | "reviewer_verification">
+      inputs: Array<"screenshots" | "build_diff" | "reviewer_verification" | "review_comments">
       scoredAt: string
       before?: { sha256: string; route: string; consentGrantId?: string }
       after?: { sha256: string; route: string; consentGrantId?: string }
@@ -1416,7 +1444,9 @@ export interface LearningStore {
       reasoning: string
       /** Required for an efficiency of 1 or 2. */
       issue?: string
-      inputs?: Array<"screenshots" | "build_diff" | "reviewer_verification">
+      inputs?: Array<"screenshots" | "build_diff" | "reviewer_verification" | "review_comments">
+      /** Required with the review_comments input: the review events the model read. */
+      reviewEvidence?: Array<{ episodeId: string; eventIds: string[] }>
       route: ScoreRoute
     },
   ): Promise<{ id: string; stored: boolean; score: ScoreRecord }>
