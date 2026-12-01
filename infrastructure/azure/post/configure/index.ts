@@ -106,7 +106,7 @@ export async function configurePostSetup(
     const consent =
       savedAnswer ??
       (await recoveryUI.select(
-        "Allow a Hub administrator who connects Copilot to consent to learning from review comments in every repository? Repository administrators can turn it off for their repository. Pick & Polish notes still need repository-specific consent in Learning settings. Disabling this switch stops deployment-wide consent immediately but keeps the saved consent; reconnect Copilot while disabled to clear it, or re-enabling later will reactivate it.",
+        "Allow a Hub administrator who connects Copilot to consent to learning from review comments in every repository? Repository administrators can turn it off for their repository. Pick & polish notes still need repository-specific consent in Learning settings. Disabling this switch stops deployment-wide consent immediately but keeps the saved consent; reconnect Copilot while disabled to clear it, or re-enabling later will reactivate it.",
         [
           {
             label: "Require each repository's administrator to start the first run",

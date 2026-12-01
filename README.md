@@ -10,7 +10,7 @@ Designers create and approve the guidance. People across design, product, and en
 
 Use prototypes to test assumptions and work through questions together. Your team still decides what should ship and how to build it.
 
-Replica is MIT-licensed. You can prototype locally without a server. The new Hub on `build/hub/new` adds an optional shared service for sign-in, saved Builds, previews, reviews, and deployment, but that rebuild still awaits integration into `main`.
+Replica is MIT-licensed. You can prototype locally without a server. Hub adds an optional shared service for sign-in, saved Builds, previews, reviews, and deployment.
 
 ## Try Replica
 
@@ -26,7 +26,7 @@ Replica has five parts:
 | --- | --- |
 | **Starter** | Creates a local prototype project with agent skills and a working app you can adapt. |
 | **Copilot canvas extension** | Opens your local prototype alongside your Copilot conversation. |
-| **Replica Hub (in development)** | Stores repository, Build, preview, and review data behind an Express API and routed React frontend. Run it locally for development or use the configured deployment path described in [Hub deployment](hub/docs/deployment.md). |
+| **Replica Hub** | Stores repository, Build, preview, and review data behind an Express API and routed React frontend. Run it locally for development or use the configured deployment path described in [Hub deployment](hub/docs/deployment.md). |
 | **GitHub build action** | Builds prototype files and screenshots for a connected Hub to import from GitHub Actions. It is not needed for local prototyping. |
 | **Replica learning (preview)** | Turns the feedback you give agents into guidance you approve, so later prototypes follow it. It works locally without Hub and is not published to npm yet. |
 

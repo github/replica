@@ -2,7 +2,7 @@ const registrationIneligibleTitle = "Branch not eligible for Hub registration"
 
 export const publicationCopy = {
   heading: "Branch publication",
-  checking: "Checking...",
+  checking: "Checking…",
   retry: "Retry status",
   retryPublish: "Retry publish",
   requested: "Requested",
@@ -17,7 +17,7 @@ export const publicationCopy = {
   building: "Building",
   awaitingHub: "Awaiting Hub",
   awaitingBuild: "Awaiting build",
-  connect: "Connect to the hub",
+  connect: "Connect to the Hub",
   workflowLink: "View workflow run",
   initial: "Checking branch publication.",
   checkingRemote: "Checking the exact branch on the origin repository.",
@@ -28,7 +28,7 @@ export const publicationCopy = {
   pending:
     "Copilot received the publish request in chat and has not pushed this branch yet. Follow its progress in chat.",
   checkingHub: "Checking the Hub connection.",
-  disconnected: "Connect to the hub before publishing this prototype.",
+  disconnected: "Connect to the Hub before publishing this prototype.",
   hubUnavailable: "Hub verification is unavailable. Restore access and retry.",
   hubUnavailableTitle: "Hub verification unavailable",
   staleHub: "The Hub status belongs to a different checkout. Refresh to continue.",

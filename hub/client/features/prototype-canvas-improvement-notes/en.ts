@@ -1,6 +1,6 @@
 export const copy = {
   title: "Pick & polish",
-  localAuthor: "Local author",
+  localAuthor: "Local user",
   bridgeUnavailable:
     "Annotation needs the updated Replica preview bridge. Reconnect or reload the preview after updating the canvas.",
   sourceUnavailable:

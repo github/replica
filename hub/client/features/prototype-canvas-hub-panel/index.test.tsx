@@ -379,7 +379,7 @@ it("offers only the shared dialog action when disconnected status arrives after 
   })
   expect(screen.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
   expect(
-    screen.getByText("Connect to the hub before publishing this prototype."),
+    screen.getByText("Connect to the Hub before publishing this prototype."),
   ).toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Connect to the Hub" })).toBeEnabled()
   view.unmount()
@@ -1515,7 +1515,7 @@ it("uses one primary connection action without inline Hub configuration", () => 
   expect(screen.queryByRole("button", { name: "Retry discovery" })).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Change Hub" })).not.toBeInTheDocument()
   expect(screen.queryByRole("heading", { name: "Hub" })).not.toBeInTheDocument()
-  expect(screen.getByText("Connect to the hub before publishing this prototype.")).toBeVisible()
+  expect(screen.getByText("Connect to the Hub before publishing this prototype.")).toBeVisible()
   expect(view.container.querySelector("details")).toBeNull()
   fireEvent.click(button)
   expect(onConnect).toHaveBeenCalledOnce()

@@ -366,7 +366,7 @@ async function createSessionTestRoot() {
   return root
 }
 
-it("imports only supplied Pick & Polish notes as the connected GitHub user", async () => {
+it("imports only supplied Pick & polish notes as the connected GitHub user", async () => {
   const root = await createSessionTestRoot()
   let imported: Record<string, unknown> | undefined
   let importArguments: string[] | undefined
@@ -518,7 +518,7 @@ it("stores no notes and reports an inactive grant without note consent", async (
   }
 
   await expect(submitSession(backend, submission)).rejects.toThrow(
-    /grant_inactive.*repository.*Pick & Polish notes/i,
+    /grant_inactive.*repository.*Pick & polish notes/i,
   )
   expect(
     runLearningCommand.mock.calls.some(([arguments_]) =>

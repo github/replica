@@ -12,13 +12,13 @@ A designer or design-system maintainer leads the guidance and starting pages. An
 
 The person preparing the repository needs the [GitHub Copilot app](https://github.com/features/ai/github-app), [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Use a Node.js version matching `engines.node` in the selected starter's `package.json`, such as [Minimal's](../starters/minimal/package.json). Reuse an existing compatible installation, or arrange an approved installation with an engineer. The starter does not install these tools.
 
-Authors using the canvas preview workflow need macOS or Linux, with `lsof` available on the machine running the extension for server discovery. Install `lsof` with the system's package manager if needed. The canvas's **Start dev server** action supports only macOS and Linux.
+Users of the canvas preview workflow need macOS or Linux, with `lsof` available on the machine running the extension for server discovery. Install `lsof` with the system's package manager if needed. The canvas's **Start dev server** action supports only macOS and Linux.
 
 ## 1. Create the team's prototype repository
 
 Follow steps 1 through 3 of [prototype repository setup](prototype-repository-setup.md) to create an independent starter, open a fresh Copilot session, and verify its local preview. Then return here to prepare the team's guidance and starting pages.
 
-Use a GitHub repository in your organization for the shared baseline. Give authors the access they need to contribute. Keep production credentials and real customer data out of it.
+Use a GitHub repository in your organization for the shared baseline. Give users the access they need to contribute. Keep production credentials and real customer data out of it.
 
 ## 2. Add your product and design-system guidance
 
@@ -44,12 +44,12 @@ Start a fresh prototype session, open the canvas, and connect its local preview.
 
 ## 5. Try the local flow before inviting the team
 
-Ask one prototype author to follow [Get started with Replica](getting-started.md), beginning with adding your shared repository to the Copilot app. They should be able to start a session, make a change on a new branch, connect the local canvas, and use prototype controls.
+Ask one prototype user to follow [Get started with Replica](getting-started.md), beginning with adding your shared repository to the Copilot app. They should be able to start a session, make a change on a new branch, connect the local canvas, and use prototype controls.
 
 Give your team the repository's GitHub URL, required local tools and setup commands, any approved canvas version, and the getting started guide. Name the people who maintain the guidance and starting pages. Teammates should reuse this environment rather than repeat the starter installation.
 
 ## 6. Maintain the shared environment
 
-Keep product guidance and starting pages current on the repository's default branch. Review and approve guidance changes before asking authors to use them.
+Keep product guidance and starting pages current on the repository's default branch. Review and approve guidance changes before asking users to use them.
 
 Do not configure the rebuilt Hub from old release instructions. Operators should use the current [deployment guide](../hub/docs/deployment.md) or [Azure installation](../infrastructure/README.md), which define the supported image, sign-in, storage, and release boundaries.

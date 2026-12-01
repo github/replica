@@ -55,7 +55,7 @@ describe("Learning settings", () => {
       "href",
       `/repositories/${repository.id}/learnings`,
     )
-    const notes = screen.getByRole("switch", { name: "Learn from Pick & Polish notes" })
+    const notes = screen.getByRole("switch", { name: "Learn from Pick & polish notes" })
     const comments = screen.getByRole("switch", { name: "Learn from review comments" })
 
     await router.settle(() => fireEvent.click(notes))
@@ -92,7 +92,7 @@ describe("Learning settings", () => {
     const router = await renderHubFlow(api, `/repositories/${repository.id}/learnings/evaluations`)
     expect(screen.queryByRole("switch")).not.toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Review comments" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("heading", { name: "Pick & Polish notes" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Pick & polish notes" })).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText("Shared Hub budget", { selector: "input" }), {
       target: { value: "0.000000001" },
     })
@@ -154,7 +154,7 @@ describe("Learning settings", () => {
       }),
     )
     const router = await renderHubFlow(api, settings)
-    const notes = screen.getByRole("switch", { name: "Learn from Pick & Polish notes" })
+    const notes = screen.getByRole("switch", { name: "Learn from Pick & polish notes" })
     const comments = screen.getByRole("switch", { name: "Learn from review comments" })
 
     fireEvent.click(notes)
