@@ -8,7 +8,7 @@ import type { StartAuthenticationDependencies } from "../../types.ts"
 const bodySchema = z
   .object({
     switch_account: z.literal("true").optional(),
-    return_to: z.string().max(4_096).optional(),
+    return_to: z.string().optional(),
   })
   .strict()
 

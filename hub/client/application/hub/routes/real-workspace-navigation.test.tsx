@@ -1356,6 +1356,24 @@ describe("real workspace navigation", () => {
     expect(screen.getByText("Sign in with an active Replica Hub membership.")).toBeInTheDocument()
   })
 
+  it("signs in without a return destination when the requested address is too long", async () => {
+    const path = `/repositories/2001/new?brief=${"a".repeat(1_024)}`
+    await renderApplication(path, [
+      json("/api/auth/providers", { providers: ["github"] }),
+      ...["/api/auth/session", "/api/workspace", "/api/repositories/2001/templates"].map(
+        (endpoint) =>
+          http.get(`${window.location.origin}${endpoint}`, () =>
+            Response.json({ error: "Sign in to continue." }, { status: 401 }),
+          ),
+      ),
+    ])
+
+    const signIn = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Sign in with GitHub",
+    })
+    expect(new FormData(signIn.form ?? undefined).has("return_to")).toBe(false)
+  })
+
   it("returns to an agent's approval request after sign-in", async () => {
     const path = "/agents/approve/7c9e6679-7425-40de-944b-e07fc1f90ae7"
     await renderApplication(path, [

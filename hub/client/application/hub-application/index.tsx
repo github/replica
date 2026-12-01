@@ -209,7 +209,9 @@ export function HubApplication({ signInReturnTo }: { signInReturnTo?: string } =
         pauseAnimationLabel: "Pause animation",
         resumeAnimationLabel: "Resume animation",
         signInActions: providerActions,
-        signInReturnTo,
+        // Longer destinations would be ignored by Hub and could exceed the sign-in form's size limit.
+        signInReturnTo:
+          signInReturnTo && signInReturnTo.length <= 1_024 ? signInReturnTo : undefined,
       }}
     />
   )
