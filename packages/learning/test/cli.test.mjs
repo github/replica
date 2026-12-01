@@ -437,6 +437,38 @@ describe("replica-learning CLI: the first learning milestone", () => {
     assert.match((await cli(repo, receipt(operationId))).stderr, /repository_scope_unavailable/)
   })
 
+  it("reports when published wording must be rechecked even without a source write", async () => {
+    const repo = checkout("expiring-publication")
+    const { proposal } = await learnFromReviews(repo)
+    await ok(repo, [
+      "accept",
+      proposal.id,
+      "--by",
+      "github:ana-designer",
+      "--digest",
+      proposal.reviewDigest,
+    ])
+    const deadline = new Date(CLOCK + 60_000).toISOString()
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "publication",
+      "--by",
+      "github:ana-designer",
+      "--basis",
+      "Publish this wording until the deadline.",
+      "--expires",
+      deadline,
+    ])
+    const args = ["memories", "--purpose", "publication", "--state", "accepted", "--json"]
+    const [available] = (await ok(repo, args)).json()
+    assert.equal(available.withheld, false)
+    assert.equal(Date.parse(available.reviewBefore), Date.parse(deadline))
+    const [expired] = (await ok(repo, args, { clock: Date.parse(deadline) })).json()
+    assert.equal(expired.withheld, true)
+  })
+
   it("runs the whole loop with the default provider", async () => {
     const repo = checkout("milestone")
 

@@ -984,6 +984,8 @@ export type MemoryMetadata = Partial<
  * only MemoryMetadata is shown and status.problems says why.
  */
 export interface MemoryReading {
+  /** Publication listings must be checked again at this time, even without any writes. */
+  reviewBefore?: string | null
   record:
     | MemoryRecord
     | Omit<MemoryRecord, "title" | "content" | "evidence" | "contradictions" | "appliesTo">
