@@ -360,7 +360,7 @@ it("keeps the Hub heading and root link before discovery with only concise unpub
   expect(heading.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   expect(link).toHaveAttribute("href", "https://hub.example.com")
   expect(screen.getByRole("region", { name: "Branch publication" })).toHaveTextContent(
-    "This branch won't appear in the hub until you publish.",
+    "This branch won't appear in Hub until you publish.",
   )
   expect(screen.queryByText(/Local commenting readiness/)).not.toBeInTheDocument()
   expect(screen.queryByText(/matching HEAD/)).not.toBeInTheDocument()

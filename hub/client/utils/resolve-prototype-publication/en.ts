@@ -35,7 +35,7 @@ export const publicationCopy = {
   workflowMissing:
     "This checkout has no .github/workflows/replica.yml. Set up the repository's Replica build workflow before publishing.",
   dispatchFailed: "Copilot could not receive the publish request.",
-  absent: "This branch won't appear in the hub until you publish.",
+  absent: "This branch won't appear in Hub until you publish.",
   needsPush:
     "The remote branch points to a different commit. Publish pushes this branch without force.",
   localChanges: "Local changes are not in the published prototype. Choose how to publish them.",

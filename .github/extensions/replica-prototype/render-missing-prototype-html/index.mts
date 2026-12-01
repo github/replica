@@ -77,7 +77,7 @@ export function renderMissingPrototypeHtml(token: string): string {
 <body>
   <main>
     <h1>Open your prototype</h1>
-    <p id="status" role="status" aria-live="polite">Checking this checkout for running servers...</p>
+    <p id="status" role="status" aria-live="polite">Checking this checkout for running servers…</p>
     <div class="actions">
       <button type="button" id="start" hidden>Start dev server</button>
       <button type="button" id="scan">Scan again</button>
@@ -118,7 +118,7 @@ export function renderMissingPrototypeHtml(token: string): string {
       if (scripts) scripts.disabled = true
       list.replaceChildren()
       warnings.textContent = ""
-      status.textContent = "Checking this checkout for running servers..."
+      status.textContent = "Checking this checkout for running servers…"
       try {
         const result = await readResponse(await fetch("/servers", { headers }))
         status.textContent = result.servers.length
@@ -158,7 +158,7 @@ export function renderMissingPrototypeHtml(token: string): string {
           select.setAttribute("aria-label", "Connect to " + displayUrl.href)
           select.addEventListener("click", async () => {
             select.disabled = true
-            status.textContent = "Connecting..."
+            status.textContent = "Connecting…"
             try {
               const result = await readResponse(await fetch("/connect?url=" + encodeURIComponent(server.url), { method: "POST", headers }))
               window.location.replace(result.prototypeUrl)
@@ -191,7 +191,7 @@ export function renderMissingPrototypeHtml(token: string): string {
       startButton.disabled = true
       button.disabled = true
       scripts.disabled = true
-      status.textContent = "Starting your prototype..."
+      status.textContent = "Starting your prototype…"
       try {
         const result = await readResponse(await fetch("/start?script=" + encodeURIComponent(scripts.value), {
           method: "POST", headers,
@@ -216,7 +216,7 @@ export function renderMissingPrototypeHtml(token: string): string {
         if (state.startup && output) {
           output.textContent = state.startup.output
           output.hidden = !state.startup.output
-          if (state.startup.starting) status.textContent = state.startup.message || "Starting your prototype..."
+          if (state.startup.starting) status.textContent = state.startup.message || "Starting your prototype…"
         }
       } catch (error) {
         status.textContent = "Could not check prototype status: " + error.message

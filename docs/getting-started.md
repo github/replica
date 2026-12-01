@@ -2,7 +2,7 @@
 
 Create an interactive local prototype with GitHub Copilot and your team's design guidance. This guide helps you join a shared prototype repository, open its local canvas, and add controls.
 
-The starter and local canvas do not require Hub. A team with a configured Hub can publish Builds through its repository workflow, open hosted previews, and review saved Builds. Public sharing is a separate operator opt-in. The rebuilt Hub remains on `build/hub/new` while it awaits integration into `main`. To create a repository rather than join an existing one, follow [prototype repository setup](prototype-repository-setup.md).
+The starter and local canvas do not require Hub. A team with a configured Hub can publish Builds through its repository workflow, open hosted previews, and review saved Builds. Public sharing is a separate operator opt-in. To create a repository rather than join an existing one, follow [prototype repository setup](prototype-repository-setup.md).
 
 ## 1. Download the GitHub Copilot app
 

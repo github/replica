@@ -209,7 +209,9 @@ describe("ShareLinksPage()", () => {
     const build = screen.getByRole("button", { name: "Build 2" })
     const tooltip = document.getElementById(build.getAttribute("aria-describedby")!)!
     expect(build.querySelector("strong")).toHaveTextContent("Build 2")
-    expect(build).toHaveAccessibleDescription(/Commit: bbbbbbb\s+User: @octocat\s+Published:/)
+    expect(build).toHaveAccessibleDescription(
+      /Commit: bbbbbbb\s+Committed by: @octocat\s+Published:/,
+    )
     fireEvent.mouseEnter(build)
     await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(true))
     fireEvent.mouseLeave(build)

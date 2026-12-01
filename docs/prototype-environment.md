@@ -2,7 +2,7 @@
 
 Give your organization a shared repository for prototypes with its own components and design guidance.
 
-This guide covers the starter repository, design-system guidance, starting pages, and handoff to your team. That local workflow does not require Hub. The new Hub on `build/hub/new` can connect repositories, import Builds, host previews, and store reviews when an operator configures and deploys it, but the rebuild still awaits integration into `main`. See [Hub status](../hub/README.md) and [architecture](../hub/docs/architecture.md).
+This guide covers the starter repository, design-system guidance, starting pages, and handoff to your team. That local workflow does not require Hub. Hub can connect repositories, import Builds, host previews, and store reviews when an operator configures and deploys it. See [Hub status](../hub/README.md) and [architecture](../hub/docs/architecture.md).
 
 For a local prototype without a shared team baseline, use [prototype repository setup](prototype-repository-setup.md).
 

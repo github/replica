@@ -48,7 +48,7 @@ Publishing requires an explicit request. The extension checks the repository, br
 
 A workflow success is not enough to claim publication. A compatible Hub must report the imported Build for the requested commit. Do not replace a failed or uncertain result with a success response, retry a write without checking its outcome, or return an older Build as the new publication.
 
-The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. The new Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
+The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
 
 ## Local preview comments
 

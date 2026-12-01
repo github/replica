@@ -35,7 +35,7 @@ describe("Agent approval", () => {
 
     expect(decisions).toEqual([{ session: "original-session" }])
     expect(screen.getByText("@mona")).toBeVisible()
-    expect(screen.getByText(/submit Pick & polish notes/i)).toHaveTextContent(
+    expect(screen.getByText(/submit Pick & polish notes/)).toHaveTextContent(
       /only for repositories where an administrator has allowed note storage/i,
     )
     const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve access" })
