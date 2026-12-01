@@ -20,6 +20,8 @@ Follow the [shared testing and review guide](../../docs/testing-and-review.md). 
 | Prose review          | `bin/review-prose`                                        |
 | GitHub App status     | `bin/devcontainer exec bin/rails replica:github:diagnose` |
 
+To format changed Hub source before linting, from `hub/` run `bin/devcontainer exec npx prettier --write <paths>`.
+
 To rerun Hub Rails tests after a missing test-table error, run `bin/devcontainer exec env RAILS_ENV=test bin/rails db:prepare` before retrying.
 
 To rerun focused Rails integration tests after Vite reports a missing test manifest, run `bin/devcontainer exec env RAILS_ENV=test bundle exec vite build --force` before retrying.
