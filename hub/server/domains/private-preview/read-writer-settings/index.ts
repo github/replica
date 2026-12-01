@@ -1,3 +1,5 @@
+import { join, sep } from "node:path"
+
 import { privatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
 import { readArtifactStorageEnvironment } from "../../artifacts/read-artifact-storage-environment/index.ts"
 
@@ -9,9 +11,13 @@ export function readPrivatePreviewWriterSettings(
   const enabled = environment.HUB_PRIVATE_PREVIEW_WRITE_ENABLED
   const repositories = environment.HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID
   const container = environment.HUB_PRIVATE_PREVIEW_WRITE_CONTAINER
+  const directory = environment.HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY
   if (
     enabled === "false" ||
-    (enabled === undefined && repositories === undefined && container === undefined)
+    (enabled === undefined &&
+      repositories === undefined &&
+      container === undefined &&
+      directory === undefined)
   ) {
     return undefined
   }
@@ -30,21 +36,39 @@ export function readPrivatePreviewWriterSettings(
       "HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID must list distinct numeric GitHub repository IDs, separated by commas.",
     )
   }
+  let source: ReturnType<typeof readArtifactStorageEnvironment>
+  let storage: typeof source
   try {
-    const source = readArtifactStorageEnvironment(environment)
-    if (source.provider === "azure-blob" && container && container !== source.container) {
-      const storage = readArtifactStorageEnvironment({
-        ...environment,
-        AZURE_STORAGE_CONTAINER: container,
-      })
-      return { repositoryIds, storage }
-    }
+    source = readArtifactStorageEnvironment(environment)
+    storage = readArtifactStorageEnvironment({
+      ...environment,
+      AZURE_STORAGE_CONTAINER: container,
+      ARTIFACT_STORAGE_DIRECTORY: directory,
+    })
   } catch {
     throw new PrivatePreviewWriterConfigurationError(
-      "Check the ordinary Azure artifact storage settings and HUB_PRIVATE_PREVIEW_WRITE_CONTAINER.",
+      "Configure ordinary artifact storage and set only HUB_PRIVATE_PREVIEW_WRITE_CONTAINER for Azure or HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY for filesystem storage.",
     )
   }
-  throw new PrivatePreviewWriterConfigurationError(
-    "Private preview publication requires a dedicated Azure Blob container.",
-  )
+
+  if (source.provider === "filesystem" && storage.provider === "filesystem") {
+    const sourcePath = join(source.directory, sep)
+    const previewPath = join(storage.directory, sep)
+    if (sourcePath.startsWith(previewPath) || previewPath.startsWith(sourcePath)) {
+      throw new PrivatePreviewWriterConfigurationError(
+        "HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY must not overlap ARTIFACT_STORAGE_DIRECTORY.",
+      )
+    }
+    return { repositoryIds, storage, sourceDirectory: source.directory }
+  }
+  if (
+    source.provider === "azure-blob" &&
+    storage.provider === "azure-blob" &&
+    source.container === storage.container
+  ) {
+    throw new PrivatePreviewWriterConfigurationError(
+      "HUB_PRIVATE_PREVIEW_WRITE_CONTAINER must differ from AZURE_STORAGE_CONTAINER.",
+    )
+  }
+  return { repositoryIds, storage }
 }

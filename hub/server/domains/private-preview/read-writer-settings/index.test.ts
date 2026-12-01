@@ -12,6 +12,14 @@ const environment = {
   HUB_PRIVATE_PREVIEW_WRITE_CONTAINER: "private-dist",
 }
 
+const filesystemEnvironment = {
+  ARTIFACT_STORAGE_PROVIDER: "filesystem",
+  ARTIFACT_STORAGE_DIRECTORY: "/srv/replica/artifacts",
+  HUB_PRIVATE_PREVIEW_WRITE_ENABLED: "true",
+  HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: "901",
+  HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY: "/srv/replica/artifacts-private",
+}
+
 describe("readPrivatePreviewWriterSettings()", () => {
   it("keeps the exact GitHub repository ID and uses the runtime identity for the dedicated container", () => {
     expect(readPrivatePreviewWriterSettings(environment)).toEqual({
@@ -32,6 +40,45 @@ describe("readPrivatePreviewWriterSettings()", () => {
         HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: "901,9007199254740993",
       })?.repositoryIds,
     ).toEqual(["901", "9007199254740993"])
+  })
+
+  it("uses a dedicated filesystem directory for the enabled repository", () => {
+    expect(readPrivatePreviewWriterSettings(filesystemEnvironment)).toEqual({
+      repositoryIds: ["901"],
+      storage: { provider: "filesystem", directory: "/srv/replica/artifacts-private" },
+      sourceDirectory: "/srv/replica/artifacts",
+    })
+  })
+
+  it.each(["/srv/replica/artifacts/", "/srv/replica/artifacts/private", "/srv/replica"])(
+    "rejects a filesystem destination that overlaps ordinary artifacts: %s",
+    (directory) => {
+      expect(() =>
+        readPrivatePreviewWriterSettings({
+          ...filesystemEnvironment,
+          HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY: directory,
+        }),
+      ).toThrow(/must not overlap/)
+    },
+  )
+
+  it("rejects choosing both a Blob container and a filesystem destination", () => {
+    expect(() =>
+      readPrivatePreviewWriterSettings({
+        ...environment,
+        HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY:
+          filesystemEnvironment.HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY,
+      }),
+    ).toThrow()
+  })
+
+  it("rejects a filesystem destination without a publication opt-in", () => {
+    expect(() =>
+      readPrivatePreviewWriterSettings({
+        HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY:
+          filesystemEnvironment.HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY,
+      }),
+    ).toThrow()
   })
 
   it("does not need usable storage settings when publishing is disabled", () => {
