@@ -2,18 +2,33 @@ import { isShareHostname } from "../config/index.ts"
 import type { PublicShareChoice, WizardUI } from "../types.ts"
 
 const readerOptions = [
-  { label: "Off: no public share reader or links (default). Existing exports are kept.", value: "off" },
+  { label: "Off: no public links (default). Turning it off revokes every existing link.", value: "off" },
   { label: "On: run the public share reader and let Hub create public links", value: "on" },
-  { label: "Remove: delete the reader app and its grants. Export storage and data are kept.", value: "removed" },
+  { label: "Remove: delete the reader app and its grants, and revoke every link. Export storage is kept.", value: "removed" },
 ] as const
 
 const sharedSiteWarning =
   "Hub uses its generated Container Apps hostname. Browsers treat every azurecontainerapps.io hostname as one site, so shared prototypes, which anyone can publish, would be same-site with Hub. Hub's host-only cookies and exact-origin checks still apply. Accept this only for a non-production installation, such as Staging; production installations must give Hub a custom domain first."
 
+const endsLinks =
+  "Turning public sharing off or removing it revokes every existing public link permanently. Hub deletes their copies within 24 hours. Turning sharing on again allows only new links."
+
 export async function askPublicShare(
   ui: WizardUI,
   saved: PublicShareChoice | undefined,
-  { firstInstall = false, hubHost }: { firstInstall?: boolean; hubHost?: string } = {},
+  options: { firstInstall?: boolean; hubHost?: string } = {},
+): Promise<PublicShareChoice> {
+  const choice = await chooseShare(ui, saved, options)
+  if (saved?.reader !== "on" || choice.reader === "on") return choice
+  ui.notice?.("warning", endsLinks)
+  // Declining keeps the saved choice, so existing links keep working.
+  return (await ui.confirm("Revoke every existing public link and turn public sharing off?")) ? choice : saved
+}
+
+async function chooseShare(
+  ui: WizardUI,
+  saved: PublicShareChoice | undefined,
+  { firstInstall = false, hubHost }: { firstInstall?: boolean; hubHost?: string },
 ): Promise<PublicShareChoice> {
   // Hub's hostname, which decides whether sharing is allowed, exists only after the first release.
   if (firstInstall) {

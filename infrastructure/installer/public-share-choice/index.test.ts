@@ -7,12 +7,12 @@ const generatedHost = "sample-hub.example.eastus2.azurecontainerapps.io"
 const customHost = "replica.coreai.design"
 
 // Answers each select with the given value, or the first (default) option, and each text in order.
-function fakeUI({ selects = [], texts = [] }: { selects?: string[]; texts?: string[] }) {
+function fakeUI({ selects = [], texts = [], confirm = true }: { selects?: string[]; texts?: string[]; confirm?: boolean }) {
   return {
     cloud: vi.fn(async () => "azure" as const),
     select: vi.fn(async (_: string, options: { value: string }[]) => selects.shift() ?? options[0]!.value),
     text: vi.fn(async (_message: string, initial?: string) => texts.shift() ?? initial ?? ""),
-    confirm: vi.fn(),
+    confirm: vi.fn(async () => confirm),
     wait: vi.fn(),
     status: vi.fn(),
     notice: vi.fn(),
@@ -82,5 +82,28 @@ describe("askPublicShare", () => {
     await expect(askPublicShare(ui, saved, { hubHost: generatedHost })).resolves.toEqual({ reader: "removed" })
     expect(ui.text).not.toHaveBeenCalled()
     expect(overridePrompts(ui)).toEqual([])
+  })
+
+  it.each(["off", "removed"])("warns that %s revokes every existing link and turns sharing off only after confirmation", async (reader) => {
+    const ui = fakeUI({ selects: [reader] })
+    const saved: PublicShareChoice = { reader: "on" }
+
+    await expect(askPublicShare(ui, saved, { hubHost: customHost })).resolves.toEqual({ reader })
+    expect(ui.notice).toHaveBeenCalledWith("warning", expect.stringMatching(/revokes every existing public link permanently/))
+    expect(ui.confirm).toHaveBeenCalledOnce()
+  })
+
+  it("keeps sharing on with the saved choice when the operator declines to revoke existing links", async () => {
+    const ui = fakeUI({ selects: ["off"], confirm: false })
+    const saved: PublicShareChoice = { reader: "on", hostname: "share.example.net" }
+
+    await expect(askPublicShare(ui, saved, { hubHost: customHost })).resolves.toBe(saved)
+  })
+
+  it("does not ask to revoke links when sharing was not on", async () => {
+    const ui = fakeUI({ selects: ["removed"] })
+
+    await expect(askPublicShare(ui, { reader: "off" }, { hubHost: customHost })).resolves.toEqual({ reader: "removed" })
+    expect(ui.confirm).not.toHaveBeenCalled()
   })
 })
