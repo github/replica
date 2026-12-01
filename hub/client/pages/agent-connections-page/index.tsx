@@ -1,9 +1,11 @@
 import { useRef, useState } from "react"
+import { ArrowLeftIcon } from "@primer/octicons-react"
 import { Button, Heading, Text } from "@primer/react-brand"
 
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
+import { HubIconButton } from "@components/hub-icon-button"
 import { HubToast } from "@components/hub-toast"
 
 import type { AgentConnectionsPageData } from "./types"
@@ -69,105 +71,114 @@ export function AgentConnectionsPage({
   const selectedConnection = data.connections.find(({ id }) => id === connectionToRevoke)
 
   return (
-    <div className="agent-connections">
-      <header className="agent-connections__header">
+    <div className="agent-connections-page">
+      <header className="repository-page-header agent-connections__header">
+        <HubIconButton
+          as="a"
+          href={data.learningsPath}
+          aria-label="Back to learnings"
+          icon={ArrowLeftIcon}
+          variant="invisible"
+        />
         <Heading as="h1" size="6">
           Connect an agent
         </Heading>
-        <Text as="p">
+      </header>
+      <div className="agent-connections">
+        <Text as="p" variant="muted">
           Set up an agent to use learning guidance from <strong>{data.repositoryName}</strong>.
         </Text>
-      </header>
 
-      <section aria-labelledby="agent-setup-title" className="agent-connections__section">
-        <Heading as="h2" id="agent-setup-title" size="4">
-          Add Hub to your agent
-        </Heading>
-        {data.mcpUrl ? (
-          <>
+        <section aria-labelledby="agent-setup-title" className="agent-connections__section">
+          <Heading as="h2" id="agent-setup-title" size="4">
+            Add Hub to your agent
+          </Heading>
+          {data.mcpUrl ? (
+            <>
+              <Text as="p">
+                Copy this configuration into your agent. It contains the Hub address for this
+                repository, not a password or access token. Your agent will open a browser when it
+                needs you to sign in.
+              </Text>
+              <CopyableCodeBlock
+                code={JSON.stringify({ mcpServers: { replica: { url: data.mcpUrl } } }, null, 2)}
+                label="Hub MCP configuration"
+              />
+            </>
+          ) : (
             <Text as="p">
-              Copy this configuration into your agent. It contains the Hub address for this
-              repository, not a password or access token. Your agent will open a browser when it
-              needs you to sign in.
+              Hub can connect agents only to GitHub repositories. For a local checkout, use local
+              learning mode instead.
             </Text>
-            <CopyableCodeBlock
-              code={JSON.stringify({ mcpServers: { replica: { url: data.mcpUrl } } }, null, 2)}
-              label="Hub MCP configuration"
-            />
-          </>
-        ) : (
+          )}
+        </section>
+
+        <section aria-labelledby="agent-list-title" className="agent-connections__section">
+          <Heading as="h2" id="agent-list-title" ref={connectionsHeadingRef} size="4" tabIndex={-1}>
+            Your connected agents
+          </Heading>
           <Text as="p">
-            Hub can connect agents only to GitHub repositories. For a local checkout, use local
-            learning mode instead.
+            Connected as @{data.signedInAs}. These agents can use your Hub access for any repository
+            you can access.
           </Text>
-        )}
-      </section>
+          {data.connections.length ? (
+            <ul className="agent-connections__list">
+              {data.connections.map((connection) => (
+                <li className="agent-connections__item" key={connection.id}>
+                  <div>
+                    <strong>{connection.name}</strong>
+                    <span>
+                      {connection.connectedLabel} · {connection.lastUsedLabel}
+                    </span>
+                  </div>
+                  <Button
+                    aria-label={`Revoke ${connection.name} access`}
+                    disabled={busy}
+                    onClick={() => setConnectionToRevoke(connection.id)}
+                    type="button"
+                    variant="secondary"
+                  >
+                    Revoke
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Text as="p">No agents are connected to your Hub account.</Text>
+          )}
+        </section>
 
-      <section aria-labelledby="agent-list-title" className="agent-connections__section">
-        <Heading as="h2" id="agent-list-title" ref={connectionsHeadingRef} size="4" tabIndex={-1}>
-          Your connected agents
-        </Heading>
-        <Text as="p">
-          Connected as @{data.signedInAs}. These agents can use your Hub access for any repository
-          you can access.
-        </Text>
-        {data.connections.length ? (
-          <ul className="agent-connections__list">
-            {data.connections.map((connection) => (
-              <li className="agent-connections__item" key={connection.id}>
-                <div>
-                  <strong>{connection.name}</strong>
-                  <span>
-                    {connection.connectedLabel} · {connection.lastUsedLabel}
-                  </span>
-                </div>
-                <Button
-                  aria-label={`Revoke ${connection.name} access`}
-                  disabled={busy}
-                  onClick={() => setConnectionToRevoke(connection.id)}
-                  type="button"
-                  variant="secondary"
-                >
-                  Revoke
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Text as="p">No agents are connected to your Hub account.</Text>
-        )}
-      </section>
-
-      {selectedConnection ? (
-        <CanvasDialog
-          title="Revoke agent access?"
-          closeLabel="Close revoke confirmation"
-          returnFocusRef={connectionsHeadingRef}
-          onClose={() => setConnectionToRevoke(null)}
-        >
-          <form
-            action={selectedConnection.revokePath}
-            className="agent-connections__revoke-dialog"
-            method="post"
-            onSubmit={() => setConnectionToRevoke(null)}
+        {selectedConnection ? (
+          <CanvasDialog
+            title="Revoke agent access?"
+            closeLabel="Close revoke confirmation"
+            returnFocusRef={connectionsHeadingRef}
+            onClose={() => setConnectionToRevoke(null)}
           >
-            <input type="hidden" name="_method" value="delete" />
-            <Text as="p">
-              {selectedConnection.name} will no longer be able to use your Hub account. This does
-              not sign you out of Hub or change your repository access.
-            </Text>
-            <div className="agent-connections__actions">
-              <Button onClick={() => setConnectionToRevoke(null)} type="button" variant="subtle">
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary">
-                Revoke access
-              </Button>
-            </div>
-          </form>
-        </CanvasDialog>
-      ) : null}
-      {data.notice ? <HubToast title={data.notice} /> : null}
+            <form
+              action={selectedConnection.revokePath}
+              className="agent-connections__revoke-dialog"
+              method="post"
+              onSubmit={() => setConnectionToRevoke(null)}
+            >
+              <input type="hidden" name="_method" value="delete" />
+              <Text as="p">
+                {selectedConnection.name} will no longer be able to use your Hub account. This does
+                not sign you out of Hub or change your repository access.
+              </Text>
+              <div className="agent-connections__actions">
+                <Button onClick={() => setConnectionToRevoke(null)} type="button" variant="subtle">
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary">
+                  Revoke access
+                </Button>
+              </div>
+            </form>
+          </CanvasDialog>
+        ) : null}
+        {data.notice ? <HubToast title={data.notice} /> : null}
+      </div>
     </div>
   )
 }

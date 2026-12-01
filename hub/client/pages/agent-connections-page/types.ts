@@ -9,6 +9,7 @@ export interface AgentConnection {
 export type AgentConnectionsPageData =
   | {
       view: "connections"
+      learningsPath: string
       repositoryName: string
       mcpUrl: string | null
       signedInAs: string

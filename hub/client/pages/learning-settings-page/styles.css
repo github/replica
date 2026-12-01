@@ -1,9 +1,13 @@
 .learning-settings {
+  min-height: 100%;
+}
+
+.learning-settings__content {
   display: grid;
   gap: 1.5rem;
-  max-width: 64rem;
+  max-width: 60rem;
   margin-inline: auto;
-  padding: clamp(1rem, 3vw, 2rem);
+  padding: var(--hub-space-24);
 }
 
 .learning-settings h1,
@@ -14,17 +18,8 @@
 
 .learning-settings__header {
   display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
-
-.learning-settings__header > div {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.learning-settings__header p {
-  color: var(--hub-fg-muted);
+  align-items: center;
+  gap: 1rem;
 }
 
 .learning-settings__section {

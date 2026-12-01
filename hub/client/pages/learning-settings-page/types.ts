@@ -1,6 +1,6 @@
 import type { RepositoryWorkspaceData } from "@features/repository-workspace/types"
 
-interface LearningSettingRecord {
+export interface LearningSettingRecord {
   allowed: boolean
   changedBy: string | null
   changedAt: string | null
@@ -9,13 +9,15 @@ interface LearningSettingRecord {
 export interface LearningSettingsPageData extends RepositoryWorkspaceData {
   repositoryName: string
   learningsPath: string
-  enabled: boolean
-  screenshots: LearningSettingRecord
   monthlyBudgetCredits: string
   usedCredits: string
-  permissions: { changeBudget: boolean; changeRepository: boolean }
-  notes: LearningSettingRecord
-  reviewComments: LearningSettingRecord
+  changeBudget: boolean
+  repositorySettings: {
+    enabled: boolean
+    screenshots: LearningSettingRecord
+    notes: LearningSettingRecord
+    reviewComments: LearningSettingRecord
+  } | null
 }
 
 export type LearningSettingsChange =

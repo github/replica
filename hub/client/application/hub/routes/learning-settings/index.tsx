@@ -122,13 +122,18 @@ export default function LearningSettings({
     ...pageWorkspace,
     repositoryName: loaderData.repository.nameWithOwner,
     learningsPath: `/repositories/${loaderData.repository.id}/learnings`,
-    enabled: loaderData.enabled,
-    screenshots: loaderData.screenshots,
     monthlyBudgetCredits: loaderData.monthlyBudgetCredits,
     usedCredits: loaderData.usedCredits,
-    permissions: loaderData.permissions,
-    notes: loaderData.notes,
-    reviewComments: loaderData.reviewComments,
+    changeBudget: loaderData.permissions.changeBudget,
+    repositorySettings:
+      "enabled" in loaderData
+        ? {
+            enabled: loaderData.enabled,
+            screenshots: loaderData.screenshots,
+            notes: loaderData.notes,
+            reviewComments: loaderData.reviewComments,
+          }
+        : null,
   }
 
   return (

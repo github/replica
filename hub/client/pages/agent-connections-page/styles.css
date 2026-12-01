@@ -1,3 +1,13 @@
+.agent-connections-page {
+  min-height: 100%;
+}
+
+.agent-connections__header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
 .agent-connections {
   display: grid;
   gap: 1.5rem;
@@ -12,14 +22,12 @@
   margin: 0;
 }
 
-.agent-connections__header,
 .agent-connections__section,
 .agent-connections__approval {
   display: grid;
   gap: 0.75rem;
 }
 
-.agent-connections__header > p,
 .agent-connections__section > p,
 .agent-connections__approval > p {
   color: var(--hub-fg-muted);

@@ -70,7 +70,7 @@ export function AutomatedEvaluations({
       </Text>
 
       <section aria-label="Shared Hub budget" className="evaluation-settings__section">
-        {data.permissions.changeBudget ? (
+        {data.changeBudget ? (
           <form
             className="evaluation-settings__row"
             method="post"
@@ -112,58 +112,55 @@ export function AutomatedEvaluations({
         )}
       </section>
 
-      <section
-        aria-label={`Evaluations for ${data.repositoryName}`}
-        className="evaluation-settings__section"
-      >
-        {budgetReached ? (
-          <HubAlert
-            title="Budget reached. Evaluations pause until a Hub admin raises the limit."
-            variant="warning"
-          />
-        ) : budgetNotSet ? (
-          <HubAlert title="Evaluations start once a Hub admin sets a budget." variant="info" />
-        ) : null}
-        <div className="evaluation-settings__row">
-          <Text as="p" className="evaluation-settings__label" id="evaluation-repository">
-            Evaluate {data.repositoryName}
-          </Text>
-          <HubSwitch
-            aria-labelledby="evaluation-repository"
-            checked={data.enabled}
-            disabled={busy || !data.permissions.changeRepository}
-            onChange={(enabled) => onChange({ enabled })}
-            size="small"
-          />
-        </div>
-        <div className="evaluation-settings__row">
-          <Text as="p" className="evaluation-settings__label" id="evaluation-screenshots">
-            Allow screenshots
-          </Text>
-          <HubSwitch
-            aria-describedby="evaluation-screenshots-hint"
-            aria-labelledby="evaluation-screenshots"
-            checked={data.screenshots.allowed}
-            disabled={busy || !data.permissions.changeRepository || !data.enabled}
-            onChange={(screenshots) => onChange({ screenshots })}
-            size="small"
-          />
-          <Text as="p" id="evaluation-screenshots-hint" size="200" variant="muted">
-            Agents may capture screenshots for Hub to analyze. Turning this off deletes the ones Hub
-            keeps.
-          </Text>
-        </div>
-        {screenshotRecord ? (
-          <Text as="p" size="200" variant="muted">
-            {screenshotRecord}
-          </Text>
-        ) : null}
-        {data.permissions.changeRepository ? null : (
-          <Text as="p" size="200" variant="muted">
-            Only a repository administrator can change these settings.
-          </Text>
-        )}
-      </section>
+      {budgetReached ? (
+        <HubAlert
+          title="Budget reached. Evaluations pause until a Hub admin raises the limit."
+          variant="warning"
+        />
+      ) : budgetNotSet ? (
+        <HubAlert title="Evaluations start once a Hub admin sets a budget." variant="info" />
+      ) : null}
+      {data.repositorySettings ? (
+        <section
+          aria-label={`Evaluations for ${data.repositoryName}`}
+          className="evaluation-settings__section"
+        >
+          <div className="evaluation-settings__row">
+            <Text as="p" className="evaluation-settings__label" id="evaluation-repository">
+              Evaluate {data.repositoryName}
+            </Text>
+            <HubSwitch
+              aria-labelledby="evaluation-repository"
+              checked={data.repositorySettings.enabled}
+              disabled={busy}
+              onChange={(enabled) => onChange({ enabled })}
+              size="small"
+            />
+          </div>
+          <div className="evaluation-settings__row">
+            <Text as="p" className="evaluation-settings__label" id="evaluation-screenshots">
+              Allow screenshots
+            </Text>
+            <HubSwitch
+              aria-describedby="evaluation-screenshots-hint"
+              aria-labelledby="evaluation-screenshots"
+              checked={data.repositorySettings.screenshots.allowed}
+              disabled={busy || !data.repositorySettings.enabled}
+              onChange={(screenshots) => onChange({ screenshots })}
+              size="small"
+            />
+            <Text as="p" id="evaluation-screenshots-hint" size="200" variant="muted">
+              Agents may capture screenshots for Hub to analyze. Turning this off deletes the ones
+              Hub keeps.
+            </Text>
+          </div>
+          {screenshotRecord ? (
+            <Text as="p" size="200" variant="muted">
+              {screenshotRecord}
+            </Text>
+          ) : null}
+        </section>
+      ) : null}
     </section>
   )
 }

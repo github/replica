@@ -234,13 +234,20 @@ export interface AppliedLearningsResponse {
   learnings: AppliedLearningResponse[]
 }
 
-export interface EvaluationSettingsResponse {
+interface EvaluationBudgetResponse {
   repository: { id: string; nameWithOwner: string; defaultBranch: string }
   monthlyBudgetCredits: string
   usedCredits: string
-  enabled: boolean
-  screenshots: { allowed: boolean; changedBy: string | null; changedAt: string | null }
-  notes: { allowed: boolean; changedBy: string | null; changedAt: string | null }
-  reviewComments: { allowed: boolean; changedBy: string | null; changedAt: string | null }
-  permissions: { changeBudget: boolean; changeRepository: boolean }
 }
+
+export type EvaluationSettingsResponse = EvaluationBudgetResponse &
+  (
+    | { permissions: { changeBudget: true; changeRepository: false } }
+    | {
+        permissions: { changeBudget: boolean; changeRepository: true }
+        enabled: boolean
+        screenshots: LearningSettingsResponse["notes"]
+        notes: LearningSettingsResponse["notes"]
+        reviewComments: LearningSettingsResponse["reviewComments"]
+      }
+  )

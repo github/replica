@@ -81,7 +81,9 @@ On Hub, repository administrators can open **Recent runs** to see whether a run 
 
 Repository administrators can open **Settings** in the page header to manage review-comment and Pick & Polish note consent. Notes are off until a repository administrator enables them. Connected agents then submit the notes; Hub imports only new notes under the repository's grant and marks the repository due for learning.
 
-Choose **Learnings** in the repository sidebar to see the current UTC year's activity above the list. Select a day to inspect its totals, or switch between comments analyzed, comments categorized, and suggestions. Members see this grid too; private run history and billing stay with repository administrators. In local learning mode the grid reads `.replica/learning/activity.jsonl`. It stays visible even before the first run. On the index and on a learning, the repository header keeps the title and available actions in reach while you scroll.
+Choose **Learnings** in the repository sidebar to see the current UTC year's activity above the list. Select a day to inspect its totals, or switch between comments analyzed, comments categorized, and suggestions. Members see this grid too; private run history and billing stay with repository administrators. In local learning mode the grid reads `.replica/learning/activity.jsonl`. It stays visible even before the first run.
+
+The repository header stays visible while you scroll. On an individual learning it holds the available decisions. On **Learning settings** and **Connect an agent**, use its back arrow to return to Learnings.
 
 The address holds the whole Learnings view state, for example `/repositories/2001/learnings?status=active&q=label&page=2&learning=mem_1`, so the back button and shared links reopen the same view. The page opens on Suggested while any suggestion waits and on Active otherwise. Only an open learning loads its history.
 
@@ -92,6 +94,8 @@ An active learning shows how later Builds did with its wording. Earlier versions
 Someone who administers both Hub and the source repository can choose **Share across Hub** on eligible active guidance. The source evidence must also permit publication; approval for review or agent instruction alone does not grant that permission. Other hosted repositories see that exact wording as read-only, without its evidence, history, or decision controls. Changing the wording, retiring it, or withdrawing its evidence makes that version unavailable. Agents in receiving repositories do not receive shared learnings. Local checkouts neither share nor receive them.
 
 If a rejected or retired learning has a share from an earlier version, choose **Remove saved share** to withdraw it. The learning stays inactive, even when its wording is unavailable.
+
+Hub reads shared wording after loading the receiving repository's activity. It checks up to four source stores at once within a ten-second read budget. A shared execution lock keeps Hub writers from retiring the version or changing its evidence before the response is sent. If a writer already holds the lock, the page still shows the repository's own learnings. Hub omits wording if its eligibility expires while the page is loading. For direct maintenance of a hosted learning store, stop Hub and its workers before changing it; standalone store commands do not acquire Hub's lock.
 
 ## Repository API
 
@@ -168,6 +172,8 @@ Hub matches the full commit SHA. A report that names a prototype appears only th
 
 The browser reads `GET /api/repositories/:repositoryId/learnings/applied?prototype=<id>&commit=<sha>` and, for authorized images, `GET /api/repositories/:repositoryId/learnings/screenshots/:sha256`.
 
+If a report arrives before the Build succeeds, Hub waits up to 30 days after the latest report for that repository and commit. A successful Build keeps the score request eligible even if evaluations are waiting for budget.
+
 ## Automated evaluations
 
 For example, a Hub administrator sets a shared monthly budget of 100 credits, and a repository administrator opens **Learnings → Settings** and turns on **Evaluate** for their repository. Neither action enables learning from review comments or Pick & Polish notes. Those source settings remain independent; Hub does not grant consent to evaluate chats.
@@ -176,7 +182,7 @@ Only a Hub administrator can change the shared budget (0 to 1,000,000 credits). 
 
 After an agent reports usage and a successful Build exists for that commit, a worker checks the repository, consent, Copilot connection and budget. It can score eligible guidance and currently consented screenshots. It omits the commit diff unless the learning store separately permits session evaluation without a time restriction. Resolving one’s own review thread can confirm a later successful Build when the repository allows review feedback. Scores flag learnings for a daily suggested-update check; an administrator still decides whether any new wording reaches agents.
 
-The page reads `GET /api/repositories/:repositoryId/learnings/evaluations`. It sends repository evaluation choices to `PATCH /api/repositories/:repositoryId/learnings/evaluations` and the shared limit to `PATCH /api/learnings/evaluation-budget`. Review-comment and note changes still use the separate source-settings endpoint.
+The page reads `GET /api/repositories/:repositoryId/learnings/evaluations`. A Hub administrator who does not administer this repository sees only the shared limit and usage, not the repository's settings or who changed them. The page sends repository evaluation choices to `PATCH /api/repositories/:repositoryId/learnings/evaluations` and the shared limit to `PATCH /api/learnings/evaluation-budget`. Both return only a save notice. Review-comment and note changes still use the separate source-settings endpoint.
 
 ## Configuration
 

@@ -12,6 +12,7 @@ describe("AgentConnectionsPage()", () => {
       <AgentConnectionsPage
         data={{
           view: "connections",
+          learningsPath: "/repositories/2001/learnings",
           repositoryName: "github/prototype",
           mcpUrl: "https://hub.example.com/mcp/repositories/2001",
           signedInAs: "octocat",
@@ -23,6 +24,14 @@ describe("AgentConnectionsPage()", () => {
     )
 
     const config = screen.getByLabelText("Hub MCP configuration")
+    const header = screen
+      .getByRole("heading", { name: "Connect an agent", level: 1 })
+      .closest("header")!
+    expect(header).toHaveClass("repository-page-header")
+    expect(within(header).getByRole("link", { name: "Back to learnings" })).toHaveAttribute(
+      "href",
+      "/repositories/2001/learnings",
+    )
     expect(config).toHaveTextContent("https://hub.example.com/mcp/repositories/2001")
     expect(config).not.toHaveTextContent(/token|secret|password/i)
     fireEvent.click(screen.getByRole("button", { name: "Copy: Hub MCP configuration" }))
@@ -38,6 +47,7 @@ describe("AgentConnectionsPage()", () => {
       <AgentConnectionsPage
         data={{
           view: "connections",
+          learningsPath: "/repositories/2001/learnings",
           repositoryName: "local/prototype",
           mcpUrl: null,
           signedInAs: "octocat",
@@ -56,6 +66,7 @@ describe("AgentConnectionsPage()", () => {
       <AgentConnectionsPage
         data={{
           view: "connections",
+          learningsPath: "/repositories/2001/learnings",
           repositoryName: "github/prototype",
           mcpUrl: "https://hub.example.com/mcp/repositories/2001",
           signedInAs: "octocat",

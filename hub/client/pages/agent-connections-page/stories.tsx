@@ -32,6 +32,7 @@ const workspace: RepositoryWorkspaceData = {
 
 const connections: AgentConnectionsPageData = {
   view: "connections",
+  learningsPath: "/repositories/2001/learnings",
   repositoryName: "github/prototype",
   mcpUrl: "https://hub.example.com/mcp/repositories/2001",
   signedInAs: "octocat",

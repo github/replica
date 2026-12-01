@@ -425,7 +425,7 @@ export const appliedLearningsResponseSchema = z
   })
   .strict() satisfies z.ZodType<AppliedLearningsResponse>
 
-export const evaluationSettingsResponseSchema = z
+const evaluationBudgetSchema = z
   .object({
     repository: z
       .object({
@@ -436,28 +436,22 @@ export const evaluationSettingsResponseSchema = z
       .strict(),
     monthlyBudgetCredits: credits,
     usedCredits: credits,
-    enabled: z.boolean(),
-    screenshots: z
-      .object({
-        allowed: z.boolean(),
-        changedBy: z.string().min(1).nullable(),
-        changedAt: timestamp.nullable(),
-      })
-      .strict(),
-    notes: z
-      .object({
-        allowed: z.boolean(),
-        changedBy: z.string().min(1).nullable(),
-        changedAt: timestamp.nullable(),
-      })
-      .strict(),
-    reviewComments: z
-      .object({
-        allowed: z.boolean(),
-        changedBy: z.string().min(1).nullable(),
-        changedAt: timestamp.nullable(),
-      })
-      .strict(),
-    permissions: z.object({ changeBudget: z.boolean(), changeRepository: z.boolean() }).strict(),
   })
-  .strict() satisfies z.ZodType<EvaluationSettingsResponse>
+  .strict()
+
+export const evaluationSettingsResponseSchema = z.union([
+  evaluationBudgetSchema.extend({
+    permissions: z
+      .object({ changeBudget: z.literal(true), changeRepository: z.literal(false) })
+      .strict(),
+  }),
+  evaluationBudgetSchema.extend({
+    permissions: z
+      .object({ changeBudget: z.boolean(), changeRepository: z.literal(true) })
+      .strict(),
+    enabled: z.boolean(),
+    screenshots: learningSettingsRecordSchema,
+    notes: learningSettingsRecordSchema,
+    reviewComments: learningSettingsRecordSchema,
+  }),
+]) satisfies z.ZodType<EvaluationSettingsResponse>

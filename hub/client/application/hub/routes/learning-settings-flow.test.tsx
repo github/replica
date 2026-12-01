@@ -47,6 +47,14 @@ describe("Learning settings", () => {
       }),
     )
     const router = await renderHubFlow(api, settings)
+    const header = screen
+      .getByRole("heading", { name: "Learning settings", level: 1 })
+      .closest("header")!
+    expect(header).toHaveClass("repository-page-header")
+    expect(within(header).getByRole("link", { name: "Back to learnings" })).toHaveAttribute(
+      "href",
+      `/repositories/${repository.id}/learnings`,
+    )
     const notes = screen.getByRole("switch", { name: "Learn from Pick & Polish notes" })
     const comments = screen.getByRole("switch", { name: "Learn from review comments" })
 
@@ -66,10 +74,11 @@ describe("Learning settings", () => {
     let budget = "100"
     const api = stubHubFetch(
       ...authenticatedWorkspace([repository]),
-      http.get(`/api/repositories/${repository.id}/learnings/evaluations`, async () =>
+      http.get(`/api/repositories/${repository.id}/learnings/evaluations`, () =>
         Response.json({
-          ...(await response(false, true, true).json()),
+          repository,
           monthlyBudgetCredits: budget,
+          usedCredits: "4",
           permissions: { changeRepository: false, changeBudget: true },
         }),
       ),
@@ -81,9 +90,9 @@ describe("Learning settings", () => {
       }),
     )
     const router = await renderHubFlow(api, `/repositories/${repository.id}/learnings/evaluations`)
-    expect(screen.getAllByRole("switch").every((control) => control.hasAttribute("disabled"))).toBe(
-      true,
-    )
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Review comments" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Pick & Polish notes" })).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText("Shared Hub budget", { selector: "input" }), {
       target: { value: "0.000000001" },
     })

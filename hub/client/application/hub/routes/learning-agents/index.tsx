@@ -91,6 +91,7 @@ export default function LearningAgents({ loaderData, params }: Route.ComponentPr
         busy={busy}
         data={{
           view: "connections",
+          learningsPath: `/repositories/${params.repositoryId}/learnings`,
           repositoryName: repository?.nameWithOwner ?? "this repository",
           mcpUrl: repository && !repository.capabilities?.local ? loaderData.mcpUrl : null,
           signedInAs: workspace?.viewer.login ?? "",
