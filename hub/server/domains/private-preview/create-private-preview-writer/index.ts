@@ -13,7 +13,9 @@ export function createPrivatePreviewWriter(
 
   async function openDestination() {
     if (settings.storage.provider === "filesystem" && settings.sourceDirectory) {
-      const readIdentity = (path: string) => stat(path, { bigint: true })
+      function readIdentity(path: string) {
+        return stat(path, { bigint: true })
+      }
       const [ordinary, preview] = await Promise.all([
         withArtifactDirectory(settings.sourceDirectory, readIdentity),
         withArtifactDirectory(settings.storage.directory, readIdentity),
