@@ -9,6 +9,12 @@ Follow the [database conventions](database.md#schema-conventions) for Prisma mod
 - Use TypeScript for new application code and tests.
 - Put each standalone function or component in a kebab-case directory with `index.ts` or `index.tsx`, colocated tests, types, and styles.
 - Export at most one function per file and import exact directories rather than sibling-export barrels.
+- Keep `index.ts` and `index.tsx` focused on their function:
+  - Put constants and schemas used only by that function in `constants.ts` beside it, and its types in `types.ts`.
+  - Keep values and types that depend on the function's arguments or type parameters inside the function.
+  - Put constants shared across a domain in that domain's `constants.ts`, such as `server/domains/analytics/constants.ts`.
+  - Put schemas shared by several functions in `schemas.ts` in their utility or domain directory, such as `client/utils/review-comment/schemas.ts`.
+  - Do not create a function directory only to hold shared constants or schemas.
 - Group package, alias, and relative imports separately.
 - Omit `/index.ts` and `/index.tsx` from imports in frontend code and Vitest tests. Keep explicit `.ts` file paths in server runtime and Node-loaded tooling, including Storybook configuration. Native Node does not resolve directory imports; the server compiler rewrites its paths for production.
 - Keep HTTP parsing and responses outside domains. Validate input and return explicit errors when introducing real API behavior.
