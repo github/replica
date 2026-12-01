@@ -14,6 +14,7 @@ export const referenceSchema = z
     source: z
       .object({
         kind: z.string().optional(),
+        sessionId: z.string().min(1).optional(),
         hubOrigin: z.string().optional(),
         repositoryId: z.string().optional(),
         prototypeId: z.string().optional(),
@@ -52,7 +53,15 @@ export async function resolveLearningReferences(
     commandOptions: { cliPath: string; nodePath: string; learningDatabaseUrl?: string }
   },
 ) {
-  const eventIds = [...new Set(references.flatMap((reference) => reference.eventIds))]
+  // Session references carry their provenance already. Never read private chat
+  // payloads just to count the sessions named by a learning.
+  const eventIds = [
+    ...new Set(
+      references.flatMap((reference) =>
+        reference.source.kind === "agent_session" ? [] : reference.eventIds,
+      ),
+    ),
+  ]
   if (!input.evidenceSource || eventIds.length === 0) return references.map(() => [])
   const events: LearningObservationEvent[] = []
   for (let offset = 0; offset < eventIds.length; offset += eventBatchSize) {

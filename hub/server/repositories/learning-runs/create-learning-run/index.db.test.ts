@@ -47,6 +47,7 @@ describe("createLearningRun()", () => {
         createLearningRun(transaction, {
           repositoryId,
           scheduled: true,
+          reviewCommentsDue: true,
           snapshotDigest: `sha256:${"a".repeat(64)}`,
           reviewActivitySnapshot: { scheduled: 1 },
         }),
@@ -89,6 +90,7 @@ describe("createLearningRun()", () => {
       createLearningRun(transaction, {
         repositoryId,
         scheduled: true,
+        reviewCommentsDue: true,
         snapshotDigest: `sha256:${"a".repeat(64)}`,
         reviewActivitySnapshot: { scheduled: 1 },
       }),
@@ -110,11 +112,34 @@ describe("createLearningRun()", () => {
       run: {
         id: scheduled.run.id,
         scheduled: false,
+        reviewCommentsDue: true,
         requestedById: userId,
         requestedByMembershipId: membershipId,
         snapshotDigest: `sha256:${"b".repeat(64)}`,
         reviewActivitySnapshot: { requested: 2 },
       },
+    })
+  })
+
+  it("persists note-only scheduled runs without a review snapshot", async () => {
+    const repositoryId = randomUUID()
+    await prisma.repository.create({
+      data: { id: repositoryId, nameWithOwner: "team/notes-only", defaultBranch: "main" },
+    })
+
+    const result = await prisma.$transaction((transaction) =>
+      createLearningRun(transaction, {
+        repositoryId,
+        scheduled: true,
+        reviewCommentsDue: false,
+        snapshotDigest: null,
+        reviewActivitySnapshot: {},
+      }),
+    )
+
+    expect(result.run).toMatchObject({
+      reviewCommentsDue: false,
+      snapshotDigest: null,
     })
   })
 })

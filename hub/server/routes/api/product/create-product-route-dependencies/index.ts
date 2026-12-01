@@ -82,6 +82,7 @@ interface CreateProductRouteDependenciesOptions {
     userId: string,
     repositoryId: string,
   ) => Promise<boolean>
+  deploymentReviewConsent?: boolean
   onReviewCommentDeleted?: (input: {
     repositoryId: string
     commentId: number
@@ -106,6 +107,7 @@ export function createProductRouteDependencies({
   scopeGitHubMembers = false,
   githubReviewDirectory,
   authorizeReviewMutation,
+  deploymentReviewConsent,
   onReviewCommentDeleted,
   previewBaseOrigin,
   privatePreviewHubOrigin,
@@ -391,6 +393,7 @@ export function createProductRouteDependencies({
           }
         : undefined,
     reviewComments: createReviewCommentService(prisma, authorizeReview, {
+      deploymentReviewConsent,
       onDeleted: onReviewCommentDeleted,
       withDeleteLock: withReviewCommentDeleteLock,
       resolveMentions: (input, logins) => mentions.resolve(input, logins),

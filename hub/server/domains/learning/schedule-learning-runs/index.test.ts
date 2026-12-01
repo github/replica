@@ -12,12 +12,10 @@ function dependencies(overrides: Partial<EnabledDependencies> = {}): EnabledDepe
     automaticEnabled: true as const,
     copilotUsable: vi.fn().mockResolvedValue(true),
     deleteExpired: vi.fn().mockResolvedValue(undefined),
-    listDue: vi
-      .fn()
-      .mockResolvedValue([
-        { id: "11111111-1111-4111-8111-111111111111" },
-        { id: "22222222-2222-4222-8222-222222222222" },
-      ]),
+    listDue: vi.fn().mockResolvedValue([
+      { id: "11111111-1111-4111-8111-111111111111", reviewCommentsDue: true },
+      { id: "22222222-2222-4222-8222-222222222222", reviewCommentsDue: true },
+    ]),
     capture: vi.fn().mockImplementation((repositoryId: string) =>
       Promise.resolve({
         digest: `sha256:${repositoryId}`,
@@ -81,6 +79,7 @@ describe("scheduleLearningRuns()", () => {
     expect(deps.create).toHaveBeenNthCalledWith(1, {
       repositoryId: "11111111-1111-4111-8111-111111111111",
       scheduled: true,
+      reviewCommentsDue: true,
       snapshotDigest: "sha256:11111111-1111-4111-8111-111111111111",
       reviewActivitySnapshot: { "11111111-1111-4111-8111-111111111111": 1 },
     })
@@ -120,6 +119,7 @@ describe("scheduleLearningRuns()", () => {
     expect(deps.create).toHaveBeenCalledWith({
       repositoryId: "22222222-2222-4222-8222-222222222222",
       scheduled: true,
+      reviewCommentsDue: true,
       snapshotDigest: "sha256:available",
       reviewActivitySnapshot: { available: 1 },
     })
@@ -186,7 +186,10 @@ describe("scheduleLearningRuns()", () => {
   })
 
   it("bounds each automatic dispatch while preserving repository order", async () => {
-    const repositories = Array.from({ length: 101 }, (_, index) => ({ id: `repository-${index}` }))
+    const repositories = Array.from({ length: 101 }, (_, index) => ({
+      id: `repository-${index}`,
+      reviewCommentsDue: true,
+    }))
     const deps = dependencies({
       listDue: vi.fn().mockResolvedValue(repositories),
     })
@@ -197,5 +200,22 @@ describe("scheduleLearningRuns()", () => {
     expect(deps.capture).toHaveBeenNthCalledWith(1, "repository-0")
     expect(deps.capture).toHaveBeenNthCalledWith(100, "repository-99")
     expect(deps.capture).not.toHaveBeenCalledWith("repository-100")
+  })
+
+  it("schedules note-only work without capturing review comments", async () => {
+    const deps = dependencies({
+      listDue: vi.fn().mockResolvedValue([{ id: "notes-only", reviewCommentsDue: false }]),
+    })
+
+    await expect(scheduleLearningRuns(deps)).resolves.toEqual({ scheduled: 1 })
+
+    expect(deps.capture).not.toHaveBeenCalled()
+    expect(deps.create).toHaveBeenCalledWith({
+      repositoryId: "notes-only",
+      scheduled: true,
+      reviewCommentsDue: false,
+      snapshotDigest: null,
+      reviewActivitySnapshot: {},
+    })
   })
 })

@@ -1,3 +1,8 @@
+import { get as handleAppliedLearningsGet } from "./api/learnings/applied/get/index.ts"
+import { get as handleLearningScreenshotGet } from "./api/learnings/screenshots/get/index.ts"
+import { get as handleLearningEvaluationsGet } from "./api/learnings/evaluations/get/index.ts"
+import { patch as handleLearningEvaluationsPatch } from "./api/learnings/evaluations/patch/index.ts"
+import { patch as handleEvaluationBudgetPatch } from "./api/learnings/evaluation-budget/patch/index.ts"
 import express from "express"
 import type { Express } from "express"
 
@@ -67,8 +72,11 @@ import { get as handleCopilotAuthorizationGet } from "./api/copilot-connection/a
 import { post as handleCopilotAuthorizationContinuePost } from "./api/copilot-connection/authorizations/continue/post/index.ts"
 import { post as handleCopilotAuthorizationCancelPost } from "./api/copilot-connection/authorizations/cancel/post/index.ts"
 import { get as handleLearningsGet } from "./api/learnings/get/index.ts"
+import { get as handleLearningSettingsGet } from "./api/learnings/settings/get/index.ts"
+import { patch as handleLearningSettingsPatch } from "./api/learnings/settings/patch/index.ts"
 import { get as handleLearningHistoryGet } from "./api/learnings/history/get/index.ts"
 import { post as handleLearningRunPost } from "./api/learnings/runs/post/index.ts"
+import { post as handleLearningSharePost } from "./api/learnings/share/post/index.ts"
 import { post as handleLearningDecisionPost } from "./api/learnings/decision/post/index.ts"
 import type { RouteDependencies } from "./types.ts"
 import { mountPrivatePreview } from "./private-preview/index.ts"
@@ -80,11 +88,13 @@ import { post as handleDecisionTrainingCancelPost } from "./api/decision-model/t
 import { post as handleDecisionCandidatePromotionPost } from "./api/decision-model/candidates/promotion/post/index.ts"
 import { post as handleDecisionCandidateRejectionPost } from "./api/decision-model/candidates/rejection/post/index.ts"
 import { post as handleDecisionRollbackPost } from "./api/decision-model/rollback/post/index.ts"
+import { agentConnectionRoutes } from "./agent-connections/index.ts"
 import { post as handleDecisionBuildEvaluationPost } from "./api/decision-model/builds/evaluation/post/index.ts"
 
 /** Keep endpoint registration separate from the app's shared middleware. */
 export function routes(app: Express, dependencies: RouteDependencies = {}): void {
   const {
+    agentConnections,
     agentVisualCritic,
     authentication,
     copilotConnection,
@@ -143,6 +153,15 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
         "/api/canvas",
         canvasRoutes(authentication.signOut.applicationOrigin, product, agentVisualCritic),
       )
+      if (agentConnections) {
+        app.use(
+          agentConnectionRoutes(
+            agentConnections,
+            product.getRepositoryPermission?.bind(product),
+            logger,
+          ),
+        )
+      }
       if (product.analytics)
         mountRepositoryAnalytics(
           app,
@@ -361,7 +380,41 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
       }
     }
     if (learnings) {
+      app.get(
+        "/api/repositories/:repositoryId/learnings/applied",
+        handleAppliedLearningsGet(learnings),
+      )
+      app.get(
+        "/api/repositories/:repositoryId/learnings/screenshots/:sha256",
+        handleLearningScreenshotGet(learnings),
+      )
+      app.get(
+        "/api/repositories/:repositoryId/learnings/evaluations",
+        handleLearningEvaluationsGet(learnings),
+      )
+      app.patch(
+        "/api/repositories/:repositoryId/learnings/evaluations",
+        requireOrigin(learnings.applicationOrigin),
+        express.json({ limit: "1kb", strict: true }),
+        handleLearningEvaluationsPatch(learnings),
+      )
+      app.patch(
+        "/api/learnings/evaluation-budget",
+        requireOrigin(learnings.applicationOrigin),
+        express.json({ limit: "1kb", strict: true }),
+        handleEvaluationBudgetPatch(learnings),
+      )
       app.get("/api/repositories/:repositoryId/learnings", handleLearningsGet(learnings))
+      app.get(
+        "/api/repositories/:repositoryId/learnings/settings",
+        handleLearningSettingsGet(learnings),
+      )
+      app.patch(
+        "/api/repositories/:repositoryId/learnings/settings",
+        requireOrigin(learnings.applicationOrigin),
+        express.json({ limit: "4kb", strict: true }),
+        handleLearningSettingsPatch(learnings),
+      )
       app.post(
         "/api/repositories/:repositoryId/learnings/runs",
         requireOrigin(learnings.applicationOrigin),
@@ -372,9 +425,15 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
         handleLearningHistoryGet(learnings),
       )
       app.post(
-        "/api/repositories/:repositoryId/learnings/:learningId/decision",
+        "/api/repositories/:repositoryId/learnings/:learningId/share",
         requireOrigin(learnings.applicationOrigin),
         express.json({ limit: "4kb", strict: true }),
+        handleLearningSharePost(learnings),
+      )
+      app.post(
+        "/api/repositories/:repositoryId/learnings/:learningId/decision",
+        requireOrigin(learnings.applicationOrigin),
+        express.json({ limit: "32kb", strict: true }),
         handleLearningDecisionPost(learnings),
       )
     }

@@ -5,6 +5,7 @@ export interface LearningEvidenceReference {
   eventIds: string[]
   source: {
     kind?: string
+    sessionId?: string
     hubOrigin?: string
     repositoryId?: string
     prototypeId?: string

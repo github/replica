@@ -4,12 +4,14 @@ import { validatePrivateStorageRoot } from "../../../utils/validate-private-stor
 import { createCopilotCredentialProvider } from "../../copilot-credentials/create-copilot-credential-provider/index.ts"
 import { LearningConfigurationError } from "../errors.ts"
 import { readAutomaticLearningRunsEnabled } from "../read-automatic-learning-runs-enabled/index.ts"
+import { readReviewCommentConsent } from "../read-review-comment-consent/index.ts"
 
 export async function readLearningConfiguration(
   environment: NodeJS.ProcessEnv,
   applicationRoot = process.cwd(),
 ) {
   const automaticRuns = readAutomaticLearningRunsEnabled(environment)
+  const reviewCommentConsent = readReviewCommentConsent(environment)
   const clientDirectory = environment.CLIENT_DIRECTORY?.trim()
   let root: string
   try {
@@ -49,6 +51,7 @@ export async function readLearningConfiguration(
     copilotCredentialProvider,
     learningDatabaseUrl,
     nodePath,
+    reviewCommentConsent,
     root,
     staticDirectories: [
       resolve(applicationRoot, "public"),

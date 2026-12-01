@@ -16,6 +16,7 @@ export function emptyLearnings(
     today: new Date().toISOString().slice(0, 10),
     usageCredits: "0",
     runAvailable: true,
+    firstRunNeeded: false,
     loadError: null,
     identityReviewCount: 0,
     suggestions: [],

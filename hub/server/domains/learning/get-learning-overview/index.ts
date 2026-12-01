@@ -6,6 +6,7 @@ import { runLearningCommand } from "../../../integrations/learning/run-learning-
 import { LearningCommandError } from "../../../integrations/learning/run-learning-command/errors.ts"
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
 import { learningStoreArguments } from "../learning-store-arguments/index.ts"
+import { summarizeLearningEvidence } from "../summarize-learning-evidence/index.ts"
 import { referenceSchema, resolveLearningReferences } from "../resolve-learning-references/index.ts"
 import type { ReviewCommentLearningSource } from "../review-comment-learning-source/types.ts"
 import type { AcceptedLearning, LearningSuggestion, RejectedLearning } from "../types.ts"
@@ -226,7 +227,22 @@ export async function getLearningOverview(input: {
       const boundary = referenceOffset + evidenceReferences.length
       const evidence = resolved.slice(referenceOffset, boundary)
       const contradictions = resolved.slice(boundary, referenceOffset + itemReferences.length)
+      const supportSummary = summarizeLearningEvidence(
+        evidenceReferences,
+        evidence,
+        !!input.soloDirectory,
+      )
+      const opposingSummary = summarizeLearningEvidence(
+        itemReferences.slice(evidenceReferences.length),
+        contradictions,
+        !!input.soloDirectory,
+      )
       suggestions.push({
+        ...(input.soloDirectory
+          ? {
+              sessions: { supporting: supportSummary.sessions, opposing: opposingSummary.sessions },
+            }
+          : {}),
         id: item.record.id,
         title: item.record.title ?? null,
         content,
@@ -239,9 +255,9 @@ export async function getLearningOverview(input: {
           : null,
         replaces: replacementTargets(item),
         evidence: evidence.flat(),
-        otherEvidenceCount: evidence.filter((items) => items.length === 0).length,
+        otherEvidenceCount: supportSummary.unavailable,
         contradictions: contradictions.flat(),
-        otherContradictionsCount: contradictions.filter((items) => items.length === 0).length,
+        otherContradictionsCount: opposingSummary.unavailable,
       })
       referenceOffset += itemReferences.length
     }

@@ -553,7 +553,9 @@ describe("presentSecurityAudit()", () => {
         outcome: "success",
       }),
     },
-    ...(["learning_overview", "learning_run", "learning_decision"] as const).map((operation) => ({
+    ...(
+      ["learning_overview", "learning_run", "learning_decision", "learning_settings"] as const
+    ).map((operation) => ({
       label: `repository administration ${operation} denial`,
       event: {
         actorMembershipId,

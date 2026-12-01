@@ -1,14 +1,19 @@
 import { once } from "node:events"
+import { randomUUID } from "node:crypto"
+import { rm } from "node:fs/promises"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
+import { resolve } from "node:path"
 import pino from "pino"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { createApp } from "../../../../create-app"
 import { hashAuthenticationValue } from "../../../../domains/authentication/hash-authentication-value"
+import { createCopilotCredentialProvider } from "../../../../domains/copilot-credentials/create-copilot-credential-provider"
 import { executeLearningDecision } from "../../../../domains/learning/execute-learning-decision"
 import { findSoloLearningStore } from "../../../../domains/learning/find-solo-learning-store"
 import { getLearningOverview } from "../../../../domains/learning/get-learning-overview"
+import { runLearningCommand } from "../../../../integrations/learning/run-learning-command"
 import { prisma } from "../../../../integrations/prisma"
 import { getDatabaseUrl } from "../../../../../test/database/get-database-url"
 import { createLearningsRouteDependencies } from "."
@@ -24,6 +29,31 @@ vi.mock("../../../../domains/learning/find-solo-learning-store", () => ({
 }))
 
 describe("learning overview repository visibility", () => {
+  it("stops prompting for first-run consent when the repository opts out or already has a grant", async () => {
+    const repository = await prisma.repository.create({
+      data: { defaultBranch: "main", nameWithOwner: "team/design", githubRepositoryId: 17n },
+    })
+    const learnings = await createLearningsRouteDependencies(
+      {
+        HUB_APPLICATION_ORIGIN: "https://hub.example.test",
+        DATABASE_URL: getDatabaseUrl(),
+        REPLICA_LEARNING_AUTOMATIC_RUNS: "true",
+      },
+      { restore: vi.fn() },
+      pino({ level: "silent" }),
+    )
+    expect((await learnings.listRuns(repository.id)).needsReviewConsent).toBe(true)
+    await prisma.repositoryLearningSetting.create({
+      data: { repositoryId: repository.id, reviewCommentsTurnedOff: true },
+    })
+    expect((await learnings.listRuns(repository.id)).needsReviewConsent).toBe(false)
+    await prisma.repositoryLearningSetting.update({
+      where: { repositoryId: repository.id },
+      data: { reviewCommentsTurnedOff: false, reviewCommentGrantId: "grant_review" },
+    })
+    expect((await learnings.listRuns(repository.id)).needsReviewConsent).toBe(false)
+  })
+
   it("lets a Hub administrator read an identified repository without decision authority", async () => {
     const user = await prisma.user.create({ data: {} })
     const membership = await prisma.membership.create({ data: { userId: user.id } })
@@ -35,6 +65,20 @@ describe("learning overview repository visibility", () => {
       },
     })
     const repositoryMember = await prisma.user.create({ data: {} })
+    const otherRepository = await prisma.repository.create({
+      data: { defaultBranch: "main", nameWithOwner: "other/private" },
+    })
+    const year = new Date().getUTCFullYear()
+    const currentDay = `${year}-01-01`
+    const counts = { runs: 2, commentsAnalyzed: 8, commentsTagged: 3, suggestions: 1 }
+    await prisma.learningActivityDay.createMany({
+      data: [
+        { repositoryId: repository.id, date: new Date(currentDay), ...counts },
+        { repositoryId: otherRepository.id, date: new Date(currentDay), ...counts },
+        { repositoryId: repository.id, date: new Date(`${year - 1}-12-31`), ...counts },
+        { repositoryId: repository.id, date: new Date(`${year + 1}-01-01`), ...counts },
+      ],
+    })
     const repositoryMembership = await prisma.membership.create({
       data: { userId: repositoryMember.id },
     })
@@ -93,7 +137,8 @@ describe("learning overview repository visibility", () => {
       const body = await response.text()
 
       expect(response.status).toBe(200)
-      expect(JSON.parse(body)).toMatchObject({
+      const state: unknown = JSON.parse(body)
+      expect(state).toMatchObject({
         accessDenied: false,
         repository: { id: repository.id },
         capabilities: { administerHub: true, administerRepository: false },
@@ -103,6 +148,7 @@ describe("learning overview repository visibility", () => {
         recall: { text: "private learning data", count: 1 },
       })
       expect(overview).toHaveBeenCalledOnce()
+      expect(state).toHaveProperty("activity", [{ date: currentDay, ...counts }])
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
@@ -452,5 +498,206 @@ describe("learning decision repository authority", () => {
     })
     expect(JSON.stringify(audits[0])).not.toContain("mem_private")
     expect(JSON.stringify(audits[0])).not.toContain(privateReason)
+  })
+})
+
+describe("learning settings repository authority", () => {
+  async function consentFixture(environment: NodeJS.ProcessEnv = {}) {
+    const provider = await prisma.authenticationProvider.create({
+      data: { key: "github", enabled: false },
+    })
+    const revision = await prisma.authenticationProviderRevision.create({
+      data: {
+        configurationDigest: "d".repeat(64),
+        providerId: provider.id,
+        revision: 1,
+      },
+    })
+    await prisma.authenticationProvider.update({
+      data: { enabled: true, selectedRevisionId: revision.id },
+      where: { id: provider.id },
+    })
+    const user = await prisma.user.create({ data: {} })
+    const membership = await prisma.membership.create({ data: { userId: user.id } })
+    const identity = await prisma.externalIdentity.create({
+      data: {
+        issuer: "https://github.com",
+        provider: "github",
+        subject: "19",
+        userId: user.id,
+      },
+    })
+    await prisma.membershipAssignment.create({
+      data: {
+        externalIdentityId: identity.id,
+        membershipId: membership.id,
+        role: "ADMINISTRATOR",
+        source: "HUB_ADMINISTRATOR",
+      },
+    })
+    const revocation = await prisma.sessionRevocationState.findUniqueOrThrow({
+      where: { key: "global" },
+    })
+    const sessionDigest = "c".repeat(64)
+    await prisma.hubSession.create({
+      data: {
+        digest: sessionDigest,
+        expiresAt: new Date(Date.now() + 60_000),
+        externalIdentityId: identity.id,
+        membershipId: membership.id,
+        providerRevisionId: revision.id,
+        revocationRevision: revocation.revision,
+      },
+    })
+    const repository = await prisma.repository.create({
+      data: {
+        defaultBranch: "main",
+        githubRepositoryId: 19n,
+        nameWithOwner: "octo/consent",
+      },
+    })
+    const accessGrant = await prisma.repositoryAccessGrant.create({
+      data: {
+        accessLevel: "ADMIN",
+        membershipId: membership.id,
+        observedAt: new Date(),
+        repositoryId: repository.id,
+      },
+    })
+    await prisma.repositoryLearningSetting.create({
+      data: { repositoryId: repository.id, reviewCommentsTurnedOff: false },
+    })
+    const root = resolve(`storage/.consent-test-${randomUUID()}`)
+    onTestFinished(() => rm(root, { force: true, recursive: true }))
+    const learnings = await createLearningsRouteDependencies(
+      {
+        HUB_APPLICATION_ORIGIN: "https://hub.example.test",
+        DATABASE_URL: getDatabaseUrl(),
+        REPLICA_LEARNING_ROOT: root,
+        ...environment,
+      },
+      { restore: vi.fn() },
+      pino({ level: "silent" }),
+    )
+    return { accessGrant, membership, repository, sessionDigest, learnings, root }
+  }
+
+  it("does not change review-comment consent after a Hub admin loses repository admin access", async () => {
+    const { accessGrant, membership, repository, sessionDigest, learnings } = await consentFixture()
+    await prisma.repositoryAccessGrant.update({
+      data: { accessLevel: "READ" },
+      where: { id: accessGrant.id },
+    })
+
+    await expect(
+      learnings.changeLearningSettings({
+        actor: "human:mona",
+        actorMembershipId: membership.id,
+        repositoryId: repository.id,
+        reviewComments: false,
+        sessionDigest,
+      }),
+    ).rejects.toMatchObject({
+      code: "repository_administrator_required",
+      status: 403,
+    })
+
+    await expect(
+      prisma.repositoryLearningSetting.findUniqueOrThrow({
+        where: { repositoryId: repository.id },
+        select: {
+          reviewCommentsTurnedOff: true,
+          reviewCommentsChangedAt: true,
+          reviewCommentsChangedByMembershipId: true,
+        },
+      }),
+    ).resolves.toEqual({
+      reviewCommentsTurnedOff: false,
+      reviewCommentsChangedAt: null,
+      reviewCommentsChangedByMembershipId: null,
+    })
+  })
+
+  it.each([true, false])(
+    "reconciles an unsaved note grant when retrying notes=%s",
+    async (notes) => {
+      const { membership, repository, sessionDigest, learnings, root } = await consentFixture()
+      const request = {
+        actor: "human:mona",
+        actorMembershipId: membership.id,
+        repositoryId: repository.id,
+        sessionDigest,
+      }
+      await prisma.$executeRaw`ALTER TABLE repository_learning_settings ADD CONSTRAINT test_failed_grant_save CHECK (note_grant_id IS NULL)`
+      try {
+        await expect(
+          learnings.changeLearningSettings({ ...request, notes: true }),
+        ).rejects.toThrow()
+      } finally {
+        await prisma.$executeRaw`ALTER TABLE repository_learning_settings DROP CONSTRAINT test_failed_grant_save`
+      }
+      function listGrants() {
+        return runLearningCommand(
+          [
+            "grants",
+            "list",
+            "--dir",
+            resolve(root, "repositories", repository.id),
+            "--repository",
+            "github.com/repositories/19",
+          ],
+          { cliPath: resolve("../packages/learning/bin/replica-learning.mjs") },
+        )
+      }
+      await expect(listGrants()).resolves.toEqual([
+        expect.objectContaining({
+          activePurposes: ["review", "instruction"],
+        }),
+      ])
+      await expect(learnings.changeLearningSettings({ ...request, notes })).resolves.toMatchObject({
+        notes: { allowed: notes },
+      })
+      await learnings.changeLearningSettings({ ...request, notes: false })
+      await expect(listGrants()).resolves.toEqual([expect.objectContaining({ activePurposes: [] })])
+    },
+  )
+
+  it("promotes a queued run without a review snapshot when review imports are off", async () => {
+    const environment = { REPLICA_COPILOT_AUTHENTICATION: "ambient-cli" }
+    const { membership, repository, sessionDigest, learnings } = await consentFixture(environment)
+    const credential = createCopilotCredentialProvider(environment)
+    await prisma.copilotConnection.create({
+      data: {
+        connectedByMembershipId: membership.id,
+        credentialDigest: credential.configurationDigest!,
+        credentialProvider: credential.key,
+        verifiedAt: new Date(),
+      },
+    })
+    await prisma.repositoryLearningSetting.update({
+      where: { repositoryId: repository.id },
+      data: { reviewCommentsTurnedOff: true },
+    })
+    const scheduled = await prisma.learningRun.create({
+      data: {
+        repositoryId: repository.id,
+        scheduled: true,
+        snapshotDigest: `sha256:${"a".repeat(64)}`,
+        reviewActivitySnapshot: { queued: 1 },
+      },
+    })
+    await learnings.requestRun!({
+      actorMembershipId: membership.id,
+      repositoryId: repository.id,
+      requestedById: membership.userId,
+      sessionDigest,
+    })
+    await expect(
+      prisma.learningRun.findUniqueOrThrow({ where: { id: scheduled.id } }),
+    ).resolves.toMatchObject({
+      scheduled: false,
+      reviewCommentsDue: false,
+      snapshotDigest: null,
+    })
   })
 })

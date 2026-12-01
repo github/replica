@@ -1,4 +1,4 @@
-import type { Prisma } from "../../../generated/prisma/client.ts"
+import { Prisma } from "../../../generated/prisma/client.ts"
 
 export function finishLearningRun(
   database: Pick<Prisma.TransactionClient, "learningRun">,
@@ -6,6 +6,7 @@ export function finishLearningRun(
   input:
     | {
         state: "SUCCEEDED"
+        reviewCommentsImported: boolean
         suggestions: number
         suggestionsRemaining: number
         finishedAt: Date
@@ -19,6 +20,18 @@ export function finishLearningRun(
 ) {
   return database.learningRun.updateMany({
     where: { id: runId, state: { in: ["QUEUED", "RUNNING"] } },
-    data: input,
+    data:
+      input.state === "FAILED"
+        ? input
+        : {
+            state: input.state,
+            finishedAt: input.finishedAt,
+            suggestions: input.suggestions,
+            suggestionsRemaining: input.suggestionsRemaining,
+            reviewCommentsDue: input.reviewCommentsImported,
+            ...(input.reviewCommentsImported
+              ? {}
+              : { snapshotDigest: null, reviewActivitySnapshot: Prisma.DbNull }),
+          },
   })
 }

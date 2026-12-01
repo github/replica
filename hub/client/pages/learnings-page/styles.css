@@ -1,29 +1,18 @@
 .learnings-page {
-  display: grid;
-  gap: 2rem;
+  min-height: 100%;
+}
+
+.learnings-page__denied {
   max-width: 60rem;
   margin-inline: auto;
   padding: 1.5rem;
 }
 
-.learnings-page__header-actions {
+.learnings-page__header-actions,
+.learnings-page__run-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.learnings-page__run-history summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.learnings-page__run-history li + li {
-  margin-block-start: 0.75rem;
-}
-
-.learnings-page__run-history li p {
-  margin: 0.25rem 0 0;
-  color: var(--hub-fg-muted);
 }
 
 .learnings-page__agent-connection {
@@ -54,4 +43,9 @@
   margin-inline-start: auto;
   color: var(--hub-fg-link);
   font-weight: 600;
+}
+
+.learnings-page__run-actions {
+  justify-content: flex-end;
+  margin-block-start: 1.25rem;
 }

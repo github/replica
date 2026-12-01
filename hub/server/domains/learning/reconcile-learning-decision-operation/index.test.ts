@@ -127,4 +127,36 @@ describe("reconcileLearningDecisionOperation()", () => {
       }),
     )
   })
+  it("looks up the exact dismissal receipt in the originally pinned Solo store", async () => {
+    const finish = vi.fn()
+    const runCommand = vi.fn().mockResolvedValue({ state: "dismissed" })
+    const key = `sha256:${"c".repeat(64)}`
+    await reconcileLearningDecisionOperation(
+      { ...operation, decision: "dismiss_update", proposalId: "upd_12345678", soloStoreKey: key },
+      {
+        finish,
+        runCommand,
+        prepare: vi.fn().mockResolvedValue({ directory: "/original" }),
+        withLock: (run) => run(new AbortController().signal),
+      },
+    )
+    expect(runCommand).toHaveBeenCalledWith(
+      [
+        "operation-status",
+        operation.learningId,
+        "--operation-id",
+        operation.id,
+        "--dismissal",
+        "upd_12345678",
+        "--dir",
+        "/original",
+        "--repository",
+        operation.repositoryScope,
+        "--solo-store",
+        key,
+      ],
+      expect.anything(),
+    )
+    expect(finish).toHaveBeenCalledWith(expect.objectContaining({ outcome: "succeeded" }))
+  })
 })

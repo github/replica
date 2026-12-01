@@ -1570,6 +1570,7 @@ describe("real product index", () => {
       })
       vi.spyOn(learnings, "getCopilot").mockResolvedValue({ state: "not-connected" })
       vi.spyOn(learnings, "listRuns").mockResolvedValue({
+        needsReviewConsent: false,
         runs: [],
         usageCredits: "0",
         active: null,

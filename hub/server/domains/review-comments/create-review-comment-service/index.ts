@@ -3,6 +3,7 @@ import { recordReviewAnalyticsActivity } from "../../analytics/record-event/inde
 import { classifyPrismaTransactionError } from "../../../integrations/prisma/classify-transaction-error/index.ts"
 import { createReviewCommentRepository } from "../../../repositories/review-comments/create-review-comment-repository/index.ts"
 import type { ReviewPersistenceFailure } from "../../../repositories/review-comments/types.ts"
+import { recordReviewerVerification } from "../../learning/record-reviewer-verification/index.ts"
 import { runWithBoundedRetries } from "../../identity/run-with-bounded-retries/index.ts"
 import { applyReviewActivity } from "../apply-review-activity/index.ts"
 import { reviewMentionLogins } from "../create-review-mention-directory/index.ts"
@@ -69,6 +70,7 @@ export function createReviewCommentService(
     repositoryId: string,
   ) => Promise<boolean> = () => Promise.resolve(true),
   options: {
+    deploymentReviewConsent?: boolean
     onDeleted?: (input: {
       repositoryId: string
       commentId: number
@@ -99,6 +101,14 @@ export function createReviewCommentService(
             kind,
             sourceId,
             threadId,
+          })
+        }
+        if (kind === "resolved") {
+          await recordReviewerVerification(transaction, {
+            deploymentConsent: options.deploymentReviewConsent,
+            threadId,
+            resolverId: input.actor.userId,
+            verifiedAt: new Date(),
           })
         }
       },

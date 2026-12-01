@@ -34,6 +34,7 @@ import { startServerProcesses } from "./start-server-processes/index.ts"
 import { parseRuntimeConfig } from "./utils/parse-runtime-config/index.ts"
 import { getJobProcessors } from "./workers/configuration.ts"
 import { runJobWorker } from "./workers/run-job-worker/index.ts"
+import type { AgentConnectionRouteDependencies } from "./routes/agent-connections/types.ts"
 import type { AuthenticationRouteDependencies } from "./routes/api/auth/types.ts"
 import type { AgentVisualCriticRouteDependencies } from "./routes/api/canvas/decision-model/types.ts"
 import type { CopilotConnectionRouteDependencies } from "./routes/api/copilot-connection/types.ts"
@@ -79,6 +80,7 @@ try {
     }
     const trustedProxyHops = runsApi ? configuredTrustedProxyHops : 0
     let authentication: AuthenticationRouteDependencies | undefined
+    let agentConnections: AgentConnectionRouteDependencies | undefined
     let agentVisualCritic: AgentVisualCriticRouteDependencies | undefined
     let copilotConnection: CopilotConnectionRouteDependencies | undefined
     let decisionModels: DecisionModelRouteDependencies | undefined
@@ -204,9 +206,21 @@ try {
               authenticationEnvironment,
               authentication.currentSession,
               logger,
-              { scopeGitHubMembers: authenticationConfiguration.githubConfigured },
+              {
+                scopeGitHubMembers: authenticationConfiguration.githubConfigured,
+                ...(storage ? { artifactStorage: storage } : {}),
+              },
             )
             learnings = learningDependencies
+            const agentApplicationOrigin = authenticationEnvironment.HUB_APPLICATION_ORIGIN
+            if (learningConfiguration && agentApplicationOrigin) {
+              agentConnections = {
+                applicationOrigin: agentApplicationOrigin,
+                databaseUrl,
+                learning: learningConfiguration,
+                ...(storage ? { artifactStorage: storage } : {}),
+              }
+            }
             if (decisionRuntimeConfiguration) {
               const applicationOrigin = authenticationEnvironment.HUB_APPLICATION_ORIGIN
               if (!storage || !learningConfiguration || !applicationOrigin) {
@@ -276,6 +290,7 @@ try {
               githubReviewDirectory: repositoryCredentials
                 ? createReviewDirectory(repositoryCredentials)
                 : undefined,
+              deploymentReviewConsent: learningConfiguration?.reviewCommentConsent,
               onReviewCommentDeleted: (input) => learningDependencies.redactComment(input),
               previewBaseOrigin: previewConfigured
                 ? authenticationEnvironment.HUB_PREVIEW_ORIGIN
@@ -397,6 +412,7 @@ try {
       await runApi({
         ...configuration,
         logger,
+        agentConnections,
         agentVisualCritic,
         isReady: isStorageReady,
         authentication,
@@ -419,6 +435,7 @@ try {
           ...configuration,
           databaseUrl,
           logger,
+          agentConnections,
           agentVisualCritic,
           isStorageReady,
           authentication,

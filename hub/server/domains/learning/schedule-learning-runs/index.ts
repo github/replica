@@ -12,14 +12,15 @@ type DisabledDependencies = BaseDependencies & {
 type EnabledDependencies = BaseDependencies & {
   automaticEnabled: true
   copilotUsable: () => Promise<boolean>
-  listDue: () => Promise<Array<{ id: string }>>
+  listDue: () => Promise<Array<{ id: string; reviewCommentsDue: boolean }>>
   capture: (
     repositoryId: string,
   ) => Promise<{ digest: string; reviewActivitySnapshot: Record<string, number> } | null>
   create: (input: {
     repositoryId: string
     scheduled: true
-    snapshotDigest: string
+    reviewCommentsDue: boolean
+    snapshotDigest: string | null
     reviewActivitySnapshot: Record<string, number>
   }) => Promise<{ run: { id: string }; created: boolean } | null>
   enqueue: (runId: string) => Promise<unknown>
@@ -41,25 +42,28 @@ export async function scheduleLearningRuns(
 
   let scheduled = 0
   for (const repository of (await dependencies.listDue()).slice(0, automaticDispatchLimit)) {
-    let snapshot: Awaited<ReturnType<EnabledDependencies["capture"]>>
-    try {
-      snapshot = await dependencies.capture(repository.id)
-    } catch (error) {
-      dependencies.reportRepositoryFailure({
-        repositoryId: repository.id,
-        errorType: error instanceof Error ? error.name : "UnknownError",
-      })
-      continue
+    let snapshot: Awaited<ReturnType<EnabledDependencies["capture"]>> = null
+    if (repository.reviewCommentsDue) {
+      try {
+        snapshot = await dependencies.capture(repository.id)
+      } catch (error) {
+        dependencies.reportRepositoryFailure({
+          repositoryId: repository.id,
+          errorType: error instanceof Error ? error.name : "UnknownError",
+        })
+        continue
+      }
     }
-    if (!snapshot) continue
+    if (repository.reviewCommentsDue && !snapshot) continue
 
     let result: Awaited<ReturnType<EnabledDependencies["create"]>>
     try {
       result = await dependencies.create({
         repositoryId: repository.id,
         scheduled: true,
-        snapshotDigest: snapshot.digest,
-        reviewActivitySnapshot: snapshot.reviewActivitySnapshot,
+        reviewCommentsDue: repository.reviewCommentsDue,
+        snapshotDigest: snapshot?.digest ?? null,
+        reviewActivitySnapshot: snapshot?.reviewActivitySnapshot ?? {},
       })
     } catch (error) {
       dependencies.reportRepositoryFailure({

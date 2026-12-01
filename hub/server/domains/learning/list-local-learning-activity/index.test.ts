@@ -29,11 +29,12 @@ describe("listLocalLearningActivity()", () => {
         run("2026-03-02T09:00:00.000Z", "succeeded", [4, 3, 1]),
         "not json",
         run("2026-03-05T10:00:00.000Z", "succeeded", [2, 2, 0]),
+        run("2026-03-06T00:01:00.000Z", "succeeded", [1, 0, 0]),
       ].join("\n"),
     )
 
     await expect(
-      listLocalLearningActivity(directory, new Date("2026-01-01T00:00:00.000Z")),
+      listLocalLearningActivity(directory, new Date("2026-01-01"), new Date("2026-03-05")),
     ).resolves.toEqual([
       {
         date: "2026-03-02",

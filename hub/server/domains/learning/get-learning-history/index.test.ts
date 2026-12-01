@@ -63,6 +63,7 @@ describe("getLearningHistory()", () => {
           retired: { at: "2026-11-04T00:00:00.000Z", reason: "No longer true." },
         },
         { version: 7, state: "accepted", withheld: true },
+        { withheld: true },
       ],
     })
 
@@ -83,7 +84,7 @@ describe("getLearningHistory()", () => {
       [3, "edited", "mona"],
       [5, "edited", "mona"],
       [6, "retired", null],
-      [7, "accepted", null],
+      [7, "reinstated", null],
     ])
     expect(result.decisions[2]?.reason).toBe("Clearer wording.")
     expect(vi.mocked(runLearningCommand).mock.calls[0]?.[0]).toEqual(
@@ -299,5 +300,125 @@ describe("getLearningHistory()", () => {
       otherContradictionsCount: 1,
     })
     expect(JSON.stringify(result)).not.toContain("Private session text.")
+  })
+  it("shows earlier wording with its own scores and only open suggested updates", async () => {
+    const outcome = {
+      commitSha: "a".repeat(40),
+      prototypeId: "proto_1",
+      efficiency: 2,
+      followed: "followed",
+      reasoning: "The labels moved inside the fields.",
+      issue: "The rule did not say where the label goes.",
+      scoredAt: "2026-11-05T00:00:00.000Z",
+      inputs: ["build_diff"],
+    }
+    const open = {
+      id: "upd_open",
+      state: "open",
+      issue: "The rule did not say where the label goes.",
+      content: "Put labels above inputs.",
+      reasoning: "Builds kept placing labels inside inputs.",
+      support: ["score_new"],
+    }
+    vi.mocked(runLearningCommand)
+      .mockResolvedValueOnce({
+        withheld: false,
+        record: {},
+        versions: [
+          { version: 1, state: "accepted", contentDigest: "old", content: "Label fields." },
+          // Wording changed before approval never reached agents.
+          { version: 2, state: "proposed", contentDigest: "draft", content: "Label it." },
+          { version: 3, state: "accepted", contentDigest: "new", content: "Label every field." },
+        ],
+      })
+      .mockResolvedValueOnce({
+        outcomes: [
+          { ...outcome, id: "score_old", usedLearningId: "use_1", version: 1 },
+          {
+            ...outcome,
+            id: "score_new",
+            usedLearningId: "use_2",
+            version: 3,
+            commitSha: "b".repeat(64),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        updates: [
+          { ...open, id: "upd_dismissed", state: "dismissed" },
+          // The package hides wording whose scores may no longer be read.
+          { id: "upd_withheld", state: "open", withheld: true, support: [] },
+          open,
+        ],
+      })
+
+    const result = await getLearningHistory({
+      applicationRoot: "/app",
+      cliPath: "/app/replica-learning.mjs",
+      learningId: "mem_1",
+      nodePath: "/node",
+      repositoryId: "11111111-2222-4333-8444-555555555555",
+      repositoryScope: "github.com/repositories/123",
+      root: "/private/learning",
+      staticDirectories: [],
+    })
+
+    expect(result.outcomes.map(({ id }) => id)).toEqual(["score_new"])
+    expect(result.earlierGuidance).toEqual([
+      {
+        version: 1,
+        title: null,
+        content: "Label fields.",
+        outcomes: [expect.objectContaining({ id: "score_old" })],
+      },
+    ])
+    expect(result.updates).toEqual([
+      {
+        id: "upd_open",
+        issue: "The rule did not say where the label goes.",
+        title: null,
+        content: "Put labels above inputs.",
+        reasoning: "Builds kept placing labels inside inputs.",
+        support: [expect.objectContaining({ id: "score_new", commitSha: "b".repeat(64) })],
+      },
+    ])
+  })
+
+  it("counts distinct local sessions rather than fetching their private messages", async () => {
+    function session(sessionId: string, episodeId: string) {
+      return { episodeId, eventIds: [episodeId], source: { kind: "agent_session", sessionId } }
+    }
+    vi.mocked(runLearningCommand).mockResolvedValue({
+      withheld: false,
+      record: {
+        evidence: [
+          session("private-session-a", "note-a"),
+          session("private-session-a", "note-b"),
+          session("private-session-b", "chat-b"),
+        ],
+        contradictions: [session("private-session-a", "note-c")],
+      },
+    })
+    const result = await getLearningHistory({
+      cliPath: "/cli",
+      nodePath: "/node",
+      repositoryId: "repo",
+      repositoryScope: "github.com/repositories/123",
+      learningId: "mem_1",
+      root: "/private",
+      soloDirectory: "/checkout/.replica/learning",
+      soloStoreKey: `sha256:${"c".repeat(64)}`,
+      staticDirectories: [],
+      evidenceSource: { resolveEvidence: vi.fn() },
+    })
+    expect(result).toMatchObject({
+      sessions: { supporting: 2, opposing: 1 },
+      evidence: [],
+      otherEvidenceCount: 0,
+      contradictions: [],
+      otherContradictionsCount: 0,
+    })
+    expect(JSON.stringify(result)).not.toContain("private-session")
+    expect(runLearningCommand).toHaveBeenCalledOnce()
   })
 })

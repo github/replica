@@ -15,7 +15,7 @@ export function repositoryWorkspace(workspace: WorkspaceResponse, repository: Re
     analyticsLabel: "Analytics",
     analyticsPath: canManageAnalytics ? `/repositories/${repository.id}/analytics` : null,
     learningsLabel: "Learnings",
-    learningsPath: null,
+    learningsPath: `/repositories/${repository.id}/learnings`,
     newPrototypeLabel: "Create",
     newPrototypePath: browseTemplates ? `/repositories/${repository.id}/new` : null,
     prototypesLabel: "Prototypes",

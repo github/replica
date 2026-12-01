@@ -8,6 +8,13 @@ import {
   controlsValidatorPath,
 } from "./controls-validator-plugin.ts"
 
+const apiProxy = Object.fromEntries(
+  ["/api", "/mcp", "/register", "/authorize", "/token", "/revoke", "/.well-known"].map((path) => [
+    path,
+    { target: "http://127.0.0.1:3001", ws: true },
+  ]),
+)
+
 export default defineConfig({
   plugins: [reactRouter(), controlsValidatorPlugin()],
   ssr: {
@@ -20,12 +27,12 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { "/api": { target: "http://127.0.0.1:3001", ws: true } },
+    proxy: apiProxy,
   },
   preview: {
     port: 5173,
     strictPort: true,
-    proxy: { "/api": { target: "http://127.0.0.1:3001", ws: true } },
+    proxy: apiProxy,
   },
   resolve: { alias: { ...viteAliases, [controlsValidatorModule]: controlsValidatorPath } },
   optimizeDeps: { include: [controlsValidatorModule] },

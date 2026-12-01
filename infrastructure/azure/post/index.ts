@@ -43,7 +43,7 @@ export async function postSetupAzure(
   },
 ): Promise<string> {
   signal?.throwIfAborted()
-  if (!["sign-in", "github", "restart"].includes(action))
+  if (!["sign-in", "github", "learning", "restart"].includes(action))
     throw new Error("Choose a supported post-setup action.")
   const target = { path: resolve(input.path), config: parseConfig(input.config) }
   const config = target.config
@@ -182,7 +182,7 @@ export async function postSetupAzure(
       (!journal ||
         journal.target !== JSON.stringify(config) ||
         !["pending", "complete"].includes(String(journal.phase)) ||
-        !["sign-in", "github"].includes(String(journal.action)) ||
+        !["sign-in", "github", "learning"].includes(String(journal.action)) ||
         typeof journal.hash !== "string" ||
         !/^[a-f0-9]{64}$/.test(journal.hash))
     )
@@ -270,6 +270,8 @@ export async function postSetupAzure(
               "GITHUB_APP_INSTALLATION_ID",
               "GITHUB_PROVIDER_REVISION",
             ]
+          : action === "learning"
+            ? ["REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"]
           : []
     const deploymentSettings = [
       "NODE_ENV",
@@ -625,7 +627,18 @@ export async function postSetupAzure(
     for (const lock of [...locks].reverse()) await lock.release()
     success = true
     ui.complete?.()
-    return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${publicOrigin}${action !== "restart" ? "/settings/github/setup" : ""}\n${action === "github" ? "GitHub sign-in is enabled. Verify the App connection, administrator enrollment, OAuth callback and signed webhooks separately." : action === "sign-in" ? "Setup access is available. GitHub sign-in remains dependent on the configured App credentials." : "Settings and pinned secret versions were retained."}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}`
+    const result =
+      action === "restart"
+        ? "Settings and pinned secret versions were retained."
+        : action === "github"
+          ? "GitHub sign-in is enabled. Verify the App connection, administrator enrollment, OAuth callback and signed webhooks separately."
+          : action === "sign-in"
+            ? "Setup access is available. GitHub sign-in remains dependent on the configured App credentials."
+            : "Learning consent was saved. Connect or reconnect Copilot to record the administrator's consent; reconnect while the setting is off to clear it."
+    const setupUrl = action === "restart" ? publicOrigin
+      : action === "learning" ? `${publicOrigin}/settings/copilot`
+      : `${publicOrigin}/settings/github/setup`
+    return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${setupUrl}\n${result}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}`
   } catch (error) {
     if (changesStarted) {
       const summary = `Post-setup stopped; secrets or runtime changes may be partial, and Hub may remain stopped. ${desiredSaved ? "Desired inputs and their private backup were saved; rerun the same post-setup action to replan." : "Previous inputs were retained; rerun after reviewing the failed step. Named shared secrets already created will be reused."} No rollback, database setup, image rebuild, or lock breaking was attempted. If Azure created a grant not recorded in state, reconcile that exact resource before retrying.${bootstrapFile ? ` Bootstrap secret retained privately at ${bootstrapFile}.` : ""}`

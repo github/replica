@@ -1,0 +1,379 @@
+import { createHash, randomBytes } from "node:crypto"
+import { once } from "node:events"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import { expect, it, vi } from "vitest"
+
+import { createApp } from "../../create-app"
+import { createLogger } from "../../integrations/pino/create-logger"
+import { prisma } from "../../integrations/prisma"
+import { createAuthenticationRouteDependencies } from "../api/auth/create-authentication-route-dependencies"
+import { createProductRouteDependencies } from "../api/product/create-product-route-dependencies"
+
+it("connects an agent with a protected Hub session and ends access on sign-out", async () => {
+  const server = createServer()
+  try {
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    const requestOrigin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const applicationOrigin = requestOrigin.replace("http:", "https:")
+    const authentication = await createAuthenticationRouteDependencies(
+      {
+        NODE_ENV: "development",
+        DATABASE_URL: process.env.DATABASE_URL,
+        HUB_LOCAL_SIGN_IN: "true",
+        HUB_APPLICATION_ORIGIN: applicationOrigin,
+        HUB_AUTHENTICATION_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+        HUB_BOOTSTRAP_SECRET: "synthetic-bootstrap-secret-for-agent-test",
+      },
+      () => {
+        throw new Error("The agent connection test must not reach an outside provider.")
+      },
+    )
+    const product = Object.assign(createProductRouteDependencies(), {
+      getRepositoryPermission: vi.fn(() => Promise.resolve("admin" as const)),
+    })
+    const githubRepositoryId = BigInt(Math.floor(Math.random() * 1_000_000_000) + 1)
+    const repository = await prisma.repository.create({
+      data: {
+        nameWithOwner: `octo/agent-${githubRepositoryId}`,
+        defaultBranch: "main",
+        githubRepositoryId,
+      },
+    })
+    const logLines: string[] = []
+    server.on(
+      "request",
+      createApp({
+        trustedProxyHops: 1,
+        authentication,
+        product,
+        agentConnections: {
+          applicationOrigin,
+          databaseUrl: process.env.DATABASE_URL!,
+          learning: {
+            cliPath: "/missing/cli.mjs",
+            nodePath: "node",
+            root: "/",
+            staticDirectories: [],
+          },
+        },
+        logger: createLogger({ destination: { write: (line) => logLines.push(line) } }),
+      }),
+    )
+    const mcpUrl = `${requestOrigin}/mcp/repositories/${repository.id}`
+    function callMcp(token?: string) {
+      return fetch(mcpUrl, {
+        method: "POST",
+        headers: {
+          Accept: "application/json, text/event-stream",
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      })
+    }
+
+    const unauthenticated = await callMcp()
+    expect(unauthenticated.status).toBe(401)
+    expect(unauthenticated.headers.get("www-authenticate")).toContain(
+      `${applicationOrigin}/.well-known/oauth-protected-resource/mcp`,
+    )
+
+    expect(
+      await (await fetch(`${requestOrigin}/.well-known/oauth-protected-resource/mcp`)).json(),
+    ).toMatchObject({
+      resource: `${applicationOrigin}/mcp`,
+      authorization_servers: [`${applicationOrigin}/`],
+    })
+
+    const redirectUri = "http://127.0.0.1:9/callback"
+    const registered = (await (
+      await fetch(`${requestOrigin}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_name: "Test agent", redirect_uris: [redirectUri] }),
+      })
+    ).json()) as { client_id: string; client_secret?: string }
+    expect(registered.client_secret).toBeUndefined()
+
+    const verifier = randomBytes(32).toString("base64url")
+    const authorize = await fetch(
+      `${requestOrigin}/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: registered.client_id,
+        redirect_uri: redirectUri,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+        state: "agent-state",
+      })}`,
+      { redirect: "manual" },
+    )
+    const approvalPath = authorize.headers.get("location")!
+    expect(approvalPath).toMatch(/^\/agents\/approve\/[0-9a-f-]{36}$/)
+    const authorizationId = approvalPath.split("/").at(-1)!
+    const authorizationPath = `/api/agent-connections/authorizations/${authorizationId}`
+    expect((await fetch(requestOrigin + authorizationPath)).status).toBe(401)
+
+    const start = await fetch(`${requestOrigin}/api/auth/local/start`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { Origin: applicationOrigin },
+      body: new URLSearchParams({ return_to: approvalPath }),
+    })
+    const callbackUrl = new URL(start.headers.get("location")!, applicationOrigin)
+    const callback = await fetch(`${requestOrigin}${callbackUrl.pathname}${callbackUrl.search}`, {
+      redirect: "manual",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: start.headers
+          .getSetCookie()
+          .map((cookie) => cookie.split(";", 1)[0])
+          .join("; "),
+      },
+    })
+    expect(callback.headers.get("location")).toBe(approvalPath)
+    const session = callback.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith("__Host-hub_session="))!
+      .split(";", 1)[0]!
+    function browser(path: string, method = "GET", body?: unknown) {
+      return fetch(requestOrigin + path, {
+        method,
+        headers: {
+          Cookie: session,
+          Origin: applicationOrigin,
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    }
+    const pending = (await (await browser(authorizationPath)).json()) as {
+      agent: string
+      redirectUri: string
+      session: string
+    }
+    expect(pending).toMatchObject({ agent: "Test agent", redirectUri })
+    // A page loaded under a different account must not approve for this one.
+    expect(
+      (await browser(`${authorizationPath}/approve`, "POST", { session: "other" })).status,
+    ).toBe(409)
+    const { redirectUrl } = (await (
+      await browser(`${authorizationPath}/approve`, "POST", { session: pending.session })
+    ).json()) as { redirectUrl: string }
+    const returned = new URL(redirectUrl)
+    expect(returned.searchParams.get("state")).toBe("agent-state")
+    expect(
+      (await browser(`${authorizationPath}/approve`, "POST", { session: pending.session })).status,
+    ).toBe(410)
+
+    function requestTokens(fields: Record<string, string>) {
+      return fetch(`${requestOrigin}/token`, {
+        method: "POST",
+        body: new URLSearchParams(fields),
+      })
+    }
+    const codeExchange = {
+      grant_type: "authorization_code",
+      client_id: registered.client_id,
+      code: returned.searchParams.get("code")!,
+      redirect_uri: redirectUri,
+    }
+    expect((await requestTokens({ ...codeExchange, code_verifier: "wrong" })).status).toBe(400)
+    const firstTokens = (await (
+      await requestTokens({ ...codeExchange, code_verifier: verifier })
+    ).json()) as { access_token: string; refresh_token: string }
+    expect((await requestTokens({ ...codeExchange, code_verifier: verifier })).status).toBe(400)
+
+    const otherClient = (await (
+      await fetch(`${requestOrigin}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_name: "Other agent", redirect_uris: [redirectUri] }),
+      })
+    ).json()) as { client_id: string }
+    function refreshWith(clientId: string, refreshToken: string) {
+      return requestTokens({
+        grant_type: "refresh_token",
+        client_id: clientId,
+        refresh_token: refreshToken,
+      })
+    }
+    expect((await refreshWith(otherClient.client_id, firstTokens.refresh_token)).status).toBe(400)
+    const tokens = (await (
+      await refreshWith(registered.client_id, firstTokens.refresh_token)
+    ).json()) as { access_token: string; refresh_token: string }
+    expect((await callMcp(firstTokens.access_token)).status).toBe(401)
+    expect((await refreshWith(registered.client_id, firstTokens.refresh_token)).status).toBe(400)
+
+    const malformed = await fetch(mcpUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${tokens.access_token}`,
+      },
+      body: '{"note":"private-malformed-agent-image"',
+    })
+    expect(malformed.status).toBe(400)
+    await malformed.arrayBuffer()
+    await vi.waitFor(() =>
+      expect(
+        logLines.some((line) => line.includes('"statusCode":400') && line.includes("/mcp/")),
+      ).toBe(true),
+    )
+    expect(logLines.join("\n")).not.toContain("private-malformed-agent-image")
+    expect(logLines.join("\n")).not.toContain(tokens.access_token)
+
+    // Local sign-in cannot read GitHub repositories, so the token works but access stops
+    // at the repository check.
+    expect((await callMcp(tokens.access_token)).status).toBe(403)
+
+    const listed = (await (await browser("/api/agent-connections")).json()) as {
+      connections: { id: string; agent: string }[]
+    }
+    expect(listed.connections).toEqual([expect.objectContaining({ agent: "Test agent" })])
+    const connectionId = listed.connections[0]!.id
+    expect((await browser(`/api/agent-connections/${connectionId}`, "DELETE")).status).toBe(204)
+    expect((await callMcp(tokens.access_token)).status).toBe(401)
+
+    // An agent can also give up its own access through the standard revocation endpoint.
+    const again = await fetch(
+      `${requestOrigin}/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: registered.client_id,
+        redirect_uri: redirectUri,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+      })}`,
+      { redirect: "manual" },
+    )
+    const againPath = `/api/agent-connections/authorizations/${again.headers.get("location")!.split("/").at(-1)}`
+    const againApproved = (await (
+      await browser(`${againPath}/approve`, "POST", { session: pending.session })
+    ).json()) as { redirectUrl: string }
+    const agentTokens = (await (
+      await requestTokens({
+        ...codeExchange,
+        code: new URL(againApproved.redirectUrl).searchParams.get("code")!,
+        code_verifier: verifier,
+      })
+    ).json()) as { access_token: string }
+
+    const pendingClient = (await (
+      await fetch(`${requestOrigin}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_name: "Pending agent", redirect_uris: [redirectUri] }),
+      })
+    ).json()) as { client_id: string }
+    const pendingAuthorization = await fetch(
+      `${requestOrigin}/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: pendingClient.client_id,
+        redirect_uri: redirectUri,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+      })}`,
+      { redirect: "manual" },
+    )
+    expect(pendingAuthorization.status).toBe(302)
+    const pendingAuthorizationId = pendingAuthorization.headers.get("location")!.split("/").at(-1)!
+    const staleAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)
+    await prisma.agentClient.update({
+      where: { id: registered.client_id },
+      data: { createdAt: staleAt },
+    })
+    await prisma.agentClient.update({
+      where: { id: pendingClient.client_id },
+      data: { createdAt: staleAt },
+    })
+    const staleClient = await prisma.agentClient.create({
+      data: {
+        name: "Expired registration",
+        redirectUris: [redirectUri],
+        createdAt: staleAt,
+      },
+    })
+    const cleanupRegistration = await fetch(`${requestOrigin}/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: "New agent", redirect_uris: [redirectUri] }),
+    })
+    expect(cleanupRegistration.status).toBe(201)
+    expect(await prisma.agentClient.findUnique({ where: { id: staleClient.id } })).toBeNull()
+    expect(
+      await prisma.agentClient.findUnique({ where: { id: registered.client_id } }),
+    ).not.toBeNull()
+    expect(
+      await prisma.agentConnection.findFirst({
+        where: {
+          clientId: registered.client_id,
+          revokedAt: null,
+          inactiveAt: { gt: new Date() },
+        },
+      }),
+    ).not.toBeNull()
+    expect(
+      await prisma.agentAuthorization.findUnique({
+        where: { id: pendingAuthorizationId },
+      }),
+    ).toMatchObject({ clientId: pendingClient.client_id, consumedAt: null })
+
+    const revoked = await fetch(`${requestOrigin}/revoke`, {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: registered.client_id,
+        token: agentTokens.access_token,
+      }),
+    })
+    expect(revoked.status).toBe(200)
+    expect((await callMcp(agentTokens.access_token)).status).toBe(401)
+
+    const sessionBoundAuthorization = await fetch(
+      `${requestOrigin}/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: registered.client_id,
+        redirect_uri: redirectUri,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+      })}`,
+      { redirect: "manual" },
+    )
+    expect(sessionBoundAuthorization.status).toBe(302)
+    const sessionBoundPath = `/api/agent-connections/authorizations/${sessionBoundAuthorization.headers.get("location")!.split("/").at(-1)}`
+    const sessionBoundPending = (await (await browser(sessionBoundPath)).json()) as {
+      session: string
+    }
+    const sessionBoundApproval = (await (
+      await browser(`${sessionBoundPath}/approve`, "POST", {
+        session: sessionBoundPending.session,
+      })
+    ).json()) as { redirectUrl: string }
+    const sessionBoundTokens = (await (
+      await requestTokens({
+        ...codeExchange,
+        code: new URL(sessionBoundApproval.redirectUrl).searchParams.get("code")!,
+        code_verifier: verifier,
+      })
+    ).json()) as { access_token: string; refresh_token: string }
+    expect((await callMcp(sessionBoundTokens.access_token)).status).toBe(403)
+
+    const signedOut = await browser("/api/auth/session/sign-out", "POST")
+    expect(signedOut.status).toBe(204)
+    expect((await callMcp(sessionBoundTokens.access_token)).status).toBe(401)
+    expect((await refreshWith(registered.client_id, sessionBoundTokens.refresh_token)).status).toBe(
+      400,
+    )
+    expect(
+      await prisma.securityAudit.count({
+        where: { action: { in: ["agent_connection.approve", "agent_connection.revoke"] } },
+      }),
+    ).toBe(5)
+  } finally {
+    if (server.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
+  }
+}, 20_000)

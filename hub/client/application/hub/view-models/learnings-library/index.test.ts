@@ -80,6 +80,9 @@ describe("learningsLibrary()", () => {
       state,
       { pathname, search: "?status=rejected&learning=mem_retired" },
       {
+        updates: [],
+        outcomes: [],
+        earlierGuidance: [],
         decisions: [
           {
             version: 1,
@@ -156,5 +159,37 @@ describe("learningsLibrary()", () => {
     ]
     const result = learningsLibrary(state, { pathname, search: "?learning=mem_excluded" }, null)
     expect(result.selected?.facts).toContain("Agents do not currently get this learning.")
+  })
+  it("counts the agent sessions a local suggestion came from instead of reviewers", () => {
+    const state = emptyLearnings()
+    state.solo = true
+    state.suggestions = [
+      {
+        id: "mem_local",
+        title: "Visible field labels",
+        content: "Show a visible label above every form field.",
+        reviewDigest: digest,
+        support: { reviewers: 1, prototypes: 0 },
+        replaces: [],
+        evidence: [],
+        sessions: { supporting: 2, opposing: 1 },
+        otherEvidenceCount: 0,
+        contradictions: [],
+        otherContradictionsCount: 0,
+      },
+    ]
+
+    const result = learningsLibrary(
+      state,
+      { pathname, search: "?status=suggested&learning=mem_local" },
+      null,
+    )
+
+    expect(result.selected?.facts).toEqual([
+      "Found in 2 agent sessions",
+      "Questioned in 1 agent session",
+    ])
+    expect(result.selected?.otherEvidence).toBeNull()
+    expect(result.selected?.otherContradictions).toBeNull()
   })
 })

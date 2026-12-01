@@ -25,6 +25,7 @@ export interface CopilotConnectionTransactionRepositories {
     credentialDigest: string
     credentialProvider: string
     id: string
+    reviewCommentConsentAt: Date | null
     verifiedAt: Date
   }) => Promise<unknown>
   recordRefusal: (input: {

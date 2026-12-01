@@ -1269,7 +1269,7 @@ class LearningStore {
    * learning stays as it was. Claims come only from intact versions, and a replacement that is
    * later retired or damaged keeps them, so nothing quietly brings an old learning back.
    */
-  async #statuses(context, purpose = "instruction", ids) {
+  async #statuses(context, purpose = "instruction", ids, publication = false) {
     const now = this.#now()
     const entries = await this.#memories(context, ids)
     const episodeIds = ids
@@ -1281,17 +1281,17 @@ class LearningStore {
       : undefined
     // A decision reads only the evidence its learnings cite, which it must find first. A
     // full read has no such dependency, so it reads both at once.
-    let observations, eligibility
+    let observations, inputs
     if (ids) {
       observations = await this.#observations(context, { episodeIds, decision: true })
-      ;({ eligibility } = await this.#eligibility(context, now, { ...observations, purpose }))
+      inputs = await this.#eligibility(context, now, { ...observations, purpose })
     } else {
-      ;[observations, { eligibility }] = await Promise.all([
+      ;[observations, inputs] = await Promise.all([
         this.#observations(context),
         this.#eligibility(context, now),
       ])
     }
-    const eligible = await this.#eligible(observations, eligibility, purpose)
+    const eligible = await this.#eligible(observations, inputs.eligibility, purpose)
     const items = [...entries.values()].map((entry) => ({
       ...entry,
       status: this.#statusOf(entry, eligible, now),
@@ -1326,7 +1326,27 @@ class LearningStore {
         item.status.inEffect = false
         item.status.recallEligible = false
       }
-    return { items, eligible, now }
+    // A publisher may wait for other source stores. Even without a write, a grant,
+    // withdrawal, or replacement taking effect can invalidate this snapshot.
+    let nextChange = null
+    if (publication) {
+      function consider(time) {
+        if (time && time > now && (!nextChange || time < nextChange)) nextChange = time
+      }
+      for (const grant of inputs.grants) {
+        if (!grant.purposes.includes(purpose)) continue
+        consider(grant.grantedAt)
+        consider(grant.expiresAt)
+      }
+      for (const withdrawal of inputs.withdrawals)
+        if (withdrawal.purposes.includes(purpose)) consider(withdrawal.withdrawnAt)
+      for (const { record } of items) {
+        consider(record.validFrom)
+        consider(record.validUntil)
+        consider(record.expiresAt)
+      }
+    }
+    return { items, eligible, now, nextChange }
   }
 
   /**
@@ -2201,8 +2221,8 @@ class LearningStore {
         existing,
         now,
       }).map(sealEvent)
-      // Each Pick & polish note is its own episode, found the same way after a
-      // migration.
+      const noteEventIds = []
+      // Like the session, a note keeps its episode ID after a scope migration.
       for (const note of session.notes) {
         const noteCandidates = [context.scope, ...legacyScopes].map((scope) =>
           noteEpisodeId(scope, note.localId),
@@ -2226,21 +2246,21 @@ class LearningStore {
         const noteExisting = storedNote
           ? await this.#read("events", context, { episodeIds: [noteId] })
           : []
-        events.push(
-          ...noteEvents({
-            note,
-            session,
-            scope: context.scope,
-            episodeId: noteId,
-            principal: context.principal,
-            existing: noteExisting,
-            now,
-          }).map(sealEvent),
-        )
+        const noteResult = noteEvents({
+          note,
+          session,
+          scope: context.scope,
+          episodeId: noteId,
+          principal: context.principal,
+          existing: noteExisting,
+          now,
+        })
+        events.push(...noteResult.added.map(sealEvent))
+        noteEventIds.push(...noteResult.noteEventIds)
       }
       for (const episode of episodes) assertValid("episode", episode)
       for (const event of events) assertValid("event", event)
-      return { episodeId, episodes, events, episodeIdentity }
+      return { episodeId, episodes, events, episodeIdentity, noteEventIds }
     }
     const append = async (prepared) => {
       if (!prepared.episodes.length && !prepared.events.length) return { episodes: 0, events: 0 }
@@ -2327,6 +2347,7 @@ class LearningStore {
       sessionId: session.sessionId,
       addedEpisodes: added.episodes,
       addedEvents: added.events,
+      ...(input.pickAndPolishNotes === undefined ? {} : { noteEventIds: prepared.noteEventIds }),
       skippedMessages: session.skipped,
     }
   }
@@ -2828,10 +2849,12 @@ class LearningStore {
   /** Memories in scope, newest version of each, with their recall status, read for a purpose. */
   async queryMemory(context, { states, kinds, purpose = "review", history = false } = {}) {
     assertContext(context)
+    const publication = purpose === "publication"
     const [recall, view] = await Promise.all([
-      this.#statuses(context, "instruction"),
-      this.#statuses(context, purpose),
+      this.#statuses(context, "instruction", undefined, publication),
+      this.#statuses(context, purpose, undefined, publication),
     ])
+    const reviewBefore = [recall.nextChange, view.nextChange].filter(Boolean).sort()[0] ?? null
     const statuses = new Map(recall.items.map((item) => [item.id, item.status]))
     return view.items
       .filter(
@@ -2845,6 +2868,7 @@ class LearningStore {
           record: projected.record,
           status: statuses.get(item.id),
           withheld: projected.withheld,
+          ...(publication ? { reviewBefore } : {}),
           ...(history ? { versions: this.#visibleVersions(item, view.eligible) } : {}),
         }
       })

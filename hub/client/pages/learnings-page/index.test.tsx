@@ -12,10 +12,12 @@ import {
 } from "./detail/stories"
 import story, {
   CopilotRefused,
+  Default,
   EmptyStatus,
   FirstVisit,
   IdentityRevalidation,
   LocalLearning,
+  LocalLearningSetup,
 } from "./stories"
 import type { LearningsPageData } from "./types"
 
@@ -28,6 +30,18 @@ function renderPage(data: LearningsPageData) {
 }
 
 describe("LearningsPage()", () => {
+  it("keeps the repository's run and settings actions beside the Learnings title", () => {
+    renderPage(Default.args!.data!)
+    const header = screen.getByRole("heading", { name: "Learnings", level: 1 }).closest("header")!
+
+    expect(header).toHaveClass("repository-page-header")
+    expect(within(header).getByRole("button", { name: "Find learnings now" })).toBeVisible()
+    expect(within(header).getByRole("link", { name: /settings/i })).toHaveAttribute(
+      "href",
+      "/repositories/2001/learnings/settings",
+    )
+  })
+
   it("links each status, search, and learning to an address people can share", () => {
     renderPage(story.args.data)
     const filters = screen.getByRole("navigation", { name: "Learning status" })
@@ -61,7 +75,7 @@ describe("LearningsPage()", () => {
         <LearningsPage data={Suggestion.args!.data!} />
       </ThemeProvider>,
     )
-    expect(document.getElementById("learning-detail-heading")).toHaveFocus()
+    expect(screen.getByRole("heading", { level: 1, name: /Show a visible label/ })).toHaveFocus()
 
     rerender(
       <ThemeProvider>
@@ -79,6 +93,21 @@ describe("LearningsPage()", () => {
     expect(screen.getByText("No active learnings")).toBeVisible()
   })
 
+  it("keeps the return link and review decisions beside the selected learning's title", () => {
+    renderPage(Suggestion.args!.data!)
+    const header = screen
+      .getByRole("heading", { level: 1, name: /Show a visible label/ })
+      .closest("header")!
+
+    expect(header).toHaveClass("repository-page-header")
+    expect(within(header).getByRole("link", { name: "Back to learnings" })).toHaveAttribute(
+      "href",
+      "/repositories/2001/learnings?status=suggested",
+    )
+    expect(within(header).getByRole("button", { name: "Accept learning" })).toBeVisible()
+    expect(within(header).getByRole("button", { name: "Reject suggestion" })).toBeVisible()
+  })
+
   it("accepts a suggestion as written with the digest the person saw", () => {
     renderPage(Suggestion.args!.data!)
     const form = screen.getByRole("button", { name: "Accept learning" }).closest("form")
@@ -90,10 +119,6 @@ describe("LearningsPage()", () => {
     expect(form?.querySelector('[name="decision"]')).toHaveValue("accept")
     expect(form?.querySelector('[name="digest"]')).toHaveValue(`sha256:${"a".repeat(64)}`)
     expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("storybook-token")
-    expect(screen.getByRole("link", { name: "Back to learnings" })).toHaveAttribute(
-      "href",
-      "/repositories/2001/learnings?status=suggested",
-    )
   })
 
   it("requires a reason before rejecting a suggestion", () => {
@@ -198,5 +223,36 @@ describe("LearningsPage()", () => {
 
     expect(screen.getByRole("group", { name: "Daily learning activity for 2026" })).toBeVisible()
     expect(screen.getByText(/Run completed · Started by your agent/)).toBeVisible()
+  })
+
+  it("shows a hosted member the day's run count instead of an individual run's outcome", () => {
+    renderPage({
+      ...story.args.data,
+      settingsPath: null,
+      activity: [
+        {
+          date: "2026-11-26",
+          runState: "aggregate",
+          runs: 2,
+          startedBy: null,
+          startedAt: null,
+          commentsAnalyzed: 4,
+          commentsTagged: 3,
+          suggestions: 1,
+        },
+      ],
+    })
+
+    expect(
+      screen.getByRole("button", { pressed: true, name: /^November 26, 2026,.*2 runs/ }),
+    ).toBeVisible()
+    expect(screen.getByText("2 learning runs")).toBeVisible()
+  })
+
+  it("shows the calendar before a local checkout has set up Solo", () => {
+    renderPage(LocalLearningSetup.args!.data!)
+
+    expect(screen.getByRole("group", { name: "Daily learning activity for 2026" })).toBeVisible()
+    expect(screen.getByText("No learning run")).toBeVisible()
   })
 })

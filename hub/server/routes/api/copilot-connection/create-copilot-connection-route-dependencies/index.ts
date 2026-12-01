@@ -89,6 +89,7 @@ export async function createCopilotConnectionRouteDependencies(
                   authorizationId,
                   credentialProvider: configuration.copilotCredentialProvider,
                   hubSessionId: input.hubSessionId,
+                  reviewCommentConsent: configuration.reviewCommentConsent,
                   sessionDigest: input.sessionDigest,
                 },
                 {

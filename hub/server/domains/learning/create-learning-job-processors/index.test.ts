@@ -13,9 +13,12 @@ import { createLearningJobProcessors } from "."
 
 const prisma = {
   learningRun: { findMany: vi.fn() },
+  agentScreenshot: { findMany: vi.fn(), groupBy: vi.fn() },
+  repositoryEvaluationSetting: { findMany: vi.fn() },
   learningDecisionOperation: { findMany: vi.fn() },
   repository: { findUnique: vi.fn() },
   reviewComment: { findMany: vi.fn(), updateMany: vi.fn() },
+  learningScoreRequest: { deleteMany: vi.fn(), findMany: vi.fn() },
 }
 
 vi.mock("../../../integrations/prisma", () => ({ prisma }))
@@ -111,7 +114,10 @@ describe("createLearningJobProcessors()", () => {
         JSON.stringify({ schemaVersion: "replica.learning-config/v1" }),
       )
       prisma.learningRun.findMany.mockResolvedValue([])
+      prisma.agentScreenshot.groupBy.mockResolvedValue([])
+      prisma.repositoryEvaluationSetting.findMany.mockResolvedValue([])
       prisma.learningDecisionOperation.findMany.mockResolvedValue([])
+      prisma.learningScoreRequest.findMany.mockResolvedValue([])
       prisma.reviewComment.findMany.mockResolvedValue([
         {
           publicId: 101,

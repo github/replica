@@ -31,6 +31,27 @@ function countLabel(value: number, singular: string) {
 
 type CalendarCell = { date: string; day: LearningActivityDay | null }
 
+function runSummary(day: LearningActivityDay) {
+  if (day.runState === "none") return "No learning run"
+  if (day.runState === "aggregate") return countLabel(day.runs, "learning run")
+  const status = day.runState === "failed" ? "failed" : "completed"
+  const parts = [
+    day.runs ? `${countLabel(day.runs, "learning run")} · Last run ${status}` : `Run ${status}`,
+  ]
+  if (day.startedBy) parts.push(`Started by ${day.startedBy}`)
+  if (day.startedAt) {
+    parts.push(
+      new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone: "UTC",
+        timeZoneName: "short",
+      }).format(new Date(day.startedAt)),
+    )
+  }
+  return parts.join(" · ")
+}
+
 function quietDay(date: string): LearningActivityDay {
   return {
     date,
@@ -212,11 +233,11 @@ function CalendarYear({ activity, today }: { activity: LearningActivityDay[]; to
                   const value = day[metric]
                   const level = value === 0 ? 0 : Math.min(4, Math.ceil((value / maximum) * 4))
                   const runLabel =
-                    day.runState === "none"
-                      ? "no run"
-                      : day.runState === "failed"
-                        ? "run failed"
-                        : "run succeeded"
+                    day.runState === "aggregate"
+                      ? countLabel(day.runs, "run")
+                      : day.runState === "none"
+                        ? "no run"
+                        : `${day.runs ? `${countLabel(day.runs, "run")}; last ` : ""}run ${day.runState}`
                   const accessibleLabel = `${dayLabel(day.date)}, ${metricLabel}: ${value}; ${countLabel(day.commentsAnalyzed, "comment")} analyzed, ${countLabel(day.commentsTagged, "comment")} categorized, ${countLabel(day.suggestions, "suggestion")}, ${runLabel}`
                   return (
                     <button
@@ -263,20 +284,7 @@ function CalendarYear({ activity, today }: { activity: LearningActivityDay[]; to
               {dayLabel(selectedDay.date)}
             </Heading>
             <Text as="p" size="200" variant="muted">
-              {selectedDay.runState === "none"
-                ? "No learning run"
-                : `${selectedDay.runState === "failed" ? "Run failed" : "Run completed"}${
-                    selectedDay.startedBy ? ` · Started by ${selectedDay.startedBy}` : ""
-                  }${
-                    selectedDay.startedAt
-                      ? ` · ${new Intl.DateTimeFormat("en-US", {
-                          hour: "numeric",
-                          minute: "2-digit",
-                          timeZone: "UTC",
-                          timeZoneName: "short",
-                        }).format(new Date(selectedDay.startedAt))}`
-                      : ""
-                  }`}
+              {runSummary(selectedDay)}
             </Text>
           </div>
           <dl className="learning-activity__run-metrics">

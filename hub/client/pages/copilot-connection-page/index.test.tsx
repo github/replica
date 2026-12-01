@@ -19,8 +19,11 @@ describe("CopilotConnectionPage()", () => {
     renderPage(story.args.data)
     expect(screen.getByRole("heading", { name: "Copilot is not connected" })).toBeInTheDocument()
     expect(screen.getByText(/signed-in account or user-token identity/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/deployment-wide review-comment consent is enabled/),
+    ).toBeInTheDocument()
     const checkbox = screen.getByRole("checkbox", {
-      name: "I understand and confirm connecting Copilot for this Hub.",
+      name: "I understand this review-comment consent behavior and confirm connecting or checking Copilot for this Hub.",
     })
     expect(checkbox).toBeRequired()
     expect(checkbox).not.toBeChecked()

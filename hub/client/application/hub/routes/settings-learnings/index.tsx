@@ -12,6 +12,7 @@ import {
   learningDecisionInputSchema,
   learningHistoryResponseSchema,
   learningMutationResponseSchema,
+  learningShareInputSchema,
   learningsResponseSchema,
 } from "@application/hub/learnings-contracts"
 import type { ProductActionResult } from "@application/hub/product-contracts/types"
@@ -141,7 +142,7 @@ function submitDecision(
   form: FormData,
 ) {
   const prefix = `${route}/`
-  const suffix = "/decision"
+  const suffix = source.pathname.endsWith("/share") ? "/share" : "/decision"
   if (!source.pathname.startsWith(prefix) || !source.pathname.endsWith(suffix)) {
     throw new Response("This learning action is not connected.", { status: 400 })
   }
@@ -155,6 +156,20 @@ function submitDecision(
     throw new Response("Invalid learning identifier.", { status: 400 })
   }
   const path = `/api/repositories/${repositoryId}/learnings/${encodeURIComponent(learningId)}`
+  if (suffix === "/share") {
+    const shared = form.get("shared")
+    const parsed = learningShareInputSchema.safeParse({
+      shared: shared === "true" ? true : shared === "false" ? false : shared,
+      ...(shared === "true" ? { digest: form.get("digest") } : {}),
+    })
+    if (!parsed.success) {
+      throw new Response("Choose whether to share this learning.", { status: 422 })
+    }
+    return requestProductJson(request, `${path}/share`, learningMutationResponseSchema, {
+      method: "POST",
+      body: parsed.data,
+    })
+  }
   const decision = form.get("decision")
   const title = form.get("title")
   const input =
@@ -179,7 +194,17 @@ function submitDecision(
               }
             : decision === "reinstate"
               ? { decision, digest: form.get("digest"), reason: form.get("reason") }
-              : { decision }
+              : decision === "apply_update"
+                ? {
+                    decision,
+                    proposalId: form.get("proposalId"),
+                    ...(typeof title === "string" && title.trim() ? { title } : {}),
+                    content: form.get("content"),
+                    reason: form.get("reason"),
+                  }
+                : decision === "dismiss_update"
+                  ? { decision, proposalId: form.get("proposalId"), reason: form.get("reason") }
+                  : { decision }
   const parsed = learningDecisionInputSchema.safeParse(input)
   if (!parsed.success) {
     throw new Response(parsed.error.issues.map(({ message }) => message).join(" "), { status: 422 })
@@ -220,6 +245,8 @@ function SettingsLearningsContent({
   const revalidatedResult = useRef<LearningActionResult | undefined>(undefined)
   const busy = fetcher.state !== "idle" || revalidator.state !== "idle"
   const result = busy ? undefined : fetcher.data
+  const page = settingsLearnings(workspace, loaderData, location, loaderData.history)
+  const detail = !page.accessDenied && page.library.selected !== null
   useEffect(() => {
     if (!result?.revalidate || revalidatedResult.current === result) return
     revalidatedResult.current = result
@@ -228,15 +255,13 @@ function SettingsLearningsContent({
   return (
     <ProductFormBoundary
       busy={busy}
-      error={result?.saved === false ? result.error : null}
+      error={!detail && result?.saved === false ? result.error : null}
       notice={result?.saved ? result.notice : null}
       onSubmit={(input) => {
         void fetcher.submit(input, { method: "post" })
       }}
     >
-      <LearningsPage
-        data={settingsLearnings(workspace, loaderData, location, loaderData.history)}
-      />
+      <LearningsPage actionError={result?.saved === false ? result : null} data={page} />
     </ProductFormBoundary>
   )
 }
