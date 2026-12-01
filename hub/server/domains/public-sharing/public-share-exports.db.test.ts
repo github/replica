@@ -259,6 +259,51 @@ describe("public share exports", () => {
     expect(hub.exports.objects.has(`shares/${conflicting.publicId}/policy.json`)).toBe(false)
   })
 
+  it("keeps the first manifest when the start page changes before a retry", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    hub.exports.failNext("replace", /policy\.json$/)
+    await expect(hub.synchronize(link.id)).rejects.toMatchObject({ permanent: false })
+
+    await prisma.prototype.update({
+      where: { id: target.prototype.id },
+      data: { startPage: "/checkout" },
+    })
+    await hub.synchronize(link.id)
+
+    expect((await hub.list())[0]?.exportStatus).toBe("ready")
+    expect(hub.exports.json(`shares/${link.publicId}/manifest.json`)).toMatchObject({
+      entry: "/cart",
+    })
+  })
+
+  it("revokes export links and refuses pending copies once the prototype's branch is deleted", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const live = await hub.create()
+    const pending = await hub.create()
+    await hub.synchronize(live.id)
+    await prisma.prototype.update({
+      where: { id: target.prototype.id },
+      data: { branchDeletedAt: new Date() },
+    })
+
+    await expect(hub.synchronize(pending.id)).rejects.toMatchObject({
+      reason: "ineligible-build",
+      permanent: true,
+    })
+    expect(hub.exports.objects.has(`shares/${pending.publicId}/manifest.json`)).toBe(false)
+
+    const enqueue = vi.fn<(ids: string[]) => Promise<void>>().mockResolvedValue()
+    await recoverPublicShareExports(prisma, enqueue)
+    expect(enqueue.mock.calls[0]?.[0]).toEqual(expect.arrayContaining([live.id, pending.id]))
+    await hub.synchronize(live.id)
+    expect(hub.exports.json(`shares/${live.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+  })
+
   it("revokes during the request and keeps retrying when the policy cannot be written", async () => {
     const target = await createExportTarget()
     const hub = await startSharing(target)

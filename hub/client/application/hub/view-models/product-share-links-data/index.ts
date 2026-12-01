@@ -17,14 +17,20 @@ function exportLinkState(
   status: keyof typeof exportStatusLabels | null,
   hasPassword: boolean,
   passwordPath: string,
+  hasUrl: boolean,
 ) {
-  const statusLabel = status ? exportStatusLabels[status] : null
-  const live = status === "ready" || status === "updating"
+  // Without a public origin, this Hub has turned exports off and cannot give out the link.
+  const statusLabel = hasUrl
+    ? status
+      ? exportStatusLabels[status]
+      : null
+    : "Public share exports are turned off for this Hub."
+  const live = hasUrl && (status === "ready" || status === "updating")
   return {
     ...(statusLabel ? { statusLabel } : {}),
     ...(live ? {} : { unavailable: true }),
     canDelete: status !== "revoking",
-    ...(status === "ready" || status === "pending"
+    ...(hasUrl && (status === "ready" || status === "pending")
       ? { password: { hasPassword, path: passwordPath } }
       : {}),
     protectedLabel: hasPassword ? "Password protected" : undefined,
@@ -147,6 +153,7 @@ export function productShareLinksData(
             link.exportStatus ?? null,
             link.hasPassword === true,
             `${base}/share-links/${link.shareId}`,
+            Boolean(link.url),
           )
         : {}),
       buildLabel: `Build ${link.buildNumber}`,

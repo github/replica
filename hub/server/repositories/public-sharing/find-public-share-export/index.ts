@@ -27,7 +27,12 @@ export function findPublicShareExport(
             select: { kind: true, path: true, storageKey: true, byteLength: true },
           },
           prototype: {
-            select: { startPage: true, repository: { select: { githubRepositoryId: true } } },
+            select: {
+              startPage: true,
+              replica: true,
+              branchDeletedAt: true,
+              repository: { select: { githubRepositoryId: true, removedAt: true } },
+            },
           },
         },
       },

@@ -18,19 +18,14 @@ type PublicShareExportLink = NonNullable<Awaited<ReturnType<typeof findPublicSha
 
 const batchSize = 4
 
-async function createOnce(
-  storage: PublicShareExportStorage,
-  key: string,
-  bytes: Buffer,
-  contentType: string,
-  maximumBytes: number,
-) {
-  const created = await storage.create(key, bytes, contentType)
+async function createFile(storage: PublicShareExportStorage, key: string, bytes: Buffer) {
+  const created = await storage.create(key, bytes, "application/octet-stream")
   if (created.status === "ok") return
-  if (created.status !== "already-exists")
+  if (created.status !== "already-exists") {
     throw new PublicShareExportError("destination-unavailable")
+  }
   // A retry finds its own earlier write; anything else at this key is a conflict.
-  const existing = await storage.read(key, maximumBytes)
+  const existing = await storage.read(key, maximumPublicShareFileBytes)
   if (existing.status !== "ok") throw new PublicShareExportError("destination-unavailable")
   if (!existing.bytes.equals(bytes)) throw new PublicShareExportError("destination-conflict")
 }
@@ -47,6 +42,10 @@ export async function copyPublicShareFiles(
   link: PublicShareExportLink,
 ) {
   const { build } = link
+  const { prototype } = build
+  if (prototype.replica || prototype.branchDeletedAt || prototype.repository.removedAt) {
+    throw new PublicShareExportError("ineligible-build")
+  }
   const address = await isPublicShareEligible(database, {
     id: build.id,
     githubWorkflowRunId: build.githubWorkflowRunId,
@@ -67,7 +66,7 @@ export async function copyPublicShareFiles(
   await runInBatches(unique, batchSize, async ({ sha256, bytes }) => {
     const key = publicShareStorageKey(link.publicId, { kind: "file", sha256 })
     if (!key) throw new PublicShareExportError("invalid-package")
-    await createOnce(storage, key, bytes, "application/octet-stream", maximumPublicShareFileBytes)
+    await createFile(storage, key, bytes)
   })
 
   const manifest = publicShareManifestSchema.safeParse({
@@ -83,11 +82,32 @@ export async function copyPublicShareFiles(
   })
   const key = publicShareStorageKey(link.publicId, { kind: "manifest" })
   if (!manifest.success || !key) throw new PublicShareExportError("invalid-package")
-  await createOnce(
-    storage,
+  const created = await storage.create(
     key,
     Buffer.from(JSON.stringify(manifest.data)),
     "application/json",
-    maximumPublicShareManifestBytes,
   )
+  if (created.status === "ok") return
+  if (created.status !== "already-exists") {
+    throw new PublicShareExportError("destination-unavailable")
+  }
+  // A retry keeps the manifest an earlier attempt wrote. Its entry may differ if the start page
+  // changed in between, but it must index the same files under the same mount.
+  const existing = await storage.read(key, maximumPublicShareManifestBytes)
+  if (existing.status !== "ok") throw new PublicShareExportError("destination-unavailable")
+  let saved: unknown
+  try {
+    saved = JSON.parse(existing.bytes.toString("utf8"))
+  } catch {
+    throw new PublicShareExportError("destination-conflict")
+  }
+  const parsed = publicShareManifestSchema.safeParse(saved)
+  if (
+    !parsed.success ||
+    parsed.data.shareId !== manifest.data.shareId ||
+    parsed.data.mount !== manifest.data.mount ||
+    JSON.stringify(parsed.data.files) !== JSON.stringify(manifest.data.files)
+  ) {
+    throw new PublicShareExportError("destination-conflict")
+  }
 }
