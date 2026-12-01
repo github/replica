@@ -304,6 +304,24 @@ describe("public share exports", () => {
     })
   })
 
+  it("revokes export links once the prototype's branch becomes the default branch", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    await hub.synchronize(link.id)
+    await prisma.repository.update({
+      where: { id: target.repository.id },
+      data: { defaultBranch: "proto/checkout" },
+    })
+
+    await recoverPublicShareExports(prisma, () => Promise.resolve())
+    await hub.synchronize(link.id)
+
+    expect(hub.exports.json(`shares/${link.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+  })
+
   it("revokes during the request and keeps retrying when the policy cannot be written", async () => {
     const target = await createExportTarget()
     const hub = await startSharing(target)

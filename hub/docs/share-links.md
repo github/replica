@@ -68,7 +68,7 @@ Every policy change advances a revision on the link. A writer rereads the link a
 
 Scheduled work keeps storage in step with Hub's records:
 
-- Every minute, recovery re-enqueues export work that hasn't finished, such as an export whose enqueue failed or whose retries ran out. It also revokes export links whose prototype branch was deleted, became a replica or lost its repository, and moves every link revoked outside a revoke request, such as by disabling the hosted policy or losing repository access, to **Revoking** so its revoked policy is written. These links therefore stop within about a minute. An export still pending an hour after creation fails.
+- Every minute, recovery re-enqueues export work that hasn't finished, such as an export whose enqueue failed or whose retries ran out. It also revokes export links whose prototype branch was deleted or became the default branch, whose prototype became a replica, or whose repository was removed, and moves every link revoked outside a revoke request, such as by disabling the hosted policy or losing repository access, to **Revoking** so its revoked policy is written. These links therefore stop within about a minute. An export still pending an hour after creation fails.
 - Every hour, cleanup deletes the copied files, manifest and policy of links revoked, failed or expired more than an hour earlier. Copied files are therefore gone within a few hours, and always within 24 hours while the scheduled worker runs. The Hub record stays for history.
 
 These jobs need the export settings on the worker processes. While exports are off, Hub writes nothing to export storage, so a revocation made then reaches the reader only after exports are turned on again. To stop every public link at once, remove the reader.

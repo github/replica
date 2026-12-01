@@ -30,8 +30,11 @@ export function findPublicShareExport(
             select: {
               startPage: true,
               replica: true,
+              branchName: true,
               branchDeletedAt: true,
-              repository: { select: { githubRepositoryId: true, removedAt: true } },
+              repository: {
+                select: { githubRepositoryId: true, removedAt: true, defaultBranch: true },
+              },
             },
           },
         },

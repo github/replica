@@ -43,7 +43,12 @@ export async function copyPublicShareFiles(
 ) {
   const { build } = link
   const { prototype } = build
-  if (prototype.replica || prototype.branchDeletedAt || prototype.repository.removedAt) {
+  if (
+    prototype.replica ||
+    prototype.branchDeletedAt ||
+    prototype.repository.removedAt ||
+    prototype.branchName === prototype.repository.defaultBranch
+  ) {
     throw new PublicShareExportError("ineligible-build")
   }
   const address = await isPublicShareEligible(database, {
