@@ -46,6 +46,7 @@ describe("readPrivatePreviewWriterSettings()", () => {
     expect(readPrivatePreviewWriterSettings(filesystemEnvironment)).toEqual({
       repositoryIds: ["901"],
       storage: { provider: "filesystem", directory: "/srv/replica/artifacts-private" },
+      sourceDirectory: "/srv/replica/artifacts",
     })
   })
 

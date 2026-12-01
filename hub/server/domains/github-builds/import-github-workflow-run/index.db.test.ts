@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto"
 import { once } from "node:events"
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises"
 import { createServer, request as httpRequest, type RequestListener } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -28,11 +28,11 @@ import { createGitHubWebhookRouteDependencies } from "../../../routes/api/github
 import { createPrivatePreviewReader } from "../../../routes/private-preview-reader"
 import { createZipArchive } from "../../../test/create-zip-archive"
 import { privatePreviewAddress } from "../../../utils/private-preview-address"
-import { createArtifactStorage } from "../../artifacts/create-artifact-storage"
 import type { ArtifactStorage } from "../../artifacts/create-artifact-storage/types"
 import { extractDistPackage } from "../../build-artifacts/extract-dist-package"
 import { readBuildPreviewFile } from "../../build-preview/read-build-preview-file"
 import { createPrivatePreviewAuthority } from "../../private-preview/create-authority"
+import { createPrivatePreviewWriter } from "../../private-preview/create-private-preview-writer"
 import { readPrivatePreviewWriterSettings } from "../../private-preview/read-writer-settings"
 import {
   readerAuthorizePath,
@@ -343,33 +343,47 @@ async function listenBehindProxy(origin: string, app: RequestListener) {
 describe("importGitHubWorkflowRun", () => {
   describe("private preview publishing", () => {
     it.runIf(process.platform === "linux")(
-      "publishes the served files to a configured filesystem directory",
+      "keeps the ordinary Build when the filesystem destination is missing and publishes it on retry",
       async () => {
         const fixture = await createPrototypeFixture()
         const { repositoryId, id } = fixture.run
-        const directory = await mkdtemp(join(tmpdir(), "replica-private-preview-"))
-        onTestFinished(() => rm(directory, { recursive: true, force: true }))
-        const writer = readPrivatePreviewWriterSettings({
+        const root = await mkdtemp(join(tmpdir(), "replica-private-preview-"))
+        onTestFinished(() => rm(root, { recursive: true, force: true }))
+        const ordinary = join(root, "artifacts")
+        const directory = join(root, "private-previews")
+        await mkdir(ordinary)
+        const settings = readPrivatePreviewWriterSettings({
           ARTIFACT_STORAGE_PROVIDER: "filesystem",
-          ARTIFACT_STORAGE_DIRECTORY: `${directory}-ordinary`,
+          ARTIFACT_STORAGE_DIRECTORY: ordinary,
           HUB_PRIVATE_PREVIEW_WRITE_ENABLED: "true",
           HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: String(repositoryId),
           HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY: directory,
         })
-        if (!writer) throw new Error("Missing test preview writer settings.")
+        if (!settings) throw new Error("Missing test preview writer settings.")
         const asset = Buffer.from([0, 255, 9])
         fixture.packages.set(
           distArtifactName,
           privatePreviewPackage(`/previews/github/${repositoryId}/${id}/`, asset),
         )
 
-        await fixture.importRun(undefined, {
-          repositoryId: String(repositoryId),
-          storage: await createArtifactStorage(writer.storage),
-        })
+        await expect(
+          fixture.importRun(undefined, createPrivatePreviewWriter(settings, String(repositoryId))),
+        ).rejects.toThrow("destination-unavailable")
+        const pending = await fixture.findBuild()
+        expect(pending).toMatchObject({ state: "successful", privatePreviewState: "pending" })
+
+        await mkdir(directory)
+        await fixture.importRun(
+          undefined,
+          createPrivatePreviewWriter(settings, String(repositoryId)),
+        )
 
         const build = await fixture.findBuild()
-        expect(build.privatePreviewState).toBe("ready")
+        expect(build).toMatchObject({
+          id: pending.id,
+          state: "successful",
+          privatePreviewState: "ready",
+        })
         const served = build.artifacts.filter(({ path }) =>
           ["dist/index.html", "dist/assets/app.bin"].includes(path),
         )

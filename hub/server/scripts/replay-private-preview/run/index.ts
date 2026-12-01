@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util"
 
-import { createArtifactStorage } from "../../../domains/artifacts/create-artifact-storage/index.ts"
 import { createConfiguredArtifactStorage } from "../../../domains/artifacts/create-configured-artifact-storage/index.ts"
+import { createPrivatePreviewWriter } from "../../../domains/private-preview/create-private-preview-writer/index.ts"
 import { publishGitHubBuildPreview } from "../../../domains/private-preview/publish-github-build-preview/index.ts"
 import { readPrivatePreviewWriterSettings } from "../../../domains/private-preview/read-writer-settings/index.ts"
 import { logLevels } from "../../../integrations/pino/constants.ts"
@@ -89,10 +89,7 @@ export async function runPrivatePreviewReplay(args: string[]) {
             database: prisma,
             logger,
             storage: await createConfiguredArtifactStorage(process.env),
-            privatePreviewWriter: {
-              repositoryId: address.repositoryId,
-              storage: await createArtifactStorage(preview.storage),
-            },
+            privatePreviewWriter: createPrivatePreviewWriter(preview, address.repositoryId),
           },
           buildId,
           address,

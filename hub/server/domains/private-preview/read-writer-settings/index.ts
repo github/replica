@@ -59,6 +59,7 @@ export function readPrivatePreviewWriterSettings(
         "HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY must not overlap ARTIFACT_STORAGE_DIRECTORY.",
       )
     }
+    return { repositoryIds, storage, sourceDirectory: source.directory }
   }
   if (
     source.provider === "azure-blob" &&
