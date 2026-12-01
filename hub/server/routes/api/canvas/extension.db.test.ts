@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { once } from "node:events"
-import { mkdir, rm } from "node:fs/promises"
+import { mkdir, readFile, rm } from "node:fs/promises"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
@@ -165,6 +165,32 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       .parse(await (await browser(approvalPath)).json())
     expect(approval.code).toBe(pairing.userCode)
     expect(approval.repository).toBe("local/example")
+
+    function canvas(path: string, body: unknown, method = "POST") {
+      return fetch(origin + path, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    }
+    // An untracked name starts like a tracked one, so the response cannot reveal tracked names.
+    const untracked = await canvas("/api/canvas/pairings", {
+      repository: "private/untracked",
+      renewable: true,
+    })
+    expect(untracked.status).toBe(201)
+    const untrackedPairing = z
+      .object({ userCode: z.string(), deviceCode: z.string() })
+      .parse(await untracked.json())
+    expect(
+      (await browser(`/api/canvas/approvals/${untrackedPairing.userCode}`, "POST")).status,
+    ).toBe(404)
+    expect(
+      await (
+        await canvas("/api/canvas/pairings/token", { device_code: untrackedPairing.deviceCode })
+      ).json(),
+    ).toEqual({ status: "pending" })
+
     expect((await browser(approvalPath, "POST")).status).toBe(200)
     expect(await extension.poll()).toEqual({ status: "approved" })
     expect(await extension.status({ register: false })).toMatchObject({
@@ -286,14 +312,91 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     expect(list.viewerId).toBe(userId)
     expect(list.connections.map(({ repository }) => repository)).toEqual(["local/example"])
     const id = list.connections[0]!.id
+    const credentialPath = join(
+      root,
+      "canvas-store",
+      `${createHash("sha256").update(`${origin}\nlocal/example`).digest("hex")}.json`,
+    )
+    const replacedRefresh = z
+      .object({ refreshToken: z.string() })
+      .parse(JSON.parse(await readFile(credentialPath, "utf8"))).refreshToken
     const original = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
     await prisma.canvasGrant.update({ where: { id }, data: { expiresAt: new Date(0) } })
     expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
     const renewed = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
     expect(renewed.tokenDigest).not.toBe(original.tokenDigest)
     expect(renewed.inactiveAt).toEqual(original.inactiveAt)
+    expect(renewed.refreshDigest).toBe(original.refreshDigest)
+    expect(renewed.pendingRefreshDigest).not.toBeNull()
 
-    expect((await browser(`/api/canvas/connections/${id}`, "DELETE")).status).toBe(204)
+    await prisma.canvasGrant.update({ where: { id }, data: { expiresAt: new Date(0) } })
+    expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
+    const promoted = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
+    expect(promoted.refreshDigest).toBe(renewed.pendingRefreshDigest)
+    expect(promoted.previousRefreshDigest).toBe(original.refreshDigest)
+
+    const unknownRefresh = `rr_${"u".repeat(43)}`
+    function audits() {
+      return prisma.securityAudit.count({
+        where: { action: "canvas_connection.renew", targetId: null },
+      })
+    }
+    const unknownAuditsBefore = await audits()
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const result = await canvas("/api/canvas/connection/renewal", {
+        refresh_token: unknownRefresh,
+      })
+      expect(result.status).toBe(401)
+    }
+    expect(await audits()).toBe(unknownAuditsBefore + 1)
+
+    expect(
+      (await canvas("/api/canvas/connection/renewal", { refresh_token: replacedRefresh })).status,
+    ).toBe(401)
+    expect((await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })).revokedAt).not.toBeNull()
+    expect(
+      await prisma.securityAudit.findFirst({
+        where: { action: "canvas_connection.revoke", targetId: String(id) },
+        select: { context: true },
+      }),
+    ).toMatchObject({ context: { reason: "refresh_token_reused" } })
+    expect(await extension.status({ register: false })).toMatchObject({ state: "disconnected" })
+
+    const repaired = await extension.pair()
+    expect((await browser(`/api/canvas/approvals/${repaired.userCode}`, "POST")).status).toBe(200)
+    expect(await extension.poll()).toEqual({ status: "approved" })
+    const [reconnected] = z
+      .object({ connections: z.array(z.object({ id: z.number() })) })
+      .parse(await (await browser("/api/canvas/connections")).json()).connections
+
+    // A second renewal with the current token supersedes the first pending token.
+    const currentRefresh = z
+      .object({ refreshToken: z.string() })
+      .parse(JSON.parse(await readFile(credentialPath, "utf8"))).refreshToken
+    async function renewWith(refreshToken: string) {
+      const response = await canvas("/api/canvas/connection/renewal", {
+        refresh_token: refreshToken,
+      })
+      expect(response.status).toBe(200)
+      return z.object({ refreshToken: z.string() }).parse(await response.json()).refreshToken
+    }
+    const supersededRefresh = await renewWith(currentRefresh)
+    await renewWith(currentRefresh)
+    expect(
+      (await canvas("/api/canvas/connection/renewal", { refresh_token: supersededRefresh })).status,
+    ).toBe(401)
+    expect(
+      (await prisma.canvasGrant.findUniqueOrThrow({ where: { id: reconnected!.id } })).revokedAt,
+    ).not.toBeNull()
+    expect(await extension.status({ register: false })).toMatchObject({ state: "disconnected" })
+
+    const replaced = await extension.pair()
+    expect((await browser(`/api/canvas/approvals/${replaced.userCode}`, "POST")).status).toBe(200)
+    expect(await extension.poll()).toEqual({ status: "approved" })
+    const [latest] = z
+      .object({ connections: z.array(z.object({ id: z.number() })) })
+      .parse(await (await browser("/api/canvas/connections")).json()).connections
+    expect((await browser(`/api/canvas/connections/${latest!.id}`, "DELETE")).status).toBe(204)
     expect(await (await browser("/api/canvas/connections")).json()).toEqual({
       viewerId: userId,
       connections: [],

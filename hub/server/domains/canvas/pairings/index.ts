@@ -16,6 +16,7 @@ import {
 } from "../../../repositories/canvas/pairings/index.ts"
 import { recordCanvasAudit } from "../../../repositories/canvas/record-audit/index.ts"
 import { issueCanvasGrant } from "../../../repositories/canvas/grants/index.ts"
+import { auditUnknownCanvasCredential } from "../audit-unknown-credential/index.ts"
 import type { CanvasAuthorization, CanvasBrowser } from "../authorization/index.ts"
 import {
   accessLifetime,
@@ -29,9 +30,8 @@ import {
 
 export function createCanvasPairings(database: PrismaClient, authority: CanvasAuthorization) {
   return {
+    // Starts for any well-formed name, so the response cannot reveal which repositories Hub tracks.
     async start(name: string, renewable: boolean) {
-      const repository = await findCanvasPairingRepository(database, name)
-      if (!repository) return null
       const deviceCode = canvasSecret()
       const refreshToken = renewable ? canvasSecret("rr_") : null
       const expiresAt = new Date(Date.now() + pairingLifetime)
@@ -41,7 +41,7 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
           await database.$transaction(async (transaction) => {
             await pruneExpiredCanvasPairings(transaction)
             const pairing = await createCanvasPairing(transaction, {
-              repositoryId: repository.id,
+              repositoryName: name,
               userCode,
               deviceDigest: canvasDigest(deviceCode),
               refreshDigest: refreshToken ? canvasDigest(refreshToken) : null,
@@ -51,7 +51,6 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
               action: "canvas_pairing.create",
               outcome: "SUCCESS",
               source: "canvas",
-              repositoryId: pairing.repositoryId,
               pairingId: pairing.id,
             })
           })
@@ -68,13 +67,14 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
     async approval(userCode: string, browser: CanvasBrowser, approve: boolean) {
       const pairing = await findPendingCanvasPairing(database, userCode)
       if (!pairing) return { status: "expired" } as const
-      if ((await authority.permission(browser.viewer, pairing.repository)) === "none") {
+      const repository = await findCanvasPairingRepository(database, pairing.repositoryName)
+      if (!repository || (await authority.permission(browser.viewer, repository)) === "none") {
         if (approve) {
           await recordCanvasAudit(database, {
             action: "canvas_pairing.approve",
             outcome: "DENIED",
             source: "browser",
-            repositoryId: pairing.repositoryId,
+            repositoryId: repository?.id,
             pairingId: pairing.id,
             actorMembershipId: browser.viewer.membershipId,
           })
@@ -83,13 +83,13 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
       }
       return authority.withRepository(
         browser.viewer,
-        pairing.repository,
+        repository,
         async (transaction) => {
           if (
             !(await confirmPendingCanvasPairing(
               transaction,
               pairing.id,
-              approve ? browser.sessionId : null,
+              approve ? { sessionId: browser.sessionId, repositoryId: repository.id } : null,
             ))
           ) {
             return { status: "expired" } as const
@@ -99,7 +99,7 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
               action: "canvas_pairing.approve",
               outcome: "SUCCESS",
               source: "browser",
-              repositoryId: pairing.repositoryId,
+              repositoryId: repository.id,
               pairingId: pairing.id,
               actorMembershipId: browser.viewer.membershipId,
             })
@@ -107,7 +107,7 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
           return {
             status: "ready",
             code: pairing.userCode,
-            repository: pairing.repository.nameWithOwner,
+            repository: repository.nameWithOwner,
             expiresAt: pairing.expiresAt.toISOString(),
           } as const
         },
@@ -115,16 +115,18 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
       )
     },
 
-    async consume(deviceCode: string) {
+    async consume(deviceCode: string, client: string) {
       const pairing = devicePattern.test(deviceCode)
         ? await findCanvasPairingByDevice(database, canvasDigest(deviceCode))
         : null
       async function deny(status: "expired" | "denied", actorMembershipId?: string) {
+        if (!pairing && !(await auditUnknownCanvasCredential(database, "pairing-consume", client)))
+          return { status }
         await recordCanvasAudit(database, {
           action: "canvas_pairing.consume",
           outcome: "DENIED",
           source: "canvas",
-          repositoryId: pairing?.repositoryId,
+          repositoryId: pairing?.repositoryId ?? undefined,
           pairingId: pairing?.id,
           actorMembershipId,
         })
@@ -134,57 +136,50 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
         return deny("expired")
       }
       if (!pairing.approvedAt) return { status: "pending" }
+      const repository = pairing.repository
+      if (!repository) return deny("expired")
       const reference = pairing.session && canvasAuthorityReference(pairing.session)
       const viewer = reference && (await readCanvasAuthority(database, reference))
       if (!viewer || !pairing.session) return deny("expired")
-      if ((await authority.permission(viewer, pairing.repository)) === "none") {
+      if ((await authority.permission(viewer, repository)) === "none") {
         return deny("denied", viewer.membershipId)
       }
       const sessionId = pairing.session.id
       const approvedAt = pairing.approvedAt
-      const result = await authority.withRepository(
-        viewer,
-        pairing.repository,
-        async (transaction) => {
-          const now = new Date()
-          if (!(await claimCanvasPairing(transaction, pairing.id, sessionId, now))) return null
+      const result = await authority.withRepository(viewer, repository, async (transaction) => {
+        const now = new Date()
+        if (!(await claimCanvasPairing(transaction, pairing.id, sessionId, now))) return null
 
-          const inactiveAt = pairing.refreshDigest
-            ? new Date(approvedAt.getTime() + inactiveLifetime)
-            : null
-          const accessToken = canvasSecret("rp_")
-          const grant = await issueCanvasGrant(transaction, {
-            membershipId: viewer.membershipId,
-            externalIdentityId: viewer.externalIdentityId,
-            providerRevisionId: viewer.providerRevisionId,
-            revocationRevision: viewer.revocationRevision,
-            repositoryId: pairing.repositoryId,
-            tokenDigest: canvasDigest(accessToken),
-            refreshDigest: pairing.refreshDigest,
-            expiresAt: new Date(now.getTime() + accessLifetime),
-            lastActiveAt: inactiveAt ? approvedAt : null,
-            inactiveAt,
-          })
-          await recordCanvasAudit(transaction, {
-            action: "canvas_pairing.consume",
-            outcome: "SUCCESS",
-            source: "canvas",
-            repositoryId: pairing.repositoryId,
-            pairingId: pairing.id,
-            actorMembershipId: viewer.membershipId,
-            connectionId: grant.id,
-          })
-          return {
-            status: "approved",
-            ...canvasCredentials(
-              grant,
-              accessToken,
-              pairing.repository.nameWithOwner,
-              viewer.login,
-            ),
-          }
-        },
-      )
+        const inactiveAt = pairing.refreshDigest
+          ? new Date(approvedAt.getTime() + inactiveLifetime)
+          : null
+        const accessToken = canvasSecret("rp_")
+        const grant = await issueCanvasGrant(transaction, {
+          membershipId: viewer.membershipId,
+          externalIdentityId: viewer.externalIdentityId,
+          providerRevisionId: viewer.providerRevisionId,
+          revocationRevision: viewer.revocationRevision,
+          repositoryId: repository.id,
+          tokenDigest: canvasDigest(accessToken),
+          refreshDigest: pairing.refreshDigest,
+          expiresAt: new Date(now.getTime() + accessLifetime),
+          lastActiveAt: inactiveAt ? approvedAt : null,
+          inactiveAt,
+        })
+        await recordCanvasAudit(transaction, {
+          action: "canvas_pairing.consume",
+          outcome: "SUCCESS",
+          source: "canvas",
+          repositoryId: repository.id,
+          pairingId: pairing.id,
+          actorMembershipId: viewer.membershipId,
+          connectionId: grant.id,
+        })
+        return {
+          status: "approved",
+          ...canvasCredentials(grant, accessToken, repository.nameWithOwner, viewer.login),
+        }
+      })
       return result ?? deny("expired")
     },
   }

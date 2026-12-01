@@ -200,6 +200,24 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
       })
     }
     expect((await refreshWith(otherClient.client_id, firstTokens.refresh_token)).status).toBe(400)
+    const firstConnection = await prisma.agentConnection.findFirstOrThrow({
+      where: { clientId: registered.client_id },
+    })
+    await prisma.agentConnection.update({
+      where: { id: firstConnection.id },
+      data: { revocationRevision: firstConnection.revocationRevision + 1 },
+    })
+    expect((await refreshWith(registered.client_id, firstTokens.refresh_token)).status).toBe(400)
+    expect(
+      await prisma.agentConnection.findUniqueOrThrow({ where: { id: firstConnection.id } }),
+    ).toMatchObject({
+      refreshDigest: firstConnection.refreshDigest,
+      tokenDigest: firstConnection.tokenDigest,
+    })
+    await prisma.agentConnection.update({
+      where: { id: firstConnection.id },
+      data: { revocationRevision: firstConnection.revocationRevision },
+    })
     const tokens = (await (
       await refreshWith(registered.client_id, firstTokens.refresh_token)
     ).json()) as { access_token: string; refresh_token: string }
@@ -235,6 +253,30 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
     const connectionId = listed.connections[0]!.id
     expect((await browser(`/api/agent-connections/${connectionId}`, "DELETE")).status).toBe(204)
     expect((await callMcp(tokens.access_token)).status).toBe(401)
+
+    // The token request must repeat the redirect URI the authorization request used.
+    const withoutRedirect = await fetch(
+      `${requestOrigin}/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: registered.client_id,
+        redirect_uri: redirectUri,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+      })}`,
+      { redirect: "manual" },
+    )
+    const withoutRedirectPath = `/api/agent-connections/authorizations/${withoutRedirect.headers.get("location")!.split("/").at(-1)}`
+    const withoutRedirectApproved = (await (
+      await browser(`${withoutRedirectPath}/approve`, "POST", { session: pending.session })
+    ).json()) as { redirectUrl: string }
+    const omittedRedirect = await requestTokens({
+      grant_type: "authorization_code",
+      client_id: registered.client_id,
+      code: new URL(withoutRedirectApproved.redirectUrl).searchParams.get("code")!,
+      code_verifier: verifier,
+    })
+    expect(omittedRedirect.status).toBe(400)
+    expect(await omittedRedirect.json()).toMatchObject({ error: "invalid_grant" })
 
     // An agent can also give up its own access through the standard revocation endpoint.
     const again = await fetch(
@@ -368,7 +410,7 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
       await prisma.securityAudit.count({
         where: { action: { in: ["agent_connection.approve", "agent_connection.revoke"] } },
       }),
-    ).toBe(5)
+    ).toBe(6)
   } finally {
     if (server.listening) {
       await new Promise<void>((resolve, reject) => {

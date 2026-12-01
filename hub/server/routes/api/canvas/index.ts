@@ -47,6 +47,10 @@ function accessToken(request: Request) {
   return header?.startsWith("Bearer ") ? header.slice(7) : ""
 }
 
+function client(request: Request) {
+  return canvasDigest(request.ip ?? "unknown")
+}
+
 function status(response: Response, code: number, error: string) {
   response.status(code).json({ error })
 }
@@ -152,7 +156,11 @@ export function canvasRoutes(
           "This code is expired or already used. Start a new connection in Copilot.",
         )
       } else if (result.status === "hidden") {
-        status(response, 404, "This repository is not available to your signed-in account.")
+        status(
+          response,
+          404,
+          "This repository is not connected to Hub or is not available to your signed-in account.",
+        )
       } else {
         const { code, repository, expiresAt } = result
         response.json({ code, repository, expiresAt })
@@ -225,10 +233,9 @@ export function canvasRoutes(
     return async (request, response, next) => {
       try {
         const { prisma } = await dependencies()
-        const subjectDigest = canvasDigest(request.ip ?? "unknown")
         const result = await reserveAuthenticationRateLimit(prisma, {
           operation,
-          subjectDigest,
+          subjectDigest: client(request),
           auditFirstDenial: false,
           limit: maximum,
           windowSeconds: 60,
@@ -320,10 +327,6 @@ export function canvasRoutes(
       const parsed = startSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
       const result = await pairings.start(parsed.data.repository, parsed.data.renewable === true)
-      if (!result) {
-        status(response, 404, "Canvas repository was not found.")
-        return
-      }
       response.status(201).json({
         ...result,
         verificationUrl: new URL(`/canvas/pair/${result.userCode}`, applicationOrigin).href,
@@ -337,7 +340,7 @@ export function canvasRoutes(
     handler(async (request, response, { pairings }) => {
       const parsed = pollSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
-      response.json(await pairings.consume(parsed.data.device_code))
+      response.json(await pairings.consume(parsed.data.device_code, client(request)))
     }),
   )
   router.post(
@@ -347,7 +350,7 @@ export function canvasRoutes(
     handler(async (request, response, { connections }) => {
       const parsed = renewalSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
-      scopedResult(response, await connections.renew(parsed.data.refresh_token))
+      scopedResult(response, await connections.renew(parsed.data.refresh_token, client(request)))
     }),
   )
   router.delete(
@@ -357,7 +360,7 @@ export function canvasRoutes(
     handler(async (request, response, { connections }) => {
       const parsed = renewalSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
-      await connections.revokeDevice(parsed.data.refresh_token, true)
+      await connections.revokeDevice(parsed.data.refresh_token, true, client(request))
       response.status(204).end()
     }),
   )
@@ -394,7 +397,7 @@ export function canvasRoutes(
     "/connection",
     limit("canvas-revoke", 60),
     handler(async (request, response, { connections }) => {
-      if (await connections.revokeDevice(accessToken(request), false)) {
+      if (await connections.revokeDevice(accessToken(request), false, client(request))) {
         response.status(204).end()
       } else {
         scopedResult(response, { status: "unauthorized" })

@@ -1,4 +1,5 @@
 import {
+  CustomOAuthError,
   InvalidClientMetadataError,
   InvalidClientError,
   InvalidGrantError,
@@ -7,6 +8,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/auth/errors.js"
 import type { OAuthServerProvider } from "@modelcontextprotocol/sdk/server/auth/provider.js"
 
+import { loopbackHosts, privateUseRedirectSchemes } from "./constants.ts"
 import type { AgentOAuthService } from "./types.ts"
 
 function clientInformation(client: { id: string; name: string; redirectUris: string[] }) {
@@ -37,6 +39,20 @@ export function agentOAuthProvider(service: AgentOAuthService): OAuthServerProvi
           throw new InvalidClientMetadataError(
             "Use at most 10 redirect URIs of up to 2048 bytes each.",
           )
+        for (const uri of redirectUris) {
+          const url = URL.canParse(uri) ? new URL(uri) : null
+          const allowed =
+            url &&
+            !uri.includes("#") &&
+            (url.protocol === "https:" ||
+              (url.protocol === "http:" && loopbackHosts.has(url.hostname)) ||
+              privateUseRedirectSchemes.has(url.protocol))
+          if (!allowed)
+            throw new CustomOAuthError(
+              "invalid_redirect_uri",
+              "Redirect URIs must use HTTPS, a loopback HTTP address, or a supported app scheme, without a fragment.",
+            )
+        }
         const client = {
           id: (metadata as { client_id?: string }).client_id ?? crypto.randomUUID(),
           name: (metadata.client_name ?? "Coding agent").slice(0, 200),

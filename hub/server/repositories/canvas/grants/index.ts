@@ -10,7 +10,11 @@ export function issueCanvasGrant(
 }
 
 function refreshableCanvasGrant(refreshDigest: string, now: Date) {
-  return { refreshDigest, revokedAt: null, inactiveAt: { gt: now } }
+  return {
+    OR: [{ refreshDigest }, { pendingRefreshDigest: refreshDigest }],
+    revokedAt: null,
+    inactiveAt: { gt: now },
+  }
 }
 
 export function findCanvasGrant(
@@ -44,21 +48,38 @@ export async function verifyCanvasAccess(
   return result.count === 1
 }
 
+// Renewal with the current refresh token stages a new pending one and keeps the current one valid,
+// so a client that lost the response can retry. Renewal with the pending token makes it current.
+// Either way the replaced token becomes previous, which revokes the grant if it is presented again.
 export async function rotateCanvasAccess(
   database: Prisma.TransactionClient,
   id: number,
   refreshDigest: string,
-  tokenDigest: string,
+  credentials: { tokenDigest: string; nextRefreshDigest: string },
   accessLifetime: number,
 ) {
   const now = new Date()
-  const where = { id, ...refreshableCanvasGrant(refreshDigest, now) }
-  const active = await database.canvasGrant.findFirst({ where, select: { inactiveAt: true } })
-  if (!active?.inactiveAt) return null
+  const active = await database.canvasGrant.findFirst({
+    where: { id, ...refreshableCanvasGrant(refreshDigest, now) },
+    select: { inactiveAt: true, refreshDigest: true, pendingRefreshDigest: true },
+  })
+  if (!active?.inactiveAt || !active.refreshDigest) return null
   const expiresAt = new Date(Math.min(now.getTime() + accessLifetime, active.inactiveAt.getTime()))
+  const promoted = active.refreshDigest !== refreshDigest
   const [updated] = await database.canvasGrant.updateManyAndReturn({
-    where,
-    data: { tokenDigest, expiresAt },
+    where: promoted
+      ? { id, refreshDigest: active.refreshDigest, pendingRefreshDigest: refreshDigest }
+      : { id, refreshDigest },
+    data: {
+      tokenDigest: credentials.tokenDigest,
+      pendingRefreshDigest: credentials.nextRefreshDigest,
+      ...(promoted
+        ? { refreshDigest, previousRefreshDigest: active.refreshDigest }
+        : active.pendingRefreshDigest
+          ? { previousRefreshDigest: active.pendingRefreshDigest }
+          : {}),
+      expiresAt,
+    },
     select: { id: true, expiresAt: true, inactiveAt: true },
   })
   return updated ?? null

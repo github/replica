@@ -8,6 +8,7 @@ import { normalizeHubOrigin } from "../normalize-hub-origin/index.mjs"
 import { readHubObject } from "../read-hub-object/index.mjs"
 import { readHubError } from "../read-hub-error/index.mjs"
 import { githubLoginPattern } from "../identity-patterns/index.mjs"
+const refreshPattern = /^rr_[A-Za-z0-9_-]{43}$/
 function connectionViewer(connection) {
   if (connection.viewerId == null) return {}
   if (
@@ -97,6 +98,12 @@ export function createHubClient(context, options = {}) {
       !Number.isFinite(Date.parse(value.expiresAt))
     )
       throw new Error("Hub returned invalid repository credentials.")
+    // Renewal rotates the refresh token, and Hub revokes the connection if the old one returns.
+    if (value.refreshToken != null) {
+      if (typeof value.refreshToken !== "string" || !refreshPattern.test(value.refreshToken))
+        throw new Error("Hub returned an invalid refresh credential.")
+      refreshToken = value.refreshToken
+    }
     await store.write(credentialFile(repository), {
       origin: origin.origin,
       repository,
@@ -519,8 +526,7 @@ export function createHubClient(context, options = {}) {
         })
         if (
           result.refreshToken != null &&
-          (typeof result.refreshToken !== "string" ||
-            !/^rr_[A-Za-z0-9_-]{43}$/.test(result.refreshToken))
+          (typeof result.refreshToken !== "string" || !refreshPattern.test(result.refreshToken))
         )
           throw new Error("Hub returned an invalid refresh credential.")
         if (typeof result.verificationUrl !== "string" || typeof result.userCode !== "string")

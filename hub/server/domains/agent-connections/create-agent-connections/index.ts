@@ -8,6 +8,7 @@ import { createAgentClient } from "../../../repositories/agent-clients/create-ag
 import { findAgentClient } from "../../../repositories/agent-clients/find-agent-client/index.ts"
 import { lockAgentClientLifecycle } from "../../../repositories/agent-clients/lock-agent-client-lifecycle/index.ts"
 import { createAgentConnection } from "../../../repositories/agent-connections/create-agent-connection/index.ts"
+import { findRefreshableAgentConnection } from "../../../repositories/agent-connections/find-refreshable-agent-connection/index.ts"
 import { listAgentConnections } from "../../../repositories/agent-connections/list-agent-connections/index.ts"
 import { recordAgentConnectionAudit } from "../../../repositories/agent-connections/record-agent-connection-audit/index.ts"
 import { revokeAgentConnection } from "../../../repositories/agent-connections/revoke-agent-connection/index.ts"
@@ -139,8 +140,7 @@ export function createAgentConnections(database: PrismaClient) {
         await lockAgentClientLifecycle(transaction, "authorize")
         const claimed = await claimAgentAuthorization(transaction, clientId, canvasDigest(code))
         const session = claimed?.session
-        if (!claimed || !session || (redirectUri && redirectUri !== claimed.redirectUri))
-          return null
+        if (!claimed || !session || redirectUri !== claimed.redirectUri) return null
         if (session.endedAt || session.expiresAt <= new Date()) return null
         const reference = canvasAuthorityReference(session)
         const viewer = reference && (await readCanvasAuthority(transaction, reference))
@@ -164,20 +164,22 @@ export function createAgentConnections(database: PrismaClient) {
 
     async refresh(clientId: string, refreshToken: string) {
       if (!refreshPattern.test(refreshToken)) return null
+      const refreshDigest = canvasDigest(refreshToken)
       const tokens = issueTokens()
       return database.$transaction(async (transaction) => {
-        const connection = await rotateAgentConnection(transaction, {
+        await lockAgentClientLifecycle(transaction, "authorize")
+        const current = await findRefreshableAgentConnection(transaction, clientId, refreshDigest)
+        const reference = current && canvasAuthorityReference(current)
+        if (!reference || !(await readCanvasAuthority(transaction, reference))) return null
+        const rotated = await rotateAgentConnection(transaction, {
           clientId,
-          refreshDigest: canvasDigest(refreshToken),
+          refreshDigest,
           tokenDigest: tokens.tokenDigest,
           nextRefreshDigest: tokens.refreshDigest,
           expiresAt: tokens.expiresAt,
           inactiveAt: tokens.inactiveAt,
         })
-        const reference = connection && canvasAuthorityReference(connection)
-        const viewer = reference && (await readCanvasAuthority(transaction, reference))
-        if (!viewer) return null
-        return tokenResponse(tokens)
+        return rotated ? tokenResponse(tokens) : null
       })
     },
 

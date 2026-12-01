@@ -5,6 +5,7 @@ import { z } from "zod"
 import {
   AdmissionDeniedError,
   AdmissionUnavailableError,
+  SessionTerminationConflictError,
 } from "../../../../../domains/admission/errors.ts"
 import { AuthenticationProofError } from "../../../../../domains/authentication/errors.ts"
 import { createOpaqueValue } from "../../../../../domains/authentication/create-opaque-value/index.ts"
@@ -122,6 +123,13 @@ export function get(
         sessionDigest: hashAuthenticationValue(sessionValue),
         sessionId: randomUUID(),
       })
+      const previousSessionValues = new Set([
+        readCookie(request, hubSessionCookieName),
+        dependencies.secureCookie ? readCookie(request, secureHubSessionCookieName) : null,
+      ])
+      for (const value of previousSessionValues) {
+        if (value) await dependencies.endSession(hashAuthenticationValue(value))
+      }
       const returnTo =
         completed.purpose === "SIGN_IN"
           ? readCanvasSignInReturn(request, browserBinding.data)
@@ -156,6 +164,20 @@ export function get(
             readHubSessionCookie(request)
               ? "Verification is temporarily unavailable. Return to Hub settings and start the administrator action again."
               : "Sign-in is temporarily unavailable. Return to Replica Hub and start sign-in again.",
+          )
+        return
+      }
+      if (error instanceof SessionTerminationConflictError) {
+        response.setHeader(
+          "Set-Cookie",
+          clearAuthenticationCookie(browserCookie, dependencies.secureCookie),
+        )
+        response.setHeader("Retry-After", "1")
+        response
+          .status(503)
+          .type("text/plain")
+          .send(
+            "Sign-in is temporarily unavailable. Return to Replica Hub and start sign-in again.",
           )
         return
       }

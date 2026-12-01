@@ -1,3 +1,5 @@
+import type { Logger } from "pino"
+
 import type { GitHubRepositoryAccessEvidence } from "../types.ts"
 
 export interface GitHubAuthenticationPublicConfiguration {
@@ -13,6 +15,7 @@ export interface CreateGitHubUserAuthenticationAdapterInput {
   fetch?: typeof globalThis.fetch
   /** Enables repository-access admission for members of this App installation. */
   installationId?: number
+  logger?: Pick<Logger, "warn">
   publicConfiguration: unknown
 }
 

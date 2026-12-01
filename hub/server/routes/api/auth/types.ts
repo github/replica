@@ -66,6 +66,8 @@ export interface AuthenticationCallbackDependencies extends RateLimitDependencie
     | "REVOKE_ADMINISTRATOR"
     | null
   >
+  /** Ends a session the browser presented before this sign-in replaces its cookie. */
+  endSession(sessionDigest: string): Promise<boolean>
   admit(input: {
     proof: AuthenticationProofResult
     providerAssignment?: {

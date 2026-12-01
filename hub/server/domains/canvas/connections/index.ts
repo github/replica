@@ -14,6 +14,8 @@ import { canvasRepositoryId, lockCanvasGrant } from "../../../repositories/canva
 import { recordCanvasAudit } from "../../../repositories/canvas/record-audit/index.ts"
 import { readCanvasPrototype } from "../../../repositories/canvas/read-prototype/index.ts"
 import { readCanvasEvaluationContext } from "../../../repositories/canvas/read-evaluation-context/index.ts"
+import { revokeReusedCanvasGrant } from "../../../repositories/canvas/revoke-reused-canvas-grant/index.ts"
+import { auditUnknownCanvasCredential } from "../audit-unknown-credential/index.ts"
 import type { CanvasAuthorization, CanvasBrowser } from "../authorization/index.ts"
 import {
   accessLifetime,
@@ -213,12 +215,31 @@ export function createCanvasConnections(
       return result ?? ({ status: "unauthorized" } as const)
     },
 
-    async renew(secret: string) {
+    async renew(secret: string, client: string) {
       const refreshDigest = canvasDigest(secret)
-      const grant = refreshPattern.test(secret)
-        ? await findCanvasGrant(database, refreshDigest, true)
-        : null
+      const wellFormed = refreshPattern.test(secret)
+      const grant = wellFormed ? await findCanvasGrant(database, refreshDigest, true) : null
+      if (!grant && wellFormed) {
+        const reused = await database.$transaction(async (transaction) => {
+          const revoked = await revokeReusedCanvasGrant(transaction, refreshDigest)
+          if (revoked) {
+            await recordCanvasAudit(transaction, {
+              action: "canvas_connection.revoke",
+              outcome: "SUCCESS",
+              source: "canvas",
+              reason: "refresh_token_reused",
+              repositoryId: revoked.repositoryId,
+              connectionId: revoked.id,
+              actorMembershipId: revoked.membershipId,
+            })
+          }
+          return revoked
+        })
+        if (reused) return { status: "unauthorized" } as const
+      }
       async function deny(status: "unauthorized" | "forbidden", actorMembershipId?: string) {
+        if (!grant && !(await auditUnknownCanvasCredential(database, "renewal", client)))
+          return { status }
         await recordCanvasAudit(database, {
           action: "canvas_connection.renew",
           outcome: "DENIED",
@@ -240,11 +261,15 @@ export function createCanvasConnections(
         async (transaction) => {
           await lockCanvasGrant(transaction, grant.id, true)
           const accessToken = canvasSecret("rp_")
+          const refreshToken = canvasSecret("rr_")
           const renewed = await rotateCanvasAccess(
             transaction,
             grant.id,
             refreshDigest,
-            canvasDigest(accessToken),
+            {
+              tokenDigest: canvasDigest(accessToken),
+              nextRefreshDigest: canvasDigest(refreshToken),
+            },
             accessLifetime,
           )
           if (!renewed) return null
@@ -258,23 +283,28 @@ export function createCanvasConnections(
           })
           return {
             status: "ok",
-            data: canvasCredentials(
-              renewed,
-              accessToken,
-              grant.repository.nameWithOwner,
-              viewer.login,
-            ),
+            data: {
+              ...canvasCredentials(
+                renewed,
+                accessToken,
+                grant.repository.nameWithOwner,
+                viewer.login,
+              ),
+              refreshToken,
+            },
           } as const
         },
       )
       return result ?? deny("unauthorized")
     },
 
-    async revokeDevice(secret: string, refresh: boolean) {
+    async revokeDevice(secret: string, refresh: boolean, client: string) {
       return database.$transaction(async (transaction) => {
         const revoked = (refresh ? refreshPattern : accessPattern).test(secret)
           ? await revokeCanvasGrant(transaction, { digest: canvasDigest(secret), refresh })
           : null
+        if (!revoked && !(await auditUnknownCanvasCredential(transaction, "revoke", client)))
+          return false
         await recordCanvasAudit(transaction, {
           action: "canvas_connection.revoke",
           outcome: revoked ? "SUCCESS" : "DENIED",

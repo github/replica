@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from "vitest"
+
+import { agentOAuthProvider } from "."
+import type { AgentOAuthService } from "./types"
+
+function register(redirectUris: string[]) {
+  const registerClient = vi.fn((client: { id: string }) => Promise.resolve({ id: client.id }))
+  const provider = agentOAuthProvider({ registerClient } as unknown as AgentOAuthService)
+  return {
+    registerClient,
+    result: provider.clientsStore.registerClient!({ redirect_uris: redirectUris }),
+  }
+}
+
+describe("agentOAuthProvider()", () => {
+  it("registers the redirect URIs that coding agents send", async () => {
+    const redirectUris = [
+      "https://vscode.dev/redirect",
+      "http://127.0.0.1:33418/",
+      "http://localhost:3118/callback",
+      "http://[::1]:8787/callback",
+      "cursor://anysphere.cursor-mcp/oauth/callback",
+    ]
+    const { result } = register(redirectUris)
+
+    expect(await result).toMatchObject({ redirect_uris: redirectUris })
+  })
+
+  it.each([
+    "javascript:alert(1)",
+    "data:text/html,hello",
+    "file:///etc/passwd",
+    "vscode://callback",
+    "http://hub.example.com/callback",
+    "http://localhost.example.com/callback",
+    "https://agent.example.com/callback#fragment",
+    "not a url",
+  ])("rejects %s without saving the client", async (redirectUri) => {
+    const { registerClient, result } = register(["http://127.0.0.1/callback", redirectUri])
+
+    await expect(result).rejects.toMatchObject({ errorCode: "invalid_redirect_uri" })
+    expect(registerClient).not.toHaveBeenCalled()
+  })
+})
