@@ -46,7 +46,8 @@ describe("validateBuildScreenshot()", () => {
 
   it("refuses a chunk whose checksum does not match", async () => {
     const bytes = png(4, 3)
-    bytes.writeUInt8(bytes.readUInt8(bytes.length - 20) ^ 0xff, bytes.length - 20)
+    // The final byte belongs to IEND's checksum, so the compressed image data stays valid.
+    bytes.writeUInt8(bytes.readUInt8(bytes.length - 1) ^ 0xff, bytes.length - 1)
     await expect(validateBuildScreenshot(bytes, 4, 3)).resolves.toBe(false)
   })
 })
