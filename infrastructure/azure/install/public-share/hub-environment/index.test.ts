@@ -3,9 +3,22 @@ import { describe, expect, it } from "vitest"
 import type { PublicShareChoice } from "../../../../installer/types.ts"
 import { checkPublicShareChoice, hubShareInputs, PublicShareChoiceError } from "./index.ts"
 
+const githubSecret = (name: string) => ({
+  key_vault_id: "/subscriptions/sample/resourceGroups/sample/providers/Microsoft.KeyVault/vaults/sample",
+  secret_id: `https://sample.vault.azure.net/secrets/${name}/1`,
+})
 const customHub = {
   hub_application_origin: "https://replica.coreai.design",
+  github_app_id: "123",
+  github_client_id: "Iv23synthetic",
+  github_app_installation_id: "456",
+  github_provider_revision: 1,
   runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1" },
+  runtime_secret_references: {
+    GITHUB_APP_PRIVATE_KEY_BASE64: githubSecret("github-app-private-key"),
+    GITHUB_WEBHOOK_SECRET: githubSecret("github-webhook-secret"),
+    GITHUB_CLIENT_SECRET: githubSecret("github-client-secret"),
+  },
 }
 const generatedHub = { ...customHub, hub_application_origin: "https://sample-hub.example.eastus2.azurecontainerapps.io" }
 const share = {
@@ -40,7 +53,7 @@ describe("hubShareInputs", () => {
   })
 
   it("blocks a wizard-owned share setting saved as a Key Vault reference", () => {
-    const inputs = { ...customHub, runtime_secret_references: { HUB_PUBLIC_SHARE_ORIGIN: reference } }
+    const inputs = { ...customHub, runtime_secret_references: { ...customHub.runtime_secret_references, HUB_PUBLIC_SHARE_ORIGIN: reference } }
 
     expect(() => hubShareInputs(inputs)).toThrow(/Key Vault references for HUB_PUBLIC_SHARE_ORIGIN/)
   })

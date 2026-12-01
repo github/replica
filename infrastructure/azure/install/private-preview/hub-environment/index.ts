@@ -83,7 +83,8 @@ const githubSignIn = [
   "GITHUB_PROVIDER_REVISION",
 ] as const
 
-function signInConfigured(inputs: HubPreviewInputs) {
+// Every GitHub App and sign-in setting is supplied, directly or as a Key Vault reference.
+export function githubSignInConfigured(inputs: HubPreviewInputs) {
   const named: Record<string, unknown> = {
     GITHUB_APP_ID: inputs.github_app_id,
     GITHUB_CLIENT_ID: inputs.github_client_id,
@@ -94,8 +95,12 @@ function signInConfigured(inputs: HubPreviewInputs) {
     named[name] != null ||
     Boolean(inputs.runtime_environment_variables?.[name]?.trim()) ||
     name in (inputs.runtime_secret_references ?? {})
+  return githubSignIn.every(supplied)
+}
+
+function signInConfigured(inputs: HubPreviewInputs) {
   return (
-    githubSignIn.every(supplied) ||
+    githubSignInConfigured(inputs) ||
     inputs.runtime_environment_variables?.HUB_LOCAL_SIGN_IN?.trim() === "true" ||
     "HUB_LOCAL_SIGN_IN" in (inputs.runtime_secret_references ?? {})
   )

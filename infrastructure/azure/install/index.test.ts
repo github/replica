@@ -1777,9 +1777,23 @@ it("blocks a saved shared-site override for a Hub on a custom domain before appr
   const s = await scenario()
   await withSignIn(s)
   const filename = join(installationWorkspace(s.config, s.directory), "installation.tfvars.json")
+  const saved = JSON.parse(await readFile(filename, "utf8"))
+  const vault = `/subscriptions/${s.config.azure.subscriptionId}/resourceGroups/secrets/providers/Microsoft.KeyVault/vaults/service`
+  const secret = (name: string) => ({ key_vault_id: vault, secret_id: `https://service.vault.azure.net/secrets/${name}` })
+  // Complete GitHub sign-in, so only the override can block sharing.
   await writeFile(filename, JSON.stringify({
-    ...JSON.parse(await readFile(filename, "utf8")),
+    ...saved,
     hub_application_origin: "https://replica.coreai.design",
+    github_app_id: "123",
+    github_client_id: "Iv23synthetic",
+    github_app_installation_id: "456",
+    github_provider_revision: 1,
+    runtime_secret_references: {
+      ...saved.runtime_secret_references,
+      GITHUB_APP_PRIVATE_KEY_BASE64: secret("github-app-private-key"),
+      GITHUB_WEBHOOK_SECRET: secret("github-webhook-secret"),
+      GITHUB_CLIENT_SECRET: secret("github-client-secret"),
+    },
   }), { mode: 0o600 })
   delete s.config.privatePreview
   s.config.publicShare = { reader: "on", allowSharedSite: true }

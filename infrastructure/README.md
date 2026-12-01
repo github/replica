@@ -295,8 +295,8 @@ The wizard sets these Hub settings itself and replaces manual values: `HUB_PRIVA
 
 Public sharing lets signed-in Hub users give anyone a link to one Build. Hub copies the Build into a separate export storage, and a separate read-only reader serves the copy. [ADR 0003](../docs/adr/0003-public-sharing-export-reader.md) is the design and the [public share reader guide](../hub/docs/public-share-reader.md) describes the reader. Update asks for this setting after the private prototype service. Create keeps it off, because the choice depends on Hub's hostname, which exists only after the first release.
 
-- **Off** (default). Hub has no public sharing settings and the reader has no ingress. A configuration that never turned sharing on creates nothing, and no Terraform runs for it. After sharing has been on, Off keeps the reader as a placeholder without ingress, removes Hub's export grant, and keeps the export storage and every copied export.
-- **On.** Creates or updates the export storage, the reader and its grants, and Hub's export grant, then releases Hub with the sharing settings below.
+- **Off** (default). Hub has no public sharing settings and the reader has no ingress. A configuration that never turned sharing on creates nothing, and no Terraform runs for it, including after an attempt to turn it on stopped before creating anything. After sharing has been on, Off keeps the reader as a placeholder without ingress, removes Hub's export grant, and keeps the export storage and every copied export.
+- **On.** Creates or updates the export storage, the reader and its grants, and Hub's export grant, then releases Hub with the sharing settings below. Turning sharing on needs Hub's `HUB_APPLICATION_ORIGIN` and complete GitHub sign-in from [post-setup](#post-setup-configuration), because Hub refuses to share without them; local administrator sign-in alone is not enough. The installation always configures Hub's artifact storage. Update checks the choice against Hub's saved settings before saving it or changing Azure, and asks again if it doesn't fit.
 - **Remove** is the rollback. It deletes the reader app, its custom hostname, every reader grant and Hub's export grant, and turns sharing off in Hub. It keeps the export storage account, container and data, and the reader's resource group, environment and identity.
 
 Non-default choices are saved in the installation configuration as `publicShare`, for example `{ "reader": "on" }`. Non-interactive Update applies the saved choice. Rerunning Update with the same choice changes nothing except the image that Hub and the reader run.
@@ -329,7 +329,7 @@ The reader gets only its own settings: `PUBLIC_SHARE_GENERATED_ORIGIN`, `PUBLIC_
 
 **Turn sharing on in Staging.** After this change and the Hub change that reads these settings are released to Staging:
 
-1. Run `npm run setup:server`, choose **Update**, and select Staging's configuration.
+1. Confirm Staging's saved inputs have complete GitHub sign-in and `HUB_APPLICATION_ORIGIN`. Run `npm run setup:server`, choose **Update**, and select Staging's configuration.
 2. Choose **Public sharing: On** and leave the custom domain blank. Staging's Hub uses its generated hostname, so Update shows the shared-site warning; select the non-production option.
 3. Review and approve the deployment. Update creates the `<name>-share` resources, waits for the reader, releases Hub with the sharing settings, and prints the link origin.
 

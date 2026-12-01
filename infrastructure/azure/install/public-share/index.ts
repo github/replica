@@ -27,6 +27,7 @@ import {
   offShareChoice,
   readShareState,
   sameShareVariables,
+  stateHasResources,
   targetShareVariables,
   type ShareVariables,
 } from "./settings/index.ts"
@@ -129,7 +130,10 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
   })
   await terraform.init(await writeBackendFile(context, "public-share"))
   guard.verify(await terraform.rawState())
-  const current = readShareState(await terraform.stateSnapshot())
+  const snapshot = await terraform.stateSnapshot()
+  if (choice.reader !== "on" && !stateHasResources(snapshot))
+    return { inputs: hubShareInputs(inputs), finish: async () => [] }
+  const current = readShareState(snapshot)
   const output = () => terraform.output<ShareOutput>("share")
 
   const hubPrincipalId = await read(

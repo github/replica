@@ -69,6 +69,13 @@ export function needsShareRoot(choice: PublicShareChoice, stateExists: boolean) 
   return stateExists || choice.reader === "on"
 }
 
+// An earlier On can stop after seeding empty state; Off or Remove must not create resources then.
+export function stateHasResources(snapshot: unknown) {
+  const resources = (snapshot as { values?: { root_module?: { resources?: unknown } } } | null)
+    ?.values?.root_module?.resources
+  return Array.isArray(resources) && resources.length > 0
+}
+
 type StateResource = { address?: unknown; values?: { name?: unknown; ingress?: unknown[] } }
 
 // Reads `terraform show -json` of the public-share root.

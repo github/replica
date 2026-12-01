@@ -1,5 +1,9 @@
 import type { PublicShareChoice } from "../../../../installer/types.ts"
-import { hubOrigin, type HubPreviewInputs } from "../../private-preview/hub-environment/index.ts"
+import {
+  githubSignInConfigured,
+  hubOrigin,
+  type HubPreviewInputs,
+} from "../../private-preview/hub-environment/index.ts"
 
 // The wizard owns these Hub settings; manual values are replaced on every deployment.
 export const ownedHubShareSettings = [
@@ -74,10 +78,11 @@ export function checkPublicShareChoice(
   }
   rejectOwnedReferences(inputs, block)
   if (choice?.reader !== "on") return
+  // The installation always configures Hub's artifact storage; sharing also needs GitHub sign-in.
   const origin = hubOrigin(inputs)
-  if (!origin)
+  if (!origin || !githubSignInConfigured(inputs))
     block(
-      "turning on public sharing needs Hub's origin, HUB_APPLICATION_ORIGIN. Choose Off, run npm run setup:post to configure sign-in, then run Update and choose On.",
+      "turning on public sharing needs Hub's origin, HUB_APPLICATION_ORIGIN, and complete GitHub sign-in. Choose Off, run npm run setup:post to configure sign-in and the GitHub App, then run Update and choose On.",
     )
   const hubHost = new URL(origin!).hostname
   if (isGeneratedHost(hubHost) && !choice.allowSharedSite)

@@ -48,8 +48,25 @@ const exportAccountId = `/subscriptions/${subscriptionId}/resourceGroups/sample-
 const containerId = `${exportAccountId}/blobServices/default/containers/public-share-exports`
 const registryId = `/subscriptions/${subscriptionId}/resourceGroups/sample-hub-foundation/providers/Microsoft.ContainerRegistry/registries/sample`
 const vaultId = `/subscriptions/${subscriptionId}/resourceGroups/sample-hub-foundation/providers/Microsoft.KeyVault/vaults/samplevault`
+const githubSecret = (name: string) => ({
+  key_vault_id: vaultId,
+  secret_id: `https://samplevault.vault.azure.net/secrets/${name}/1`,
+})
+// Sharing needs complete GitHub sign-in; local administrator sign-in alone is not enough.
+const githubSignIn = {
+  github_app_id: "123",
+  github_client_id: "Iv23synthetic",
+  github_app_installation_id: "456",
+  github_provider_revision: 1,
+  runtime_secret_references: {
+    GITHUB_APP_PRIVATE_KEY_BASE64: githubSecret("github-app-private-key"),
+    GITHUB_WEBHOOK_SECRET: githubSecret("github-webhook-secret"),
+    GITHUB_CLIENT_SECRET: githubSecret("github-client-secret"),
+  },
+}
 const customHub = {
   hub_application_origin: "https://replica.coreai.design",
+  ...githubSignIn,
   runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1", HUB_LOCAL_SIGN_IN: "true" },
 }
 const generatedHub = { ...customHub, hub_application_origin: "https://sample-hub.example.eastus2.azurecontainerapps.io" }
@@ -70,9 +87,17 @@ const dnsReady: DnsResolver = {
   txt: async () => [["VERIFY123"]],
 }
 
-function stateSnapshot(current: Current | undefined) {
+function stateSnapshot(current: Current | undefined, emptyState: boolean) {
   if (!current) return { format_version: "1.0" }
-  const resources: unknown[] = []
+  if (emptyState) return { format_version: "1.0", values: { root_module: {} } }
+  // Export storage, environment, identity and group survive every mode.
+  const resources: unknown[] = [
+    "azurerm_resource_group.share",
+    "azurerm_storage_account.exports",
+    "azurerm_storage_container.exports",
+    "azurerm_container_app_environment.share",
+    "azurerm_user_assigned_identity.reader",
+  ].map((address) => ({ address, values: {} }))
   if (current.reader !== "absent")
     resources.push({
       address: "azurerm_container_app.reader[0]",
@@ -97,6 +122,7 @@ async function fixture({
   choice,
   current,
   orphaned = false,
+  emptyState = false,
   unexpectedReaderGrant = false,
   unmanagedHubGrant = false,
   readyAfterChecks = 1,
@@ -110,6 +136,8 @@ async function fixture({
   current?: Current
   // The share group exists without saved state.
   orphaned?: boolean
+  // Saved state exists but records no resources, as after an On that failed once state was seeded.
+  emptyState?: boolean
   unexpectedReaderGrant?: boolean
   // Hub can reach the export container through a grant the wizard does not manage.
   unmanagedHubGrant?: boolean
@@ -150,7 +178,7 @@ async function fixture({
   fake.terraform = ({ beforeApply }) => ({
     init: inits,
     rawState: async () => JSON.parse(blob!),
-    stateSnapshot: async () => stateSnapshot(current),
+    stateSnapshot: async () => stateSnapshot(current, emptyState),
     async output() {
       const enabled = live.reader === "enabled"
       return {
@@ -282,6 +310,17 @@ describe("preparePublicShare", () => {
     expect(uploads()).toEqual([])
   })
 
+  it("creates nothing for Off when saved state exists but records no resources", async () => {
+    const { prepare, applied, leases } = await fixture({ choice: { reader: "off" }, current: { reader: "absent" }, emptyState: true })
+
+    const prepared = await prepare(sharingHub)
+    await prepared.finish()
+
+    expect(applied).toEqual([])
+    expect(leases).toEqual([])
+    expect(prepared.inputs).toEqual(customHub)
+  })
+
   it.each([
     ["sharing stays off", undefined],
     ["sharing is turned on", on()],
@@ -315,6 +354,26 @@ describe("preparePublicShare", () => {
     const { prepare, inits, uploads } = await fixture({ choice: on() })
 
     await expect(prepare(generatedHub)).rejects.toThrow(/generated hostname/)
+    expect(inits).not.toHaveBeenCalled()
+    expect(uploads()).toEqual([])
+  })
+
+  it.each([
+    ["only local administrator sign-in", {
+      hub_application_origin: customHub.hub_application_origin,
+      runtime_environment_variables: customHub.runtime_environment_variables,
+    }],
+    ["the GitHub webhook secret missing", {
+      ...customHub,
+      runtime_secret_references: {
+        GITHUB_APP_PRIVATE_KEY_BASE64: githubSecret("github-app-private-key"),
+        GITHUB_CLIENT_SECRET: githubSecret("github-client-secret"),
+      },
+    }],
+  ])("refuses to turn on sharing with %s, before any change", async (_, inputs) => {
+    const { prepare, inits, uploads } = await fixture({ choice: on() })
+
+    await expect(prepare(inputs)).rejects.toThrow(/complete GitHub sign-in/)
     expect(inits).not.toHaveBeenCalled()
     expect(uploads()).toEqual([])
   })
