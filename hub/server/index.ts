@@ -206,7 +206,10 @@ try {
               authenticationEnvironment,
               authentication.currentSession,
               logger,
-              { scopeGitHubMembers: authenticationConfiguration.githubConfigured },
+              {
+                scopeGitHubMembers: authenticationConfiguration.githubConfigured,
+                ...(storage ? { artifactStorage: storage } : {}),
+              },
             )
             learnings = learningDependencies
             const agentApplicationOrigin = authenticationEnvironment.HUB_APPLICATION_ORIGIN
@@ -215,6 +218,7 @@ try {
                 applicationOrigin: agentApplicationOrigin,
                 databaseUrl,
                 learning: learningConfiguration,
+                ...(storage ? { artifactStorage: storage } : {}),
               }
             }
             if (decisionRuntimeConfiguration) {
@@ -286,6 +290,7 @@ try {
               githubReviewDirectory: repositoryCredentials
                 ? createReviewDirectory(repositoryCredentials)
                 : undefined,
+              deploymentReviewConsent: learningConfiguration?.reviewCommentConsent,
               onReviewCommentDeleted: (input) => learningDependencies.redactComment(input),
               previewBaseOrigin: previewConfigured
                 ? authenticationEnvironment.HUB_PREVIEW_ORIGIN

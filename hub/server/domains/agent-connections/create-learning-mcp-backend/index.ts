@@ -31,6 +31,11 @@ interface LearningSettings {
   staticDirectories: string[]
 }
 
+interface Screenshot {
+  data?: unknown
+  file?: unknown
+}
+
 interface StoredLearning {
   record: { id: string; state: string }
   status: { recallEligible: boolean }
@@ -73,6 +78,11 @@ export function createLearningMcpBackend(input: {
     received(receiptIds: string[]): Promise<void>
   }
   repository: { id: string; githubRepositoryId: bigint }
+  requestScore?(commitSha: string): Promise<void>
+  screenshots?: {
+    grantId(): Promise<string | null>
+    save(input: { grantId: string; bytes: Uint8Array }): Promise<void>
+  }
   serialize<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T>
   toAgentError: (code: string, message: string) => Error
 }) {
@@ -179,8 +189,9 @@ export function createLearningMcpBackend(input: {
       limit?: number
       session?: { id: string; label?: string }
     }) {
+      const screenshotsAllowed = Boolean(await input.screenshots?.grantId())
       const directory = await storeDirectory()
-      if (!directory) return { guidanceId: null, text: "", learnings: [] }
+      if (!directory) return { guidanceId: null, text: "", learnings: [], screenshotsAllowed }
       const store = directory
       function recall(taskArguments: string[]) {
         return run(store, [
@@ -201,24 +212,66 @@ export function createLearningMcpBackend(input: {
       }
       // Only the framed text was recorded as delivered, so the raw learnings stay out.
       return {
+        screenshotsAllowed,
         guidanceId: result.guidanceId,
         text: result.text,
         learnings: result.memories.map(({ id, deliveryId }) => ({ id, deliveryId })),
       }
     },
 
-    async reportUsage(report: { used: { before?: unknown; after?: unknown }[] }) {
-      if (report.used.some((item) => item.before !== undefined || item.after !== undefined))
+    async reportUsage(report: {
+      commitSha?: unknown
+      used: { before?: Screenshot; after?: Screenshot }[]
+    }) {
+      const screenshots = report.used.flatMap((item) =>
+        [item.before, item.after].filter((shot) => shot !== undefined),
+      )
+      if (screenshots.some((shot) => shot.file !== undefined))
+        throw toAgentError("invalid_input", "Hub accepts screenshots only as base64 data.")
+      if (screenshots.length > 0 && !input.screenshots)
         throw toAgentError(
           "unsupported",
-          "Hub does not accept screenshots yet. Report usage without them.",
+          "This Hub has no screenshot storage set up. Send the report without screenshots.",
         )
-      const directory = await storeDirectory()
-      if (!directory)
-        throw toAgentError("not_found", "This repository has no learnings to report on.")
-      return withPrivateFile(JSON.stringify(report), (file) =>
-        run(directory, ["report-usage", file]),
-      )
+      try {
+        return await input.serialize(async (signal) => {
+          const grantId =
+            screenshots.length > 0 ? ((await input.screenshots?.grantId()) ?? null) : null
+          if (screenshots.length > 0 && !grantId)
+            throw toAgentError(
+              "unsupported",
+              "Screenshots are not allowed for this repository. Send the report without them.",
+            )
+          const directory = await storeDirectory()
+          if (!directory)
+            throw toAgentError("not_found", "This repository has no learnings to report on.")
+          const result = await withPrivateFile(JSON.stringify(report), (file) =>
+            runCommand(
+              directory,
+              ["report-usage", file, ...(grantId ? ["--grant", grantId] : [])],
+              signal,
+            ),
+          )
+          // The store checked the images and the grant first, so Hub keeps only accepted bytes.
+          // Consent withdrawn meanwhile leaves nothing to keep; recovery deletes any late copy.
+          if (grantId && (await input.screenshots!.grantId()) === grantId) {
+            for (const shot of screenshots) {
+              await input.screenshots!.save({
+                grantId,
+                bytes: Buffer.from(String(shot.data), "base64"),
+              })
+            }
+          }
+          if (
+            typeof report.commitSha === "string" &&
+            /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(report.commitSha)
+          )
+            await input.requestScore?.(report.commitSha)
+          return result
+        })
+      } catch (error) {
+        throw safeLearningError(error)
+      }
     },
 
     async submitSession(session: { sessionId: string; pickAndPolishNotes?: SubmittedNote[] }) {

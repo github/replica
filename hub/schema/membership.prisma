@@ -4,12 +4,15 @@ model Membership {
   userId String @unique @map("user_id") @db.Uuid
 
   // Relations
+  screenshotConsentChanges   RepositoryEvaluationSetting[] @relation("ScreenshotConsentChangedBy")
   user                       User                        @relation(fields: [userId], references: [id], onDelete: Restrict)
   assignments                MembershipAssignment[]
   sessions                   HubSession[]
   sensitiveAuthorizations    SensitiveAuthorization[]
   repositoryAccessGrants     RepositoryAccessGrant[]
   copilotConnections         CopilotConnection[]
+  sharedLearnings            LearningShare[]               @relation("LearningShareSharedBy")
+  withdrawnLearningShares    LearningShare[]               @relation("LearningShareWithdrawnBy")
   learningRuns               LearningRun[]
   decisionTrainingJobs       DecisionTrainingJob[]
   decisionModelPromotions    DecisionModelPromotion[]

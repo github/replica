@@ -15,11 +15,11 @@ export function learningStoreArguments(store: {
       store.repositoryScope,
     )
   ) {
-    throw new Error("The repository learning scope must contain a GitHub or local Solo ID.")
+    throw new Error("The repository learning scope must contain a GitHub or local learning ID.")
   }
   const args = ["--dir", store.directory, "--repository", store.repositoryScope]
   if (store.repositoryId)
     return [...args, "--legacy-repository", `github.com/repositories/${store.repositoryId}`]
-  if (!store.soloStoreKey) throw new Error("A Solo store needs its inspected identity.")
+  if (!store.soloStoreKey) throw new Error("A local learning store needs its inspected identity.")
   return [...args, "--solo-store", store.soloStoreKey]
 }

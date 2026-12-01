@@ -37,21 +37,22 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
       })
 
       const today = new Date().toISOString().slice(0, 10)
+      const from = new Date(`${today.slice(0, 4)}-01-01`)
+      const through = new Date(today)
       const [overview, copilot, runSummary] = await Promise.all([
         dependencies.getOverview({
           repositoryId: repository.id,
           viewer: `human:${initial.login}`,
+          includeShareEligibility: administrator && initial.role === "ADMINISTRATOR",
         }),
         dependencies.getCopilot(),
         administrator ? dependencies.listRuns(repository.id) : null,
       ])
-      const activity =
-        overview.solo && !overview.localLearningSetupNeeded && !overview.loadError
-          ? await dependencies.listActivity(
-              repository.id,
-              new Date(`${today.slice(0, 4)}-01-01T00:00:00.000Z`),
-            )
-          : []
+      const activity = !overview.solo
+        ? await dependencies.listHostedActivity(repository.id, from, through, administrator)
+        : overview.localLearningSetupNeeded || overview.loadError
+          ? []
+          : await dependencies.listLocalActivity(repository.id, from, through)
       const current = await readLearningSession(request, dependencies)
       if (!current || current.membershipId !== initial.membershipId) {
         response.status(401).json({ code: "sign_in_required", error: "Sign in to continue." })
@@ -75,7 +76,7 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         copilot.state === "connected" &&
         (runSummary.active === null ||
           (runSummary.active.scheduled && runSummary.active.state === "QUEUED"))
-      const { administratorFollowUp, ...publicOverview } = overview
+      const { administratorFollowUp, canShareAcrossHub, ...publicOverview } = overview
       response.json({
         accessDenied: false,
         repository,
@@ -84,6 +85,11 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
           administerRepository: stillAdministrator,
         },
         permissions: {
+          share:
+            !!canShareAcrossHub &&
+            hubLearning &&
+            current.role === "ADMINISTRATOR" &&
+            stillAdministrator,
           viewEvidence: true,
           decide: stillAdministrator,
           requestRun: hubLearning && stillAdministrator && dependencies.requestRun !== undefined,
@@ -92,13 +98,18 @@ export function get(dependencies: LearningsRouteDependencies): RequestHandler {
         automaticRunsEnabled: dependencies.automaticRunsEnabled,
         usageCredits: hubLearning && stillAdministrator ? runSummary.usageCredits : null,
         runAvailable,
+        firstRunNeeded: runAvailable && runSummary.needsReviewConsent === true,
         ...publicOverview,
         loadError:
           [publicOverview.loadError, stillAdministrator && administratorFollowUp]
             .filter(Boolean)
             .join(" ") || null,
         runs: hubLearning && stillAdministrator ? runSummary.runs : [],
-        activity: overview.solo ? activity : [],
+        activity: activity.map((day) => {
+          if (!("runs" in day)) return day
+          const { lastRun, ...counts } = day
+          return stillAdministrator && lastRun ? { ...counts, lastRun } : counts
+        }),
         today,
       })
     } catch (error) {

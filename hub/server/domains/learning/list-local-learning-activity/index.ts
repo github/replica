@@ -20,6 +20,7 @@ const runSchema = z
 export async function listLocalLearningActivity(
   directory: string,
   from: Date,
+  through: Date,
 ): Promise<LearningActivityDay[]> {
   const path = resolve(directory, "activity.jsonl")
   let text: string
@@ -38,12 +39,14 @@ export async function listLocalLearningActivity(
   }
 
   const days = new Map<string, LearningActivityDay>()
+  const lastDate = through.toISOString().slice(0, 10)
   for (const line of text.split("\n")) {
     const run = parseRun(line)
     if (!run) continue
     const startedAt = new Date(run.startedAt).toISOString()
     if (new Date(startedAt) < from) continue
     const date = startedAt.slice(0, 10)
+    if (date > lastDate) continue
     const day = days.get(date)
     const latest = !day || startedAt >= day.startedAt
     days.set(date, {

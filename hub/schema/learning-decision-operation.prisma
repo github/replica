@@ -10,6 +10,7 @@ model LearningDecisionOperation {
 
   // Attribute columns
   learningId      String  @map("learning_id") @db.VarChar(255)
+  proposalId      String? @map("proposal_id") @db.VarChar(255)
   decision        String  @db.VarChar(20)
   repositoryScope String? @map("repository_scope") @db.VarChar(500)
   soloStoreKey    String? @map("solo_store_key") @db.VarChar(71)

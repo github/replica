@@ -228,12 +228,21 @@ export interface CopilotConnectionAudit extends SecurityAuditEvent {
 export interface LearningDecisionAudit extends SecurityAuditEvent {
   type: "learning_decision"
   actorMembershipId: string
-  decision: "accept" | "reject" | "retire" | "edit" | "reinstate"
+  decision:
+    "accept" | "reject" | "retire" | "edit" | "reinstate" | "apply_update" | "dismiss_update"
   learningId: string
   operationId: string
   outcome: "requested" | "succeeded" | "failed"
   reason?: string
   repositoryId: string
+}
+
+export interface LearningShareAudit extends SecurityAuditEvent {
+  type: "learning_share"
+  actorMembershipId: string
+  learningId: string
+  repositoryId: string
+  shared: boolean
 }
 
 export interface LearningRunAudit extends SecurityAuditEvent {
@@ -248,7 +257,12 @@ export interface LearningRunAudit extends SecurityAuditEvent {
 export interface RepositoryAdministrationDeniedAudit extends SecurityAuditEvent {
   type: "repository_administration_denied"
   actorMembershipId: string
-  operation: "learning_overview" | "learning_run" | "learning_decision" | "learning_settings"
+  operation:
+    | "learning_share"
+    | "learning_overview"
+    | "learning_run"
+    | "learning_decision"
+    | "learning_settings"
   reason: "authority_missing"
   repositoryId: string
 }
@@ -316,6 +330,7 @@ export type CreateSecurityAuditEvent =
   | AuthenticationProviderLifecycleAudit
   | AuthenticationProvidersReconcileFailedAudit
   | SessionRevocationAdvancedAudit
+  | LearningShareAudit
   | LearningDecisionAudit
   | LearningRunAudit
   | RepositoryAdministrationDeniedAudit

@@ -25,6 +25,7 @@ const providerSchema = z.unknown().transform((value, context) => {
 })
 const operationSchema = z.enum(["designate", "revoke"])
 const repositoryAdministrationOperationSchema = z.enum([
+  "learning_share",
   "learning_overview",
   "learning_run",
   "learning_decision",
@@ -102,6 +103,7 @@ function actorFor(record: SecurityAuditListRecord) {
     case "learning.run.failed":
     case "repository.administration.learning_overview.denied":
     case "repository.administration.learning_run.denied":
+    case "repository.administration.learning_share.denied":
     case "repository.administration.learning_decision.denied":
     case "decision.training.requested":
     case "decision.training.cancelled":
@@ -432,6 +434,7 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
     }
     case "repository.administration.learning_overview.denied":
     case "repository.administration.learning_run.denied":
+    case "repository.administration.learning_share.denied":
     case "repository.administration.learning_decision.denied":
     case "repository.administration.learning_settings.denied": {
       const parsed = z

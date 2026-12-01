@@ -14,6 +14,7 @@ const guidance = z
   .trim()
   .min(1)
   .refine((value) => Array.from(value).length <= 4000)
+const proposalId = z.string().regex(/^[a-z][a-z0-9]{1,15}_[A-Za-z0-9_-]{8,128}$/)
 const decisionSchema = z.discriminatedUnion("decision", [
   z
     .object({
@@ -49,6 +50,22 @@ const decisionSchema = z.discriminatedUnion("decision", [
     .object({
       decision: z.literal("reinstate"),
       digest,
+      reason: z.string().trim().min(1).max(500),
+    })
+    .strict(),
+  z
+    .object({
+      decision: z.literal("apply_update"),
+      proposalId,
+      title: z.string().trim().min(1).max(120).optional(),
+      content: guidance.optional(),
+      reason: z.string().trim().min(1).max(500),
+    })
+    .strict(),
+  z
+    .object({
+      decision: z.literal("dismiss_update"),
+      proposalId,
       reason: z.string().trim().min(1).max(500),
     })
     .strict(),

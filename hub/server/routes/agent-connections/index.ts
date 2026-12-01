@@ -1,3 +1,7 @@
+import { saveAgentScreenshot } from "../../domains/agent-connections/save-agent-screenshot/index.ts"
+import { createAgentScreenshot } from "../../repositories/agent-screenshots/create-agent-screenshot/index.ts"
+import { getRepositoryEvaluationSetting } from "../../repositories/evaluation-settings/get-repository-evaluation-setting/index.ts"
+import { recordLearningScoreRequest } from "../../repositories/learning-score-requests/record-learning-score-request/index.ts"
 import express from "express"
 import type { Request, RequestHandler, Response } from "express"
 import type { Logger } from "pino"
@@ -40,7 +44,7 @@ export function agentConnectionRoutes(
   getRepositoryPermission?: GetCanvasRepositoryPermission,
   logger?: Logger,
 ) {
-  const { applicationOrigin, databaseUrl, learning } = dependencies
+  const { applicationOrigin, databaseUrl, learning, artifactStorage } = dependencies
   const router = express.Router()
   const browserMutation = requireOrigin(applicationOrigin)
 
@@ -178,6 +182,7 @@ export function agentConnectionRoutes(
   router.post(
     mcpPath,
     requireAgentToken(applicationOrigin, service),
+    express.json({ limit: "32mb", strict: true }),
     handler(async (request, response) => {
       const id = String(request.params.repositoryId)
       const { prisma, authority } = await load()
@@ -211,12 +216,33 @@ export function agentConnectionRoutes(
             recordPickAndPolishNotesReceived(prisma, repository.id, receiptIds),
         },
         repository: { id: repository.id, githubRepositoryId: repository.githubRepositoryId },
+        async requestScore(commitSha) {
+          await recordLearningScoreRequest(prisma, { repositoryId: repository.id, commitSha })
+        },
         serialize: (operation) =>
           withLearningExecutionLock({
             databaseUrl,
             protectSessionAuthority: true,
             run: operation,
           }),
+        ...(artifactStorage
+          ? {
+              screenshots: {
+                grantId: async () => {
+                  const setting = await getRepositoryEvaluationSetting(prisma, repository.id)
+                  return setting?.enabled ? setting.screenshotGrantId : null
+                },
+                save: ({ grantId, bytes }: { grantId: string; bytes: Uint8Array }) =>
+                  saveAgentScreenshot(
+                    {
+                      create: (record) => createAgentScreenshot(prisma, record),
+                      storage: artifactStorage,
+                    },
+                    { repositoryId: repository.id, grantId, bytes },
+                  ),
+              },
+            }
+          : {}),
         toAgentError: (code, message) => new mcp.LearningError(code, message),
       })
       const server = mcp.createLearningMcpServer(backend, {

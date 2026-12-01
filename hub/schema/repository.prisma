@@ -4,7 +4,16 @@ model Repository {
   canvasId Int    @unique @default(autoincrement()) @map("canvas_id")
 
   // Relations
+  evaluationSetting          RepositoryEvaluationSetting?
+  agentScreenshots           AgentScreenshot[]
+  learningEvaluationRuns     LearningEvaluationRun[]
+  learningScoreRequests      LearningScoreRequest[]
+  learningVerifications      LearningReviewerVerification[]
+  learningUpdateRequests     LearningUpdateRequest[]
+  learningUpdateRuns         LearningUpdateRun[]
+  learningShares LearningShare[]
   learningRuns                       LearningRun[]
+  learningActivityDays               LearningActivityDay[]
   learningDecisionOperations         LearningDecisionOperation[]
   decisionModelConfiguration         DecisionModelConfiguration?
   decisionReviewSnapshot             DecisionReviewSnapshot?

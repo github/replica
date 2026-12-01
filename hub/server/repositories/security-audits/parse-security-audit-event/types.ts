@@ -28,6 +28,7 @@ import type {
   AllHubSessionsEndedAudit,
   SessionCreatedAudit,
   SessionEndedAudit,
+  LearningShareAudit,
   LearningDecisionAudit,
   LearningRunAudit,
   RepositoryAdministrationDeniedAudit,
@@ -73,6 +74,7 @@ export type ParsedSecurityAuditEvent =
       providerKeys: ProviderKey[]
     })
   | SessionRevocationAdvancedAudit
+  | LearningShareAudit
   | LearningDecisionAudit
   | LearningRunAudit
   | RepositoryAdministrationDeniedAudit

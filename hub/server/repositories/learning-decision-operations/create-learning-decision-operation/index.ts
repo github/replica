@@ -9,7 +9,9 @@ export function createLearningDecisionOperation(
     soloStoreKey: string | null
     actorMembershipId: string
     learningId: string
-    decision: "accept" | "reject" | "retire" | "edit" | "reinstate"
+    proposalId?: string
+    decision:
+      "apply_update" | "dismiss_update" | "accept" | "reject" | "retire" | "edit" | "reinstate"
   },
 ) {
   return database.learningDecisionOperation.create({ data: input })

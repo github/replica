@@ -8,9 +8,16 @@ import { LearningCommandError } from "../../../integrations/learning/run-learnin
 import { validatePrivateStorageRoot } from "../../../utils/validate-private-storage-root/index.ts"
 import { learningStoreArguments } from "../learning-store-arguments/index.ts"
 import { learningIdSchema } from "../learning-id/index.ts"
+import { summarizeLearningEvidence } from "../summarize-learning-evidence/index.ts"
 import { referenceSchema, resolveLearningReferences } from "../resolve-learning-references/index.ts"
 import type { ReviewCommentLearningSource } from "../review-comment-learning-source/types.ts"
-import type { LearningDecisionRecord, LearningEvidence } from "../types.ts"
+import type {
+  EarlierLearningGuidance,
+  ReportedLearningOutcome,
+  LearningUpdateSuggestion,
+  LearningDecisionRecord,
+  LearningEvidence,
+} from "../types.ts"
 
 const decisionSchema = z
   .object({
@@ -24,8 +31,11 @@ const decisionSchema = z
   .optional()
 const versionSchema = z
   .object({
-    version: z.number().int().positive(),
-    state: z.enum(["proposed", "accepted", "rejected", "retired"]),
+    version: z.number().int().positive().optional(),
+    state: z.enum(["proposed", "accepted", "rejected", "retired"]).optional(),
+    contentDigest: z.string().optional(),
+    title: z.string().optional(),
+    content: z.string().optional(),
     withheld: z.literal(true).optional(),
     updatedAt: z.string().optional(),
     proposal: z
@@ -53,6 +63,55 @@ const showSchema = z
   })
   .loose()
 
+const screenshotSchema = z
+  .object({
+    sha256: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+    route: z.string(),
+    consentGrantId: z.string().optional(),
+  })
+  .loose()
+const outcomesSchema = z
+  .object({
+    outcomes: z.array(
+      z
+        .object({
+          id: z.string().min(1),
+          usedLearningId: z.string().min(1),
+          version: z.number().int().positive(),
+          inputs: z.array(z.string()),
+          commitSha: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/),
+          prototypeId: z.string().optional(),
+          efficiency: z.number().int().min(1).max(4),
+          followed: z.enum(["followed", "not_followed", "unclear"]),
+          reasoning: z.string(),
+          issue: z.string().optional(),
+          scoredAt: z.string().min(1),
+          before: screenshotSchema.optional(),
+          after: screenshotSchema.optional(),
+        })
+        .loose(),
+    ),
+  })
+  .loose()
+const updatesSchema = z
+  .object({
+    updates: z.array(
+      z
+        .object({
+          id: z.string().min(1),
+          state: z.string(),
+          // The package leaves out wording whose scores may no longer be read.
+          issue: z.string().optional(),
+          title: z.string().optional(),
+          content: z.string().optional(),
+          reasoning: z.string().optional(),
+          support: z.array(z.string()),
+        })
+        .loose(),
+    ),
+  })
+  .loose()
+
 function login(identity: string | undefined) {
   return identity?.replace(/^(?:github|human):/, "") || null
 }
@@ -65,6 +124,11 @@ function decisions(versions: z.infer<typeof versionSchema>[]) {
   const result: LearningDecisionRecord[] = []
   let previous: z.infer<typeof versionSchema> | undefined
   for (const version of versions) {
+    // Damaged versions may have no trustworthy version number or state.
+    if (!version.version || !version.state) {
+      previous = version
+      continue
+    }
     const accepted = version.accepted
     if (version.state === "proposed" && !previous) {
       result.push({
@@ -84,10 +148,12 @@ function decisions(versions: z.infer<typeof versionSchema>[]) {
         version: version.version,
         state: "accepted",
         change:
-          accepted?.decision === "edit"
-            ? "edited"
-            : accepted?.decision === "reinstate"
-              ? "reinstated"
+          previous?.state === "rejected" ||
+          previous?.state === "retired" ||
+          accepted?.decision === "reinstate"
+            ? "reinstated"
+            : accepted?.decision === "edit"
+              ? "edited"
               : "accepted",
         by: login(accepted?.by?.id),
         at: accepted?.at ?? version.updatedAt ?? null,
@@ -131,7 +197,12 @@ export async function getLearningHistory(input: {
   soloStoreKey?: string
   staticDirectories: string[]
 }): Promise<{
+  sessions?: { supporting: number; opposing: number }
+  reviewableUpdate: boolean
   decisions: LearningDecisionRecord[]
+  outcomes: ReportedLearningOutcome[]
+  earlierGuidance: EarlierLearningGuidance<ReportedLearningOutcome>[]
+  updates: LearningUpdateSuggestion<ReportedLearningOutcome>[]
   evidence: LearningEvidence[]
   otherEvidenceCount: number
   contradictions: LearningEvidence[]
@@ -173,7 +244,61 @@ export async function getLearningHistory(input: {
       commandOptions,
     ),
   )
-  const history = decisions(shown.versions ?? [])
+  const versions = shown.versions ?? []
+  const history = decisions(versions)
+  const readable =
+    !shown.withheld &&
+    !versions.at(-1)?.withheld &&
+    !!versions.at(-1)?.contentDigest &&
+    versions.some((version) => version.state === "accepted" && !version.withheld)
+  const scored = !readable
+    ? []
+    : outcomesSchema
+        .parse(
+          await runLearningCommand(
+            ["outcomes", input.learningId, ...commonArguments],
+            commandOptions,
+          ),
+        )
+        .outcomes.filter(
+          (score) => !score.inputs.includes("screenshots") || score.before || score.after,
+        )
+  const wording = versions.at(-1)?.contentDigest
+  const outcomes = wording ? outcomesOf(scored, versions, wording) : []
+  const earlierGuidance = !readable || !wording ? [] : earlier(scored, versions, wording)
+  // Only an accepted learning can take new wording, so other states never show one.
+  const updates =
+    !readable || versions.at(-1)?.state !== "accepted"
+      ? []
+      : updatesSchema
+          .parse(
+            await runLearningCommand(
+              ["updates", input.learningId, ...commonArguments],
+              commandOptions,
+            ),
+          )
+          .updates.flatMap((update) => {
+            // Hub checks each supporting score before showing the wording, so a score
+            // it cannot read leaves the suggestion unchecked and hidden.
+            const support = update.support.map((id) => scored.find((score) => score.id === id))
+            return update.state === "open" &&
+              update.support.length > 0 &&
+              update.issue !== undefined &&
+              update.content !== undefined &&
+              update.reasoning !== undefined &&
+              support.every((score) => score !== undefined)
+              ? [
+                  {
+                    id: update.id,
+                    issue: update.issue,
+                    title: update.title ?? null,
+                    content: update.content,
+                    reasoning: update.reasoning,
+                    support: support.map(reported),
+                  },
+                ]
+              : []
+          })
   const supporting = shown.withheld ? [] : (shown.record.evidence ?? [])
   const opposing = shown.withheld ? [] : (shown.record.contradictions ?? [])
   const resolved = await resolveLearningReferences([...supporting, ...opposing], {
@@ -184,11 +309,101 @@ export async function getLearningHistory(input: {
   })
   const evidence = resolved.slice(0, supporting.length)
   const contradictions = resolved.slice(supporting.length)
+  const supportSummary = summarizeLearningEvidence(supporting, evidence, !!input.soloDirectory)
+  const opposingSummary = summarizeLearningEvidence(opposing, contradictions, !!input.soloDirectory)
   return {
+    ...(input.soloDirectory
+      ? { sessions: { supporting: supportSummary.sessions, opposing: opposingSummary.sessions } }
+      : {}),
+    outcomes,
+    earlierGuidance,
+    updates,
+    reviewableUpdate: readable && versions.at(-1)?.state === "accepted",
     decisions: history,
     evidence: evidence.flat(),
-    otherEvidenceCount: evidence.filter((items) => items.length === 0).length,
+    otherEvidenceCount: supportSummary.unavailable,
     contradictions: contradictions.flat(),
-    otherContradictionsCount: contradictions.filter((items) => items.length === 0).length,
+    otherContradictionsCount: opposingSummary.unavailable,
+  }
+}
+
+// Each wording agents were given before the current one, newest first, so people can
+// compare how older guidance was scored with the guidance agents get now.
+function earlier(
+  outcomes: z.infer<typeof outcomesSchema>["outcomes"],
+  versions: z.infer<typeof versionSchema>[],
+  current: string,
+): EarlierLearningGuidance<ReportedLearningOutcome>[] {
+  const latest = new Map<string, z.infer<typeof versionSchema>>()
+  for (const version of versions) {
+    // Proposed wording that was changed before approval never reached agents.
+    if (
+      version.state === "accepted" &&
+      version.contentDigest &&
+      version.contentDigest !== current
+    ) {
+      // Moving a repeated wording to the end keeps the list ordered by its last use.
+      latest.delete(version.contentDigest)
+      latest.set(version.contentDigest, version)
+    }
+  }
+  return [...latest.entries()].reverse().flatMap(([wording, version]) =>
+    version.version === undefined || version.withheld || version.content === undefined
+      ? []
+      : [
+          {
+            version: version.version,
+            title: version.title ?? null,
+            content: version.content,
+            outcomes: outcomesOf(outcomes, versions, wording),
+          },
+        ],
+  )
+}
+
+// Scores of other wording say nothing about this guidance. Retiring and reinstating add
+// versions with the same wording, so match the wording, not the number.
+function outcomesOf(
+  outcomes: z.infer<typeof outcomesSchema>["outcomes"],
+  versions: z.infer<typeof versionSchema>[],
+  wording: string,
+): ReportedLearningOutcome[] {
+  const current = new Set(
+    versions
+      .filter((entry) => !entry.withheld && entry.contentDigest === wording)
+      .map((entry) => entry.version),
+  )
+  const matching = outcomes.filter((outcome) => current.has(outcome.version))
+  // A reviewer's confirmation scores the same use again. The newer score replaces the
+  // earlier one so the use isn't counted twice.
+  const last = new Map(matching.map((outcome, index) => [outcome.usedLearningId, index]))
+  return matching
+    .filter((outcome, index) => last.get(outcome.usedLearningId) === index)
+    .map(reported)
+}
+
+function reported(
+  outcome: z.infer<typeof outcomesSchema>["outcomes"][number],
+): ReportedLearningOutcome {
+  return {
+    id: outcome.id,
+    source: outcome.inputs.includes("reviewer_verification") ? "reviewer_confirmed" : "automated",
+    commitSha: outcome.commitSha,
+    prototypeId: outcome.prototypeId ?? null,
+    efficiency: outcome.efficiency,
+    followed: outcome.followed,
+    reasoning: outcome.reasoning,
+    issue: outcome.issue ?? null,
+    scoredAt: outcome.scoredAt,
+    ...(outcome.before ? { before: screenshot(outcome.before) } : {}),
+    ...(outcome.after ? { after: screenshot(outcome.after) } : {}),
+  }
+}
+
+function screenshot(value: z.infer<typeof screenshotSchema>) {
+  return {
+    sha256: value.sha256.slice("sha256:".length),
+    route: value.route,
+    ...(value.consentGrantId ? { consentGrantId: value.consentGrantId } : {}),
   }
 }

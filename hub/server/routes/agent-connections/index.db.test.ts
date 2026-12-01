@@ -41,6 +41,7 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
         githubRepositoryId,
       },
     })
+    const logLines: string[] = []
     server.on(
       "request",
       createApp({
@@ -57,7 +58,7 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
             staticDirectories: [],
           },
         },
-        logger: createLogger({ level: "silent" }),
+        logger: createLogger({ destination: { write: (line) => logLines.push(line) } }),
       }),
     )
     const mcpUrl = `${requestOrigin}/mcp/repositories/${repository.id}`
@@ -204,6 +205,24 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
     ).json()) as { access_token: string; refresh_token: string }
     expect((await callMcp(firstTokens.access_token)).status).toBe(401)
     expect((await refreshWith(registered.client_id, firstTokens.refresh_token)).status).toBe(400)
+
+    const malformed = await fetch(mcpUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${tokens.access_token}`,
+      },
+      body: '{"note":"private-malformed-agent-image"',
+    })
+    expect(malformed.status).toBe(400)
+    await malformed.arrayBuffer()
+    await vi.waitFor(() =>
+      expect(
+        logLines.some((line) => line.includes('"statusCode":400') && line.includes("/mcp/")),
+      ).toBe(true),
+    )
+    expect(logLines.join("\n")).not.toContain("private-malformed-agent-image")
+    expect(logLines.join("\n")).not.toContain(tokens.access_token)
 
     // Local sign-in cannot read GitHub repositories, so the token works but access stops
     // at the repository check.

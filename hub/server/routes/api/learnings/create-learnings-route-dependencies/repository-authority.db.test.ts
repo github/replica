@@ -29,6 +29,31 @@ vi.mock("../../../../domains/learning/find-solo-learning-store", () => ({
 }))
 
 describe("learning overview repository visibility", () => {
+  it("stops prompting for first-run consent when the repository opts out or already has a grant", async () => {
+    const repository = await prisma.repository.create({
+      data: { defaultBranch: "main", nameWithOwner: "team/design", githubRepositoryId: 17n },
+    })
+    const learnings = await createLearningsRouteDependencies(
+      {
+        HUB_APPLICATION_ORIGIN: "https://hub.example.test",
+        DATABASE_URL: getDatabaseUrl(),
+        REPLICA_LEARNING_AUTOMATIC_RUNS: "true",
+      },
+      { restore: vi.fn() },
+      pino({ level: "silent" }),
+    )
+    expect((await learnings.listRuns(repository.id)).needsReviewConsent).toBe(true)
+    await prisma.repositoryLearningSetting.create({
+      data: { repositoryId: repository.id, reviewCommentsTurnedOff: true },
+    })
+    expect((await learnings.listRuns(repository.id)).needsReviewConsent).toBe(false)
+    await prisma.repositoryLearningSetting.update({
+      where: { repositoryId: repository.id },
+      data: { reviewCommentsTurnedOff: false, reviewCommentGrantId: "grant_review" },
+    })
+    expect((await learnings.listRuns(repository.id)).needsReviewConsent).toBe(false)
+  })
+
   it("lets a Hub administrator read an identified repository without decision authority", async () => {
     const user = await prisma.user.create({ data: {} })
     const membership = await prisma.membership.create({ data: { userId: user.id } })
@@ -40,6 +65,20 @@ describe("learning overview repository visibility", () => {
       },
     })
     const repositoryMember = await prisma.user.create({ data: {} })
+    const otherRepository = await prisma.repository.create({
+      data: { defaultBranch: "main", nameWithOwner: "other/private" },
+    })
+    const year = new Date().getUTCFullYear()
+    const currentDay = `${year}-01-01`
+    const counts = { runs: 2, commentsAnalyzed: 8, commentsTagged: 3, suggestions: 1 }
+    await prisma.learningActivityDay.createMany({
+      data: [
+        { repositoryId: repository.id, date: new Date(currentDay), ...counts },
+        { repositoryId: otherRepository.id, date: new Date(currentDay), ...counts },
+        { repositoryId: repository.id, date: new Date(`${year - 1}-12-31`), ...counts },
+        { repositoryId: repository.id, date: new Date(`${year + 1}-01-01`), ...counts },
+      ],
+    })
     const repositoryMembership = await prisma.membership.create({
       data: { userId: repositoryMember.id },
     })
@@ -98,7 +137,8 @@ describe("learning overview repository visibility", () => {
       const body = await response.text()
 
       expect(response.status).toBe(200)
-      expect(JSON.parse(body)).toMatchObject({
+      const state: unknown = JSON.parse(body)
+      expect(state).toMatchObject({
         accessDenied: false,
         repository: { id: repository.id },
         capabilities: { administerHub: true, administerRepository: false },
@@ -108,6 +148,7 @@ describe("learning overview repository visibility", () => {
         recall: { text: "private learning data", count: 1 },
       })
       expect(overview).toHaveBeenCalledOnce()
+      expect(state).toHaveProperty("activity", [{ date: currentDay, ...counts }])
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

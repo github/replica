@@ -676,13 +676,14 @@ describe("createApp()", () => {
         headers: { "content-type": "application/json" },
         body: '{"note":"malformed-private-note"',
       })
-      expect(malformed.status).toBe(400)
+      // Even malformed bodies do not reach the larger MCP parser without a token.
+      expect(malformed.status).toBe(401)
       expect(malformed.headers.get("cache-control")).toBe("no-store")
       await malformed.arrayBuffer()
 
       await vi.waitFor(() => expect(records).toHaveLength(2))
       expect(records[0]).toMatchObject({ method: "POST", statusCode: 401, outcome: "completed" })
-      expect(records[1]).toMatchObject({ method: "POST", statusCode: 400, outcome: "completed" })
+      expect(records[1]).toMatchObject({ method: "POST", statusCode: 401, outcome: "completed" })
       expect(records[0]).not.toHaveProperty("body")
       expect(records[1]).not.toHaveProperty("body")
       expect(JSON.stringify(records)).not.toMatch(

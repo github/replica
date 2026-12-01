@@ -51,7 +51,7 @@ describe("local learning setup", () => {
       )
       const unresolved = await overview()
       expect(unresolved.localLearningSetupNeeded).toBe(false)
-      expect(unresolved.loadError).toMatch(/start solo/i)
+      expect(unresolved.loadError).toMatch(/start local learning mode/i)
       await writeFile(config, "{")
       const unusable = await overview()
       expect(unusable.localLearningSetupNeeded).toBe(false)
