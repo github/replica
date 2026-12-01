@@ -1,22 +1,40 @@
-import { Prisma } from "../../../generated/prisma/client.ts"
+import type { Prisma } from "../../../generated/prisma/client.ts"
 
-/** Compute the UTC day in PostgreSQL so the connection's timezone cannot shift it. */
-export function recordLearningActivityDay(
-  database: Pick<Prisma.TransactionClient, "$executeRaw">,
+/** Keep the day's totals in the transaction that finishes the run. */
+export async function recordLearningActivityDay(
+  database: Pick<Prisma.TransactionClient, "$executeRaw" | "learningRun" | "learningActivityDay">,
   runId: string,
 ) {
-  return database.$executeRaw(Prisma.sql`
-    INSERT INTO learning_activity_days AS day
-      (id, repository_id, date, runs, comments_analyzed, comments_tagged, suggestions)
-    SELECT gen_random_uuid(), repository_id,
-           (COALESCE(started_at, created_at) AT TIME ZONE 'UTC')::date, 1,
-           comments_considered, comments_labeled, suggestions
-    FROM learning_runs WHERE id = ${runId}::uuid
-    ON CONFLICT (repository_id, date) DO UPDATE SET
-      runs = day.runs + 1,
-      comments_analyzed = day.comments_analyzed + EXCLUDED.comments_analyzed,
-      comments_tagged = day.comments_tagged + EXCLUDED.comments_tagged,
-      suggestions = day.suggestions + EXCLUDED.suggestions,
-      updated_at = CURRENT_TIMESTAMP
-  `)
+  // The pg adapter reads timestamptz clock values as UTC, regardless of their offset.
+  await database.$executeRaw`SET LOCAL TIME ZONE 'UTC'`
+  const run = await database.learningRun.findUniqueOrThrow({
+    where: { id: runId },
+    select: {
+      repositoryId: true,
+      startedAt: true,
+      createdAt: true,
+      commentsConsidered: true,
+      commentsLabeled: true,
+      suggestions: true,
+    },
+  })
+  const date = new Date((run.startedAt ?? run.createdAt).toISOString().slice(0, 10))
+  const key = { repositoryId: run.repositoryId, date }
+  await database.learningActivityDay.upsert({
+    where: { repositoryId_date: key },
+    create: {
+      ...key,
+      runs: 1,
+      commentsAnalyzed: run.commentsConsidered,
+      commentsTagged: run.commentsLabeled,
+      suggestions: run.suggestions,
+    },
+    update: {
+      runs: { increment: 1 },
+      commentsAnalyzed: { increment: run.commentsConsidered },
+      commentsTagged: { increment: run.commentsLabeled },
+      suggestions: { increment: run.suggestions },
+    },
+    select: { id: true },
+  })
 }
