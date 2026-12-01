@@ -11,9 +11,18 @@ import { renderHubFlow } from "./fixtures/render-hub-flow"
 const repository = { id: "2001", nameWithOwner: "github/prototype", defaultBranch: "main" }
 const settings = `/repositories/${repository.id}/learnings/settings`
 
-function response(notes: boolean, reviewComments: boolean) {
+function response(notes: boolean, reviewComments: boolean, reading = false) {
   return Response.json({
     repository,
+    ...(reading
+      ? {
+          enabled: false,
+          monthlyBudgetCredits: "100",
+          usedCredits: "4",
+          screenshots: { allowed: false, changedBy: null, changedAt: null },
+          permissions: { changeRepository: true, changeBudget: true },
+        }
+      : {}),
     notes: { allowed: notes, changedBy: null, changedAt: null },
     reviewComments: { allowed: reviewComments, changedBy: null, changedAt: null },
   })
@@ -26,7 +35,9 @@ describe("Learning settings", () => {
     const changes: unknown[] = []
     const api = stubHubFetch(
       ...authenticatedWorkspace([repository]),
-      http.get(`/api${settings}`, () => response(notesAllowed, commentsAllowed)),
+      http.get(`/api/repositories/${repository.id}/learnings/evaluations`, () =>
+        response(notesAllowed, commentsAllowed, true),
+      ),
       http.patch(`/api${settings}`, async ({ request }) => {
         const change = (await request.json()) as LearningSettingsInput
         changes.push(change)
@@ -50,12 +61,84 @@ describe("Learning settings", () => {
     expect(comments).not.toBeChecked()
   })
 
+  it("saves a Hub budget without allowing that administrator to change repository consent", async () => {
+    const changes: unknown[] = []
+    let budget = "100"
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([repository]),
+      http.get(`/api/repositories/${repository.id}/learnings/evaluations`, async () =>
+        Response.json({
+          ...(await response(false, true, true).json()),
+          monthlyBudgetCredits: budget,
+          permissions: { changeRepository: false, changeBudget: true },
+        }),
+      ),
+      http.patch("/api/learnings/evaluation-budget", async ({ request }) => {
+        const change = (await request.json()) as { monthlyBudgetCredits: string }
+        changes.push(change)
+        budget = change.monthlyBudgetCredits
+        return Response.json({ notice: "Budget saved." })
+      }),
+    )
+    const router = await renderHubFlow(api, `/repositories/${repository.id}/learnings/evaluations`)
+    expect(screen.getAllByRole("switch").every((control) => control.hasAttribute("disabled"))).toBe(
+      true,
+    )
+    fireEvent.change(screen.getByLabelText("Shared Hub budget", { selector: "input" }), {
+      target: { value: "0.000000001" },
+    })
+    await router.settle(() => fireEvent.click(screen.getByRole("button", { name: "Save" })))
+    expect(changes).toEqual([{ monthlyBudgetCredits: "0.000000001" }])
+    expect(screen.getByText("Budget saved.")).toBeInTheDocument()
+  })
+
+  it("lets a repository administrator enable evaluations before allowing screenshots", async () => {
+    let enabled = false
+    let screenshots = false
+    const endpoint = `/api/repositories/${repository.id}/learnings/evaluations`
+    const changes: unknown[] = []
+    const router = await renderHubFlow(
+      stubHubFetch(
+        ...authenticatedWorkspace([repository]),
+        http.get(endpoint, async () =>
+          Response.json({
+            ...(await response(false, false, true).json()),
+            enabled,
+            screenshots: { allowed: screenshots, changedBy: null, changedAt: null },
+            permissions: { changeRepository: true, changeBudget: false },
+          }),
+        ),
+        http.patch(endpoint, async ({ request }) => {
+          const change = (await request.json()) as { enabled?: boolean; screenshots?: boolean }
+          changes.push(change)
+          enabled = change.enabled ?? enabled
+          screenshots = enabled && (change.screenshots ?? screenshots)
+          return Response.json({ notice: "Learning settings saved." })
+        }),
+      ),
+      settings,
+    )
+    const evaluate = screen.getByRole("switch", { name: `Evaluate ${repository.nameWithOwner}` })
+    const images = screen.getByRole("switch", { name: "Allow screenshots" })
+    expect(screen.queryByRole("textbox", { name: "Shared Hub budget" })).not.toBeInTheDocument()
+    expect(images).toBeDisabled()
+    await router.settle(() => fireEvent.click(evaluate))
+    await router.settle(() => fireEvent.click(images))
+    expect(images).toBeChecked()
+    await router.settle(() => fireEvent.click(evaluate))
+    expect(images).toBeDisabled()
+    expect(images).not.toBeChecked()
+    expect(changes).toEqual([{ enabled: true }, { screenshots: true }, { enabled: false }])
+  })
+
   it("blocks both switches during a save and restores the saved choices after failure", async () => {
     const pending = deferred()
     onTestFinished(() => pending.resolve())
     const api = stubHubFetch(
       ...authenticatedWorkspace([repository]),
-      http.get(`/api${settings}`, () => response(false, true)),
+      http.get(`/api/repositories/${repository.id}/learnings/evaluations`, () =>
+        response(false, true, true),
+      ),
       http.patch(`/api${settings}`, async () => {
         await pending.promise
         return Response.json({ error: "Hub could not save this setting." }, { status: 503 })

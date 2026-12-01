@@ -10,7 +10,7 @@ export type AgentConnectionsPageData =
   | {
       view: "connections"
       repositoryName: string
-      mcpUrl: string
+      mcpUrl: string | null
       signedInAs: string
       connections: AgentConnection[]
       notice: string | null

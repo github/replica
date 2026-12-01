@@ -33,6 +33,24 @@ describe("AgentConnectionsPage()", () => {
     expect(writeText).toHaveBeenCalledWith(config.textContent)
   })
 
+  it("points a local checkout to local learning mode instead of a hosted MCP URL", () => {
+    render(
+      <AgentConnectionsPage
+        data={{
+          view: "connections",
+          repositoryName: "local/prototype",
+          mcpUrl: null,
+          signedInAs: "octocat",
+          notice: null,
+          connections: [],
+        }}
+      />,
+      { wrapper: ThemeProvider },
+    )
+    expect(screen.getByText(/use local learning mode instead/)).toBeVisible()
+    expect(screen.queryByLabelText("Hub MCP configuration")).not.toBeInTheDocument()
+  })
+
   it("asks for confirmation before revoking only the chosen agent", () => {
     render(
       <AgentConnectionsPage

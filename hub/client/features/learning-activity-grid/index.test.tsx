@@ -13,6 +13,7 @@ describe("LearningActivityGrid()", () => {
           activity={[
             {
               date: "2026-11-18",
+              runs: 2,
               runState: "failed",
               startedAt: "2026-11-18T16:30:00Z",
               startedBy: "@mona",
@@ -22,6 +23,7 @@ describe("LearningActivityGrid()", () => {
             },
             {
               date: "2026-11-19",
+              runs: 1,
               runState: "succeeded",
               startedAt: "2026-11-19T16:30:00Z",
               startedBy: "the daily schedule",
@@ -36,13 +38,15 @@ describe("LearningActivityGrid()", () => {
     const calendar = screen.getByRole("group", { name: "Daily learning activity for 2026" })
 
     expect(within(calendar).getAllByRole("button")).toHaveLength(324)
-    expect(screen.getByText(/Run completed · Started by the daily schedule/)).toBeVisible()
+    expect(
+      screen.getByText(/1 learning run · Last run completed · Started by the daily schedule/),
+    ).toBeVisible()
     expect(screen.getByText("Suggestions", { selector: "dt" }).parentElement).toHaveTextContent("2")
 
     const latest = within(calendar).getByRole("button", { name: /^November 19, 2026,/ })
     fireEvent.keyDown(latest, { key: "ArrowUp" })
     expect(document.activeElement).toHaveAccessibleName(/^November 18, 2026,.*run failed$/)
-    expect(screen.getByText(/Run failed · Started by @mona/)).toBeVisible()
+    expect(screen.getByText(/2 learning runs · Last run failed · Started by @mona/)).toBeVisible()
 
     const today = within(calendar).getByRole("button", { name: /^November 20, 2026,/ })
     fireEvent.click(today)

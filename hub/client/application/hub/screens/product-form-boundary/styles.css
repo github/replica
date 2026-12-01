@@ -29,6 +29,7 @@
 .hub-product-flow__workspace {
   position: relative;
   min-block-size: 0;
+  overflow: auto;
   flex: 1;
   contain: layout;
 }

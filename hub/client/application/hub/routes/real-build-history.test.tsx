@@ -125,7 +125,10 @@ describe("real Build history", () => {
       { build: "3" },
     ])
     expect(screen.queryByRole("link", { name: "Analytics" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: "Learnings" })).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Learnings" })).toHaveAttribute(
+      "href",
+      `/repositories/${repositoryId}/learnings`,
+    )
     expect(document.querySelector('form[action="/api/auth/session/sign-out"]')).not.toBeNull()
     expect(document.querySelector('form[action="/session"]')).toBeNull()
     const history = screen.getByRole("list", { name: "History" })

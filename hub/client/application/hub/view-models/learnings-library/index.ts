@@ -2,12 +2,14 @@ import type {
   LearningDetail,
   LearningEvidence,
   LearningStatus,
+  LearningOutcome,
   LearningsLibraryData,
   LibraryLearning,
 } from "@features/learnings-library/types"
 import type {
   LearningEvidenceResponse,
   LearningHistoryResponse,
+  LearningOutcomeResponse,
   LearningsResponse,
 } from "@application/hub/learnings-contracts/types"
 
@@ -69,8 +71,47 @@ function evidence(items: LearningEvidenceResponse[], repositoryId: string): Lear
   }))
 }
 
+function buildLink(build: LearningOutcomeResponse["build"], repositoryId: string) {
+  return {
+    label: `${build.prototypeName}, Build ${build.number}`,
+    path: `/repositories/${repositoryId}/prototypes/${build.prototypeId}?build=${build.number}`,
+  }
+}
+
+/**
+ * Reads each score as a plain result. A score only says something about the guidance
+ * when the agent followed it, and 3 or 4 means the work went well.
+ */
+function outcomes(items: LearningOutcomeResponse[], repositoryId: string): LearningOutcome[] {
+  function screenshot(value?: { sha256: string }) {
+    return value ? `/api/repositories/${repositoryId}/learnings/screenshots/${value.sha256}` : null
+  }
+  return items.toReversed().map((item) => {
+    const build = buildLink(item.build, repositoryId)
+    return {
+      id: item.id,
+      result:
+        item.followed !== "followed"
+          ? "inconclusive"
+          : item.efficiency >= 3
+            ? "supports"
+            : "concern",
+      reviewerConfirmed: item.source === "reviewer_confirmed",
+      summary: item.issue ?? item.reasoning,
+      buildLabel: build.label,
+      buildPath: build.path,
+      evaluatedAt: item.scoredAt,
+      beforeScreenshotUrl: screenshot(item.before),
+      afterScreenshotUrl: screenshot(item.after),
+    }
+  })
+}
+
 function detailEvidence(
-  source: Omit<LearningHistoryResponse, "decisions"> | null,
+  source: Pick<
+    LearningHistoryResponse,
+    "evidence" | "otherEvidenceCount" | "contradictions" | "otherContradictionsCount"
+  > | null,
   repositoryId: string,
 ) {
   return {
@@ -109,38 +150,43 @@ export function learningsLibrary(
   history: LearningHistoryResponse | null,
 ): LearningsLibraryData {
   const params = new URLSearchParams(location.search)
-  const records: LearningRecord[] = [
-    ...state.suggestions.map((entry) => ({
+  function record(
+    entry: { id: string; title: string | null },
+    status: LearningStatus,
+    guidance: string,
+    updatedAt: string | null,
+    source: LearningRecord["source"] = null,
+  ): LearningRecord {
+    return {
       id: entry.id,
-      status: "suggested" as const,
-      title: titleFrom(entry.title, entry.content),
-      guidance: entry.content,
-      updatedAt: null,
-    })),
-    ...state.learnings.map((entry) => {
-      const guidance = entry.content ?? unavailableGuidance(entry.status)
-      return {
-        id: entry.id,
-        status: "active" as const,
-        title: titleFrom(entry.title, guidance),
-        guidance,
-        updatedAt: entry.acceptedAt,
-      }
-    }),
-    ...state.rejected.map((entry) => {
-      const guidance = entry.content ?? unavailableGuidance(null)
-      return {
-        id: entry.id,
-        status: "rejected" as const,
-        title: titleFrom(entry.title, guidance),
-        guidance,
-        updatedAt: entry.decidedAt,
-      }
-    }),
+      status,
+      title: titleFrom(entry.title, guidance),
+      guidance,
+      updatedAt,
+      source,
+    }
+  }
+  const records = [
+    ...state.suggestions.map((entry) => record(entry, "suggested", entry.content, null)),
+    ...state.learnings.map((entry) =>
+      record(entry, "active", entry.content ?? unavailableGuidance(entry.status), entry.acceptedAt),
+    ),
+    ...(state.solo ? [] : (state.shared ?? [])).map((entry) =>
+      record(
+        { ...entry, id: `shared:${entry.source}:${entry.id}` },
+        "active",
+        entry.content ?? unavailableGuidance(null),
+        entry.sharedAt,
+        entry.source,
+      ),
+    ),
+    ...state.rejected.map((entry) =>
+      record(entry, "rejected", entry.content ?? unavailableGuidance(null), entry.decidedAt),
+    ),
   ]
   const counts = {
     suggested: state.suggestions.length,
-    active: state.learnings.length,
+    active: state.learnings.length + (state.solo ? 0 : (state.shared?.length ?? 0)),
     rejected: state.rejected.length,
   }
   // Suggestions need a decision, so they lead until there are none.
@@ -197,7 +243,30 @@ function detail(
   const path = `/repositories/${repositoryId}/learnings/${encodeURIComponent(record.id)}/decision`
   const canDecide = state.permissions.decide
   const suggestion = state.suggestions.find((item) => item.id === record.id)
+  const sessions = (suggestion ?? history)?.sessions
+  const sessionFacts =
+    sessions && state.solo
+      ? [
+          ...(sessions.supporting
+            ? [`Found in ${count(sessions.supporting, "agent session")}`]
+            : []),
+          ...(sessions.opposing
+            ? [`Questioned in ${count(sessions.opposing, "agent session")}`]
+            : []),
+        ]
+      : []
   const shared = {
+    source: record.source,
+    share: null,
+    updates: [],
+    updateNeedsMoreEvidence: false,
+    outcomes: null,
+    earlierGuidance: (history?.earlierGuidance ?? []).map((entry) => ({
+      version: entry.version,
+      title: entry.title,
+      guidance: entry.content,
+      outcomes: outcomes(entry.outcomes, repositoryId),
+    })),
     id: record.id,
     status: record.status,
     title: record.title,
@@ -213,17 +282,34 @@ function detail(
       reason: entry.reason,
     })),
   }
+  if (record.source) {
+    const received = state.shared?.find((item) => `shared:${item.source}:${item.id}` === record.id)
+    return {
+      ...shared,
+      facts: [
+        ...(received
+          ? [
+              `Shared${received.sharedBy ? ` by @${received.sharedBy}` : ""} on ${longDate(received.sharedAt)}`,
+            ]
+          : []),
+        "Agents in this repository don't get shared learnings yet.",
+      ],
+      decision: null,
+    }
+  }
   if (record.status === "suggested" && suggestion) {
     return {
       ...shared,
-      facts: suggestion.support
-        ? [
-            `Raised by ${count(suggestion.support.reviewers, "reviewer")} on ${count(
-              suggestion.support.prototypes,
-              "prototype",
-            )}`,
-          ]
-        : [],
+      facts: state.solo
+        ? sessionFacts
+        : suggestion.support
+          ? [
+              `Raised by ${count(suggestion.support.reviewers, "reviewer")} on ${count(
+                suggestion.support.prototypes,
+                "prototype",
+              )}`,
+            ]
+          : [],
       replaces: replacements(suggestion.replaces),
       decision: canDecide
         ? { path, digest: suggestion.reviewDigest, title: "", content: "" }
@@ -232,17 +318,64 @@ function detail(
   }
   const accepted = state.learnings.find((item) => item.id === record.id)
   if (record.status === "active" && accepted) {
+    const receipt = history?.decisions.at(-1)
+    const verb =
+      receipt?.change === "edited"
+        ? "Edited"
+        : receipt?.change === "reinstated"
+          ? "Reinstated"
+          : "Accepted"
     return {
       ...shared,
+      outcomes: accepted.content !== null ? outcomes(history?.outcomes ?? [], repositoryId) : null,
+      updates: (accepted.content !== null ? (history?.updates ?? []) : []).map((update) => ({
+        id: update.id,
+        issue: update.issue,
+        title: update.title,
+        content: update.content,
+        reasoning: update.reasoning,
+        // Both scores of one Build can support a suggestion, so each Build is linked once.
+        support: [
+          ...new Map(
+            update.support.map((build) => {
+              const link = buildLink(build, repositoryId)
+              return [link.path, link]
+            }),
+          ).values(),
+        ],
+      })),
+      updateNeedsMoreEvidence: history?.updateNeedsMoreEvidence ?? false,
+      share:
+        !state.solo &&
+        state.permissions.share &&
+        (accepted.shared ||
+          (accepted.shareable &&
+            accepted.content !== null &&
+            accepted.digest &&
+            ["recalled", "budget-excluded"].includes(accepted.status)))
+          ? {
+              path: path.replace(/decision$/, "share"),
+              shared: accepted.shared ?? false,
+              digest: accepted.digest,
+            }
+          : null,
       facts: [
         ...(accepted.acceptedBy && accepted.acceptedAt
           ? [
-              `Accepted by @${accepted.acceptedBy} on ${longDate(accepted.acceptedAt)}${
-                accepted.edited ? ", with edits" : ""
+              `${verb} by @${accepted.acceptedBy} on ${longDate(accepted.acceptedAt)}${
+                verb === "Accepted" && accepted.edited ? ", with edits" : ""
               }`,
             ]
           : []),
         recallFact(accepted.status),
+        ...sessionFacts,
+        ...(accepted.shared
+          ? [
+              accepted.shareable
+                ? "Shared across Hub"
+                : "Sharing is paused because this version is no longer eligible.",
+            ]
+          : []),
       ],
       decision:
         canDecide && accepted.digest && accepted.content !== null
@@ -257,12 +390,24 @@ function detail(
   }
   const rejected = state.rejected.find((item) => item.id === record.id)
   const verb = rejected?.state === "retired" ? "Retired" : "Rejected"
+  const savedShare = !state.solo && rejected?.shared
   return {
     ...shared,
-    facts:
-      rejected?.decidedBy && rejected.decidedAt
+    share:
+      savedShare && state.permissions.share
+        ? { path: path.replace(/decision$/, "share"), shared: true }
+        : null,
+    facts: [
+      ...(rejected?.decidedBy && rejected.decidedAt
         ? [`${verb} by @${rejected.decidedBy} on ${longDate(rejected.decidedAt)}`]
-        : [],
+        : []),
+      ...sessionFacts,
+      ...(savedShare
+        ? [
+            "Other repositories cannot see this learning. A share from an earlier version is still saved.",
+          ]
+        : []),
+    ],
     reason: rejected?.reason
       ? { heading: `Why it was ${verb.toLowerCase()}`, text: rejected.reason }
       : null,

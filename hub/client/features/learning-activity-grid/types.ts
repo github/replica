@@ -1,10 +1,15 @@
 /** One day in the activity grid. Past days without a run use the "none" state. */
-export interface LearningActivityDay {
+export type LearningActivityDay = {
   date: string
-  runState: "none" | "succeeded" | "failed"
-  startedAt: string | null
-  startedBy: string | null
   commentsAnalyzed: number
   commentsTagged: number
   suggestions: number
-}
+} & (
+  | { runState: "aggregate"; runs: number; startedAt: null; startedBy: null }
+  | {
+      runState: "none" | "succeeded" | "failed"
+      runs?: number
+      startedAt: string | null
+      startedBy: string | null
+    }
+)

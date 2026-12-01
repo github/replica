@@ -147,6 +147,9 @@ describe("Hub primary route names", () => {
       http.get(`/api${path}/:learningId/history`, () =>
         Response.json({
           decisions: [],
+          outcomes: [],
+          earlierGuidance: [],
+          updates: [],
           evidence: [],
           otherEvidenceCount: 0,
           contradictions: [],

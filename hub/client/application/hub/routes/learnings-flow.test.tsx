@@ -36,6 +36,7 @@ function learningsResponse() {
     today: "2026-11-10",
     usageCredits: "0.0945",
     runAvailable: true,
+    firstRunNeeded: false,
     loadError: null,
     identityReviewCount: 1,
     suggestions: [
@@ -87,6 +88,7 @@ function learningsResponse() {
         acceptedAt: "2026-11-08T20:00:00.000Z",
         edited: true,
         status: "recalled" as const,
+        shareable: true,
       },
       {
         id: "mem_damaged",
@@ -135,6 +137,9 @@ function learningsResponse() {
 function emptyHistory() {
   return http.get("/api/repositories/2001/learnings/:learningId/history", () =>
     Response.json({
+      outcomes: [],
+      earlierGuidance: [],
+      updates: [],
       decisions: [],
       evidence: [],
       otherEvidenceCount: 0,
@@ -192,6 +197,9 @@ describe("Learnings frontend integration", () => {
       http.get(`/api/repositories/2001/learnings`, () => Response.json(learningsResponse())),
       http.get("/api/repositories/2001/learnings/mem_accepted/history", () =>
         Response.json({
+          outcomes: [],
+          earlierGuidance: [],
+          updates: [],
           decisions: [
             {
               version: 1,
@@ -399,6 +407,213 @@ describe("Learnings frontend integration", () => {
     expect(screen.getByRole("button", { name: "Edit learning" })).toBeVisible()
   })
 
+  it("applies edited wording from a suggested update and shows it in the history", async () => {
+    const original = learningsResponse()
+    const learning = {
+      ...original.learnings[0]!,
+      title: "One primary button",
+      content: "Use one primary button per form.",
+    }
+    const build = { prototypeId: "1", prototypeName: "Checkout", number: 4 }
+    const score = {
+      id: "score_12345678",
+      source: "automated",
+      efficiency: 2,
+      followed: "followed",
+      reasoning: "The button was placed inconsistently.",
+      issue: "The guidance does not say where the button goes.",
+      scoredAt: "2026-11-09T20:00:00.000Z",
+      build,
+    }
+    const update = {
+      id: "update_1234567890abcdef",
+      issue: score.issue,
+      title: "Place the primary button",
+      content: "Put one primary button at the bottom of each form.",
+      reasoning: "Naming the position removes the guess.",
+      support: [build, build],
+    }
+    const decision = vi.fn()
+    let applied = false
+    const server = stubHubFetch(
+      ...learningsWorkspace(),
+      http.get("/api/repositories/2001/learnings", () =>
+        Response.json({
+          ...original,
+          learnings: [
+            applied
+              ? {
+                  ...learning,
+                  title: "Place the main button",
+                  content: "Put the primary button below each form.",
+                  digest: `sha256:${"b".repeat(64)}`,
+                  acceptedBy: "octocat",
+                  acceptedAt: "2026-11-10T12:00:00.000Z",
+                }
+              : learning,
+          ],
+        }),
+      ),
+      http.get("/api/repositories/2001/learnings/mem_accepted/history", () =>
+        Response.json({
+          decisions: [
+            {
+              version: 2,
+              state: "accepted",
+              change: "accepted",
+              by: "octocat",
+              at: "2026-11-08T20:00:00.000Z",
+              reason: null,
+            },
+            ...(applied
+              ? [
+                  {
+                    version: 3,
+                    state: "accepted",
+                    change: "edited",
+                    by: "octocat",
+                    at: "2026-11-10T12:00:00.000Z",
+                    reason: "Make the placement clear.",
+                  },
+                ]
+              : []),
+          ],
+          evidence: [],
+          otherEvidenceCount: 0,
+          contradictions: [],
+          otherContradictionsCount: 0,
+          outcomes: applied ? [] : [score],
+          earlierGuidance: applied
+            ? [{ version: 2, title: learning.title, content: learning.content, outcomes: [score] }]
+            : [],
+          updates: applied ? [] : [update],
+          updateNeedsMoreEvidence: false,
+        }),
+      ),
+      http.post("/api/repositories/2001/learnings/mem_accepted/decision", async ({ request }) => {
+        decision(await request.json())
+        applied = true
+        return Response.json({ notice: "Learning updated." })
+      }),
+    )
+    const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
+    const suggestion = await screen.findByRole("region", { name: "Suggested update" })
+
+    expect(suggestion.querySelector("del")).toBeInTheDocument()
+    expect(suggestion.querySelector("ins")).toBeInTheDocument()
+    expect(within(suggestion).getAllByRole("link", { name: "Checkout, Build 4" })).toHaveLength(1)
+    expect(within(suggestion).getByRole("link", { name: "Checkout, Build 4" })).toHaveAttribute(
+      "href",
+      "/repositories/2001/prototypes/1?build=4",
+    )
+
+    const form = await submitDialog(
+      "Apply update",
+      {
+        Title: "Place the main button",
+        Guidance: "Put the primary button below each form.",
+        "Why apply it?": "Make the placement clear.",
+      },
+      "Apply update",
+    )
+    await router.settle(() => fireEvent.submit(form))
+
+    expect(decision).toHaveBeenCalledExactlyOnceWith({
+      decision: "apply_update",
+      proposalId: update.id,
+      title: "Place the main button",
+      content: "Put the primary button below each form.",
+      reason: "Make the placement clear.",
+    })
+    expect(screen.getByRole("heading", { name: "Place the main button" })).toBeVisible()
+    expect(screen.getByText("Put the primary button below each form.")).toBeVisible()
+    expect(screen.getByRole("region", { name: "Decision history" })).toHaveTextContent(
+      "Edited by @octocat",
+    )
+    expect(screen.getByRole("region", { name: "Decision history" })).toHaveTextContent(
+      "Make the placement clear.",
+    )
+    expect(screen.getByRole("region", { name: "Earlier guidance" })).toHaveTextContent(
+      learning.content,
+    )
+    expect(screen.queryByRole("region", { name: "Suggested update" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("keeps a failed dismissal for retry and removes it without changing the learning", async () => {
+    const original = learningsResponse()
+    const learning = original.learnings[0]!
+    const update = {
+      id: "update_1234567890abcdef",
+      issue: "The guidance does not say where the button goes.",
+      title: null,
+      content: "Put one primary button at the bottom of each form.",
+      reasoning: "Naming the position removes the guess.",
+      support: [{ prototypeId: "1", prototypeName: "Checkout", number: 4 }],
+    }
+    const bodies: unknown[] = []
+    let dismissed = false
+    const server = stubHubFetch(
+      ...learningsWorkspace(),
+      http.get("/api/repositories/2001/learnings", () => Response.json(original)),
+      http.get("/api/repositories/2001/learnings/mem_accepted/history", () =>
+        Response.json({
+          decisions: [],
+          evidence: [],
+          otherEvidenceCount: 0,
+          contradictions: [],
+          otherContradictionsCount: 0,
+          outcomes: [],
+          earlierGuidance: [],
+          updates: dismissed ? [] : [update],
+          updateNeedsMoreEvidence: false,
+        }),
+      ),
+      http.post("/api/repositories/2001/learnings/mem_accepted/decision", async ({ request }) => {
+        bodies.push(await request.json())
+        if (bodies.length === 1) {
+          return Response.json({ error: "Decisions are temporarily unavailable." }, { status: 503 })
+        }
+        dismissed = true
+        return Response.json({ notice: "Suggested update dismissed." })
+      }),
+    )
+    const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
+    const form = await submitDialog(
+      "Dismiss",
+      { "Why dismiss it?": "The position depends on the form." },
+      "Dismiss",
+    )
+    await router.settle(() => fireEvent.submit(form))
+
+    const dialog = screen.getByRole("dialog", { name: "Dismiss suggested update" })
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Decisions are temporarily unavailable.",
+    )
+    expect(within(dialog).getByRole("textbox", { name: "Why dismiss it?" })).toHaveValue(
+      "The position depends on the form.",
+    )
+    const retry = within(dialog).getByRole("button", { name: "Dismiss" }).closest("form")
+    if (!retry) throw new Error("The dismissal control must belong to a form.")
+    await router.settle(() => fireEvent.submit(retry))
+
+    expect(bodies).toEqual([
+      {
+        decision: "dismiss_update",
+        proposalId: update.id,
+        reason: "The position depends on the form.",
+      },
+      {
+        decision: "dismiss_update",
+        proposalId: update.id,
+        reason: "The position depends on the form.",
+      },
+    ])
+    expect(screen.getByText(learning.content!, { selector: "p" })).toBeVisible()
+    expect(screen.queryByRole("region", { name: "Suggested update" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
   it("shows a changed suggestion's current wording after a stale-digest response", async () => {
     const server = stubHubFetch(...learningsWorkspace())
     const original = learningsResponse()
@@ -560,6 +775,116 @@ describe("Learnings frontend integration", () => {
     expect(bodies).toEqual([{ decision: "reinstate", digest, reason: "External links only." }])
   })
 
+  it("asks to share a learning and shows why Hub could not save it", async () => {
+    const server = stubHubFetch(...learningsWorkspace())
+    const bodies: unknown[] = []
+    server.use(
+      http.get(`/api/repositories/2001/learnings`, () =>
+        Response.json({
+          ...learningsResponse(),
+          permissions: { viewEvidence: true, decide: true, requestRun: true, share: true },
+        }),
+      ),
+      emptyHistory(),
+      http.post(`/api/repositories/2001/learnings/mem_accepted/share`, async ({ request }) => {
+        bodies.push(await request.json())
+        return Response.json({ error: "Sharing is temporarily unavailable." }, { status: 503 })
+      }),
+    )
+    const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
+    const toggle = await screen.findByRole("switch", { name: "Share across Hub" })
+    await router.settle(() => fireEvent.click(toggle))
+
+    expect(await screen.findByText("Sharing is temporarily unavailable.")).toBeVisible()
+    expect(bodies).toEqual([{ shared: true, digest }])
+  })
+
+  it("withdraws a saved share without reinstating or revealing a retired learning", async () => {
+    let shared = true
+    const bodies: unknown[] = []
+    const server = stubHubFetch(
+      ...learningsWorkspace(),
+      http.get("/api/repositories/2001/learnings", () =>
+        Response.json({
+          ...learningsResponse(),
+          permissions: { viewEvidence: true, decide: true, requestRun: true, share: true },
+          rejected: [
+            {
+              id: "mem_old",
+              state: "retired",
+              shared,
+              content: null,
+              title: null,
+              digest: null,
+              replaces: [],
+              reason: null,
+              decidedBy: null,
+              decidedAt: null,
+            },
+          ],
+        }),
+      ),
+      emptyHistory(),
+      http.post("/api/repositories/2001/learnings/mem_old/share", async ({ request }) => {
+        bodies.push(await request.json())
+        shared = false
+        return Response.json({ notice: "Stopped sharing across Hub." })
+      }),
+    )
+    const router = await renderHubFlow(
+      server,
+      "/repositories/2001/learnings?status=rejected&learning=mem_old",
+    )
+    const remove = await screen.findByRole("button", { name: "Remove saved share" })
+    expect(screen.queryByRole("button", { name: "Accept learning" })).not.toBeInTheDocument()
+    await router.settle(() => fireEvent.click(remove))
+    expect(bodies).toEqual([{ shared: false }])
+    expect(screen.queryByRole("button", { name: "Remove saved share" })).not.toBeInTheDocument()
+    expect(
+      screen.getByText("This learning's wording is not available for review.", { selector: "p" }),
+    ).toBeVisible()
+  })
+
+  it("shows a learning another repository shared as read-only", async () => {
+    const historyRequests = vi.fn()
+    const server = stubHubFetch(
+      ...learningsWorkspace(),
+      http.get("/api/repositories/2001/learnings", () =>
+        Response.json({
+          ...learningsResponse(),
+          shared: [
+            {
+              id: "mem_shared",
+              title: "Keep labels visible",
+              content: "Show a label above every field.",
+              source: "github/design-guidelines",
+              sharedBy: "mona",
+              sharedAt: "2026-11-07T20:00:00.000Z",
+              status: "recalled",
+            },
+          ],
+        }),
+      ),
+      http.get("/api/repositories/2001/learnings/:learningId/history", historyRequests),
+    )
+    await renderHubFlow(
+      server,
+      "/repositories/2001/learnings?learning=shared%3Agithub%2Fdesign-guidelines%3Amem_shared",
+    )
+
+    expect(
+      await screen.findByText(
+        "Shared from github/design-guidelines · Read-only in this repository.",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText("Agents in this repository don't get shared learnings yet."),
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Edit learning" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("switch", { name: "Share across Hub" })).not.toBeInTheDocument()
+    expect(historyRequests).not.toHaveBeenCalled()
+  })
+
   it("shows a Hub administrator without repository authority a read-only library", async () => {
     const server = stubHubFetch(
       ...learningsWorkspace(),
@@ -577,7 +902,10 @@ describe("Learnings frontend integration", () => {
     await renderHubFlow(server, "/repositories/2001/learnings")
 
     expect(await screen.findByRole("heading", { name: "Browse learnings" })).toBeVisible()
-    expect(screen.queryByRole("heading", { name: "Recent runs" })).not.toBeInTheDocument()
+    expect(screen.getByRole("group", { name: "Daily learning activity for 2026" })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Recent runs/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Copilot usage/)).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument()
   })
 
@@ -601,7 +929,7 @@ describe("Learnings frontend integration", () => {
     expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
   })
 
-  it("keeps Copilot connection management outside repository Learnings", async () => {
+  it("warns a repository administrator who cannot connect Copilot without offering that action", async () => {
     const server = stubHubFetch(...learningsWorkspace())
     const response = learningsResponse()
     server.use(
@@ -622,6 +950,7 @@ describe("Learnings frontend integration", () => {
       screen.getByRole("link", { name: "Show a visible label above every form field." }),
     ).toBeVisible()
     expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: /connect copilot/i })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /connect copilot/i })).not.toBeInTheDocument()
   })
 

@@ -1,9 +1,8 @@
 import { PlugIcon } from "@primer/octicons-react"
-import { Button } from "@primer/react-brand"
+import { Button, Heading } from "@primer/react-brand"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { HubToast } from "@components/hub-toast"
 import { LearningActivityGrid } from "@features/learning-activity-grid"
 import { LearningsLibrary } from "@features/learnings-library"
@@ -17,56 +16,80 @@ import "./styles.css"
  * Shows a repository's learnings. Members browse; repository administrators also decide
  * which learnings agents get.
  */
-export function LearningsPage({ data }: { data: LearningsPageData }) {
+export function LearningsPage({
+  data,
+  actionError = null,
+}: {
+  data: LearningsPageData
+  actionError?: { error: string } | null
+}) {
   return (
     <RepositoryWorkspace data={data}>
       {data.accessDenied ? (
         <div className="learnings-page">
-          <HubContentPageHeader headingAs="h1" title="Learnings" />
-          <HubAlert title={data.accessDeniedLabel} variant="warning" />
+          <header className="repository-page-header">
+            <Heading as="h1" size="6">
+              Learnings
+            </Heading>
+          </header>
+          <div className="learnings-page__denied">
+            <HubAlert title={data.accessDeniedLabel} variant="warning" />
+          </div>
         </div>
       ) : (
-        <LearningsContent data={data} />
+        <LearningsContent data={data} actionError={actionError} />
       )}
     </RepositoryWorkspace>
   )
 }
 
-function LearningsContent({ data }: { data: Extract<LearningsPageData, { accessDenied: false }> }) {
+function LearningsContent({
+  data,
+  actionError,
+}: {
+  data: Extract<LearningsPageData, { accessDenied: false }>
+  actionError: { error: string } | null
+}) {
   // A selected learning replaces the overview so its decisions have the page's focus.
   // The library keeps one position in the tree so React does not remount it, which
   // would lose the focus handling when someone opens or closes a learning.
   const overview = !data.library.selected
 
-  return (
-    <div className="learnings-page">
-      {overview ? (
-        <HubContentPageHeader
-          headingAs="h1"
-          title="Learnings"
-          trailing={
-            data.settingsPath || data.run ? (
-              <div className="learnings-page__header-actions">
-                {data.run ? (
-                  <RequestLearningRun {...data.run} authenticityToken={data.authenticityToken} />
-                ) : null}
-                {data.settingsPath ? (
-                  <Button as="a" href={data.settingsPath} variant="subtle">
-                    Learning settings
-                  </Button>
-                ) : null}
-              </div>
-            ) : undefined
-          }
-        />
-      ) : null}
+  const actions =
+    data.settingsPath || data.run ? (
+      <div className="learnings-page__header-actions">
+        {data.run ? (
+          <RequestLearningRun {...data.run} authenticityToken={data.authenticityToken} />
+        ) : null}
+        {data.settingsPath ? (
+          <Button as="a" href={data.settingsPath} variant="subtle">
+            Settings
+          </Button>
+        ) : null}
+      </div>
+    ) : null
+  const notices = (
+    <>
       {data.alert ? <HubAlert title={data.alert} variant="critical" /> : null}
       {data.notice ? <HubToast title={data.notice} /> : null}
       {overview && data.loadError ? <HubAlert title={data.loadError} variant="critical" /> : null}
       {overview && data.copilotWarning ? (
-        <HubAlert title={data.copilotWarning} variant="warning" />
+        <HubAlert
+          title={data.copilotWarning}
+          variant="warning"
+          action={
+            data.copilotPath ? (
+              <Button as="a" href={data.copilotPath} variant="secondary" size="small">
+                Connect Copilot
+              </Button>
+            ) : undefined
+          }
+        />
       ) : null}
       {overview && data.soloNotice ? <HubAlert title={data.soloNotice} variant="info" /> : null}
+      {overview && data.firstRunNotice ? (
+        <HubAlert title={data.firstRunNotice} variant="info" />
+      ) : null}
       {overview && data.localLearningSetupCommand ? (
         <HubAlert
           title="Set up local learning mode to find learnings in this checkout."
@@ -102,9 +125,6 @@ function LearningsContent({ data }: { data: Extract<LearningsPageData, { accessD
           </ul>
         </details>
       ) : null}
-      {overview && data.soloNotice ? (
-        <LearningActivityGrid activity={data.activity} today={data.today} />
-      ) : null}
       {overview && !data.soloNotice && !data.localLearningSetupCommand ? (
         <section
           className="learnings-page__agent-connection"
@@ -124,7 +144,19 @@ function LearningsContent({ data }: { data: Extract<LearningsPageData, { accessD
         </section>
       ) : null}
 
-      <LearningsLibrary data={data.library} authenticityToken={data.authenticityToken} />
+      {overview ? <LearningActivityGrid activity={data.activity} today={data.today} /> : null}
+    </>
+  )
+
+  return (
+    <div className="learnings-page">
+      <LearningsLibrary
+        data={data.library}
+        authenticityToken={data.authenticityToken}
+        error={actionError}
+        actions={actions}
+        notices={notices}
+      />
     </div>
   )
 }

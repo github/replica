@@ -1,6 +1,7 @@
 import { ArrowLeftIcon } from "@primer/octicons-react"
 import { Heading, Text } from "@primer/react-brand"
 
+import { AutomatedEvaluations } from "./automated-evaluations"
 import { HubAlert } from "@components/hub-alert"
 import { HubIconButton } from "@components/hub-icon-button"
 import { HubSwitch } from "@components/hub-switch"
@@ -96,7 +97,7 @@ export function LearningSettingsPage({
       {error ? <HubAlert title={error} variant="critical" /> : null}
       {notice ? <HubAlert title={notice} variant="info" /> : null}
       <EvidenceSetting
-        busy={busy}
+        busy={busy || !data.permissions.changeRepository}
         heading="Review comments"
         hint="If a Hub administrator has not enabled deployment-wide consent, a repository administrator's first run request allows Hub to learn from this repository's comments. Turning this off stops future imports; accepted learnings stay available."
         id="learning-review-comments"
@@ -105,13 +106,19 @@ export function LearningSettingsPage({
         setting={data.reviewComments}
       />
       <EvidenceSetting
-        busy={busy}
+        busy={busy || !data.permissions.changeRepository}
         heading="Pick & Polish notes"
         hint="Hub keeps only the feedback notes agents send, not chat messages. It can suggest learnings when the same feedback comes up more than once."
         id="learning-notes"
         label="Learn from Pick & Polish notes"
         onChange={(allowed) => onChange({ notes: allowed })}
         setting={data.notes}
+      />
+      <AutomatedEvaluations
+        busy={busy}
+        data={data}
+        onChange={onChange}
+        screenshotRecord={changedLabel(data.screenshots)}
       />
     </section>
   )

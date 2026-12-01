@@ -30,10 +30,24 @@ describe("Learnings contracts", () => {
       automaticRunsEnabled: false,
       solo: false,
       localLearningSetupNeeded: false,
-      activity: [],
+      activity: [
+        {
+          date: "2026-11-10",
+          runs: 2,
+          commentsAnalyzed: 4,
+          commentsTagged: 2,
+          suggestions: 1,
+          lastRun: {
+            state: "failed",
+            startedAt: "2026-11-10T12:00:00.000Z",
+            startedBy: { type: "user", login: "mona" },
+          },
+        },
+      ],
       today: "2026-11-10",
       usageCredits: "0.0735",
       runAvailable: true,
+      firstRunNeeded: false,
       loadError: null,
       identityReviewCount: 1,
       suggestions: [
@@ -120,6 +134,12 @@ describe("Learnings contracts", () => {
     }
 
     expect(learningsResponseSchema.parse(response)).toEqual(response)
+    expect(
+      learningsResponseSchema.safeParse({
+        ...response,
+        capabilities: { administerHub: true, administerRepository: false },
+      }).success,
+    ).toBe(false)
 
     const soloActivity = {
       ...response,
@@ -142,6 +162,7 @@ describe("Learnings contracts", () => {
     }
 
     expect(learningsResponseSchema.parse(soloActivity)).toEqual(soloActivity)
+    expect(learningsResponseSchema.safeParse({ ...soloActivity, solo: false }).success).toBe(false)
   })
 
   it.each([false, true])(
@@ -221,6 +242,7 @@ describe("Learnings contracts", () => {
       usageCredits: "0",
       runAvailable: false,
       loadError: null,
+      firstRunNeeded: false,
       identityReviewCount: 0,
       suggestions: [
         {

@@ -34,12 +34,18 @@ const data: LearningSettingsPageData = {
   ...workspace,
   repositoryName: "github/prototype",
   learningsPath: "/repositories/2001/learnings",
+  enabled: true,
+  screenshots: { allowed: false, changedBy: null, changedAt: null },
+  monthlyBudgetCredits: "100",
+  usedCredits: "12.5",
+  permissions: { changeBudget: true, changeRepository: true },
   notes: { allowed: false, changedBy: null, changedAt: null },
   reviewComments: { allowed: true, changedBy: null, changedAt: null },
 }
 
 const meta = {
-  title: "Hub/Pages/Learnings/Settings",
+  title: "Hub/Pages/Learnings/Settings/Learning settings",
+  id: "hub-pages-learnings-settings",
   component: LearningSettingsPage,
   parameters: { layout: "fullscreen" },
   args: { busy: false, data, error: null, notice: null, onChange: () => undefined },
@@ -57,3 +63,14 @@ export const Defaults: Story = {}
 export const Saving: Story = { args: { busy: true } }
 export const Saved: Story = { args: { notice: "Learning settings saved." } }
 export const Failed: Story = { args: { error: "Hub could not save this setting." } }
+
+export const BudgetReached: Story = { args: { data: { ...data, usedCredits: "105" } } }
+export const HubAdministrator: Story = {
+  args: { data: { ...data, permissions: { changeBudget: true, changeRepository: false } } },
+}
+export const RepositoryAdministrator: Story = {
+  args: { data: { ...data, permissions: { changeBudget: false, changeRepository: true } } },
+}
+export const ZeroBudget: Story = {
+  args: { data: { ...data, monthlyBudgetCredits: "0", usedCredits: "0" } },
+}

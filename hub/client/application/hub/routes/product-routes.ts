@@ -13,6 +13,7 @@ export const repositoryProductRoutes: RouteConfigEntry[] = [
   route("learnings", "routes/settings-learnings/index.tsx"),
   route("learnings/agents", "routes/learning-agents/index.tsx"),
   route("learnings/settings", "routes/learning-settings/index.tsx"),
+  route("learnings/evaluations", "routes/learning-evaluations/index.tsx"),
 ]
 
 export const workspaceProductRoutes: RouteConfigEntry[] = [

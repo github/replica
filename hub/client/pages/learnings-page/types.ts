@@ -15,9 +15,11 @@ export type LearningsPageData =
       accessDenied: false
       /** Why Hub cannot look for learnings right now, such as a refused Copilot token. */
       copilotWarning: string | null
-      /** Explains that a local checkout's learnings come from Solo rather than Hub. */
+      copilotPath: string | null
+      firstRunNotice: string | null
+      /** Explains that the checkout uses local learning mode rather than Hub. */
       soloNotice: string | null
-      /** Setup command for a local checkout that does not have Solo configured yet. */
+      /** Setup command for a checkout that does not have local learning configured yet. */
       localLearningSetupCommand: string | null
       activity: LearningActivityDay[]
       today: string

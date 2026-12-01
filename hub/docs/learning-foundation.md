@@ -40,8 +40,6 @@ Before switching an existing installation, stop Hub and older clients, inventory
 
 Commands for an ID-backed store supply the former UUID-based scope as `--legacy-repository`. SQLite migrates existing records and their lifecycle to the numeric scope before opening them. Other existing providers require the [offline migration](../../packages/learning/README.md#rules). Hub review imports retain the original `repositories/<hub-repository-uuid>` source separately from the numeric learning scope. This preserves existing evidence and snapshot identities.
 
-Local Hub can share Solo's JSON Lines or SQLite store in a checkout. If Solo has not saved an ID for the current GitHub origin, start Solo there and reload Hub. A checkout that Solo gave a local ID keeps it even after adding a remote. Hub never looks up an ID on Solo's behalf. When you decide on a learning, Solo locks its configuration through the write. If Hub stops before recording the result, it checks the original scope in the same store. If it cannot identify that store, the decision stays pending.
-
 To migrate a non-SQLite Hub store, stop Hub and all older clients that can write it. Run `replica-learning migrate-scope --offline --dir <root>/repositories/<hub-repository-uuid> --repository github.com/repositories/<github-repository-id> --legacy-repository github.com/repositories/<hub-repository-uuid>`. Verify the copied store before removing any source data. The package guide explains how to restore the previous provider for another repository.
 
 In SQLite mode, decision commands use an existing store and never create one implicitly. The first complete review import prepares the store. Hub keeps the latest decision-review snapshot ID, capture time, and content digest in the SQLite store directory. A SQLite checkpoint rename already in progress can finish after the execution lock is lost. With PostgreSQL, Hub keeps that checkpoint in its database and writes it on the connection holding the learning execution lock. It records observations even when training consent is off and stores no review text in the checkpoint.
@@ -53,6 +51,12 @@ When combining histories reveals an earlier redaction, the Learnings page tells 
 SQLite overwrites removed event text in its database pages and checkpoints its write-ahead log when possible. JSON Lines rewrites its event file but cannot erase old bytes from free disk space. Offline provider migrations leave their original store untouched; operators must separately remove any retained copies, backups, or exports after verifying the migrated data. A provider that cannot safely resolve and redact its legacy data leaves the job pending.
 
 Review snapshot digests include the numeric scope, so a change of GitHub repository identity invalidates a new run or decision-model source pin. A queued learning run from before this change can still use its original snapshot digest. Previously pinned decision-model jobs must be prepared again if their source digest changes. The [local decision-model walkthrough](development.md#walk-through-the-local-decision-model) requires an explicitly selected GitHub repository and its verified ID for its isolated fixture.
+
+### Local learning mode in a local Hub
+
+For example, after a session in a prototype checkout, open that repository's **Learnings** sidebar link. Accept a suggestion there and the next agent session in the checkout gets the accepted guidance. The agent still handles analysis; Hub does not import its own review comments into the checkout. See [running the local Hub](development.md#start-with-the-real-api) for discovery and setup.
+
+Hub and your agent share the checkout's JSON Lines or SQLite store. If the agent has not saved an ID for the current GitHub origin, start the agent there and reload Hub. A checkout with a local ID keeps it even after adding a remote. Hub does not look up an ID on the agent's behalf. The learning command locks its configuration while saving a decision. If Hub stops before recording the result, it checks the original scope in the same store. If it cannot identify that store, the decision stays pending.
 
 ## Command boundary
 
@@ -71,19 +75,23 @@ Repository decisions, runs, and redactions use the PostgreSQL advisory-lock prim
 
 The Learnings page lists a repository's learnings under Suggested, Active, and Rejected, with a search box and 25 learnings per page. Rejected also holds retired learnings. Selecting a learning opens its guidance, supporting and conflicting evidence, and decision history in place of the list. Repository administrators accept, edit, reject, and accept again from that view; members see the same view without those actions.
 
-For example, before accepting a rejected suggestion again, an administrator can see which learnings it would replace and read any conflicting evidence. Hub counts sources it cannot display without revealing their text. It does not offer to accept a learning whose wording is unavailable. Edits support the same 4,000-character guidance limit as Solo.
+For example, before accepting a rejected suggestion again, an administrator can see which learnings it would replace and read any conflicting evidence. Hub counts sources it cannot display without revealing their text. It does not offer to accept a learning whose wording is unavailable. Edits support the same 4,000-character guidance limit as local learning mode.
 
 On Hub, repository administrators can open **Recent runs** to see whether a run is queued, running, finished, or failed. The list includes results and Copilot usage when available. Only repository administrators see follow-up instructions that identify private exports.
 
-Repository administrators can open **Learning settings** to manage review-comment and Pick & Polish note consent. Notes are off until a repository administrator enables them. Connected agents then submit the notes; Hub imports only new notes under the repository's grant and marks the repository due for learning.
+Repository administrators can open **Settings** in the page header to manage review-comment and Pick & Polish note consent. Notes are off until a repository administrator enables them. Connected agents then submit the notes; Hub imports only new notes under the repository's grant and marks the repository due for learning.
 
-This v2 page intentionally keeps the list-and-detail workflow. It does not expose cross-repository sharing, observed outcomes, or suggested-update review. Local learning mode also shows an activity grid from the run summaries Solo writes to `.replica/learning/activity.jsonl`.
+Choose **Learnings** in the repository sidebar to see the current UTC year's activity above the list. Select a day to inspect its totals, or switch between comments analyzed, comments categorized, and suggestions. Members see this grid too; private run history and billing stay with repository administrators. In local learning mode the grid reads `.replica/learning/activity.jsonl`. It stays visible even before the first run. On the index and on a learning, the repository header keeps the title and available actions in reach while you scroll.
 
 The address holds the whole Learnings view state, for example `/repositories/2001/learnings?status=active&q=label&page=2&learning=mem_1`, so the back button and shared links reopen the same view. The page opens on Suggested while any suggestion waits and on Active otherwise. Only an open learning loads its history.
 
-## Sharing API (not exposed by the v2 page)
+An active learning shows how later Builds did with its wording. Earlier versions keep their own outcomes. Hub links scores only to Builds people can open. It hides score text and suggested wording derived from screenshots it can no longer show. When there is a suggested update, compare the highlighted title and guidance, then apply it (with edits if needed) or dismiss it with a reason. The decision timeline follows the evidence. In local learning mode, the detail counts the distinct agent sessions named in its supporting and conflicting evidence; it does not display session IDs or chat text.
 
-The backend retains a share route, but the current Learnings page has no sharing control or shared-learning list. The route requires Hub administration and source-repository administration. Agents do not receive shared learnings.
+## Sharing a learning
+
+Someone who administers both Hub and the source repository can choose **Share across Hub** on eligible active guidance. The source evidence must also permit publication; approval for review or agent instruction alone does not grant that permission. Other hosted repositories see that exact wording as read-only, without its evidence, history, or decision controls. Changing the wording, retiring it, or withdrawing its evidence makes that version unavailable. Agents in receiving repositories do not receive shared learnings. Local checkouts neither share nor receive them.
+
+If a rejected or retired learning has a share from an earlier version, choose **Remove saved share** to withdraw it. The learning stays inactive, even when its wording is unavailable.
 
 ## Repository API
 
@@ -105,9 +113,9 @@ Every read checks the session and repository visibility again after asynchronous
 
 The read response lists the ten newest persisted runs and decimal Copilot usage from runs started during the previous 30 days. It resolves every displayed package event against the current repository snapshot and shows the exact imported event body only when the event, episode, comment, Hub origin, and repository all match. Deleted comments remain visible as redacted evidence without text.
 
-The browser decision route supports accept, reject, retire, edit, and reinstate. Accept and reject require the reviewed `reviewDigest`. Edit and reinstate require the exact version `digest` shown in the page, and edit changes the title, the text, or both. Package `stale_review` failures return `409` rather than applying a changed learning. If the repository becomes hidden while a decision runs, Hub returns a generic not-found response instead of exposing package-store failure details. Every decision except accept requires a reason. Hub writes titles, text, and reasons to private temporary files because command-line arguments must not carry review text. Successful and failed package decisions write typed security audits without storing content, evidence, or reasons.
+The browser decision route supports accept, reject, retire, edit, reinstate, and applying or dismissing an open update. An update decision names its proposal; it cannot change another learning or overwrite a newer version. Accept and reject require the reviewed `reviewDigest`. Edit and reinstate require the exact version `digest` shown in the page, and edit changes the title, the text, or both. Package `stale_review` failures return `409` rather than applying a changed learning. If the repository becomes hidden while a decision runs, Hub returns a generic not-found response instead of exposing package-store failure details. Every decision except accept requires a reason. Hub writes titles, text, and reasons to private temporary files because command-line arguments must not carry review text. Successful and failed package decisions write typed security audits without storing content, evidence, or reasons.
 
-The share route takes `{ "shared": true }` to share a learning and `{ "shared": false }` to stop sharing it. It requires Hub administration and the source repository's administrator boundary, rechecked in the same transaction that records the change. Sharing a learning that is not active and usable by agents returns `409`.
+The share route takes `{ "shared": true, "digest": "<reviewed version digest>" }` to share a learning and `{ "shared": false }` to stop sharing it. It requires Hub administration and the source repository's administrator boundary, rechecked in the same transaction that records the change. Sharing a stale version or a learning that is not active and usable by agents returns `409`.
 
 The run endpoint requires a usable Copilot connection. When review imports are on, it captures and digests one complete repeatable-read repository review snapshot. It creates or reuses the repository's active run, records the request in the security audit, and enqueues one idempotent on-demand job. An administrator can promote a queued automatic run into an explicit run; running or already explicit work cannot be replaced. Enqueue failure marks a newly created or promoted run failed.
 
@@ -136,7 +144,7 @@ The configuration holds no credential. The first time the agent calls Hub, it ge
 The agent gets the same tools and instructions as `replica-learning mcp` in the [learning package](../../packages/learning/README.md#connect-an-agent), because Hub loads them from the installed package. Hub supplies the backend:
 
 - `get_guidance`, `list_learnings`, and `get_learning` read only the repository's own accepted instruction learnings. A proposed learning links to its Learnings page, where a person decides.
-- `report_usage` records which learnings the agent applied. Hub does not accept screenshot metadata yet.
+- `report_usage` records which learnings the agent says it applied in a commit. If `get_guidance` says screenshots are allowed, it can also send before and after PNGs as base64 data, not file paths. The authenticated request limit is 32 MB.
 - `submit_session` accepts only Pick & Polish notes. Hub stores the notes and the connected person's GitHub login, never the surrounding chat. A repository administrator must enable note learning in **Learning settings** first.
 
 Every request acts for the person who approved the connection. Hub rechecks their sign-in, membership, provider, and repository access before and after each command, so ending the person's sessions or removing their access stops the agent too. Agent commands take the same lock as other learning work, so they run one at a time and an agent that arrives while Hub is busy is asked to try again. A connection works for any repository the person can read, which is why the list is kept per person. People review and revoke their agents on the same page, and an agent can give up its own access through `/revoke`. Approving and revoking write security audits.
@@ -150,7 +158,25 @@ The OAuth endpoints are `/.well-known/oauth-authorization-server`, `/.well-known
 - `GET /api/agent-connections`
 - `DELETE /api/agent-connections/:connectionId`
 
-The MCP endpoint accepts `POST` only and needs `HUB_APPLICATION_ORIGIN` and the learning package. Hub-hosted MCP connections require GitHub repositories. Local repositories use the Solo MCP server in the checkout instead.
+The MCP endpoint accepts `POST` only and needs `HUB_APPLICATION_ORIGIN` and the learning package. Hub-hosted MCP connections require GitHub repositories. Local repositories use the checkout's MCP server in local learning mode instead.
+
+## Applied learnings on a Build
+
+For example, an agent reports applying “Label every form field” in a checkout prototype. Open the successful Build for that commit and choose **More actions → Applied learnings** to see the reported version and any permitted screenshots. This is the agent’s report, not independent verification. A slow or unavailable report never blocks the Build.
+
+Hub matches the full commit SHA. A report that names a prototype appears only there; a report without a prototype can appear on other Builds of the same commit in the repository. Hub serves screenshot links only to current repository readers while the original screenshot grant remains active.
+
+The browser reads `GET /api/repositories/:repositoryId/learnings/applied?prototype=<id>&commit=<sha>` and, for authorized images, `GET /api/repositories/:repositoryId/learnings/screenshots/:sha256`.
+
+## Automated evaluations
+
+For example, a Hub administrator sets a shared monthly budget of 100 credits, and a repository administrator opens **Learnings → Settings** and turns on **Evaluate** for their repository. Neither action enables learning from review comments or Pick & Polish notes. Those source settings remain independent; Hub does not grant consent to evaluate chats.
+
+Only a Hub administrator can change the shared budget (0 to 1,000,000 credits). Hub counts score attempts and suggested-update checks finished in the current UTC month. Zero or an exhausted budget pauses evaluations before the next paid attempt; the last attempt can take spending over the limit. Only a repository administrator can enable evaluations or allow screenshots. Allowing screenshots requires evaluations and private artifact storage for uploads. Turning off screenshots or evaluations hides those images immediately; background jobs remove their stored copies. Turning screenshots back on creates a new grant, not access to old images.
+
+After an agent reports usage and a successful Build exists for that commit, a worker checks the repository, consent, Copilot connection and budget. It can score eligible guidance and currently consented screenshots. It omits the commit diff unless the learning store separately permits session evaluation without a time restriction. Resolving one’s own review thread can confirm a later successful Build when the repository allows review feedback. Scores flag learnings for a daily suggested-update check; an administrator still decides whether any new wording reaches agents.
+
+The page reads `GET /api/repositories/:repositoryId/learnings/evaluations`. It sends repository evaluation choices to `PATCH /api/repositories/:repositoryId/learnings/evaluations` and the shared limit to `PATCH /api/learnings/evaluation-budget`. Review-comment and note changes still use the separate source-settings endpoint.
 
 ## Configuration
 

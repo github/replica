@@ -66,7 +66,8 @@ const approval: AgentConnectionsPageData = {
 }
 
 const meta = {
-  title: "Hub/Pages/Learnings/Agent connections",
+  title: "Hub/Pages/Learnings/Settings/Agent connections",
+  id: "hub-pages-learnings-agent-connections",
   component: AgentConnectionsPage,
   parameters: { layout: "fullscreen" },
   args: { data: connections },
@@ -90,6 +91,9 @@ type Story = StoryObj<typeof meta>
 export const ConnectedAgents: Story = {}
 export const NoConnectedAgents: Story = {
   args: { data: { ...connections, connections: [] } },
+}
+export const LocalRepository: Story = {
+  args: { data: { ...connections, repositoryName: "local/prototype", mcpUrl: null } },
 }
 export const RevokeConfirmation: Story = {
   play: async ({ canvas, userEvent }) => {

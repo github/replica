@@ -1,6 +1,8 @@
 .learnings-page {
-  display: grid;
-  gap: 2rem;
+  min-height: 100%;
+}
+
+.learnings-page__denied {
   max-width: 60rem;
   margin-inline: auto;
   padding: 1.5rem;

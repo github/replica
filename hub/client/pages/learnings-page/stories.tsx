@@ -24,6 +24,16 @@ export const Default: Story = {
   args: {
     data: {
       ...data,
+      activity: data.activity.map((day) =>
+        day.date === data.today
+          ? {
+              ...day,
+              runState: "succeeded",
+              startedAt: `${data.today}T16:30:00Z`,
+              startedBy: "@mona",
+            }
+          : day,
+      ),
       run: { path: "/repositories/2001/learnings/runs", repositoryName: "github/prototype" },
     },
   },
@@ -62,6 +72,45 @@ export const RecentRuns: Story = {
       },
     },
   },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Recent runs · Running"))
+    await canvas.findByText("Run 7: Finished")
+  },
+}
+
+export const FailedLearningRun: Story = {
+  args: {
+    data: {
+      ...data,
+      activity: data.activity.map((day) =>
+        day.date === data.today
+          ? {
+              ...day,
+              runState: "failed",
+              startedAt: `${data.today}T16:30:00Z`,
+              startedBy: "the daily schedule",
+              suggestions: 0,
+            }
+          : day,
+      ),
+      runHistory: {
+        credits: null,
+        runs: [
+          {
+            id: 8,
+            state: "Failed",
+            started: "Nov 27, 2026 · Daily run",
+            result: "Copilot could not finish this run. Try again.",
+            usage: null,
+          },
+        ],
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Recent runs · Failed"))
+    await canvas.findByText("Copilot could not finish this run. Try again.")
+  },
 }
 
 export const AccessDenied: Story = {
@@ -87,6 +136,7 @@ export const ManyLearnings: Story = {
         pageCount: 3,
         learnings: Array.from({ length: 25 }, (_, index) => ({
           id: `mem_active_${index + 26}`,
+          source: null,
           status: "active" as const,
           title: `Learning ${index + 26}: keep related settings on one page`,
           guidance: "Keep related settings on one page so people can compare them.",
@@ -133,6 +183,10 @@ export const FirstVisit: Story = {
   args: {
     data: {
       ...data,
+      activity: [],
+      firstRunNotice:
+        "Choose Find learnings now to allow Hub to learn from this repository's review comments. You can review what this enables before confirming.",
+      run: { path: "/repositories/2001/learnings/runs", repositoryName: "github/prototype" },
       library: {
         ...library,
         status: "active",
@@ -158,6 +212,7 @@ export const IdentityRevalidation: Story = {
         learnings: [
           {
             id: activeId,
+            source: null,
             status: "active",
             title: "This version's wording is withheld until its reviewer identities are...",
             guidance:
@@ -179,6 +234,7 @@ export const CopilotRefused: Story = {
   args: {
     data: {
       ...data,
+      copilotPath: "/settings/copilot",
       copilotWarning:
         "Copilot refused Hub's Copilot token on October 9, 2026, so Hub stopped looking for learnings until the token is replaced or checked again on the Copilot page. You can still decide on suggestions, and agents still get accepted learnings.",
     },
@@ -192,7 +248,7 @@ export const LocalLearning: Story = {
       agentsPath: null,
       settingsPath: null,
       soloNotice:
-        "These learnings come from Solo in this checkout. Solo looks for new ones after each agent session, and agents here get the ones you accept.",
+        "This checkout uses local learning mode. Your agent looks for new learnings after each session, and agents here get the ones you accept.",
       activity: [
         {
           date: "2026-11-25",
@@ -222,10 +278,22 @@ export const LocalLearning: Story = {
   },
 }
 
+export const CopilotNotConnected: Story = {
+  args: {
+    data: {
+      ...data,
+      activity: [],
+      copilotWarning: "Learnings stays off until a Hub administrator connects Copilot.",
+      copilotPath: "/settings/copilot",
+    },
+  },
+}
+
 export const LocalLearningSetup: Story = {
   args: {
     data: {
       ...data,
+      activity: [],
       agentsPath: null,
       settingsPath: null,
       soloNotice: null,
