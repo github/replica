@@ -250,6 +250,23 @@ function digest(file) {
   return `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`
 }
 
+it("declares taskset provenance and retention for TypeScript consumers", () => {
+  const declarations = readFileSync(new URL("../index.d.mts", import.meta.url), "utf8")
+  const plan = declarations.match(
+    /export interface DecisionTaskPlan \{(?<body>[\s\S]*?)(?=\nexport interface DecisionTasksetManifest)/,
+  )?.groups?.body
+  const manifest = declarations.match(
+    /export interface DecisionTasksetManifest \{(?<body>[\s\S]*?)(?=\nexport declare const DECISION_MODEL_CATALOG)/,
+  )?.groups?.body
+
+  assert.match(plan, /\n {2}provenance: \{/)
+  for (const field of ["exportDigest", "purposes", "grantIds", "reviewDigests", "evidenceDigests"])
+    assert.match(plan, new RegExp(`\\n    ${field}:`))
+  assert.match(manifest, /\n {2}provenance: DecisionTaskPlan\["provenance"\] & \{/)
+  assert.match(manifest, /\n {4}evidenceDigest:/)
+  assert.match(manifest, /\n {2}retention: \{ mode: "delete_on_withdrawal" \}/)
+})
+
 /** A consolidator that cites a reviewer's label on a comment instead of the comment itself. */
 const CITE_REVIEWER_LABELS = `
 export function createConsolidator(options, { createRecurrenceConsolidator }) {
@@ -465,6 +482,24 @@ describe("replica-learning decision", () => {
     assert.deepEqual(
       tasksetManifest.provenance.grantIds,
       bundle.grants.map((grant) => grant.id).sort(),
+    )
+    assert.deepEqual(tasksetManifest.provenance.purposes, ["training"])
+    assert.deepEqual(
+      tasksetManifest.provenance.reviewDigests,
+      bundle.memories.map((memory) => memory.reviewDigest).sort(),
+    )
+    assert.deepEqual(
+      tasksetManifest.provenance.evidenceDigests,
+      bundle.manifest.records
+        .filter((record) => ["collection", "episode", "event"].includes(record.kind))
+        .map((record) => record.digest)
+        .sort(),
+    )
+    assert.equal(
+      tasksetManifest.provenance.evidenceDigest,
+      `sha256:${createHash("sha256")
+        .update(canonicalJson(tasksetManifest.provenance.evidenceDigests))
+        .digest("hex")}`,
     )
     assert.deepEqual(tasksetManifest.retention, { mode: "delete_on_withdrawal" })
   })
