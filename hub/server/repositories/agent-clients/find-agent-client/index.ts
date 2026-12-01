@@ -1,15 +1,15 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
-import { pendingAgentClient, pendingRegistrationCutoff } from "../pending-agent-client/index.ts"
+import { pendingAgentRegistration } from "../../../utils/pending-agent-registration/index.ts"
 
 export function findAgentClient(
   database: Pick<Prisma.TransactionClient, "agentClient">,
   id: string,
 ) {
-  const now = new Date()
+  const { pending, cutoff } = pendingAgentRegistration(new Date())
   return database.agentClient.findFirst({
     where: {
       id,
-      NOT: { ...pendingAgentClient(now), createdAt: { lte: pendingRegistrationCutoff(now) } },
+      NOT: { ...pending, createdAt: { lte: cutoff } },
     },
   })
 }

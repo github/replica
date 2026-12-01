@@ -12,7 +12,7 @@ import { createProductRouteDependencies } from "../api/product/create-product-ro
 import { createAgentConnections } from "../../domains/agent-connections/create-agent-connections"
 
 // Keep the real HTTP and transaction paths; only shrink the test's capacity.
-vi.mock(import("../../repositories/agent-clients/create-agent-client/index.ts"), async (load) => {
+vi.mock(import("../../repositories/agent-clients/create-agent-client"), async (load) => {
   const { createAgentClient } = await load()
   return { createAgentClient: (db, data) => createAgentClient(db, data, { pending: 1, total: 3 }) }
 })

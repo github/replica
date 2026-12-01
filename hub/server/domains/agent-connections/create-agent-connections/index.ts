@@ -61,7 +61,10 @@ function tokenResponse(tokens: ReturnType<typeof issueTokens>) {
 export function createAgentConnections(database: PrismaClient) {
   return {
     async registerClient(client: { id: string; name: string; redirectUris: string[] }) {
-      return createAgentClient(database, client)
+      return database.$transaction(async (transaction) => {
+        await lockAgentClientLifecycle(transaction, "register")
+        return createAgentClient(transaction, client)
+      })
     },
 
     getClient(id: string) {
