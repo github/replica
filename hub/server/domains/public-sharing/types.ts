@@ -65,6 +65,11 @@ export interface PublicSharingService {
       input: HostedSharingTarget & {
         viewer: HostedSharingViewer
         getRepositoryPermission(): Promise<GitHubRepositoryPermission>
+        /**
+         * `write`, the default, needs GitHub write access. `creator` also accepts lesser access,
+         * for revoking the viewer's own links only.
+         */
+        require?: "write" | "creator"
       },
     ): Promise<HostedSharingApproval>
   }

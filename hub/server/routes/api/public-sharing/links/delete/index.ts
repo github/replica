@@ -39,6 +39,7 @@ export function del(
             hosted: sharing.hosted,
             repositoryId: repositoryId.data,
             prototypeId: prototypeId.data,
+            require: "creator",
           })
         : undefined
       const current = hosted?.current ?? (await readProductSession(cookie, session))

@@ -128,7 +128,7 @@ async function startHub(viewers: Record<string, Viewer>, permission: Permission)
 }
 
 describe("public share export links", () => {
-  it("creates links on the public origin and limits password changes to permitted users", async () => {
+  it("creates links on the public origin and limits management to users with write access", async () => {
     const target = await createTarget("ready")
     const administrator = await createActor("51")
     const reader = await createActor("52")
@@ -173,8 +173,9 @@ describe("public share export links", () => {
         list: (await hub.request(target.links, "reader")).status,
         create: (await hub.request(target.links, "reader", "POST", linkForm)).status,
         password: (await hub.request(linkPath, "reader", "PATCH", { password: null })).status,
+        // Read access can revoke only the reader's own links, so another user's link isn't found.
         revoke: (await hub.request(linkPath, "reader", "DELETE")).status,
-      }).toEqual({ list: 403, create: 403, password: 403, revoke: 403 })
+      }).toEqual({ list: 403, create: 403, password: 403, revoke: 404 })
 
       expect(await hub.request(linkPath, "administrator", "PATCH", { password: null })).toEqual({
         status: 200,

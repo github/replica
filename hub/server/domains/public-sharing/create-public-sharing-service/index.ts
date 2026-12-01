@@ -26,7 +26,10 @@ import { authorizeHostedSharing } from "../authorize-hosted-sharing/index.ts"
 import { configureHostedSharingPolicy } from "../configure-hosted-sharing-policy/index.ts"
 import { PublicSharingConfigurationError, PublicSharingError } from "../errors.ts"
 import { isPublicShareEligible } from "../is-public-share-eligible/index.ts"
-import { lockHostedSharingApproval } from "../lock-hosted-sharing-approval/index.ts"
+import {
+  canManageAllShareLinks,
+  lockHostedSharingApproval,
+} from "../lock-hosted-sharing-approval/index.ts"
 import { parseShareLinkMaximumDays } from "../parse-share-link-maximum-days/index.ts"
 import { readHostedPublicSharingEnabled } from "../read-hosted-public-sharing-enabled/index.ts"
 import { publishPublicSharePolicy } from "../publish-public-share-policy/index.ts"
@@ -365,7 +368,11 @@ export async function createPublicSharingService(
       }
       const revoked = await database.$transaction(
         async (transaction) => {
-          if (hosted) await lockHostedSharingApproval(transaction, input.approval, input)
+          const approval = hosted
+            ? await lockHostedSharingApproval(transaction, input.approval, input, {
+                creatorOnly: true,
+              })
+            : undefined
           const currentSetting = await getSharingSetting(transaction, key)
           if (!currentSetting?.publicSharingEnabled) {
             throw new PublicSharingError("disabled", "Public sharing is disabled.")
@@ -376,13 +383,16 @@ export async function createPublicSharingService(
               "Public sharing changed while this link was being revoked.",
             )
           }
+          // Without write access, a user can revoke only the links they created.
+          const createdByExternalIdentityId =
+            approval && !canManageAllShareLinks(approval) ? approval.identity.id : undefined
           const existing = await transaction.shareLink.findUnique({
             where: { publicId: input.publicId },
             select: { id: true, backend: true },
           })
           const revoked = await revokeShareLink(
             transaction,
-            { ...input, revokedAt: new Date() },
+            { ...input, revokedAt: new Date(), createdByExternalIdentityId },
             hosted,
           )
           if (!revoked || !existing) return null

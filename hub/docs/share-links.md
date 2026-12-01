@@ -12,12 +12,12 @@ Local mode does not require a GitHub App. Its policy and links are separate from
 
 Hosted public sharing is off by default. It requires GitHub sign-in and a fresh GitHub repository-permission lookup. Legacy links also require configured Build storage and an isolated preview origin; to opt in to them, set `HUB_HOSTED_PUBLIC_SHARING_ENABLED=true` on every API instance before starting them. [Public share exports](#public-share-exports) are the newer opt-in and don't need the preview origin. To turn sharing off, restart the API instances with `HUB_HOSTED_PUBLIC_SHARING_ENABLED` and `HUB_PUBLIC_SHARE_ENABLED` unset or set to `false`. While either is `true`, the hosted policy stays on. A hosted deployment has no browser switch: a live Hub administrator session alone is not fresh authorization to make this change.
 
-The prototype's **Share links** action requires a GitHub session and one of these permissions:
+The prototype's **Share links** page and menu item need a GitHub session and current GitHub **write** access to the repository, which maintain and admin include:
 
-- GitHub currently reports repository administrator permission.
-- The signed-in user is the prototype's stored owner, at least one successful Build records that GitHub identity as its commit author, and GitHub currently reports at least read access.
+- **Create, list and change passwords:** write access. Ownerless imported prototypes are shareable by anyone with write access, and neither prototype ownership nor Build authorship is required.
+- **Revoke:** write access revokes any link. A user with less access, but still at least read, can revoke only the links they created, through the revoke API.
 
-Hub matches the recorded provider, issuer, and immutable GitHub user ID, not the login. Commit attribution alone does not assign ownership or authorize sharing. Ownerless imported prototypes therefore require repository administrator permission. Existing owners are retained; the schema does not independently record or re-attest the source of historical owner assignments. Repository write access, a Hub administrator role, or an Entra session does not substitute for either rule. The API rechecks permission for each list, create, and revoke request. The browser lists only active hosted links.
+Users with read or triage access don't see the menu item, and the page refuses them. A Hub administrator role or an Entra session doesn't substitute for GitHub write access. The API rechecks permission for each list, create, password change and revoke request. The browser lists only active hosted links, plus export links whose revocation is still finishing.
 
 An explicit `none` result for the expected GitHub identity permanently revokes only that creator's links in that repository. Confirmed GitHub App disconnection revokes all hosted links for the affected repositories. Unavailable or ambiguous evidence denies management without revoking links. Public visits do not call GitHub, and some webhook events narrow signed-in access without proving a creator lost all access. Sharing does not promise immediate detection of creator access loss.
 
