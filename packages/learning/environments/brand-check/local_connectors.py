@@ -2668,6 +2668,22 @@ class LocalPrivacyConnector(_ScopedConnector):
         next_cursor = selected[limit - 1]["id"] if len(selected) > limit else None
         return tuple(selected[:limit]), next_cursor
 
+    def list_all_copies(
+        self, context: OperationContext
+    ) -> Sequence[Mapping[str, Any]]:
+        """Return the complete local inventory for bounded startup reconciliation."""
+        self._check(context)
+        return tuple(
+            self._validated_copy(
+                _read_object(
+                    path,
+                    code="runtime_copy_not_found",
+                    message="The runtime copy was not found.",
+                )
+            )
+            for path in sorted(self.copies.glob("*.json"), key=lambda item: item.stem)
+        )
+
     def tombstone_copy(
         self,
         copy_id: str,
@@ -2692,6 +2708,28 @@ class LocalPrivacyConnector(_ScopedConnector):
                     message="The runtime copy was not found.",
                 )
             )
+            allowed = {
+                "registering": {
+                    "registering",
+                    "active",
+                    "revoked",
+                    "deleted",
+                    "retained",
+                },
+                "active": {"active", "revoked", "deleted", "retained"},
+                "revoked": {"revoked", "deleted", "retained"},
+                "deleted": {"deleted", "registering", "retained"},
+                "retained": {"retained", "deleted"},
+            }
+            if state not in allowed[current["useState"]]:
+                raise ConnectorError(
+                    "runtime_copy_transition_invalid",
+                    (
+                        f"Runtime copy state cannot move from "
+                        f"{current['useState']} to {state}."
+                    ),
+                    category="conflict",
+                )
             if current["useState"] == state and (
                 retention is None or current.get("retention") == _json_data(retention)
             ):

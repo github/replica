@@ -222,6 +222,69 @@ def _cleanup_resources():
 
 
 class LocalConnectorPersistenceTest(unittest.TestCase):
+    def test_runtime_copy_lifecycle_refuses_reopening_active_inventory(self):
+        bundle, _, scope = _new_bundle(self)
+        connector = bundle.connectors.privacy
+        context = _context(scope, "runtime-copy-lifecycle")
+        copy_id = "copy_" + "a" * 32
+        registering = {
+            "schemaVersion": "replica.runtime-copy/v1",
+            "id": copy_id,
+            "kind": "taskset",
+            "scope": {
+                "tenantId": scope.tenant_id,
+                "repository": scope.repository,
+            },
+            "sourceTrainingExportId": "export_contract",
+            "sourceTrainingExportDigest": "sha256:" + "d" * 64,
+            "permittingGrantIds": ["grant_contract"],
+            "permittedPurposes": ["training"],
+            "reviewDigests": ["sha256:" + "c" * 64],
+            "evidenceDigests": ["sha256:" + "b" * 64],
+            "evidenceDigest": "sha256:" + "e" * 64,
+            "tasksetDigest": "sha256:" + "f" * 64,
+            "runtimeCopyId": "uploaded:taskset:" + "f" * 64,
+            "storage": {
+                "connector": "LocalTasksetConnector",
+                "reference": "uploaded-taskset:" + "f" * 64,
+            },
+            "createdAt": "2026-11-30T00:00:00Z",
+            "promotionState": "not_applicable",
+            "useState": "registering",
+            "retention": {"mode": "delete_on_withdrawal"},
+            "parentRuntimeCopyIds": [],
+        }
+        connector.put_copy(registering, context)
+        connector.tombstone_copy(
+            copy_id,
+            state="active",
+            retention=registering["retention"],
+            context=context,
+        )
+
+        with self.assertRaises(ConnectorError) as reopened:
+            connector.tombstone_copy(
+                copy_id,
+                state="registering",
+                retention=registering["retention"],
+                context=context,
+            )
+
+        self.assertEqual(reopened.exception.code, "runtime_copy_transition_invalid")
+        connector.tombstone_copy(
+            copy_id,
+            state="deleted",
+            retention={"mode": "deleted", "deletedAt": "2026-11-30T00:01:00Z"},
+            context=context,
+        )
+        retried = connector.tombstone_copy(
+            copy_id,
+            state="registering",
+            retention=registering["retention"],
+            context=context,
+        )
+        self.assertEqual(retried["useState"], "registering")
+
     def test_inference_startup_removes_abandoned_atomic_staging_files(self):
         bundle, state_directory, scope = _new_bundle(self)
         connector = bundle.connectors.inference["fixture"]
