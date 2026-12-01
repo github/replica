@@ -4,8 +4,8 @@ import pg from "pg"
 import { expect, it } from "vitest"
 
 const migrationPath = new URL("../../../schema/migrations/", import.meta.url)
-const baseMigration = "20261203130000_local_build_leases"
-const hostedMigration = "20261203150000_hosted_build_sharing"
+const baseMigration = "20261201161500_local_build_leases"
+const hostedMigration = "20261201170000_hosted_build_sharing"
 
 function readMigration(name: string) {
   return readFile(new URL(`${name}/migration.sql`, migrationPath), "utf8")

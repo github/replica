@@ -511,7 +511,7 @@ it("preserves supported GitHub, runtime, database and TLS customization in priva
       },
     },
     postgres_sku: "B_Standard_B2s",
-    postgres_version: "16",
+    postgres_version: "17",
     backup_retention_days: 21,
     custom_hostname: "hub.example.com",
     certificate_id: `${s.installation.environment_id}/certificates/hub-tls`,
@@ -560,7 +560,7 @@ it("refuses an unsupported retained PostgreSQL profile before approval, writes, 
   await installAzure(s.config, s)
   const workspace = installationWorkspace(s.config, s.directory)
   const filename = join(workspace, "installation.tfvars.json")
-  const retained = { postgres_sku: "B_Standard_B2s", postgres_version: "16" }
+  const retained = { postgres_sku: "B_Standard_B2s", postgres_version: "17" }
   const previous = `${JSON.stringify(
     {
       ...JSON.parse(await readFile(filename, "utf8")),
@@ -597,6 +597,7 @@ it.each([
   { reason: "invalid PostgreSQL SKU", change: { postgres_sku: "invalid" } },
   { reason: "unknown PostgreSQL SKU model", change: { postgres_sku: "B_Standard_B999ms" } },
   { reason: "unsupported PostgreSQL version", change: { postgres_version: "1" } },
+  { reason: "PostgreSQL version below Hub's minimum", change: { postgres_version: "16" } },
   {
     reason: "PostgreSQL version outside the pinned provider contract",
     change: { postgres_version: "18" },

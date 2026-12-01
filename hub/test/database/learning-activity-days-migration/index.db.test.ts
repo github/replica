@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import pg from "pg"
 import { describe, expect, it } from "vitest"
 
-const baseMigration = "20261224120000_repository_learning_settings"
+const baseMigration = "20261201184500_repository_learning_settings"
 
 describe("learning activity days migration", () => {
   it("groups earlier finished runs by UTC day, including runs without review comments", async () => {
@@ -56,7 +56,7 @@ describe("learning activity days migration", () => {
         )
 
         await database.query(
-          await readFile(join(root, "20261224130000_learning_activity_days/migration.sql"), "utf8"),
+          await readFile(join(root, "20261201185000_learning_activity_days/migration.sql"), "utf8"),
         )
 
         const { rows } = await database.query(
