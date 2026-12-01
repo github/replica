@@ -1,9 +1,9 @@
-import { lookup } from "node:dns/promises"
 import { createServer, request as httpRequest } from "node:http"
 import { request as httpsRequest } from "node:https"
 import { pipeline } from "node:stream/promises"
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib"
 import { readHubError } from "../read-hub-error/index.mjs"
+import { resolvePreviewUpstream } from "../resolve-preview-upstream/index.mjs"
 const loaderPath = "/__replica/canvas/loader.js"
 const runtimePath = "/__replica/canvas/runtime.js"
 const hopHeaders = [
@@ -19,22 +19,9 @@ const hopHeaders = [
 const maxHtmlBytes = 8 * 1024 * 1024
 /** Gives each local prototype preview its own unprivileged origin. */
 export async function startPreviewProxy({ prototypeUrl, parentOrigin, source }) {
-  const upstream = new URL(prototypeUrl)
-  if (
-    !["http:", "https:"].includes(upstream.protocol) ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(upstream.hostname) ||
-    upstream.username ||
-    upstream.password ||
-    upstream.origin === parentOrigin
-  )
+  const { upstream, hostname, addresses } = await resolvePreviewUpstream(prototypeUrl)
+  if (upstream.origin === parentOrigin)
     throw new Error("Replica preview requires an unauthenticated loopback prototype URL.")
-  const hostname = upstream.hostname.replace(/^\[|\]$/g, "")
-  const addresses = await lookup(hostname, { all: true })
-  if (
-    !addresses.length ||
-    addresses.some(({ address }) => address !== "127.0.0.1" && address !== "::1")
-  )
-    throw new Error("The prototype host must resolve only to loopback.")
   const sockets = new Set()
   const requests = new Set()
   let closing

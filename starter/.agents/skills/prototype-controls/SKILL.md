@@ -57,11 +57,12 @@ This skill does not authorize dependency installation, server startup or publish
 Run this loop after every edit to `controls.replica.json`, before reporting the
 controls or testing them. Do not show or hand off controls that fail validation.
 
-1. Confirm the open canvas serves this worktree. Read `inspect_live`, then use
-   `lsof -nP -iTCP:<port> -sTCP:LISTEN` and
-   `lsof -a -p <pid> -d cwd -Fn` to match its server to this checkout.
-   Alternatively compare its served `/controls.replica.json` with the local file.
-   If they differ, find this worktree's authorized running server and call
+1. Confirm the open canvas serves this worktree. Read `inspect_live` and match
+   the URL to a server discovered by the canvas in this checkout, or to the
+   printed URL of an authorized server started in this checkout. On macOS and
+   Linux, you can also use `lsof -nP -iTCP:<port> -sTCP:LISTEN` and
+   `lsof -a -p <pid> -d cwd -Fn` to match the server to this checkout.
+   If the current URL is wrong or unverified, find this worktree's authorized running server and call
    `connect_prototype` with its actual `prototypeUrl` on the same instance.
    This replaces an existing connection. Confirm the new address with
    `inspect_live`; an origin alone does not establish worktree ownership.

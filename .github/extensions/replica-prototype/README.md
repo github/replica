@@ -2,7 +2,7 @@
 
 The Replica prototype canvas puts a local prototype in the Copilot app alongside repository status and a Publish control. Open it from **+ → Canvas** to find running HTTP servers in this checkout, then select **Connect** beside the one you want. When none is running, **Start dev server** is the primary action beside **Scan again**. Opening a canvas never executes a repository script; starting requires your click and does not send a chat request.
 
-Local preview and Controls work without Hub. The [new Hub](../../../hub/README.md) cannot publish prototypes or accept comments yet. The extension keeps its Hub connection features for compatible existing services, but the new Hub does not support them or provide sign-in, storage, or deployment setup.
+Local preview and Controls work without Hub. The [new Hub](../../../hub/docs/prototype-canvas.md) supports pairing and reports repository and Build status. The complete canvas publishing and review workflows require a compatible Hub.
 
 ## Local prototype controls
 
@@ -221,13 +221,23 @@ Open the `replica-prototype` canvas with a stable instance ID and the URL of you
 }
 ```
 
-Without `prototypeUrl`, the canvas restores a previously connected URL for this session and checkout, or scans for running servers. The scan uses `lsof` to match listening processes whose working directory is this exact checkout or a descendant. It excludes other worktrees and Copilot's own canvas servers, then checks loopback HTTP URLs for an HTML response. Results show the URL, process name, and PID so you can choose a server. IPv4 and IPv6 loopback addresses are displayed as `localhost`; connecting still uses the detected address. **Connect** checks the selection again and connects the same panel without closing it.
+Without `prototypeUrl`, the canvas restores a previously connected URL for this session and checkout, or scans for running servers. The Replica starter registers the actual listening URL for its checkout on Windows, macOS, and Linux. The canvas checks that the registration still belongs to the running server and serves loopback HTML. On macOS and Linux, it also uses `lsof` to find unregistered servers in this checkout, excluding other worktrees and Copilot's own canvas servers. Results show the URL, process name, and PID. IPv4 and IPv6 loopback addresses are displayed as `localhost`; connecting still uses the detected address. **Connect** beside a detected server checks the selection again before connecting.
 
 Both the setup and preview HTML require a random 256-bit `document` capability in the URL returned to Copilot. It stays stable for that open instance's server lifetime. Missing, incorrect, or duplicate capabilities receive HTTP 403 before any HTML or redirect is returned. Knowing the loopback origin alone cannot load and frame the controls. The SDK does not provide a supported host-origin allowlist, so this protection does not depend on guessed framing origins.
 
 Treat the complete canvas URL as a secret. The document capability is separate from the header-only action token and cannot authorize API actions. Static assets and local state keep their existing access rules. HTML and setup redirects use `Referrer-Policy: no-referrer`; prototype bridge messages and runtime registrations use only the canvas origin, never its document URL or either canvas token.
 
-**Scan again** remains available after each scan, including failures. Discovery requires `lsof` on the extension host and only finds visible processes; container-hosted servers, HTTPS-only servers, and servers that require a non-root route may need an explicit `prototypeUrl`. Redirects are not followed during discovery. Missing tools and failed HTTP checks are shown in the panel. A detected listener cannot reveal a hash route, so pass a URL explicitly when you need one. The canvas checks saved and explicit URLs before opening the preview, then checks the connected server every five seconds. If the connection fails or times out, the same panel returns to server selection. Restart and reconnect, or choose another server. HTTP error pages remain visible so you can read dev-server diagnostics. Hub authorization is not revoked.
+**Scan again** remains available after each scan, including failures. If a custom server, older starter, or route is not listed, paste its unauthenticated loopback address in **Dev server URL** and select **Connect**. You can also ask Copilot to open the exact URL or use `connect_prototype` on the open panel. Redirects are not followed during discovery. A detected listener cannot reveal a hash route, so use the full URL when you need one. The canvas checks saved and explicit URLs before opening the preview, then checks the connected server every five seconds. If the server stops responding, the same panel returns to server selection. Restart and reconnect, or choose another server. HTTP error pages remain visible for diagnosis. Hub authorization is not revoked.
+
+### Use a preview on native Windows
+
+Start the dev server in your prototype checkout (`npm run dev` for the starter) and leave it running. Open **Replica prototype** and choose your server, or paste the exact URL it prints. Windows does not need `lsof` and does not offer **Start dev server** yet.
+
+If the preview is blank, verify the dev server URL in a browser and ask Copilot to check `get_controls_status`. Confirm the reported route is the one you opened. `no-controls` is normal for a prototype without Controls definitions, but the in-frame runtime should respond.
+
+In VS Code, check that the current Copilot session lists the Replica canvas. If both the project and installed plugin register it, explicitly use the project copy to test this checkout or the plugin copy to test that installation. If no provider is listed, the session has not loaded the canvas.
+
+Local preview does not require a Hub connection. If pairing fails, check the extension log and the [credential storage requirements](../../../hub/docs/prototype-canvas.md#connect-and-revoke).
 
 ### Start a dev server
 

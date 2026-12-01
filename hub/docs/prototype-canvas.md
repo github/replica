@@ -16,6 +16,8 @@ Open **Canvas connections** from the Hub navigation or at `/canvas/connections`.
 
 The extension uses version `1` of `/api/canvas`. It keeps the device, access, and refresh secrets in its private Node store; Hub stores only their digests. No secret is included in the approval URL or browser responses. Access tokens last up to seven days. Renewing one rotates the access token without extending the connection's 30-day inactivity deadline. Only interactive use extends that deadline. Ending all Hub sessions also invalidates Canvas credentials.
 
+The extension checks Unix permission bits on macOS and Linux and Windows access controls on native Windows. On Windows, store credentials on a fixed local drive in an unlinked directory with private, inheritable access for the current user. System and local Administrators may also have access. If the extension cannot verify the directory or a credential file, Hub pairing stops rather than using unverified storage. [Local previews](../../.github/extensions/replica-prototype/README.md#use-a-preview-on-native-windows) still work.
+
 ## Pick & polish
 
 Authors can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
@@ -62,6 +64,8 @@ The old Canvas live-update connection has been removed. The sidebar keeps its ex
 
 Open only an authorized, unauthenticated local prototype. Each panel uses its own local proxy to inject the preview bridge. Closing a panel stops only resources that panel owns; it must not stop a server the user started.
 
+The starter's Vite dev server writes an ignored, checkout-local registration after it starts listening. The canvas reads `.replica/preview-v1/` only from the current checkout and matches each record to a fresh `X-Replica-Preview` marker from `/__replica/preview/v1` on the same loopback listener. A stale record cannot match a new process that reuses its port. The registration carries no credentials, does not authorize Hub actions, and is not included in production Builds.
+
 The iframe has a separate origin from the canvas. Do not forward cookies, authorization headers, Hub credentials, or canvas tokens to the prototype. Do not copy browser storage, relax framing restrictions, bypass TLS checks, or accept messages from an unverified origin.
 
 Use the existing browser workflow for rendered checks. Source and jsdom tests do not prove browser isolation or a live authenticated Hub connection.
@@ -71,6 +75,8 @@ Use the existing browser workflow for rendered checks. Source and jsdom tests do
 Frontend source stays under `client/application/prototype-canvas/`, with its startup code in `application/start-prototype-canvas/` and preview bridge in `application/prototype-preview-bridge/`. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
 
 Extension commands and local servers live under `.github/extensions/replica-prototype/`. Edit their TypeScript `.mts` files, then regenerate the committed `.mjs` files. Installed users run those generated files without installing Hub's dependencies.
+
+For changes to extension commands or local servers, run `npm run extension:modules:build` from `hub/` and reload the project provider. In a session for the prototype's checkout, start a starter server, open the panel without a URL, and choose the detected server. Check the rendered route and the in-frame response from `get_controls_status`. Run `npm run test:database -- extension.db.test.ts` against an isolated development database to check local pairing, reconnecting from saved credentials, renewal, and revocation without a hosted Hub.
 
 Keep public SVG files on LF before regenerating the renderer. They are imported as raw text, so CRLF changes bundle bytes. The [Hub Git attributes](../.gitattributes) enforce LF on checkout; `git ls-files --eol -- public/avatar-placeholder.svg` from `hub/` should report `w/lf`.
 

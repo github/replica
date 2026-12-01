@@ -115,9 +115,12 @@ describe("startMissingPrototypeServer()", () => {
         ["/status", "GET"],
         ["/start", "POST"],
         ["/connect", "POST"],
+        ["/connect-url", "POST"],
       ]) {
+        const action = new URL(`${pathname}?document=${documentToken}`, server.url)
+        if (pathname === "/connect-url") action.searchParams.set("url", candidate.url)
         for (const supplied of [undefined, "wrong", documentToken]) {
-          const denied = await fetch(new URL(`${pathname}?document=${documentToken}`, server.url), {
+          const denied = await fetch(action, {
             method,
             headers: supplied ? { "X-Replica-Canvas-Token": supplied } : {},
           })
@@ -215,28 +218,7 @@ describe("startMissingPrototypeServer()", () => {
         403,
       )
       assert.equal(starts, 0)
-      const elements = new Map()
-      function element() {
-        return {
-          textContent: "",
-          value: "",
-          disabled: false,
-          hidden: true,
-          children: [],
-          handlers: {},
-          setAttribute() {},
-          addEventListener(event, handler) {
-            this.handlers[event] = handler
-          },
-          append(...children) {
-            this.children.push(...children)
-          },
-          replaceChildren() {
-            this.children = []
-          },
-        }
-      }
-      for (const id of [
+      const elements = pageElements([
         "scan",
         "status",
         "servers",
@@ -245,9 +227,7 @@ describe("startMissingPrototypeServer()", () => {
         "scripts",
         "consent",
         "output",
-      ]) {
-        elements.set(`#${id}`, element())
-      }
+      ])
       let destination
       let finishRefresh
       const refreshed = new Promise((resolve) => {
@@ -255,7 +235,10 @@ describe("startMissingPrototypeServer()", () => {
       })
       await runInNewContext(html.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1], {
         URL,
-        document: { querySelector: (selector) => elements.get(selector), createElement: element },
+        document: {
+          querySelector: (selector) => elements.get(selector),
+          createElement: pageElement,
+        },
         fetch: (url, options) => fetch(new URL(url, server.url), options),
         setTimeout: finishRefresh,
         window: {
@@ -418,6 +401,106 @@ describe("startMissingPrototypeServer()", () => {
     await assert.rejects(fetch(server.url))
   })
 
+  it("submits a typed loopback URL and preserves its route, query and hash without a scan", async () => {
+    const url = "http://[::1]:5173/prototype/cards?tab=archived&search=two%20words#details"
+    const rendererUrl = "http://127.0.0.1:12345/?document=renderer-document"
+    const connections = []
+    let scans = 0
+    const server = await startMissingPrototypeServer({
+      discover: async () => {
+        scans += 1
+        return { servers: [], warnings: [] }
+      },
+      connect: async (target) => {
+        connections.push(target)
+        server.connect(rendererUrl)
+      },
+    })
+    try {
+      const html = await (await fetch(server.url)).text()
+      assert.match(html, /<label\b[^>]*\bfor="dev-server-url"[^>]*>\s*Dev server URL\s*<\/label>/)
+      assert.match(html, /<input\b[^>]*\bid="dev-server-url"/)
+      assert.match(html, /<button\b[^>]*\bid="connect-url"[^>]*>\s*Connect\s*<\/button>/)
+      const elements = pageElements([
+        "scan",
+        "status",
+        "servers",
+        "warnings",
+        "dev-server-url",
+        "connect-url",
+        "url-status",
+      ])
+      let destination
+      const { promise: refreshed, resolve: finishRefresh } = Promise.withResolvers()
+      await runInNewContext(html.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1], {
+        URL,
+        document: {
+          querySelector: (selector) => elements.get(selector),
+          createElement: pageElement,
+        },
+        fetch: (target, options) =>
+          target === "/servers"
+            ? Promise.reject(new Error("Fixture scan unavailable."))
+            : fetch(new URL(target, server.url), options),
+        setTimeout: finishRefresh,
+        window: {
+          location: {
+            replace(url) {
+              destination = url
+            },
+          },
+        },
+      })
+      await refreshed
+      elements.get("#dev-server-url").value = url
+      await elements.get("#dev-server-url").handlers.keydown({ key: "Enter", preventDefault() {} })
+      assert.deepEqual(connections, [url])
+      assert.equal(scans, 0)
+      assert.equal(destination, rendererUrl)
+      const redirect = await fetch(server.url, { redirect: "manual" })
+      assert.equal(redirect.status, 302)
+      assert.equal(redirect.headers.get("location"), rendererUrl)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it("rejects missing, malformed, credentialed and non-loopback URLs before connecting", async () => {
+    let connections = 0
+    let scans = 0
+    const server = await startMissingPrototypeServer({
+      discover: async () => {
+        scans += 1
+        return { servers: [candidate], warnings: [] }
+      },
+      connect: async () => {
+        connections += 1
+      },
+    })
+    try {
+      const html = await (await fetch(server.url)).text()
+      const token = html.match(/<script nonce="([^"]+)">/)[1]
+      for (const url of [
+        undefined,
+        "",
+        "http://[",
+        "http://192.0.2.1:5173/",
+        "http://fixture:password@127.0.0.1:5173/",
+      ]) {
+        const request = new URL("/connect-url", server.url)
+        if (url !== undefined) request.searchParams.set("url", url)
+        const denied = await fetch(request, {
+          method: "POST",
+          headers: { "X-Replica-Canvas-Token": token },
+        })
+        assert.equal(denied.status, 400, url === undefined ? "missing URL" : url)
+      }
+      assert.deepEqual([scans, connections], [0, 0])
+    } finally {
+      await server.close()
+    }
+  })
+
   it("keeps scan retryable after success, missing tools, and connection failures", async () => {
     let failScan = true
     let failConnect = true
@@ -439,31 +522,13 @@ describe("startMissingPrototypeServer()", () => {
     try {
       const html = await (await fetch(server.url)).text()
       let destination
-      const elements = new Map()
-      function element() {
-        return {
-          textContent: "",
-          disabled: false,
-          children: [],
-          handlers: {},
-          setAttribute() {},
-          addEventListener(event, handler) {
-            this.handlers[event] = handler
-          },
-          append(...children) {
-            this.children.push(...children)
-          },
-          replaceChildren() {
-            this.children = []
-          },
-        }
-      }
-      for (const id of ["#scan", "#status", "#servers", "#warnings"]) {
-        elements.set(id, element())
-      }
+      const elements = pageElements(["scan", "status", "servers", "warnings"])
       await runInNewContext(html.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1], {
         URL,
-        document: { querySelector: (selector) => elements.get(selector), createElement: element },
+        document: {
+          querySelector: (selector) => elements.get(selector),
+          createElement: pageElement,
+        },
         fetch: (url, options) => fetch(new URL(url, server.url), options),
         setTimeout() {},
         window: {
@@ -477,17 +542,11 @@ describe("startMissingPrototypeServer()", () => {
       const button = elements.get("#scan")
       const status = elements.get("#status")
       assert.equal(button.disabled, false)
-      assert.equal(
-        status.textContent,
-        "Could not scan for running servers. Check that lsof is installed and can inspect this checkout, then scan again.",
-      )
+      assert.match(status.textContent, /could not scan/i)
       failScan = false
       available = false
       await button.handlers.click()
-      assert.equal(
-        status.textContent,
-        "No running servers found. Start your development server, then scan again.",
-      )
+      assert.match(status.textContent, /no running servers found/i)
       assert.equal(elements.get("#servers").children.length, 0)
       available = true
       await button.handlers.click()
@@ -556,10 +615,8 @@ describe("startMissingPrototypeServer()", () => {
       const scanFailure = await fetch(new URL("/servers", server.url), { headers })
       assert.equal(scanFailure.status, 500)
       const scanError = await scanFailure.json()
-      assert.deepEqual(scanError, {
-        error:
-          "Could not scan for running servers. Check that lsof is installed and can inspect this checkout, then scan again.",
-      })
+      assert.match(scanError.error, /could not scan.*scan again/i)
+      if (process.platform === "win32") assert.doesNotMatch(scanError.error, /\blsof\b/i)
 
       failScan = false
       const scanResult = await (await fetch(new URL("/servers", server.url), { headers })).json()
@@ -576,16 +633,20 @@ describe("startMissingPrototypeServer()", () => {
         },
       })
 
-      const connectionFailure = await fetch(
-        new URL(`/connect?url=${encodeURIComponent(candidate.url)}`, server.url),
-        { method: "POST", headers },
-      )
-      assert.equal(connectionFailure.status, 500)
-      const connectionError = await connectionFailure.json()
-      assert.deepEqual(connectionError, {
-        error:
-          "Could not connect to that server. Make sure it is running, then scan again or choose another server.",
-      })
+      const connectionErrors = []
+      for (const endpoint of ["/connect", "/connect-url"]) {
+        const connectionFailure = await fetch(
+          new URL(`${endpoint}?url=${encodeURIComponent(candidate.url)}`, server.url),
+          { method: "POST", headers },
+        )
+        assert.equal(connectionFailure.status, 500)
+        const connectionError = await connectionFailure.json()
+        assert.deepEqual(connectionError, {
+          error:
+            "Could not connect to that server. Make sure it is running, then scan again or choose another server.",
+        })
+        connectionErrors.push(connectionError)
+      }
       const startupFailure = await fetch(new URL("/start?script=revision:dev", server.url), {
         method: "POST",
         headers,
@@ -602,7 +663,7 @@ describe("startMissingPrototypeServer()", () => {
         output: "Intentional script output",
       })
       assert.doesNotMatch(
-        JSON.stringify([scanError, scanResult, connectionError, startupError, status]),
+        JSON.stringify([scanError, scanResult, ...connectionErrors, startupError, status]),
         /DO_NOT_EXPOSE|private\/checkout/,
       )
     } finally {
@@ -610,6 +671,31 @@ describe("startMissingPrototypeServer()", () => {
     }
   })
 })
+
+function pageElements(ids) {
+  return new Map(ids.map((id) => [`#${id}`, pageElement()]))
+}
+
+function pageElement() {
+  return {
+    textContent: "",
+    value: "",
+    disabled: false,
+    hidden: true,
+    children: [],
+    handlers: {},
+    setAttribute() {},
+    addEventListener(event, handler) {
+      this.handlers[event] = handler
+    },
+    append(...children) {
+      this.children.push(...children)
+    },
+    replaceChildren() {
+      this.children = []
+    },
+  }
+}
 
 function requestWithHost(url, host) {
   return new Promise((resolve, reject) => {

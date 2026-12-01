@@ -46,7 +46,7 @@ export function renderMissingPrototypeHtml(token: string): string {
       font: inherit;
       cursor: pointer;
     }
-    button:focus-visible {
+    button:focus-visible, input:focus-visible {
       outline: 2px solid var(--color-focus-outline, Highlight);
       outline-offset: 2px;
     }
@@ -72,6 +72,24 @@ export function renderMissingPrototypeHtml(token: string): string {
     li p { margin: 0; min-width: 0; overflow-wrap: anywhere; text-align: start; }
     li button { margin: 0; flex-shrink: 0; }
     #warnings { white-space: pre-line; }
+    .manual-connect {
+      margin-block-start: 1.5rem;
+      padding-block-start: 1rem;
+      border-block-start: 1px solid var(--border-color-default, GrayText);
+      text-align: start;
+    }
+    .url-field { display: flex; align-items: center; gap: 0.75rem; margin-block-start: 0.5rem; }
+    .url-field input {
+      min-width: 0;
+      flex: 1;
+      padding: 0.625rem;
+      border: 1px solid var(--border-color-default, GrayText);
+      border-radius: 0.375rem;
+      background: var(--background-color-default, Canvas);
+      color: inherit;
+      font: inherit;
+    }
+    .url-field button { margin: 0; }
   </style>
 </head>
 <body>
@@ -87,6 +105,14 @@ export function renderMissingPrototypeHtml(token: string): string {
     <pre id="output" aria-label="Dev server output" hidden></pre>
     <ul id="servers" aria-label="Running servers"></ul>
     <p id="warnings"></p>
+    <div class="manual-connect">
+      <label for="dev-server-url">Dev server URL</label>
+      <div class="url-field">
+        <input id="dev-server-url" type="url" required maxlength="2048" placeholder="http://localhost:5173/">
+        <button id="connect-url" type="button">Connect</button>
+      </div>
+      <p id="url-status" role="status"></p>
+    </div>
   </main>
   <script nonce="${token}">
     const button = document.querySelector("#scan")
@@ -97,6 +123,9 @@ export function renderMissingPrototypeHtml(token: string): string {
     const scripts = document.querySelector("#scripts")
     const consent = document.querySelector("#consent")
     const output = document.querySelector("#output")
+    const urlInput = document.querySelector("#dev-server-url")
+    const urlButton = document.querySelector("#connect-url")
+    const urlStatus = document.querySelector("#url-status")
     let development = []
     let starting = false
     let scanning = false
@@ -123,7 +152,7 @@ export function renderMissingPrototypeHtml(token: string): string {
         const result = await readResponse(await fetch("/servers", { headers }))
         status.textContent = result.servers.length
           ? "Choose a server to connect."
-          : "No running servers found. Start your development server, then scan again."
+          : "No running servers found. Start your development server, then scan again or paste its URL."
         warnings.textContent = result.warnings.join("\\n")
         development = result.development?.scripts || []
         if (!result.servers.length && development.length) {
@@ -185,6 +214,28 @@ export function renderMissingPrototypeHtml(token: string): string {
       }
     }
     button.addEventListener("click", scanServers)
+    async function connectUrl() {
+      if (urlButton.disabled || starting) return
+      urlButton.disabled = true
+      urlStatus.textContent = "Connecting..."
+      try {
+        const result = await readResponse(await fetch("/connect-url?url=" + encodeURIComponent(urlInput.value), {
+          method: "POST", headers,
+        }))
+        window.location.replace(result.prototypeUrl)
+      } catch (error) {
+        urlStatus.textContent = error.message
+      } finally {
+        urlButton.disabled = false
+      }
+    }
+    urlButton?.addEventListener("click", connectUrl)
+    urlInput?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault()
+        return connectUrl()
+      }
+    })
     startButton?.addEventListener("click", async () => {
       if (starting || scanning) return
       starting = true

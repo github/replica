@@ -56,6 +56,7 @@ const meta = {
         "status-failed",
         "warnings",
         "startup-unavailable",
+        "manual-connect-failed",
       ],
     },
   },
@@ -74,6 +75,23 @@ export const ScanFailed: Story = { args: { scenario: "scan-failed" } }
 export const StatusFailed: Story = { args: { scenario: "status-failed" } }
 export const DiscoveryWarnings: Story = { args: { scenario: "warnings" } }
 export const StartupUnavailable: Story = { args: { scenario: "startup-unavailable" } }
+export const ManualConnectionFailed: Story = {
+  args: { scenario: "manual-connect-failed" },
+  play: async ({ canvasElement, userEvent }) => {
+    const frame = canvasElement.querySelector("iframe")
+    await waitFor(() => {
+      if (!frame?.contentDocument?.querySelector("#dev-server-url"))
+        throw new Error("Waiting for the server URL field.")
+    })
+    if (!frame?.contentDocument?.body) throw new Error("The connection fixture did not load.")
+    const form = within(frame.contentDocument.body)
+    await userEvent.type(
+      form.getByRole("textbox", { name: "Dev server URL" }),
+      "http://localhost:5173/",
+    )
+    await userEvent.click(form.getByRole("button", { name: /^Connect$/ }))
+  },
+}
 export const Connecting: Story = {
   args: { scenario: "connecting" },
   play: async ({ canvasElement, userEvent }) => {

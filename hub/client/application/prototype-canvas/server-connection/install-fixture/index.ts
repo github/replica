@@ -65,6 +65,12 @@ export function installFixture(scenario: string) {
         { status: 503 },
       )
     }
+    if (url.pathname === "/connect-url") {
+      return Response.json(
+        { error: "Could not connect to that server. Make sure it is running, then try again." },
+        { status: 503 },
+      )
+    }
     if (url.pathname === "/start") {
       if (scenario === "starting") {
         starting = true

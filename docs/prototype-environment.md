@@ -12,7 +12,7 @@ A designer or design-system maintainer leads the guidance and starting pages. An
 
 The person preparing the repository needs the [GitHub Copilot app](https://github.com/features/ai/github-app), [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Use a Node.js version matching `engines.node` in [starter/package.json](../starter/package.json). Reuse an existing compatible installation, or arrange an approved installation with an engineer. The starter does not install these tools.
 
-Authors using the canvas preview workflow need macOS or Linux, with `lsof` available on the machine running the extension for server discovery. Install `lsof` with the system's package manager if needed. The canvas's **Start dev server** action supports only macOS and Linux.
+Follow the [canvas prerequisites](getting-started.md#1-download-the-github-copilot-app) for Windows, macOS, and Linux. On Windows, start the dev server in a terminal before opening the canvas.
 
 ## 1. Create the team's prototype repository
 
@@ -40,7 +40,7 @@ Review the pages and guidance together, then follow [share the baseline on GitHu
 
 Install the Replica prototype plugin through Copilot CLI using the [canvas installation instructions](../.github/extensions/replica-prototype/README.md#install). Keep only one copy of the canvas enabled in a session.
 
-Start a fresh prototype session, open the canvas, and connect its local preview. A Hub connection is not needed. The extension may still display Hub connection or publishing controls; the new Hub does not support them yet.
+Start a fresh prototype session, open the canvas, and connect its local preview. No Hub connection is needed. See [Prototype canvas](../hub/docs/prototype-canvas.md) for what the new Hub supports.
 
 ## 5. Try the local flow before inviting the team
 

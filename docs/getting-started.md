@@ -10,7 +10,7 @@ Download the [GitHub Copilot app](https://github.com/features/ai/github-app), in
 
 You also need [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Install the Node.js version required by your team's prototyping repository; npm comes with Node.js. If you are creating a new starter on native Windows, use [Git for Windows with Git Bash](prototype-repository-setup.md#2-create-the-independent-starter).
 
-The canvas preview workflow supports macOS and Linux. Server discovery requires `lsof` on the machine running the canvas extension; install it with your system's package manager if it is missing. **Start dev server** is supported only on macOS and Linux.
+The canvas finds running servers from the current Replica starter on Windows, macOS, and Linux. On macOS and Linux, it can also start a supported dev server and find unregistered servers using `lsof`. Install `lsof` with the system's package manager if you need that scan. On native Windows, [start the server in a terminal](../.github/extensions/replica-prototype/README.md#use-a-preview-on-native-windows).
 
 Install [GitHub CLI](https://cli.github.com/) for the canvas's branch checks. Check your GitHub sign-in:
 
@@ -64,7 +64,7 @@ guidance and sample data. Add search, an empty result message, and a way
 to clear the search. Keep this separate from our live product.
 ```
 
-Open the canvas and choose **Connect** beside your prototype's server. If none is running, choose **Start dev server**. If startup fails, ask Copilot to explain the error before changing anything.
+Open the canvas and choose **Connect** beside your prototype's server. If it is not listed, paste the exact URL printed by the server into **Dev server URL**. If no server is running, choose **Start dev server** on macOS or Linux, or start it in your terminal on Windows.
 
 Verify that the local prototype renders and responds to the intended interactions. The canvas may display Hub publishing controls, but the new Hub does not support them yet. See [Hub status](../hub/README.md).
 

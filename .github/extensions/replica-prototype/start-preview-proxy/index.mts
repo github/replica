@@ -1,4 +1,3 @@
-import { lookup } from "node:dns/promises"
 import { createServer, request as httpRequest } from "node:http"
 import type {
   IncomingMessage,
@@ -12,6 +11,7 @@ import type { Duplex } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib"
 import { readHubError } from "../read-hub-error/index.mjs"
+import { resolvePreviewUpstream } from "../resolve-preview-upstream/index.mjs"
 
 export type PreviewProxy = Awaited<ReturnType<typeof startPreviewProxy>>
 export type PreviewProxyOptions = { prototypeUrl: string; parentOrigin: string; source: string }
@@ -36,22 +36,9 @@ export async function startPreviewProxy({
   parentOrigin,
   source,
 }: PreviewProxyOptions) {
-  const upstream = new URL(prototypeUrl)
-  if (
-    !["http:", "https:"].includes(upstream.protocol) ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(upstream.hostname) ||
-    upstream.username ||
-    upstream.password ||
-    upstream.origin === parentOrigin
-  )
+  const { upstream, hostname, addresses } = await resolvePreviewUpstream(prototypeUrl)
+  if (upstream.origin === parentOrigin)
     throw new Error("Replica preview requires an unauthenticated loopback prototype URL.")
-  const hostname = upstream.hostname.replace(/^\[|\]$/g, "")
-  const addresses = await lookup(hostname, { all: true })
-  if (
-    !addresses.length ||
-    addresses.some(({ address }) => address !== "127.0.0.1" && address !== "::1")
-  )
-    throw new Error("The prototype host must resolve only to loopback.")
 
   const sockets = new Set<Duplex>()
   const requests = new Set<ClientRequest>()

@@ -203,6 +203,8 @@ In Copilot, complete the [canvas preflight](#canvas-preflight) before ordinary U
 
 Open the actual running prototype URL in the Replica canvas. Its installed extension connects ordinary Vite dev/preview and static HTML servers through a separate local preview origin. Multiple previews get independent proxies; closing one does not stop any prototype server or another preview.
 
+When you run `npm run dev`, the starter registers its listening URL with the canvas for this checkout on Windows, macOS, and Linux. Choose the server from the canvas or select **Scan again** after starting it. If you use an older canvas, a different server, or a specific route, open the exact loopback URL instead. On Windows, start the dev server in a terminal.
+
 Controls use the public JSON definitions described above. The Copilot plugin supplies local integration, while Hub supplies retained Build integration and authorization.
 
 The preview's browser origin differs from the original address. Original-origin storage is not copied, and origin-dependent apps may need additional support. Only unauthenticated loopback previews are supported; restrictive script/framing policies and invalid HTTPS certificates remain blockers. See [Canvas commenting setup](SETUP.md#canvas-commenting) for connection and readiness checks.

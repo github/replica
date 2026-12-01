@@ -43,3 +43,13 @@ jobs:
         with:
           node-version: 24
       - run: node --test scripts/create-prototype-repo.test.mjs
+      - run: npm ci --engine-strict
+        working-directory: starter
+      - run: npm test -- vite.config.test.ts
+        working-directory: starter
+      - name: Test native canvas discovery, connection, and credential storage
+        run: >
+          node --test
+          .github\extensions\replica-prototype\discover-prototype-servers\index.test.mjs
+          .github\extensions\replica-prototype\start-missing-prototype-server\index.test.mjs
+          .github\extensions\replica-prototype\private-store\index.test.mjs

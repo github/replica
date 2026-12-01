@@ -1,3 +1,5 @@
+import { resolvePreviewUpstream } from "../resolve-preview-upstream/index.mjs"
+
 export type PrototypeServerStatus = { available: true } | { available: false; message: string }
 
 export async function checkPrototypeServer(
@@ -5,6 +7,7 @@ export async function checkPrototypeServer(
   request = globalThis.fetch,
 ): Promise<PrototypeServerStatus> {
   try {
+    await resolvePreviewUpstream(prototypeUrl)
     const response = await request(prototypeUrl, {
       redirect: "manual",
       signal: AbortSignal.timeout(2000),

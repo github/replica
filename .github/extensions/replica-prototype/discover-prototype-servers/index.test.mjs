@@ -1,16 +1,101 @@
 import assert from "node:assert/strict"
-import { realpath } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
+import path from "node:path"
 import { describe, it } from "node:test"
 
 import { withContext } from "../test-support/with-context/index.mjs"
 import { discoverPrototypeServers } from "./index.mjs"
 
 describe("discoverPrototypeServers()", () => {
+  it("finds a live registration in this checkout on Windows without running lsof", async () => {
+    await withContext(async (context) => {
+      const root = await realpath(context.repositoryPath)
+      const id = randomUUID()
+      const marker = "/__replica/preview/v1"
+      const app = "/prototype/"
+      const requests = []
+      const server = createServer((request, response) => {
+        requests.push(`${request.method} ${request.url}`)
+        if (request.url === marker) {
+          response.writeHead(204, { "X-Replica-Preview": id }).end()
+        } else if (request.url === app) {
+          response.writeHead(200, { "Content-Type": "text/html" }).end("<p>Prototype</p>")
+        } else {
+          response.writeHead(404).end()
+        }
+      })
+      await once(server.listen(0, "127.0.0.1"), "listening")
+      try {
+        const url = `http://127.0.0.1:${server.address().port}${app}`
+        const commands = []
+        function discover() {
+          return discoverPrototypeServers(context.repositoryPath, {
+            platform: "win32",
+            runCommand: async (command) => {
+              commands.push(command)
+              return { ok: true, stdout: "" }
+            },
+          })
+        }
+
+        await writeRegistration(path.join(root, "other-checkout"), url, id)
+        assert.deepEqual((await discover()).servers, [])
+        assert.deepEqual(commands, [])
+        assert.deepEqual(requests, [])
+
+        const stale = await writeRegistration(root, url)
+        assert.deepEqual((await discover()).servers, [])
+        assert.deepEqual(requests.splice(0), [`GET ${marker}`])
+
+        await rm(stale)
+        await writeRegistration(root, url, id)
+        assert.deepEqual(
+          (await discover()).servers.map(({ url, pid }) => ({ url, pid })),
+          [{ url, pid: process.pid }],
+        )
+        assert.deepEqual(requests, [`GET ${marker}`, `GET ${app}`])
+        assert.deepEqual(commands, [])
+      } finally {
+        await new Promise((resolve, reject) =>
+          server.close((error) => (error ? reject(error) : resolve())),
+        )
+      }
+    })
+  })
+
+  it("does not probe registrations that lack an unauthenticated literal loopback URL", async () => {
+    await withContext(async (context) => {
+      for (const url of [
+        "http://localhost:5173/",
+        "http://127.1:5173/",
+        "http://fixture:password@127.0.0.1:5173/",
+        "http://unrelated.invalid:5173/",
+      ]) {
+        await writeRegistration(context.repositoryPath, url)
+      }
+      const probes = []
+      const result = await discoverPrototypeServers(context.repositoryPath, {
+        platform: "win32",
+        runCommand: async () => ({ ok: true, stdout: "" }),
+        fetch: async (url) => {
+          probes.push(String(url))
+          return new Response(null, { status: 404 })
+        },
+      })
+      assert.deepEqual(result.servers, [])
+      assert.deepEqual(probes, [])
+    })
+  })
+
   it("matches exact checkout directories and descendants, not sibling worktrees or canvas providers", async () => {
     await withContext(async (context) => {
       const root = await realpath(context.repositoryPath)
       const probed = []
       const result = await discoverPrototypeServers(root, {
+        platform: "linux",
         runCommand: async (command, args, cwd) => {
           assert.equal(command, "lsof")
           assert.equal(cwd, root)
@@ -44,12 +129,14 @@ describe("discoverPrototypeServers()", () => {
     await withContext(async (context) => {
       await assert.rejects(
         discoverPrototypeServers(context.repositoryPath, {
+          platform: "linux",
           runCommand: async () => ({ ok: false, error: "lsof is not installed." }),
         }),
         /lsof is not installed/,
       )
       const root = await realpath(context.repositoryPath)
       const result = await discoverPrototypeServers(root, {
+        platform: "linux",
         runCommand: async (_command, args) => ({
           ok: true,
           stdout: args.includes("-iTCP")
@@ -78,12 +165,14 @@ describe("discoverPrototypeServers()", () => {
       const noMatches = { ok: false, exitCode: 1, stdout: "", stderr: "", error: "Command failed" }
       assert.deepEqual(
         await discoverPrototypeServers(context.repositoryPath, {
+          platform: "linux",
           runCommand: async () => noMatches,
         }),
         { servers: [], warnings: [] },
       )
       assert.deepEqual(
         await discoverPrototypeServers(context.repositoryPath, {
+          platform: "linux",
           runCommand: async (_command, args) =>
             args.includes("-iTCP") ? { ok: true, stdout: "p101\ncnode\nn*:5173\n" } : noMatches,
         }),
@@ -91,6 +180,7 @@ describe("discoverPrototypeServers()", () => {
       )
       await assert.rejects(
         discoverPrototypeServers(context.repositoryPath, {
+          platform: "linux",
           runCommand: async () => ({
             ...noMatches,
             stderr: "permission denied",
@@ -106,6 +196,7 @@ describe("discoverPrototypeServers()", () => {
     await withContext(async (context) => {
       const root = await realpath(context.repositoryPath)
       const result = await discoverPrototypeServers(root, {
+        platform: "linux",
         runCommand: async (_command, args) =>
           args.includes("-iTCP")
             ? { ok: true, stdout: "p101\ncnode\nn*:5173\np102\ncnode\nn*:5174\n" }
@@ -119,4 +210,12 @@ describe("discoverPrototypeServers()", () => {
       assert.deepEqual(result.warnings, [])
     })
   })
+
+  async function writeRegistration(checkout, url, id = randomUUID()) {
+    const directory = path.join(checkout, ".replica", "preview-v1")
+    await mkdir(directory, { recursive: true })
+    const file = path.join(directory, `${Date.now()}-${id}.json`)
+    await writeFile(file, JSON.stringify({ url, pid: process.pid }))
+    return file
+  }
 })

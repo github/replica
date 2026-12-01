@@ -3,12 +3,13 @@ import { fileURLToPath } from "node:url"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
+import { replicaPreviewRegistration } from "./scripts/register-preview-server.ts"
 import { viteAliases } from "./vite-aliases.ts"
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
   root,
-  plugins: [react()],
+  plugins: [react(), replicaPreviewRegistration()],
   resolve: { alias: viteAliases },
 })
