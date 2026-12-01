@@ -7,7 +7,7 @@ export default function Discover() {
   const location = useLocation();
 
   // If at the exact /discover route, redirect to /discover/tools
-  if (location.pathname === '/discover') {
+  if (/^\/discover\/*$/i.test(location.pathname)) {
     return <Navigate to="/discover/tools" replace />;
   }
 

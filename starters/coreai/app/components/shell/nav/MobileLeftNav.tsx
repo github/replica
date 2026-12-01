@@ -10,7 +10,7 @@ import {
   useRestoreFocusSource,
   useRestoreFocusTarget,
 } from '@coreai-ds/react-components';
-import { TabLinkList } from '~/components/common';
+import { TabLinkList, useContainerQuery } from '~/components/common';
 import { NavigationRegular, PanelLeftContractRegular } from '@fluentui/react-icons';
 import { useMemo } from 'react';
 import { useLocation } from 'react-router';
@@ -40,6 +40,8 @@ export function MobileLeftNav({
   buttonsAboveNav,
 }: MobileLeftNavProps): JSX.Element {
   const location = useLocation();
+  // The drawer is portaled outside the app container, so measure the same width TopNav uses.
+  const showButtonsAboveNav = useContainerQuery('(width <= 620px)');
 
   const leftNavRoutes = useMemo(() => getLeftNavRoutes(location.pathname), [location.pathname]);
 
@@ -72,7 +74,7 @@ export function MobileLeftNav({
       >
         <DrawerBody className={styles.body}>
           {/* Action buttons */}
-          <div className={styles.iconsAboveNav}>{buttonsAboveNav}</div>
+          {showButtonsAboveNav && <div className={styles.iconsAboveNav}>{buttonsAboveNav}</div>}
           {/* Top Navigation Tabs */}
           <div className={styles.topNav}>
             <TabLinkList

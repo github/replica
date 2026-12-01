@@ -26,12 +26,6 @@
 }
 
 .iconsAboveNav {
-  display: none;
+  display: flex;
   flex-direction: row;
-}
-
-@container app (width <= 620px) {
-  .iconsAboveNav {
-    display: flex;
-  }
 }

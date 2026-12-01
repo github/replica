@@ -25,16 +25,16 @@ export function ThemeProvider({ children, themeContext }: ThemeProviderProps): J
   // This seems to be a bug with how Fluent Provider and React Router framework mode work together.
   // The Fluent Provider will not rerender on the client side when changing the theme prop.
   // This only affects initial render; subsequent theme changes via OS settings will work as expected.
+  // Decide from the first client theme only, so a later OS change doesn't remount the app and lose its state.
+  const [remountForInitialDarkTheme] = useState(
+    () => themeContext.savedTheme === 'System' && themeContext.theme === 'Dark',
+  );
   const [clientSideInitialRender, setClientSideInitialRender] = useState(0);
   useEffect(() => {
-    if (
-      clientSideInitialRender === 0 &&
-      themeContext.savedTheme === 'System' &&
-      themeContext.theme === 'Dark'
-    ) {
+    if (remountForInitialDarkTheme) {
       setClientSideInitialRender(1);
     }
-  }, [clientSideInitialRender, themeContext.savedTheme, themeContext.theme]);
+  }, [remountForInitialDarkTheme]);
 
   return (
     <ThemeContext.Provider key={clientSideInitialRender} value={themeContext}>

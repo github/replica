@@ -4,7 +4,7 @@ export default function Build() {
   const location = useLocation();
 
   // If at the exact /build route, redirect to /build/agents
-  if (location.pathname === '/build') {
+  if (/^\/build\/*$/i.test(location.pathname)) {
     return <Navigate to="/build/agents" replace />;
   }
 

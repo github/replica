@@ -107,10 +107,7 @@ export function TopNav(): JSX.Element {
             buttonClassname={styles.menuButton}
             buttonsAboveNav={
               <>
-                <SearchButton
-                  className={styles.smallSearchButton}
-                  onClick={() => setIsSearchDialogOpen(true)}
-                />{' '}
+                <SearchButton onClick={() => setIsSearchDialogOpen(true)} />{' '}
                 <AgentHelperToggleButton />
                 <NotificationButton />
                 <FeedbackButton />
