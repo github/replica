@@ -47,6 +47,7 @@ export function TopNav(): JSX.Element {
         <div className={styles.brand}>
           <Link
             className={styles.brandLink}
+            aria-label="CoreAI Sandbox home"
             to={'/'} //{logoPathToNavigate}
           >
             <div className={styles.logoWrapper}>
