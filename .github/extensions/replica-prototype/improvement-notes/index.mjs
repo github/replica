@@ -550,7 +550,6 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
         fail("The prototype branch changed while saving notes.", 409)
       if (input.revision !== record.revision)
         fail("These notes changed in another panel. Reload before making changes.", 409)
-      record.syncErrorKind = null
       await action(record, current.context, profile)
       record.revision++
       await store.write(`${current.key}.json`, record)
@@ -627,7 +626,10 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
           checkNote(note, profile?.owner ?? record.owner)
           if (profile?.owner) record.owner = profile.owner
           record.notes.push(note)
-          if (!selected) record.syncError = missingSourceMessage
+          if (!selected) {
+            record.syncError = missingSourceMessage
+            record.syncErrorKind = null
+          }
           return
         }
         const note = record.notes.find((item) => item.id === input.id && !item.deleted)
@@ -683,6 +685,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     async sync(value) {
       const mutation = readMutationInput(value)
       return mutate(mutation, async (record, context) => {
+        record.syncErrorKind = null
         const hub = await getHub()
         if (!hub) {
           record.syncError = record.notes.length

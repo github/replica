@@ -9,7 +9,7 @@ import { useWorkspaceRepositoryPermissions } from "."
 
 describe("useWorkspaceRepositoryPermissions()", () => {
   it.each(["uppercase", "unmatched", "default"] as const)(
-    "checks only the selected repository for an %s request",
+    "checks only the repository the sidebar selects for an %s request",
     async (selection) => {
       const firstId = "11111111-1111-4111-8111-111111111111"
       const selectedId = "abcdef01-abcd-4abc-8abc-abcdef012345"
@@ -73,20 +73,13 @@ describe("useWorkspaceRepositoryPermissions()", () => {
       render(<RouterProvider router={router} />)
 
       const expectedId = selection === "uppercase" ? selectedId : firstId
-      if (selection === "unmatched") {
-        expect(api.requests).toHaveLength(0)
-        expect(JSON.parse(screen.getByLabelText("Repository permissions").textContent)).toEqual([
-          { id: firstId, allowed: false },
-          { id: selectedId, allowed: false },
-        ])
-      } else {
-        await waitFor(() => {
-          expect(JSON.parse(screen.getByLabelText("Repository permissions").textContent)).toEqual(
-            [firstId, selectedId].map((id) => ({ id, allowed: id === expectedId })),
-          )
-        })
-        expect(requests).toHaveBeenCalledExactlyOnceWith(expectedId)
-      }
+      await waitFor(() => {
+        expect(JSON.parse(screen.getByLabelText("Repository permissions").textContent)).toEqual(
+          [firstId, selectedId].map((id) => ({ id, allowed: id === expectedId })),
+        )
+      })
+      expect(requests).toHaveBeenCalledExactlyOnceWith(expectedId)
+      expect(api.requests).toHaveLength(1)
     },
   )
 })

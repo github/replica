@@ -1349,6 +1349,16 @@ it("distinguishes branch discovery notices from sync failures after reloading no
     assert.equal(state.syncErrorKind, "branch-undiscovered")
     assert.equal((await create(async () => hub).load()).syncErrorKind, "branch-undiscovered")
 
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: state.notes[0].id,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "Also check the empty state.",
+    })
+    assert.equal(state.syncErrorKind, "branch-undiscovered")
+    assert.match(state.syncError, /until Hub discovers this branch/)
+
     message = "Repository access could not be checked."
     state = await store.sync(state)
     assert.equal(state.syncErrorKind, null)

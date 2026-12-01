@@ -80,6 +80,57 @@ describe("usePreviewSelection()", () => {
     unmount()
   })
 
+  it("reports an incompatible bridge once even while it keeps answering resolve requests", async () => {
+    const nonce = "00000000-0000-4000-8000-000000000003"
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const frameRef = createRef<HTMLIFrameElement>()
+    const loaded = vi.fn()
+    render(<iframe ref={frameRef} title="Preview" onLoad={loaded} />)
+    await waitFor(() => expect(loaded).toHaveBeenCalled())
+    vi.useFakeTimers()
+    const source = frameRef.current!.contentWindow!
+    const onCancel = vi.fn()
+    const onProblem = vi.fn()
+    const view = renderHook(() =>
+      usePreviewSelection({
+        frameRef,
+        previewUrl: "https://preview.example.test/",
+        notes: [],
+        annotating: true,
+        composing: false,
+        onSelect: vi.fn(),
+        onRoute: vi.fn(),
+        onCancel,
+        onProblem,
+      }),
+    )
+    function receive(data: Record<string, unknown>) {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source,
+            origin: "https://preview.example.test",
+            data: { nonce, ...data },
+          }),
+        )
+      })
+    }
+
+    for (let poll = 0; poll < 5; poll++) {
+      receive({
+        type: "replica:canvas:ready",
+        protocolVersion: 0,
+        route: { pathname: "/", search: "", hash: "" },
+      })
+      receive({ type: "replica:canvas:resolved", results: [] })
+      await act(() => vi.advanceTimersByTimeAsync(2_000))
+    }
+    expect(view.result.current.ready).toBe(false)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onProblem).toHaveBeenCalledExactlyOnceWith(copy.bridgeUnavailable)
+    view.unmount()
+  })
+
   it.each([
     { type: "replica:canvas:selected", anchor: octocatRootComment.anchor },
     { type: "replica:canvas:resolved", results: [{ id: 1, x: 10, y: 20 }] },

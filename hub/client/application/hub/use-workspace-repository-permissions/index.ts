@@ -5,6 +5,7 @@ import type { RepositoryRecord, WorkspaceResponse } from "@application/hub/contr
 import { ApiContractError } from "@application/hub/requests/api-contract-error"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
 import { getWorkspace } from "@application/hub/requests/get-workspace"
+import { selectWorkspaceRepository } from "@application/hub/view-models/select-workspace-repository"
 
 type PermissionOutcome =
   | {
@@ -24,13 +25,10 @@ export function useWorkspaceRepositoryPermissions(
   const { revalidate } = useRevalidator()
   const { id: viewerId, provider } = workspace.viewer
   const administerHub = workspace.capabilities?.administerHub
+  const search = new URLSearchParams()
+  if (requestedRepositoryId !== null) search.set("repositoryId", requestedRepositoryId)
   const repositoryId = workspace.repositoryPermissionsAvailable
-    ? (requestedRepositoryId === null
-        ? workspace.repositories[0]
-        : workspace.repositories.find(
-            ({ id }) => id.toLowerCase() === requestedRepositoryId.toLowerCase(),
-          )
-      )?.id
+    ? selectWorkspaceRepository(workspace, search)?.id
     : undefined
   const scope = repositoryId
     ? JSON.stringify([viewerId, provider, administerHub, repositoryId])

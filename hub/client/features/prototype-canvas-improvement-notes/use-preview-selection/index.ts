@@ -75,7 +75,6 @@ export function usePreviewSelection({
     const anchors: unknown = JSON.parse(anchorKey)
     function responded() {
       lastResponse = Date.now()
-      unavailable = false
     }
     function reportUnavailable() {
       if (unavailable) return
@@ -92,6 +91,7 @@ export function usePreviewSelection({
     function loaded() {
       nonce = crypto.randomUUID()
       responded()
+      unavailable = false
       setConnection({ nonce, ready: false })
       setResolutions(new Map())
       onCancel()
@@ -113,6 +113,7 @@ export function usePreviewSelection({
           return
         }
         responded()
+        unavailable = false
         setConnection((previous) =>
           previous?.nonce === nonce && previous.ready ? previous : { nonce, ready: true },
         )
