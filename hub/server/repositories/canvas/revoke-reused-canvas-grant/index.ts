@@ -3,11 +3,14 @@ import { activeCanvasGrant } from "../records/index.ts"
 
 export async function revokeReusedCanvasGrant(
   database: Prisma.TransactionClient,
-  previousRefreshDigest: string,
+  retiredRefreshDigest: string,
 ) {
   const now = new Date()
   const [revoked] = await database.canvasGrant.updateManyAndReturn({
-    where: { previousRefreshDigest, ...activeCanvasGrant(now) },
+    where: {
+      retiredRefreshTokens: { some: { digest: retiredRefreshDigest } },
+      ...activeCanvasGrant(now),
+    },
     data: { revokedAt: now },
     select: { id: true, repositoryId: true, membershipId: true },
   })

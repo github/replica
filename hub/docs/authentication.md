@@ -123,7 +123,7 @@ Normal prototype views use the same authority lock order and share-lock reposito
 
 Administrator role changes, ending all Hub sessions, and Copilot connection changes require step-up authentication. Each one binds a [sensitive authorization](#administrator-management-authority) to the current session and repeats the current session provider's sign-in before continuing.
 
-Canvas and agent connections are separate from browser sessions and do use refresh tokens. Each renewal issues a new refresh token, and Hub stores only token digests. A new Canvas refresh token replaces the old one when the client first presents it; presenting the replaced token again revokes that connection's grant. A rotated agent refresh token simply stops working. See [Prototype Canvas](prototype-canvas.md) and [Learning foundation](learning-foundation.md).
+Canvas and agent connections are separate from browser sessions and do use refresh tokens. Each renewal issues a new refresh token, and Hub stores only token digests. A new Canvas refresh token replaces the old one when the client first presents it; presenting any replaced token again revokes that connection's grant. A rotated agent refresh token simply stops working. See [Prototype Canvas](prototype-canvas.md) and [Learning foundation](learning-foundation.md).
 
 ## HTTP boundary
 

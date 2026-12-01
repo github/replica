@@ -333,7 +333,20 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
     const promoted = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
     expect(promoted.refreshDigest).toBe(renewed.pendingRefreshDigest)
-    expect(promoted.previousRefreshDigest).toBe(original.refreshDigest)
+
+    // Rotate twice more so the original refresh token is several generations old.
+    for (let rotation = 0; rotation < 2; rotation++) {
+      await prisma.canvasGrant.update({ where: { id }, data: { expiresAt: new Date(0) } })
+      expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
+    }
+    const retired = await prisma.canvasRetiredRefreshToken.findMany({
+      where: { grantId: id },
+      select: { digest: true },
+    })
+    expect(retired).toHaveLength(3)
+    expect(retired.map(({ digest }) => digest)).toEqual(
+      expect.arrayContaining([original.refreshDigest, promoted.refreshDigest]),
+    )
 
     const unknownRefresh = `rr_${"u".repeat(43)}`
     function audits() {

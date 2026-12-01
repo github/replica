@@ -13,11 +13,20 @@ ALTER TABLE "canvas_pairings"
     CHECK ("approved_at" IS NULL OR "repository_id" IS NOT NULL);
 
 -- Canvas refresh tokens rotate on renewal. A new token stays pending until the client presents it,
--- so a lost renewal response can be retried; presenting the replaced token revokes the grant.
-ALTER TABLE "canvas_grants"
-  ADD COLUMN "pending_refresh_digest" VARCHAR(64),
-  ADD COLUMN "previous_refresh_digest" VARCHAR(64);
+-- so a lost renewal response can be retried. Every replaced token is kept until its grant is deleted,
+-- and presenting one again revokes the grant.
+ALTER TABLE "canvas_grants" ADD COLUMN "pending_refresh_digest" VARCHAR(64);
 
 CREATE UNIQUE INDEX "canvas_grants_pending_refresh_digest_key" ON "canvas_grants"("pending_refresh_digest");
 
-CREATE UNIQUE INDEX "canvas_grants_previous_refresh_digest_key" ON "canvas_grants"("previous_refresh_digest");
+CREATE TABLE "canvas_retired_refresh_tokens" (
+    "digest" VARCHAR(64) NOT NULL,
+    "grant_id" INTEGER NOT NULL,
+    "retired_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "canvas_retired_refresh_tokens_pkey" PRIMARY KEY ("digest")
+);
+
+CREATE INDEX "canvas_retired_refresh_tokens_grant_id_idx" ON "canvas_retired_refresh_tokens"("grant_id");
+
+ALTER TABLE "canvas_retired_refresh_tokens" ADD CONSTRAINT "canvas_retired_refresh_tokens_grant_id_fkey" FOREIGN KEY ("grant_id") REFERENCES "canvas_grants"("id") ON DELETE CASCADE ON UPDATE CASCADE;

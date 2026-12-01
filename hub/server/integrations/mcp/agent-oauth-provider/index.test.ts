@@ -15,10 +15,14 @@ function register(redirectUris: string[]) {
 describe("agentOAuthProvider()", () => {
   it("registers the redirect URIs that coding agents send", async () => {
     const redirectUris = [
+      "https://insiders.vscode.dev/redirect",
       "https://vscode.dev/redirect",
+      "http://127.0.0.1/",
       "http://127.0.0.1:33418/",
       "http://localhost:3118/callback",
       "http://[::1]:8787/callback",
+      "http://127.0.0.1:50595/",
+      "github-app://oauth/callback",
       "cursor://anysphere.cursor-mcp/oauth/callback",
     ]
     const { result } = register(redirectUris)

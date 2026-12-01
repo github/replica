@@ -50,7 +50,7 @@ export async function verifyCanvasAccess(
 
 // Renewal with the current refresh token stages a new pending one and keeps the current one valid,
 // so a client that lost the response can retry. Renewal with the pending token makes it current.
-// Either way the replaced token becomes previous, which revokes the grant if it is presented again.
+// Either way the replaced token is retired, which revokes the grant if it is presented again.
 export async function rotateCanvasAccess(
   database: Prisma.TransactionClient,
   id: number,
@@ -66,23 +66,24 @@ export async function rotateCanvasAccess(
   if (!active?.inactiveAt || !active.refreshDigest) return null
   const expiresAt = new Date(Math.min(now.getTime() + accessLifetime, active.inactiveAt.getTime()))
   const promoted = active.refreshDigest !== refreshDigest
+  const retired = promoted ? active.refreshDigest : active.pendingRefreshDigest
   const [updated] = await database.canvasGrant.updateManyAndReturn({
     where: promoted
       ? { id, refreshDigest: active.refreshDigest, pendingRefreshDigest: refreshDigest }
-      : { id, refreshDigest },
+      : { id, refreshDigest, pendingRefreshDigest: active.pendingRefreshDigest },
     data: {
       tokenDigest: credentials.tokenDigest,
       pendingRefreshDigest: credentials.nextRefreshDigest,
-      ...(promoted
-        ? { refreshDigest, previousRefreshDigest: active.refreshDigest }
-        : active.pendingRefreshDigest
-          ? { previousRefreshDigest: active.pendingRefreshDigest }
-          : {}),
+      ...(promoted ? { refreshDigest } : {}),
       expiresAt,
     },
     select: { id: true, expiresAt: true, inactiveAt: true },
   })
-  return updated ?? null
+  if (!updated) return null
+  if (retired) {
+    await database.canvasRetiredRefreshToken.create({ data: { digest: retired, grantId: id } })
+  }
+  return updated
 }
 
 export async function revokeCanvasGrant(
