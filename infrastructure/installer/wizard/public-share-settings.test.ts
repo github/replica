@@ -210,3 +210,34 @@ it("resumes an interrupted deployment with the saved sharing choice without aski
   expect((await saved()).publicShare).toEqual(publicShare)
   expect(install.mock.calls[0]![0].publicShare).toEqual(publicShare)
 })
+
+const revokePrompt = (ui: { confirm: { mock: { calls: unknown[][] } } }) =>
+  ui.confirm.mock.calls.filter(([message]) => String(message).startsWith("Revoke every existing public link"))
+
+it("turns sharing off after a refused On without warning about links that never existed", async () => {
+  const { options, install, ui, saved } = await fixture({
+    answers: { [sharePrompt]: ["on", "off"], [domainPrompt]: ["share.coreai.design"] },
+  })
+
+  await runWizard({ ...options, entryAction: "update" })
+
+  expect(revokePrompt(ui)).toEqual([])
+  expect((await saved()).publicShare).toMatchObject({ reader: "off" })
+  expect(install).toHaveBeenCalledOnce()
+})
+
+it("keeps the installation's sharing choice when the operator declines to revoke links after a refused change", async () => {
+  const publicShare: PublicShareChoice = { reader: "on", hostname: "share.example.net" }
+  const { options, install, ui, saved } = await fixture({
+    publicShare,
+    answers: { [sharePrompt]: ["on", "off"], [domainPrompt]: ["share.example.org"] },
+  })
+  ui.confirm.mockResolvedValue(false)
+
+  await runWizard({ ...options, entryAction: "update" })
+
+  expect(ui.notice).toHaveBeenCalledWith("error", expect.stringMatching(/^Public sharing blocked: the reader uses share\.example\.net/))
+  expect(revokePrompt(ui)).toHaveLength(1)
+  expect((await saved()).publicShare).toEqual(publicShare)
+  expect(install.mock.calls[0]![0].publicShare).toEqual(publicShare)
+})

@@ -16,13 +16,21 @@ const endsLinks =
 export async function askPublicShare(
   ui: WizardUI,
   saved: PublicShareChoice | undefined,
-  options: { firstInstall?: boolean; hubHost?: string } = {},
+  {
+    persisted,
+    ...options
+  }: {
+    firstInstall?: boolean
+    hubHost?: string
+    // The installation's saved choice. `saved` may be an earlier answer from this run that was refused.
+    persisted?: PublicShareChoice
+  } = {},
 ): Promise<PublicShareChoice> {
   const choice = await chooseShare(ui, saved, options)
-  if (saved?.reader !== "on" || choice.reader === "on") return choice
+  if (persisted?.reader !== "on" || choice.reader === "on") return choice
   ui.notice?.("warning", endsLinks)
-  // Declining keeps the saved choice, so existing links keep working.
-  return (await ui.confirm("Revoke every existing public link and turn public sharing off?")) ? choice : saved
+  // Declining keeps the installation's saved choice, so existing links keep working.
+  return (await ui.confirm("Revoke every existing public link and turn public sharing off?")) ? choice : persisted
 }
 
 async function chooseShare(

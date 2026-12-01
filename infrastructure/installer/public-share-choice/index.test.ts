@@ -88,7 +88,7 @@ describe("askPublicShare", () => {
     const ui = fakeUI({ selects: [reader] })
     const saved: PublicShareChoice = { reader: "on" }
 
-    await expect(askPublicShare(ui, saved, { hubHost: customHost })).resolves.toEqual({ reader })
+    await expect(askPublicShare(ui, saved, { hubHost: customHost, persisted: saved })).resolves.toEqual({ reader })
     expect(ui.notice).toHaveBeenCalledWith("warning", expect.stringMatching(/revokes every existing public link permanently/))
     expect(ui.confirm).toHaveBeenCalledOnce()
   })
@@ -97,7 +97,23 @@ describe("askPublicShare", () => {
     const ui = fakeUI({ selects: ["off"], confirm: false })
     const saved: PublicShareChoice = { reader: "on", hostname: "share.example.net" }
 
-    await expect(askPublicShare(ui, saved, { hubHost: customHost })).resolves.toBe(saved)
+    await expect(askPublicShare(ui, saved, { hubHost: customHost, persisted: saved })).resolves.toBe(saved)
+  })
+
+  it("does not ask to revoke links after a refused On when the installation never shared", async () => {
+    const ui = fakeUI({ selects: ["off"] })
+
+    await expect(askPublicShare(ui, { reader: "on" }, { hubHost: customHost })).resolves.toEqual({ reader: "off" })
+    expect(ui.confirm).not.toHaveBeenCalled()
+  })
+
+  it("keeps the installation's saved choice, not a refused answer, when revoking is declined", async () => {
+    const ui = fakeUI({ selects: ["off"], confirm: false })
+    const persisted: PublicShareChoice = { reader: "on", hostname: "share.example.net" }
+
+    await expect(
+      askPublicShare(ui, { reader: "on", hostname: "other.example.org" }, { hubHost: customHost, persisted }),
+    ).resolves.toBe(persisted)
   })
 
   it("does not ask to revoke links when sharing was not on", async () => {

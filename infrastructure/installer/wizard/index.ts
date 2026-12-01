@@ -146,7 +146,11 @@ export async function runWizard({
     const origin = hubOrigin(inputs)
     const hubHost = origin ? new URL(origin).hostname : undefined
     while (true) {
-      publicShare = await askPublicShare(ui, publicShare, { firstInstall: !existing, ...(hubHost && { hubHost }) })
+      publicShare = await askPublicShare(ui, publicShare, {
+        firstInstall: !existing,
+        ...(hubHost && { hubHost }),
+        ...(existing?.publicShare && { persisted: existing.publicShare }),
+      })
       try {
         checkPublicShareChoice(publicShare, inputs, existing?.publicShare)
         break
