@@ -625,6 +625,23 @@ describe("createApp()", () => {
       })
       expect(fromBuildHost).toBe(404)
       expect(restore).not.toHaveBeenCalled()
+      const fromUnknownPreviewHost = await new Promise<number | undefined>((resolve, reject) => {
+        httpRequest(
+          {
+            host: "127.0.0.1",
+            port,
+            path: "/api/health",
+            headers: { host: "other.preview.example.com" },
+          },
+          (response) => {
+            response.resume()
+            resolve(response.statusCode)
+          },
+        )
+          .on("error", reject)
+          .end()
+      })
+      expect(fromUnknownPreviewHost).toBe(404)
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))
