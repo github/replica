@@ -558,6 +558,7 @@ describe("registerPrototypeCanvas()", () => {
   })
 
   it("keeps setup and explicit URL panels usable when startup cannot resolve the checkout", async (t) => {
+    const windows = process.platform === "win32"
     const logs = []
     t.mock.method(console, "error", (message) => logs.push(message))
     await withContext(async (context) => {
@@ -583,8 +584,9 @@ describe("registerPrototypeCanvas()", () => {
         assert.equal(result.servers.length, 1)
         assert.deepEqual(result.development, {
           scripts: [],
-          message:
-            "Dev server startup is unavailable for this checkout. Start your server manually or connect to a running server.",
+          message: windows
+            ? "Start your dev server in a terminal, then scan again or paste its URL."
+            : "Dev server startup is unavailable for this checkout. Start your server manually or connect to a running server.",
         })
         assert.equal(
           (
@@ -611,7 +613,7 @@ describe("registerPrototypeCanvas()", () => {
           /HTTP or HTTPS/,
         )
         assert.equal((await canvas.open(ctx)).status, "Ready to connect")
-        assert.equal(logs.length, 3)
+        assert.equal(logs.length, windows ? 0 : 3)
         assert.ok(
           logs.every(
             (message) =>

@@ -1026,9 +1026,10 @@ export async function registerPrototypeCanvas(
           }
           let entry = existing
           if (!entry) {
+            const supportsStartup = process.platform !== "win32"
             let devServer
             try {
-              if (process.platform !== "win32")
+              if (supportsStartup)
                 devServer = await devServers.acquire(contextOptions.repositoryPath)
             } catch {
               console.error("Replica prototype automatic startup is unavailable for this checkout.")
@@ -1041,7 +1042,9 @@ export async function registerPrototypeCanvas(
                 devServer,
                 startupUnavailableMessage: devServer
                   ? undefined
-                  : "Start your dev server in a terminal, then scan again or paste its URL.",
+                  : supportsStartup
+                    ? "Dev server startup is unavailable for this checkout. Start your server manually or connect to a running server."
+                    : "Start your dev server in a terminal, then scan again or paste its URL.",
               })
             } catch (error) {
               await devServer?.release()
