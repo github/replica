@@ -1,6 +1,7 @@
 import { GitCommitIcon } from "@primer/octicons-react"
 import { InlineLink, Stack, Text } from "@primer/react-brand"
 
+import { BuildStateLabel } from "@components/build-state-label"
 import { HubActivityTimeline } from "@components/hub-activity-timeline"
 import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { HubEmptyState } from "@components/hub-empty-state"
@@ -29,34 +30,40 @@ export function BuildsIndexPage({ data }: { data: BuildsIndexPageData }) {
               dateTime: build.createdAt,
               label: (
                 <span className="build-history__entry">
-                  {build.path ? (
-                    <InlineLink href={build.path} className="build-history__build-link">
-                      {build.numberLabel}
-                    </InlineLink>
-                  ) : (
-                    <Text size="100" className="build-history__build-link">
-                      {build.numberLabel}
-                    </Text>
-                  )}
+                  <span className="build-history__heading">
+                    {build.path ? (
+                      <InlineLink href={build.path} className="build-history__build-link">
+                        {build.numberLabel}
+                      </InlineLink>
+                    ) : (
+                      <Text size="100" className="build-history__build-link">
+                        {build.numberLabel}
+                      </Text>
+                    )}
+
+                    <BuildStateLabel state={build.state} label={build.stateLabel} />
+                  </span>
 
                   <span className="build-history__meta">
                     <Text size="100" title={build.commitSha ?? undefined}>
                       {build.commitLabel}
                     </Text>
 
-                    <Text size="100" className="build-history__state">
-                      {build.stateLabel}
-                    </Text>
-
                     {build.author.url ? (
                       <InlineLink href={build.author.url} className="build-history__author">
-                        <HubUserAvatar src={build.author.avatarUrl} size={32} />
+                        <HubUserAvatar
+                          src={build.author.avatarUrl}
+                          className="build-history__avatar"
+                        />
 
                         {build.author.label}
                       </InlineLink>
                     ) : (
                       <Text size="100" className="build-history__author build-history__state">
-                        <HubUserAvatar src={build.author.avatarUrl} size={32} />
+                        <HubUserAvatar
+                          src={build.author.avatarUrl}
+                          className="build-history__avatar"
+                        />
                         {build.author.label}
                       </Text>
                     )}
