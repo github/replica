@@ -10,6 +10,7 @@ import {
   readFileSync,
   readlinkSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -24,9 +25,14 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const script = join(root, "scripts/create-prototype-repo.sh")
 const installer = join(root, "scripts/install-starter.sh")
 const directoryLinkType = process.platform === "win32" ? "junction" : "dir"
-const starterSkill = "starter/.agents/skills/setup-skills/SKILL.md"
-const templateLibrary = "starter/.agents/context-templates/SKILL.md"
-const requiredArchivePaths = [starterSkill, templateLibrary, "starter/README.md"]
+const catalogPath = "starters/catalog.tsv"
+const catalogHelper = "scripts/starter-catalog.sh"
+const starterSkill = "starters/shared/.agents/skills/setup-skills/SKILL.md"
+const templateLibrary = "starters/shared/.agents/context-templates/SKILL.md"
+const requiredArchivePaths = [starterSkill, templateLibrary, "starters/minimal/README.md"]
+const fixtureCatalog = "# id\tsource-directory\tdisplay-name\tdescription\n" +
+  "minimal\tstarters/minimal\tMinimal\tA neutral React app\n" +
+  "sample-team\tstarters/sample-team\tSample team\tAn independently added app\n"
 const documentSources = {
   "ACCESSIBILITY.md": ["product", "repository"],
   "BROWSER-VALIDATION.md": ["repository"],
@@ -57,7 +63,7 @@ function readMarkdown(path) {
   return readFileSync(path, "utf8").replace(/\r\n/g, "\n")
 }
 
-function regularFileWithin(path, boundary) {
+function regularFileWithin(path, boundary, allowDirectory = false) {
   const local = relative(boundary, path)
   assert.ok(
     !isAbsolute(local) && local !== ".." && !local.startsWith(`..${sep}`),
@@ -69,7 +75,10 @@ function regularFileWithin(path, boundary) {
     assert.ok(existsSync(current), `Missing link or file: ${current}`)
     assert.ok(!lstatSync(current).isSymbolicLink(), `Linked context path: ${current}`)
   }
-  assert.ok(lstatSync(path).isFile(), `Not a context file: ${path}`)
+  assert.ok(
+    lstatSync(path).isFile() || (allowDirectory && lstatSync(path).isDirectory()),
+    `Not a context file: ${path}`,
+  )
 }
 
 function markdownFiles(directory) {
@@ -97,7 +106,7 @@ function headingAnchors(text) {
   return anchors
 }
 
-function assertLocalLinks(path, boundary) {
+function assertLocalLinks(path, boundary, allowDirectories = false) {
   regularFileWithin(path, boundary)
   const text = readMarkdown(path)
   const inlineLinks = text.matchAll(
@@ -111,7 +120,7 @@ function assertLocalLinks(path, boundary) {
     if (/^(?:https?:|mailto:)/.test(target)) continue
     const [location, anchor] = target.split("#")
     const destination = location ? resolve(dirname(path), decodeURIComponent(location)) : path
-    regularFileWithin(destination, boundary)
+    regularFileWithin(destination, boundary, allowDirectories)
     if (anchor && destination.endsWith(".md")) {
       assert.ok(
         headingAnchors(readMarkdown(destination)).has(decodeURIComponent(anchor)),
@@ -133,9 +142,9 @@ function assertBrowserSetup(repository) {
       },
     },
   })
-  assertLocalLinks(join(repository, ".github/README.md"), repository)
-  assertLocalLinks(join(repository, "AGENTS.md"), repository)
-  assertLocalLinks(join(repository, "README.md"), repository)
+  assertLocalLinks(join(repository, ".github/README.md"), repository, true)
+  assertLocalLinks(join(repository, "AGENTS.md"), repository, true)
+  assertLocalLinks(join(repository, "README.md"), repository, true)
 }
 
 function assertControlsSkill(repository) {
@@ -195,7 +204,9 @@ function assertContextBundle(repository) {
   const library = join(agents, "context-templates")
   assert.equal(resolve(skills, "setup-skills", "../../context-templates"), library)
   assert.deepEqual(readdirSync(library).sort(), [...Object.keys(documentSources), "SKILL.md"].sort())
-  assert.deepEqual(readdirSync(skills).sort(), skillNames)
+  for (const name of skillNames) {
+    assert.ok(readdirSync(skills).includes(name), `Missing shared skill: ${name}`)
+  }
 
   const index = readMarkdown(join(library, "SKILL.md"))
   const declarations = [...index.matchAll(/^\| \[([A-Z-]+\.md)\]\(\.\/\1\) \| ([^|\n]+) \|$/gm)]
@@ -220,7 +231,9 @@ function assertContextBundle(repository) {
   }
   for (const path of markdownFiles(agents)) {
     assert.ok(!path.includes(`${sep}templates${sep}`), `Retired skill template: ${path}`)
-    assertLocalLinks(path, agents)
+    const [directory, name] = relative(agents, path).split(sep)
+    const shared = directory === "context-templates" || (directory === "skills" && skillNames.includes(name))
+    assertLocalLinks(path, shared ? agents : repository)
   }
   assertControlsSkill(repository)
 
@@ -337,8 +350,8 @@ exec "$BASH" "$@"`,
   return result
 }
 
-function run(destination, cwd, bootstrap = script, options) {
-  return runBash([bootstrap, destination], cwd, options)
+function run(destination, cwd, bootstrap = script, { flags = [], ...options } = {}) {
+  return runBash([bootstrap, ...flags, ...(destination === undefined ? [] : [destination])], cwd, options)
 }
 
 function shellFixture(directory, name, body) {
@@ -348,9 +361,9 @@ function shellFixture(directory, name, body) {
   return bin
 }
 
-function starterPaths() {
-  return execFileSync("git", ["ls-files", "--cached", "-z", "--", "starter/"], {
-    cwd: root,
+function starterPaths(checkout = root, source = "starters/minimal") {
+  return execFileSync("git", ["ls-files", "--cached", "-z", "--", "starters/shared/", `${source}/`], {
+    cwd: checkout,
   })
     .toString()
     .split("\0")
@@ -363,14 +376,28 @@ function checkoutFixture(t) {
   mkdirSync(join(checkout, "scripts"), { recursive: true })
   const bootstrap = join(checkout, "scripts", basename(script))
   copyFileSync(script, bootstrap)
-  for (const path of [starterSkill, templateLibrary, "starter/src/example.txt"]) {
+  copyFileSync(join(root, catalogHelper), join(checkout, catalogHelper))
+  const files = {
+    [catalogPath]: fixtureCatalog,
+    [starterSkill]: starterSkill,
+    [templateLibrary]: templateLibrary,
+    "starters/minimal/src/example.txt": "starters/minimal/src/example.txt",
+    "starters/sample-team/src/example.txt": "starters/sample-team/src/example.txt",
+  }
+  for (const [path, text] of Object.entries(files)) {
     const target = join(checkout, path)
     mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, path)
+    writeFileSync(target, text)
   }
   fixtureGit(checkout, ["init", "-q", "--initial-branch=main"])
-  fixtureGit(checkout, ["add", "--", "starter/"])
+  fixtureGit(checkout, ["add", "--", "starters/"])
   return { directory, checkout, bootstrap }
+}
+
+function catalogFixtures(t) {
+  const local = checkoutFixture(t)
+  const paths = fixtureGit(local.checkout, ["ls-files", "-z"]).split("\0").filter(Boolean)
+  return { local, downloaded: archiveFixture(t, { source: local.checkout, paths }) }
 }
 
 function installerFixture(t, download = `cp -- "$REPLICA_TEST_ARCHIVE" "$4"
@@ -424,19 +451,20 @@ function rewriteArchiveMember(archive, path, link) {
   assert.fail("Missing tar fixture member")
 }
 
-function archiveFixture(t, { paths = requiredArchivePaths, missing, file, extraPath, link } = {}) {
+function archiveFixture(t, { source: from = root, paths = requiredArchivePaths, missing, file, extraPath, link } = {}) {
   const fixture = installerFixture(t)
   const { directory, archive } = fixture
   const source = join(directory, "source")
   const archiveRoot = join(source, "replica-main")
-  for (const path of paths) {
+  for (const [path, origin] of [
+    ...[catalogPath, ...paths].map(path => [path, join(from, path)]),
+    [catalogHelper, join(root, catalogHelper)],
+    [join("scripts", basename(script)), script],
+  ]) {
     const target = join(archiveRoot, path)
     mkdirSync(dirname(target), { recursive: true })
-    copyFileSync(join(root, path), target)
+    copyFileSync(origin, target)
   }
-  const bootstrap = join(archiveRoot, "scripts", basename(script))
-  mkdirSync(dirname(bootstrap), { recursive: true })
-  copyFileSync(script, bootstrap)
   if (missing) rmSync(join(archiveRoot, missing))
   if (file) writeFileSync(join(archiveRoot, file), "fixture data")
   if (extraPath) writeFileSync(join(archiveRoot, "fixture-member"), "fixture data")
@@ -453,9 +481,10 @@ function archiveFixture(t, { paths = requiredArchivePaths, missing, file, extraP
   return fixture
 }
 
-function runInstaller(destination, { directory, bootstrap, bin, archive, curlLog }, { env, gitConfig } = {}) {
+function runInstaller(destination, { directory, bootstrap, bin, archive, curlLog }, { env, gitConfig, flags } = {}) {
   return run(destination, directory, bootstrap, {
     bin,
+    flags,
     gitConfig,
     env: {
       ...env,
@@ -491,7 +520,7 @@ test("creation keeps shell metacharacters literal in destination paths", t => {
   const destination = join(directory, "prototype & echo injected")
   const result = run(basename(destination), directory, bootstrap)
   assert.equal(result.status, 0, result.stderr)
-  assert.equal(readFileSync(join(destination, "src/example.txt"), "utf8"), "starter/src/example.txt")
+  assert.equal(readFileSync(join(destination, "src/example.txt"), "utf8"), "starters/minimal/src/example.txt")
   assertNoTemporaryFiles(directory)
 })
 
@@ -503,7 +532,7 @@ test("the creator runs through an alias to its checkout", t => {
   const destination = join(directory, "prototype")
   const result = run(destination, directory, bootstrap)
   assert.equal(result.status, 0, result.stderr)
-  assert.equal(readFileSync(join(destination, "src/example.txt"), "utf8"), "starter/src/example.txt")
+  assert.equal(readFileSync(join(destination, "src/example.txt"), "utf8"), "starters/minimal/src/example.txt")
   assertNoTemporaryFiles(directory)
 })
 
@@ -579,24 +608,23 @@ test("the internal Starter override permits only its designated root inside the 
   assertNoTemporaryFiles(other)
 })
 
-function assertIndependentStarter(destination, paths) {
+function assertIndependentStarter(destination, paths, checkout = root) {
+  const output = path => path.split("/").slice(2).join("/")
   for (const path of paths) {
-    assert.deepEqual(
-      readFileSync(join(destination, relative("starter", path))),
-      readFileSync(join(root, path)),
-      path,
-    )
+    assert.deepEqual(readFileSync(join(destination, output(path))), readFileSync(join(checkout, path)), path)
   }
   const actual = fixtureGit(destination, ["ls-tree", "-r", "--name-only", "-z", "HEAD"])
     .split("\0")
     .filter(Boolean)
     .sort()
-  assert.deepEqual(actual, paths.map(path => path.slice("starter/".length)).sort())
+  assert.deepEqual(actual, paths.map(output).sort())
   assert.equal(fixtureGit(destination, ["branch", "--show-current"]).trim(), "main")
   assert.equal(fixtureGit(destination, ["rev-list", "--count", "HEAD"]).trim(), "1")
   assert.equal(fixtureGit(destination, ["status", "--porcelain", "--untracked-files=all", "--ignored"]), "")
   assert.equal(fixtureGit(destination, ["remote"]), "")
-  assert.ok(!existsSync(join(destination, "node_modules")))
+  for (const path of ["node_modules", "dist", "starters", "catalog.tsv"]) {
+    assert.ok(!existsSync(join(destination, path)), `Leaked source or build path: ${path}`)
+  }
 }
 
 test("commits exactly the tracked starter files and supports a Git worktree", t => {
@@ -609,12 +637,14 @@ test("commits exactly the tracked starter files and supports a Git worktree", t 
     gitConfig: { "core.excludesFile": excludes },
   })
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout, /\/setup-skills\b/)
+  assert.match(result.stdout, /from Minimal \(minimal\)/)
+  assert.match(result.stdout, /new agent session/)
   const paths = starterPaths()
   assert.ok(paths.includes(starterSkill))
   assert.ok(paths.includes(templateLibrary))
-  assert.ok(paths.includes("starter/.github/github-app.yml"))
-  assert.ok(paths.includes("starter/scripts/setup-replica-plugin.mjs"))
+  assert.ok(paths.includes("starters/shared/.github/github-app.yml"))
+  assert.ok(paths.includes("starters/shared/scripts/setup-replica-plugin.mjs"))
+  assert.ok(paths.includes("starters/minimal/package.json"))
   assertIndependentStarter(destination, paths)
   const worktree = join(directory, "prototype worktree")
   fixtureGit(destination, ["worktree", "add", "--quiet", "-b", "prototype-session", worktree, "main"])
@@ -662,24 +692,29 @@ test("ignores an unrelated symlink in the archive", t => {
 
 test("rejects missing, linked, and unsafe archive members before writing the destination", async t => {
   for (const [options, error] of [
-    [{ missing: "scripts/create-prototype-repo.sh" }, /missing the starter or setup script/],
-    [{ missing: starterSkill }, /missing the starter or setup script/],
-    [{ missing: templateLibrary }, /missing the starter or setup script/],
-    [{ extraPath: "replica-main/starter/src/linked", link: "/missing/outside" }, /linked or unsupported file/],
-    [{ extraPath: "replica-main/starter/../unsafe.txt" }, /unsafe path/],
+    [{ missing: "scripts/create-prototype-repo.sh" }, /is missing/],
+    [{ missing: catalogHelper }, /is missing/],
+    [{ missing: catalogPath }, /is missing/],
+    [{ missing: starterSkill }, /is missing/],
+    [{ missing: templateLibrary }, /is missing/],
+    [{ file: catalogPath }, /Invalid or duplicate starter catalog entry/],
+    [{ extraPath: "replica-main/starters/minimal/src/linked", link: "/missing/outside" }, /linked or unsupported file/],
+    [{ extraPath: `replica-main/${catalogPath}`, link: "/missing/outside" }, /linked or unsupported file/],
+    [{ extraPath: `replica-main/${catalogHelper}`, link: "/missing/outside" }, /linked or unsupported file/],
+    [{ extraPath: "replica-main/starters/minimal/../unsafe.txt" }, /unsafe path/],
     [{ extraPath: "replica-main/hub/../unsafe.txt" }, /unsafe path/],
-    [{ extraPath: "replica-main/starter/src/file:stream" }, /unsafe path/],
-    [{ extraPath: "replica-main/starter/src/NUL.txt" }, /unsafe path/],
-    [{ extraPath: "replica-main/starter/src/alias." }, /unsafe path/],
-    [{ extraPath: "replica-main/starter/.Git/config" }, /Git metadata/],
-    [{ extraPath: "replica-main/starter/.git/config" }, /Git metadata/],
-    [{ extraPath: "replica-main/starter/readme.md" }, /duplicate path/],
+    [{ extraPath: "replica-main/starters/minimal/src/file:stream" }, /unsafe path/],
+    [{ extraPath: "replica-main/starters/minimal/src/NUL.txt" }, /unsafe path/],
+    [{ extraPath: "replica-main/starters/minimal/src/alias." }, /unsafe path/],
+    [{ extraPath: "replica-main/starters/minimal/.Git/config" }, /Git metadata/],
+    [{ extraPath: "replica-main/starters/.git/config" }, /Git metadata/],
+    [{ extraPath: "replica-main/starters/minimal/readme.md" }, /duplicate path/],
     [
-      { file: "starter/caf\u00e9.md", extraPath: "replica-main/starter/caf\u00c9.md" },
+      { file: "starters/minimal/caf\u00e9.md", extraPath: "replica-main/starters/minimal/caf\u00c9.md" },
       /duplicate path/,
     ],
   ]) {
-    await t.test(options.missing ?? options.extraPath, member => {
+    await t.test(options.missing ?? options.extraPath ?? options.file, member => {
       const fixture = archiveFixture(member, options)
       const destination = join(fixture.directory, "prototype")
       assertRejected(runInstaller(destination, fixture), error)
@@ -697,6 +732,10 @@ test("refuses existing install destinations, including a dangling link, before d
   const target = readlinkSync(link)
   assertRejected(runInstaller(destination, fixture), /Destination already exists/)
   assertRejected(runInstaller(link, fixture), /Destination already exists/)
+  assertRejected(
+    runInstaller(destination, fixture, { flags: ["--starter", "minimal", "--"] }),
+    /Destination already exists/,
+  )
   assert.ok(!existsSync(fixture.curlLog))
   assert.equal(readFileSync(destination, "utf8"), "keep\n")
   assert.equal(readlinkSync(link), target)
@@ -730,7 +769,7 @@ test("refuses an existing destination or symlink without changing it", t => {
 
 test("refuses a destination inside the checkout even through a directory link", t => {
   const { directory, checkout, bootstrap } = checkoutFixture(t)
-  const source = join(checkout, "starter")
+  const source = join(checkout, "starters/minimal")
   const destination = join(source, "nested-prototype")
   const linkedParent = join(directory, "linked-starter")
   symlinkSync(source, linkedParent, directoryLinkType)
@@ -743,9 +782,9 @@ test("refuses a destination inside the checkout even through a directory link", 
 
 test("refuses a destination inside the checkout through a case-only alias", t => {
   const { directory, checkout, bootstrap } = checkoutFixture(t)
-  const alias = join(directory, basename(checkout).toUpperCase(), "starter")
+  const alias = join(directory, basename(checkout).toUpperCase(), "starters/minimal")
   if (!existsSync(alias)) return t.skip("The fixture filesystem is case-sensitive.")
-  const source = join(checkout, "starter")
+  const source = join(checkout, "starters/minimal")
   const original = statSync(source, { bigint: true })
   const alternate = statSync(alias, { bigint: true })
   assert.deepEqual([alternate.dev, alternate.ino], [original.dev, original.ino])
@@ -756,10 +795,10 @@ test("refuses a destination inside the checkout through a case-only alias", t =>
 
 test("refuses indexed symlink modes even when the working file is regular", t => {
   const { directory, checkout, bootstrap } = checkoutFixture(t)
-  const link = join(checkout, "starter/src/linked")
+  const link = join(checkout, "starters/minimal/src/linked")
   writeFileSync(link, "/missing/outside")
-  const object = fixtureGit(checkout, ["hash-object", "-w", "--", "starter/src/linked"]).trim()
-  fixtureGit(checkout, ["update-index", "--add", "--cacheinfo", `120000,${object},starter/src/linked`])
+  const object = fixtureGit(checkout, ["hash-object", "-w", "--", "starters/minimal/src/linked"]).trim()
+  fixtureGit(checkout, ["update-index", "--add", "--cacheinfo", `120000,${object},starters/minimal/src/linked`])
   const destination = join(directory, "prototype")
   assertRejected(run(destination, directory, bootstrap), /Unsupported starter entry/)
   assert.ok(!existsSync(destination))
@@ -768,7 +807,7 @@ test("refuses indexed symlink modes even when the working file is regular", t =>
 
 test("refuses linked starter directories even when indexed files look regular", t => {
   const { directory, checkout, bootstrap } = checkoutFixture(t)
-  const source = join(checkout, "starter/src")
+  const source = join(checkout, "starters/minimal/src")
   const outside = join(directory, "outside")
   mkdirSync(outside)
   writeFileSync(join(outside, "example.txt"), "outside content")
@@ -780,25 +819,177 @@ test("refuses linked starter directories even when indexed files look regular", 
   assertNoTemporaryFiles(directory)
 })
 
+test("refuses linked starter source roots and their shared parent before copying tracked files", t => {
+  for (const path of ["starters", "starters/minimal", "starters/shared"]) {
+    const { directory, checkout, bootstrap } = checkoutFixture(t)
+    const source = join(checkout, path)
+    const outside = join(directory, "outside")
+    renameSync(source, outside)
+    symlinkSync(outside, source, directoryLinkType)
+    const destination = join(directory, "prototype")
+    assertRejected(run(destination, directory, bootstrap), /linked/i)
+    assert.ok(!existsSync(destination))
+    assertNoTemporaryFiles(directory)
+  }
+})
+
 test("ignores untracked starter files", t => {
   const { directory, checkout, bootstrap } = checkoutFixture(t)
-  writeFileSync(join(checkout, "starter/src/untracked.txt"), "not copied")
+  writeFileSync(join(checkout, "starters/minimal/src/untracked.txt"), "not copied")
+  writeFileSync(join(checkout, "starters/shared/untracked.txt"), "not copied")
   const destination = join(directory, "prototype")
   const result = run(destination, directory, bootstrap)
   assert.equal(result.status, 0, result.stderr)
   assert.ok(!existsSync(join(destination, "src/untracked.txt")))
-  assert.equal(readFileSync(join(destination, "src/example.txt"), "utf8"), "starter/src/example.txt")
+  assert.ok(!existsSync(join(destination, "untracked.txt")))
+  assert.equal(readFileSync(join(destination, "src/example.txt"), "utf8"), "starters/minimal/src/example.txt")
   assertNoTemporaryFiles(directory)
 })
 
-test("the canonical starter has a complete context library and working local links", () => {
-  assertContextBundle(join(root, "starter"))
-  assertBrowserSetup(join(root, "starter"))
+test("local and archive lists show catalog metadata without a destination", t => {
+  const { local, downloaded } = catalogFixtures(t)
+  const rows = fixtureCatalog.split("\n").filter(line => line && !line.startsWith("#")).map(line => {
+    const [id, , name, description] = line.split("\t")
+    return [id, name, description].join("\t")
+  })
+  for (const result of [
+    run(undefined, local.directory, local.bootstrap, { flags: ["--list"] }),
+    runInstaller(undefined, downloaded, { flags: ["--list"] }),
+  ]) {
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(result.stdout.split(/\r?\n/).filter(Boolean), rows)
+  }
+  assertNoTemporaryFiles(local.directory)
+  assertNoTemporaryFiles(downloaded.directory)
+})
+
+test("both entry points accept help and option terminators and reject invalid arguments", t => {
+  const { local, downloaded } = catalogFixtures(t)
+  for (const [fixture, invoke] of [
+    [local, (destination, flags) => run(destination, local.directory, local.bootstrap, { flags })],
+    [downloaded, (destination, flags) => runInstaller(destination, downloaded, { flags })],
+  ]) {
+    for (const flag of ["--help", "-h"]) {
+      const help = invoke(undefined, [flag])
+      assert.equal(help.status, 0, help.stderr)
+      for (const option of ["--list", "--starter"]) assert.ok(help.stdout.includes(option), option)
+    }
+    assert.equal(invoke(undefined, []).status, 2)
+    assert.ok(!existsSync(downloaded.curlLog), "Help or missing arguments downloaded the archive")
+    for (const flags of [
+      ["--starter"],
+      ["--starter", "../minimal"],
+      ["--starter", "unknown"],
+      ["--starter", "minimal"],
+      ["--unknown"],
+      ["--list", "prototype"],
+      ["one", "two"],
+    ]) {
+      const result = invoke(undefined, flags)
+      assertRejected(result)
+      assert.ok(result.stderr.trim(), `Missing diagnostic for ${flags}`)
+      assertNoTemporaryFiles(fixture.directory)
+    }
+    assert.ok(!existsSync(join(fixture.directory, "prototype")))
+    const result = invoke("-prototype", ["--starter", "sample-team", "--"])
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /from Sample team \(sample-team\)/)
+    const paths = starterPaths(local.checkout, "starters/sample-team")
+    assertIndependentStarter(join(fixture.directory, "-prototype"), paths, local.checkout)
+    assertNoTemporaryFiles(fixture.directory)
+  }
+})
+
+test("invalid catalogs fail before creating any destination", t => {
+  for (const invalid of [
+    "",
+    "minimal\tstarters/minimal\tMinimal\n",
+    "minimal\tstarters/minimal\tMinimal\t\n",
+    "minimal\tstarters/minimal\t\tA description\n",
+    "minimal\t\tMinimal\tA description\n",
+    "\tstarters/minimal\tMinimal\tA description\n",
+    "Minimal\tstarters/minimal\tMinimal\tA description\n",
+    "minimal--app\tstarters/minimal\tMinimal\tA description\n",
+    "minimal\t../starters/minimal\tMinimal\tA description\n",
+    "minimal\tstarters/../minimal\tMinimal\tA description\n",
+    "minimal\tstarters/shared\tMinimal\tA description\n",
+    "minimal\tstarters/minimal/nested\tMinimal\tA description\n",
+    "minimal\tstarters/UPPER\tMinimal\tA description\n",
+    "minimal\tstarters\tMinimal\tA description\n",
+    "minimal\tother\tMinimal\tA description\n",
+    "minimal\tstarters/minimal\tMinimal\tDescription\textra\n",
+    fixtureCatalog + "minimal\tstarters/new\tDuplicate\tDuplicate ID\n",
+    fixtureCatalog + "another\tstarters/minimal\tDuplicate\tDuplicate source\n",
+  ]) {
+    const { directory, checkout, bootstrap } = checkoutFixture(t)
+    writeFileSync(join(checkout, catalogPath), invalid)
+    const destination = join(directory, "prototype")
+    assertRejected(run(destination, directory, bootstrap), /catalog/i)
+    assert.ok(!existsSync(destination), `Accepted invalid catalog: ${JSON.stringify(invalid)}`)
+    assertNoTemporaryFiles(directory)
+  }
+})
+
+test("shared and selected app collisions fail instead of overwriting either source", t => {
+  for (const [shared, app] of [
+    [["collision.txt", "shared"], ["collision.txt", "app"]],
+    [["collision/file.txt", "shared"], ["collision", "app"]],
+    [["collision", "shared"], ["collision/file.txt", "app"]],
+  ]) {
+    const { directory, checkout, bootstrap } = checkoutFixture(t)
+    for (const [source, [path, text]] of [["starters/shared", shared], ["starters/sample-team", app]]) {
+      const target = join(checkout, source, path)
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, text)
+    }
+    fixtureGit(checkout, ["add", "--", "starters/"])
+    const destination = join(directory, "prototype")
+    const result = run(destination, directory, bootstrap, { flags: ["--starter", "sample-team"] })
+    assertRejected(result, /Starter file collision/)
+    assert.ok(!existsSync(destination))
+    assert.equal(readFileSync(join(checkout, "starters/shared", shared[0]), "utf8"), shared[1])
+    assert.equal(readFileSync(join(checkout, "starters/sample-team", app[0]), "utf8"), app[1])
+    assertNoTemporaryFiles(directory)
+  }
+})
+
+test("creation requires both shared skill entry points", t => {
+  for (const path of [starterSkill, templateLibrary]) {
+    const { directory, checkout, bootstrap } = checkoutFixture(t)
+    rmSync(join(checkout, path))
+    fixtureGit(checkout, ["add", "--update"])
+    const destination = join(directory, "prototype")
+    const result = run(destination, directory, bootstrap, { flags: ["--starter", "sample-team"] })
+    assertRejected(result, /skills or context templates are missing/)
+    assert.ok(!existsSync(destination))
+    assertNoTemporaryFiles(directory)
+  }
+})
+
+test("the shared bundle composes with the Minimal app without broken links", t => {
+  const shared = join(root, "starters/shared")
+  assertContextBundle(shared)
+  assert.deepEqual(readdirSync(join(shared, ".agents/skills")).sort(), skillNames)
+
+  const directory = workspace(t)
+  const consumer = join(directory, "consumer")
+  const result = run(consumer, directory, script, { env: { REPLICA_INTERNAL_STARTER_ROOT: directory } })
+  assert.equal(result.status, 0, result.stderr)
+  assertContextBundle(consumer)
+  assertBrowserSetup(consumer)
+  assert.equal(readdirSync(join(consumer, ".agents/skills")).length, skillNames.length + 1)
+  assert.ok(!existsSync(join(consumer, ".agents/context")))
+  const baseline = join(consumer, ".agents/skills/create-prototype-from-production/references/local-context")
+  const templates = readdirSync(join(consumer, ".agents/context-templates")).filter(name => name !== "SKILL.md")
+  assert.deepEqual(readdirSync(baseline).sort(), templates.sort())
+  for (const name of ["REPLICA.md", "REPLICA-AGENTS.md", "SETUP.md"]) {
+    assertLocalLinks(join(consumer, name), consumer, true)
+  }
 })
 
 test("controls guidance checks tolerate prose rewrapping", t => {
   const fixture = join(workspace(t), "consumer")
-  cpSync(join(root, "starter/.agents"), join(fixture, ".agents"), { recursive: true })
+  cpSync(join(root, "starters/shared/.agents"), join(fixture, ".agents"), { recursive: true })
   const path = join(fixture, ".agents/skills/create-prototype/SKILL.md")
   writeFileSync(
     path,
@@ -813,8 +1004,8 @@ test("controls guidance checks tolerate prose rewrapping", t => {
 test("frozen design-system templates reach CLI rules through the installed writer brief", t => {
   const directory = workspace(t)
   const templates = join(directory, "run/templates")
-  const installedSetup = join(root, "starter/.agents/skills/setup-skills")
-  cpSync(join(root, "starter/.agents/context-templates"), templates, { recursive: true })
+  const installedSetup = join(root, "starters/shared/.agents/skills/setup-skills")
+  cpSync(join(root, "starters/shared/.agents/context-templates"), templates, { recursive: true })
   const template = readMarkdown(join(templates, "DESIGN-SYSTEM.md"))
   const markdownSetup = installedSetup.split(sep).join("/")
   const brief = readMarkdown(join(installedSetup, "references/document-authoring.md"))
@@ -848,7 +1039,7 @@ test("frozen design-system templates reach CLI rules through the installed write
 test("the source example supports a design-system CLI without changing version-2 intake", t => {
   const directory = workspace(t)
   const fixture = join(directory, "consumer")
-  cpSync(join(root, "starter/.agents"), join(fixture, ".agents"), { recursive: true })
+  cpSync(join(root, "starters/shared/.agents"), join(fixture, ".agents"), { recursive: true })
   const path = join(fixture, ".agents/skills/setup-skills/references/context-sources.example.json")
   const registry = JSON.parse(readFileSync(path, "utf8"))
   assert.match(registry.intake.mcp.answer, /CLI only/)
@@ -924,7 +1115,7 @@ test("context checks reject missing owners, invalid declarations, entrypoints an
     },
   ]
   for (const mutate of cases) {
-    cpSync(join(root, "starter/.agents"), agents, { recursive: true })
+    cpSync(join(root, "starters/shared/.agents"), agents, { recursive: true })
     mutate()
     assert.throws(() => assertContextBundle(fixture), assert.AssertionError)
   }
@@ -945,11 +1136,11 @@ test("copied nested context links retain evidence and anchors, and reject broken
     "legacy.md": "# Retained note\n\n[Existing example](topics/DESIGN-SYSTEM/forms.md#example).\n",
   }
   for (const [path, text] of Object.entries(files)) {
-    const target = join(checkout, "starter/.agents/context", path)
+    const target = join(checkout, "starters/minimal/.agents/context", path)
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, text)
   }
-  fixtureGit(checkout, ["add", "--", "starter/.agents/context"])
+  fixtureGit(checkout, ["add", "--", "starters/minimal/.agents/context"])
   const destination = join(directory, "prototype")
   const result = run(destination, directory, bootstrap)
   assert.equal(result.status, 0, result.stderr)

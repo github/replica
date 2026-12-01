@@ -39,7 +39,7 @@ async function fixture() {
     ".env",
     "node_modules/dependency.js",
     "infrastructure/.local/installation.json",
-    "starter/unrelated.ts",
+    "starters/minimal/unrelated.ts",
     "packages/other/index.mjs",
     "packages/learning/.env",
     "packages/learning/node_modules/dependency.js",

@@ -21,7 +21,7 @@ interface Job {
   }
   steps?: Step[]
   strategy?: {
-    matrix: Record<string, (string | number)[]>
+    matrix: Record<string, (string | number | Record<string, string>)[]>
     "fail-fast"?: boolean
   }
 }

@@ -26,7 +26,7 @@ Keep selection, pin placement, draft protection, and the conversation in their e
 
 ## Local prototype controls
 
-Prototypes serve `public/controls.replica.json`. The extension injects the shared Controls code into a verified local preview. The [authoring reference](../../starter/.agents/skills/prototype-controls/references/authoring.md) defines the file format and bindings.
+Prototypes serve `public/controls.replica.json`. The extension injects the shared Controls code into a verified local preview. The [authoring reference](../../starters/shared/.agents/skills/prototype-controls/references/authoring.md) defines the file format and bindings.
 
 Controls must report connection, validation, and binding errors. A healthy connection does not prove that a control changes the intended interface; inspect the result. URL values must not include credentials, private Hub addresses, or another prototype's saved state.
 
