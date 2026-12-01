@@ -157,7 +157,7 @@ export async function readInstallationInputs(
   if (inputs.postgres_version !== undefined) {
     if (
       typeof inputs.postgres_version !== "string" ||
-      !/^17$/.test(inputs.postgres_version)
+      !/^(?:17|18)$/.test(inputs.postgres_version)
     )
       throw invalid()
     result.postgres_version = inputs.postgres_version

@@ -6,7 +6,7 @@ Hub uses PostgreSQL and Prisma.
 
 [Compose](../.devcontainer/compose.yaml) pins the development database image. [package.json](../package.json) pins the Prisma packages to the same version. Dependency updates must follow the [seven-day dependency policy](../../docs/testing-and-review.md#update-dependencies).
 
-Hub supports PostgreSQL 17 and 18. Hub CI runs database tests on both majors, and the devcontainer uses 18. The Azure installation accepts only 17 because its pinned `azurerm` provider does not accept 18. Choose a stable supported major available from both Azure Database for PostgreSQL and Amazon RDS or Aurora. Managed services can offer different patch releases. When adding or dropping a major, update the Hub CI matrix, the Azure input checks, and this section together.
+Hub supports PostgreSQL 17 and 18. Hub CI runs database tests on both majors, and the devcontainer uses 18. The Azure installation accepts both; it defaults to 17. Choose a stable supported major available from both Azure Database for PostgreSQL and Amazon RDS or Aurora. Managed services can offer different patch releases. When adding or dropping a major, update the Hub CI matrix, the Azure input checks, and this section together.
 
 ## Schema conventions
 

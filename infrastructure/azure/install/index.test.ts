@@ -511,7 +511,7 @@ it("preserves supported GitHub, runtime, database and TLS customization in priva
       },
     },
     postgres_sku: "B_Standard_B2s",
-    postgres_version: "17",
+    postgres_version: "18",
     backup_retention_days: 21,
     custom_hostname: "hub.example.com",
     certificate_id: `${s.installation.environment_id}/certificates/hub-tls`,
@@ -598,10 +598,7 @@ it.each([
   { reason: "unknown PostgreSQL SKU model", change: { postgres_sku: "B_Standard_B999ms" } },
   { reason: "unsupported PostgreSQL version", change: { postgres_version: "1" } },
   { reason: "PostgreSQL version below Hub's minimum", change: { postgres_version: "16" } },
-  {
-    reason: "PostgreSQL version outside the pinned provider contract",
-    change: { postgres_version: "18" },
-  },
+  { reason: "PostgreSQL version above Hub's supported range", change: { postgres_version: "19" } },
   { reason: "invalid backup retention", change: { backup_retention_days: 0 } },
   {
     reason: "a deployment-owned runtime environment override",
