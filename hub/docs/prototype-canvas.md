@@ -1,10 +1,10 @@
 # Prototype canvas
 
-The Copilot prototype extension is kept while Hub is rebuilt. It opens a local prototype, shows Controls and Pick & polish, and asks Copilot to publish changes.
+The Copilot prototype extension opens a local prototype, shows Controls and Pick & polish, and asks Copilot to publish changes.
 
 Hub pairs the retained extension and reports repository and Build status. The extension can register an eligible imported branch, publish through the repository's existing workflow, and read or save review conversations for a matching Build. Public sharing stays in Hub rather than the Canvas connection. Learnings and decision-model guidance require their separately configured services.
 
-See the [extension guide](../../.github/extensions/replica-prototype/README.md) for installation and supported actions, and [Hub architecture](architecture.md) for the rebuild's scope.
+See the [extension guide](../../.github/extensions/replica-prototype/README.md) for installation and supported actions, and [Hub architecture](architecture.md) for how it connects to Hub.
 
 ## Connect and revoke
 
@@ -18,9 +18,9 @@ The extension uses version `1` of `/api/canvas`. It keeps the device, access, an
 
 ## Pick & polish
 
-Authors can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
+Users can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
 
-Notes are saved privately on the author's device. Sending them to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another author's notes.
+Notes are saved privately on the user's device. Sending them to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
 
 Keep selection, pin placement, draft protection, and the conversation in their existing shared components. Do not make a second prototype app to demonstrate them. See the [Pick & polish skill](../../.github/extensions/replica-prototype/skills/replica-pick-and-polish/SKILL.md) for the explicit Copilot handoff.
 
@@ -52,7 +52,7 @@ The [publish skill](../../.github/extensions/replica-prototype/skills/replica-pu
 
 ## Local preview comments
 
-Comments on unpublished changes stay on the author's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and explain the problem.
+Comments on unpublished changes stay on the user's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and explain the problem.
 
 The local preview never receives Hub credentials. Changing the repository, branch, account, or selected target must stop an old write from being sent to the new target.
 
