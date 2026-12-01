@@ -4,7 +4,7 @@ updates:
     directories:
       - "/hub"
       - "/actions/build"
-      - "/starter"
+      - "/starters/minimal"
       - "/scripts"
       - "/infrastructure"
       - "/packages/learning"
@@ -37,6 +37,12 @@ updates:
       - "/infrastructure/azure/private-preview"
       - "/infrastructure/azure/provision"
       - "/infrastructure/azure/public-share"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: pip
+    directory: "/packages/learning/environments/brand-check"
     schedule:
       interval: weekly
     cooldown:
