@@ -1,5 +1,8 @@
+import { XCircleIcon } from "@primer/octicons-react"
 import { ActionMenu } from "@primer/react-brand"
 import type { ComponentProps, KeyboardEvent } from "react"
+
+import { HubSpinner } from "@components/hub-spinner"
 
 import type { PrototypeWorkspaceHeaderData } from "../types"
 
@@ -16,11 +19,18 @@ export function BuildMenuOption({
   selected: boolean
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
 }) {
+  const accessibleName = build.stateLabel ? `${build.label} ${build.stateLabel}` : undefined
   const content = (
     <span className="review-shell__build-option-content">
       <span className="review-shell__build-option-label">{build.label}</span>
-      {build.stateLabel ? (
-        <span className="review-shell__build-status">{build.stateLabel}</span>
+      {build.stateLabel && ["queued", "running", "failed"].includes(build.state) ? (
+        <span className="review-shell__build-status" title={build.stateLabel}>
+          {build.state === "failed" ? (
+            <XCircleIcon size={16} className="review-shell__build-status-failed" />
+          ) : (
+            <HubSpinner decorative size="small" />
+          )}
+        </span>
       ) : null}
     </span>
   )
@@ -33,6 +43,7 @@ export function BuildMenuOption({
         value={String(build.number)}
         type={type}
         className="review-shell__build-option"
+        aria-label={accessibleName}
       >
         {content}
       </ActionMenu.Item>
@@ -45,6 +56,7 @@ export function BuildMenuOption({
       value={String(build.number)}
       type={type}
       className="review-shell__build-option"
+      aria-label={accessibleName}
       aria-current={selected ? "page" : undefined}
       onKeyDown={onKeyDown}
       onClick={(event) => {

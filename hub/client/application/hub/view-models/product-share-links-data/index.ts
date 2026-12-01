@@ -2,6 +2,7 @@ import type { ShareLinksIndexPageData } from "@pages/share-links-index-page/type
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import type { ProductSharingResponse } from "@application/hub/product-contracts/types"
 
+import { formatBuildTime } from "../format-build-time"
 import { prototypeWorkspace } from "../prototype-workspace"
 import { resourcePath } from "../resource-path"
 
@@ -164,9 +165,9 @@ export function productShareLinksData(
         : {}),
       buildLabel: `Build ${link.buildNumber}`,
       createdAt: link.createdAt,
-      createdLabel: `Created by @${link.createdBy}`,
+      createdLabel: `Created by @${link.createdBy} on ${formatBuildTime(link.createdAt)}`,
       expiresAt: link.expiresAt,
-      expiresLabel: `Expires ${new Date(link.expiresAt).toLocaleDateString()}`,
+      expiresLabel: `Expires ${formatBuildTime(link.expiresAt)}`,
       url: link.url ?? new URL(`/shared/${link.shareId}`, origin).href,
       deletePath: `${base}/share-links/${link.shareId}`,
       deletePrompt: `Delete “${link.label}”?`,

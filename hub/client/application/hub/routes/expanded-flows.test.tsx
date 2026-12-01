@@ -171,6 +171,15 @@ describe("Hub Build share links", () => {
       buildNumber: 1,
     })
     const row = (await screen.findByRole("heading", { name: "Stakeholder review" })).closest("li")!
+    // The viewer's time zone names each time, so only its presence is fixed here.
+    expect(within(row).getByText(/^Created by @octocat on \w+ \d+, 2026, .+ \S+$/)).toHaveAttribute(
+      "datetime",
+      "2026-11-20T12:00:00Z",
+    )
+    expect(within(row).getByText(/^Expires \w+ \d+, 2036, \d+:\d\d [AP]M \S+$/)).toHaveAttribute(
+      "datetime",
+      "2036-11-21T12:00:00Z",
+    )
     const open = within(row).getByRole<HTMLAnchorElement>("link", { name: "Open" })
     expect(open).not.toHaveAttribute("target", "_blank")
     const privateReads = vi.fn(() =>
