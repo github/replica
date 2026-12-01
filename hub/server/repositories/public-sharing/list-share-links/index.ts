@@ -14,7 +14,7 @@ export function listShareLinks(
             OR: [
               { expiresAt: { gt: new Date() }, revokedAt: null },
               // A revoked export stays listed until its revoked policy is confirmed.
-              { backend: "export", exportState: "revoking" },
+              { backend: "export", exportState: "revoking", filesDeletedAt: null },
             ],
           }
         : { createdByExternalIdentityId: null }),

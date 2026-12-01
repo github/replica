@@ -40,7 +40,7 @@ export async function revokeRetiredExportLinks(database: PrismaClient, revokedAt
   if (retired.length === 0) return 0
   const { count } = await database.shareLink.updateMany({
     where: { id: { in: retired }, revokedAt: null },
-    data: { revokedAt },
+    data: { revokedAt, exportState: "revoking", policyRevision: { increment: 1 } },
   })
   return count
 }

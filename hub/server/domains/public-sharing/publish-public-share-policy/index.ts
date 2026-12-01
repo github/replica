@@ -8,18 +8,28 @@ import { publicSharePolicySchema } from "../../public-share-export/types.ts"
 // A writer that loses a race rereads the link and writes again; a few rounds cover real contention.
 const maximumRounds = 5
 
-function storedRevision(metadata: Record<string, string>) {
+/**
+ * Orders policies: a later revision wins, and at the same revision a revoked policy wins over an
+ * active one. Some bulk revocations only advance the revision later, so the state must count too.
+ */
+function policyOrder(revision: number, revoked: boolean) {
+  return revision * 2 + (revoked ? 1 : 0)
+}
+
+function storedOrder(metadata: Record<string, string>) {
   const revision = Number(metadata.revision)
-  return Number.isSafeInteger(revision) && revision >= 0 ? revision : -1
+  if (!Number.isSafeInteger(revision) || revision < 0) return -1
+  return policyOrder(revision, metadata.state === "revoked")
 }
 
 /**
  * Writes policy.json from the saved link and confirms it for that exact revision.
  *
- * Every policy change advances the link's revision, and storage keeps the revision of the policy
- * it holds. A writer replaces the policy only while it is still the version it read and older than
- * the writer's revision, so a slow writer can never replace a newer policy. Revocation and failure
- * always advance the revision and are never undone, so they always win. A write that lands but is
+ * Every policy change advances the link's revision, and storage keeps the revision and state of
+ * the policy it holds. A writer replaces the policy only while it is still the version it read and
+ * ordered before the writer's own, so a slow writer can never replace a newer policy. Revocation
+ * and failure are never undone and rank above an active policy of the same revision, so they
+ * always win. A write that lands but is
  * not confirmed leaves the link's written revision behind, and recovery confirms it later.
  *
  * A pending export becomes active only when `activate` confirms that its files and manifest are
@@ -52,9 +62,10 @@ export async function publishPublicSharePolicy(
 
     const current = await storage.head(key)
     if (current.status === "unavailable") return "unavailable"
-    const stored = current.status === "ok" ? storedRevision(current.metadata) : null
-    if (stored !== null && stored > link.policyRevision) continue
-    if (stored !== link.policyRevision) {
+    const stored = current.status === "ok" ? storedOrder(current.metadata) : null
+    const order = policyOrder(link.policyRevision, revoked)
+    if (stored !== null && stored > order) continue
+    if (stored !== order) {
       const policy = publicSharePolicySchema.parse({
         version: 1,
         shareId: link.publicId,
@@ -68,7 +79,10 @@ export async function publishPublicSharePolicy(
         "application/json",
         {
           condition: current.status === "ok" ? { ifMatch: current.etag } : { ifNoneMatch: "*" },
-          metadata: { revision: String(link.policyRevision) },
+          metadata: {
+            revision: String(link.policyRevision),
+            state: revoked ? "revoked" : "active",
+          },
         },
       )
       if (written.status === "unavailable") return "unavailable"

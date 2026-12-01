@@ -466,6 +466,54 @@ describe("public share exports", () => {
     expect((await hub.list()).map(({ id }) => id)).not.toContain(link.id)
   })
 
+  it("writes the revoked policy of a bulk revocation even when the active policy has its revision", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    await hub.synchronize(link.id)
+    let stopAfterWrite = true
+    hub.exports.afterReplace(() => {
+      if (!stopAfterWrite) return
+      stopAfterWrite = false
+      throw new Error("Writer stopped")
+    })
+    // A password change lands its active policy but is never confirmed.
+    expect(await hub.changePassword(link.publicId, "a new long password")).toBe("pending")
+    // Disabling the hosted policy revokes the link without advancing its revision.
+    await configureHostedSharingPolicy(prisma, false)
+
+    await hub.synchronize(link.id)
+
+    const key = `shares/${link.publicId}/policy.json`
+    expect(hub.exports.json(key)).toMatchObject({ state: "revoked", password: null })
+    expect(
+      await prisma.shareLink.findUniqueOrThrow({
+        where: { id: link.id },
+        select: { exportState: true, policyRevision: true, writtenPolicyRevision: true },
+      }),
+    ).toEqual({ exportState: "revoked", policyRevision: 1, writtenPolicyRevision: 1 })
+  })
+
+  it("completes a revocation that cleanup reached before its policy was confirmed", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    await hub.synchronize(link.id)
+    hub.exports.failNext("replace", /policy\.json$/)
+    expect(await hub.revoke(link.publicId)).toBe("revoking")
+
+    expect(await hub.deleteFiles(new Date(Date.now() + 2 * 60 * 60_000))).toBe(1)
+
+    expect(
+      await prisma.shareLink.findUniqueOrThrow({
+        where: { id: link.id },
+        select: { exportState: true },
+      }),
+    ).toEqual({ exportState: "revoked" })
+    expect(await hub.list()).toEqual([])
+    expect(hub.exports.objects.size).toBe(0)
+  })
+
   it("rewrites a shortened deadline even after it has passed, and fails copies that expired", async () => {
     const target = await createExportTarget()
     const hub = await startSharing(target)

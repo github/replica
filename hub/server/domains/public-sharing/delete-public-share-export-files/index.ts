@@ -70,6 +70,9 @@ export async function deletePublicShareExportFiles(
       try {
         await deleteShare(exports, publicId)
         if (await markPublicShareFilesDeleted(database, { id, deletedAt: new Date() })) deleted++
+        // A writer that confirmed just before the mark may have recreated the policy. Later
+        // writers see the mark and remove their own writes.
+        await deleteKeys(exports, [publicShareStorageKey(publicId, { kind: "policy" })!])
       } catch (error) {
         logger.warn(
           {
