@@ -2,19 +2,30 @@
 set -euo pipefail
 unset CDPATH
 
-if [[ $# -ne 1 ]]; then
-  printf 'Usage: %s <new-repository-directory>\n' "$0" >&2
-  exit 2
-fi
-
 fail() {
   printf '%s\n' "$1" >&2
   exit 1
 }
 
 source_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
-starter="$source_root/starter"
-argument="$1"
+source "$source_root/scripts/starter-catalog.sh"
+parse_starter_arguments "$@" || exit
+if ((show_help)); then
+  starter_usage
+  exit 0
+fi
+read_starter_catalog "$source_root/starters/catalog.tsv" || exit
+if ((list_starters)); then
+  print_starter_catalog
+  exit 0
+fi
+select_starter || exit
+if [[ -z "$destination_argument" ]]; then
+  starter_usage >&2
+  exit 2
+fi
+
+argument="$destination_argument"
 if [[ "$OSTYPE" == cygwin* || "$OSTYPE" == msys* ]]; then
   argument="$(cygpath -u -- "$argument")"
 fi
@@ -46,9 +57,12 @@ fi
 if [[ -e "$destination" || -L "$destination" ]]; then
   fail "Destination already exists: $destination"
 fi
-if [[ ! -d "$starter" || -L "$starter" ]]; then
-  fail 'Starter skills or context templates are missing or linked.'
-fi
+bundles=(starters/shared "$starter_directory")
+for bundle in "${bundles[@]}"; do
+  if [[ ! -d "$source_root/$bundle" || -L "$source_root/$bundle" ]]; then
+    fail "Starter directory is missing or linked: $bundle"
+  fi
+done
 
 temporary="$(mktemp -d "$parent/.replica-starter.XXXXXX")"
 created=""
@@ -78,15 +92,21 @@ mkdir -- "$files"
 count=0
 copy_file() {
   local path="$1" source="$starter/$1" directory="$1"
-  safe_path "$path" || fail "Unsupported starter entry: $path"
+  safe_path "$path" || fail "Unsupported starter entry: $bundle/$path"
   while [[ "$directory" == */* ]]; do
     directory="${directory%/*}"
     if [[ -L "$starter/$directory" || ! -d "$starter/$directory" ]]; then
-      fail "Linked starter directory or missing directory: $directory"
+      fail "Linked starter directory or missing directory: $bundle/$directory"
+    fi
+    if [[ -L "$files/$directory" || ( -e "$files/$directory" && ! -d "$files/$directory" ) ]]; then
+      fail "Starter file collision between starters/shared and $starter_directory: $path"
     fi
   done
   if [[ ! -f "$source" || -L "$source" ]]; then
     fail "Starter file is missing or is not a regular file: $source"
+  fi
+  if [[ -e "$files/$path" || -L "$files/$path" ]]; then
+    fail "Starter file collision between starters/shared and $starter_directory: $path"
   fi
   if [[ "$path" == */* ]]; then
     mkdir -p -- "$files/${path%/*}"
@@ -96,36 +116,42 @@ copy_file() {
 }
 
 # Git for Windows and Git Bash can spell the same checkout C:/... and /c/....
+tracked=0
 if checkout="$(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null)" &&
    [[ "$checkout" -ef "$source_root" ]]; then
-  git -C "$source_root" ls-files --cached --stage -z -- starter/ > "$temporary/manifest"
-  while IFS= read -r -d '' entry; do
-    metadata="${entry%%$'\t'*}"
-    path="${entry#*$'\t'}"
-    mode="${metadata%% *}"
-    stage="${metadata##* }"
-    if [[ ( "$mode" != 100644 && "$mode" != 100755 ) || "$stage" != 0 ||
-          "$path" != starter/* ]]; then
-      fail "Unsupported starter entry: $path"
-    fi
-    copy_file "${path#starter/}"
-  done < "$temporary/manifest"
-else
-  if [[ -e "$source_root/.git" || -L "$source_root/.git" ]]; then
-    fail 'Could not inspect the Replica checkout with Git.'
-  fi
-  find "$starter" -mindepth 1 -print0 > "$temporary/manifest"
-  while IFS= read -r -d '' file; do
-    path="${file#"$starter/"}"
-    safe_path "$path" || fail "Starter archive contains Git metadata or an unsafe path: $path"
-    if [[ -L "$file" || ( ! -d "$file" && ! -f "$file" ) ]]; then
-      fail "Starter archive contains an unsupported file: $path"
-    fi
-    if [[ -f "$file" ]]; then
-      copy_file "$path"
-    fi
-  done < "$temporary/manifest"
+  tracked=1
+elif [[ -e "$source_root/.git" || -L "$source_root/.git" ]]; then
+  fail 'Could not inspect the Replica checkout with Git.'
 fi
+for bundle in "${bundles[@]}"; do
+  starter="$source_root/$bundle"
+  if ((tracked)); then
+    git -C "$source_root" ls-files --cached --stage -z -- "$bundle/" > "$temporary/manifest"
+    while IFS= read -r -d '' entry; do
+      metadata="${entry%%$'\t'*}"
+      path="${entry#*$'\t'}"
+      mode="${metadata%% *}"
+      stage="${metadata##* }"
+      if [[ ( "$mode" != 100644 && "$mode" != 100755 ) || "$stage" != 0 ||
+            "$path" != "$bundle"/* ]]; then
+        fail "Unsupported starter entry: $path"
+      fi
+      copy_file "${path#"$bundle"/}"
+    done < "$temporary/manifest"
+  else
+    find "$starter" -mindepth 1 -print0 > "$temporary/manifest"
+    while IFS= read -r -d '' file; do
+      path="${file#"$starter/"}"
+      safe_path "$path" || fail "Starter archive contains Git metadata or an unsafe path: $bundle/$path"
+      if [[ -L "$file" || ( ! -d "$file" && ! -f "$file" ) ]]; then
+        fail "Starter archive contains an unsupported file: $bundle/$path"
+      fi
+      if [[ -f "$file" ]]; then
+        copy_file "$path"
+      fi
+    done < "$temporary/manifest"
+  fi
+done
 
 if [[ ! -f "$files/.agents/skills/setup-skills/SKILL.md" ||
       ! -f "$files/.agents/context-templates/SKILL.md" ]]; then
@@ -151,5 +177,6 @@ trap 'exit 143' TERM
 cp -Rp -- "$files/." "$destination/"
 created=""
 
-printf 'Created %s with %s starter files committed on main in a new Git repository.\n' "$destination" "$count"
-printf 'Start a new agent session in that directory and run /setup-skills.\n'
+printf 'Created %s from %s (%s) with %s files committed on main in a new Git repository.\n' \
+  "$destination" "$starter_name" "$starter_id" "$count"
+printf 'Start a new agent session in that directory. Follow AGENTS.md and README.md to run the included app.\n'

@@ -41,18 +41,16 @@ See [Hub development](hub/docs/development.md) to start the real app and [Routed
 
 ### Replica Starter
 
-Replica Starter requires npm and a Node.js version matching `engines.node` in [starter/package.json](starter/package.json):
+Each starter app in [the catalog](starters/catalog.tsv) requires npm and a Node.js version matching `engines.node` in its `package.json`. Starter CI copies each app with its shared tooling into a new repository and checks it there. To run the same check locally from the repository root:
 
 ```sh
 node --version
-cd starter
-npm ci
-npm run typecheck
-npm test
-npm run build
+bash scripts/check-starter.sh minimal "$(mktemp -d)/prototype"
 ```
 
-Update starter skills and context templates directly under `starter/.agents/`. Keep authored context in consuming repositories separate from those shared files.
+While iterating, run `npm ci` and the app's `check:starter` script inside its directory, such as `starters/minimal`.
+
+Update shared skills, context templates and Replica instructions directly under `starters/shared/`. Keep app-specific code and guidance in that app's directory, and authored team context in consuming repositories.
 
 Run the setup checks from the repository root:
 

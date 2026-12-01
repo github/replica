@@ -147,7 +147,7 @@ describe("ControlsPanel()", () => {
     const link = screen.getByRole("link", { name: "Learn more" })
     expect(link).toHaveAttribute(
       "href",
-      "https://github.com/github/replica/blob/main/starter/README.md#prototype-controls",
+      "https://github.com/github/replica/blob/main/starters/shared/REPLICA.md#prototype-controls",
     )
     expect(link).toHaveAttribute("target", "_blank")
     expect(link).toHaveAttribute("rel", "noopener noreferrer")

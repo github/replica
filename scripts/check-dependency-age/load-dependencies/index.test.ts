@@ -35,7 +35,6 @@ describe("loadDependencies()", () => {
     const root = fixture({
       "hub/package-lock.json": lock,
       "packages/learning/package-lock.json": lock,
-      "starter/package-lock.json": lock,
       "starters/minimal/package-lock.json": lock,
       "hub/node_modules/installed/package-lock.json": lock,
     })

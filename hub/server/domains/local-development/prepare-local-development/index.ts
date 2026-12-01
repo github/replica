@@ -128,7 +128,7 @@ export async function prepareLocalDevelopment(
   try {
     await runCommand({
       command: starterBash(configuration.sourceRoot),
-      arguments: [createPrototypeScript, checkout],
+      arguments: [createPrototypeScript, "--starter", exampleDirectoryName, checkout],
       cwd: configuration.sourceRoot,
       environment: {
         ...process.env,
