@@ -185,6 +185,103 @@ describe("Hub Build share links", () => {
     expect(screen.queryByRole("button", { name: /Account menu/ })).not.toBeInTheDocument()
   })
 
+  it("creates public export links with a password and manages the password from the link", async () => {
+    const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
+    const sharePath = `${path}/share-links`
+    const create = vi.fn()
+    const changePassword = vi.fn()
+    let link: ProductShareLink | undefined
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([repository]),
+      http.get(`/api${sharePath}`, () =>
+        Response.json({
+          resource: { repository, prototype, selectedBuild: { ...latest, previewUrl: null } },
+          links: link ? [link] : [],
+          enabled: true,
+          canManage: true,
+          expirationOptions: ["seven_days"],
+          backend: "export",
+          selectedBuildShareable: true,
+        }),
+      ),
+      http.post(`/api${sharePath}`, async ({ request }) => {
+        const input = (await request.json()) as { label: string; buildNumber: number }
+        create(input)
+        link = {
+          ...linkRecord(prototype, input.buildNumber, input.label),
+          url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
+          exportStatus: "pending",
+          hasPassword: true,
+        }
+        return Response.json({ notice: "Share link created.", link }, { status: 201 })
+      }),
+      http.patch(`/api${sharePath}/:shareId`, async ({ request }) => {
+        changePassword(await request.json())
+        link = { ...link!, hasPassword: false }
+        return Response.json({ notice: "Password removed." })
+      }),
+    )
+    const router = await renderHubFlow(api, `${sharePath}?build=3`)
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Label" }), {
+      target: { value: "Partner review" },
+    })
+    fireEvent.change(screen.getByLabelText("Password (optional)"), {
+      target: { value: "correct horse battery" },
+    })
+    await router.settle(() =>
+      fireEvent.click(screen.getByRole("button", { name: "Create share link" })),
+    )
+    expect(create).toHaveBeenCalledExactlyOnceWith({
+      label: "Partner review",
+      expiration: "seven_days",
+      buildNumber: 3,
+      password: "correct horse battery",
+    })
+    const pending = (await screen.findByRole("heading", { name: "Partner review" })).closest("li")!
+    expect(within(pending).getByRole("status")).toHaveTextContent(/Preparing the public copy/)
+    expect(within(pending).queryByRole("link", { name: "Open" })).not.toBeInTheDocument()
+
+    link = { ...link!, exportStatus: "ready" }
+    await router.settle(() => router.navigate(`${sharePath}?build=3`))
+    const ready = screen.getByRole("heading", { name: "Partner review" }).closest("li")!
+    expect(within(ready).getByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
+    )
+    expect(ready).toHaveTextContent("Password protected")
+    fireEvent.click(within(ready).getByText("Password"))
+    await router.settle(() =>
+      fireEvent.click(within(ready).getByRole("button", { name: "Remove password" })),
+    )
+    expect(changePassword).toHaveBeenCalledExactlyOnceWith({ password: null })
+    expect(await screen.findByText("Password removed.")).toBeVisible()
+  })
+
+  it("explains that a Build the private prototype service cannot play can't be shared publicly", async () => {
+    const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([repository]),
+      http.get(`/api${path}/share-links`, () =>
+        Response.json({
+          resource: { repository, prototype, selectedBuild: latest },
+          links: [],
+          enabled: true,
+          canManage: true,
+          expirationOptions: ["seven_days"],
+          backend: "export",
+          selectedBuildShareable: false,
+        }),
+      ),
+    )
+    await renderHubFlow(api, `${path}/share-links?build=3`)
+
+    expect(
+      screen.getByRole("heading", { name: "This Build can't be shared publicly" }),
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
+  })
+
   it("hides creation controls and previously created URLs when deployment sharing is disabled", async () => {
     const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
     const api = stubHubFetch(

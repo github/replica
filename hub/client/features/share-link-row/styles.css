@@ -54,3 +54,8 @@
   outline: 1px solid var(--hub-accent);
   outline-offset: -1px;
 }
+
+.share-link-item__status {
+  margin: 0;
+  color: var(--hub-fg-muted);
+}

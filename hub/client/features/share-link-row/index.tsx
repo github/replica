@@ -37,12 +37,21 @@ export function ShareLinkRow({
             ) : (
               shareLink.expiresLabel
             )}
+            {shareLink.protectedLabel ? ` · ${shareLink.protectedLabel}` : null}
           </span>
+
+          {shareLink.statusLabel && !unavailableLabel ? (
+            <p className="share-link-item__status" role="status">
+              {shareLink.statusLabel}
+            </p>
+          ) : null}
         </div>
 
         <div className="share-link-item__actions">
           {unavailableLabel ? (
-            <p>{unavailableLabel}</p>
+            <p className="share-link-item__status" role="status">
+              {unavailableLabel}
+            </p>
           ) : (
             <CopyableTextInput
               value={shareLink.url}

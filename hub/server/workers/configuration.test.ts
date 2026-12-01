@@ -21,6 +21,18 @@ it("loads setup schedules and scheduled processors without validating the previe
   )
 })
 
+it("runs public share export recovery every minute and file deletion hourly on scheduled", () => {
+  const scheduled = getJobProcessors("scheduled").map(({ name }) => name)
+  for (const [id, every] of [
+    ["public-share-export-recovery", 60_000],
+    ["public-share-export-deletion", 60 * 60_000],
+  ] as const) {
+    const schedule = jobSchedules.find((entry) => entry.id === id)
+    expect(schedule?.repeat).toEqual({ every })
+    expect(scheduled).toContain(schedule?.definition.name)
+  }
+})
+
 describe("learning worker configuration", () => {
   it("keeps learning and local Build work on their intended queues", () => {
     expect(getJobProcessors("on-demand").map(({ name }) => name)).toEqual([
@@ -28,6 +40,7 @@ describe("learning worker configuration", () => {
       "learning.run",
       "learning.redact-review-comment",
       "synchronize-local-builds",
+      "public-share.export",
       "import-github-workflow-run",
     ])
     const scheduled = getJobProcessors("scheduled").map(({ name }) => name)

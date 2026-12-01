@@ -12,6 +12,7 @@ import { readLearningConfiguration } from "./domains/learning/read-learning-conf
 import { readDecisionRuntimeConfiguration } from "./domains/decision-model/read-decision-runtime-configuration/index.ts"
 import { LearningConfigurationError } from "./domains/learning/errors.ts"
 import { PublicSharingConfigurationError } from "./domains/public-sharing/errors.ts"
+import { readPublicShareExportSettings } from "./domains/public-sharing/read-public-share-export-settings/index.ts"
 import {
   LocalDevelopmentConfigurationError,
   LocalDevelopmentPreparationError,
@@ -57,6 +58,18 @@ try {
   if (configuration.mode !== "setup") {
     learningConfiguration = await readLearningConfiguration(process.env)
     decisionRuntimeConfiguration = readDecisionRuntimeConfiguration(process.env)
+  }
+  const publicShareExports =
+    configuration.mode === "setup" ? undefined : readPublicShareExportSettings(process.env)
+  if (publicShareExports && !configuration.hasArtifactStorage) {
+    throw new PublicSharingConfigurationError(
+      "Public share exports require configured artifact storage.",
+    )
+  }
+  if (publicShareExports?.sharedSite) {
+    logger.warn(
+      "HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE lets public shares run on the same site as Hub; use it only outside production",
+    )
   }
   const storage =
     configuration.mode !== "setup" && configuration.hasArtifactStorage
@@ -314,6 +327,11 @@ try {
           } else {
             await disableAuthenticationProviders()
           }
+          if (publicShareExports && authenticationConfiguration.localConfigured) {
+            throw new PublicSharingConfigurationError(
+              "Public share exports require GitHub sign-in and repository permissions.",
+            )
+          }
           if (preview || !authenticationConfiguration.localConfigured) {
             const { createPublicSharingRouteDependencies } =
               await import("./routes/api/public-sharing/create-public-sharing-route-dependencies/index.ts")
@@ -323,10 +341,11 @@ try {
                 ? undefined
                 : {
                     hostedReady: Boolean(
-                      preview &&
+                      (preview || publicShareExports) &&
                       authentication?.github &&
                       typeof product?.getVerifiedRepositoryPermission === "function",
                     ),
+                    exports: publicShareExports,
                   },
             )
             if (preview && publicSharing) {

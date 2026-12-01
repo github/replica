@@ -1,0 +1,21 @@
+.share-link-item__password {
+  flex-basis: 100%;
+}
+
+.share-link-item__password > summary {
+  cursor: pointer;
+  color: var(--hub-fg-link);
+}
+
+.share-link-item__password-form {
+  display: grid;
+  gap: var(--hub-space-8);
+  max-width: 24rem;
+  padding-top: var(--hub-space-8);
+}
+
+.share-link-item__password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hub-space-8);
+}

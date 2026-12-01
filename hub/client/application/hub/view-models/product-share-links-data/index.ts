@@ -5,6 +5,32 @@ import type { ProductSharingResponse } from "@application/hub/product-contracts/
 import { prototypeWorkspace } from "../prototype-workspace"
 import { resourcePath } from "../resource-path"
 
+const exportStatusLabels = {
+  pending: "Preparing the public copy. The link works when it's ready.",
+  ready: null,
+  updating: "Updating the public link. The previous password applies until Hub finishes.",
+  failed: "This link couldn't be prepared. Delete it and create a new one.",
+  revoking: "Revoked. Hub is still turning off the public copy and will keep retrying.",
+}
+
+function exportLinkState(
+  status: keyof typeof exportStatusLabels | null,
+  hasPassword: boolean,
+  passwordPath: string,
+) {
+  const statusLabel = status ? exportStatusLabels[status] : null
+  const live = status === "ready" || status === "updating"
+  return {
+    ...(statusLabel ? { statusLabel } : {}),
+    ...(live ? {} : { unavailable: true }),
+    canDelete: status !== "revoking",
+    ...(status === "ready" || status === "pending"
+      ? { password: { hasPassword, path: passwordPath } }
+      : {}),
+    protectedLabel: hasPassword ? "Password protected" : undefined,
+  }
+}
+
 export function productShareLinksData(
   workspace: WorkspaceResponse,
   response: ProductSharingResponse,
@@ -14,11 +40,17 @@ export function productShareLinksData(
   const { resource } = response
   const { repository, prototype, selectedBuild } = resource
   const base = `/repositories/${repository.id}/prototypes/${prototype.id}`
-  const selected =
-    selectedBuild?.state === "successful" && selectedBuild.previewUrl ? selectedBuild : null
+  const exports = response.backend === "export"
+  // Export links copy stored Build files, so they do not need the legacy preview address.
+  function hasPreview(build: { state: string; previewUrl?: string | null }) {
+    return build.state === "successful" && (exports || Boolean(build.previewUrl))
+  }
+  const selected = selectedBuild && hasPreview(selectedBuild) ? selectedBuild : null
   const now = Date.now()
   const active = response.links.filter(
-    (link) => response.enabled && !link.revokedAt && Date.parse(link.expiresAt) > now,
+    (link) =>
+      response.enabled &&
+      ((!link.revokedAt && Date.parse(link.expiresAt) > now) || link.exportStatus === "revoking"),
   )
   return {
     ...prototypeWorkspace({
@@ -28,15 +60,13 @@ export function productShareLinksData(
       search,
       surface: "build",
     }),
-    buildOptions: prototype.builds
-      .filter((build) => build.state === "successful" && build.previewUrl)
-      .map((build) => ({
-        number: build.number,
-        label: `v${build.number}`,
-        path: resourcePath(`${base}/share-links`, { build: build.number }),
-        state: build.state,
-        stateLabel: "Successful",
-      })),
+    buildOptions: prototype.builds.filter(hasPreview).map((build) => ({
+      number: build.number,
+      label: `v${build.number}`,
+      path: resourcePath(`${base}/share-links`, { build: build.number }),
+      state: build.state,
+      stateLabel: "Successful",
+    })),
     closePath: resourcePath(base, { build: selected?.number ?? null }),
     closeLabel: "Return to prototype",
     alert: null,
@@ -68,7 +98,31 @@ export function productShareLinksData(
       labelMaximumBytes: 100,
       labelPlaceholder: "Usability review",
       submitLabel: "Create share link",
+      ...(exports
+        ? {
+            passwordLabel: "Password (optional)",
+            passwordHint: "At least 8 characters. Leave blank for a link without a password.",
+          }
+        : {}),
     },
+    ...(exports
+      ? {
+          passwordLabels: {
+            summary: "Password",
+            field: "New password",
+            hint: "At least 8 characters. Changing it signs out viewers who used the old password.",
+            save: "Save password",
+            remove: "Remove password",
+          },
+        }
+      : {}),
+    ...(exports && selected && response.selectedBuildShareable === false
+      ? {
+          unshareableHeading: "This Build can't be shared publicly",
+          unshareableLabel:
+            "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
+        }
+      : {}),
     heading: "Share links",
     noBuildHeading: "No successful Build",
     noBuildLabel: "A successful Build is required before creating a share link.",
@@ -88,12 +142,19 @@ export function productShareLinksData(
     shareLinks: active.map((link) => ({
       id: link.id,
       label: link.label,
+      ...(link.exportStatus !== undefined
+        ? exportLinkState(
+            link.exportStatus ?? null,
+            link.hasPassword === true,
+            `${base}/share-links/${link.shareId}`,
+          )
+        : {}),
       buildLabel: `Build ${link.buildNumber}`,
       createdAt: link.createdAt,
       createdLabel: `Created by @${link.createdBy}`,
       expiresAt: link.expiresAt,
       expiresLabel: `Expires ${new Date(link.expiresAt).toLocaleDateString()}`,
-      url: new URL(`/shared/${link.shareId}`, origin).href,
+      url: link.url ?? new URL(`/shared/${link.shareId}`, origin).href,
       deletePath: `${base}/share-links/${link.shareId}`,
       deletePrompt: `Delete “${link.label}”?`,
     })),
@@ -104,7 +165,7 @@ export function productShareLinksData(
             id: link.id,
             label: link.label,
             stateLabel: link.revokedAt ? "Revoked" : "Expired",
-            url: new URL(`/shared/${link.shareId}`, origin).href,
+            url: link.url ?? new URL(`/shared/${link.shareId}`, origin).href,
           }))
       : [],
   }

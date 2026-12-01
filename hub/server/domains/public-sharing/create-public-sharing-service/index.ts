@@ -11,6 +11,8 @@ import { listShareLinkExpirations } from "../../../repositories/public-sharing/l
 import { listShareLinks } from "../../../repositories/public-sharing/list-share-links/index.ts"
 import { revokeAllShareLinks } from "../../../repositories/public-sharing/revoke-all-share-links/index.ts"
 import { revokeShareLink } from "../../../repositories/public-sharing/revoke-share-link/index.ts"
+import { startRevokingShareLinks } from "../../../repositories/public-sharing/start-revoking-share-links/index.ts"
+import { updateShareLinkPassword } from "../../../repositories/public-sharing/update-share-link-password/index.ts"
 import { updateShareLinkExpirations } from "../../../repositories/public-sharing/update-share-link-expirations/index.ts"
 import { updateSharingSetting } from "../../../repositories/public-sharing/update-sharing-setting/index.ts"
 import { recordRepositoryAudit } from "../../../repositories/security-audits/record-repository-audit/index.ts"
@@ -18,18 +20,72 @@ import {
   hostedPublicSharingSettingKey,
   publicSharingSettingKey,
 } from "../../../utils/public-sharing-setting-key/index.ts"
+import { hashPublicSharePassword } from "../../public-share-export/hash-public-share-password/index.ts"
 import { authorizeHostedSharing } from "../authorize-hosted-sharing/index.ts"
 import { configureHostedSharingPolicy } from "../configure-hosted-sharing-policy/index.ts"
-import { PublicSharingError } from "../errors.ts"
+import { PublicSharingConfigurationError, PublicSharingError } from "../errors.ts"
+import { isPublicShareEligible } from "../is-public-share-eligible/index.ts"
 import { lockHostedSharingApproval } from "../lock-hosted-sharing-approval/index.ts"
 import { parseShareLinkMaximumDays } from "../parse-share-link-maximum-days/index.ts"
 import { readHostedPublicSharingEnabled } from "../read-hosted-public-sharing-enabled/index.ts"
-import type { PublicSharingService, ShareLinkExpiration } from "../types.ts"
+import { publishPublicSharePolicy } from "../publish-public-share-policy/index.ts"
+import type {
+  PublicShareExports,
+  PublicSharingService,
+  ShareLinkExpiration,
+  ShareLinkSummary,
+} from "../types.ts"
 
 const durationDays: Record<ShareLinkExpiration, 1 | 7 | 30> = {
   one_day: 1,
   seven_days: 7,
   thirty_days: 30,
+}
+
+const ineligibleBuildMessage = "This Build can't be shared publicly."
+
+function presentLink({
+  build,
+  backend,
+  exportState,
+  passwordHash,
+  policyRevision,
+  writtenPolicyRevision,
+  ...link
+}: Awaited<ReturnType<typeof listShareLinks>>[number]): ShareLinkSummary {
+  return {
+    ...link,
+    buildNumber: build.number,
+    backend,
+    exportStatus:
+      backend !== "export"
+        ? null
+        : exportState === "active"
+          ? writtenPolicyRevision === policyRevision
+            ? "ready"
+            : "updating"
+          : exportState === "revoked"
+            ? null
+            : exportState,
+    hasPassword: passwordHash !== null,
+  }
+}
+
+async function readPassword(password: string | null | undefined, exports: boolean) {
+  if (password === undefined || password === null) return null
+  if (!exports) {
+    throw new PublicSharingError(
+      "invalid_password",
+      "This Hub cannot protect links with a password.",
+    )
+  }
+  if ([...password.normalize("NFC")].length < 8 || Buffer.byteLength(password) > 256) {
+    throw new PublicSharingError(
+      "invalid_password",
+      "Use a password with at least 8 characters and at most 256 bytes.",
+    )
+  }
+  return hashPublicSharePassword(password)
 }
 
 function isAvailableLink(
@@ -42,6 +98,7 @@ function isAvailableLink(
   return Boolean(
     setting?.publicSharingEnabled &&
     link &&
+    link.backend === "legacy" &&
     !link.revokedAt &&
     link.expiresAt > now &&
     link.build.state === "successful" &&
@@ -64,14 +121,57 @@ function isAvailableLink(
 export async function createPublicSharingService(
   database: PrismaClient,
   environment: NodeJS.ProcessEnv,
-  { mode = "local" }: { mode?: "local" | "hosted" } = {},
+  {
+    mode = "local",
+    exports: configuredExports,
+  }: { mode?: "local" | "hosted"; exports?: PublicShareExports } = {},
 ): Promise<PublicSharingService> {
   const applicationOrigin = new URL(environment.HUB_APPLICATION_ORIGIN ?? "")
-  const previewBaseOrigin = new URL(environment.HUB_PREVIEW_ORIGIN ?? "")
+  const previewBaseOrigin = environment.HUB_PREVIEW_ORIGIN
+    ? new URL(environment.HUB_PREVIEW_ORIGIN).origin
+    : undefined
   const maximumDays = parseShareLinkMaximumDays(environment.HUB_SHARE_LINK_MAX_DAYS)
   const hosted = mode === "hosted"
+  if (configuredExports && !hosted) {
+    throw new PublicSharingConfigurationError(
+      "Public share exports require GitHub sign-in and repository permissions.",
+    )
+  }
+  const exports = hosted ? configuredExports : undefined
+  // Export links share the hosted policy, so either setting keeps existing hosted links active.
   const allowedByDeployment =
-    !hosted || readHostedPublicSharingEnabled(environment.HUB_HOSTED_PUBLIC_SHARING_ENABLED)
+    !hosted ||
+    Boolean(exports) ||
+    readHostedPublicSharingEnabled(environment.HUB_HOSTED_PUBLIC_SHARING_ENABLED)
+
+  async function enqueueExports(shareLinkIds: string[]) {
+    if (!exports) return
+    try {
+      await exports.enqueue(shareLinkIds)
+    } catch (error) {
+      // Recovery finds unfinished exports within a minute, so the request still succeeds.
+      exports.logger.warn(
+        { errorType: error instanceof Error ? error.name : "UnknownError" },
+        "Public share export work was not enqueued; recovery will retry",
+      )
+    }
+  }
+
+  async function publishOrEnqueue(shareLinkId: string) {
+    if (!exports) return "pending" as const
+    try {
+      if ((await publishPublicSharePolicy(database, exports.storage, shareLinkId)) === "written") {
+        return "written" as const
+      }
+    } catch (error) {
+      exports.logger.warn(
+        { shareLinkId, errorType: error instanceof Error ? error.name : "UnknownError" },
+        "Public share policy was not written; a worker will retry",
+      )
+    }
+    await enqueueExports([shareLinkId])
+    return "pending" as const
+  }
   const key = hosted ? hostedPublicSharingSettingKey : publicSharingSettingKey
   const setting = await initializeSharingSetting(database, key)
   if (hosted) await configureHostedSharingPolicy(database, allowedByDeployment)
@@ -86,6 +186,7 @@ export async function createPublicSharingService(
       id: link.id,
       expiresAt: new Date(link.createdAt.getTime() + maximumMilliseconds),
       currentExpiresAt: link.expiresAt,
+      backend: link.backend,
     }))
     .filter(({ expiresAt, currentExpiresAt }) => expiresAt < currentExpiresAt)
   if (shortened.length > 0) {
@@ -94,7 +195,8 @@ export async function createPublicSharingService(
 
   return {
     applicationOrigin: applicationOrigin.origin,
-    previewBaseOrigin: previewBaseOrigin.origin,
+    previewBaseOrigin,
+    ...(exports ? { publicShareOrigin: exports.origin } : {}),
     maximumDays,
     ...(hosted
       ? {
@@ -142,7 +244,7 @@ export async function createPublicSharingService(
             return listShareLinks(transaction, prototypeId, true)
           })
         : await listShareLinks(database, prototypeId)
-      return records.map(({ build, ...link }) => ({ ...link, buildNumber: build.number }))
+      return records.map(presentLink)
     },
     async createLink(input) {
       const label = input.label.trim()
@@ -167,16 +269,25 @@ export async function createPublicSharingService(
         throw new PublicSharingError("forbidden", "Current GitHub sharing permission is required.")
       }
       const initialBuild = await findShareableBuild(database, input, hosted)
-      const buildError = hosted
-        ? "Choose a successful Build with an available preview."
-        : "Choose a successful local Build with an available preview."
+      const buildError = exports
+        ? ineligibleBuildMessage
+        : hosted
+          ? "Choose a successful Build with an available preview."
+          : "Choose a successful local Build with an available preview."
       if (
         !initialBuild ||
-        initialBuild.prototype.branchName === initialBuild.prototype.repository.defaultBranch
+        initialBuild.prototype.branchName === initialBuild.prototype.repository.defaultBranch ||
+        (exports &&
+          !(await isPublicShareEligible(database, {
+            id: initialBuild.id,
+            githubWorkflowRunId: initialBuild.githubWorkflowRunId,
+            githubRepositoryId: initialBuild.prototype.repository.githubRepositoryId,
+          })))
       ) {
         throw new PublicSharingError("unavailable_build", buildError)
       }
-      return database.$transaction(
+      const passwordHash = await readPassword(input.password || undefined, Boolean(exports))
+      const created = await database.$transaction(
         async (transaction) => {
           const approval = hosted
             ? await lockHostedSharingApproval(transaction, input.approval, input)
@@ -210,6 +321,7 @@ export async function createPublicSharingService(
             label,
             prototypeId: input.prototypeId,
             publicId: randomUUID(),
+            ...(exports ? { exportLink: { passwordHash } } : {}),
           })
           if (input.actorMembershipId) {
             await recordRepositoryAudit(transaction, {
@@ -219,9 +331,27 @@ export async function createPublicSharingService(
               actorMembershipId: input.actorMembershipId,
             })
           }
-          return { ...link, buildNumber: input.buildNumber }
+          return presentLink({ ...link, build: { number: input.buildNumber } })
         },
         { isolationLevel },
+      )
+      if (created.backend === "export") await enqueueExports([created.id])
+      return created
+    },
+    async isShareableBuild(input) {
+      const build = await findShareableBuild(database, input, hosted)
+      if (!build || build.prototype.branchName === build.prototype.repository.defaultBranch) {
+        return false
+      }
+      return (
+        !exports ||
+        Boolean(
+          await isPublicShareEligible(database, {
+            id: build.id,
+            githubWorkflowRunId: build.githubWorkflowRunId,
+            githubRepositoryId: build.prototype.repository.githubRepositoryId,
+          }),
+        )
       )
     },
     async revokeLink(input) {
@@ -229,7 +359,7 @@ export async function createPublicSharingService(
       if (!allowedByDeployment || !initialSetting?.publicSharingEnabled) {
         throw new PublicSharingError("disabled", "Public sharing is disabled.")
       }
-      return database.$transaction(
+      const revoked = await database.$transaction(
         async (transaction) => {
           if (hosted) await lockHostedSharingApproval(transaction, input.approval, input)
           const currentSetting = await getSharingSetting(transaction, key)
@@ -242,18 +372,20 @@ export async function createPublicSharingService(
               "Public sharing changed while this link was being revoked.",
             )
           }
-          const existing = input.actorMembershipId
-            ? await transaction.shareLink.findUnique({
-                where: { publicId: input.publicId },
-                select: { id: true },
-              })
-            : null
+          const existing = await transaction.shareLink.findUnique({
+            where: { publicId: input.publicId },
+            select: { id: true, backend: true },
+          })
           const revoked = await revokeShareLink(
             transaction,
             { ...input, revokedAt: new Date() },
             hosted,
           )
-          if (revoked && existing && input.actorMembershipId) {
+          if (!revoked || !existing) return null
+          if (existing.backend === "export") {
+            await startRevokingShareLinks(transaction, { id: existing.id })
+          }
+          if (input.actorMembershipId) {
             await recordRepositoryAudit(transaction, {
               action: "share_link.revoked",
               repositoryId: input.repositoryId,
@@ -261,10 +393,63 @@ export async function createPublicSharingService(
               actorMembershipId: input.actorMembershipId,
             })
           }
-          return revoked
+          return existing
         },
         { isolationLevel },
       )
+      if (!revoked) return false
+      if (revoked.backend !== "export") return "revoked"
+      return (await publishOrEnqueue(revoked.id)) === "written" ? "revoked" : "revoking"
+    },
+    async changePassword(input) {
+      if (!hosted || !exports) {
+        throw new PublicSharingError(
+          "invalid_password",
+          "This Hub cannot protect links with a password.",
+        )
+      }
+      const initialSetting = await getSharingSetting(database, key)
+      if (!initialSetting?.publicSharingEnabled) {
+        throw new PublicSharingError("disabled", "Public sharing is disabled.")
+      }
+      const passwordHash = await readPassword(input.password, true)
+      const changed = await database.$transaction(
+        async (transaction) => {
+          await lockHostedSharingApproval(transaction, input.approval, input)
+          const currentSetting = await getSharingSetting(transaction, key)
+          if (currentSetting?.revision !== initialSetting.revision) {
+            throw new PublicSharingError(
+              "policy_changed",
+              "Public sharing changed while this password was being changed.",
+            )
+          }
+          const [link] = await updateShareLinkPassword(transaction, {
+            prototypeId: input.prototypeId,
+            publicId: input.publicId,
+            now: new Date(),
+            passwordHash,
+          })
+          if (!link) {
+            throw new PublicSharingError("not_found", "Active share link not found.")
+          }
+          if (input.actorMembershipId) {
+            await recordRepositoryAudit(transaction, {
+              action: "share_link.password_changed",
+              repositoryId: input.repositoryId,
+              targetId: link.id,
+              actorMembershipId: input.actorMembershipId,
+            })
+          }
+          return link
+        },
+        { isolationLevel },
+      )
+      // A pending export writes its first policy after its files, from the saved password.
+      if (changed.exportState !== "active") {
+        await enqueueExports([changed.id])
+        return "pending"
+      }
+      return publishOrEnqueue(changed.id)
     },
     async readPublicLink(publicId) {
       if (!allowedByDeployment) return null
@@ -272,7 +457,14 @@ export async function createPublicSharingService(
         getSharingSetting(database, key),
         findShareLink(database, { publicId }),
       ])
-      if (!link || hosted !== (link.createdByExternalIdentityId !== null)) return null
+      if (
+        !link ||
+        link.backend !== "legacy" ||
+        !previewBaseOrigin ||
+        hosted !== (link.createdByExternalIdentityId !== null)
+      ) {
+        return null
+      }
       const now = new Date()
       const available = isAvailableLink(link, current, now, hosted)
       if (hosted && !available) return null
@@ -294,7 +486,7 @@ export async function createPublicSharingService(
       }
     },
     async readAvailableLink(shareLinkId, buildId) {
-      if (!allowedByDeployment) return null
+      if (!allowedByDeployment || !previewBaseOrigin) return null
       const [current, link] = await Promise.all([
         getSharingSetting(database, key),
         findShareLink(database, { id: shareLinkId }),

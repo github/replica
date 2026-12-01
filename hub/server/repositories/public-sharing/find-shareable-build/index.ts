@@ -26,11 +26,12 @@ export function findShareableBuild(
     },
     select: {
       id: true,
+      githubWorkflowRunId: true,
       prototype: {
         select: {
           branchName: true,
           startPage: true,
-          repository: { select: { defaultBranch: true } },
+          repository: { select: { defaultBranch: true, githubRepositoryId: true } },
         },
       },
     },

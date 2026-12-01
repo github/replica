@@ -1,10 +1,10 @@
 # Public share reader
 
-The public share reader lets anyone with a share link open one exported Build without signing in. It reads exported files from a separate public export storage and never contacts Hub. Hub does not write exports or give out reader links yet; [ADR 0003](../../docs/adr/0003-public-sharing-export-reader.md) describes the planned integration and its accepted policies. Existing [Build share links](share-links.md) are unchanged.
+The public share reader lets anyone with a share link open one exported Build without signing in. It reads exported files from a separate public export storage and never contacts Hub. Hub writes those exports and gives out the reader's links when [public share exports](share-links.md#public-share-exports) are turned on; [ADR 0003](../../docs/adr/0003-public-sharing-export-reader.md) records the design and its accepted policies. Legacy [Build share links](share-links.md#legacy-links) are not served here.
 
 ## Export contract
 
-Hub will write each share as a self-contained copy. The reader only reads these objects by exact name and never lists storage.
+Hub writes each share as a self-contained copy. The reader only reads these objects by exact name and never lists storage.
 
 | Object | Contents |
 | --- | --- |

@@ -39,3 +39,18 @@ export const Created: Story = { args: { highlighted: true } }
 export const Expired: Story = {
   args: { unavailableLabel: "This link has expired. Refresh links." },
 }
+export const Preparing: Story = {
+  args: {
+    unavailableLabel: "Preparing the public copy. The link works when it's ready.",
+  },
+}
+export const Updating: Story = {
+  args: (({ shareLink, ...args }) => ({
+    ...args,
+    shareLink: {
+      ...shareLink,
+      protectedLabel: "Password protected",
+      statusLabel: "Updating the public link. The previous password applies until Hub finishes.",
+    },
+  }))(meta.args),
+}

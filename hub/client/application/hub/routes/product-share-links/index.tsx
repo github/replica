@@ -8,6 +8,7 @@ import {
   productMutationResponseSchema,
   productShareIdSchema,
   productShareInputSchema,
+  productSharePasswordInputSchema,
   productSharingResponseSchema,
 } from "@application/hub/product-contracts"
 import type {
@@ -55,10 +56,12 @@ export async function clientAction({
   const action = typeof actionValue === "string" ? actionValue.split("?")[0] : null
   try {
     if (action === base && !form.has("_method")) {
+      const password = form.get("share_link[password]")
       const parsed = productShareInputSchema.safeParse({
         label: form.get("share_link[label]"),
         expiration: form.get("share_link[expiration]"),
         buildNumber: Number(form.get("share_link[build_number]")),
+        ...(typeof password === "string" && password ? { password } : {}),
       })
       if (!parsed.success) {
         return data<ProductActionResult>(
@@ -82,6 +85,30 @@ export async function clientAction({
           `/api${base}/${shareId.data}`,
           productMutationResponseSchema,
           { method: "DELETE" },
+        )
+        return data<ProductActionResult>({ saved: true, notice: response.notice })
+      }
+    }
+    if (action?.startsWith(`${base}/`) && form.get("_method") === "patch") {
+      const shareId = productShareIdSchema.safeParse(action.slice(base.length + 1))
+      const parsed = productSharePasswordInputSchema.safeParse({
+        password:
+          form.get("share_link[password_action]") === "remove"
+            ? null
+            : form.get("share_link[password]"),
+      })
+      if (shareId.success && !parsed.success) {
+        return data<ProductActionResult>(
+          { saved: false, error: parsed.error.issues.map(({ message }) => message).join(" ") },
+          { status: 422 },
+        )
+      }
+      if (shareId.success && parsed.success) {
+        const response = await requestProductJson(
+          request,
+          `/api${base}/${shareId.data}`,
+          productMutationResponseSchema,
+          { method: "PATCH", body: parsed.data },
         )
         return data<ProductActionResult>({ saved: true, notice: response.notice })
       }

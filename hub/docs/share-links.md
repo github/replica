@@ -10,7 +10,7 @@ Local mode does not require a GitHub App. Its policy and links are separate from
 
 ## Hosted opt-in
 
-Hosted public sharing is off by default. It requires configured Build storage and an isolated preview origin, GitHub sign-in, and a fresh GitHub repository-permission lookup. To opt in, set `HUB_HOSTED_PUBLIC_SHARING_ENABLED=true` on every API instance before starting them. To turn sharing off, restart the API instances with the setting unset or set to `false`. A hosted deployment has no browser switch: a live Hub administrator session alone is not fresh authorization to make this change.
+Hosted public sharing is off by default. It requires GitHub sign-in and a fresh GitHub repository-permission lookup. Legacy links also require configured Build storage and an isolated preview origin; to opt in to them, set `HUB_HOSTED_PUBLIC_SHARING_ENABLED=true` on every API instance before starting them. [Public share exports](#public-share-exports) are the newer opt-in and don't need the preview origin. To turn sharing off, restart the API instances with the setting unset or set to `false`. A hosted deployment has no browser switch: a live Hub administrator session alone is not fresh authorization to make this change.
 
 The prototype's **Share links** action requires a GitHub session and one of these permissions:
 
@@ -20,6 +20,62 @@ The prototype's **Share links** action requires a GitHub session and one of thes
 Hub matches the recorded provider, issuer, and immutable GitHub user ID, not the login. Commit attribution alone does not assign ownership or authorize sharing. Ownerless imported prototypes therefore require repository administrator permission. Existing owners are retained; the schema does not independently record or re-attest the source of historical owner assignments. Repository write access, a Hub administrator role, or an Entra session does not substitute for either rule. The API rechecks permission for each list, create, and revoke request. The browser lists only active hosted links.
 
 An explicit `none` result for the expected GitHub identity permanently revokes only that creator's links in that repository. Confirmed GitHub App disconnection revokes all hosted links for the affected repositories. Unavailable or ambiguous evidence denies management without revoking links. Public visits do not call GitHub, and some webhook events narrow signed-in access without proving a creator lost all access. Sharing does not promise immediate detection of creator access loss.
+
+## Public share exports
+
+Public share exports are the newer hosted backend from [ADR 0003](../../docs/adr/0003-public-sharing-export-reader.md). Hub copies each shared Build into a separate public export storage, and the isolated [public share reader](public-share-reader.md) serves it at `https://<public-origin>/s/<shareId>`. Hub and the reader have no API between them. Hub writes and revokes exports with its own managed identity, scoped to the export container.
+
+Exports are off by default. Turn them on with these settings on every Hub API and worker process:
+
+| Setting | Value |
+| --- | --- |
+| `HUB_PUBLIC_SHARE_ENABLED` | `true` to opt in. Set it to `false`, or leave every `HUB_PUBLIC_SHARE_*` setting unset, to keep exports off. |
+| `HUB_PUBLIC_SHARE_ORIGIN` | The reader's exact HTTPS origin for new links: its custom domain when one is configured, otherwise its generated hostname |
+| `HUB_PUBLIC_SHARE_STORAGE_ACCOUNT`, `HUB_PUBLIC_SHARE_STORAGE_CONTAINER` | The export storage account and container. Hub uses its existing managed identity, selected by `AZURE_CLIENT_ID` when set. |
+| `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE` | `true` only in a non-production installation that accepts the shared-site trade-off below |
+
+Hub refuses to start with a partial configuration, with settings but no explicit `HUB_PUBLIC_SHARE_ENABLED`, without artifact storage, or with local developer sign-in. Exports need GitHub sign-in and repository permissions, but not the legacy Build preview origin.
+
+Hub also refuses to start while its own hostname is a generated `azurecontainerapps.io` hostname, or is on the same site as `HUB_PUBLIC_SHARE_ORIGIN` by the Public Suffix List. Every generated Container Apps hostname is one site, including the reader's generated hostname, which keeps working after a custom domain is added. So shared prototypes would be same-site with Hub. `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE=true` accepts that in a non-production installation, such as Staging, and Hub logs a warning at startup. Never set it in Production. Hub never accepts its own hostname as the public origin.
+
+### Creating an export link
+
+While exports are on, every new hosted link is an export. The **Share links** page, permissions and audit records are the same as for other hosted links.
+
+- **Eligible Builds.** Only a successful Build that Hub's [private prototype service](build-previews.md#private-prototype-service) already serves can be exported, because its files were built for, and verified against, that service's mount. Every other Build shows "This Build can't be shared publicly". The worker checks this again before it copies anything.
+- **Passwords.** A link can have an optional password of at least 8 characters, set at creation and later replaced or removed from the link's **Password** control. Hub saves only a scrypt hash and writes that hash to the export. It never stores, logs or exports the plaintext. Changing or removing a password ends existing password sessions.
+- **Expiry.** The deadline is fixed at creation and can never be extended. Create a new link instead.
+
+### Export states
+
+Each export link records its state in Hub. The page shows it next to the link.
+
+| State | Meaning |
+| --- | --- |
+| Pending | The on-demand worker is copying the Build. The link doesn't work yet. |
+| Ready | `policy.json` is written and the link works. |
+| Updating | A password change is saved but not yet written to the export; the previous policy applies until it is. |
+| Failed | The copy couldn't finish. Delete the link and create a new one. |
+| Revoking | The link is revoked in Hub, but its revoked policy isn't confirmed yet. |
+
+The worker reads the Build's stored `dist/` files, never responses with the preview bridge injected, and checks them against the digest recorded at import. It writes each file as `files/<sha256>` with a create-only write, then `manifest.json`, then `policy.json` last, so a viewer never sees a partial copy. A retry finishes an interrupted copy; an existing object with different bytes fails the export. Two links to one Build are two independent copies.
+
+### Revocation, retries and cleanup
+
+Revoking an export link overwrites its `policy.json` with `revoked` during the request. If that write fails, the link shows **Revoking** and the worker retries. The reader keeps a policy for at most 5 seconds, so a confirmed revocation takes effect within 5 seconds.
+
+Every policy change advances a revision on the link. A writer rereads the link after each write and writes again if the revision changed, so a policy written from older state is replaced.
+
+Scheduled work keeps storage in step with Hub's records:
+
+- Every minute, recovery re-enqueues export work that hasn't finished, such as an export whose enqueue failed or whose retries ran out. It also moves links revoked outside a revoke request, such as by disabling the hosted policy or losing repository access, to **Revoking** so their revoked policy is written. An export still pending an hour after creation fails.
+- Every hour, cleanup deletes the copied files, manifest and policy of links revoked, failed or expired more than an hour earlier. Copied files are therefore gone within a few hours, and always within 24 hours while the scheduled worker runs. The Hub record stays for history.
+
+These jobs need the export settings on the worker processes. While exports are off, Hub writes nothing to export storage, so a revocation made then reaches the reader only after exports are turned on again. To stop every public link at once, remove the reader.
+
+### Legacy links
+
+Links created before exports were turned on stay on the legacy backend. Hub doesn't copy, convert or redirect them, and the reader never serves them. They keep working through the legacy Build preview origin while that origin is configured and the hosted policy is on. The hosted policy stays on while either `HUB_HOSTED_PUBLIC_SHARING_ENABLED` or `HUB_PUBLIC_SHARE_ENABLED` is `true`.
 
 ## Permanent revocation
 

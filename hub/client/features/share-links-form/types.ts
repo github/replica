@@ -8,6 +8,9 @@ export interface ShareLinksFormData {
   labelMaximumBytes: number
   labelPlaceholder: string
   submitLabel: string
+  /** Shown only when this Hub can protect links with a password. */
+  passwordLabel?: string
+  passwordHint?: string
 }
 
 type ShareLinksFormFields = {

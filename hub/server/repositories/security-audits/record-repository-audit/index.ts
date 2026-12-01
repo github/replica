@@ -5,7 +5,11 @@ export async function recordRepositoryAudit(
   input: {
     repositoryId: string
     actorMembershipId: string
-    action: "prototype.registered" | "share_link.created" | "share_link.revoked"
+    action:
+      | "prototype.registered"
+      | "share_link.created"
+      | "share_link.revoked"
+      | "share_link.password_changed"
     targetId: string
   },
 ) {

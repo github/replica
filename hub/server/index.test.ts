@@ -102,6 +102,36 @@ describe("server runtime", () => {
     )
   })
 
+  it("refuses public sharing while Hub uses a generated hostname unless the override is set", async () => {
+    const exportSettings = {
+      HUB_APPLICATION_ORIGIN: "https://hub.blue-sky.eastus.azurecontainerapps.io",
+      HUB_PUBLIC_SHARE_ENABLED: "true",
+      HUB_PUBLIC_SHARE_ORIGIN: "https://share.example.net",
+      HUB_PUBLIC_SHARE_STORAGE_ACCOUNT: "replicashares",
+      HUB_PUBLIC_SHARE_STORAGE_CONTAINER: "public-share-exports",
+    }
+    for (const [key, value] of Object.entries(exportSettings)) vi.stubEnv(key, value)
+    vi.mocked(parseRuntimeConfig).mockReturnValue({ ...apiConfiguration, hasArtifactStorage: true })
+
+    await expect(import(".")).rejects.toThrow("Unexpected process exit: 1")
+    expect(runApi).not.toHaveBeenCalled()
+    expect(logger.fatal).toHaveBeenCalledWith(
+      expect.stringContaining("generated azurecontainerapps.io hostname"),
+    )
+
+    vi.resetModules()
+    vi.mocked(logger.fatal).mockClear()
+    vi.stubEnv("HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE", "true")
+    // Startup then stops for the missing database, after accepting the sharing settings.
+    await expect(import(".")).rejects.toThrow("Unexpected process exit: 1")
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining("HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE"),
+    )
+    expect(logger.fatal).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("DATABASE_URL is required"),
+    )
+  })
+
   it("reports the invalid learning root that prevents startup", async () => {
     vi.stubEnv("REPLICA_LEARNING_ROOT", "public/learning")
 

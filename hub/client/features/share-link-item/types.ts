@@ -5,6 +5,20 @@ export interface ShareLinkData extends ShareLinkDisplayData {
   createdLabel: string
   deletePath: string
   deletePrompt: string
+  /** True while the public link does not work yet, such as an export still being prepared. */
+  unavailable?: boolean
+  /** False while a revocation is finishing. */
+  canDelete?: boolean
+  /** Present when the link's password can be replaced or removed. */
+  password?: { hasPassword: boolean; path: string }
+}
+
+export interface ShareLinkPasswordLabels {
+  summary: string
+  field: string
+  hint: string
+  save: string
+  remove: string
 }
 
 export interface ShareLinkItemProps {
@@ -20,4 +34,5 @@ export interface ShareLinkItemProps {
   canDelete?: boolean
   openInNewTab?: boolean
   busy?: boolean
+  passwordLabels?: ShareLinkPasswordLabels
 }

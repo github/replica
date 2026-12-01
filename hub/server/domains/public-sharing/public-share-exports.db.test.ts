@@ -1,0 +1,483 @@
+import { createHash, randomUUID } from "node:crypto"
+import pino from "pino"
+import { describe, expect, it, vi } from "vitest"
+
+import { createMemoryPublicShareExportStorage } from "../../../test/public-share-export-storage"
+import type { Prisma } from "../../generated/prisma/client"
+import { prisma } from "../../integrations/prisma"
+import type { ArtifactStorage } from "../artifacts/create-artifact-storage/types"
+import { digestDistFiles } from "../build-artifacts/digest-dist-files"
+import { verifyPublicSharePassword } from "../public-share-export/verify-public-share-password"
+import { publicSharePolicySchema } from "../public-share-export/types"
+import { configureHostedSharingPolicy } from "./configure-hosted-sharing-policy"
+import { createPublicSharingService } from "./create-public-sharing-service"
+import { deletePublicShareExportFiles } from "./delete-public-share-export-files"
+import { PublicShareExportError, PublicSharingError } from "./errors"
+import { recoverPublicShareExports } from "./recover-public-share-exports"
+import { synchronizePublicShareExport } from "./synchronize-public-share-export"
+
+const environment = {
+  HUB_APPLICATION_ORIGIN: "https://replica.example.com",
+  HUB_AUTHENTICATION_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+}
+const publicOrigin = "https://reader.example.net"
+const files = {
+  "dist/index.html": "<script src='/previews/github/901/1201/assets/app.js'></script>",
+  "dist/assets/app.js": "console.log('shared')",
+  "dist/assets/copy.js": "console.log('shared')",
+  "dist/replica-preview-base.json": '{"base":"/previews/github/901/1201/"}',
+}
+const logger = pino({ enabled: false })
+
+async function createExportTarget({ ready = true } = {}) {
+  const artifacts = new Map<string, Buffer>()
+  const repository = await prisma.repository.create({
+    data: { githubRepositoryId: 901, defaultBranch: "main", nameWithOwner: "octo/designs" },
+  })
+  const prototype = await prisma.prototype.create({
+    data: { repositoryId: repository.id, branchName: "proto/checkout", startPage: "/cart" },
+  })
+  const entries = Object.entries(files).map(([path, text]) => {
+    const storageKey = randomUUID()
+    artifacts.set(storageKey, Buffer.from(text))
+    return { kind: "dist" as const, path, storageKey, byteLength: Buffer.byteLength(text) }
+  })
+  const build = await prisma.build.create({
+    data: {
+      prototypeId: prototype.id,
+      number: 1,
+      state: "successful",
+      githubWorkflowRunId: 1201,
+      privatePreviewState: ready ? "ready" : null,
+      distDigest: digestDistFiles(
+        entries.map(({ kind, path, storageKey }) => ({
+          kind,
+          path,
+          bytes: artifacts.get(storageKey)!,
+        })),
+      ),
+      artifacts: { create: entries },
+    },
+  })
+  const user = await prisma.user.create({ data: {} })
+  const identity = await prisma.externalIdentity.create({
+    data: { issuer: "https://github.com", provider: "github", subject: "51", userId: user.id },
+  })
+  const artifactStorage: ArtifactStorage = {
+    isReady: () => Promise.resolve(true),
+    read: (key) => {
+      const bytes = artifacts.get(key)
+      return Promise.resolve(bytes ? { status: "ok", bytes } : { status: "not-found" })
+    },
+    write: () => Promise.resolve({ status: "unavailable" }),
+    delete: () => Promise.resolve({ status: "unavailable" }),
+  }
+  return { repository, prototype, build, user, identity, artifacts, artifactStorage }
+}
+
+async function startSharing(target: Awaited<ReturnType<typeof createExportTarget>>) {
+  const exports = createMemoryPublicShareExportStorage()
+  const enqueue = vi.fn<(ids: string[]) => Promise<void>>().mockResolvedValue()
+  const sharing = await createPublicSharingService(prisma, environment, {
+    mode: "hosted",
+    exports: { origin: publicOrigin, storage: exports.storage, enqueue, logger },
+  })
+  function approve() {
+    return sharing.hosted!.authorize({
+      repositoryId: target.repository.id,
+      prototypeId: target.prototype.id,
+      viewer: {
+        userId: target.user.id,
+        sessionProvider: "github",
+        externalIdentityId: target.identity.id,
+      },
+      getRepositoryPermission: () => Promise.resolve("admin"),
+    })
+  }
+  const dependencies = {
+    database: prisma,
+    artifacts: target.artifactStorage,
+    exports: exports.storage,
+    logger,
+  }
+  return {
+    sharing,
+    exports,
+    enqueue,
+    synchronize: (id: string) => synchronizePublicShareExport(dependencies, id),
+    deleteFiles: (now?: Date) => deletePublicShareExportFiles(dependencies, now),
+    async create(password?: string) {
+      return sharing.createLink({
+        repositoryId: target.repository.id,
+        prototypeId: target.prototype.id,
+        buildNumber: 1,
+        createdById: target.user.id,
+        createdByLogin: "octocat",
+        label: "Checkout review",
+        expiration: "seven_days",
+        approval: await approve(),
+        ...(password === undefined ? {} : { password }),
+      })
+    },
+    async revoke(publicId: string) {
+      return sharing.revokeLink({
+        repositoryId: target.repository.id,
+        prototypeId: target.prototype.id,
+        publicId,
+        approval: await approve(),
+      })
+    },
+    async changePassword(publicId: string, password: string | null) {
+      return sharing.changePassword({
+        repositoryId: target.repository.id,
+        prototypeId: target.prototype.id,
+        publicId,
+        password,
+        approval: await approve(),
+      })
+    },
+    async list() {
+      return sharing.listLinks(target.prototype.id, await approve())
+    },
+  }
+}
+
+function sha256(text: string) {
+  return createHash("sha256").update(text).digest("hex")
+}
+
+describe("public share exports", () => {
+  it("copies an eligible Build's files, then its manifest, then its policy, once per link", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+
+    const first = await hub.create()
+    const second = await hub.create("correct horse battery")
+    expect(hub.enqueue).toHaveBeenCalledWith([first.id])
+    expect((await hub.list()).map(({ exportStatus }) => exportStatus)).toEqual([
+      "pending",
+      "pending",
+    ])
+    expect(hub.exports.objects.size).toBe(0)
+
+    await hub.synchronize(first.id)
+    await hub.synchronize(second.id)
+
+    const prefix = `shares/${first.publicId}/`
+    const writes = hub.exports.writes.filter((key) => key.startsWith(prefix))
+    expect(writes.slice(0, 2).sort()).toEqual(
+      [
+        `${prefix}files/${sha256(files["dist/index.html"])}`,
+        `${prefix}files/${sha256(files["dist/assets/app.js"])}`,
+      ].sort(),
+    )
+    expect(writes.slice(2)).toEqual([`${prefix}manifest.json`, `${prefix}policy.json`])
+    expect(hub.exports.json(`${prefix}manifest.json`)).toEqual({
+      version: 1,
+      shareId: first.publicId,
+      mount: "/previews/github/901/1201/",
+      entry: "/cart",
+      files: {
+        "assets/app.js": { sha256: sha256(files["dist/assets/app.js"]), size: 21 },
+        "assets/copy.js": { sha256: sha256(files["dist/assets/app.js"]), size: 21 },
+        "index.html": {
+          sha256: sha256(files["dist/index.html"]),
+          size: Buffer.byteLength(files["dist/index.html"]),
+        },
+      },
+    })
+    expect(hub.exports.json(`${prefix}policy.json`)).toEqual({
+      version: 1,
+      shareId: first.publicId,
+      state: "active",
+      expiresAt: first.expiresAt.toISOString(),
+      password: null,
+    })
+    const protectedPolicy = publicSharePolicySchema.parse(
+      hub.exports.json(`shares/${second.publicId}/policy.json`),
+    )
+    expect(
+      await verifyPublicSharePassword("correct horse battery", protectedPolicy.password!),
+    ).toBe(true)
+    expect(hub.exports.objects.has(`shares/${second.publicId}/manifest.json`)).toBe(true)
+    const saved = await prisma.shareLink.findMany({ select: { passwordHash: true } })
+    expect(JSON.stringify([saved, [...hub.exports.objects.values()].join("")])).not.toContain(
+      "correct horse battery",
+    )
+    expect(
+      (await hub.list()).map(({ exportStatus, hasPassword }) => ({ exportStatus, hasPassword })),
+    ).toEqual([
+      { exportStatus: "ready", hasPassword: true },
+      { exportStatus: "ready", hasPassword: false },
+    ])
+  })
+
+  it("refuses Builds the private prototype service cannot serve", async () => {
+    const target = await createExportTarget({ ready: false })
+    const hub = await startSharing(target)
+    const input = { repositoryId: target.repository.id, prototypeId: target.prototype.id }
+
+    expect(await hub.sharing.isShareableBuild({ ...input, buildNumber: 1 })).toBe(false)
+    await expect(hub.create()).rejects.toMatchObject({
+      code: "unavailable_build",
+      message: "This Build can't be shared publicly.",
+    })
+
+    await prisma.build.update({
+      where: { id: target.build.id },
+      data: { privatePreviewState: "ready" },
+    })
+    expect(await hub.sharing.isShareableBuild({ ...input, buildNumber: 1 })).toBe(true)
+  })
+
+  it("stays pending through storage failures, finishes on retry and fails on a conflicting copy", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    hub.exports.failNext("create", /\/files\//)
+
+    await expect(hub.synchronize(link.id)).rejects.toMatchObject({
+      reason: "destination-unavailable",
+      permanent: false,
+    })
+    expect(hub.exports.objects.has(`shares/${link.publicId}/policy.json`)).toBe(false)
+    expect((await hub.list())[0]?.exportStatus).toBe("pending")
+
+    await hub.synchronize(link.id)
+    await hub.synchronize(link.id)
+    expect((await hub.list())[0]?.exportStatus).toBe("ready")
+
+    const conflicting = await hub.create()
+    hub.exports.objects.set(
+      `shares/${conflicting.publicId}/files/${sha256(files["dist/index.html"])}`,
+      Buffer.from("different"),
+    )
+    const failure = await hub.synchronize(conflicting.id).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(PublicShareExportError)
+    expect(failure).toMatchObject({ reason: "destination-conflict", permanent: true })
+    expect((await hub.list())[0]).toMatchObject({ id: conflicting.id, exportStatus: "failed" })
+    expect(hub.exports.objects.has(`shares/${conflicting.publicId}/policy.json`)).toBe(false)
+  })
+
+  it("revokes during the request and keeps retrying when the policy cannot be written", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const revoked = await hub.create()
+    const retried = await hub.create()
+    await hub.synchronize(revoked.id)
+    await hub.synchronize(retried.id)
+    hub.enqueue.mockClear()
+
+    expect(await hub.revoke(revoked.publicId)).toBe("revoked")
+    expect(hub.exports.json(`shares/${revoked.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+      password: null,
+    })
+
+    hub.exports.failNext("replace", /policy\.json$/)
+    expect(await hub.revoke(retried.publicId)).toBe("revoking")
+    expect(hub.enqueue).toHaveBeenCalledExactlyOnceWith([retried.id])
+    expect(hub.exports.json(`shares/${retried.publicId}/policy.json`)).toMatchObject({
+      state: "active",
+    })
+    expect(await hub.list()).toEqual([
+      expect.objectContaining({ id: retried.id, exportStatus: "revoking" }),
+    ])
+
+    await hub.synchronize(retried.id)
+    expect(hub.exports.json(`shares/${retried.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+    expect(await hub.list()).toEqual([])
+    expect(await hub.revoke(retried.publicId)).toBe(false)
+  })
+
+  it("replaces and removes passwords, rewriting the policy each time", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    await expect(hub.create("short")).rejects.toBeInstanceOf(PublicSharingError)
+    await hub.synchronize(link.id)
+    const key = `shares/${link.publicId}/policy.json`
+
+    await expect(hub.changePassword(link.publicId, "seven77")).rejects.toMatchObject({
+      code: "invalid_password",
+    })
+    expect(await hub.changePassword(link.publicId, "a new long password")).toBe("written")
+    const policy = publicSharePolicySchema.parse(hub.exports.json(key))
+    expect(await verifyPublicSharePassword("a new long password", policy.password!)).toBe(true)
+
+    hub.exports.failNext("replace", /policy\.json$/)
+    expect(await hub.changePassword(link.publicId, null)).toBe("pending")
+    expect((await hub.list())[0]).toMatchObject({ exportStatus: "updating", hasPassword: false })
+    expect(hub.exports.json(key)?.password).not.toBeNull()
+
+    await hub.synchronize(link.id)
+    expect(hub.exports.json(key)).toMatchObject({ password: null })
+    expect((await hub.list())[0]).toMatchObject({ exportStatus: "ready", hasPassword: false })
+
+    await hub.revoke(link.publicId)
+    await expect(hub.changePassword(link.publicId, "another password")).rejects.toMatchObject({
+      code: "not_found",
+    })
+  })
+
+  it("rewrites a policy that a newer change overtook while it was being written", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    const key = `shares/${link.publicId}/policy.json`
+    let revokeDuringWrite = true
+    hub.exports.beforeWrite(async (written) => {
+      if (written !== key || !revokeDuringWrite) return
+      revokeDuringWrite = false
+      // Another Hub instance revokes the link in the database before this active policy lands.
+      await prisma.shareLink.update({
+        where: { id: link.id },
+        data: { revokedAt: new Date(), exportState: "revoking", policyRevision: { increment: 1 } },
+      })
+    })
+
+    await hub.synchronize(link.id)
+
+    expect(hub.exports.json(key)).toMatchObject({ state: "revoked" })
+    expect(
+      await prisma.shareLink.findUniqueOrThrow({
+        where: { id: link.id },
+        select: { exportState: true, policyRevision: true, writtenPolicyRevision: true },
+      }),
+    ).toEqual({ exportState: "revoked", policyRevision: 1, writtenPolicyRevision: 1 })
+  })
+
+  it("revokes links that a policy change revoked outside a request and re-enqueues unfinished work", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const active = await hub.create()
+    const pending = await hub.create()
+    await hub.synchronize(active.id)
+    const enqueue = vi.fn<(ids: string[]) => Promise<void>>().mockResolvedValue()
+
+    expect(await recoverPublicShareExports(prisma, enqueue)).toBe(1)
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith([pending.id])
+
+    await configureHostedSharingPolicy(prisma, false)
+    enqueue.mockClear()
+    expect(await recoverPublicShareExports(prisma, enqueue)).toBe(2)
+    expect(enqueue.mock.calls[0]?.[0]).toEqual(expect.arrayContaining([active.id, pending.id]))
+
+    await hub.synchronize(active.id)
+    await hub.synchronize(pending.id)
+    expect(hub.exports.json(`shares/${active.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+    expect(hub.exports.json(`shares/${pending.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+    expect(hub.exports.objects.has(`shares/${pending.publicId}/manifest.json`)).toBe(false)
+    enqueue.mockClear()
+    expect(await recoverPublicShareExports(prisma, enqueue)).toBe(0)
+  })
+
+  it("fails an export that is still pending an hour after creation", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    const enqueue = vi.fn<(ids: string[]) => Promise<void>>().mockResolvedValue()
+
+    await recoverPublicShareExports(prisma, enqueue, new Date(Date.now() + 61 * 60_000))
+
+    expect((await hub.list())[0]).toMatchObject({ id: link.id, exportStatus: "failed" })
+    expect(enqueue).not.toHaveBeenCalled()
+  })
+
+  it("deletes copied files after revocation, failure or expiry and keeps the records", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const revoked = await hub.create()
+    const expired = await hub.create()
+    const partial = await hub.create()
+    const live = await hub.create()
+    for (const { id } of [revoked, expired, live]) await hub.synchronize(id)
+    hub.exports.failNext("create", /manifest\.json$/, 5)
+    await expect(hub.synchronize(partial.id)).rejects.toThrow()
+    await prisma.shareLink.update({ where: { id: partial.id }, data: { exportState: "failed" } })
+    await hub.revoke(revoked.publicId)
+    const ended = new Date(Date.now() - 2 * 60 * 60_000)
+    await prisma.shareLink.update({ where: { id: revoked.id }, data: { revokedAt: ended } })
+    await prisma.shareLink.update({
+      where: { id: expired.id },
+      data: { createdAt: new Date(ended.getTime() - 60_000), expiresAt: ended },
+    })
+
+    expect(await hub.deleteFiles()).toBe(2)
+    expect(await hub.deleteFiles(new Date(Date.now() + 2 * 60 * 60_000))).toBe(1)
+
+    const remaining = [...hub.exports.objects.keys()]
+    expect(remaining.every((key) => key.startsWith(`shares/${live.publicId}/`))).toBe(true)
+    expect(remaining).toHaveLength(4)
+    const records = await prisma.shareLink.findMany({
+      where: { id: { in: [revoked.id, expired.id, partial.id] } },
+      select: { filesDeletedAt: true },
+    })
+    expect(records).toHaveLength(3)
+    expect(records.every(({ filesDeletedAt }) => filesDeletedAt)).toBe(true)
+    expect(await hub.deleteFiles(new Date(Date.now() + 2 * 60 * 60_000))).toBe(0)
+  })
+
+  it("leaves legacy links on the legacy backend and never serves export links there", async () => {
+    const target = await createExportTarget()
+    const legacy = await prisma.shareLink.create({
+      data: {
+        buildId: target.build.id,
+        prototypeId: target.prototype.id,
+        createdById: target.user.id,
+        createdByExternalIdentityId: target.identity.id,
+        createdByLogin: "octocat",
+        label: "Earlier link",
+        expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+        publicId: randomUUID(),
+      },
+    })
+    const before = await prisma.shareLink.findUniqueOrThrow({ where: { id: legacy.id } })
+    const hub = await startSharing(target)
+    const exported = await hub.create()
+    await hub.synchronize(exported.id)
+    await recoverPublicShareExports(prisma, () => Promise.resolve())
+
+    expect(await prisma.shareLink.findUniqueOrThrow({ where: { id: legacy.id } })).toEqual(before)
+    expect((await hub.list()).map(({ backend, exportStatus }) => [backend, exportStatus])).toEqual([
+      ["export", "ready"],
+      ["legacy", null],
+    ])
+    expect(await hub.sharing.readPublicLink(exported.publicId)).toBeNull()
+    expect(await hub.sharing.readAvailableLink(exported.id, target.build.id)).toBeNull()
+    expect([...hub.exports.objects.keys()].some((key) => key.includes(legacy.publicId))).toBe(false)
+    expect(await hub.revoke(legacy.publicId)).toBe("revoked")
+    expect(
+      await prisma.shareLink.findUniqueOrThrow({
+        where: { id: legacy.id },
+        select: { backend: true, exportState: true, policyRevision: true },
+      }),
+    ).toEqual({ backend: "legacy", exportState: null, policyRevision: 0 })
+  })
+
+  it("rejects export data on legacy links in the database", async () => {
+    const target = await createExportTarget()
+    const data: Prisma.ShareLinkUncheckedCreateInput = {
+      buildId: target.build.id,
+      prototypeId: target.prototype.id,
+      createdById: target.user.id,
+      createdByLogin: "octocat",
+      label: "Invalid",
+      expiresAt: new Date(Date.now() + 60_000),
+      publicId: randomUUID(),
+    }
+
+    await expect(
+      prisma.shareLink.create({ data: { ...data, exportState: "pending" } }),
+    ).rejects.toThrow(/share_links_backend_check/)
+    await expect(
+      prisma.shareLink.create({ data: { ...data, backend: "export", exportState: "pending" } }),
+    ).rejects.toThrow(/share_links_backend_check/)
+  })
+})

@@ -44,8 +44,12 @@ describe("updateShareLinkExpirations()", () => {
     const shortenedExpiration = new Date(link.createdAt.getTime() + day)
     const staleExpiration = new Date(link.createdAt.getTime() + 7 * day)
 
-    await updateShareLinkExpirations(prisma, [{ id: link.id, expiresAt: shortenedExpiration }])
-    await updateShareLinkExpirations(prisma, [{ id: link.id, expiresAt: staleExpiration }])
+    await updateShareLinkExpirations(prisma, [
+      { id: link.id, expiresAt: shortenedExpiration, backend: "legacy" },
+    ])
+    await updateShareLinkExpirations(prisma, [
+      { id: link.id, expiresAt: staleExpiration, backend: "legacy" },
+    ])
 
     await expect(
       prisma.shareLink.findUniqueOrThrow({

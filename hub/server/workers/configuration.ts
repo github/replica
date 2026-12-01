@@ -18,6 +18,10 @@ import { recoverLearningRunsJob } from "../domains/learning/jobs/recover-learnin
 import { scheduleLearningRunsJob } from "../domains/learning/jobs/schedule-learning-runs.ts"
 import { getLocalBuildJobDefinition } from "../domains/local-builds/get-local-build-job-definition/index.ts"
 import { readPrivatePreviewWriterSettings } from "../domains/private-preview/read-writer-settings/index.ts"
+import { PublicShareExportError } from "../domains/public-sharing/errors.ts"
+import { deletePublicShareExportsJob as deletePublicShareExportsDefinition } from "../domains/public-sharing/jobs/delete-public-share-exports.ts"
+import { exportPublicShareJob } from "../domains/public-sharing/jobs/export-public-share.ts"
+import { recoverPublicShareExportsJob as recoverPublicShareExportsDefinition } from "../domains/public-sharing/jobs/recover-public-share-exports.ts"
 import { createJobProcessor } from "../integrations/bullmq/create-job-processor/index.ts"
 import type {
   JobDefinition,
@@ -26,10 +30,13 @@ import type {
   JobScheduleRepeat,
 } from "../integrations/bullmq/types.ts"
 import { logger } from "../integrations/pino/index.ts"
+import { deletePublicShareExportsJob } from "./delete-public-share-exports/index.ts"
 import { discoverGitHubWorkflowRunsJob } from "./discover-github-workflow-runs/index.ts"
+import { exportPublicShare } from "./export-public-share/index.ts"
 import { importGitHubWorkflowRunJob } from "./import-github-workflow-run/index.ts"
 import { recoverGitHubWebhookDeliveriesJob } from "./recover-github-webhook-deliveries/index.ts"
 import { reconcileGitHubInstallation } from "./reconcile-github-installation/index.ts"
+import { recoverPublicShareExportsJob } from "./recover-public-share-exports/index.ts"
 import { retryGitHubBuildsAwaitingImport } from "./retry-github-builds-awaiting-import/index.ts"
 
 const learning = createLearningJobProcessors(process.env, logger)
@@ -79,6 +86,11 @@ const jobProcessors: Record<JobQueueName, JobProcessor[]> = {
       const { runLocalBuilds } = await import("../scripts/run-local-builds/index.ts")
       return await runLocalBuilds()
     }),
+    createJobProcessor(
+      exportPublicShareJob,
+      exportPublicShare,
+      (error) => !(error instanceof PublicShareExportError && error.permanent),
+    ),
   ],
   scheduled: [
     analytics.recover,
@@ -92,6 +104,8 @@ const jobProcessors: Record<JobQueueName, JobProcessor[]> = {
     createJobProcessor(githubBuildImportRetry, retryGitHubBuildsAwaitingImport),
     createJobProcessor(githubWorkflowRunDiscovery, discoverGitHubWorkflowRunsJob),
     createJobProcessor(githubWebhookRecovery, recoverGitHubWebhookDeliveriesJob),
+    createJobProcessor(recoverPublicShareExportsDefinition, recoverPublicShareExportsJob),
+    createJobProcessor(deletePublicShareExportsDefinition, deletePublicShareExportsJob),
   ],
 }
 
@@ -169,5 +183,17 @@ export const jobSchedules: {
     definition: githubWebhookRecovery,
     payload: {},
     repeat: { every: 60_000 },
+  },
+  {
+    id: "public-share-export-recovery",
+    definition: recoverPublicShareExportsDefinition,
+    payload: {},
+    repeat: { every: 60_000 },
+  },
+  {
+    id: "public-share-export-deletion",
+    definition: deletePublicShareExportsDefinition,
+    payload: {},
+    repeat: { every: 60 * 60_000 },
   },
 ]

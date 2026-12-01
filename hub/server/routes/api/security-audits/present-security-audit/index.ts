@@ -81,7 +81,8 @@ function actorFor(record: SecurityAuditListRecord) {
     case "analytics_destination.pause":
     case "analytics_destination.resume":
     case "analytics_destination.delete":
-    case "share_link.revoked": {
+    case "share_link.revoked":
+    case "share_link.password_changed": {
       const parsed = actorContextSchema.safeParse(record.context)
       return parsed.success ? { membershipId: parsed.data.actorMembershipId } : null
     }

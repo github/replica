@@ -44,6 +44,7 @@ import { patch as handleSharingSettingsPatch } from "./api/public-sharing/settin
 import { get as handleShareLinksGet } from "./api/public-sharing/links/get/index.ts"
 import { post as handleShareLinksPost } from "./api/public-sharing/links/post/index.ts"
 import { del as handleShareLinksDelete } from "./api/public-sharing/links/delete/index.ts"
+import { patch as handleShareLinksPatch } from "./api/public-sharing/links/patch/index.ts"
 import { get as handlePublicShareGet } from "./api/public-sharing/public/get/index.ts"
 import { get as handlePublicSharePreviewGet } from "./api/public-sharing/public-preview/get/index.ts"
 import { get as handleAdministratorsGet } from "./api/administrators/get/index.ts"
@@ -357,6 +358,14 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           requireOrigin(authentication.signOut.applicationOrigin),
           handleShareLinksDelete(authentication.currentSession, publicSharing, product),
         )
+        if (publicSharing.publicShareOrigin) {
+          app.patch(
+            "/api/repositories/:repositoryId/prototypes/:prototypeId/share-links/:shareId",
+            requireOrigin(authentication.signOut.applicationOrigin),
+            express.json({ limit: "4kb", strict: true }),
+            handleShareLinksPatch(authentication.currentSession, publicSharing, product),
+          )
+        }
       }
     }
     if (learnings) {
