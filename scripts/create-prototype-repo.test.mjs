@@ -710,8 +710,13 @@ test("explains temporary directory creation failure before downloading", t => {
 test("uses an available UTF-8 locale when the platform default is missing", t => {
   const fixture = archiveFixture(t)
   const available = runBash(["-c", "locale -a"], fixture.directory)
-    .stdout.trim().split(/\r?\n/).find(name => /utf.*8/i.test(name))
-  assert.ok(available, "This test requires an installed UTF-8 locale")
+    .stdout.trim().split(/\r?\n/)
+    .find(name => /utf.*8/i.test(name) && !["C.UTF-8", "en_US.UTF-8"].includes(name))
+  if (!available) {
+    t.skip("This test requires an alternative installed UTF-8 locale")
+    return
+  }
+  const tar = runBash(["-c", "command -v tar"], fixture.directory).stdout.trim()
   shellFixture(fixture.directory, "locale", `
 if [ "$1" = "-a" ]; then
   printf '%s\\n' C "${available}"
@@ -720,8 +725,13 @@ elif [ "$1" = "charmap" ] && [ "$LC_ALL" = "${available}" ]; then
 else
   exit 1
 fi`)
+  shellFixture(fixture.directory, "tar", `
+[ "$LC_ALL" = "$REPLICA_TEST_LOCALE" ] || exit 1
+exec "$REPLICA_TEST_TAR" "$@"`)
   const destination = join(fixture.directory, "prototype")
-  const result = runInstaller(destination, fixture)
+  const result = runInstaller(destination, fixture, {
+    env: { REPLICA_TEST_LOCALE: available, REPLICA_TEST_TAR: tar },
+  })
   assert.equal(result.status, 0, result.stderr)
   assert.ok(existsSync(join(destination, ".agents/skills/setup-skills/SKILL.md")))
   assertNoTemporaryFiles(fixture.directory)
