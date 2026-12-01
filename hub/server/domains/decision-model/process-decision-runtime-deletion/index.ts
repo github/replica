@@ -5,7 +5,7 @@ import type { DecisionRuntimeDeletionSelectors } from "../../../integrations/dec
 export async function processDecisionRuntimeDeletion(
   input: {
     repositoryId: string
-    actorMembershipId: string
+    actorMembershipId: string | null
     actorLogin: string
     selectors: DecisionRuntimeDeletionSelectors
     reason: string
@@ -16,6 +16,9 @@ export async function processDecisionRuntimeDeletion(
 ) {
   // Only the reconciliation worker supplies authority from a persisted withdrawal.
   if (authority !== "recorded_training_withdrawal") {
+    if (!input.actorMembershipId) {
+      throw new Error("A repository administrator is required for runtime deletion.")
+    }
     await dependencies.authorization.requireRepositoryAdministrator({
       membershipId: input.actorMembershipId,
       repositoryId: input.repositoryId,

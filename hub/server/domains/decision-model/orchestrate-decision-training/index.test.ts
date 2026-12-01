@@ -1195,4 +1195,41 @@ describe("decision training orchestration", () => {
       }),
     )
   })
+
+  it("refuses a Build evaluation when the repository has spent its monthly credits", async () => {
+    const deps = dependencies()
+    vi.spyOn(deps.store, "getMonthlyUsageCredits").mockResolvedValue("100")
+    const prepare = vi.spyOn(deps, "prepareBuildEvaluation")
+    const evaluate = vi.spyOn(deps.runtime, "evaluate")
+    const save = vi.spyOn(deps.store, "saveBuildEvaluation")
+
+    await expect(
+      evaluateBuildWithDecisionModel(
+        { repositoryId, buildId, actorMembershipId: membershipId },
+        deps,
+      ),
+    ).rejects.toMatchObject({ code: "budget_exceeded" })
+
+    expect(prepare).not.toHaveBeenCalled()
+    expect(evaluate).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it("does not prepare or dispatch a Build evaluation without the control lock", async () => {
+    const deps = dependencies({
+      withControlLock: vi.fn().mockRejectedValue(new Error("control lock busy")),
+    })
+    const prepare = vi.spyOn(deps, "prepareBuildEvaluation")
+    const evaluate = vi.spyOn(deps.runtime, "evaluate")
+
+    await expect(
+      evaluateBuildWithDecisionModel(
+        { repositoryId, buildId, actorMembershipId: membershipId },
+        deps,
+      ),
+    ).rejects.toThrow("control lock busy")
+
+    expect(prepare).not.toHaveBeenCalled()
+    expect(evaluate).not.toHaveBeenCalled()
+  })
 })

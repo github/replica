@@ -1,5 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 
+// Prisma cannot atomically delete, return the connection, and advance its generation.
 export async function disconnectCopilotConnectionWithoutEffectiveAdministrator(
   database: Pick<Prisma.TransactionClient, "$queryRaw">,
 ): Promise<{

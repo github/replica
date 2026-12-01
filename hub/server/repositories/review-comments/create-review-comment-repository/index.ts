@@ -6,6 +6,7 @@ import {
 } from "../collaboration-queries/index.ts"
 import type { CollaborationThread } from "../collaboration-queries/index.ts"
 import type { ReviewPersistenceFailure, ReviewPersistenceResult } from "../types.ts"
+import { maximumPrototypeReviewComments } from "../constants.ts"
 
 type Database = Pick<PrismaClient, "$transaction" | "repository">
 type Transaction = Prisma.TransactionClient
@@ -135,10 +136,15 @@ export function createReviewCommentRepository(database: Database) {
             select: { id: true },
           })
           if (!prototype) return failure("prototype_not_found")
+          const count = await transaction.reviewComment.count({
+            where: { thread: { repositoryId, prototypeId } },
+          })
+          if (count > maximumPrototypeReviewComments) return failure("collection_too_large")
           const threads = await transaction.reviewThread.findMany({
             where: { repositoryId, prototypeId },
             include: collaborationInclude(viewerId),
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            take: maximumPrototypeReviewComments,
           })
           return success({ repository, threads })
         },

@@ -93,6 +93,7 @@ function hubSource(
   artifactStorage: ArtifactStorage,
   githubRepositoryId: bigint | null = 123n,
   learningDatabaseUrl?: string,
+  membershipLogin: string | null = "mona",
 ) {
   return createHubDecisionTasksetSource({
     applicationRoot: process.cwd(),
@@ -100,6 +101,9 @@ function hubSource(
     cliPath: "/replica-learning.mjs",
     database: {
       repository: { findUnique: vi.fn().mockResolvedValue({ githubRepositoryId }) },
+      membership: {
+        findUnique: vi.fn().mockResolvedValue({ user: { profile: { login: membershipLogin } } }),
+      },
     } as never,
     databaseUrl: "postgresql://test",
     hubOrigin: "https://hub.example.test",
@@ -285,12 +289,7 @@ describe("createHubDecisionTasksetSource()", () => {
       }),
     ).resolves.toMatchObject({ consentGranted: false })
     expect(runLearningCommand).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        "decision",
-        "questions",
-        "--by",
-        "human:44444444-4444-4444-8444-444444444444",
-      ]),
+      expect.arrayContaining(["decision", "questions", "--by", "human:mona"]),
       expect.anything(),
     )
   })
@@ -340,6 +339,26 @@ describe("createHubDecisionTasksetSource()", () => {
       withdrawals: [expect.objectContaining({ repositoryId })],
       failedRepositoryIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
     })
+  })
+
+  it("does not substitute a membership ID when a requesting member has no login", async () => {
+    vi.mocked(prepareLearningStore).mockResolvedValue({
+      directory: "/private/learning/repository",
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
+    })
+    vi.mocked(runLearningCommand).mockResolvedValue([])
+
+    await expect(
+      hubSource(storage({}), 123n, undefined, null).readAgentLearningAuthority({
+        repositoryId,
+        actorMembershipId: "44444444-4444-4444-8444-444444444444",
+        consentGrantId: "grant-training",
+      }),
+    ).rejects.toMatchObject({ status: 403, code: "access_denied" })
+    expect(
+      vi.mocked(runLearningCommand).mock.calls.some(([arguments_]) => arguments_[0] === "decision"),
+    ).toBe(false)
   })
 
   it("keeps withdrawal discovery pending for a repository without a GitHub ID", async () => {
@@ -450,7 +469,7 @@ describe("createHubDecisionTasksetSource()", () => {
         accessGrants: [
           {
             membershipId: "99999999-9999-4999-8999-999999999999",
-            membership: { user: { profile: { login: "other-admin" } } },
+            membership: { user: { profile: { login: "mona" } } },
           },
         ],
       },
@@ -485,6 +504,58 @@ describe("createHubDecisionTasksetSource()", () => {
       failedRepositoryIds: [],
     })
   })
+
+  it.each(["human:departed-reviewer", "system:mona"])(
+    "does not attribute %s withdrawals to an unrelated administrator or job requester",
+    async (withdrawnBy) => {
+      vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
+        {
+          id: repositoryId,
+          decisionTrainingJobs: [
+            {
+              consentGrantId: "grant-training",
+              trainingExportId: "export-1",
+              evidenceDigest: `sha256:${"e".repeat(64)}`,
+              tasksetDigest: `sha256:${"t".repeat(64)}`,
+              requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
+              requestedByMembership: { user: { profile: { login: "mona" } } },
+            },
+          ],
+          accessGrants: [
+            {
+              membershipId: "99999999-9999-4999-8999-999999999999",
+              membership: { user: { profile: { login: "mona" } } },
+            },
+          ],
+        },
+      ] as never)
+      vi.mocked(prepareLearningStore).mockResolvedValue({
+        directory: "/private/learning/repository",
+        repositoryScope: "github.com/repositories/123",
+        repositoryId,
+      })
+      vi.mocked(runLearningCommand).mockResolvedValue([
+        {
+          id: "withdrawal-1",
+          grantId: "grant-training",
+          purposes: ["training"],
+          withdrawnBy: { id: withdrawnBy },
+        },
+      ])
+
+      await expect(source(storage({})).listTrainingWithdrawals()).resolves.toMatchObject({
+        withdrawals: [
+          {
+            actorMembershipId: null,
+            actorLogin: "system:replica-hub",
+            authorization: "recorded_training_withdrawal",
+            selectors: { grantId: "grant-training", exportId: "export-1" },
+          },
+        ],
+        failedRepositoryIds: [],
+      })
+    },
+  )
 
   it("reports deterministic eligible evidence, task, split, and label counts", async () => {
     vi.mocked(withLearningExecutionLock).mockImplementation(({ run }) =>
@@ -1045,12 +1116,7 @@ describe("createHubDecisionTasksetSource()", () => {
     expect(prepared.questionDigest).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(prepared.screenshotSetDigest).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(runLearningCommand).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        "decision",
-        "questions",
-        "--by",
-        "human:44444444-4444-4444-8444-444444444444",
-      ]),
+      expect.arrayContaining(["decision", "questions", "--by", "human:mona"]),
       expect.anything(),
     )
     expect(

@@ -13,15 +13,21 @@ export async function deleteWithdrawnAgentScreenshots(dependencies: {
   storage: Pick<ArtifactStorage, "delete">
 }) {
   if ((await dependencies.activeGrantId()) === dependencies.grantId) return
-  for (;;) {
+  const deletedIds = new Set<string>()
+  for (let batch = 0; batch < 1_000; batch++) {
     const screenshots = await dependencies.list()
     if (screenshots.length === 0) return
     for (const screenshot of screenshots) {
+      if (deletedIds.has(screenshot.id)) {
+        throw new Error("Hub made no progress deleting withdrawn agent screenshots.")
+      }
       const { status } = await dependencies.storage.delete(screenshot.storageKey)
       if (status !== "ok" && status !== "not-found") {
         throw new Error(`Hub could not delete a withdrawn agent screenshot (${status}).`)
       }
       await dependencies.deleteRecord(screenshot.id)
+      deletedIds.add(screenshot.id)
     }
   }
+  throw new Error("Hub reached the withdrawn agent screenshot deletion batch limit.")
 }

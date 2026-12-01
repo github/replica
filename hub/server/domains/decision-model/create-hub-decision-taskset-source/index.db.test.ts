@@ -85,7 +85,8 @@ async function reviewedRepository() {
   const user = await prisma.user.create({
     data: { profile: { create: { provider: "github", login: "reviewer", name: null } } },
   })
-  await createReviewCommentService(prisma).createThread({
+  const membership = await prisma.membership.create({ data: { userId: user.id } })
+  await createReviewCommentService(prisma, () => Promise.resolve(true)).createThread({
     sessionDigest: "a".repeat(64),
     repositoryId: repository.id,
     prototypeId: prototype.id,
@@ -105,7 +106,7 @@ async function reviewedRepository() {
       elementOffset: { x: 0.5, y: 0.5 },
     },
   })
-  return { repository, prototype }
+  return { repository, prototype, membership }
 }
 
 function storeArguments(root: string, repositoryId: string) {
@@ -197,7 +198,10 @@ function source(root: string, learningDatabaseUrl?: string) {
 
 function exported(bytes: Uint8Array) {
   return JSON.parse(new TextDecoder().decode(bytes)) as {
-    manifest: { records: { kind: string; id: string; digest: string }[] }
+    manifest: {
+      createdBy: { kind: string; id: string }
+      records: { kind: string; id: string; digest: string }[]
+    }
     grants: unknown[]
     collections: { id: string; snapshotId: string; capturedAt: string }[]
     episodes: { timeline: { payload?: { body?: string } }[] }[]
@@ -207,9 +211,9 @@ function exported(bytes: Uint8Array) {
 
 async function sqliteWithLegacySnapshot() {
   const root = await workspace()
-  const { repository, prototype } = await reviewedRepository()
+  const { repository, prototype, membership } = await reviewedRepository()
   const grant = await addGrant(root, repository.id, ["review", "training"])
-  const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+  const request = { repositoryId: repository.id, actorMembershipId: membership.id }
   const first = await source(root).exportTrainingEvidence(request)
   const [collection] = exported(first.bytes).collections
   if (!collection) throw new Error("Expected an initial review collection.")
@@ -256,15 +260,19 @@ describe("createHubDecisionTasksetSource() training exports", () => {
   it("retries PostgreSQL exports and imports a returned snapshot as new", async () => {
     const root = await workspace()
     const databaseUrl = await learningDatabase(root)
-    const { repository, prototype } = await reviewedRepository()
+    const { repository, prototype, membership } = await reviewedRepository()
     const grant = await addGrant(root, repository.id, ["review", "training"], databaseUrl)
-    const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+    const request = { repositoryId: repository.id, actorMembershipId: membership.id }
     const directory = join(root, ".replica", "learning", "repositories", repository.id)
 
     const first = await source(root, databaseUrl).exportTrainingEvidence(request)
     const retry = await source(root, databaseUrl).exportTrainingEvidence(request)
     expect(retry).toEqual(first)
     expect(first.consentGrantId).toBe(grant.id)
+    expect(exported(first.bytes).manifest.createdBy).toMatchObject({
+      kind: "human",
+      id: "human:reviewer",
+    })
     expect(exported(first.bytes).episodes[0]?.timeline[0]?.payload?.body).toBe(
       "Keep the field label visible.",
     )
@@ -290,9 +298,9 @@ describe("createHubDecisionTasksetSource() training exports", () => {
   it("does not overwrite an unchanged successor after the execution lock is lost", async () => {
     const root = await workspace()
     const databaseUrl = await learningDatabase(root)
-    const { repository, prototype } = await reviewedRepository()
+    const { repository, prototype, membership } = await reviewedRepository()
     await addGrant(root, repository.id, ["review"], databaseUrl)
-    const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+    const request = { repositoryId: repository.id, actorMembershipId: membership.id }
     const first = await source(root, databaseUrl).exportTrainingEvidence(request)
     const checkpoint = await prisma.decisionReviewSnapshot.findUniqueOrThrow({
       where: { repositoryId: repository.id },
@@ -371,9 +379,9 @@ describe("createHubDecisionTasksetSource() training exports", () => {
   it("imports a returned snapshot after a change without training consent", async () => {
     const root = await workspace()
     const databaseUrl = await learningDatabase(root)
-    const { repository, prototype } = await reviewedRepository()
+    const { repository, prototype, membership } = await reviewedRepository()
     const grant = await addGrant(root, repository.id, ["review", "training"], databaseUrl)
-    const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+    const request = { repositoryId: repository.id, actorMembershipId: membership.id }
     const first = await source(root, databaseUrl).exportTrainingEvidence(request)
 
     await runLearningCommand(
@@ -416,9 +424,9 @@ describe("createHubDecisionTasksetSource() training exports", () => {
   it("retries the same export after an offline SQLite migration", async () => {
     const root = await workspace()
     const databaseUrl = await learningDatabase(root)
-    const { repository } = await reviewedRepository()
+    const { repository, membership } = await reviewedRepository()
     await addGrant(root, repository.id, ["review", "training"])
-    const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+    const request = { repositoryId: repository.id, actorMembershipId: membership.id }
     const directory = join(root, ".replica", "learning", "repositories", repository.id)
     const original = await source(root).exportTrainingEvidence(request)
     const originalBundle = exported(original.bytes)
@@ -454,9 +462,9 @@ describe("createHubDecisionTasksetSource() training exports", () => {
   it("keeps a pre-upgrade checkpoint's snapshot when its reviews are unchanged", async () => {
     const root = await workspace()
     const databaseUrl = await learningDatabase(root)
-    const { repository } = await reviewedRepository()
+    const { repository, membership } = await reviewedRepository()
     await addGrant(root, repository.id, ["review", "training"])
-    const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+    const request = { repositoryId: repository.id, actorMembershipId: membership.id }
     const path = join(
       root,
       ".replica",
@@ -491,9 +499,9 @@ describe("createHubDecisionTasksetSource() training exports", () => {
   it("preserves a no-consent snapshot from the SQLite file during cutover", async () => {
     const root = await workspace()
     const databaseUrl = await learningDatabase(root)
-    const { repository, prototype } = await reviewedRepository()
+    const { repository, prototype, membership } = await reviewedRepository()
     const grant = await addGrant(root, repository.id, ["review", "training"])
-    const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+    const request = { repositoryId: repository.id, actorMembershipId: membership.id }
     const directory = join(root, ".replica", "learning", "repositories", repository.id)
     const first = await source(root).exportTrainingEvidence(request)
 
@@ -606,9 +614,9 @@ describe("createHubDecisionTasksetSource() training exports", () => {
   it("does not import evidence without training consent", async () => {
     const root = await workspace()
     const databaseUrl = await learningDatabase(root)
-    const { repository } = await reviewedRepository()
+    const { repository, membership } = await reviewedRepository()
     await addGrant(root, repository.id, ["review"], databaseUrl)
-    const request = { repositoryId: repository.id, actorMembershipId: randomUUID() }
+    const request = { repositoryId: repository.id, actorMembershipId: membership.id }
 
     const result = await source(root, databaseUrl).exportTrainingEvidence(request)
     const status = await runLearningCommand(["status", ...storeArguments(root, repository.id)], {

@@ -98,6 +98,8 @@ Candidate rows also store the runtime's held-out baseline and candidate metrics,
 
 Runtime copy rows keep content-free provider references and provenance selectors. Runtime deletion rows keep selectors, pending and failure counts, safe receipt metadata, and completion times. They never store evidence bodies, screenshots, labels, prompts, adapters, or model artifacts.
 
+Automatic withdrawal reconciliation can create a runtime deletion without a requesting membership when the recorded person cannot be matched. Its requester and audit actor remain `NULL`; an unrelated administrator is never substituted. Interactive deletion still requires a live repository administrator.
+
 PostgreSQL `CHECK` expressions accept `NULL` unless the expression explicitly rejects it. Write nullable-branch checks so every invalid `NULL` combination evaluates to false. Design indexes from the real equality, range, ordering, and partial predicates used by lock, restore, and lookup queries.
 
 Validate schema changes on both a fresh database and an upgrade from the exact base. Migration tests should seed representative base records and prove required data, backfills, relationships, and constraints after deployment. Do not enumerate the complete migration, table, column, or index inventory. Split PostgreSQL enum additions from statements that use the new values when transactional enum visibility requires a committed boundary.

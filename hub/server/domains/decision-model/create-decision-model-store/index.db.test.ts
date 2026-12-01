@@ -4,6 +4,104 @@ import { prisma } from "../../../integrations/prisma"
 import { createDecisionModelStore } from "."
 
 describe("createDecisionModelStore()", () => {
+  it("counts Build inference credits once and excludes other units and earlier months", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/inference-usage", defaultBranch: "main" },
+    })
+    const user = await prisma.user.create({
+      data: { membership: { create: {} } },
+      include: { membership: true },
+    })
+    const prototype = await prisma.prototype.create({
+      data: { repositoryId: repository.id, branchName: "checkout", name: "Checkout" },
+    })
+    const build = await prisma.build.create({
+      data: { prototypeId: prototype.id, number: 1, state: "successful" },
+    })
+    const digest = `sha256:${"a".repeat(64)}`
+    const job = await prisma.decisionTrainingJob.create({
+      data: {
+        repositoryId: repository.id,
+        requestedByMembershipId: user.membership!.id,
+        idempotencyKey: "usage",
+        configurationGeneration: 1,
+        backend: "fixture",
+        maxUpdates: 8,
+        maxSeconds: 300,
+        budgetCredits: "10",
+        consentGrantId: "grant-1",
+        trainingExportId: "export-1",
+        evidenceDigest: digest,
+        exportDigest: digest,
+        repeatableReviewSnapshotDigest: digest,
+        questionDigest: digest,
+        buildSetDigest: digest,
+        tasksetDigest: digest,
+        state: "SUCCEEDED",
+        usageQuantity: "1.25",
+        usageUnit: "credits",
+      },
+    })
+    const candidate = await prisma.decisionCandidate.create({
+      data: {
+        repositoryId: repository.id,
+        trainingJobId: job.id,
+        runtimeCandidateId: "candidate-1",
+        tasksetDigest: digest,
+        manifestDigest: digest,
+        evaluationDigest: digest,
+        productionEligible: true,
+      },
+    })
+    const store = createDecisionModelStore(prisma, {
+      authorizeRepositoryAdministration: () => Promise.resolve(true),
+    })
+    const input = {
+      repositoryId: repository.id,
+      buildId: build.id,
+      candidateId: candidate.id,
+      actorMembershipId: user.membership!.id,
+      promotionGeneration: 1,
+      questionDigest: digest,
+      screenshotSetDigest: digest,
+      responseDigest: digest,
+      summary: { findings: [] },
+      usage: [
+        {
+          connector: "fixture",
+          kind: "inference",
+          quantity: 0.75,
+          unit: "credits",
+          cost: null,
+          currency: null,
+          source: "runtime",
+          metadata: {},
+        },
+        {
+          connector: "fixture",
+          kind: "inference",
+          quantity: 200,
+          unit: "seconds",
+          cost: null,
+          currency: null,
+          source: "runtime",
+          metadata: {},
+        },
+      ],
+    }
+    const evaluation = await store.saveBuildEvaluation(input)
+    await store.saveBuildEvaluation(input)
+    const since = new Date()
+    since.setUTCDate(1)
+    since.setUTCHours(0, 0, 0, 0)
+    await expect(store.getMonthlyUsageCredits(repository.id, since)).resolves.toBe("2")
+    await prisma.decisionBuildEvaluation.update({
+      where: { id: evaluation.id },
+      data: { createdAt: new Date(since.getTime() - 1) },
+    })
+    await expect(store.getMonthlyUsageCredits(repository.id, since)).resolves.toBe("1.25")
+  })
+
   it("keeps a taskset revoked when a disclosed permitting grant is withdrawn", async () => {
     const repository = await prisma.repository.create({
       data: { nameWithOwner: "team/revoked-taskset", defaultBranch: "main" },

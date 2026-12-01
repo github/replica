@@ -16,9 +16,7 @@ const content = z.enum(reviewReactionContents)
 const reactionAdd = z.strictObject({
   review_comment_reaction: z.strictObject({ content, activity_version: version }),
 })
-const reactionRemove = z.strictObject({
-  review_comment_reaction: z.strictObject({ activity_version: version }),
-})
+const reactionRemove = z.strictObject({ activity_version: z.coerce.number().pipe(version) })
 const readVersion = z.strictObject({
   review_thread_read: z.strictObject({ activity_version: version }),
 })
@@ -36,6 +34,7 @@ export function createCollaborationHandlers(
   function handle<Result>(
     permission: "view" | "change",
     run: (input: ReviewMutationScope, request: Request) => Promise<Result | null>,
+    status = 200,
   ): RequestHandler {
     return async (request, response, next) => {
       try {
@@ -84,7 +83,7 @@ export function createCollaborationHandlers(
           )
             return
         }
-        response.json(result)
+        response.status(status).json(result)
       } catch (error) {
         if (!respondReviewError(error, response)) next(error)
       }
@@ -96,9 +95,10 @@ export function createCollaborationHandlers(
       const identifiers = readReviewIdentifiers(request, ["commentId"])
       const parsed = add
         ? reactionAdd.safeParse(request.body)
-        : reactionRemove.safeParse(request.body)
+        : reactionRemove.safeParse(request.query)
       if (!identifiers || !parsed.success) return null
-      const reaction = parsed.data.review_comment_reaction
+      const reaction =
+        "review_comment_reaction" in parsed.data ? parsed.data.review_comment_reaction : parsed.data
       const choice = content.safeParse(
         "content" in reaction ? reaction.content : request.params.content,
       )
@@ -131,6 +131,7 @@ export function createCollaborationHandlers(
     })
   }
   return {
+    handle,
     addReaction: react(true),
     removeReaction: react(false),
     markRead: markRead(true),

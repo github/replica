@@ -31,7 +31,9 @@ import { findDecisionEvaluationBuild } from "../../../repositories/decision-trai
 import { getDecisionReviewSnapshot } from "../../../repositories/decision-review-snapshots/get-decision-review-snapshot/index.ts"
 import { saveDecisionReviewSnapshot } from "../../../repositories/decision-review-snapshots/save-decision-review-snapshot/index.ts"
 import { listDecisionWithdrawalSources } from "../../../repositories/decision-training-jobs/list-decision-withdrawal-sources/index.ts"
+import { findMembershipLogin } from "../../../repositories/memberships/find-membership-login/index.ts"
 import { withLearningExecutionLock } from "../../../integrations/postgres/with-learning-execution-lock/index.ts"
+import { LearningExecutionBusyError } from "../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { DecisionModelError } from "../errors.ts"
 import { digestDecisionTasksetUpload } from "../digest-decision-taskset-upload/index.ts"
 import type { DecisionTasksetPreparationSource } from "../prepare-decision-taskset/index.ts"
@@ -815,6 +817,18 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     return { manifest, questions: firstTask?.questions ?? {} }
   }
 
+  async function actorLogin(membershipId: string) {
+    const login = await findMembershipLogin(options.database, membershipId)
+    if (!login) {
+      throw new DecisionModelError(
+        403,
+        "access_denied",
+        "The decision-model operation requires a current user login.",
+      )
+    }
+    return login
+  }
+
   let tasksetSource: DecisionTasksetPreparationSource
   return {
     async readAgentLearningAuthority({ repositoryId, actorMembershipId, consentGrantId }) {
@@ -827,7 +841,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
           "decision",
           "questions",
           "--by",
-          `human:${actorMembershipId}`,
+          `human:${await actorLogin(actorMembershipId)}`,
           ...learningStoreArguments(store),
         ]),
       )
@@ -912,28 +926,20 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             const matchingJobs = repository.decisionTrainingJobs.filter(
               (candidate) => candidate.consentGrantId === withdrawal.grantId,
             )
-            const fallbackJob = matchingJobs[0] ?? repository.decisionTrainingJobs[0]
             const matchingActorGrant = repository.accessGrants.find(
               (grant) => grant.membership.user.profile?.login === login,
             )
+            const matchingActorJob = repository.decisionTrainingJobs.find(
+              (job) => job.requestedByMembership?.user.profile?.login === login,
+            )
             const actorMembershipId =
-              matchingActorGrant?.membershipId ??
-              repository.accessGrants[0]?.membershipId ??
-              fallbackJob?.requestedByMembershipId
-            if (!actorMembershipId) {
-              if (!failedRepositoryIds.includes(repository.id))
-                failedRepositoryIds.push(repository.id)
-              options.logger?.warn(
-                { repositoryId: repository.id },
-                "Decision training withdrawal has no saved job actor for its deletion record",
-              )
-              continue
-            }
+              matchingActorGrant?.membershipId ?? matchingActorJob?.requestedByMembershipId ?? null
+            const requestedBy = actorMembershipId ? login : "system:replica-hub"
             if (!matchingJobs.length) {
               pending.push({
                 repositoryId: repository.id,
                 actorMembershipId,
-                actorLogin: login,
+                actorLogin: requestedBy,
                 authorization: "recorded_training_withdrawal" as const,
                 selectors: { grantId: withdrawal.grantId },
                 reason: withdrawal.reason ?? "Training consent was withdrawn.",
@@ -945,7 +951,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
               pending.push({
                 repositoryId: repository.id,
                 actorMembershipId,
-                actorLogin: login,
+                actorLogin: requestedBy,
                 authorization: "recorded_training_withdrawal" as const,
                 selectors: {
                   exportId: job.trainingExportId,
@@ -1191,7 +1197,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                     "--purpose",
                     "training",
                     "--by",
-                    `human:${actorMembershipId}`,
+                    `human:${await actorLogin(actorMembershipId)}`,
                     "--preview",
                     "--out",
                     exportPath,
@@ -1231,10 +1237,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             },
           })
         } catch (error) {
-          if (
-            error instanceof Error &&
-            error.message === "Another learning operation is still running."
-          ) {
+          if (error instanceof LearningExecutionBusyError) {
             throw new DecisionModelError(
               409,
               "control_busy",
@@ -1356,7 +1359,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
           "decision",
           "questions",
           "--by",
-          `human:${actorMembershipId}`,
+          `human:${await actorLogin(actorMembershipId)}`,
           ...learningStoreArguments(store),
         ]),
       )

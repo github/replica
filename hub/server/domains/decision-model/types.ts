@@ -267,7 +267,7 @@ export interface DecisionModelStore {
   isCandidateRevoked?(repositoryId: string, candidateId: string): Promise<boolean>
   createOrGetDeletion?(input: {
     repositoryId: string
-    requestedByMembershipId: string
+    requestedByMembershipId: string | null
     idempotencyKey: string
     selectors: DecisionRuntimeDeletionSelectors
     reason: string
@@ -288,7 +288,7 @@ export interface DecisionModelStore {
 export interface DecisionTrainingWithdrawalDiscovery {
   withdrawals: {
     repositoryId: string
-    actorMembershipId: string
+    actorMembershipId: string | null
     actorLogin: string
     authorization: "recorded_training_withdrawal"
     selectors: DecisionRuntimeDeletionSelectors

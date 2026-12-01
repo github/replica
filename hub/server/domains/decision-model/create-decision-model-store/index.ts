@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { Prisma, type PrismaClient } from "../../../generated/prisma/client.ts"
 
 import { saveDecisionBuildEvaluation } from "../../../repositories/decision-build-evaluations/save-decision-build-evaluation/index.ts"
+import { sumDecisionBuildEvaluationCredits } from "../../../repositories/decision-build-evaluations/sum-decision-build-evaluation-credits/index.ts"
 import { getDecisionCandidate } from "../../../repositories/decision-candidates/get-decision-candidate/index.ts"
 import { saveDecisionCandidate } from "../../../repositories/decision-candidates/save-decision-candidate/index.ts"
 import { rejectDecisionCandidate } from "../../../repositories/decision-candidates/reject-decision-candidate/index.ts"
@@ -117,8 +118,13 @@ export function createDecisionModelStore(
           }
         : null
     },
-    getMonthlyUsageCredits: (repositoryId, since) =>
-      sumDecisionTrainingUsage(database, repositoryId, since),
+    async getMonthlyUsageCredits(repositoryId, since) {
+      const [training, evaluation] = await Promise.all([
+        sumDecisionTrainingUsage(database, repositoryId, since),
+        sumDecisionBuildEvaluationCredits(database, repositoryId, since),
+      ])
+      return new Prisma.Decimal(training).plus(evaluation).toString()
+    },
     async createOrGetJob(input) {
       return database.$transaction(
         async (transaction) => {
@@ -160,7 +166,7 @@ export function createDecisionModelStore(
           const since = new Date()
           since.setUTCDate(1)
           since.setUTCHours(0, 0, 0, 0)
-          const [active, used, unknownTerminal] = await Promise.all([
+          const [active, used, unknownTerminal, evaluationCredits] = await Promise.all([
             transaction.decisionTrainingJob.aggregate({
               where: {
                 repositoryId: input.repositoryId,
@@ -187,12 +193,14 @@ export function createDecisionModelStore(
               },
               _sum: { budgetCredits: true },
             }),
+            sumDecisionBuildEvaluationCredits(transaction, input.repositoryId, since),
           ])
           const remaining =
             decimalUnits(configuration.monthlyBudgetCredits.toFixed(9)) -
             decimalUnits(active._sum.budgetCredits?.toFixed(9) ?? "0.000000000") -
             decimalUnits(unknownTerminal._sum.budgetCredits?.toFixed(9) ?? "0.000000000") -
-            decimalUnits(used._sum.usageQuantity?.toFixed(9) ?? "0.000000000")
+            decimalUnits(used._sum.usageQuantity?.toFixed(9) ?? "0.000000000") -
+            decimalUnits(new Prisma.Decimal(evaluationCredits).toFixed(9))
           if (remaining < 1_000_000_000n) {
             throw new DecisionModelError(
               409,
@@ -607,24 +615,41 @@ export function createDecisionModelStore(
     },
     async createOrGetDeletion(input) {
       const selectors = input.selectors
-      const record = await database.decisionRuntimeDeletion.upsert({
-        where: {
-          repositoryId_idempotencyKey: {
-            repositoryId: input.repositoryId,
-            idempotencyKey: input.idempotencyKey,
+      const record = await database.$transaction(async (transaction) => {
+        // Browser stores bind this authorizer to a live session; reconciliation uses recorded consent.
+        if (
+          options.authorizeRepositoryAdministration &&
+          (!input.requestedByMembershipId ||
+            !(await authorize(transaction, {
+              membershipId: input.requestedByMembershipId,
+              repositoryId: input.repositoryId,
+            })))
+        ) {
+          throw new DecisionModelError(
+            403,
+            "access_denied",
+            "Repository administrator access is required.",
+          )
+        }
+        return transaction.decisionRuntimeDeletion.upsert({
+          where: {
+            repositoryId_idempotencyKey: {
+              repositoryId: input.repositoryId,
+              idempotencyKey: input.idempotencyKey,
+            },
           },
-        },
-        create: {
-          repositoryId: input.repositoryId,
-          requestedByMembershipId: input.requestedByMembershipId,
-          idempotencyKey: input.idempotencyKey,
-          exportId: selectors.exportId,
-          grantId: selectors.grantId,
-          evidenceDigest: selectors.evidenceDigest,
-          tasksetDigest: selectors.tasksetDigest,
-          reason: input.reason,
-        },
-        update: {},
+          create: {
+            repositoryId: input.repositoryId,
+            requestedByMembershipId: input.requestedByMembershipId,
+            idempotencyKey: input.idempotencyKey,
+            exportId: selectors.exportId,
+            grantId: selectors.grantId,
+            evidenceDigest: selectors.evidenceDigest,
+            tasksetDigest: selectors.tasksetDigest,
+            reason: input.reason,
+          },
+          update: {},
+        })
       })
       return {
         id: record.id,

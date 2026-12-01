@@ -29,6 +29,8 @@ import {
 import { getDecisionModelOverview } from "../../../../repositories/decision-model-configurations/get-decision-model-overview/index.ts"
 import { saveDecisionModelConfiguration } from "../../../../repositories/decision-model-configurations/save-decision-model-configuration/index.ts"
 import { lockRepositoryAdministratorAuthority } from "../../../../repositories/repository-access/lock-repository-administrator-authority/index.ts"
+import { lockRepositoryAdministratorSession } from "../../../../repositories/repository-access/lock-repository-administrator-session/index.ts"
+import type { Prisma } from "../../../../generated/prisma/client.ts"
 import type { CurrentSessionDependencies } from "../../auth/types.ts"
 import type { DecisionModelRouteDependencies } from "../types.ts"
 
@@ -221,6 +223,35 @@ export function createDecisionModelRouteDependencies(
     },
     listTrainingWithdrawals: () => options.tasksetSource.listTrainingWithdrawals(),
   }
+  function mutationDependencies(input: { sessionDigest: string }) {
+    function authorize(
+      transaction: Prisma.TransactionClient,
+      authority: { membershipId: string; repositoryId: string },
+    ) {
+      return lockRepositoryAdministratorSession(transaction, {
+        ...authority,
+        sessionDigest: input.sessionDigest,
+      })
+    }
+    return {
+      ...dependencies,
+      store: createDecisionModelStore(prisma, { authorizeRepositoryAdministration: authorize }),
+      authorization: {
+        async requireRepositoryAdministrator(authority: {
+          membershipId: string
+          repositoryId: string
+        }) {
+          if (!(await prisma.$transaction((transaction) => authorize(transaction, authority)))) {
+            throw new DecisionModelError(
+              403,
+              "access_denied",
+              "A live repository administrator session is required.",
+            )
+          }
+        },
+      },
+    }
+  }
   return {
     applicationOrigin: options.applicationOrigin,
     currentSession: options.currentSession,
@@ -389,9 +420,10 @@ export function createDecisionModelRouteDependencies(
     async saveSettings(input) {
       const saved = await prisma.$transaction(async (transaction) => {
         if (
-          !(await lockRepositoryAdministratorAuthority(transaction, {
+          !(await lockRepositoryAdministratorSession(transaction, {
             membershipId: input.actorMembershipId,
             repositoryId: input.repositoryId,
+            sessionDigest: input.sessionDigest,
           }))
         ) {
           throw new DecisionModelError(
@@ -415,7 +447,7 @@ export function createDecisionModelRouteDependencies(
       }
     },
     async requestTraining(input) {
-      const result = await requestDecisionTraining(input, dependencies)
+      const result = await requestDecisionTraining(input, mutationDependencies(input))
       if (result.created) {
         const queue = createJobQueue({
           name: "on-demand",
@@ -447,9 +479,10 @@ export function createDecisionModelRouteDependencies(
       if (!job) throw new DecisionModelError(404, "job_not_found", "Training job not found.")
       return presentJob(job)
     },
-    cancelTraining: async (input) => presentJob(await cancelDecisionTraining(input, dependencies)),
+    cancelTraining: async (input) =>
+      presentJob(await cancelDecisionTraining(input, mutationDependencies(input))),
     rejectCandidate: async (input) => {
-      const candidate = await rejectDecisionCandidate(input, dependencies)
+      const candidate = await rejectDecisionCandidate(input, mutationDependencies(input))
       if (!candidate.rejectedAt) {
         throw new Error("The rejected candidate has no rejection timestamp.")
       }
@@ -458,16 +491,14 @@ export function createDecisionModelRouteDependencies(
         rejectedAt: candidate.rejectedAt.toISOString(),
       }
     },
-    promote: async (input) => presentPromotion(await promoteDecisionCandidate(input, dependencies)),
+    promote: async (input) =>
+      presentPromotion(await promoteDecisionCandidate(input, mutationDependencies(input))),
     rollback: async (input) =>
-      presentPromotion(await rollbackDecisionCandidate(input, dependencies)),
+      presentPromotion(await rollbackDecisionCandidate(input, mutationDependencies(input))),
     async evaluateBuild(input) {
-      await authorization.requireRepositoryAdministrator({
-        membershipId: input.actorMembershipId,
-        repositoryId: input.repositoryId,
-      })
-      return evaluateBuildWithDecisionModel(input, dependencies)
+      return evaluateBuildWithDecisionModel(input, mutationDependencies(input))
     },
-    withdrawTrainingData: (input) => processDecisionRuntimeDeletion(input, dependencies),
+    withdrawTrainingData: (input) =>
+      processDecisionRuntimeDeletion(input, mutationDependencies(input)),
   }
 }

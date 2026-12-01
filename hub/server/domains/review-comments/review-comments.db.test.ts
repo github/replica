@@ -82,7 +82,7 @@ async function createRepository(nameWithOwner = "team/reviewable") {
 }
 
 function createTestReviewService() {
-  const service = createReviewCommentService(prisma)
+  const service = createReviewCommentService(prisma, () => Promise.resolve(true))
   return {
     createThread: (
       input: Omit<Parameters<ReviewCommentService["createThread"]>[0], "sessionDigest">,
@@ -102,6 +102,40 @@ function createTestReviewService() {
     listPrototypeThreads: (repositoryId: string, prototypeId: string) =>
       service.listPrototypeThreads(repositoryId, prototypeId),
   }
+
+  describe("bounded review collections", () => {
+    it("refuses an oversized collection before loading message bodies", async () => {
+      const repository = await createRepository()
+      const { prototype, build } = await createReviewablePrototype(repository.id, "large-review")
+      const actor = await createUser("reviewer", null)
+      const thread = await prisma.reviewThread.create({
+        data: { repositoryId: repository.id, prototypeId: prototype.id, buildId: build.id, anchor },
+      })
+      const root = await prisma.reviewComment.create({
+        data: {
+          threadId: thread.id,
+          authorId: actor.userId,
+          authorLogin: actor.login,
+          body: "Feedback.",
+        },
+      })
+      await prisma.reviewComment.createMany({
+        data: Array.from({ length: 5_000 }, () => ({
+          threadId: thread.id,
+          rootId: root.id,
+          authorId: actor.userId,
+          authorLogin: actor.login,
+          body: "Feedback.",
+        })),
+      })
+      const findMany = vi.spyOn(prisma.reviewThread, "findMany")
+
+      await expect(
+        createTestReviewService().listPrototypeThreads(repository.id, prototype.id),
+      ).rejects.toMatchObject({ code: "unprocessable" })
+      expect(findMany).not.toHaveBeenCalled()
+    })
+  })
 }
 
 describe("review comments", () => {
