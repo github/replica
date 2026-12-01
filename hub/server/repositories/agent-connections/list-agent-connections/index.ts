@@ -1,9 +1,13 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
-import type { CanvasAuthorityReference } from "../../canvas/authority/index.ts"
 
 export function listAgentConnections(
   database: Pick<Prisma.TransactionClient, "agentConnection">,
-  owner: CanvasAuthorityReference,
+  owner: {
+    membershipId: string
+    externalIdentityId: string
+    providerRevisionId: string
+    revocationRevision: number
+  },
 ) {
   const now = new Date()
   return database.agentConnection.findMany({

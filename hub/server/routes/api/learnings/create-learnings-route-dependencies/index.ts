@@ -19,10 +19,8 @@ import { updateEvaluationBudget } from "../../../../repositories/evaluation-sett
 import { lockAdministratorHubSession } from "../../../../repositories/hub-sessions/lock-administrator-hub-session/index.ts"
 import { startOfUtcMonth } from "../../../../utils/start-of-utc-month/index.ts"
 import { listSuccessfulCommitBuilds } from "../../../../repositories/prototype-index/list-successful-commit-builds/index.ts"
-import {
-  consentedScreenshot,
-  consentedScreenshotPair,
-} from "../../../../domains/learning/consented-screenshot-pair/index.ts"
+import { consentedScreenshot } from "../../../../domains/learning/consented-screenshot/index.ts"
+import { consentedScreenshotPair } from "../../../../domains/learning/consented-screenshot-pair/index.ts"
 import { randomUUID } from "node:crypto"
 import type { Logger } from "pino"
 
@@ -288,7 +286,12 @@ export async function createLearningsRouteDependencies(
     })
   }
 
-  async function readHistory({
+  async function isScreenshotGrantActive({repositoryId, grantId}: {repositoryId:string;grantId:string}) {
+    const setting = await getRepositoryEvaluationSetting(prisma, repositoryId)
+    return Boolean(setting?.enabled && setting.screenshotGrantId === grantId)
+  }
+
+  async function prepareHistory({
     repositoryId,
     learningId,
   }: {
@@ -316,7 +319,7 @@ export async function createLearningsRouteDependencies(
         reviewableUpdate && !location.soloDirectory && !history.updates.length
           ? await findLatestLearningUpdateResult(prisma, { repositoryId, memoryId: learningId })
           : null
-      const consented = await findConsented(repositoryId, scored)
+      const captured = await findConsented(repositoryId, scored)
       function buildOf({
         commitSha,
         prototypeId,
@@ -327,6 +330,10 @@ export async function createLearningsRouteDependencies(
             (prototypeId === null || candidate.prototypeId === prototypeId),
         )
       }
+      // Scope and reader authorization may take time. Even re-enabling screenshots
+      // creates a new grant; it cannot make wording from this old grant visible.
+      return async function currentHistory() {
+        const consented = captured && await isScreenshotGrantActive({repositoryId, grantId:captured.grantId}) ? captured : null
       // The scorer's words may describe a screenshot that consent no longer covers.
       function withheld({ before, after }: Pick<(typeof scored)[number], "before" | "after">) {
         return Boolean(
@@ -370,6 +377,7 @@ export async function createLearningsRouteDependencies(
           outcomes: shown(guidance.outcomes),
         })),
         updates,
+      }
       }
     })
   }
@@ -750,7 +758,7 @@ export async function createLearningsRouteDependencies(
       }
       return { notice: input.shared ? "Shared across Hub." : "Stopped sharing across Hub." }
     },
-    getHistory: readHistory,
+    prepareHistory,
     getLearningSettings,
     changeLearningSettings,
     getAppliedLearnings: async ({ repositoryId, prototypeId, commitSha }) => {
@@ -787,10 +795,7 @@ export async function createLearningsRouteDependencies(
       if (result.status === "not-found") return null
       throw new Error(`Hub could not read an agent screenshot (${result.status}).`)
     },
-    isScreenshotGrantActive: async ({ repositoryId, grantId }) => {
-      const setting = await getRepositoryEvaluationSetting(prisma, repositoryId)
-      return Boolean(setting?.enabled && setting.screenshotGrantId === grantId)
-    },
+    isScreenshotGrantActive,
     getEvaluationBudget: async (repositoryId) => {
       await getLearningRepositoryScope(prisma, repositoryId)
       const budget = await initializeEvaluationSetting(prisma)
@@ -1271,14 +1276,12 @@ export async function createLearningsRouteDependencies(
             }
             operationCreated = true
             const decision = input.decision
-            if (
-              (decision.decision === "apply_update" || decision.decision === "dismiss_update") &&
-              !(await readHistory(input)).updates.some(({ id }) => id === decision.proposalId)
-            ) {
-              throw new LearningCommandError(
-                "stale_review",
-                "That suggested update is no longer available for review.",
-              )
+            if (decision.decision === "apply_update" || decision.decision === "dismiss_update") {
+              const currentHistory = await prepareHistory(input)
+              const history = await currentHistory()
+              if (!history.updates.some(({id}) => id === decision.proposalId)) {
+                throw new LearningCommandError("stale_review", "That suggested update is no longer available for review.")
+              }
             }
             return executeLearningDecision({
               ...configuration,
