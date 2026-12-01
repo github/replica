@@ -163,6 +163,6 @@ The Replica maintainers accepted these on November 29, 2026:
 | Copied files after revocation or expiry | Deleted within 24 hours. The Hub record stays for history. Sharing again makes a new copy. |
 | Viewing during a Hub outage | Active links stay viewable. Revocations made during an outage take effect when Hub can write the policy again. |
 | Existing `ShareLink` rows | Left unchanged on the legacy backend. They are not converted or redirected to exports. |
-| Mount path in the address bar | Accepted. Hiding it would need response rewriting or rebuilds. |
+| Mount path in the address bar | Accepted. Hiding it would need response rewriting or rebuilds. A copied mount address works only in the browser that opened the link, because only that browser holds the share cookie; elsewhere the reader asks the viewer to use the share link (added December 1, 2026). Showing the prototype in a frame under `/s/<shareId>`, so the address bar keeps the share link, is deferred future work. |
 | Public hostname | The reader's generated Container Apps hostname, with an optional custom domain later. See [public hostname](#public-hostname). |
 | Hub on a generated hostname | Sharing is refused by default. Non-production installations, such as Staging, may opt in with an explicit shared-site override. |

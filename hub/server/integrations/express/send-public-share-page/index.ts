@@ -17,6 +17,8 @@ const pagePolicy = [
 
 type Page =
   | { kind: "unavailable" }
+  /** A copied mount address opened without its share cookie. `linkPrefix` is the share origin's /s/ path. */
+  | { kind: "share-link-only"; linkPrefix: string }
   | { kind: "password"; action: string; error?: "incorrect" | "throttled" | "busy" }
 
 /** Sends one of the public reader's own pages. None of them include share or Hub details. */
@@ -26,6 +28,10 @@ export function sendPublicSharePage(response: Response, status: number, page: Pa
     content =
       "<h1>This shared prototype isn't available</h1>" +
       "<p>The link may have expired or been turned off. Ask the person who shared it for a new link.</p>"
+  } else if (page.kind === "share-link-only") {
+    content =
+      "<h1>Open this prototype from its share link</h1>" +
+      `<p>This page only opens from its share link. Use the link you were sent (it starts with <code>${page.linkPrefix}</code>), or ask the person who shared it.</p>`
   } else {
     const message =
       page.error === "incorrect"

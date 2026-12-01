@@ -19,7 +19,7 @@ import type {
 } from "../../domains/public-share-export/types"
 import type { verifyPublicSharePassword } from "../../domains/public-share-export/verify-public-share-password"
 import { createPublicShareFileObjectReader } from "../../integrations/filesystem/create-public-share-object-reader"
-import { createPublicShareReader } from "."
+import { createPublicShareReader, type PublicShareAccessLog } from "."
 
 const passwordCheck = vi.hoisted(() => ({ after: null as (() => Promise<void>) | null }))
 vi.mock(
@@ -81,6 +81,7 @@ async function startReader(
     responseIdleMilliseconds?: number
     now?: () => number
     wrapRead?: (read: PublicShareObjectReader) => PublicShareObjectReader
+    log?: (entry: PublicShareAccessLog) => void
   } = {},
 ) {
   await mkdir(storageParent, { recursive: true })
@@ -95,6 +96,7 @@ async function startReader(
     policyCacheMilliseconds: options.policyCacheMilliseconds,
     responseIdleMilliseconds: options.responseIdleMilliseconds,
     now: options.now,
+    log: options.log,
   })
   const server = createServer(app).listen(0, "127.0.0.1")
   await once(server, "listening")
@@ -337,6 +339,78 @@ describe("createPublicShareReader()", () => {
     expect((await request(root, { method: "HEAD" })).headers.location).toBe(mount)
     expect((await request("/previews/github/0901/1201")).status).toBe(404)
     expect(readObject).not.toHaveBeenCalled()
+  })
+
+  it("explains that a copied mount address opens only from its share link", async () => {
+    const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
+    const { writePolicy, open } = await writeShare({ "index.html": "root", "app.js": "app()" })
+    const revokedCookie = await open()
+    const page = `${mount}checkout?step=2`
+
+    const copied = await request(page, { headers: { "sec-fetch-dest": "document" } })
+    const htmlNavigation = await request(page, { headers: { accept: "text/html" } })
+    expect(copied.status).toBe(404)
+    expect(htmlNavigation.status).toBe(404)
+    for (const response of [copied, htmlNavigation]) {
+      const body = response.body.toString()
+      expect(body).toContain("This page only opens from its share link.")
+      expect(body).toContain(`<code>${origin}/s/</code>`)
+      expect(body).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/)
+      expect(body).not.toContain("901")
+      expect(response.headers["content-security-policy"]).toContain("frame-ancestors 'none'")
+      expect(response.headers["referrer-policy"]).toBe("no-referrer")
+      expect(response.headers["x-robots-tag"]).toContain("noindex")
+      expect(response.headers["cache-control"]).toBe("no-store")
+    }
+
+    // An unknown mount answers the same way, so the page reveals nothing about shares.
+    const unknown = await request("/previews/github/5/6/", {
+      headers: { "sec-fetch-dest": "document" },
+    })
+    expect(unknown.body.toString()).toBe(copied.body.toString())
+
+    // Subresources, other paths and a browser holding an inactive link's cookie keep their responses.
+    const asset = await request(`${mount}app.js`, { headers: { "sec-fetch-dest": "script" } })
+    expect(asset.status).toBe(404)
+    expect(asset.body.byteLength).toBeLessThan(20)
+    const other = await request("/elsewhere", { headers: { "sec-fetch-dest": "document" } })
+    expect(other.body.toString()).toContain("This shared prototype isn't available")
+    await writePolicy({ state: "revoked" })
+    const revoked = await request(page, { headers: documentHeaders(revokedCookie) })
+    expect(revoked.status).toBe(404)
+    expect(revoked.body.toString()).toContain("This shared prototype isn't available")
+  })
+
+  it("logs one privacy-safe line per request", async () => {
+    const entries: PublicShareAccessLog[] = []
+    const { request, writeShare } = await startReader({ log: (entry) => entries.push(entry) })
+    const { shareId, open } = await writeShare({ "index.html": "root" })
+    const cookie = await open()
+
+    await request(`${mount}?tab=private`, { headers: documentHeaders(cookie) })
+    await request(`${mount}missing.js`, { headers: assetHeaders(cookie) })
+    await request(mount, {
+      headers: { "sec-fetch-dest": "document", "x-forwarded-for": "203.0.113.9" },
+    })
+    await request("/health")
+    await request("/health", { headers: { host: "elsewhere.example" } })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(entries.map((entry) => ({ ...entry, durationMs: 0 }))).toEqual([
+      { method: "GET", status: 303, path: "/s", durationMs: 0 },
+      { method: "GET", status: 200, path: "mount", durationMs: 0 },
+      { method: "GET", status: 404, path: "mount", reason: "not-in-manifest", durationMs: 0 },
+      { method: "GET", status: 404, path: "mount", reason: "no-share-cookie", durationMs: 0 },
+      { method: "GET", status: 204, path: "health", durationMs: 0 },
+      { method: "GET", status: 404, path: "health", reason: "host", durationMs: 0 },
+    ])
+    expect(entries.every(({ durationMs }) => Number.isInteger(durationMs) && durationMs >= 0)).toBe(
+      true,
+    )
+    const logged = JSON.stringify(entries)
+    for (const secret of [shareId, "901", "1201", "private", "203.0.113.9", "open"]) {
+      expect(logged).not.toContain(secret)
+    }
   })
 
   it("serves only files listed in an opened share's manifest", async () => {

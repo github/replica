@@ -31,6 +31,7 @@ function exportLinkState(
     ...(statusLabel ? { statusLabel } : {}),
     ...(live ? {} : { unavailable: true }),
     canDelete: status !== "revoking",
+    copyHint: "Share this link, not the address shown after opening it.",
     ...(hasUrl && (status === "ready" || status === "pending")
       ? { password: { hasPassword, path: passwordPath } }
       : {}),

@@ -90,6 +90,7 @@ export const PasswordProtected: Story = {
       ...shareLink,
       url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
       protectedLabel: "Password protected",
+      copyHint: "Share this link, not the address shown after opening it.",
       password: { hasPassword: true, path: "/repositories/2001/prototypes/1/share-links/1" },
     },
     passwordLabels,

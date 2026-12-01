@@ -250,6 +250,7 @@ describe("Hub Build share links", () => {
       "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
     )
     expect(ready).toHaveTextContent("Password protected")
+    expect(ready).toHaveTextContent("Share this link, not the address shown after opening it.")
     fireEvent.click(within(ready).getByText("Password"))
     await router.settle(() =>
       fireEvent.click(within(ready).getByRole("button", { name: "Remove password" })),

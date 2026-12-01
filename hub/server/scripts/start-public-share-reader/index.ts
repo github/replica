@@ -19,6 +19,8 @@ const app = createPublicShareReader({
   origins: settings.origins,
   trustedProxyHops: settings.trustedProxyHops,
   readObject,
+  // One JSON line per request on standard output, without identifiers, cookies or addresses.
+  log: (entry) => process.stdout.write(`${JSON.stringify({ event: "request", ...entry })}\n`),
 })
 const server = createServer({ headersTimeout: 10_000, requestTimeout: 30_000 }, app)
 // Container liveness can use a TCP probe; HTTP routes require the HTTPS ingress host.

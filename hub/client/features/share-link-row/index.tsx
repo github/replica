@@ -62,6 +62,10 @@ export function ShareLinkRow({
             />
           )}
 
+          {shareLink.copyHint && !unavailableLabel ? (
+            <p className="share-link-item__hint">{shareLink.copyHint}</p>
+          ) : null}
+
           {children}
         </div>
       </div>

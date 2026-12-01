@@ -233,6 +233,7 @@ const exportPath =
 const exportLink = {
   ...shareLink,
   url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
+  copyHint: "Share this link, not the address shown after opening it.",
   password: { hasPassword: false, path: exportPath },
 }
 

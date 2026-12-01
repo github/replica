@@ -55,7 +55,15 @@
   outline-offset: -1px;
 }
 
-.share-link-item__status {
+.share-link-item__status,
+.share-link-item__hint {
   margin: 0;
   color: var(--hub-fg-muted);
+}
+
+/* Sits on its own line under the copy control and buttons, before any other full-width control. */
+.share-link-item__hint {
+  flex-basis: 100%;
+  order: 1;
+  font-size: var(--brand-text-size-100);
 }
