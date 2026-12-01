@@ -2,10 +2,8 @@ import { spawn } from "node:child_process"
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises"
 import path from "node:path"
 
+import { nodeImage } from "./constants.ts"
 import type { LocalReplicaBuildInput, LocalReplicaBuildResult } from "./types.ts"
-
-const nodeImage =
-  "node:24-bookworm@sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f"
 
 async function run(
   command: string,
