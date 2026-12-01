@@ -1,6 +1,6 @@
 # Working on Replica
 
-Replica contains Hub, a copyable prototype starter, the Copilot canvas extension, and the shared prototype build action. Hub is being rebuilt; local prototyping works, but hosted publishing and review are not available yet.
+Replica contains Hub, a copyable prototype starter, the Copilot canvas extension, and the shared prototype build action. Local prototyping works without Hub. The rebuilt Hub on `build/hub/new` supports configured sign-in, Build import and previews, reviews, and deployment, but it still awaits integration into `main`.
 
 ## Start here
 
@@ -29,12 +29,12 @@ Follow the [commit and PR conventions](CONTRIBUTING.md#commits-and-pull-requests
 
 ## Project boundaries
 
-- `hub/` starts a TypeScript Express API and React + Vite frontend, with PostgreSQL and Prisma for database development. Hosting and review features are not implemented. Sign-in and deployment choices are not decided. Shared canvas and Controls source stays under `hub/client/`. Read `hub/AGENTS.md` and [Hub architecture](hub/docs/architecture.md) before changing it.
+- `hub/` starts a TypeScript Express API and React + Vite frontend, with PostgreSQL and Prisma. Local development can use a fixed local identity and filesystem artifacts. Configured deployments can use GitHub or Microsoft Entra sign-in, import GitHub Actions Builds, host previews, and store reviews. Public sharing and the customer-operated decision runtime remain separate opt-ins. Shared canvas and Controls source stays under `hub/client/`. Read `hub/AGENTS.md` and [Hub architecture](hub/docs/architecture.md) before changing it.
 - `starter/` is the single source for the Vite + React app, `.agents/skills/`, and `.agents/context-templates/`. Product- and design-system-specific guidance belongs in consuming repositories.
 - `actions/build/` owns the artifact contract between prototype repositories and Hub.
 - `packages/learning/` owns the learning contracts, the memory provider and consolidator interfaces, the reference providers and consolidators, the conformance suite, and the `replica-learning` command. It is private repository source with no release yet. Read its `README.md` and [ADR 0001](docs/adr/0001-learning-extension-architecture.md) before changing it.
 
-The new Hub has one protected manual workflow for a named non-production Azure installation. It does not publish prototypes or provide a general release service. The starter follows `main` and has no separate release process. Start a new agent session after copying the starter so its local skills are discovered.
+The new Hub has one protected manual workflow for a named non-production Azure installation. That workflow deploys Hub; prototype publishing uses each repository's existing build workflow and Hub's Build import. Replica does not provide a general release or managed hosting service. The starter follows `main` and has no separate release process. Start a new agent session after copying the starter so its local skills are discovered.
 
 For requests to create a prototype repository or set up an existing repository for prototyping, read [prototype repository setup](docs/prototype-repository-setup.md) before acting. It owns target selection, starter installation, the fresh-session handoff, and the path from local preview to optional guidance, a team baseline, or Hub. On native Windows, follow its Git Bash instructions for starter creation.
 
