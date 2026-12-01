@@ -71,4 +71,4 @@ For documentation-only changes, review prose and links rather than running appli
 - Keep `HubThemeProvider` around application and Storybook content so portals inherit Brand and `--hub-*` tokens. Do not fix overlays to the light theme.
 - Keep sample data and UI callbacks in Storybook. Use tests against the application and API contracts for routing, permissions, and persistence.
 - Follow [Storybook requirements](docs/storybook.md#ui-changes-and-pull-request-evidence) for visual changes and PR screenshots, and [telemetry](docs/telemetry.md) for explicit spans and safe attributes.
-- Use the [root browser workflow](../AGENTS.md#browser-validation-and-playwright-fallback) and [browser validation workflow](../starter/.agents/skills/browser-canvas-validation/WORKFLOW.md) for rendered checks.
+- Use the [root browser workflow](../AGENTS.md#browser-validation-and-playwright-fallback) and [browser validation workflow](../starters/shared/.agents/skills/browser-canvas-validation/WORKFLOW.md) for rendered checks.

@@ -19,14 +19,17 @@ A local repository needs no GitHub credentials or Hub. If the user also requests
 
 When a reference app is supplied, retain it for the guidance and component work in step 4. A request to create the repository does not require a design-system questionnaire before copying the starter.
 
-## 2. Create the independent starter
+## 2. Choose and create the independent starter
+
+Read the [starter catalog](../starters/catalog.tsv) or run either script with `--list`. Each starter is a separate app with its own routing, dependencies, examples and design-system guidance; every copy also gets the shared Replica skills and setup instructions. Reuse an explicit choice from the conversation. Otherwise show the available names and descriptions and ask the user which app to start with. Do not infer the choice from a passing design-system reference. Commands without `--starter` select Minimal.
 
 Use Bash and Git for creation. On native Windows, use Git Bash from the full [Git for Windows](https://gitforwindows.org/) installation. In the GitHub Copilot app, choose **This computer** for a native Windows session, not a WSL environment. Git on `PATH` does not mean Git Bash is available. If Git Bash is missing, report that prerequisite instead of switching environments or installing it without approval.
 
 To use the starter from a local Replica checkout, run this from the checkout root in Bash (Git Bash on Windows):
 
 ```bash
-bash scripts/create-prototype-repo.sh "../my prototype"
+bash scripts/create-prototype-repo.sh --list
+bash scripts/create-prototype-repo.sh --starter minimal "../my prototype"
 ```
 
 To use the published starter without cloning Replica, download the installer. To try changes that are not published yet, use the checkout command above. The download needs `curl`, `tar`, and a writable current directory. Use the `curl` and `tar` that come with Git Bash on Windows.
@@ -38,8 +41,11 @@ curl -fLSs https://raw.githubusercontent.com/github/replica/main/scripts/install
 Read the downloaded script before running it:
 
 ```bash
-bash ./install-starter.sh "./my prototype"
+bash ./install-starter.sh --list
+bash ./install-starter.sh --starter minimal "./my prototype"
 ```
+
+Replace `minimal` with the chosen catalog ID.
 
 If the agent is in PowerShell or another shell that cannot run the Bash script, locate `bin\bash.exe` under the actual Git for Windows installation and invoke that executable directly. Do not use a bare `bash` or `bash.exe` from `PATH`; it may point to a different shell or WSL. For example, in PowerShell:
 
@@ -48,14 +54,14 @@ $gitBash = 'C:\Program Files\Git\bin\bash.exe' # Use your verified Git for Windo
 if (-not (Test-Path -LiteralPath $gitBash -PathType Leaf)) {
     throw 'Locate Git for Windows bin\bash.exe, or install Git for Windows with Git Bash.'
 }
-& $gitBash 'scripts/create-prototype-repo.sh' '..\my prototype'
+& $gitBash 'scripts/create-prototype-repo.sh' '--starter' 'minimal' '..\my prototype'
 ```
 
-Keep the script path and destination as separate arguments. For the reviewed download, pass `'./install-starter.sh'` and `'.\my prototype'` instead. If the script starts and returns an error, report the error. Do not retry it in another shell.
+Keep the script path, options and destination as separate arguments. For the reviewed download, pass `'./install-starter.sh'` and `'.\my prototype'` instead. If the script starts and returns an error, report the error. Do not retry it in another shell.
 
 Choose a destination that does not exist and whose parent directory exists. Both commands create an independent Git repository with one local commit on `main` and no remote. The commit gives Copilot a starting point for a worktree. If Git cannot make the commit, check your configured Git name, email, signing, or hooks and retry. Setup copies no Replica history, requires no GitHub credentials, and publishes nothing. Creation does not require or install Node.js or app dependencies. This does not change the [Linux requirements for local Hub Builds](../hub/docs/development.md#build-local-prototype-repositories).
 
-Before asking the user to accept the copied repository's Copilot app configuration, review `.github/github-app.yml` and the startup details in the copied `README.md`. Explain that session startup can install Copilot CLI globally when missing, install or enable the Replica plugin, and will run `npm ci`.
+Before asking the user to accept the copied repository's Copilot app configuration, review `.github/github-app.yml` and the startup details in the copied `REPLICA.md`. Explain that session startup can install Copilot CLI globally when missing, install or enable the Replica plugin, and will run `npm ci`.
 
 Open the new directory as a local folder in the Copilot app, then start a fresh session there. The app can create a worktree from the initial commit. Do not clone again. The session in the Replica checkout cannot discover the copied local skills.
 
@@ -69,7 +75,7 @@ Check `node --version` against `engines.node` in the copied `package.json`. Reus
 
 The fresh session does not receive the setup output, so ask the user to inspect it and report any failures before repeating setup. Copilot Startup uses the app's own command runner. On native Windows, successful creation or a terminal `npm ci` does not verify Startup. Dependency installation success does not prove that the current session loaded the canvas.
 
-Follow the copied README's **Connect the Replica canvas** and **Canvas preflight** sections for plugin activation and recovery. Complete that preflight before starting a preview. Use its **Run it** commands, reuse an existing responsive server when appropriate, and open the actual printed URL. Verify that the included app renders; a successful dependency install or HTTP response alone is not a rendered check.
+Follow the copied `REPLICA.md` **Connect the Replica canvas** and **Canvas preflight** sections for plugin activation and recovery. Complete that preflight before starting a preview. Use the selected app's README and package scripts for its run commands; do not assume another starter's routes or port. Reuse an existing responsive server when appropriate, and open the actual printed URL. Verify that the included app renders; a successful dependency install or HTTP response alone is not a rendered check.
 
 This milestone checks the existing starter page without building product UI. Report a missing runtime, unavailable canvas, or failed preview with its specific recovery step. Hub connection is not required for local preview.
 

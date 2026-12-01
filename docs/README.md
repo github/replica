@@ -23,7 +23,7 @@ Commits and pull requests follow the [contribution conventions](../CONTRIBUTING.
 - [Hub documentation](../hub/docs/README.md) covers the TypeScript API and frontend, local development, configured deployment, and current limits.
 - [Azure Hub installation](../infrastructure/README.md) covers Terraform, release ordering, ownership, and recovery.
 - [Installer terminal design](../infrastructure/docs/terminal-design.md) records working TUI patterns for layout, field feedback, progress, and resumable sessions.
-- [Starter instructions](../starter/AGENTS.md) and [setup guide](../starter/SETUP.md) cover the copyable prototype app and skills.
+- The [shared starter instructions](../starters/shared/REPLICA-AGENTS.md), [setup guide](../starters/shared/SETUP.md) and each app in the [starter catalog](../starters/catalog.tsv) cover the copyable prototype apps and skills.
 - [Build action setup](../CONTRIBUTING.md#replica-build-action) covers the shared action.
 - [Controls documentation](../hub/docs/prototype-controls.md) covers the shared engine and definition schema owned by Hub.
 - [Prototype canvas](../hub/docs/prototype-canvas.md) covers the Copilot plugin and injected Controls integration.

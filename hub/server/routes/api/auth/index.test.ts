@@ -751,6 +751,83 @@ describe("authenticationRoutes()", () => {
     })
   })
 
+  it("returns to the requested Hub page only in the browser that started sign-in", async () => {
+    const { dependencies, startSignIn, completeProof, admitSession } = routeDependencies()
+    const browserBinding = "b".repeat(32)
+    const destination = "/repositories/2001/prototypes/new?template=default&brief=a%3Ab"
+    startSignIn.mockResolvedValue({
+      authorizationUrl: "https://provider.example.test/authorize",
+      browserBinding,
+      expiresAt: new Date("2030-01-01T00:00:00Z"),
+    })
+    completeProof.mockResolvedValue({
+      purpose: "SIGN_IN",
+      proof: { authorizationAttemptId: "attempt-id", externalIdentityId: "identity-id" },
+    })
+    admitSession.mockResolvedValue({ expiresAt: new Date("2030-01-01T00:00:00Z") })
+
+    await withServer(dependencies, async (baseUrl) => {
+      const start = await fetch(`${baseUrl}/api/auth/github/start`, {
+        method: "POST",
+        headers: {
+          origin: dependencies.github!.signIn.applicationOrigin,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ return_to: destination }),
+        redirect: "manual",
+      })
+      const saved = start.headers
+        .getSetCookie()
+        .find((cookie) => cookie.startsWith("hub_sign_in_return="))
+        ?.split(";", 1)[0]
+      expect(saved).toBeTruthy()
+
+      function callback(binding: string) {
+        return fetch(
+          `${baseUrl}/api/auth/github/callback?code=provider-code&state=${"s".repeat(32)}`,
+          { headers: { cookie: `hub_auth_browser=${binding}; ${saved}` }, redirect: "manual" },
+        )
+      }
+      const returned = await callback(browserBinding)
+      const otherBrowser = await callback("o".repeat(32))
+
+      expect(returned.headers.get("location")).toBe(destination)
+      expect(otherBrowser.headers.get("location")).toBe("/?authentication=success")
+      for (const response of [returned, otherBrowser]) {
+        expect(response.headers.getSetCookie()).toContainEqual(
+          expect.stringMatching(/^hub_sign_in_return=;.*Max-Age=0/),
+        )
+      }
+    })
+  })
+
+  it("starts sign-in without saving an unsafe destination", async () => {
+    const { dependencies, startSignIn } = routeDependencies()
+    startSignIn.mockResolvedValue({
+      authorizationUrl: "https://provider.example.test/authorize",
+      browserBinding: "b".repeat(32),
+      expiresAt: new Date("2030-01-01T00:00:00Z"),
+    })
+
+    await withServer(dependencies, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/auth/github/start`, {
+        method: "POST",
+        headers: {
+          origin: dependencies.github!.signIn.applicationOrigin,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ return_to: "//outside.example/repositories" }),
+        redirect: "manual",
+      })
+
+      expect(response.status).toBe(303)
+      expect(response.headers.get("location")).toBe("https://provider.example.test/authorize")
+      expect(
+        response.headers.getSetCookie().some((cookie) => cookie.startsWith("hub_sign_in_return=")),
+      ).toBe(false)
+    })
+  })
+
   it.each(["github", "entra"] as const)(
     "issues a fresh host-only session on the HTTPS %s callback without Origin",
     async (provider) => {

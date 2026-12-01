@@ -360,7 +360,7 @@ The workflow builds the exact checked-out commit, pushes a commit-tagged image t
 
 Use the guided installer for the first infrastructure bootstrap and one-time database-role provisioning. The workflow is an update and release path; it does not create the state backend, foundation, PostgreSQL administrator credential, or temporary provisioning identity. A first workflow release may create the Hub app after the installer has completed bootstrap and database provisioning.
 
-Create the `hub-azure-development` GitHub Environment, require approval from the installation operators, and restrict deployment branches to the reviewed branch policy. Add an Entra application or user-assigned managed identity federated credential with:
+Create the `hub-azure-development` GitHub Environment, require approval from the installation operators, and restrict deployment branches to the reviewed branch policy. **Run workflow** accepts any branch or tag, and the workflow does not check the ref itself. Set the Environment's deployment branches and tags to **Selected branches and tags** and list only the reviewed branches; otherwise an approver could deploy any ref. Add an Entra application or user-assigned managed identity federated credential with:
 
 | Federated credential field | Value |
 | -------------------------- | ----- |
