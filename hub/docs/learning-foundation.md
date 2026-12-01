@@ -77,7 +77,7 @@ The Learnings page lists a repository's learnings under Suggested, Active, and R
 
 For example, before accepting a rejected suggestion again, an administrator can see which learnings it would replace and read any conflicting evidence. Hub counts sources it cannot display without revealing their text. It does not offer to accept a learning whose wording is unavailable. Edits support the same 4,000-character guidance limit as local learning mode.
 
-On Hub, repository administrators can open **Recent runs** to see whether a run is queued, running, finished, or failed. The list includes results and Copilot usage when available. Only repository administrators see follow-up instructions that identify private exports.
+Only repository administrators see follow-up instructions that identify private exports.
 
 Repository administrators can open **Settings** in the page header to manage review-comment and Pick & Polish note consent. Notes are off until a repository administrator enables them. Connected agents then submit the notes; Hub imports only new notes under the repository's grant and marks the repository due for learning.
 

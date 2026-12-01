@@ -47,37 +47,6 @@ export const RunConfirmation: Story = {
   },
 }
 
-export const RecentRuns: Story = {
-  args: {
-    data: {
-      ...data,
-      runHistory: {
-        credits: "0.021",
-        runs: [
-          {
-            id: 8,
-            state: "Running",
-            started: "Nov 10, 2026 · @octocat",
-            result: null,
-            usage: null,
-          },
-          {
-            id: 7,
-            state: "Finished",
-            started: "Nov 9, 2026 · Daily run",
-            result: "Comments analyzed: 4. Labeled: 2. Suggestions: 1.",
-            usage: "0.021 AI credits (1 request)",
-          },
-        ],
-      },
-    },
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByText("Recent runs · Running"))
-    await canvas.findByText("Run 7: Finished")
-  },
-}
-
 export const FailedLearningRun: Story = {
   args: {
     data: {
@@ -93,23 +62,7 @@ export const FailedLearningRun: Story = {
             }
           : day,
       ),
-      runHistory: {
-        credits: null,
-        runs: [
-          {
-            id: 8,
-            state: "Failed",
-            started: "Nov 27, 2026 · Daily run",
-            result: "Copilot could not finish this run. Try again.",
-            usage: null,
-          },
-        ],
-      },
     },
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByText("Recent runs · Failed"))
-    await canvas.findByText("Copilot could not finish this run. Try again.")
   },
 }
 

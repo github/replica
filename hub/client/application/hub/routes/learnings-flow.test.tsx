@@ -290,9 +290,7 @@ describe("Learnings frontend integration", () => {
       await screen.findByRole("link", { name: "Show a visible label above every form field." }),
     ).toBeVisible()
     expect(await screen.findByRole("button", { name: "Find learnings now" })).toBeVisible()
-    fireEvent.click(screen.getByText("Recent runs · Finished"))
-    expect(screen.getByText("Copilot usage: 0.0945 AI credits")).toBeVisible()
-    expect(screen.getByText("Copilot did not return a result.")).toBeVisible()
+    expect(screen.queryByText(/Recent runs/)).not.toBeInTheDocument()
   })
 
   it("shows migration redaction follow-ups to the repository administrator after reload", async () => {
@@ -904,8 +902,6 @@ describe("Learnings frontend integration", () => {
     expect(await screen.findByRole("heading", { name: "Browse learnings" })).toBeVisible()
     expect(screen.getByRole("group", { name: "Daily learning activity for 2026" })).toBeVisible()
     expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
-    expect(screen.queryByText(/Recent runs/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Copilot usage/)).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument()
   })
 
