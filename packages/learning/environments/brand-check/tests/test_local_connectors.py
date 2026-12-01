@@ -558,7 +558,7 @@ class LocalConnectorPersistenceTest(unittest.TestCase):
         self.assertEqual(update_failure.exception.category, "unavailable")
         self.assertTrue(update_failure.exception.retryable)
 
-    def test_deletion_retry_binding_survives_failure_after_receipt_write(self):
+    def test_deletion_retry_binding_survives_receipt_write_failure(self):
         bundle, state_directory, scope = _new_bundle(self)
         connector = bundle.connectors.privacy
         first_request = {
@@ -604,6 +604,50 @@ class LocalConnectorPersistenceTest(unittest.TestCase):
             )
 
         self.assertEqual(conflict.exception.code, "idempotency_conflict")
+
+    def test_candidate_delete_removes_staging_left_by_a_failed_put(self):
+        bundle, _, scope = _new_bundle(self)
+        connector = bundle.connectors.candidates
+        candidate = _candidate("staging-cleanup")
+        real_write = local_connectors._write_immutable
+        real_rmtree = local_connectors.shutil.rmtree
+
+        def fail_descriptor(path, data):
+            if path.name == connector.DESCRIPTOR:
+                raise OSError("candidate write unavailable")
+            return real_write(path, data)
+
+        def fail_staging_cleanup(path, *args, **kwargs):
+            if Path(path).name.startswith(f".{candidate.id}."):
+                raise OSError("candidate staging cleanup unavailable")
+            return real_rmtree(path, *args, **kwargs)
+
+        with mock.patch.object(
+            local_connectors,
+            "_write_immutable",
+            side_effect=fail_descriptor,
+        ), mock.patch.object(
+            local_connectors.shutil,
+            "rmtree",
+            side_effect=fail_staging_cleanup,
+        ), self.assertRaises(ConnectorError) as failed:
+            connector.put(candidate, _context(scope, "failed-candidate-put"))
+
+        self.assertEqual(failed.exception.code, "candidate_staging_unavailable")
+        self.assertTrue(
+            list(connector.candidates.glob(f".{candidate.id}.*")),
+            "the failed put should leave staging for deletion recovery",
+        )
+        self.assertTrue(
+            connector.delete(
+                candidate.id,
+                _context(scope, "delete-failed-candidate-staging"),
+            )
+        )
+        self.assertEqual(
+            list(connector.candidates.glob(f".{candidate.id}.*")),
+            [],
+        )
 
     def test_taskset_registration_reports_uncertain_commit_after_retry_write_failure(self):
         bundle, state_directory, scope = _new_bundle(self)

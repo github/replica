@@ -1587,13 +1587,17 @@ class LocalCandidateConnector(_ScopedConnector):
         directory = self.candidates / candidate_id
         deleting = self.candidates / f".delete-{candidate_id}"
         with self._lock:
-            if not directory.exists() and not deleting.exists():
+            staging = tuple(self.candidates.glob(f".{candidate_id}.*"))
+            if not directory.exists() and not deleting.exists() and not staging:
                 return False
             try:
                 if directory.exists():
                     os.replace(directory, deleting)
                     _sync_directory(self.candidates)
-                shutil.rmtree(deleting)
+                if deleting.exists():
+                    shutil.rmtree(deleting)
+                for staged in staging:
+                    shutil.rmtree(staged)
                 _sync_directory(self.candidates)
             except OSError as error:
                 raise ConnectorError(

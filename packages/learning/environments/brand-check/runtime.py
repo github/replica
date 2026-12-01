@@ -75,6 +75,7 @@ MAX_CREDITS = 1_000_000
 BUDGET_MODES = ("hard", "unmetered_local")
 ENVIRONMENTS = ("development", "test", "production")
 TASKSET_CACHE_LIMIT = 2
+DELETION_RECEIPT_DETAIL_LIMIT = 100
 _QUESTION_KEY = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 
@@ -166,6 +167,13 @@ class _Lifecycle:
         with self._lock:
             return any(
                 operation.phase == "cleanup_failed"
+                for operation in self._operations.values()
+            )
+
+    def has_kind(self, kind: str) -> bool:
+        with self._lock:
+            return any(
+                operation.kind == kind
                 for operation in self._operations.values()
             )
 
@@ -516,11 +524,13 @@ class LocalRuntime:
         claimed = ContentDigest("sha256", digest)
         bundle = _taskset_bundle(claimed, request)
         _normalize_created_at(bundle.manifest.get("createdAt"))
+        cancellation = Cancellation()
         context = self._operation_context(
             f"register_taskset_{uuid.uuid4().hex}",
             max_seconds=30,
             owner=RuntimeOwner("service", "decision-runtime"),
             idempotency_key=idempotency_key,
+            cancellation=cancellation,
         )
         registered = None
         provenance = _manifest_provenance(bundle.manifest, str(claimed))
@@ -537,12 +547,13 @@ class LocalRuntime:
             use_state="registering",
         )
         reservation_owned = False
+        cleanup_failed = False
         with self._lock:
+            self._assert_not_revoked(
+                provenance,
+                operation="taskset upload",
+            )
             try:
-                self._assert_not_revoked(
-                    provenance,
-                    operation="taskset upload",
-                )
                 try:
                     existing = self.connectors.privacy.get_copy(
                         reservation["id"], context
@@ -561,7 +572,23 @@ class LocalRuntime:
                             context=context,
                         )
                         reservation_owned = True
-                registered = self.connectors.tasksets.register(bundle, context)
+            except ConnectorError as error:
+                raise _runtime_connector_failure(error) from None
+            self._lifecycle.register(
+                context.operation_id,
+                kind="upload",
+                cancellation=cancellation,
+                phase="running",
+                taskset_digest=str(claimed),
+                provenance=provenance,
+            )
+        try:
+            registered = self.connectors.tasksets.register(bundle, context)
+            with self._lock:
+                self._assert_not_revoked(
+                    provenance,
+                    operation="taskset upload",
+                )
                 self.connectors.privacy.tombstone_copy(
                     reservation["id"],
                     state="active",
@@ -584,12 +611,21 @@ class LocalRuntime:
                     )
                 except ConnectorError:
                     pass
-            except ConnectorError as error:
+        except (ConnectorError, RuntimeFailure) as error:
+            with self._lock:
                 uncertain = registered
-                if error.code == "taskset_staging_unavailable":
+                if (
+                    isinstance(error, ConnectorError)
+                    and error.code == "taskset_staging_unavailable"
+                ):
                     self._privacy_recovery_error = error
+                    self._lifecycle.set_phase(
+                        context.operation_id, "cleanup_failed"
+                    )
+                    cleanup_failed = True
                 if (
                     uncertain is None
+                    and isinstance(error, ConnectorError)
                     and error.code == "taskset_registration_unavailable"
                 ):
                     try:
@@ -603,7 +639,10 @@ class LocalRuntime:
                             self._privacy_recovery_error = recovery_error
                 if uncertain is not None and (
                     uncertain.created
-                    or error.code == "taskset_registration_unavailable"
+                    or (
+                        isinstance(error, ConnectorError)
+                        and error.code == "taskset_registration_unavailable"
+                    )
                 ):
                     try:
                         conditional_delete = getattr(
@@ -615,9 +654,7 @@ class LocalRuntime:
                                 context=context,
                             )
                             if conditional_delete is not None
-                            else self.connectors.tasksets.delete(
-                                uncertain.reference, context
-                            )
+                            else False
                         )
                         if not deleted:
                             self.connectors.privacy.tombstone_copy(
@@ -647,6 +684,10 @@ class LocalRuntime:
                                     raise
                     except ConnectorError as cleanup_error:
                         self._privacy_recovery_error = cleanup_error
+                        self._lifecycle.set_phase(
+                            context.operation_id, "cleanup_failed"
+                        )
+                        cleanup_failed = True
                 elif registered is None and reservation_owned:
                     try:
                         self.connectors.privacy.tombstone_copy(
@@ -657,7 +698,16 @@ class LocalRuntime:
                         )
                     except ConnectorError as cleanup_error:
                         self._privacy_recovery_error = cleanup_error
+                        self._lifecycle.set_phase(
+                            context.operation_id, "cleanup_failed"
+                        )
+                        cleanup_failed = True
+            if isinstance(error, ConnectorError):
                 raise _runtime_connector_failure(error) from None
+            raise
+        finally:
+            if not cleanup_failed:
+                self._lifecycle.finish(context.operation_id)
         return {
             "schemaVersion": TASKSET_UPLOAD_SCHEMA,
             "digest": str(registered.digest),
@@ -720,6 +770,7 @@ class LocalRuntime:
         retention: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Revoke matching runtime use, remove copies, and return a durable receipt."""
+        self._refresh_taskset_staging_recovery()
         try:
             self._ensure_privacy_recovered()
         except RuntimeFailure:
@@ -782,7 +833,12 @@ class LocalRuntime:
 
     def deletion(self, deletion_id: str) -> dict[str, Any]:
         """Return one durable content-free deletion receipt."""
-        self._ensure_privacy_recovered()
+        self._refresh_taskset_staging_recovery()
+        try:
+            self._ensure_privacy_recovered()
+        except RuntimeFailure:
+            # The durable receipt still needs to expose pending recovery work.
+            pass
         context = self._operation_context(
             f"deletion_read_{uuid.uuid4().hex}",
             max_seconds=30,
@@ -790,7 +846,33 @@ class LocalRuntime:
         )
         try:
             receipt = dict(self.connectors.privacy.get_deletion(deletion_id, context))
-            if receipt["state"] != "completed":
+            needs_processing = receipt["state"] != "completed"
+            if not needs_processing:
+                copies = self._matching_copies(receipt["selectors"], context)
+                recorded = {
+                    item.get("runtimeCopyId"): item.get("state")
+                    for item in receipt.get("items", ())
+                    if isinstance(item, dict)
+                }
+                truncated = receipt.get("detailsTruncated") is True
+                needs_processing = any(
+                    not _copy_finalized(copy)
+                    or (
+                        not truncated
+                        and _receipt_copy_id(copy) not in recorded
+                        and copy["id"] not in recorded
+                    )
+                    or (
+                        (
+                            recorded.get(_receipt_copy_id(copy))
+                            if _receipt_copy_id(copy) in recorded
+                            else recorded.get(copy["id"])
+                        )
+                        not in (None, copy["useState"])
+                    )
+                    for copy in copies
+                )
+            if needs_processing:
                 try:
                     return self._process_deletion(receipt, context)
                 except ConnectorError as error:
@@ -817,21 +899,34 @@ class LocalRuntime:
             and isinstance(item.get("runtimeCopyId"), str)
             and item.get("state") in ("cancelled", "deleted", "retained")
         }
+        recovery_error = self._privacy_recovery_error
+        if recovery_error is not None:
+            pending.append(
+                {
+                    "kind": "recovery",
+                    "runtimeCopyId": "runtime-private-recovery",
+                    "code": recovery_error.code,
+                    "retryable": True,
+                }
+            )
         actionable = [
             copy
             for copy in copies
             if not _copy_finalized(copy)
         ]
         batch_ids = {
-            copy["id"] for copy in actionable[:100]
+            copy["id"]
+            for copy in actionable[:DELETION_RECEIPT_DETAIL_LIMIT]
         }
-        for copy in actionable[100:]:
+        if len(actionable) > DELETION_RECEIPT_DETAIL_LIMIT:
             pending.append(
                 {
-                    "kind": copy["kind"],
-                    "runtimeCopyId": _receipt_copy_id(copy),
+                    "kind": "batch",
+                    "runtimeCopyId": "remaining-copies",
                     "code": "deletion_batch_pending",
                     "retryable": True,
+                    "count": len(actionable)
+                    - DELETION_RECEIPT_DETAIL_LIMIT,
                 }
             )
 
@@ -949,11 +1044,32 @@ class LocalRuntime:
                         "retryable": True,
                     }
                 )
+            elif operation.kind == "upload":
+                pending.append(
+                    {
+                        "kind": "taskset",
+                        "runtimeCopyId": operation_id,
+                        "code": (
+                            "work_directory_cleanup_unavailable"
+                            if operation.phase == "cleanup_failed"
+                            else "operation_cancelling"
+                        ),
+                        "retryable": True,
+                    }
+                )
 
-        retention = receipt.get("retention")
+        retention = (
+            receipt.get("retention")
+            if _retention_active(receipt.get("retention"))
+            else None
+        )
         operations_pending = any(
             item["code"]
-            in ("operation_cancelling", "work_directory_cleanup_unavailable")
+            in (
+                "operation_cancelling",
+                "work_directory_cleanup_unavailable",
+                recovery_error.code if recovery_error is not None else "",
+            )
             for item in pending
         )
         deleted_candidate_references: set[str] = set()
@@ -1058,21 +1174,34 @@ class LocalRuntime:
                     pending.append(target)
 
         updated = dict(receipt)
-        updated["items"] = sorted(
+        all_items = sorted(
             items_by_id.values(),
             key=lambda item: (item["kind"], item["runtimeCopyId"]),
         )
-        updated["pendingItems"] = sorted(
+        all_pending = sorted(
             pending, key=lambda item: (item["kind"], item["runtimeCopyId"])
         )
-        updated["failures"] = sorted(
+        all_failures = sorted(
             failures, key=lambda item: (item["kind"], item["runtimeCopyId"])
+        )
+        updated["items"] = all_items[:DELETION_RECEIPT_DETAIL_LIMIT]
+        updated["pendingItems"] = all_pending[:DELETION_RECEIPT_DETAIL_LIMIT]
+        updated["failures"] = all_failures[:DELETION_RECEIPT_DETAIL_LIMIT]
+        updated["itemCounts"] = {
+            state: sum(item.get("state") == state for item in all_items)
+            for state in ("cancelled", "deleted", "retained")
+        }
+        updated["pendingCount"] = len(all_pending)
+        updated["failureCount"] = len(all_failures)
+        updated["detailsTruncated"] = any(
+            len(items) > DELETION_RECEIPT_DETAIL_LIMIT
+            for items in (all_items, all_pending, all_failures)
         )
         updated["updatedAt"] = _now()
         updated.pop("pending", None)
         updated["state"] = (
             "completed"
-            if not updated["pendingItems"] and not updated["failures"]
+            if not all_pending and not all_failures
             else "pending"
         )
         updated.setdefault("revokedAt", updated["updatedAt"])
@@ -1281,6 +1410,20 @@ class LocalRuntime:
             ):
                 self._privacy_recovery_error = None
 
+    def _refresh_taskset_staging_recovery(self) -> None:
+        if self._lifecycle.has_kind("upload"):
+            return
+        recover_staging = getattr(
+            self.local_connectors.tasksets, "recover_staging", None
+        )
+        if recover_staging is None:
+            return
+        try:
+            recover_staging()
+        except ConnectorError as error:
+            with self._lock:
+                self._privacy_recovery_error = error
+
     def _recover_private_work_directories(self) -> None:
         for operation_id in self._lifecycle.cleanup_failed():
             try:
@@ -1305,7 +1448,17 @@ class LocalRuntime:
             )
         except ConnectorError as error:
             raise _runtime_connector_failure(error) from None
-        self._revoked_selectors = [dict(receipt["selectors"]) for receipt in receipts]
+        with self._lock:
+            known = {
+                tuple(sorted(selectors.items()))
+                for selectors in self._revoked_selectors
+            }
+            for receipt in receipts:
+                selectors = dict(receipt["selectors"])
+                identity = tuple(sorted(selectors.items()))
+                if identity not in known:
+                    self._revoked_selectors.append(selectors)
+                    known.add(identity)
 
     def cancel(self, job_id: str, *, idempotency_key: str) -> dict[str, Any]:
         """Cooperatively cancel one queued or running job."""
@@ -1697,6 +1850,14 @@ class LocalRuntime:
                         self.connectors.privacy.put_copy(retry_copy, privacy_context)
                         retry_copy_created = True
                     else:
+                        if existing_retry.get("parentRuntimeCopyIds") != list(
+                            retry_copy["parentRuntimeCopyIds"]
+                        ):
+                            raise RuntimeFailure(
+                                "idempotency_conflict",
+                                "The idempotency key was reused for another candidate.",
+                                409,
+                            )
                         if existing_retry.get("useState") == "deleted":
                             self.connectors.privacy.tombstone_copy(
                                 retry_copy["id"],
@@ -1728,12 +1889,14 @@ class LocalRuntime:
                         deadline=context.deadline,
                         cancellation=context.cancellation,
                     )
-        except Exception:
+        except Exception as error:
             if retry_lock is not None:
                 self._release_inference_idempotency_lock(
                     idempotency_key,
                     retry_lock,
                 )
+            if isinstance(error, ConnectorError):
+                raise _runtime_connector_failure(error) from None
             raise
         work = self.state_directory / "work" / context.operation_id
         try:
@@ -1904,14 +2067,22 @@ class LocalRuntime:
                     }
                 )
             if retry_copy is not None:
+                activation_context = self._operation_context(
+                    f"inference_activate_{uuid.uuid4().hex}",
+                    max_seconds=30,
+                    owner=RuntimeOwner("service", "decision-runtime"),
+                )
                 with self._lock:
                     self._assert_not_revoked(provenance, operation="inference")
-                    self.connectors.privacy.tombstone_copy(
-                        retry_copy["id"],
-                        state="active",
-                        retention=retry_copy["retention"],
-                        context=context,
-                    )
+                    try:
+                        self.connectors.privacy.tombstone_copy(
+                            retry_copy["id"],
+                            state="active",
+                            retention=retry_copy["retention"],
+                            context=activation_context,
+                        )
+                    except ConnectorError as error:
+                        raise _runtime_connector_failure(error) from None
             with self._lock:
                 self._assert_not_revoked(provenance, operation="inference")
             inference_succeeded = True
@@ -2812,10 +2983,12 @@ class LocalRuntime:
                     for item in receipt.get("items", ())
                     if isinstance(item, dict)
                 }
+                truncated = receipt.get("detailsTruncated") is True
                 if receipt["state"] != "completed" or any(
                     not _copy_finalized(copy)
                     or (
-                        _receipt_copy_id(copy) not in recorded
+                        not truncated
+                        and _receipt_copy_id(copy) not in recorded
                         and copy["id"] not in recorded
                     )
                     or (
@@ -3494,6 +3667,10 @@ def _copy_receipt_item(
     *,
     retention: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    if retention is None and state == "retained":
+        saved_retention = copy.get("retention")
+        if isinstance(saved_retention, Mapping):
+            retention = saved_retention
     item = {
         "kind": copy["kind"],
         "runtimeCopyId": _receipt_copy_id(copy),
@@ -3559,7 +3736,6 @@ def _normalize_retention(
     if not isinstance(mode, str) or not mode:
         raise RuntimeFailure("invalid_input", "Retention needs a non-empty mode.")
     normalized = {"mode": mode}
-    aliases = {"retainUntil": "expiresAt", "policy": None}
     for key in ("reason", "legalReason", "authority", "expiresAt", "deletedAt"):
         candidate = source.get(key)
         if candidate is not None:
@@ -3593,7 +3769,6 @@ def _normalize_retention(
             )
     unknown = set(source) - {
         "mode",
-        "policy",
         "reason",
         "legalReason",
         "authority",

@@ -236,6 +236,29 @@ function digest(file) {
   return `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`
 }
 
+it("declares taskset provenance and retention for TypeScript consumers", () => {
+  const declarations = readFileSync(new URL("../index.d.mts", import.meta.url), "utf8")
+  const plan = declarations.match(
+    /export interface DecisionTaskPlan \{(?<body>[\s\S]*?)(?=\nexport interface DecisionTasksetManifest)/,
+  )?.groups?.body
+  const manifest = declarations.match(
+    /export interface DecisionTasksetManifest \{(?<body>[\s\S]*?)(?=\nexport declare const DECISION_MODEL_CATALOG)/,
+  )?.groups?.body
+
+  assert.match(plan, /\n  provenance: \{/)
+  for (const field of [
+    "exportDigest",
+    "purposes",
+    "grantIds",
+    "reviewDigests",
+    "evidenceDigests",
+  ])
+    assert.match(plan, new RegExp(`\\n    ${field}:`))
+  assert.match(manifest, /\n  provenance: DecisionTaskPlan\["provenance"\] & \{/)
+  assert.match(manifest, /\n    evidenceDigest:/)
+  assert.match(manifest, /\n  retention: \{ mode: "delete_on_withdrawal" \}/)
+})
+
 /** A consolidator that cites a reviewer's label on a comment instead of the comment itself. */
 const CITE_REVIEWER_LABELS = `
 export function createConsolidator(options, { createRecurrenceConsolidator }) {

@@ -8,6 +8,7 @@ import shutil
 import threading
 import time
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -153,7 +154,7 @@ class RuntimeDeletionTest(unittest.TestCase):
                     "evidenceDigest": EVIDENCE_DIGEST,
                 },
                 "retention": {
-                    "policy": "delete_on_withdrawal",
+                    "mode": "delete_on_withdrawal",
                     "expiresAt": "2026-12-19T00:00:00Z",
                 },
             }
@@ -376,7 +377,7 @@ class RuntimeDeletionTest(unittest.TestCase):
                 operation()
             self.assertEqual(blocked.exception.code, "deletion_revoked")
 
-    def test_expired_retained_copies_are_deleted_by_a_later_request(self):
+    def test_already_expired_retention_does_not_keep_newly_selected_bytes(self):
         digest, upload = taskset_upload(self.taskset_dir)
         runtime = LocalRuntime(
             self.state_dir,
@@ -388,51 +389,64 @@ class RuntimeDeletionTest(unittest.TestCase):
         runtime.register_taskset(
             digest,
             upload,
-            idempotency_key="upload-before-expired-retention",
+            idempotency_key="upload-before-expired-request",
         )
-        retained = runtime.request_deletion(
+
+        receipt = runtime.request_deletion(
             {"tasksetDigest": f"sha256:{digest}"},
             requested_by="privacy-operator",
-            reason="temporary legal hold",
+            reason="expired hold must not retain data",
             retention={
                 "mode": "retain",
-                "legalReason": "A temporary hold applied.",
+                "legalReason": "The temporary hold has ended.",
                 "expiresAt": "2026-01-01T00:00:00Z",
             },
-            idempotency_key="retain-until-expired",
-        )
-        self.assertEqual(retained["state"], "completed")
-        self.assertTrue((self.state_dir / "tasksets" / digest).is_dir())
-
-        deleted = runtime.request_deletion(
-            {"tasksetDigest": f"sha256:{digest}"},
-            requested_by="privacy-operator",
-            reason="retention expired",
-            idempotency_key="delete-after-retention-expired",
+            idempotency_key="already-expired-retention",
         )
 
-        self.assertEqual(deleted["state"], "completed")
-        self.assertTrue(deleted["items"])
-        self.assertTrue(all(item["state"] == "deleted" for item in deleted["items"]))
+        self.assertEqual(receipt["state"], "completed")
+        self.assertTrue(receipt["items"])
+        self.assertTrue(all(item["state"] == "deleted" for item in receipt["items"]))
         self.assertFalse((self.state_dir / "tasksets" / digest).exists())
-        disclosed = runtime.disclose({"tasksetDigest": f"sha256:{digest}"})
-        self.assertTrue(disclosed["items"])
-        self.assertTrue(
-            all(item["useState"] == "deleted" for item in disclosed["items"])
-        )
-        runtime.close()
-        reopened = LocalRuntime(
+
+    def test_completed_receipt_poll_deletes_bytes_after_retention_expires(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
             self.state_dir,
             None,
             environment="test",
             scope=RuntimeScope("tenant-one", "github/example"),
         )
-        self.addCleanup(reopened.close)
-        reconciled = reopened.deletion(retained["id"])
-        self.assertTrue(reconciled["items"])
-        self.assertTrue(
-            all(item["state"] == "deleted" for item in reconciled["items"])
+        self.addCleanup(runtime.close)
+        runtime.register_taskset(
+            digest,
+            upload,
+            idempotency_key="upload-before-short-retention",
         )
+        expires_at = (
+            datetime.now(timezone.utc) + timedelta(milliseconds=100)
+        ).isoformat().replace("+00:00", "Z")
+        retained = runtime.request_deletion(
+            {"tasksetDigest": f"sha256:{digest}"},
+            requested_by="privacy-operator",
+            reason="short retention window",
+            retention={
+                "mode": "retain",
+                "legalReason": "A short-lived hold applies.",
+                "expiresAt": expires_at,
+            },
+            idempotency_key="short-retention",
+        )
+        self.assertEqual(retained["state"], "completed")
+        self.assertTrue((self.state_dir / "tasksets" / digest).is_dir())
+        time.sleep(0.2)
+
+        expired = runtime.deletion(retained["id"])
+
+        self.assertEqual(expired["state"], "completed")
+        self.assertTrue(expired["items"])
+        self.assertTrue(all(item["state"] == "deleted" for item in expired["items"]))
+        self.assertFalse((self.state_dir / "tasksets" / digest).exists())
 
     def test_restart_honors_unexpired_retention_on_revoking_receipt(self):
         digest, upload = taskset_upload(self.taskset_dir)
@@ -512,6 +526,23 @@ class RuntimeDeletionTest(unittest.TestCase):
                         idempotency_key="invalid-" + str(len(str(retention))),
                     )
                 self.assertEqual(invalid.exception.code, "invalid_input")
+
+    def test_manifest_retention_policy_is_rejected_explicitly(self):
+        manifest_path = self.taskset_dir / "taskset.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["retention"]["policy"] = manifest["retention"].pop("mode")
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        with self.assertRaises(RuntimeFailure) as invalid:
+            LocalRuntime(
+                self.state_dir,
+                self.taskset_dir,
+                backends={"fixture": FixtureBackend()},
+                environment="test",
+                scope=RuntimeScope("tenant-one", "github/example"),
+            )
+
+        self.assertEqual(invalid.exception.code, "invalid_input")
 
     def test_refuses_missing_provenance_and_non_training_permission(self):
         digest, upload = taskset_upload(self.taskset_dir)
@@ -1243,6 +1274,191 @@ class RuntimeDeletionTest(unittest.TestCase):
         self.assertEqual(reopened_receipt["selectors"], completed["selectors"])
         self.assertEqual(reopened_receipt["items"], completed["items"])
 
+    def test_revocation_index_reload_merges_a_concurrent_deletion(self):
+        runtime = self._runtime()
+        real_create = runtime.connectors.privacy.create_deletion
+        real_list = runtime.connectors.privacy.list_deletions
+        stale_loaded = threading.Event()
+        release_stale = threading.Event()
+        failures = []
+
+        def create_deletion(record, context):
+            if context.idempotency_key == "failing-deletion":
+                raise ConnectorError(
+                    "deletion_receipt_unavailable",
+                    "Deletion storage is unavailable.",
+                    category="unavailable",
+                    retryable=True,
+                )
+            return real_create(record, context)
+
+        def stale_list(states, context):
+            snapshot = real_list(states, context)
+            stale_loaded.set()
+            if not release_stale.wait(5):
+                raise AssertionError("stale revocation load was not released")
+            return snapshot
+
+        def fail_request():
+            try:
+                runtime.request_deletion(
+                    {"grantId": "grant-unrelated"},
+                    requested_by="privacy-operator",
+                    reason="exercise recovery reload",
+                    idempotency_key="failing-deletion",
+                )
+            except Exception as failure:
+                failures.append(failure)
+
+        with mock.patch.object(
+            runtime.connectors.privacy,
+            "create_deletion",
+            side_effect=create_deletion,
+        ), mock.patch.object(
+            runtime.connectors.privacy,
+            "list_deletions",
+            side_effect=stale_list,
+        ):
+            failing = threading.Thread(target=fail_request)
+            failing.start()
+            self.assertTrue(stale_loaded.wait(5))
+            revoked = runtime.request_deletion(
+                {"exportId": EXPORT_ID},
+                requested_by="privacy-operator",
+                reason="concurrent consent withdrawal",
+                idempotency_key="concurrent-deletion",
+            )
+            release_stale.set()
+            failing.join(5)
+
+        self.assertEqual(revoked["state"], "completed")
+        self.assertEqual(len(failures), 1)
+        self.assertIsInstance(failures[0], RuntimeFailure)
+        with self.assertRaises(RuntimeFailure) as blocked:
+            runtime.submit(
+                backend="fixture",
+                max_updates=1,
+                max_seconds=5,
+                max_credits=1,
+            )
+        self.assertEqual(blocked.exception.code, "deletion_revoked")
+
+    def test_large_copy_inventory_keeps_receipt_details_bounded(self):
+        runtime = self._runtime()
+        context = runtime._operation_context(
+            "seed-large-copy-inventory",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "test"),
+        )
+        mounted = next(
+            item
+            for item in runtime.disclose({"exportId": EXPORT_ID})["items"]
+            if item["kind"] == "taskset"
+        )
+        for index in range(250):
+            runtime.connectors.privacy.put_copy(
+                {
+                    **mounted,
+                    "id": f"copy_large_{index:04d}",
+                    "kind": "inference",
+                    "runtimeCopyId": f"inference:fixture:{index:064x}",
+                    "storage": {
+                        "connector": "fixture",
+                        "reference": f"inference:fixture:{index:064x}",
+                    },
+                    "parentRuntimeCopyIds": [mounted["id"]],
+                },
+                context,
+            )
+
+        receipt = runtime.request_deletion(
+            {"exportId": EXPORT_ID},
+            requested_by="privacy-operator",
+            reason="retain a large inventory",
+            retention={
+                "mode": "retain",
+                "legalReason": "A documented hold applies.",
+                "expiresAt": (
+                    datetime.now(timezone.utc) + timedelta(days=3650)
+                )
+                .isoformat()
+                .replace("+00:00", "Z"),
+            },
+            idempotency_key="retain-large-inventory",
+        )
+
+        self.assertLessEqual(len(receipt["items"]), 100)
+        self.assertLessEqual(len(receipt["pendingItems"]), 100)
+        self.assertEqual(receipt["itemCounts"]["retained"], 100)
+        self.assertEqual(
+            next(
+                item["count"]
+                for item in receipt["pendingItems"]
+                if item["code"] == "deletion_batch_pending"
+            ),
+            151,
+        )
+
+        continued = runtime.deletion(receipt["id"])
+
+        self.assertLessEqual(len(continued["items"]), 100)
+        self.assertLessEqual(len(continued["pendingItems"]), 100)
+        self.assertTrue(continued["detailsTruncated"])
+        self.assertEqual(continued["itemCounts"]["retained"], 200)
+        self.assertEqual(
+            next(
+                item["count"]
+                for item in continued["pendingItems"]
+                if item["code"] == "deletion_batch_pending"
+            ),
+            51,
+        )
+        completed = runtime.deletion(receipt["id"])
+        self.assertEqual(completed["state"], "completed")
+        repeated = runtime.deletion(receipt["id"])
+        self.assertEqual(repeated["version"], completed["version"])
+
+    def test_retained_receipt_item_preserves_copy_retention_metadata(self):
+        runtime = self._runtime()
+        context = runtime._operation_context(
+            "retain-copy-before-overlap",
+            max_seconds=30,
+            owner=RuntimeOwner("service", "test"),
+        )
+        copy = next(
+            item
+            for item in runtime.disclose({"exportId": EXPORT_ID})["items"]
+            if item["kind"] == "taskset"
+        )
+        retention = {
+            "mode": "retain",
+            "reason": "A records hold applies.",
+            "legalReason": "A records hold applies.",
+            "authority": "legal@example.com",
+            "expiresAt": "2027-01-01T00:00:00Z",
+        }
+        runtime.connectors.privacy.tombstone_copy(
+            copy["id"],
+            state="retained",
+            retention=retention,
+            context=context,
+        )
+
+        receipt = runtime.request_deletion(
+            {"exportId": EXPORT_ID},
+            requested_by="privacy-operator",
+            reason="overlapping withdrawal",
+            idempotency_key="overlapping-retained-copy",
+        )
+
+        retained = next(
+            item
+            for item in receipt["items"]
+            if item["runtimeCopyId"] == copy["runtimeCopyId"]
+        )
+        self.assertEqual(retained["state"], "retained")
+        self.assertEqual(retained["retention"], retention)
+
     def test_partial_connector_failure_stays_retryable_and_completes_after_restart(self):
         runtime = self._runtime()
         finished = self._train(runtime)
@@ -1699,6 +1915,137 @@ class RuntimeDeletionTest(unittest.TestCase):
 
         self.assertEqual(failed.exception.code, "privacy_unavailable")
         self.assertFalse((self.state_dir / "tasksets" / digest).exists())
+
+    def test_uncertain_upload_keeps_a_public_connectors_claimed_taskset(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(runtime.close)
+        runtime.register_taskset(
+            digest,
+            upload,
+            idempotency_key="accepted-public-connector-upload",
+        )
+        original = runtime.connectors.tasksets
+
+        class PublicTasksetConnector:
+            def register(self, bundle, context):
+                original.register(bundle, context)
+                raise ConnectorError(
+                    "taskset_registration_unavailable",
+                    "The registration result was unavailable.",
+                    category="unavailable",
+                    retryable=True,
+                )
+
+            def resolve(self, reference, context):
+                return original.resolve(reference, context)
+
+            def delete(self, reference, context):
+                return original.delete(reference, context)
+
+        runtime.connectors = replace(
+            runtime.connectors,
+            tasksets=PublicTasksetConnector(),
+        )
+
+        with self.assertRaises(RuntimeFailure) as uncertain:
+            runtime.register_taskset(
+                digest,
+                upload,
+                idempotency_key="uncertain-public-connector-upload",
+            )
+
+        self.assertEqual(uncertain.exception.code, "taskset_registration_unavailable")
+        resolved = original.resolve(
+            f"uploaded-taskset:{digest}",
+            runtime._operation_context(
+                "resolve-public-connector-upload",
+                max_seconds=30,
+                owner=RuntimeOwner("service", "test"),
+            ),
+        )
+        self.assertEqual(str(resolved.digest), f"sha256:{digest}")
+
+    def test_taskset_upload_releases_runtime_lock_and_deletion_tracks_it(self):
+        digest, upload = taskset_upload(self.taskset_dir)
+        runtime = LocalRuntime(
+            self.state_dir,
+            None,
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(runtime.close)
+        started = threading.Event()
+        release = threading.Event()
+        uploaded = []
+        upload_failures = []
+        receipts = []
+        deletion_failures = []
+        original_register = runtime.connectors.tasksets.register
+
+        def block_registration(bundle, context):
+            started.set()
+            if not release.wait(5):
+                raise AssertionError("taskset upload was not released")
+            return original_register(bundle, context)
+
+        def register():
+            try:
+                uploaded.append(
+                    runtime.register_taskset(
+                        digest,
+                        upload,
+                        idempotency_key="slow-taskset-upload",
+                    )
+                )
+            except Exception as failure:
+                upload_failures.append(failure)
+
+        def delete():
+            try:
+                receipts.append(
+                    runtime.request_deletion(
+                        {"exportId": EXPORT_ID},
+                        requested_by="privacy-operator",
+                        reason="withdraw during taskset upload",
+                        idempotency_key="delete-during-taskset-upload",
+                    )
+                )
+            except Exception as failure:
+                deletion_failures.append(failure)
+
+        with mock.patch.object(
+            runtime.connectors.tasksets,
+            "register",
+            side_effect=block_registration,
+        ):
+            upload_thread = threading.Thread(target=register)
+            deletion_thread = threading.Thread(target=delete)
+            upload_thread.start()
+            self.assertTrue(started.wait(5))
+            deletion_thread.start()
+            try:
+                deletion_thread.join(0.5)
+                self.assertFalse(
+                    deletion_thread.is_alive(),
+                    "deletion should not wait for bulk connector upload work",
+                )
+                self.assertEqual(deletion_failures, [])
+                self.assertEqual(receipts[0]["state"], "pending")
+            finally:
+                release.set()
+                upload_thread.join(5)
+                deletion_thread.join(5)
+
+        self.assertEqual(uploaded, [])
+        self.assertEqual(len(upload_failures), 1)
+        self.assertIsInstance(upload_failures[0], RuntimeFailure)
+        self.assertEqual(upload_failures[0].code, "operation_cancelled")
 
     def test_inventory_failure_does_not_delete_a_preexisting_uploaded_taskset(self):
         digest, upload = taskset_upload(self.taskset_dir)
@@ -2305,6 +2652,41 @@ class RuntimeDeletionTest(unittest.TestCase):
         )
         completed = self._wait_for_deletion(runtime, requested["id"])
         self.assertEqual(completed["state"], "completed")
+
+    def test_taskset_staging_cleanup_failure_keeps_receipt_polling_pending(self):
+        runtime = self._runtime()
+        staging = self.state_dir / "tasksets" / ".register-orphaned"
+        staging.mkdir()
+        (staging / "private-taskset.json").write_text("private", encoding="utf-8")
+        unavailable = ConnectorError(
+            "taskset_staging_unavailable",
+            "Staged taskset data could not be removed.",
+            category="unavailable",
+            retryable=True,
+        )
+
+        with mock.patch.object(
+            runtime.connectors.tasksets,
+            "recover_staging",
+            side_effect=unavailable,
+        ):
+            receipt = runtime.request_deletion(
+                {"exportId": EXPORT_ID},
+                requested_by="privacy-operator",
+                reason="withdraw while staged bytes remain",
+                idempotency_key="delete-with-staged-taskset",
+            )
+            polled = runtime.deletion(receipt["id"])
+
+        self.assertEqual(receipt["state"], "pending")
+        self.assertEqual(polled["state"], "pending")
+        self.assertIn(
+            "taskset_staging_unavailable",
+            {item["code"] for item in polled["pendingItems"]},
+        )
+        completed = self._wait_for_deletion(runtime, receipt["id"])
+        self.assertEqual(completed["state"], "completed")
+        self.assertFalse(staging.exists())
         self.assertEqual(completed["pendingItems"], [])
 
     def test_created_at_is_normalized_in_disclosure_metadata(self):
@@ -2496,6 +2878,124 @@ class RuntimeDeletionTest(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIsInstance(failures[0], RuntimeFailure)
         self.assertEqual(failures[0].code, "idempotency_conflict")
+
+    def test_failed_inference_retry_cannot_cross_a_later_promotion(self):
+        failed = self._control("lineage-inference-failed")
+        runtime = LocalRuntime(
+            self.state_dir,
+            self.taskset_dir,
+            backends={"fixture": FailOnceInferenceBackend(failed)},
+            environment="test",
+            scope=RuntimeScope("tenant-one", "github/example"),
+        )
+        self.addCleanup(failed.unlink, missing_ok=True)
+        self.addCleanup(runtime.close)
+        first = self._train(runtime)
+        runtime.promote(
+            first["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=0,
+            idempotency_key="promote-before-lineage-failure",
+        )
+        with self.assertRaises(RuntimeFailure) as initial:
+            runtime.evaluate(
+                self._evaluation(),
+                idempotency_key="failed-lineage-retry",
+            )
+        self.assertEqual(initial.exception.code, "inference_failed")
+        second = self._train_distinct_candidate(runtime)
+        runtime.promote(
+            second["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=1,
+            idempotency_key="promote-after-lineage-failure",
+        )
+
+        with self.assertRaises(RuntimeFailure) as conflict:
+            runtime.evaluate(
+                self._evaluation(),
+                idempotency_key="failed-lineage-retry",
+            )
+
+        self.assertEqual(conflict.exception.code, "idempotency_conflict")
+
+    def test_inference_reservation_connector_error_is_a_stable_runtime_failure(self):
+        runtime = self._runtime()
+        finished = self._train(runtime)
+        runtime.promote(
+            finished["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=0,
+            idempotency_key="promote-before-reservation-failure",
+        )
+        real_get = runtime.connectors.privacy.get_copy
+        calls = 0
+
+        def fail_retry_reservation(copy_id, context):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise ConnectorError(
+                    "privacy_unavailable",
+                    "Privacy storage is unavailable.",
+                    category="unavailable",
+                    retryable=True,
+                )
+            return real_get(copy_id, context)
+
+        with mock.patch.object(
+            runtime.connectors.privacy,
+            "get_copy",
+            side_effect=fail_retry_reservation,
+        ), self.assertRaises(RuntimeFailure) as failed:
+            runtime.evaluate(
+                self._evaluation(),
+                idempotency_key="reservation-connector-failure",
+            )
+
+        self.assertEqual(failed.exception.code, "privacy_unavailable")
+        self.assertEqual(failed.exception.status, 503)
+        self.assertEqual(runtime._inference_idempotency_locks, {})
+
+    def test_inference_activation_connector_error_is_a_stable_runtime_failure(self):
+        runtime = self._runtime()
+        finished = self._train(runtime)
+        runtime.promote(
+            finished["candidateId"],
+            promoted_by="privacy-operator",
+            expected_generation=0,
+            idempotency_key="promote-before-activation-failure",
+        )
+        real_tombstone = runtime.connectors.privacy.tombstone_copy
+
+        def fail_inference_activation(copy_id, *, state, retention, context):
+            if state == "active":
+                raise ConnectorError(
+                    "privacy_unavailable",
+                    "Privacy storage is unavailable.",
+                    category="unavailable",
+                    retryable=True,
+                )
+            return real_tombstone(
+                copy_id,
+                state=state,
+                retention=retention,
+                context=context,
+            )
+
+        with mock.patch.object(
+            runtime.connectors.privacy,
+            "tombstone_copy",
+            side_effect=fail_inference_activation,
+        ), self.assertRaises(RuntimeFailure) as failed:
+            runtime.evaluate(
+                self._evaluation(),
+                idempotency_key="activation-connector-failure",
+            )
+
+        self.assertEqual(failed.exception.code, "privacy_unavailable")
+        self.assertEqual(failed.exception.status, 503)
+        self.assertEqual(runtime._inference_idempotency_locks, {})
 
     def test_inference_work_directory_failure_releases_retry_and_cancellation_state(self):
         runtime = self._runtime()
@@ -2915,6 +3415,47 @@ class RuntimeDeletionTest(unittest.TestCase):
         finished = self._wait_for_job(runtime, job["id"])
         self.assertEqual(finished["state"], "succeeded")
         return finished
+
+    def _train_distinct_candidate(self, runtime):
+        second_taskset = write_taskset(
+            self,
+            [
+                make_task(10, answer=False),
+                make_task(11, split="test", answer=False),
+            ],
+        )
+        second_manifest_path = second_taskset / "taskset.json"
+        second_manifest = json.loads(second_manifest_path.read_text(encoding="utf-8"))
+        first_manifest = json.loads(
+            (self.taskset_dir / "taskset.json").read_text(encoding="utf-8")
+        )
+        second_manifest.update(
+            {
+                "exportId": first_manifest["exportId"],
+                "provenance": first_manifest["provenance"],
+                "retention": first_manifest["retention"],
+            }
+        )
+        second_manifest_path.write_text(json.dumps(second_manifest), encoding="utf-8")
+        digest, upload = taskset_upload(second_taskset)
+        runtime.register_taskset(
+            digest,
+            upload,
+            idempotency_key="register-distinct-candidate-taskset",
+        )
+        candidate = self._wait_for_job(
+            runtime,
+            runtime.submit(
+                backend="fixture",
+                max_updates=8,
+                max_seconds=5,
+                max_credits=8,
+                taskset_digest=f"sha256:{digest}",
+                idempotency_key="train-distinct-candidate",
+            )["id"],
+        )
+        self.assertEqual(candidate["state"], "succeeded")
+        return candidate
 
     def _evaluation(self):
         task = make_task(99, split="test", answer=True)

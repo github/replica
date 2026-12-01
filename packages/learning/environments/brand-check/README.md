@@ -348,7 +348,7 @@ docker compose --profile demo up --build \
   --abort-on-container-exit --exit-code-from lifecycle-demo
 ```
 
-The demo uploads a synthetic taskset, trains and promotes the fixture candidate, discloses its runtime copies, withdraws the training grant, verifies that inference is refused, and exits only after the deletion receipt is `completed`.
+Run the demo with a new, empty `REPLICA_RUNTIME_STATE_DIR` each time. It promotes from generation zero and permanently revokes its fixed synthetic grant, so rerunning it against existing runtime state intentionally conflicts. The demo uploads a synthetic taskset, trains and promotes the fixture candidate, discloses its runtime copies, withdraws the training grant, verifies that inference is refused, and exits only after the deletion receipt is `completed`.
 
 ### Replace the infrastructure
 
@@ -387,7 +387,7 @@ The single-node runtime preserves its HTTP API and lifecycle behavior while ever
 - Model-serving caches, trainer caches, downloaded base models, external model registries, snapshots, backups, and provider logs are outside the reference runtime's connectors. Operators must inventory and clear customer-derived adapters, prompts, embeddings, compiled artifacts, and cache entries there. A shared unmodified base model may be retained only when it contains no customer training data; any merged or fine-tuned weights are a derived copy and must be disclosed and deleted or explicitly retained.
 - Connector implementations must return stable, scope-safe references; implement exact enumeration, deletion, and retention tombstones; make retries idempotent; and keep receipts free of screenshots, learning text, labels, prompts, adapter bytes, and raw evidence.
 - The runtime state contains adapters, evaluation reports, job errors, the promotion pointer, `credentials/local.key`, and the append-only `observability/usage.jsonl` usage and cost log. Back it up or delete it under the customer's retention rules. Candidate files and the local credential key are created read-only and never updated in place. The runtime does not rotate or prune the usage log; the operator must do that while the runtime is stopped.
-- The runtime token authorizes training, promotion, candidate reads, and inference. Keep it in a protected file or secret store and pass it through the environment, not the command line or image.
+- The runtime token authorizes training, promotion, candidate reads, inference, disclosure, and deletion. A client holding it can permanently revoke matching runtime use and remove connector-backed copies. Keep it in a protected file or secret store and pass it through the environment, not the command line or image.
 - The service uses plain HTTP. Bind it to localhost as shown, or put customer-operated TLS and authentication in front of it before another host can connect.
 - A backend is trusted code. The reference runtime checks the taskset first and bounds time and updates, but a later model backend can read the screenshots and return candidate artifacts.
 
