@@ -50,7 +50,7 @@ The GitHub import worker can publish newly imported, compatible `proto/*` Builds
 On the import worker, set `HUB_PRIVATE_PREVIEW_WRITE_ENABLED=true` and set `HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID` to one or more comma-separated numeric GitHub repository IDs. Set only the destination that matches the ordinary artifact provider:
 
 - **Azure Blob:** Set `HUB_PRIVATE_PREVIEW_WRITE_CONTAINER` to a dedicated container such as `private-preview-artifacts`. The writer uses the ordinary Azure storage account and worker managed identity. Give it create and read access to the private container, not overwrite, list, or delete access. Give the reader's identity read-only access to that container without blob listing. The [Azure setup wizard](../../infrastructure/README.md#private-prototype-service) configures these settings and grants.
-- **Local filesystem:** Set `HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY` to an absolute [Linux filesystem directory](#local-filesystem). Provision separate directories for ordinary artifacts and private previews. Neither directory may contain the other or expose its files through a bind mount. Give the writer permission to write to the preview directory. Mount only that directory read-only in the reader, and set the reader's `ARTIFACT_STORAGE_PROVIDER=filesystem` and `ARTIFACT_STORAGE_DIRECTORY` to its path in the reader.
+- **Local filesystem:** Set `HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY` to an absolute [Linux filesystem directory](#local-filesystem). Provision separate directories for ordinary artifacts and private previews. Neither directory may contain the other or expose its files through a bind mount. Give the writer permission to write to the preview directory. The writer creates files with owner-only permissions (`0600`), so run the reader with the same numeric filesystem user ID as the writer, including across containers. Mount only the preview directory read-only in the reader, and set the reader's `ARTIFACT_STORAGE_PROVIDER=filesystem` and `ARTIFACT_STORAGE_DIRECTORY` to its path in the reader.
 
 The on-demand worker validates writer settings before accepting jobs; invalid settings stop it at startup. Setup and the scheduled worker do not need writer settings.
 
@@ -74,7 +74,7 @@ A nonzero exit means replay could not confirm readiness. A publication warning i
 | Reason | What to check |
 | ------ | ------------- |
 | `database-error` | Restore database access before retrying. |
-| `source-unavailable`, `destination-unavailable` | Confirm the worker identity can read the source and create and read objects in the dedicated destination. Retry after restoring access. |
+| `source-unavailable`, `destination-unavailable` | Confirm the worker can read the source and create and read objects in the dedicated destination. For filesystem storage, check that the ordinary and preview paths point to separate directories on disk, even when bind mounts give them different paths in the container. Fix the mounts or permissions before retrying. |
 | `invalid-package`, `source-missing`, `source-mismatch` | Investigate the retained package and its recorded metadata. Do not rebuild over an existing Build or edit its import records. |
 | `destination-conflict` | The destination has different bytes at the expected key. Leave the preview unavailable and investigate without overwriting the object. |
 
