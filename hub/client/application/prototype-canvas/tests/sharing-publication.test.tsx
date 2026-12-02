@@ -39,8 +39,9 @@ describe("App()", () => {
     view.unmount()
   })
 
-  it("shares ordinary settings without including app-owned values from active or unvisited pages", async () => {
+  it("stores and shares ordinary edits without app-owned values from active or unvisited pages", async () => {
     const sharedSettings = { "rc.navigation.tab": '"Summary"', "rc.unvisited.tab": '"Review"' }
+    const editedSettings = { ...sharedSettings, "rc.navigation.tab": '"Activity"' }
     const savedQuery = new URLSearchParams({
       ...sharedSettings,
       "rc.unvisited.page": '"/legacy"',
@@ -109,10 +110,14 @@ describe("App()", () => {
     const values = { page: "/linked", tab: "Details" }
     const inactiveDeclaration = { ...declaration, scope: "unvisited", container: "#unvisited" }
     let sequence = 0
-    vi.spyOn(frame, "postMessage").mockImplementation((data: unknown) => {
+    const post = vi.spyOn(frame, "postMessage").mockImplementation((data: unknown) => {
       if (!controlsEnvelope(data) || !["hello", "command"].includes(data.type)) return
       if (data.command?.operation === "restore" && typeof data.command.values?.tab === "string")
         values.tab = data.command.values.tab
+      if (data.command?.operation === "update" && typeof data.command.value === "string") {
+        if (data.command.id === "page") values.page = data.command.value
+        if (data.command.id === "tab") values.tab = data.command.value
+      }
       const { protocol, version, epoch, requestId } = data
       const reply: ControlsEnvelope = {
         protocol,
@@ -149,7 +154,18 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Options" }))
     const tab = await screen.findByRole("textbox", { name: "Tab" })
     await waitFor(() => expect(tab).toHaveValue("Summary"))
-    expect(screen.getByRole("textbox", { name: "Page" })).toHaveValue("/linked")
+    const page = screen.getByRole("textbox", { name: "Page" })
+    expect(page).toHaveValue("/linked")
+
+    fireEvent.change(page, { target: { value: "/edited" } })
+    await waitFor(() => expect(values.page).toBe("/edited"))
+    fireEvent.change(tab, { target: { value: "Activity" } })
+    await waitFor(() => {
+      const queries = post.mock.calls.flatMap(([data]) =>
+        controlsEnvelope(data) && data.command?.operation === "url" ? [data.command.query] : [],
+      )
+      expect(Object.fromEntries(new URLSearchParams(queries.at(-1)))).toEqual(editedSettings)
+    })
 
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     fireEvent.click(await screen.findByRole("button", { name: "Open Review, Build #1" }))
@@ -159,7 +175,7 @@ describe("App()", () => {
       if (typeof body !== "string") throw new Error("Expected a published share link request.")
       return JSON.parse(body) as { controlsQuery?: string }
     })
-    expect(Object.fromEntries(new URLSearchParams(payload.controlsQuery))).toEqual(sharedSettings)
+    expect(Object.fromEntries(new URLSearchParams(payload.controlsQuery))).toEqual(editedSettings)
     view.unmount()
   })
 
