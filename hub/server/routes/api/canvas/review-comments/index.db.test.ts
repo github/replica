@@ -108,17 +108,20 @@ async function pairCanvas(root: string) {
   const permission = { value: "admin" as "none" | "read" | "admin" }
   /** Runs after a delete request is authorized and before its review transaction starts. */
   const beforeDelete = { run: () => Promise.resolve() }
-  const product = Object.assign(
-    createProductRouteDependencies({
-      withReviewCommentDeleteLock: async (operation) => {
-        await beforeDelete.run()
-        return operation()
-      },
-    }),
-    {
-      getRepositoryPermission: vi.fn(() => Promise.resolve(permission.value)),
+  /** Stored repository access, which reads recheck after loading review data. */
+  const visibility = { value: true }
+  const dependencies = createProductRouteDependencies({
+    withReviewCommentDeleteLock: async (operation) => {
+      await beforeDelete.run()
+      return operation()
     },
-  )
+  })
+  const product = Object.assign(dependencies, {
+    getRepositoryPermission: vi.fn(() => Promise.resolve(permission.value)),
+  })
+  const isRepositoryVisible = product.isRepositoryVisible.bind(product)
+  product.isRepositoryVisible = async (viewer, repositoryId) =>
+    visibility.value && (await isRepositoryVisible(viewer, repositoryId))
   server.on(
     "request",
     createApp({ authentication, product, logger: createLogger({ level: "silent" }) }),
@@ -189,6 +192,7 @@ async function pairCanvas(root: string) {
     },
     extension,
     permission,
+    visibility,
     beforeDelete,
     repository,
     prototype,
@@ -767,6 +771,27 @@ it("gives a discovered but unregistered branch an empty feed so local drafts sta
         body: { review_comment: { build_number: 1, body: "Not yet", anchor } },
       }),
     ).rejects.toMatchObject({ statusCode: 404 })
+  })
+}, 30_000)
+
+it("returns no review data once stored repository access is withdrawn", async () => {
+  await withCanvas(async ({ extension, raw, visibility, prototypeBase, repositoryBase }) => {
+    const created = (await extension.request(`${prototypeBase}/review_comments`, {
+      method: "POST",
+      body: { review_comment: { build_number: 1, body: "Private", anchor } },
+    })) as { comments: { id: number }[] }
+    visibility.value = false
+    for (const path of [
+      `${prototypeBase}/review_comments`,
+      `${prototypeBase}/review_comments/${created.comments[0]!.id}/thread`,
+      `${prototypeBase}/mention_candidates`,
+      `${repositoryBase}/review_comments`,
+      `${repositoryBase}/review_comment_summaries`,
+    ]) {
+      const response = await raw(path)
+      expect(response.status).toBe(401)
+      expect(await response.text()).not.toContain("Private")
+    }
   })
 }, 30_000)
 
