@@ -1,4 +1,6 @@
+import type { AppOwnedState } from "@utils/prototype-controls/bindings.mjs"
 import type { Controls, Declaration, Snapshot } from "@utils/prototype-controls/controls.mjs"
+
 import { validControlsValues } from "./valid-values"
 
 export const controlsProtocol = "replica:controls"
@@ -8,6 +10,7 @@ export type ScopeSnapshot = {
   declaration: Declaration
   fingerprint: string
   snapshot: Snapshot<Declaration>
+  appOwned?: AppOwnedState
 }
 export type ControlsState = {
   runtimeAvailable: boolean

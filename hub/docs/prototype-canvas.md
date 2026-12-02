@@ -30,6 +30,8 @@ Prototypes serve `public/controls.replica.json`. The extension injects the share
 
 Controls must report connection, validation, and binding errors. A healthy connection does not prove that a control changes the intended interface; inspect the result. URL values must not include credentials, private Hub addresses, or another prototype's saved state.
 
+The canvas saves explicit Options overrides in the prototype URL, not in the private preview address. Including Options in a share link does not include app-owned values that the canvas only read. Wait for Options to load before sharing them, and reconnect if saved settings cannot be read. **Reset all options** removes URL overrides before the app can navigate during a reset.
+
 Shared source stays under `client/utils/prototype-controls/`. See [Controls development](prototype-controls.md) for schema generation and generated-file checks.
 
 ## Agent visual critic

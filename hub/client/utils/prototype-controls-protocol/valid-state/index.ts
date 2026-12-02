@@ -2,6 +2,7 @@ import { validateControls, valueIssue } from "@utils/prototype-controls/controls
 
 import type { ControlsState } from ".."
 import { validControlsScopeErrors } from "../valid-scope-errors"
+import { validControlsValues } from "../valid-values"
 
 export function validControlsState(value: unknown): value is ControlsState {
   if (!value || typeof value !== "object") return false
@@ -95,6 +96,24 @@ export function validControlsState(value: unknown): value is ControlsState {
           if (!action || typeof action.available !== "boolean" || typeof action.busy !== "boolean")
             return false
         } else if (valueIssue(control, snapshot.values[control.id])) return false
+      }
+      if (scope.appOwned !== undefined) {
+        if (
+          !scope.appOwned ||
+          typeof scope.appOwned.resettable !== "boolean" ||
+          !validControlsValues(scope.appOwned.overrides)
+        )
+          return false
+        for (const [id, value] of Object.entries(scope.appOwned.overrides)) {
+          const control = scope.declaration.controls.find((control) => control.id === id)
+          if (
+            control?.binding?.type !== "api" ||
+            control.binding.initial !== "app" ||
+            !snapshot.visible[id] ||
+            valueIssue(control, value)
+          )
+            return false
+        }
       }
     }
     return true

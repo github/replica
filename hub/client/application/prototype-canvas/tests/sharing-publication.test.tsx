@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { controlsEnvelope, type ControlsEnvelope } from "@utils/prototype-controls-protocol"
 import {
   importedPrototype,
   publicationHub,
   publicationState,
 } from "@utils/resolve-prototype-publication/fixtures"
+
 import { sharingFixture } from "./sharing-fixture"
 import { isHubStatusRequest } from "./is-hub-status-request"
 import { App } from ".."
@@ -34,6 +36,128 @@ describe("App()", () => {
         ([path]) => path === "/api/publish" || path === "/api/hub/share-links/list",
       ),
     ).toBe(false)
+    view.unmount()
+  })
+
+  it("opens a published share link with an explicit override but no captured app-owned value", async () => {
+    const savedKey = "rc.navigation.tab"
+    const savedQuery = new URLSearchParams({ [savedKey]: JSON.stringify("Summary") })
+    const { fetch } = sharingFixture(publicationState, {
+      ...publicationHub,
+      state: "connected",
+      prototype: { ...importedPrototype, canManageShareLinks: true },
+    })
+    const respond = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/hub/share-links/list")
+        return Response.json({
+          shareLinks: [
+            {
+              id: 1,
+              label: "Review",
+              buildNumber: 1,
+              expiresAt: null,
+              url: "https://hub.example.com/share/12345678-1234-1234-1234-123456789abc",
+            },
+          ],
+          hasMore: false,
+          nextCursor: null,
+        })
+      if (path === "/api/hub/share-links/open") return Response.json({ opened: true })
+      const response = await respond(path, options)
+      return path === "/api/hub/share-links/context"
+        ? Response.json({ ...(await response.json()), controlSettingsIncluded: true })
+        : response
+    })
+    const origin = "http://localhost:4321"
+    const view = render(
+      <App
+        config={{ name: "Demo", prototypeUrl: `${origin}/linked?${savedQuery}`, token: "local" }}
+      />,
+    )
+    const frame = view.container.querySelector("iframe")!.contentWindow!
+    const binding = { type: "api", object: "navigation", pollMs: 250, initial: "app" } as const
+    const declaration = {
+      version: 1,
+      scope: "navigation",
+      controls: [
+        {
+          id: "page",
+          label: "Page",
+          type: "text",
+          default: "/fallback",
+          binding: { ...binding, read: "readPage", write: "writePage" },
+        },
+        {
+          id: "tab",
+          label: "Tab",
+          type: "text",
+          default: "Summary",
+          binding: { ...binding, read: "readTab", write: "writeTab" },
+        },
+      ],
+    } as const
+    const values = { page: "/linked", tab: "Details" }
+    const overrides: Record<string, unknown> = {}
+    let sequence = 0
+    vi.spyOn(frame, "postMessage").mockImplementation((data: unknown) => {
+      if (!controlsEnvelope(data) || !["hello", "command"].includes(data.type)) return
+      if (data.command?.operation === "restore") {
+        Object.assign(values, data.command.values)
+        Object.assign(overrides, data.command.values)
+      }
+      const { protocol, version, epoch, requestId } = data
+      const reply: ControlsEnvelope = {
+        protocol,
+        version,
+        epoch,
+        requestId,
+        type: "reply",
+        sequence: ++sequence,
+        state: {
+          status: "ready",
+          runtimeAvailable: true,
+          scopes: [
+            {
+              declaration,
+              fingerprint: JSON.stringify(declaration),
+              appOwned: {
+                overrides: { ...overrides },
+                resettable: Object.keys(overrides).length > 0,
+              },
+              snapshot: {
+                revision: sequence,
+                values: { ...values },
+                visible: { page: true, tab: true },
+                groups: {},
+                actions: {},
+              },
+            },
+          ],
+        },
+      }
+      queueMicrotask(() =>
+        window.dispatchEvent(new MessageEvent("message", { origin, source: frame, data: reply })),
+      )
+    })
+
+    await screen.findByRole("button", { name: "Published" })
+    fireEvent.click(screen.getByRole("button", { name: "Options" }))
+    const tab = await screen.findByRole("textbox", { name: "Tab" })
+    await waitFor(() => expect(tab).toHaveValue("Summary"))
+    expect(screen.getByRole("textbox", { name: "Page" })).toHaveValue("/linked")
+
+    fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Open Review, Build #1" }))
+    const payload = await waitFor(() => {
+      const request = fetch.mock.calls.find(([path]) => path === "/api/hub/share-links/open")
+      const body = request?.[1]?.body
+      if (typeof body !== "string") throw new Error("Expected a published share link request.")
+      return JSON.parse(body) as { controlsQuery?: string }
+    })
+    expect(Object.fromEntries(new URLSearchParams(payload.controlsQuery))).toEqual({
+      [savedKey]: '"Summary"',
+    })
     view.unmount()
   })
 

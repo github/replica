@@ -10,7 +10,7 @@ import {
 import { scopeProjection } from "@utils/prototype-controls-protocol/scope-projection"
 import { validControlsValues } from "@utils/prototype-controls-protocol/valid-values"
 import { installControlsUrl } from "@utils/install-prototype-controls-url"
-import { nonDefaultValues } from "@utils/prototype-controls-url/non-default-values"
+import { savedValues } from "@utils/prototype-controls-url/saved-values"
 import { controlsStatus } from "@utils/prototype-controls-status"
 
 export function installControlsBridge(parentOrigin: string) {
@@ -40,7 +40,7 @@ export function installControlsBridge(parentOrigin: string) {
           .filter((controller) => restoredScopes.has(controller.declaration.scope))
           .map((controller) => [
             controller.declaration.scope,
-            nonDefaultValues(scopeProjection(controller)),
+            savedValues(projectScope(controller)),
           ]),
       ),
     (message) => {
@@ -97,6 +97,11 @@ export function installControlsBridge(parentOrigin: string) {
         Object.values(controller.getSnapshot().bindings ?? {}).some((binding) => binding.error),
       )
   }
+  function projectScope(controller: Parameters<typeof scopeProjection>[0]) {
+    const scope = scopeProjection(controller)
+    const appOwned = bindings?.appOwnedState(controller)
+    return appOwned ? { ...scope, appOwned } : scope
+  }
   function runtimeState(): ControlsState {
     const available = Boolean(runtime)
     if (connectionError) return { runtimeAvailable: available, scopes: [], ...connectionError }
@@ -110,7 +115,7 @@ export function installControlsBridge(parentOrigin: string) {
       const scopes = runtime
         .list()
         .filter((controller) => controller.mountedCount > 0)
-        .map(scopeProjection)
+        .map(projectScope)
       if (scopes.length > 100)
         return {
           runtimeAvailable: true,
@@ -315,6 +320,8 @@ export function installControlsBridge(parentOrigin: string) {
         )
           throw new Error("Controls changed. The stale reset was not applied.")
         restoredScopes.clear()
+        // A reset can navigate through the app API before the parent saves the cleared settings.
+        controlsUrl.clear()
         await bindings?.reset(undefined, guard)
       } else {
         const controller = runtime

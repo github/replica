@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { it } from "node:test"
+import { fileURLToPath } from "node:url"
 import { build } from "vite"
 import { JSDOM } from "jsdom"
+
 import { validateControlsDocument } from "./controls.mjs"
 
 const result = await build({
@@ -13,7 +15,7 @@ const result = await build({
     write: false,
     minify: false,
     lib: {
-      entry: new URL("./bindings.mjs", import.meta.url).pathname,
+      entry: fileURLToPath(new URL("./bindings.mjs", import.meta.url)),
       formats: ["iife"],
       name: "Adapter",
     },
@@ -458,6 +460,50 @@ it("reads actual app-owned route state after a settled API write", async (t) => 
   await adapter.update(controller, "page", "/next")
   assert.equal(controller.getSnapshot().values.page, "/next")
   assert.equal(window.location.pathname, "/next")
+})
+
+it("keeps an app-owned startup route, applies a saved override, and resets to the app route", async (t) => {
+  const { window, install } = page(t)
+  let writes = 0
+  window.routing = {
+    read: () => window.location.pathname,
+    write(path) {
+      writes += 1
+      window.history.pushState({ app: true }, "", path)
+    },
+  }
+  const adapter = install({
+    version: 1,
+    scope: "appRoute",
+    controls: [
+      {
+        id: "page",
+        label: "Page",
+        type: "text",
+        default: "/fallback",
+        binding: {
+          type: "api",
+          object: "routing",
+          read: "read",
+          write: "write",
+          pollMs: 250,
+          initial: "app",
+        },
+      },
+    ],
+  })
+  await adapter.settled()
+  const [controller] = adapter.runtime.list()
+  assert.equal(controller.getSnapshot().values.page, "/page")
+  assert.equal(writes, 0)
+
+  await adapter.restore(controller, { page: "/saved" })
+  assert.equal(window.location.pathname, "/saved")
+  assert.equal(controller.getSnapshot().values.page, "/saved")
+
+  await adapter.reset()
+  assert.equal(window.location.pathname, "/page")
+  assert.equal(controller.getSnapshot().values.page, "/page")
 })
 
 it("rejects legacy documents, executable bindings, path changes and reserved URL settings", () => {

@@ -23,7 +23,7 @@ Add `public/controls.replica.json` to expose settings in Replica's Controls pane
 
 The prototype owns the field and its ordinary app behavior. Replica supplies the engine, validation and panel through the optional Copilot plugin or Hub preview. No Replica npm dependency, Vite plugin, generated source or app helper library is required. Use the build tool's equivalent static-assets directory if it is not `public/`. The output must serve this document at `/controls.replica.json` and include it in the retained Build.
 
-An ordinary standalone prototype keeps its own app defaults and interactions. In Replica and Build screenshots, the injected adapter applies JSON defaults and valid URL overrides. Do not make ordinary app behavior depend on the adapter.
+An ordinary standalone prototype keeps its own app defaults and interactions. The injected adapter applies JSON defaults unless an API binding opts into the app's initial value. Replica also applies valid URL overrides. Do not make ordinary app behavior depend on the adapter.
 
 ## Definitions
 
@@ -43,7 +43,7 @@ Every control has a unique `id` within its set, a readable `label`, a supported 
 
 Keep labels short and use flat, one-level `groups`: `{ "id": "content", "label": "Content" }`. A control's `group` references one of those IDs. Groups are shown where their first field occurs in the controls array and are automatically collapsible. Keep each group's fields together. The app authors definitions, not panel components, CSS or folding flags.
 
-Controls and groups can use `when: { "control": "variant", "equals": "A" }`. Conditions also support `in`, `includes`, `all` and `any`. References stay within the same set and must form an acyclic dependency graph. A hidden value returns to its default and loses its URL override. Showing it again uses its default; ordinary page unmount and return preserves cached values.
+Controls and groups can use `when: { "control": "variant", "equals": "A" }`. Conditions also support `in`, `includes`, `all` and `any`. References stay within the same set and must form an acyclic dependency graph. Hiding a value discards its URL override and resets the bound value. Ordinary page unmount and return preserves cached overrides.
 
 ## Bind ordinary app behavior
 
@@ -149,25 +149,25 @@ Use an app API binding when a control should navigate between pages owned by the
 
 Define the page API once at module scope and register it from app startup code so it is available when Controls initializes. Keep that same object while pages change. If a page component replaces or removes the API object after a route change, Replica can no longer read the selected value back. It restores the previous control value and reports a binding error; it does not navigate the app back.
 
-Leave the navigation set without a page `container` or a `when` condition on its selector. A page container can remove the selector during navigation; hiding a conditional control restores its default, which can navigate away from the current page.
+Leave the navigation set without a page `container` or a `when` condition on its selector. A page container can remove the selector during navigation; hiding a conditional control resets its bound value, which can navigate away from the current page.
 
 Do not bind a page selector directly to `hash` or `query` navigation. Those bindings change URL strings rather than mapping friendly labels through the app's router. They can also carry a saved control override into another route, which can make Back or Reset return to the saved page.
 
 ### Startup and direct links
 
-`initial: "app"` reads the current app value on startup without writing the JSON default, so a direct link to Enterprise stays on Enterprise. Replica never saves this control in `rc.*` and ignores legacy saved overrides for it. Back/Forward adopts the current route without writing a value. Edits and Reset all still call the write method; Reset all navigates to the declared default. The read method must return a declared value.
+`initial: "app"` reads the app's value on first mount instead of writing the JSON default. A direct link to Enterprise without an Options override stays on Enterprise. The read method must return a declared option. Replica applies explicit URL overrides and saves edits made in Options, but does not save values merely read from the app. Back/Forward applies an override when present and otherwise follows the app's current route. Reset all clears overrides before writing the value read on first mount.
 
-The option is only for API value bindings with a `read` method, not buttons. Ordinary API bindings keep their default-first behavior: a missing saved override writes the JSON `default` on initialization. Keep `writePage` idempotent either way.
+The option is only for API value bindings with a `read` method, not buttons. The definition still needs a valid JSON `default`. Ordinary API bindings write that default on initialization when no override is saved. Keep `writePage` idempotent either way.
 
-`initial: "app"` requires Copilot plugin 1.10.2 or a Hub/Build capture runtime containing this option. Older runtimes reject the definition and show a Controls error while the ordinary app keeps working. The definition and Controls protocol versions remain `1`.
+Use a Copilot plugin or Hub/Build capture runtime that supports `initial: "app"`. Older runtimes reject the definition while the ordinary app keeps working. The definition and Controls protocol versions remain `1`.
 
 ## Defaults, URLs and reset
 
-Canvas and Hub persist ordinary overrides in prototype URLs as `rc.<scope>.<controlId>`. Missing overrides use JSON defaults. Edits use `replaceState`, preserving router-owned history state without reload or extra history entries. These settings never belong in a private renderer/proxy capability URL or review route.
+Canvas and Hub persist overrides in prototype URLs as `rc.<scope>.<controlId>`. Edits use `replaceState`, preserving router-owned history state without reload or extra history entries. These settings never belong in a private renderer/proxy capability URL or review route. Sharing with Options includes explicit overrides but excludes app-owned values that Replica only observed.
 
-Back/Forward restores the settings in that history entry. Invalid or duplicate overrides produce a visible notice; settings exceeding the 8 KB limit remain in memory with a saving error. Actions and results are never persisted. **Reset all options** restores every set, including inactive sets, and removes overrides. Existing private Controls files are not read, migrated or deleted.
+Back/Forward restores the settings in that history entry. Invalid or duplicate overrides produce a visible notice; settings exceeding the 8 KB limit remain in memory with a saving error. Actions and results are never persisted. **Reset all options** removes overrides before resetting every set, including inactive sets. Ordinary bindings return to their JSON defaults; app-owned bindings return to their first valid app value. An unvisited app-owned binding has no value to restore until it first mounts. Existing private Controls files are not read, migrated or deleted.
 
-For a page selector, test a direct link to both the default and a non-default page without any `rc` override, app Back/Forward, and Reset all. With `initial: "app"`, the non-default link stays on its page and Reset all navigates to the default.
+For a page selector, test direct links with and without overrides, app Back/Forward, and Reset all. With `initial: "app"`, opening Enterprise without an override stays on Enterprise. If you then select Organization in Options, Reset all returns to Enterprise and removes the override.
 
 Definition edits need a page reload; there is no Replica file watcher or live schema replacement. After each edit, follow the skill's validate-and-reload loop, including worktree verification and runtime status. Missing definitions mean no Controls. Invalid/unsupported definitions show a local Controls error without breaking the ordinary app, and reject publication when present in the actual retained asset.
 

@@ -1,8 +1,10 @@
 import type { Controls, Declaration, getControlsRuntime } from "./controls.mjs"
 export const CONTROLS_DOCUMENT_BYTES: 256000
+export type AppOwnedState = { overrides: Record<string, unknown>; resettable: boolean }
 export type Bindings = {
   runtime: ReturnType<typeof getControlsRuntime>
   pending(): boolean
+  appOwnedState(controller: Controls<Declaration>): AppOwnedState | undefined
   subscribe(listener: () => void): () => void
   settled(): Promise<void>
   restore(

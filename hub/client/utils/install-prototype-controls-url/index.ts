@@ -36,7 +36,10 @@ export function installControlsUrl(
     if (!initialized || !startupComplete)
       return new URL(String(address ?? window.location.href), window.location.href).toString()
 
-    const url = new URL(withControlQuery(String(address ?? window.location.href), effectiveQuery()))
+    return managedAddress(String(address ?? window.location.href), effectiveQuery())
+  }
+  function managedAddress(address: string, settings: string) {
+    const url = new URL(withControlQuery(address, settings))
     url.searchParams.set("rc", "1")
     return url.toString()
   }
@@ -74,7 +77,10 @@ export function installControlsUrl(
     if (!initialized || !startupComplete) return
 
     query = effectiveQuery()
-    const url = destination(window.location.href)
+    replaceQuery()
+  }
+  function replaceQuery() {
+    const url = managedAddress(window.location.href, query)
     if (url !== window.location.href) replace(window.history.state, "", url)
   }
   function started() {
@@ -89,6 +95,12 @@ export function installControlsUrl(
       query = encodeControlValues(parsed.scopes)
       initialized = true
       refresh()
+    },
+    clear() {
+      query = ""
+      initialized = true
+      replaceQuery()
+      onError("")
     },
     refresh,
     current() {

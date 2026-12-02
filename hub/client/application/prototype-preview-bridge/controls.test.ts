@@ -2,8 +2,9 @@
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
 import { getControlsRuntime } from "@utils/prototype-controls/controls.mjs"
+import { controlsEnvelope, type ControlsEnvelope } from "@utils/prototype-controls-protocol"
+
 import { installControlsBridge } from "./controls"
-import { controlsEnvelope } from "@utils/prototype-controls-protocol"
 
 const origin = "http://127.0.0.1:1234"
 let dispose: (() => void) | undefined
@@ -44,12 +45,12 @@ function hello(settings: { controlQuery?: string; fromFrameUrl?: boolean } = {})
     ...settings,
   })
 }
-async function setup(definitions: unknown = declaration) {
+async function setup(definitions: unknown = declaration, settings?: Parameters<typeof hello>[0]) {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(definitions)))
   vi.spyOn(document, "readyState", "get").mockReturnValue("complete")
   const post = vi.spyOn(window.parent, "postMessage").mockImplementation(() => {})
   dispose = installControlsBridge(origin)
-  hello()
+  hello(settings)
   await vi.waitFor(() => expect(post.mock.calls.at(-1)?.[0]).toMatchObject({ type: "reply" }))
   return post
 }
@@ -138,6 +139,86 @@ it("adopts defaulted Build URLs and preserves router state without history entri
   expect(new URLSearchParams(window.location.search).has("rc.canvasPage.title")).toBe(false)
   expect(window.history.state).toEqual({ router: "startup" })
   expect(window.history.length).toBe(length)
+})
+
+it("clears saved settings before Reset all navigates and reconnects from the frame URL", async () => {
+  const savedKey = "rc.navigation.page"
+  const savedQuery = new URLSearchParams({ [savedKey]: JSON.stringify("/saved") })
+  function savedInUrl() {
+    return new URLSearchParams(window.location.search).get(savedKey)
+  }
+  let savedAtWrite: string | null = null
+  vi.stubGlobal("resetNavigation", {
+    read: () => window.location.pathname,
+    write(path: string) {
+      savedAtWrite = savedInUrl()
+      window.history.pushState({ path }, "", path)
+    },
+  })
+  window.history.replaceState(null, "", `/saved?rc=1&${savedQuery}`)
+  const post = await setup(
+    {
+      version: 1,
+      scope: "navigation",
+      controls: [
+        {
+          id: "page",
+          label: "Page",
+          type: "text",
+          default: "/home",
+          binding: {
+            type: "api",
+            object: "resetNavigation",
+            read: "read",
+            write: "write",
+            pollMs: 250,
+          },
+        },
+      ],
+    },
+    { fromFrameUrl: true },
+  )
+  const controller = getControlsRuntime().list()[0]!
+  function context() {
+    return {
+      scope: "navigation",
+      fingerprint: JSON.stringify(controller.declaration),
+      revision: controller.getSnapshot().revision,
+    }
+  }
+  async function send(requestId: string, command: ControlsEnvelope["command"]) {
+    message({
+      protocol: "replica:controls",
+      version: 1,
+      epoch: "canvas-epoch",
+      requestId,
+      type: "command",
+      command,
+    })
+    const reply = await vi.waitFor(() => {
+      const received = post.mock.calls
+        .map(([data]): unknown => data)
+        .find(
+          (data) => controlsEnvelope(data) && data.type === "reply" && data.requestId === requestId,
+        )
+      expect(received).toBeDefined()
+      return received
+    })
+    expect(reply).not.toHaveProperty("error")
+  }
+
+  await send("restore", { operation: "restore", ...context(), values: { page: "/saved" } })
+  expect(savedInUrl()).toBe('"/saved"')
+  await send("reset", { operation: "reset-all", contexts: [context()] })
+
+  expect(window.location.pathname).toBe("/home")
+  expect(savedAtWrite).toBeNull()
+  expect(savedInUrl()).toBeNull()
+  hello({ fromFrameUrl: true })
+  expect(post).toHaveBeenLastCalledWith(
+    expect.objectContaining({ type: "reply", requestId: "hello", controlQuery: "" }),
+    origin,
+  )
 })
 
 it("reports invalid and unsupported definitions without manufacturing app-side compatibility", async () => {

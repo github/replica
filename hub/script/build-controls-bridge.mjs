@@ -1,5 +1,6 @@
 import { build } from "vite"
 import { readFile, writeFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 
 import { viteAliases } from "../vite-aliases.ts"
 
@@ -33,9 +34,9 @@ for (const [entry, destination, fileName, name] of [
       write: !check,
       emptyOutDir: false,
       minify: true,
-      outDir: new URL(`../${destination}`, import.meta.url).pathname,
+      outDir: fileURLToPath(new URL(`../${destination}`, import.meta.url)),
       lib: {
-        entry: new URL(`../${entry}`, import.meta.url).pathname,
+        entry: fileURLToPath(new URL(`../${entry}`, import.meta.url)),
         formats: ["iife"],
         name,
         fileName: () => fileName,
@@ -65,10 +66,12 @@ const hosted = await build({
     write: false,
     minify: true,
     lib: {
-      entry: new URL(
-        "../client/application/prototype-preview-bridge/install-hosted-bridge/index.ts",
-        import.meta.url,
-      ).pathname,
+      entry: fileURLToPath(
+        new URL(
+          "../client/application/prototype-preview-bridge/install-hosted-bridge/index.ts",
+          import.meta.url,
+        ),
+      ),
       formats: ["iife"],
       name: "ReplicaHostedPreviewBridge",
       fileName: () => "preview-bridge.js",
