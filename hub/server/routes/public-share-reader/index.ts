@@ -17,6 +17,7 @@ import {
 } from "../../domains/public-share-export/types.ts"
 import { verifyPublicSharePassword } from "../../domains/public-share-export/verify-public-share-password/index.ts"
 import { sendPublicSharePage } from "../../integrations/express/send-public-share-page/index.ts"
+import { matchesIfNoneMatch } from "../../utils/matches-if-none-match/index.ts"
 import { privatePreviewAddress } from "../../utils/private-preview-address/index.ts"
 
 type ActiveShare = Extract<PublicShareState, { status: "active" }>
@@ -148,14 +149,6 @@ function readShareCookies(request: Request) {
     if (found.length >= maximumShareCookies) break
   }
   return found
-}
-
-function matchesEntityTag(header: string | undefined, entityTag: string) {
-  if (!header) return false
-  return header
-    .split(",")
-    .map((value) => value.trim().replace(/^W\//, ""))
-    .some((value) => value === "*" || value === entityTag)
 }
 
 function temporarilyUnavailable(response: Response) {
@@ -450,7 +443,7 @@ export function createPublicShareReader({
       if (status === 200) response.setHeader("Content-Length", size)
       return response.status(status)
     }
-    if (matchesEntityTag(request.get("if-none-match"), entityTag)) {
+    if (matchesIfNoneMatch(request.get("if-none-match"), entityTag)) {
       return sendFileHeaders(304).end()
     }
     if (request.method === "HEAD") return sendFileHeaders(200).end()

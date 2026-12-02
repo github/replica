@@ -10,6 +10,9 @@ describe("matchesIfNoneMatch()", () => {
     ["*", true],
     ['"b"', false],
     ['"ab"', false],
+    ['"a,b"', false],
+    ['"b,*,c"', false],
+    ['"b", *', false],
     [undefined, false],
   ])("compares %s with the entity tag", (header, expected) => {
     expect(matchesIfNoneMatch(header, '"a"')).toBe(expected)
