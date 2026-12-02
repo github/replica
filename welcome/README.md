@@ -10,13 +10,13 @@ Each prompt names absolute paths in this checkout, so the agent can read the rea
 
 ## Run it
 
-From this folder, with Node.js 22 or later:
+From the repository root, with Node.js 22 or later:
 
 ```sh
 npm start
 ```
 
-There are no dependencies to install. The server listens on `http://127.0.0.1:4310`, or the next free port, and opens your browser. Set `REPLICA_WELCOME_OPEN=0` or pass `--no-open` to skip opening the browser, and set `PORT` to choose another port. Run `npm test` for the automated checks.
+Running `npm start` in this folder works too. There are no dependencies to install. The server listens on `http://127.0.0.1:4310`, or the next free port, and opens your browser. Set `REPLICA_WELCOME_OPEN=0` or pass `--no-open` (for example, `npm start -- --no-open`) to skip opening the browser, and set `PORT` to choose another port. Run `npm test` in this folder for the automated checks.
 
 ## Choose an agent
 

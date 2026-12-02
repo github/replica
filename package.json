@@ -2,6 +2,7 @@
   "name": "@replica/commands",
   "private": true,
   "scripts": {
+    "start": "npm start --prefix welcome --",
     "setup:server": "npm start --prefix infrastructure --",
     "setup:post": "npm start --prefix infrastructure -- --post"
   }
