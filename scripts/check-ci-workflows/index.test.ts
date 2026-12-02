@@ -22,7 +22,11 @@ function fixture() {
     mkdirSync(join(directory, path, ".."), { recursive: true })
     cpSync(join(root, path), join(directory, path))
   }
-  for (const project of ["hub", "starters/minimal", "actions/build", "packages/learning", "scripts"]) {
+  const starters = readFileSync(join(root, "starters/catalog.tsv"), "utf8")
+    .split("\n")
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => line.split("\t")[1])
+  for (const project of ["hub", ...starters, "actions/build", "packages/learning", "scripts"]) {
     mkdirSync(join(directory, project), { recursive: true })
     for (const name of ["package.json", "package-lock.json"]) {
       cpSync(join(root, project, name), join(directory, project, name))

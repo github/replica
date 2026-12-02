@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. In Copilot, complete the [canvas preflight](REPLICA.md#canvas-preflight) before preview startup. Show the requested route before ordinary UI edits and keep the preview on that route.
+Open the URL printed by Vite. When you ask Copilot to create or modify a prototype, it can start the local preview without asking again. See the [local preview policy](REPLICA-AGENTS.md#implicit-user-authorization-for-routine-local-prototype-execution) for exceptions and separate approvals. In Copilot, complete the [canvas preflight](REPLICA.md#canvas-preflight) before preview startup. Show the requested route before ordinary UI edits and keep the preview on that route.
 
 ## Validate changes
 

@@ -81,6 +81,6 @@ Wire them to the rendered sample data. Keep these controls in Replica's
 panel rather than adding settings to the product UI.
 ```
 
-After Copilot adds the definitions, reload the preview and open **Controls**, the sliders icon in the canvas toolbar. Change each setting and check that the prototype responds. **Reset all controls** restores the defaults.
+After Copilot adds the definitions, reload the preview and open **Options**, the sliders icon in the canvas toolbar. Change each setting and check that the prototype responds. **Reset all options** restores the defaults.
 
 Controls work locally without Hub. The [starter Controls guide](../starters/shared/REPLICA.md#prototype-controls) covers authoring and recovery. If a control is disabled or reports an error, ask Copilot to investigate the displayed reason rather than assuming the change took effect.
