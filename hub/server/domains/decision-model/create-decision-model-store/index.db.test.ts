@@ -327,4 +327,93 @@ describe("createDecisionModelStore()", () => {
       prisma.decisionTrainingJob.findUniqueOrThrow({ where: { id: job.id } }),
     ).resolves.toMatchObject({ state: "SUBMITTING", usageQuantity: null })
   })
+  it("rolls back cancellation and rejection when authority ends while they wait on the target row", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/authority-after-wait", defaultBranch: "main" },
+    })
+    const user = await prisma.user.create({
+      data: { membership: { create: {} } },
+      include: { membership: true },
+    })
+    const digest = `sha256:${"a".repeat(64)}`
+    const jobData = {
+      repositoryId: repository.id,
+      requestedByMembershipId: user.membership!.id,
+      configurationGeneration: 1,
+      backend: "fixture",
+      maxUpdates: 8,
+      maxSeconds: 300,
+      budgetCredits: "10",
+      consentGrantId: "grant-1",
+      trainingExportId: "export-1",
+      evidenceDigest: digest,
+      exportDigest: digest,
+      repeatableReviewSnapshotDigest: digest,
+      questionDigest: digest,
+      buildSetDigest: digest,
+      tasksetDigest: digest,
+    }
+    const queued = await prisma.decisionTrainingJob.create({
+      data: { ...jobData, idempotencyKey: "queued" },
+    })
+    const running = await prisma.decisionTrainingJob.create({
+      data: { ...jobData, idempotencyKey: "running", state: "RUNNING" },
+    })
+    const succeeded = await prisma.decisionTrainingJob.create({
+      data: { ...jobData, idempotencyKey: "succeeded", state: "SUCCEEDED" },
+    })
+    const candidate = await prisma.decisionCandidate.create({
+      data: {
+        repositoryId: repository.id,
+        trainingJobId: succeeded.id,
+        runtimeCandidateId: "candidate",
+        tasksetDigest: digest,
+        manifestDigest: digest,
+        evaluationDigest: digest,
+        productionEligible: true,
+      },
+    })
+    let checks = 0
+    const store = createDecisionModelStore(prisma, {
+      // Authority holds when each transaction starts and ends after its target-row wait.
+      authorizeRepositoryAdministration: () => Promise.resolve(checks++ % 2 === 0),
+    })
+    const actor = { actorMembershipId: user.membership!.id, repositoryId: repository.id }
+    const denied = { status: 403, code: "access_denied" }
+
+    await expect(store.requestCancellation({ ...actor, jobId: queued.id })).rejects.toMatchObject(
+      denied,
+    )
+    await expect(
+      store.completeAdministratorCancellation({ ...actor, jobId: running.id, state: "CANCELLED" }),
+    ).rejects.toMatchObject(denied)
+    await expect(
+      store.rejectCandidate({
+        repositoryId: repository.id,
+        candidateId: candidate.id,
+        rejectedByMembershipId: user.membership!.id,
+        reason: "Not useful.",
+      }),
+    ).rejects.toMatchObject(denied)
+
+    await expect(
+      prisma.decisionTrainingJob.findMany({
+        where: { repositoryId: repository.id },
+        orderBy: { idempotencyKey: "asc" },
+        select: { idempotencyKey: true, state: true },
+      }),
+    ).resolves.toEqual([
+      { idempotencyKey: "queued", state: "QUEUED" },
+      { idempotencyKey: "running", state: "RUNNING" },
+      { idempotencyKey: "succeeded", state: "SUCCEEDED" },
+    ])
+    await expect(
+      prisma.decisionCandidate.findUniqueOrThrow({ where: { id: candidate.id } }),
+    ).resolves.toMatchObject({ rejectedAt: null })
+    await expect(
+      prisma.securityAudit.count({
+        where: { targetId: { in: [queued.id, running.id, candidate.id] } },
+      }),
+    ).resolves.toBe(0)
+  })
 })

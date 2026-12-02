@@ -78,6 +78,18 @@ export function createDecisionModelStore(
 ): DecisionModelStore {
   const authorize =
     options.authorizeRepositoryAdministration ?? lockRepositoryAdministratorAuthority
+  async function requireAuthority(
+    transaction: Prisma.TransactionClient,
+    authority: { membershipId: string; repositoryId: string },
+  ) {
+    if (!(await authorize(transaction, authority))) {
+      throw new DecisionModelError(
+        403,
+        "access_denied",
+        "Repository administrator access is required.",
+      )
+    }
+  }
   async function monthlyCommittedCredits(
     transaction: Pick<Prisma.TransactionClient, "decisionTrainingJob" | "$queryRaw">,
     repositoryId: string,
@@ -304,6 +316,11 @@ export function createDecisionModelStore(
           )
         }
         const result = await requestDecisionTrainingCancellation(transaction, input.jobId)
+        // The job update can wait on another row lock, so the session can expire meanwhile.
+        await requireAuthority(transaction, {
+          membershipId: input.actorMembershipId,
+          repositoryId: input.repositoryId,
+        })
         if (result.terminal) {
           await createSecurityAudit(transaction, {
             id: randomUUID(),
@@ -337,6 +354,11 @@ export function createDecisionModelStore(
           expectedStates: [...activeStates],
           failureCode: input.failureCode,
           usage: input.usage,
+        })
+        // The job update can wait on another row lock, so the session can expire meanwhile.
+        await requireAuthority(transaction, {
+          membershipId: input.actorMembershipId,
+          repositoryId: input.repositoryId,
         })
         if (result.changed) {
           await createSecurityAudit(transaction, {
@@ -452,6 +474,11 @@ export function createDecisionModelStore(
             AND repository_id = ${input.repositoryId}::uuid
           FOR UPDATE
         `
+        // The candidate row lock can outlast the session.
+        await requireAuthority(transaction, {
+          membershipId: input.rejectedByMembershipId,
+          repositoryId: input.repositoryId,
+        })
         const result = await rejectDecisionCandidate(transaction, {
           ...input,
           rejectedAt: new Date(),
