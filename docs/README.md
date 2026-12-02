@@ -4,6 +4,8 @@ These guides apply across the Replica monorepo. Start with [Contributing](../CON
 
 ## Prototype guides
 
+[Create your first local prototype](local-prototyping.md) walks someone trying Replica on their own through creating a starter repository, previewing it in the canvas, adding team guidance, and building a first prototype without Hub.
+
 [Get started with Replica](getting-started.md) walks new users through installing Copilot, adding their team's repository and canvas, creating a local prototype, and adding controls.
 
 [Set up a prototype repository](prototype-repository-setup.md) guides agents through new or existing repository targets, starter installation, the fresh-session handoff, and a verified local preview before optional product guidance or team setup.
