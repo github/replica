@@ -29,7 +29,7 @@ describe("learning review activity migration", () => {
         try {
           const hubRoot = fileURLToPath(new URL("../../../", import.meta.url))
           const migrationsRoot = join(hubRoot, "schema/migrations")
-          const migration = "20261203140000_learning_review_activity_snapshots"
+          const migration = "20261201164500_learning_review_activity_snapshots"
           const base = (await readdir(migrationsRoot, { withFileTypes: true }))
             .filter((entry) => entry.isDirectory() && entry.name < migration)
             .map((entry) => entry.name)

@@ -148,7 +148,7 @@ describe("end all Hub sessions migration compatibility", () => {
            FROM _prisma_migrations
            WHERE migration_name IN (
              '20261112165900_add_end_all_hub_sessions_operation',
-             '20261112170000_end_all_hub_sessions'
+             '20261112170050_end_all_hub_sessions'
            )
            ORDER BY started_at ASC, migration_name ASC`,
         )
@@ -157,7 +157,7 @@ describe("end all Hub sessions migration compatibility", () => {
           "20261112165900_add_end_all_hub_sessions_operation",
         )
         expect(migrationCommits.rows[0]?.finishedAt).toBeInstanceOf(Date)
-        expect(migrationCommits.rows[1]?.migrationName).toBe("20261112170000_end_all_hub_sessions")
+        expect(migrationCommits.rows[1]?.migrationName).toBe("20261112170050_end_all_hub_sessions")
         expect(migrationCommits.rows[1]?.finishedAt).toBeInstanceOf(Date)
         expect(migrationCommits.rows[0]!.finishedAt.getTime()).toBeLessThanOrEqual(
           migrationCommits.rows[1]!.startedAt.getTime(),

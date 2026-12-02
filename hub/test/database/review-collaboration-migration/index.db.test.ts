@@ -5,7 +5,7 @@ import { expect, it } from "vitest"
 
 import { getDatabaseUrl } from "../get-database-url"
 
-const migrationName = "20261203140000_review_collaboration"
+const migrationName = "20261201165000_review_collaboration"
 
 it("upgrades the base review history without changing its source body or inventing Inbox activity", async () => {
   const url = new URL(getDatabaseUrl())
@@ -20,7 +20,7 @@ it("upgrades the base review history without changing its source body or inventi
       await client.connect()
       const migrations = new URL("../../../schema/migrations/", import.meta.url)
       const base = (await readdir(migrations, { withFileTypes: true }))
-        .filter((entry) => entry.isDirectory() && entry.name <= "20261203130000_local_build_leases")
+        .filter((entry) => entry.isDirectory() && entry.name <= "20261201161500_local_build_leases")
         .map(({ name }) => name)
         .sort()
       for (const name of base) {

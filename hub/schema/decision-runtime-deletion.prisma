@@ -28,8 +28,8 @@ model DecisionRuntimeDeletion {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@unique([repositoryId, idempotencyKey])
-  @@unique([repositoryId, runtimeDeletionId])
+  @@unique([repositoryId, idempotencyKey], map: "decision_runtime_deletion_request")
+  @@unique([repositoryId, runtimeDeletionId], map: "decision_runtime_deletion_identity")
   @@index([state, updatedAt])
   @@index([repositoryId, exportId])
   @@index([repositoryId, grantId])
