@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Welcome to Replica</title>
+    <link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/pixel-grid.js"></script>
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <canvas class="pixel-grid" aria-hidden="true"></canvas>
+
+    <div class="page">
+      <header class="page__header">
+        <span class="logo" role="img" aria-label="Replica">
+          <span class="logo__mark" aria-hidden="true"></span>
+          <span class="logo__wordmark" aria-hidden="true">Replica</span>
+        </span>
+      </header>
+
+      <main class="page__main">
+        <p class="eyebrow">Welcome</p>
+        <h1 class="heading">Get started with Replica</h1>
+        <p class="lede">
+          Prototype with your design system, guided by Copilot. Choose where to start, and your
+          agent gets a step-by-step prompt grounded in this checkout's guides.
+        </p>
+
+        <fieldset class="agent-picker">
+          <legend class="agent-picker__legend">Send prompts to</legend>
+          <div class="agent-picker__options">
+            <label class="agent-option">
+              <input type="radio" name="agent" value="copilot-app" />
+              <span class="agent-option__label">GitHub Copilot app</span>
+              <span class="agent-option__status" data-agent-status="copilot-app"></span>
+            </label>
+            <label class="agent-option">
+              <input type="radio" name="agent" value="vscode" />
+              <span class="agent-option__label">VS Code</span>
+              <span class="agent-option__status" data-agent-status="vscode"></span>
+            </label>
+            <label class="agent-option">
+              <input type="radio" name="agent" value="copilot-cli" />
+              <span class="agent-option__label">Copilot CLI</span>
+              <span class="agent-option__status" data-agent-status="copilot-cli"></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <ol class="actions" aria-label="Getting started"></ol>
+        <p class="load-error" role="alert" hidden></p>
+      </main>
+
+      <footer class="page__footer">
+        <p>
+          This page runs only on this computer and opens an agent only when you choose an action.
+          Each prompt asks your agent to check with you before installing or changing anything.
+          <a href="https://github.com/github/replica#readme">Read the Replica guide</a>
+        </p>
+      </footer>
+    </div>
+
+    <template id="action-template">
+      <li class="action">
+        <span class="action__number" aria-hidden="true"></span>
+        <div class="action__body">
+          <h2 class="action__title"></h2>
+          <p class="action__description"></p>
+          <div class="action__buttons">
+            <button type="button" class="button button--primary" data-launch></button>
+            <button type="button" class="button button--secondary" data-copy>Copy prompt</button>
+          </div>
+          <p class="action__message" role="status"></p>
+          <details class="action__prompt">
+            <summary>Preview prompt</summary>
+            <pre tabindex="0"></pre>
+          </details>
+        </div>
+      </li>
+    </template>
+  </body>
+</html>
