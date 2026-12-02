@@ -1,5 +1,4 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
-import { eligibleDeliveries } from "../eligible-deliveries/index.ts"
 
 export async function claimAnalyticsDelivery(
   database: PrismaClient,
@@ -13,8 +12,19 @@ export async function claimAnalyticsDelivery(
   // Prisma cannot acquire a nonblocking row lease and return its attempt count atomically.
   const rows = await database.$queryRaw<{ attempts: number; leaseId: string | null }[]>`
     WITH eligible AS (
-      ${eligibleDeliveries(now, cutoff)}
-      AND delivery.id = ${id}::uuid
+      SELECT delivery.id
+      FROM analytics_deliveries AS delivery
+      JOIN analytics_destinations AS destination ON destination.id = delivery.destination_id
+      JOIN analytics_events AS event ON event.id = delivery.event_id
+      JOIN repositories AS repository ON repository.id = delivery.repository_id
+      WHERE delivery.state IN ('pending', 'retryable', 'delivering')
+        AND delivery.due_at <= ${now}
+        AND destination.enabled
+        AND delivery.destination_revision = destination.revision
+        AND event.event_name = ANY(destination.event_types)
+        AND event.occurred_at >= ${cutoff}
+        AND repository.removed_at IS NULL
+        AND delivery.id = ${id}::uuid
       FOR UPDATE OF delivery SKIP LOCKED
     )
     UPDATE analytics_deliveries AS delivery
