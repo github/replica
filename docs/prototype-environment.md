@@ -52,4 +52,4 @@ Give your team the repository's GitHub URL, required local tools and setup comma
 
 Keep product guidance and starting pages current on the repository's default branch. Review and approve guidance changes before asking users to use them.
 
-Do not configure the rebuilt Hub from old release instructions. Operators should use the current [deployment guide](../hub/docs/deployment.md) or [Azure installation](../infrastructure/README.md), which define the supported image, sign-in, storage, and release boundaries.
+Do not configure Hub from old release instructions. Operators should use the current [deployment guide](../hub/docs/deployment.md) or [Azure installation](../infrastructure/README.md), which define the supported image, sign-in, storage, and release boundaries.
