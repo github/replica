@@ -147,6 +147,8 @@ it("refuses share links while sharing is off or repository access is gone", asyn
       expect(created.status).toBe(403)
 
       await publicSharing.changeSettings("enable")
+      permission.value = "read"
+      expect((await raw(`${prototypeBase}/share_links`)).status).toBe(403)
       permission.value = "none"
       expect((await raw(`${prototypeBase}/share_links`)).status).toBe(403)
       expect(await prisma.shareLink.count()).toBe(0)

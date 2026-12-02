@@ -12,6 +12,7 @@ import type {
 } from "../../../../domains/public-sharing/types.ts"
 import type { PrismaClient } from "../../../../generated/prisma/client.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
+import { canWriteRepository } from "../../../../utils/can-write-repository/index.ts"
 import { verifyCanvasAccess } from "../../../../repositories/canvas/grants/index.ts"
 import { readGitHubRepositoryAccessState } from "../../../../repositories/github-repository-access-states/read-github-repository-access-state/index.ts"
 import { confirmCanvasRead } from "../confirm-canvas-read/index.ts"
@@ -119,6 +120,9 @@ export function canvasShareLinkRoutes(input: {
         if (!sharing.hosted && !(await sharing.isEnabled())) {
           throw new PublicSharingError("disabled", "Public sharing is disabled.")
         }
+        // Hosted sharing applies the GitHub rules below; local sharing still needs write access.
+        if (!sharing.hosted && !canWriteRepository(scope.permission))
+          return fail(response, 403, "Repository write access is required to manage share links.")
         const approval = await sharing.hosted?.authorize({
           repositoryId: scope.repository.id,
           prototypeId: prototype.id,
