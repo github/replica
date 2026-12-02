@@ -187,11 +187,12 @@ export function usePreviewBridge({
         !currentReady ||
         selectedAnchor !== null ||
         (toggleComments ? sidebarToggleBlocked : !selecting && selectionBlocked) ||
-        event.composedPath().some(
-          (target) =>
-            target instanceof Element &&
-            target.closest('[role="dialog"], dialog, [role="menu"]'),
-        ) ||
+        event
+          .composedPath()
+          .some(
+            (target) =>
+              target instanceof Element && target.closest('[role="dialog"], dialog, [role="menu"]'),
+          ) ||
         event.defaultPrevented ||
         event.repeat ||
         event.metaKey ||

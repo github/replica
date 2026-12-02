@@ -806,7 +806,7 @@ describe("usePreviewBridge()", () => {
     expect(result.current.selectedAnchor).toEqual(ANCHOR_REFERENCE.anchor)
   })
 
-  it("cancels an active selection with C, matching the cancel button", () => {
+  it("starts and cancels selection with C, but leaves C inside menus and dialogs alone", () => {
     const iframe = document.createElement("iframe")
     document.body.append(iframe)
     const frameWindow = iframe.contentWindow
@@ -832,6 +832,21 @@ describe("usePreviewBridge()", () => {
     function posted() {
       return postMessage.mock.calls.map(([command]) => (command as PreviewBridgeCommand).type)
     }
+
+    const menu = document.createElement("div")
+    menu.setAttribute("role", "menu")
+    const menuItem = document.createElement("button")
+    menu.append(menuItem)
+    const dialog = document.createElement("dialog")
+    const dialogButton = document.createElement("button")
+    dialog.append(dialogButton)
+    document.body.append(menu, dialog)
+    act(() => {
+      menuItem.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }))
+      dialogButton.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }))
+    })
+    expect(result.current.selecting).toBe(false)
+    expect(posted()).not.toContain("replica:bridge:select-element")
 
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }))

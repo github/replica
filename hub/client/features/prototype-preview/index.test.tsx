@@ -131,7 +131,7 @@ describe("PrototypePreview()", () => {
     }
   })
 
-  it("toggles options with O from Hub and from the focused preview, except while typing or in menus", () => {
+  it("toggles options with O from Hub and from the focused preview, except while typing or in menus, and returns focus to the toggle on close", () => {
     render(<PrototypePreview {...props} controlsIdentity="preview-options-shortcut" />)
     const options = screen.getByRole("button", { name: "Options" })
     expect(options).toHaveAttribute("aria-keyshortcuts", "O")
@@ -153,9 +153,11 @@ describe("PrototypePreview()", () => {
 
     fireEvent.keyDown(window, { key: "o" })
     expect(options).toHaveAttribute("aria-expanded", "true")
+    expect(options).not.toHaveFocus()
     act(() => {
       window.dispatchEvent(new Event(OPTIONS_TOGGLE_EVENT))
     })
     expect(options).toHaveAttribute("aria-expanded", "false")
+    expect(options).toHaveFocus()
   })
 })
