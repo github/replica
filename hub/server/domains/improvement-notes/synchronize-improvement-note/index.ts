@@ -10,6 +10,7 @@ import { ReviewCommentError } from "../../review-comments/errors.ts"
 import { parseReviewAnchor } from "../../review-comments/parse-review-anchor/index.ts"
 import { bodyMaximumBytes, noteStatuses, uuidPattern } from "../constants.ts"
 import { ImprovementNoteError } from "../errors.ts"
+import { isValidNoteText } from "../is-valid-note-text/index.ts"
 import { validateImprovementThread } from "../validate-improvement-thread/index.ts"
 
 export interface ImprovementNoteRevision {
@@ -50,7 +51,7 @@ export async function synchronizeImprovementNote(
   if (
     !note.deleted &&
     (typeof note.body !== "string" ||
-      !note.body.trim() ||
+      !isValidNoteText(note.body) ||
       Buffer.byteLength(note.body, "utf8") > bodyMaximumBytes)
   )
     throw new ImprovementNoteError(

@@ -9,6 +9,7 @@ import {
   workStatuses,
 } from "../constants.ts"
 import { ImprovementNoteError } from "../errors.ts"
+import { isValidNoteText } from "../is-valid-note-text/index.ts"
 
 type Thread = Record<string, unknown> & { messages: Record<string, unknown>[] }
 
@@ -49,7 +50,8 @@ function validateAuthor(author: unknown, ownerId: number) {
 }
 
 function validateBody(body: unknown, agent: boolean) {
-  if (typeof body !== "string" || !body.trim()) invalid("Message body must be nonblank text.")
+  if (typeof body !== "string" || !isValidNoteText(body))
+    invalid("Message body must be nonblank text.")
   if (Buffer.byteLength(body, "utf8") > bodyMaximumBytes)
     invalid(`Message body must be ${bodyMaximumBytes} UTF-8 bytes or fewer.`)
   if (agent && body.length > agentBodyMaximumUnits)

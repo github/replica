@@ -110,6 +110,14 @@ it("backs up a note's revisions, accepts retries and keeps a deletion tombstone"
     await expect(extension.request(`${prototypeBase}/improvement_notes`)).resolves.toMatchObject({
       notes: [{ localId, revision: 3, body: null }],
     })
+    // The extension matches notes to its current login, so a GitHub rename must not orphan them.
+    await prisma.userProfile.updateMany({
+      where: { login: "local-developer" },
+      data: { login: "renamed-developer" },
+    })
+    await expect(extension.request(`${prototypeBase}/improvement_notes`)).resolves.toMatchObject({
+      notes: [{ localId, author: { login: "renamed-developer" } }],
+    })
   })
 }, 30_000)
 
@@ -156,6 +164,17 @@ it("refuses notes that break the conversation rules", async () => {
                 requestIds: [randomUUID()],
               },
             ],
+          },
+        },
+        422,
+      ],
+      [{ ...base, body: "Tighten\u0000spacing" }, 422],
+      [
+        {
+          ...base,
+          thread: {
+            ...base.thread,
+            messages: [{ id: randomUUID(), role: "author", body: "\ud800", status: "open" }],
           },
         },
         422,
@@ -232,4 +251,166 @@ it("lets readers list but not save notes, and adds everyone's notes to the comme
       expect(await prisma.improvementNote.count()).toBe(1)
     },
   )
+}, 30_000)
+
+function newNote(body: string, localId: string = randomUUID()) {
+  return {
+    local_id: localId,
+    revision: 1,
+    previous_revision: 0,
+    build_number: 1,
+    body,
+    anchor,
+    status: "open",
+    deleted: false,
+    thread: { originalStatus: "open", messages: [] },
+  }
+}
+
+it("keeps each author's notes separate while the feed shows everyone's", async () => {
+  await withCanvas(async ({ extension, raw, prototype, build, prototypeBase }) => {
+    const mona = await prisma.user.create({
+      data: { profile: { create: { provider: "local", login: "mona", name: "Mona" } } },
+    })
+    const sharedId = randomUUID()
+    await prisma.improvementNote.create({
+      data: {
+        prototypeId: prototype.id,
+        buildId: build.id,
+        authorId: mona.id,
+        authorLogin: "mona",
+        authorName: "Mona",
+        localId: sharedId,
+        revision: 4,
+        status: "open",
+        body: "Mona's note",
+        anchor,
+        thread: { originalStatus: "open", messages: [] },
+      },
+    })
+    function save(note: object) {
+      return raw(`${prototypeBase}/improvement_notes`, {
+        method: "POST",
+        body: JSON.stringify(note),
+      })
+    }
+
+    expect((await save(newNote("Mine first", sharedId))).status).toBe(200)
+    const later = newNote("Mine later")
+    expect((await save(later)).status).toBe(200)
+
+    await expect(extension.request(`${prototypeBase}/improvement_notes`)).resolves.toEqual({
+      notes: [
+        expect.objectContaining({ localId: later.local_id, body: "Mine later" }),
+        expect.objectContaining({ localId: sharedId, body: "Mine first", revision: 1 }),
+      ],
+    })
+    const feed = (await extension.request(
+      `${prototypeBase}/review_comments?improvement_notes=only`,
+    )) as { comments: { body: string; viewerCanEdit: boolean; author: { login: string } }[] }
+    expect(feed.comments).toHaveLength(3)
+    expect(feed.comments).toContainEqual(
+      expect.objectContaining({
+        body: "Mona's note",
+        viewerCanEdit: false,
+        author: expect.objectContaining({ login: "mona" }) as unknown,
+      }),
+    )
+  })
+}, 30_000)
+
+it("keeps a note on the prototype and successful Build it was saved for", async () => {
+  await withCanvas(
+    async ({ extension, raw, repository, prototype, repositoryBase, prototypeBase }) => {
+      const sibling = await prisma.prototype.create({
+        data: {
+          repositoryId: repository.id,
+          branchName: "prototype/sibling",
+          name: "Sibling",
+          registeredAt: new Date(),
+        },
+      })
+      for (const [prototypeId, number, state] of [
+        [sibling.id, 2, "successful"],
+        [prototype.id, 3, "failed"],
+      ] as const) {
+        await prisma.build.create({
+          data: {
+            prototypeId,
+            number,
+            commitSha: "b".repeat(40),
+            state,
+            startedAt: new Date(),
+            finishedAt: new Date(),
+          },
+        })
+      }
+      const siblingBase = `${repositoryBase}/prototypes/${String(sibling.canvasId)}`
+      function save(base: string, note: object) {
+        return raw(`${base}/improvement_notes`, { method: "POST", body: JSON.stringify(note) })
+      }
+      const note = newNote("Only on the sibling")
+
+      expect((await save(prototypeBase, { ...note, build_number: 2 })).status).toBe(404)
+      expect((await save(prototypeBase, { ...note, build_number: 3 })).status).toBe(404)
+      expect((await save(siblingBase, { ...note, build_number: 2 })).status).toBe(200)
+      await expect(extension.request(`${prototypeBase}/improvement_notes`)).resolves.toEqual({
+        notes: [],
+      })
+      expect((await save(prototypeBase, { ...note, body: "Separate note" })).status).toBe(200)
+      await expect(
+        prisma.improvementNote.findMany({ select: { body: true }, orderBy: { createdAt: "asc" } }),
+      ).resolves.toEqual([{ body: "Only on the sibling" }, { body: "Separate note" }])
+    },
+  )
+}, 30_000)
+
+it("accepts a retried deletion and later revisions that omit the Build number", async () => {
+  await withCanvas(async ({ raw, prototypeBase }) => {
+    function save(note: object) {
+      return raw(`${prototypeBase}/improvement_notes`, {
+        method: "POST",
+        body: JSON.stringify(note),
+      })
+    }
+    const first = newNote("Round the corners")
+    expect((await save(first)).status).toBe(200)
+    const second = {
+      ...first,
+      revision: 2,
+      previous_revision: 1,
+      build_number: undefined,
+      body: "Round them more",
+    }
+    const updated = await save(second)
+    expect(updated.status).toBe(200)
+    expect(await updated.json()).toMatchObject({ revision: 2, buildNumber: 1 })
+
+    const deletion = { ...second, revision: 3, previous_revision: 2, deleted: true }
+    expect((await save(deletion)).status).toBe(200)
+    const retried = await save(deletion)
+    expect(retried.status).toBe(200)
+    expect(await retried.json()).toMatchObject({ revision: 3, body: null, deletedAt: timestamp })
+  })
+}, 30_000)
+
+it("refuses to save a note for an unregistered prototype or a revoked connection", async () => {
+  await withCanvas(async ({ raw, prototype, prototypeBase }) => {
+    function save() {
+      return raw(`${prototypeBase}/improvement_notes`, {
+        method: "POST",
+        body: JSON.stringify(newNote("Not saved")),
+      })
+    }
+    await prisma.prototype.update({ where: { id: prototype.id }, data: { registeredAt: null } })
+    expect((await save()).status).toBe(404)
+
+    await prisma.prototype.update({
+      where: { id: prototype.id },
+      data: { registeredAt: new Date() },
+    })
+    await prisma.canvasGrant.updateMany({ data: { revokedAt: new Date() } })
+    expect((await save()).status).toBe(401)
+    expect(await prisma.improvementNote.count()).toBe(0)
+  })
 }, 30_000)

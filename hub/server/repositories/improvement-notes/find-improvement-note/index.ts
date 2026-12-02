@@ -7,6 +7,9 @@ export function findImprovementNote(
 ) {
   return database.improvementNote.findUnique({
     where: { prototypeId_authorId_localId: key },
-    include: { build: { select: { number: true } } },
+    include: {
+      build: { select: { number: true } },
+      author: { select: { profile: { select: { login: true, name: true } } } },
+    },
   })
 }

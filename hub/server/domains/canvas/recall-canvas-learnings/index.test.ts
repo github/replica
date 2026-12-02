@@ -79,4 +79,11 @@ describe("recallCanvasLearnings()", () => {
     withLearningExecutionLock.mockRejectedValueOnce(new TypeError("bug"))
     await expect(recall()).rejects.toThrow("bug")
   })
+
+  it("answers within its deadline when the store doesn't", async () => {
+    withLearningExecutionLock.mockReturnValueOnce(new Promise(() => {}))
+    const started = Date.now()
+    await expect(recall()).resolves.toEqual({ status: "unavailable" })
+    expect(Date.now() - started).toBeLessThan(3_000)
+  })
 })

@@ -17,6 +17,7 @@ export function presentCanvasImprovementNote(
     authorId: string
     authorLogin: string
     authorName: string | null
+    author: { profile: { login: string; name: string | null } | null }
   },
   viewer: { userId: string; canWrite: boolean },
   avatars: ReadonlyMap<string, string>,
@@ -35,9 +36,10 @@ export function presentCanvasImprovementNote(
     deletedAt: note.deletedAt?.toISOString() ?? null,
     createdAt: note.createdAt.toISOString(),
     updatedAt: note.updatedAt.toISOString(),
+    // The extension matches notes to its signed-in login, so a renamed author keeps their notes.
     author: {
-      login: note.authorLogin,
-      name: note.authorName,
+      login: note.author.profile?.login ?? note.authorLogin,
+      name: note.author.profile ? note.author.profile.name : note.authorName,
       avatarUrl: avatars.get(note.authorId) ?? null,
     },
     viewerCanEdit: editable,

@@ -41,10 +41,13 @@ export async function recallCanvasLearnings(input: {
       staticDirectories: learning.staticDirectories,
     })
     if (!directory) return { status: "ok", text: "", memories: [] } as const
-    const output = await withLearningExecutionLock({
+    const deadline = AbortSignal.timeout(recallTimeoutMs)
+    const recalling = withLearningExecutionLock({
       databaseUrl: input.databaseUrl,
       protectSessionAuthority: true,
-      signal: AbortSignal.timeout(recallTimeoutMs),
+      // A held authority lock means another operation is running; never wait behind it.
+      failFast: true,
+      signal: deadline,
       run: (signal) =>
         runLearningCommand(
           [
@@ -68,6 +71,14 @@ export async function recallCanvasLearnings(input: {
           },
         ),
     })
+    // Connecting can outlast the deadline; answer on time and let the lock clean up behind.
+    void recalling.catch(() => {})
+    const output = await Promise.race([
+      recalling,
+      new Promise<never>((_resolve, reject) => {
+        deadline.addEventListener("abort", () => reject(deadline.reason as Error), { once: true })
+      }),
+    ])
     const { text, memories } = recallOutput.parse(output)
     return {
       status: "ok",

@@ -323,10 +323,28 @@ export function canvasRoutes(
   }
   router.post(
     "/learnings/recall",
-    limit("canvas-learning-recall", 30),
-    handler(async (request, response) => {
+    handler(async (request, response, { prisma }) => {
       const scope = await authorizeCanvasRequest(request, response, dependencies, false)
       if (!scope) return
+      // Recall runs before every prompt, so limit each connection rather than a shared address.
+      const allowed = await reserveAuthenticationRateLimit(prisma, {
+        operation: "canvas-learning-recall",
+        subjectDigest: canvasDigest(`canvas-connection:${scope.grantId}`),
+        auditFirstDenial: false,
+        limit: 30,
+        windowSeconds: 60,
+      })
+      if (!allowed.allowed) {
+        response
+          .set("Retry-After", "60")
+          .status(429)
+          .json({
+            code: "rate_limited",
+            retryAfter: 60,
+            errors: ["Too many Canvas requests. Wait before trying again."],
+          })
+        return
+      }
       const githubRepositoryId = scope.repository.githubRepositoryId
       // Hub-hosted learnings need a GitHub repository; a local checkout keeps its own.
       if (!learning || githubRepositoryId === null) {

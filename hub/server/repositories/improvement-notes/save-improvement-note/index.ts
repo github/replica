@@ -6,7 +6,10 @@ export function saveImprovementNote(
   existingId: string | null,
   data: Prisma.ImprovementNoteUncheckedCreateInput,
 ) {
-  const include = { build: { select: { number: true } } }
+  const include = {
+    build: { select: { number: true } },
+    author: { select: { profile: { select: { login: true, name: true } } } },
+  }
   return existingId
     ? database.improvementNote.update({
         where: { id: existingId },
