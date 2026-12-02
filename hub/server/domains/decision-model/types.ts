@@ -197,6 +197,8 @@ export interface DecisionModelStore {
     candidateRuntimeId?: string
     failureCode?: string
     usage?: DecisionRuntimeUsage[]
+    // Hub never submitted the job, so it used no runtime credits.
+    zeroUsage?: boolean
     audit?: {
       actorMembershipId: string
       outcome: "cancelled" | "failed"

@@ -2,18 +2,26 @@ import type { DecisionTrainingJobState, Prisma } from "../../../generated/prisma
 import type { DecisionRuntimeUsage } from "../../../utils/decision-runtime-usage/types.ts"
 
 // A terminal update without credit usage clears earlier running-poll totals, so the
-// job keeps its reservation instead of releasing it against a partial quantity.
-function usageData(usage: DecisionRuntimeUsage[] | undefined, terminal: boolean) {
+// job keeps its reservation instead of releasing it against a partial quantity. An
+// empty runtime report is not a credit report; only Hub knows when no work was submitted.
+function usageData(
+  usage: DecisionRuntimeUsage[] | undefined,
+  terminal: boolean,
+  zeroUsage: boolean,
+) {
+  if (zeroUsage) {
+    return { usageRecords: [], usageQuantity: 0, usageUnit: "credits" }
+  }
   const unreported = terminal ? { usageQuantity: null, usageUnit: null } : {}
   if (!usage) return unreported
-  const creditQuantity = usage
-    .filter((record) => record.unit === "credits")
-    .reduce((total, record) => total + record.quantity, 0)
-  const hasCreditUsage = usage.some((record) => record.unit === "credits")
+  const creditRecords = usage.filter((record) => record.unit === "credits")
   return {
     usageRecords: usage.map((record) => ({ ...record })) as Prisma.InputJsonArray,
-    ...(hasCreditUsage || usage.length === 0
-      ? { usageQuantity: creditQuantity, usageUnit: "credits" }
+    ...(creditRecords.length > 0
+      ? {
+          usageQuantity: creditRecords.reduce((total, record) => total + record.quantity, 0),
+          usageUnit: "credits",
+        }
       : unreported),
   }
 }
@@ -34,6 +42,7 @@ export async function updateDecisionTrainingJob(
         candidateRuntimeId?: string
         failureCode?: string
         usage?: DecisionRuntimeUsage[]
+        zeroUsage?: boolean
       },
 ) {
   if ("runtimeJobId" in input) {
@@ -71,7 +80,7 @@ export async function updateDecisionTrainingJob(
       failureCode: input.failureCode,
       ...(input.state === "RUNNING" ? { startedAt: new Date() } : {}),
       ...(terminal ? { finishedAt: new Date() } : {}),
-      ...usageData(input.usage, terminal),
+      ...usageData(input.usage, terminal, input.zeroUsage === true),
     },
   })
   return {

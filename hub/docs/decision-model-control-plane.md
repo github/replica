@@ -70,7 +70,7 @@ Build evaluation, training budget reservation, and settings changes share a sepa
 
 - the requesting session;
 - repository enablement;
-- the remaining monthly credits, which subtract measured usage, active training reservations, and reservations kept by terminal jobs without reported usage;
+- the remaining monthly credits, which subtract measured usage, active training reservations from any month, and reservations kept by terminal jobs without a reported credit quantity, including an empty runtime usage list;
 - the promoted candidate;
 - runtime deletions.
 

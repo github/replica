@@ -86,7 +86,11 @@ export function createDecisionModelStore(
     const [groups, evaluationCredits] = await Promise.all([
       transaction.decisionTrainingJob.groupBy({
         by: ["state", "usageUnit"],
-        where: { repositoryId, createdAt: { gte: since } },
+        // Active jobs from earlier months can still spend their reservations.
+        where: {
+          repositoryId,
+          OR: [{ createdAt: { gte: since } }, { state: { in: [...activeStates] } }],
+        },
         _sum: { budgetCredits: true, usageQuantity: true },
       }),
       sumDecisionBuildEvaluationCredits(transaction, repositoryId, since),
@@ -340,6 +344,7 @@ export function createDecisionModelStore(
           candidateRuntimeId: input.candidateRuntimeId,
           failureCode: input.failureCode,
           usage: input.usage,
+          zeroUsage: input.zeroUsage,
         })
         if (result.changed && input.audit) {
           await createSecurityAudit(transaction, {

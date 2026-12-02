@@ -157,6 +157,7 @@ describe("createDecisionModelJobProcessors()", () => {
     const getJob = vi.fn().mockResolvedValue({
       ...job,
       state: "SUBMITTING",
+      runtimeJobId: null,
     })
     const prepareTaskset = vi
       .fn()
@@ -187,6 +188,7 @@ describe("createDecisionModelJobProcessors()", () => {
         jobId,
         state: "CANCELLED",
         failureCode: "deletion_revoked",
+        zeroUsage: true,
       }),
     )
   })
