@@ -1,15 +1,13 @@
 import { timingSafeEqual } from "node:crypto"
 
 import { createPublicShareProof } from "../create-public-share-proof/index.ts"
+import { allowedClockSkew } from "./constants.ts"
 import {
   maximumPublicShareCookieLifetime,
   openPublicShareProof,
   type PublicShareManifest,
   type PublicSharePolicy,
 } from "../types.ts"
-
-// Allows for a reader whose clock runs slightly behind the one that issued the proof.
-const allowedClockSkew = 60_000
 
 /**
  * Returns when a share cookie's proof was issued, or null when it does not open this share now.
