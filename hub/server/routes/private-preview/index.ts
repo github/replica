@@ -156,7 +156,9 @@ export function mountPrivatePreview(
         return response
           .status(401)
           .type("text")
-          .send("Sign in to Hub, then reopen this prototype. If already signed in, sign out first.")
+          .send(
+            "Your Hub session has ended. Sign in to Hub, then open this prototype from Hub again.",
+          )
       }
       try {
         const sessionDigest = hashAuthenticationValue(session)
@@ -197,7 +199,9 @@ export function mountPrivatePreview(
         return response
           .status(401)
           .type("text")
-          .send("Sign in to Hub, then reopen this prototype. If already signed in, sign out first.")
+          .send(
+            "Your Hub session has ended. Sign in to Hub, then open this prototype from Hub again.",
+          )
       }
       try {
         const handoff = await issueHandoff(hashAuthenticationValue(session), address, form.data)

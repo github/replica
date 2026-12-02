@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { once } from "node:events"
 import { mkdir, rm, writeFile } from "node:fs/promises"
-import { createServer } from "node:http"
+import { createServer, request as httpRequest } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
@@ -77,6 +77,11 @@ describe("createApp()", () => {
       expect(navigation.status).toBe(200)
       expect(navigation.headers.get("content-type")).toMatch(/^text\/html\b/)
       expect(await navigation.text()).toBe(html)
+      // Pages such as one-click approvals must not be framed, even without the preview reader.
+      expect(navigation.headers.get("content-security-policy")).toBe("frame-ancestors 'none'")
+      expect(navigation.headers.get("x-frame-options")).toBe("DENY")
+      expect(navigation.headers.get("x-content-type-options")).toBe("nosniff")
+      expect(navigation.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin")
       const head = await fetch(`${base}/projects/example`, {
         method: "HEAD",
         headers: { accept: "text/html" },
@@ -594,6 +599,49 @@ describe("createApp()", () => {
         }),
         expect.arrayContaining([expect.objectContaining({ id: remoteRepositoryId })]),
       )
+
+      // A Build host answers only preview routes, so a Build page cannot reach Hub's API.
+      restore.mockClear()
+      const fromBuildHost = await new Promise<number | undefined>((resolve, reject) => {
+        const outgoing = httpRequest(
+          {
+            host: "127.0.0.1",
+            port,
+            method: "POST",
+            path: `/api/repositories/${repositoryId}/prototypes/${prototypeId}/review-comments`,
+            headers: {
+              host: `${buildId}.preview.example.com`,
+              cookie: "__Host-hub_session=local-session",
+              "content-type": "application/json",
+            },
+          },
+          (response) => {
+            response.resume()
+            resolve(response.statusCode)
+          },
+        )
+        outgoing.on("error", reject)
+        outgoing.end("{}")
+      })
+      expect(fromBuildHost).toBe(404)
+      expect(restore).not.toHaveBeenCalled()
+      const fromUnknownPreviewHost = await new Promise<number | undefined>((resolve, reject) => {
+        httpRequest(
+          {
+            host: "127.0.0.1",
+            port,
+            path: "/api/health",
+            headers: { host: "other.preview.example.com" },
+          },
+          (response) => {
+            response.resume()
+            resolve(response.statusCode)
+          },
+        )
+          .on("error", reject)
+          .end()
+      })
+      expect(fromUnknownPreviewHost).toBe(404)
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))

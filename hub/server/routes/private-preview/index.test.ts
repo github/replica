@@ -509,7 +509,7 @@ describe("private preview Hub routes", () => {
     const host = `${buildId}.${new URL(previewBaseOrigin).host}`
 
     const responses = await Promise.all(
-      [`replica_preview=${legacy}`, `replica_share_preview=${shared}`].map((cookie) =>
+      [`__Host-replica_preview=${legacy}`, `__Host-replica_share_preview=${shared}`].map((cookie) =>
         request(path, { host, cookie, accept: "text/css" }),
       ),
     )
@@ -517,6 +517,7 @@ describe("private preview Hub routes", () => {
     expect(responses.map(({ body }) => body)).toEqual([bytes.toString(), bytes.toString()])
     for (const { headers } of responses) {
       expect(headers["content-security-policy"]).toContain(`frame-ancestors ${hubOrigin}`)
+      expect(headers["x-frame-options"]).toBeUndefined()
     }
 
     const launchHeaders = postHeaders(hubOrigin, randomBytes(32).toString("base64url"))

@@ -15,6 +15,7 @@ type Listener = (event: { origin: string; source: unknown; data: unknown }) => u
 function startShell() {
   let html = ""
   const response = {
+    removeHeader: vi.fn(),
     setHeader: vi.fn(),
     type: () => ({ send: (body: string) => (html = body) }),
   } as unknown as Response

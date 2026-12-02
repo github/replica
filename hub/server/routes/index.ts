@@ -6,6 +6,7 @@ import { patch as handleEvaluationBudgetPatch } from "./api/learnings/evaluation
 import express from "express"
 import type { Express } from "express"
 
+import { isPreviewHost } from "../domains/build-preview/is-preview-host/index.ts"
 import { rateLimit } from "../integrations/express/authentication-rate-limit/index.ts"
 import { requireOrigin } from "../integrations/express/require-origin/index.ts"
 import { canvasRoutes } from "./api/canvas/index.ts"
@@ -127,6 +128,15 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
         )
       }),
     )
+    // Every host under the preview base, including unknown names, serves only the preview routes
+    // above, never Hub's API or pages.
+    app.use((request, response, next) => {
+      if (isPreviewHost(request.get("host"), preview.previewBaseOrigin)) {
+        response.status(404).end()
+        return
+      }
+      next()
+    })
   }
   if (privatePreview) mountPrivatePreview(app, privatePreview)
   app.get("/api/health", handleApiHealthGet)
