@@ -1,9 +1,9 @@
 import type { GitHubWorkflowRunJob } from "../../../../../domains/github-builds/get-github-workflow-run-job-definition/index.ts"
 import { revokeGitHubRepositoryAccess } from "../../../../../domains/admission/revoke-github-repository-access/index.ts"
+import { completeGitHubWebhookDelivery } from "../../../../../domains/github-webhooks/complete-github-webhook-delivery/index.ts"
 import { recordGitHubBranchDeletion } from "../../../../../domains/prototypes/record-github-branch-deletion/index.ts"
 import { prisma } from "../../../../../integrations/prisma/index.ts"
 import { claimGitHubWebhookDelivery } from "../../../../../repositories/github-webhook-deliveries/claim-github-webhook-delivery/index.ts"
-import { completeGitHubWebhookDelivery } from "../../../../../repositories/github-webhook-deliveries/complete-github-webhook-delivery/index.ts"
 import { findConnectedGitHubRepository } from "../../../../../repositories/repository-access/find-connected-github-repository/index.ts"
 import type { GitHubWebhookRouteDependencies } from "../types.ts"
 import {
