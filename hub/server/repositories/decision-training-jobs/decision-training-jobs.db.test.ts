@@ -214,7 +214,7 @@ describe("decision training job repositories", () => {
     ).toBe(0)
   })
 
-  it("keeps an unknown terminal charge reserved and refuses sub-credit balances", async () => {
+  it("keeps an unknown terminal charge reserved after partial running usage and refuses sub-credit balances", async () => {
     const { membership, repository } = await configuredRepository()
     const store = createDecisionModelStore(prisma, {
       authorizeRepositoryAdministration: () => Promise.resolve(true),
@@ -256,6 +256,22 @@ describe("decision training job repositories", () => {
       configurationGeneration: 1,
       settings,
       taskset,
+    })
+    await store.updateJobState({
+      jobId: first.job.id,
+      state: "RUNNING",
+      usage: [
+        {
+          connector: "fixture",
+          kind: "training",
+          quantity: 1,
+          unit: "credits",
+          cost: null,
+          currency: null,
+          source: "runtime",
+          metadata: {},
+        },
+      ],
     })
     await store.updateJobState({
       jobId: first.job.id,

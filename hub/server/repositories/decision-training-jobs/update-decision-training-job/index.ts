@@ -1,8 +1,11 @@
 import type { DecisionTrainingJobState, Prisma } from "../../../generated/prisma/client.ts"
 import type { DecisionRuntimeUsage } from "../../../utils/decision-runtime-usage/types.ts"
 
-function usageData(usage?: DecisionRuntimeUsage[]) {
-  if (!usage) return {}
+// A terminal update without credit usage clears earlier running-poll totals, so the
+// job keeps its reservation instead of releasing it against a partial quantity.
+function usageData(usage: DecisionRuntimeUsage[] | undefined, terminal: boolean) {
+  const unreported = terminal ? { usageQuantity: null, usageUnit: null } : {}
+  if (!usage) return unreported
   const creditQuantity = usage
     .filter((record) => record.unit === "credits")
     .reduce((total, record) => total + record.quantity, 0)
@@ -11,7 +14,7 @@ function usageData(usage?: DecisionRuntimeUsage[]) {
     usageRecords: usage.map((record) => ({ ...record })) as Prisma.InputJsonArray,
     ...(hasCreditUsage || usage.length === 0
       ? { usageQuantity: creditQuantity, usageUnit: "credits" }
-      : {}),
+      : unreported),
   }
 }
 
@@ -68,7 +71,7 @@ export async function updateDecisionTrainingJob(
       failureCode: input.failureCode,
       ...(input.state === "RUNNING" ? { startedAt: new Date() } : {}),
       ...(terminal ? { finishedAt: new Date() } : {}),
-      ...usageData(input.usage),
+      ...usageData(input.usage, terminal),
     },
   })
   return {
