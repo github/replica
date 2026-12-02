@@ -416,4 +416,59 @@ describe("createDecisionModelStore()", () => {
       }),
     ).resolves.toBe(0)
   })
+  it("blocks candidate use while a withdrawal's runtime copies are undiscovered", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/undiscovered-deletion", defaultBranch: "main" },
+    })
+    const digest = `sha256:${"a".repeat(64)}`
+    const job = await prisma.decisionTrainingJob.create({
+      data: {
+        repositoryId: repository.id,
+        idempotencyKey: "trained",
+        configurationGeneration: 1,
+        backend: "fixture",
+        maxUpdates: 8,
+        maxSeconds: 300,
+        budgetCredits: "10",
+        consentGrantId: "grant-primary",
+        trainingExportId: "export-1",
+        evidenceDigest: digest,
+        exportDigest: digest,
+        repeatableReviewSnapshotDigest: digest,
+        questionDigest: digest,
+        buildSetDigest: digest,
+        tasksetDigest: digest,
+        state: "SUCCEEDED",
+      },
+    })
+    const candidate = await prisma.decisionCandidate.create({
+      data: {
+        repositoryId: repository.id,
+        trainingJobId: job.id,
+        runtimeCandidateId: "candidate",
+        tasksetDigest: digest,
+        manifestDigest: digest,
+        evaluationDigest: digest,
+        productionEligible: true,
+      },
+    })
+    const deletion = await prisma.decisionRuntimeDeletion.create({
+      data: {
+        repositoryId: repository.id,
+        idempotencyKey: "withdrawal-secondary",
+        state: "PENDING",
+        grantId: "grant-secondary",
+        reason: "Training consent was withdrawn.",
+      },
+    })
+    const store = createDecisionModelStore(prisma)
+
+    await expect(store.isCandidateRevoked!(repository.id, candidate.id)).resolves.toBe(true)
+
+    await prisma.decisionRuntimeDeletion.update({
+      where: { id: deletion.id },
+      data: { runtimeDeletionId: "runtime-deletion-1" },
+    })
+    await expect(store.isCandidateRevoked!(repository.id, candidate.id)).resolves.toBe(false)
+  })
 })

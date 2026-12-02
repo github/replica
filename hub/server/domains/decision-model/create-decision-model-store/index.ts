@@ -121,6 +121,16 @@ export function createDecisionModelStore(
     }
     return committed.toString()
   }
+  // Runtime-copy discovery precedes the deletion request, and its receipt sets the
+  // runtime deletion ID. Until then, a withdrawn grant's copies may be unlinked, so
+  // candidate use stays blocked for the whole repository.
+  async function hasUndiscoveredDeletion(repositoryId: string): Promise<boolean> {
+    const deletion = await database.decisionRuntimeDeletion.findFirst({
+      where: { repositoryId, state: "PENDING", runtimeDeletionId: null },
+      select: { id: true },
+    })
+    return Boolean(deletion)
+  }
   async function revokedByRuntimeGrant(
     repositoryId: string,
     tasksetDigest: string,
@@ -641,7 +651,9 @@ export function createDecisionModelStore(
         select: { id: true },
       })
       return (
-        Boolean(direct) || revokedByRuntimeGrant(repositoryId, candidate.trainingJob.tasksetDigest)
+        Boolean(direct) ||
+        (await hasUndiscoveredDeletion(repositoryId)) ||
+        revokedByRuntimeGrant(repositoryId, candidate.trainingJob.tasksetDigest)
       )
     },
     async createOrGetDeletion(input) {
