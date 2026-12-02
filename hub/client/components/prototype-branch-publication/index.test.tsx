@@ -41,7 +41,7 @@ it("shows concise unpublished copy and dispatches once with local changes", () =
     </ThemeProvider>,
   )
   expect(screen.getByRole("status")).toHaveTextContent(
-    "This branch won't appear in the hub until you publish.",
+    "This branch won't appear in Hub until you publish.",
   )
   expect(view.container.querySelectorAll("p")).toHaveLength(1)
   expect(screen.queryByText(/Uncommitted changes are not included/)).not.toBeInTheDocument()

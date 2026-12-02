@@ -91,7 +91,7 @@ The reader is separate from Hub, **not** per-Build browser isolation. One shared
 
 Hub stays on its own origin and keeps its cookies host-only, but the reader shares its site. SameSite cookies therefore no longer show that a request came from Hub. While the reader is enabled, Hub rejects every API request that a browser marks as same-site, except the reader's signed launch return. Hub always denies framing of its pages, so prototype code cannot frame a signed-in Hub page. The prototype detail request records a first-view introduction only when the browser marks it as same-origin. Hub's other exact-origin request checks are unchanged.
 
-Keep the reader off until the deployment and browser handoff are verified and the shared-address tradeoff is accepted. Controls and interactive templates still use the legacy Build-specific origins below; embedded review also works inline as described in [Inline review](#inline-review). Extending the private reader to support those workflows requires a separately reviewed authorization design and end-to-end validation with normal supported-browser privacy settings.
+Keep the reader off until the deployment and browser handoff are verified and the shared-address trade-off is accepted. Controls and interactive templates still use the legacy Build-specific origins below; embedded review also works inline as described in [Inline review](#inline-review). Extending the private reader to support those workflows requires a separately reviewed authorization design and end-to-end validation with normal supported-browser privacy settings.
 
 ## Legacy isolated access flow
 

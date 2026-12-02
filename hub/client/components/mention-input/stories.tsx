@@ -24,7 +24,7 @@ const meta = {
         copy: {
           suggestions: "Mention suggestions",
           error: "Unavailable",
-          loading: "Loading people...",
+          loading: "Loading people…",
           empty: "No matches",
           retry: "Retry",
         },
@@ -62,7 +62,7 @@ export const ManagedUser: Story = {
         copy: {
           suggestions: "Mention suggestions",
           error: "Unavailable",
-          loading: "Loading people...",
+          loading: "Loading people…",
           empty: "No matches",
           retry: "Retry",
           limit: "Each message can mention at most 10 distinct people.",

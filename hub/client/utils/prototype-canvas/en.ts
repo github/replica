@@ -1,5 +1,5 @@
 export const copy = {
-  improvementNotesLoading: "Loading improvement notes...",
+  improvementNotesLoading: "Loading improvement notes…",
   localCommentsSaved:
     "Comments stay on this device until a Build with matching content is published and the canvas syncs them to Hub.",
   commentPreparationFailed: "Hub could not prepare this comment.",
@@ -8,7 +8,7 @@ export const copy = {
   commentLiveUpdatesPaused: "Live updates paused; checking every 30 seconds.",
   mentionSuggestions: "Mention suggestions",
   mentionSuggestionsError: "Mention suggestions are unavailable. Try again.",
-  mentionSuggestionsLoading: "Loading people...",
+  mentionSuggestionsLoading: "Loading people…",
   mentionSuggestionsEmpty:
     "No matching people. You can type a GitHub login to check it when sending.",
   mentionLimit: "Each message can mention at most 10 distinct people.",
@@ -21,7 +21,7 @@ export const copy = {
   controlsExpandGroup: (label: string) => `Expand ${label}`,
   controlsDescription:
     "Settings stay in this prototype's URL. The app may paint before Options apply declared defaults.",
-  controlsConnecting: "Connecting options...",
+  controlsConnecting: "Connecting options…",
   controlsEmpty:
     "No active options. This prototype may have no declaration or this route may not mount options.",
   controlsLearnMore: "Learn more",
@@ -47,7 +47,7 @@ export const copy = {
   controlsRetryStorage: "Retry saving",
   controlsResetAll: "Reset all options",
   controlsRegion: "Prototype options",
-  controlsActionBusy: " - Working...",
+  controlsActionBusy: " - Working…",
   controlsActionUnavailable: "No mounted action handler.",
   controlsValueNotApplied: "This value was not applied.",
   browserNavigation: "Prototype navigation",
@@ -74,11 +74,11 @@ export const copy = {
   connectToHub: "Connect to the Hub",
   closeConnectionDialog: "Close connection dialog",
   connectionDescription:
-    "Connecting to the hub lets you share the prototype with others and enables commenting.",
-  connectionBeforePublishing: "Connect to the hub before publishing this prototype.",
+    "Connecting to the Hub lets you share the prototype with others and enables commenting.",
+  connectionBeforePublishing: "Connect to the Hub before publishing this prototype.",
   connectionRepositoryRequired: "Open a repository with a GitHub origin before connecting.",
   connectionHubRequired: "Enter and save a Hub URL before connecting.",
-  connectionOpeningBrowser: "Opening browser...",
+  connectionOpeningBrowser: "Opening browser…",
   connectionApproval: "Browser approval",
   connectionWaiting: "Make sure your browser shows the same code",
   connectionApprovalExpired: "The approval expired or was declined. Connect again to retry.",
@@ -94,7 +94,7 @@ export const copy = {
   hubHttpsHint: "Remote Hubs require HTTPS",
   copyApprovalLink: "Copy Hub approval link",
   approvalLinkCopied: "Approval link copied",
-  approvalCopyFailed: "Could not copy the link. Copy the Connect to the hub link manually.",
+  approvalCopyFailed: "Could not copy the link. Copy the Connect to the Hub link manually.",
   invalidResponse: "The extension returned an invalid response.",
   startPage: "Start page",
   prototypeFrameTitle: (name: string) => `${name} prototype`,

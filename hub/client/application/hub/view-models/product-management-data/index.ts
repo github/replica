@@ -23,7 +23,7 @@ export function productManagementData(
     repositoryChoices: {
       repositories: common.repositories,
       path,
-      loadingLabel: "Loading repositories...",
+      loadingLabel: "Loading repositories…",
       errorLabel: "Hub could not load all repository choices.",
       retryLabel: "Retry repository choices",
       failed: false,
@@ -54,7 +54,7 @@ export function productManagementData(
       descriptionMaximumLength: 500,
       candidateCheckFailed: false,
       candidateCheckFailedLabel: "Hub could not check which branches you can add.",
-      candidateLoadingLabel: "Checking branches you can add...",
+      candidateLoadingLabel: "Checking branches you can add…",
       candidateRetryLabel: "Retry branch check",
       candidateDataPath: path,
       candidatePage: 1,

@@ -298,7 +298,7 @@ export function createLearningMcpBackend(input: {
           sessionId: session.sessionId,
           addedEpisodes: 0,
           addedEvents: 0,
-          note: "Hub keeps only Pick & Polish notes, and this session had none.",
+          note: "Hub keeps only Pick & polish notes, and this session had none.",
         }
 
       const notesConsent = input.notes
@@ -308,7 +308,7 @@ export function createLearningMcpBackend(input: {
           if (!notesConsent || !grantId)
             throw toAgentError(
               "grant_inactive",
-              `This repository doesn't let Hub learn from Pick & Polish notes, so nothing was stored. A repository administrator can turn on "Learn from Pick & Polish notes" in Learnings settings at ${input.learningsUrl}.`,
+              `This repository doesn't let Hub learn from Pick & polish notes, so nothing was stored. A repository administrator can turn on "Learn from Pick & polish notes" in Learnings settings at ${input.learningsUrl}.`,
             )
 
           const directory = await storeDirectory()
@@ -329,7 +329,7 @@ export function createLearningMcpBackend(input: {
               runCommand(directory, ["import", "agent-session", file, "--grant", grantId], signal),
             )) as NoteImportSummary & { noteEventIds: string[] }
             if (!Array.isArray(noteEventIds))
-              throw new Error("The learning import did not return Pick & Polish event IDs.")
+              throw new Error("The learning import did not return Pick & polish event IDs.")
             // A retry can add no events but still finish marking a committed chunk.
             await notesConsent.received(noteEventIds)
             if (!summary) summary = result

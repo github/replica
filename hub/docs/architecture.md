@@ -2,8 +2,6 @@
 
 ## What works now
 
-Hub contributors are rebuilding the app on `build/hub/new` before merging it into `main`. Infrastructure changes use task branches and pull requests targeting that feature branch.
-
 The team has chosen TypeScript, Express for the API, React and Vite for the frontend, and Vitest for tests. The old backend and the frontend code that connected to it have been removed rather than rewritten.
 
 The API responds to a health check and gives signed-in members access to the repository index, prototype details, Build history, successful Build previews, prototype metadata edits, draft registration, persisted prototype review conversations, and local Build share-link management. Development-only local mode can discover prototype repositories, create Builds from committed local branch heads, and expose an explicitly enabled immutable Build through an opaque public link without a GitHub App. The frontend connects the retained pages for local exploration. Storybook remains the presentation workbench.
@@ -18,7 +16,7 @@ The [production runtime](deployment.md) serves the built frontend and API and ru
 
 ## Backend
 
-API code lives under `server/`. As features are added, route handlers will read requests, call domains, and return responses. The [code conventions](backend-architecture.md) explain repositories, integrations, utilities, domains, and which layers may import others. Put these directories under `server/` when they are needed; do not add empty implementations.
+API code lives under `server/`. Route handlers read requests, call domains, and return responses. The [code conventions](backend-architecture.md) explain repositories, integrations, utilities, domains, and which layers may import others. Put these directories under `server/` when they are needed; do not add empty implementations.
 
 `GET /api/health` returns `{ "status": "ok" }`; `GET /api/ready` reports operational readiness. Configured authentication routes expose explicit GitHub and Entra starts and callbacks, complete admission, restore the current session, and sign out. Unknown API paths return a JSON 404 response; invalid JSON is rejected before routing. `createApp()` builds the Express app without starting a server. `server/index.ts` selects a runtime role and defaults to the local API.
 
