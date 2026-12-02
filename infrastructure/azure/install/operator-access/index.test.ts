@@ -96,3 +96,16 @@ it("requires nothing for a reader group that doesn't exist and isn't being turne
   expect(await findMissingAccess({ azure, config: { ...config, publicShare: { reader: "removed" } } })).toEqual([])
   expect(scopes.some((scope) => scope.includes("-share"))).toBe(false)
 })
+
+it("asks for subscription rights when publishing turns on the private prototype service with its reader off", async () => {
+  const azure = permissions((scope) =>
+    scope.endsWith("/00000000-0000-0000-0000-000000000001") ? [{ actions: ["*/read"] }] : [{ actions: ["*"], dataActions: ["*"] }],
+  )
+
+  const missing = await findMissingAccess({
+    azure,
+    config: { ...config, privatePreview: { reader: "off", inline: false, writerRepositoryIds: ["123"] } },
+  })
+
+  expect(missing).toEqual([expect.stringMatching(/to create resource group test-hub-preview/)])
+})

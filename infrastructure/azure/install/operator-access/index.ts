@@ -1,5 +1,7 @@
 import { CommandExecutionError } from "../../../installer/command/index.ts"
 import { installationNames } from "../settings.ts"
+import { needsPreviewRoot } from "../private-preview/settings/index.ts"
+import { needsShareRoot } from "../public-share/settings/index.ts"
 import type { AzureInstallation } from "../types.ts"
 
 interface Requirement {
@@ -126,8 +128,9 @@ export async function findMissingAccess(context: Pick<AzureInstallation, "azure"
       role: "Storage Blob Data Contributor",
       dataActions: blobData,
     },
-    ...(await readerGroup(`${config.name}-preview`, config.privatePreview?.reader === "on")),
-    ...(await readerGroup(`${config.name}-share`, config.publicShare?.reader === "on")),
+    // The same rules the modules use to decide whether to run Terraform, which creates the group.
+    ...(await readerGroup(`${config.name}-preview`, !!config.privatePreview && needsPreviewRoot(config.privatePreview, false))),
+    ...(await readerGroup(`${config.name}-share`, !!config.publicShare && needsShareRoot(config.publicShare, false))),
   ]
   const missing: string[] = []
   for (const requirement of requirements) {
