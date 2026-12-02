@@ -15,6 +15,8 @@ const allowedDirectories = [
   // A dependency-free utility, shared so exported start pages match Hub's rule exactly.
   "server/utils/normalize-start-page/",
   "server/utils/private-preview-address/",
+  // A dependency-free utility, shared so the reader revalidates like Hub's preview routes.
+  "server/utils/matches-if-none-match/",
 ]
 const allowedPackages = new Set(["express", "zod", "@azure/identity", "@azure/storage-blob"])
 const importPattern = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g
