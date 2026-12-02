@@ -16,6 +16,7 @@ model HubSession {
   analyticsDestinationAuthorization AnalyticsDestinationAuthorization?
   replacements                      HubSessionReplacement[]            @relation("ReplacedHubSession")
   replacing                         HubSessionReplacement[]            @relation("ReplacingHubSession")
+  replacementFamily                 HubSessionReplacement[]            @relation("RootHubSession")
 
   // Attribute columns
   digest             String    @unique @db.VarChar(64)

@@ -883,11 +883,9 @@ describe("authenticationRoutes()", () => {
           )
           const [admitted] = admitSession.mock.calls[0] as [{ sessionId: string }]
           expect(replacePreviousSessions).toHaveBeenCalledExactlyOnceWith({
-            previousDigests: [
-              createHash("sha256").update(legacy).digest("hex"),
-              createHash("sha256").update(previous).digest("hex"),
-            ],
+            previousDigest: createHash("sha256").update(previous).digest("hex"),
             sessionId: admitted.sessionId,
+            unchainedDigests: [createHash("sha256").update(legacy).digest("hex")],
           })
           expect(replacePreviousSessions.mock.invocationCallOrder[0]).toBeGreaterThan(
             admitSession.mock.invocationCallOrder[0]!,
@@ -1045,7 +1043,8 @@ describe("authenticationRoutes()", () => {
       const [admitted] = admitSession.mock.calls[0] as [{ sessionDigest: string }]
       expect(replacePreviousSessions).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          previousDigests: [createHash("sha256").update(previous).digest("hex")],
+          previousDigest: createHash("sha256").update(previous).digest("hex"),
+          unchainedDigests: [],
         }),
       )
       expect(endUndeliveredSession).toHaveBeenCalledExactlyOnceWith(admitted.sessionDigest)

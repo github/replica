@@ -1,25 +1,41 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 
 /**
- * Records `sessionId` as the replacement for the sessions with `previousDigests`, then ends
- * those sessions and any other session that earlier replaced them. Returns the sessions it ended.
+ * Ends the sessions a sign-in replaces and returns them. The session with `previousDigest`
+ * joins `sessionId` to its replacement family, and every other session in that family ends too.
+ * Sessions with `unchainedDigests` end without joining a family.
  */
 export async function replaceHubSessionRecords(
   database: Pick<Prisma.TransactionClient, "hubSession" | "hubSessionReplacement">,
-  input: { previousDigests: string[]; sessionId: string },
+  input: { previousDigest: string | null; sessionId: string; unchainedDigests: string[] },
 ) {
-  const previousSessions = await database.hubSession.findMany({
-    where: { digest: { in: input.previousDigests }, id: { not: input.sessionId } },
-    select: { id: true },
+  const presented = await database.hubSession.findMany({
+    where: {
+      digest: {
+        in: [...input.unchainedDigests, ...(input.previousDigest ? [input.previousDigest] : [])],
+      },
+      id: { not: input.sessionId },
+    },
+    select: { digest: true, id: true },
   })
-  const previousIds = previousSessions.map((session) => session.id)
-  const earlierReplacements = await database.hubSessionReplacement.findMany({
-    where: { previousSessionId: { in: previousIds }, sessionId: { not: input.sessionId } },
-    select: { sessionId: true },
-  })
+  const previousId = presented.find((session) => session.digest === input.previousDigest)?.id
+  const familyIds: string[] = []
+  let rootSessionId = previousId
+  if (previousId) {
+    const membership = await database.hubSessionReplacement.findFirst({
+      where: { OR: [{ previousSessionId: previousId }, { sessionId: previousId }] },
+      select: { rootSessionId: true },
+    })
+    rootSessionId = membership?.rootSessionId ?? previousId
+    const family = await database.hubSessionReplacement.findMany({
+      where: { rootSessionId },
+      select: { previousSessionId: true, sessionId: true },
+    })
+    familyIds.push(rootSessionId, ...family.map(({ sessionId }) => sessionId))
+  }
   const ending = await database.hubSession.findMany({
     where: {
-      id: { in: [...previousIds, ...earlierReplacements.map(({ sessionId }) => sessionId)] },
+      id: { in: [...presented.map((session) => session.id), ...familyIds], not: input.sessionId },
       endedAt: null,
     },
     select: { id: true, membershipId: true },
@@ -28,12 +44,11 @@ export async function replaceHubSessionRecords(
     where: { id: { in: ending.map((session) => session.id) } },
     data: { endedAt: new Date() },
   })
-  await database.hubSessionReplacement.createMany({
-    data: previousIds.map((previousSessionId) => ({
-      previousSessionId,
-      sessionId: input.sessionId,
-    })),
-    skipDuplicates: true,
-  })
+  if (previousId && rootSessionId) {
+    await database.hubSessionReplacement.createMany({
+      data: [{ previousSessionId: previousId, rootSessionId, sessionId: input.sessionId }],
+      skipDuplicates: true,
+    })
+  }
   return ending
 }

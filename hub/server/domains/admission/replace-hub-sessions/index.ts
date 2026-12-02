@@ -8,14 +8,19 @@ import { createSecurityAudit } from "../../../repositories/security-audits/creat
 import { SessionTerminationConflictError } from "../errors.ts"
 
 const inputSchema = z.object({
-  previousDigests: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(2),
+  previousDigest: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable(),
   sessionId: z.uuid(),
+  unchainedDigests: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(1),
 })
 
 /**
  * Ends the sessions a browser presented when a sign-in replaces its cookie. Callbacks that
- * carried the same cookie may finish in either order, so a later replacement also ends the
- * session an earlier one recorded. The browser keeps at most one live replacement.
+ * carried the same trusted cookie may finish in any order, so each replacement joins that
+ * cookie's replacement family and ends every other session in it. A cookie another host could
+ * set ends without joining a family, so it cannot link sessions across accounts.
  */
 export async function replaceHubSessions(
   input: z.input<typeof inputSchema>,
@@ -34,7 +39,7 @@ export async function replaceHubSessions(
   },
 ): Promise<void> {
   const parsed = inputSchema.parse(input)
-  if (parsed.previousDigests.length === 0) return
+  if (!parsed.previousDigest && parsed.unchainedDigests.length === 0) return
   await dependencies.database
     .$transaction(
       async (transaction) => {

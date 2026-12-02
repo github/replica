@@ -122,16 +122,24 @@ export function get(
         sessionDigest: hashAuthenticationValue(sessionValue),
         sessionId,
       })
-      const previousSessionValues = new Set([
-        readCookie(request, hubSessionCookieName),
-        dependencies.secureCookie ? readCookie(request, secureHubSessionCookieName) : null,
-      ])
+      // On HTTPS a sibling host can set the legacy cookie, so only the host-only cookie is trusted.
+      const legacySessionValue = readCookie(request, hubSessionCookieName)
+      const previousSessionValue = dependencies.secureCookie
+        ? readCookie(request, secureHubSessionCookieName)
+        : legacySessionValue
+      const unchainedSessionValue =
+        dependencies.secureCookie && legacySessionValue !== previousSessionValue
+          ? legacySessionValue
+          : null
       try {
         await dependencies.replaceSessions({
-          previousDigests: [...previousSessionValues].flatMap((value) =>
-            value ? [hashAuthenticationValue(value)] : [],
-          ),
+          previousDigest: previousSessionValue
+            ? hashAuthenticationValue(previousSessionValue)
+            : null,
           sessionId,
+          unchainedDigests: unchainedSessionValue
+            ? [hashAuthenticationValue(unchainedSessionValue)]
+            : [],
         })
       } catch (error) {
         // The browser never receives the new session's cookie, so it must not stay active.
