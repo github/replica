@@ -146,7 +146,7 @@ From a discovered repository's gallery, choose **Edit prototype listings** to ad
 
 The runner uses an isolated detached Git worktree for the exact commit, so working-tree changes and untracked files do not enter the Build. Successful packages store validated `dist` files, screenshots, and the optional template manifest as immutable artifact bytes. Hub records failed state and a bounded error summary when validation, the prototype build, screenshots, packaging, storage, or persistence fails.
 
-Run local Builds only for repositories you trust. Dependency installation runs `npm ci`, including lifecycle scripts, in a constrained container with network access. The subsequent `npm run build` runs in a separate container without network access; builds that fetch remote content must prepare it during installation instead. Both stages share the same execution timeout.
+Run local Builds only for repositories you trust. Dependency installation runs `npm ci`, including lifecycle scripts, in a constrained container with network access. The subsequent `npm run build` runs in a separate container without network access; builds that fetch remote content must prepare it during installation instead. Both stages share a temporary home and `/tmp` directory for that Build, as well as the same execution timeout.
 
 Screenshot capture runs prototype JavaScript in a fresh Playwright browser on the Hub host. The capture proxy and request routing allow only the temporary local preview origin and block WebSockets, but they are not an operating-system network sandbox or protection against browser exploits. Do not use this development workflow to evaluate untrusted repositories.
 

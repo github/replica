@@ -683,7 +683,10 @@ test("ignores unrelated unsafe names and symlinks in the archive", async t => {
     { extraPath: "replica-main/hub/file:stream" },
     { extraPath: "replica-main/hub/NUL.txt" },
     { extraPath: "replica-main/hub/../unsafe.txt" },
+    { extraPath: "replica-main/hub//linked", link: "/missing/outside" },
+    { extraPath: "/unrelated/NUL.txt" },
     { extraPath: "replica-main/starters/other-app/NUL.txt" },
+    { extraPath: "replica-main/starters/./other-app/NUL.txt" },
   ]) {
     await t.test(options.extraPath, member => {
       const fixture = archiveFixture(member, options)
@@ -711,7 +714,11 @@ test("uses an available UTF-8 locale when the platform default is missing", t =>
   const fixture = archiveFixture(t)
   const available = runBash(["-c", "locale -a"], fixture.directory)
     .stdout.trim().split(/\r?\n/)
-    .find(name => /utf.*8/i.test(name) && !["C.UTF-8", "en_US.UTF-8"].includes(name))
+    .find(name => /utf.*8/i.test(name) &&
+      !["C.UTF-8", "en_US.UTF-8"].includes(name) &&
+      runBash(["-c", "shopt -s nocasematch; [[ I == i && É == é ]]"], fixture.directory, {
+        env: { LC_ALL: name },
+      }).status === 0)
   if (!available) {
     t.skip("This test requires an alternative installed UTF-8 locale")
     return
@@ -734,6 +741,57 @@ exec "$REPLICA_TEST_TAR" "$@"`)
   })
   assert.equal(result.status, 0, result.stderr)
   assert.ok(existsSync(join(destination, ".agents/skills/setup-skills/SKILL.md")))
+  assertNoTemporaryFiles(fixture.directory)
+})
+
+test("prefers an installed English locale over Turkish when checking case-insensitive duplicates", async t => {
+  const available = runBash(["-c", "locale -a"], root).stdout.trim().split(/\r?\n/)
+  const turkish = available.find(name => /^tr[_-].*utf.*8/i.test(name))
+  for (const [label, english] of [
+    ["US English", available.find(name => /^en_US\.utf.*8/i.test(name))],
+    ["other English", available.find(name => /^en_(?!US\b).*utf.*8/i.test(name))],
+  ]) {
+    await t.test(label, member => {
+      if (!turkish || !english) {
+        member.skip("Requires installed Turkish and English UTF-8 locales")
+        return
+      }
+      const fixture = archiveFixture(member, {
+        file: "starters/minimal/I.txt",
+        extraPath: "replica-main/starters/minimal/i.txt",
+      })
+      const tar = runBash(["-c", "command -v tar"], fixture.directory).stdout.trim()
+      shellFixture(fixture.directory, "locale", `
+if [ "$1" = "-a" ]; then
+  printf '%s\\n' "${turkish}" "${english}"
+else
+  command -p locale "$@"
+fi`)
+      shellFixture(fixture.directory, "tar", `
+printf '%s\\n' "$LC_ALL" >> "$REPLICA_TEST_TAR_LOCALES"
+exec "$REPLICA_TEST_TAR" "$@"`)
+      const destination = join(fixture.directory, "prototype")
+      const localeLog = join(fixture.directory, "tar-locales")
+      assertRejected(
+        runInstaller(destination, fixture, {
+          env: { REPLICA_TEST_TAR_LOCALES: localeLog, REPLICA_TEST_TAR: tar },
+        }),
+        /duplicate path/i,
+      )
+      assert.ok(readFileSync(localeLog, "utf8").trim().split("\n").every(name => name === english))
+      assert.ok(!existsSync(destination))
+      assertNoTemporaryFiles(fixture.directory)
+    })
+  }
+})
+
+test("reports when no suitable UTF-8 locale is available", t => {
+  const fixture = archiveFixture(t)
+  shellFixture(fixture.directory, "locale", `
+if [ "$1" = "-a" ]; then printf '%s\\n' C POSIX; else exit 1; fi`)
+  const destination = join(fixture.directory, "prototype")
+  assertRejected(runInstaller(destination, fixture), /UTF-8 locale/i)
+  assert.ok(!existsSync(destination))
   assertNoTemporaryFiles(fixture.directory)
 })
 
@@ -772,6 +830,42 @@ test("rejects missing, linked, and unsafe archive members before writing the des
       const fixture = archiveFixture(member, options)
       const destination = join(fixture.directory, "prototype")
       assertRejected(runInstaller(destination, fixture), error)
+      assert.ok(!existsSync(destination))
+      assertNoTemporaryFiles(fixture.directory)
+    })
+  }
+})
+
+test("rejects aliases of selected archive paths that tar would extract", async t => {
+  for (const [extraPath, selected, link] of [
+    ["replica-main//starters/shared/linked", "replica-main/starters/shared", "/missing/outside"],
+    ["replica-main/starters/./shared/.git/config", "replica-main/starters/shared"],
+    ["replica-main/starters//minimal/README.md", "replica-main/starters/minimal"],
+    ["replica-main/starters/./minimal/src/NUL.txt", "replica-main/starters/minimal"],
+    ["replica-main/starters//catalog.tsv", "replica-main/starters/catalog.tsv", "/missing/outside"],
+    ["replica-main/scripts/./starter-catalog.sh", "replica-main/scripts/starter-catalog.sh", "/missing/outside"],
+  ]) {
+    await t.test(extraPath, member => {
+      const fixture = archiveFixture(member, { extraPath, link })
+      const matching = runBash(["-c", 'tar -tzf "$1" -- "$2"', "replica-test", fixture.archive, selected], fixture.directory)
+      assert.equal(matching.status, 0, matching.stderr)
+      if (!matching.stdout.split(/\r?\n/).includes(extraPath)) {
+        member.skip("This tar does not match the aliased member when extracting the selected path")
+        return
+      }
+      const log = join(fixture.directory, "tar-extractions")
+      const tar = runBash(["-c", "command -v tar"], fixture.directory).stdout.trim()
+      shellFixture(fixture.directory, "tar", `
+case "$1" in
+  -x*) printf '%s\\n' "$*" >> "$REPLICA_TEST_EXTRACTIONS" ;;
+esac
+exec "$REPLICA_TEST_TAR" "$@"`)
+      const destination = join(fixture.directory, "prototype")
+      assertRejected(runInstaller(destination, fixture, {
+        env: { REPLICA_TEST_EXTRACTIONS: log, REPLICA_TEST_TAR: tar },
+      }))
+      const extractions = existsSync(log) ? readFileSync(log, "utf8") : ""
+      assert.ok(!extractions.includes(selected), `Extracted ${selected} before rejecting ${extraPath}`)
       assert.ok(!existsSync(destination))
       assertNoTemporaryFiles(fixture.directory)
     })

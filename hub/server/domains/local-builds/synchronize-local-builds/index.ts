@@ -141,7 +141,15 @@ export async function synchronizeLocalBuilds({
         summary.successful += 1
       } catch (error) {
         for (const key of newlyWrittenKeys) {
-          await storage.delete(key).catch((cleanupError) => {
+          try {
+            const deletion = await storage.delete(key)
+            if (deletion.status !== "ok" && deletion.status !== "not-found") {
+              logger.warn(
+                { buildId: prepared.buildId, status: deletion.status },
+                "Local Build artifact cleanup failed",
+              )
+            }
+          } catch (cleanupError) {
             logger.warn(
               {
                 buildId: prepared.buildId,
@@ -149,7 +157,7 @@ export async function synchronizeLocalBuilds({
               },
               "Local Build artifact cleanup failed",
             )
-          })
+          }
         }
         const message = error instanceof Error ? error.message : "The local Build failed."
         if (leaseId) {

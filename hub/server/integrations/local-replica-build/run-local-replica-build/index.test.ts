@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { existsSync, readFileSync } from "node:fs"
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { promisify } from "node:util"
@@ -76,10 +77,18 @@ await cp(screenshots, output + "/screenshots", { recursive: true })
       fakeDocker,
       `#!/usr/bin/env node
 import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises"
+import path from "node:path"
 await appendFile(process.env.DOCKER_COMMAND_LOG, JSON.stringify(process.argv.slice(2)) + "\\n")
 if (process.argv[2] === "rm") process.exit(0)
 const mount = process.argv[process.argv.indexOf("--mount") + 1]
 const source = mount.slice("type=bind,source=".length, mount.indexOf(",target="))
+const home = process.argv.find(argument => argument.startsWith("HOME="))?.slice(5)
+const mounts = process.argv.flatMap((argument, index) =>
+  argument === "--mount" ? [process.argv[index + 1]] : []
+)
+const homeMount = mounts.find(argument => home === argument.slice(argument.indexOf(",target=") + 8))
+if (!homeMount) throw new Error("HOME must be a writable mounted directory")
+const hostHome = homeMount.slice("type=bind,source=".length, homeMount.indexOf(",target="))
 try {
   await access(source + "/untracked.txt")
   process.exit(2)
@@ -88,9 +97,17 @@ const commandArguments = process.argv.slice(process.argv.indexOf(process.env.ACT
 const command = commandArguments[0] === "sh" ? commandArguments.at(-1) : commandArguments.join(" ")
 if (command === "npm ci" || command === "npm ci && npm run build") {
   await writeFile(source + "/dependencies-installed", "ready")
+  await writeFile(path.join(hostHome, "lifecycle-download"), "downloaded during install")
+  if (process.env.HANG_INSTALL === "true") {
+    setInterval(() => {}, 1_000)
+    await new Promise(() => {})
+  }
   if (command === "npm ci") process.exit(0)
 }
 await access(source + "/dependencies-installed")
+if (await readFile(path.join(hostHome, "lifecycle-download"), "utf8") !== "downloaded during install") {
+  throw new Error("Install HOME did not survive into the build")
+}
 if (process.env.HANG_BUILD === "true") {
   setInterval(() => {}, 1_000)
   await new Promise(() => {})
@@ -164,7 +181,16 @@ await writeFile(source + "/dist/index.html", content)
       build.includes("--network=none") || build[build.indexOf("--network") + 1] === "none",
     ).toBe(true)
     expect(build[build.indexOf("--mount") + 1]).toBe(install[install.indexOf("--mount") + 1])
+    const home = install.find((argument) => argument.startsWith("HOME="))!.slice(5)
+    expect(build).toContain(`HOME=${home}`)
+    const homeMount = install.find((argument) => argument.endsWith(`,target=${home}`))!
+    expect(build).toContain(homeMount)
+    const hostHome = homeMount.slice("type=bind,source=".length, homeMount.indexOf(",target="))
+    await expect(readFile(path.join(hostHome, "lifecycle-download"), "utf8")).resolves.toBe(
+      "downloaded during install",
+    )
     await result.cleanup()
+    await expect(access(hostHome)).rejects.toThrow()
 
     await writeFile(commandLog, "")
     vi.stubEnv("HANG_BUILD", "true")
@@ -188,5 +214,82 @@ await writeFile(source + "/dist/index.html", content)
       "--force",
       timedOutBuild[timedOutBuild.indexOf("--name") + 1],
     ])
+
+    vi.stubEnv("HANG_BUILD", "false")
+    vi.stubEnv("HANG_INSTALL", "true")
+    await writeFile(commandLog, "")
+    const realSetTimeout = setTimeout
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      const installResult = runLocalReplicaBuild({
+        repositoryPath: repository,
+        commitSha: stdout.trim(),
+        actionRoot,
+        temporaryRoot: root,
+        executionTimeoutMs: 20 * 60_000,
+      })
+      const rejection = expect(installResult).rejects.toThrow(
+        "Prototype dependency installation exceeded 20 minutes.",
+      )
+      for (
+        let attempt = 0;
+        attempt < 100 && !readFileSync(commandLog, "utf8").includes('"run"');
+        attempt++
+      ) {
+        await new Promise((resolve) => realSetTimeout(resolve, 50))
+      }
+      expect(readFileSync(commandLog, "utf8")).toContain('"run"')
+      await vi.advanceTimersByTimeAsync(20 * 60_000)
+      await rejection
+    } finally {
+      vi.useRealTimers()
+    }
+
+    vi.stubEnv("HANG_INSTALL", "false")
+    vi.stubEnv("HANG_BUILD", "true")
+    await writeFile(commandLog, "")
+    const now = Date.now()
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockImplementation(() =>
+        existsSync(commandLog) && readFileSync(commandLog, "utf8").includes('"run"')
+          ? now + 20 * 60_000 - 1_000
+          : now,
+      )
+    await expect(
+      runLocalReplicaBuild({
+        repositoryPath: repository,
+        commitSha: stdout.trim(),
+        actionRoot,
+        temporaryRoot: root,
+        executionTimeoutMs: 20 * 60_000,
+      }),
+    ).rejects.toThrow("Prototype build exceeded 20 minutes.")
+    clock.mockRestore()
+    const shortBudgetCommands = (await readFile(commandLog, "utf8")).trim().split("\n")
+    expect(shortBudgetCommands.map((line) => (JSON.parse(line) as string[])[0])).toEqual([
+      "run",
+      "run",
+      "rm",
+    ])
+
+    vi.stubEnv("HANG_BUILD", "false")
+    await writeFile(commandLog, "")
+    vi.spyOn(Date, "now").mockImplementation(() =>
+      existsSync(commandLog) && readFileSync(commandLog, "utf8").includes('"run"')
+        ? now + 20 * 60_000 + 1
+        : now,
+    )
+    await expect(
+      runLocalReplicaBuild({
+        repositoryPath: repository,
+        commitSha: stdout.trim(),
+        actionRoot,
+        temporaryRoot: root,
+        executionTimeoutMs: 20 * 60_000,
+      }),
+    ).rejects.toThrow("Prototype build exceeded 20 minutes.")
+    const expiredCommands = (await readFile(commandLog, "utf8")).trim().split("\n")
+    expect(expiredCommands.map((line) => (JSON.parse(line) as string[])[0])).toEqual(["run"])
   }, 30_000)
 })

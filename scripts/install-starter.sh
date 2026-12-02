@@ -83,19 +83,34 @@ if ! run_and_wait curl -q -fLSs --output "$archive" \
   fail 'Could not download the Replica source archive. Check your network connection and access to GitHub, then try again.'
 fi
 
-# Use a UTF-8 locale so the tar listing retains non-ASCII names.
+# Use a UTF-8 locale with predictable case matching for archive names.
 utf8_locale=""
-while IFS= read -r candidate; do
-  case "$candidate" in
-    *[Uu][Tt][Ff]*8*)
-      if [[ "$(LC_ALL="$candidate" locale charmap 2>/dev/null)" == "UTF-8" ]]; then
-        utf8_locale="$candidate"
-        break
-      fi
-      ;;
-  esac
-done < <(locale -a)
-[[ -n "$utf8_locale" ]] || fail 'A UTF-8 locale is required to check archive filenames. Enable one before retrying.'
+if ! locales="$(locale -a)"; then
+  fail 'Could not list installed locales. Enable a UTF-8 locale before retrying.'
+fi
+for preference in neutral us-english english other; do
+  while IFS= read -r candidate; do
+    case "$candidate" in
+      *[Uu][Tt][Ff]*8*) ;;
+      *) continue ;;
+    esac
+    case "$preference:$candidate" in
+      neutral:C.[Uu][Tt][Ff]*8*|us-english:en_US.[Uu][Tt][Ff]*8*|english:en[_-]*.[Uu][Tt][Ff]*8*|other:*) ;;
+      *) continue ;;
+    esac
+    if [[ "$(LC_ALL="$candidate" locale charmap 2>/dev/null)" == "UTF-8" ]] &&
+       (
+         export LC_ALL="$candidate"
+         shopt -s nocasematch
+         [[ I == i && $'\303\211' == $'\303\251' ]]
+       ) 2>/dev/null; then
+      utf8_locale="$candidate"
+      break
+    fi
+  done <<< "$locales"
+  [[ -z "$utf8_locale" ]] || break
+done
+[[ -n "$utf8_locale" ]] || fail 'A UTF-8 locale with case-insensitive filename matching is required. Enable one before retrying.'
 export LC_ALL="$utf8_locale"
 # Relative archive names keep GNU tar from interpreting a Windows drive as a host.
 if ! tar -tzf "$archive" > members || ! tar -tvzf "$archive" > types; then
@@ -118,36 +133,62 @@ has_catalog=0
 has_skills=0
 has_templates=0
 starter_directory=""
+is_selected() {
+  case "$1" in
+    ""|starters|starters/shared|starters/shared/*|scripts|"$catalog"|"$helper"|"$script") return 0 ;;
+  esac
+  [[ -n "$starter_directory" && ( "$1" == "$starter_directory" || "$1" == "$starter_directory/"* ) ]]
+}
+
 check_archive_paths() {
   : > selected
   while IFS= read -r member; do
     IFS= read -r type <&3 || fail 'Replica source archive has an invalid listing.'
-    if [[ "$member" == "$root/" ]]; then
-      path=""
-    else
-      path="${member#"$root/"}"
-      path="${path%/}"
+    normalized=""
+    remaining="$member"
+    while [[ -n "$remaining" ]]; do
+      component="${remaining%%/*}"
+      if [[ "$remaining" == */* ]]; then
+        remaining="${remaining#*/}"
+      else
+        remaining=""
+      fi
+      case "$component" in
+        ""|.) ;;
+        ..)
+          if [[ "$normalized" == */* ]]; then
+            normalized="${normalized%/*}"
+          else
+            normalized=""
+          fi
+          ;;
+        *) normalized="${normalized:+$normalized/}$component" ;;
+      esac
+    done
+    [[ "$member" != */ ]] || normalized="$normalized/"
+    path="${member#"$root/"}"
+    path="${path%/}"
+    normalized_path="${normalized#"$root/"}"
+    normalized_path="${normalized_path%/}"
+    if { [[ "$member" == "$root/"* ]] && is_selected "$path"; } ||
+       { [[ "$normalized" == "$root/"* ]] && is_selected "$normalized_path"; }; then
+      if [[ "$member" != "$normalized" || "$member" != "$root/"* ||
+            "$path" == /* || "$path" == */ || "$path" == *//* ||
+            "$path" =~ $unsafe || "$path" =~ $device ]]; then
+        fail "Replica source archive contains an unsafe path: $member"
+      fi
+      if [[ "$path" == starters/* && "$path" =~ $git_metadata ]]; then
+        fail 'Replica source archive contains Git metadata.'
+      fi
+      expected="-"
+      if [[ "$member" == */ ]]; then
+        expected="d"
+      fi
+      if [[ "${type:0:1}" != "$expected" ]]; then
+        fail "Replica source archive contains a linked or unsupported file: $member"
+      fi
+      printf '%s\n' "$path" >> selected
     fi
-    case "$path" in
-      ""|starters|starters/shared|starters/shared/*|"$starter_directory"|"$starter_directory"/*|scripts|"$catalog"|"$helper"|"$script")
-        if [[ "$member" != "$root/"* ||
-              "$path" == /* || "$path" == */ || "$path" == *//* ||
-              "$path" =~ $unsafe || "$path" =~ $device ]]; then
-          fail "Replica source archive contains an unsafe path: $member"
-        fi
-        if [[ "$path" == starters/* && "$path" =~ $git_metadata ]]; then
-          fail 'Replica source archive contains Git metadata.'
-        fi
-        expected="-"
-        if [[ "$member" == */ ]]; then
-          expected="d"
-        fi
-        if [[ "${type:0:1}" != "$expected" ]]; then
-          fail "Replica source archive contains a linked or unsupported file: $member"
-        fi
-        printf '%s\n' "$path" >> selected
-        ;;
-    esac
     case "$path" in
       "$script") has_script=1 ;;
       "$helper") has_helper=1 ;;

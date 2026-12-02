@@ -387,7 +387,7 @@ describe("synchronizeLocalBuilds()", () => {
     expect(successful.prototypes[0]!.builds[0]!.artifacts).toHaveLength(4)
   })
 
-  it("persists the upload failure and continues other branches when artifact cleanup throws", async () => {
+  it("persists the upload failure and continues other branches when artifact cleanup fails", async () => {
     await createLocalDeveloper()
     const root = createRoot()
     const repositoryPath = `${root}/prototype`
@@ -421,7 +421,7 @@ describe("synchronizeLocalBuilds()", () => {
     const remove = storage.delete.bind(storage)
     const deletions = vi
       .spyOn(storage, "delete")
-      .mockImplementationOnce((key) => Promise.reject(new TypeError(`private key: ${key}`)))
+      .mockResolvedValueOnce({ status: "unavailable" })
       .mockImplementationOnce((key) => Promise.reject(new RangeError(`private key: ${key}`)))
       .mockImplementationOnce(remove)
     const logLines: string[] = []
@@ -456,13 +456,14 @@ describe("synchronizeLocalBuilds()", () => {
     expect(deletions.mock.calls.map(([key]) => key)).toEqual(writtenKeys)
     expect(files.has(writtenKeys[2]!)).toBe(false)
     const logs = logLines.map(
-      (line) => JSON.parse(line) as { buildId?: string; errorType?: string },
+      (line) => JSON.parse(line) as { buildId?: string; errorType?: string; status?: string },
     )
-    for (const errorType of ["TypeError", "RangeError"]) {
-      expect(
-        logs.filter((entry) => entry.buildId === failed.id && entry.errorType === errorType),
-      ).toHaveLength(1)
-    }
+    expect(
+      logs.filter((entry) => entry.buildId === failed.id && entry.status === "unavailable"),
+    ).toHaveLength(1)
+    expect(
+      logs.filter((entry) => entry.buildId === failed.id && entry.errorType === "RangeError"),
+    ).toHaveLength(1)
     for (const key of writes.mock.calls.map(([key]) => key)) {
       expect(logLines.join("")).not.toContain(key)
     }

@@ -9,7 +9,7 @@ async function run(
   command: string,
   arguments_: string[],
   label: string,
-  options: { timeoutMs?: number; onTimeout?: () => Promise<void> } = {},
+  options: { timeoutMs?: number; reportedTimeoutMs?: number; onTimeout?: () => Promise<void> } = {},
 ) {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(command, arguments_, {
@@ -45,13 +45,13 @@ async function run(
     async function finish(code: number | null) {
       clearTimeout(timer)
       await timeoutCleanup
-      if (code === 0) resolve()
+      if (code === 0 && !timedOut) resolve()
       else {
         const detail = output.trim().split("\n").slice(-8).join("\n").slice(-800)
         reject(
           new Error(
             timedOut
-              ? `${label} exceeded ${Math.ceil((options.timeoutMs ?? 0) / 60_000)} minutes.`
+              ? `${label} exceeded ${Math.ceil((options.reportedTimeoutMs ?? options.timeoutMs ?? 0) / 60_000)} minutes.`
               : `${label} failed${detail ? `: ${detail}` : "."}`,
           ),
         )
@@ -73,6 +73,7 @@ export async function runLocalReplicaBuild({
   const buildRoot = path.join(directory, "build-root")
   const screenshots = path.join(directory, "screenshots")
   const packageDirectory = path.join(directory, "replica-build-v1")
+  const containerTemporary = path.join(directory, "container-tmp")
   let worktreeAdded = false
 
   async function cleanup() {
@@ -108,11 +109,18 @@ export async function runLocalReplicaBuild({
       "npm_config_fetch_retry_mintimeout",
       "npm_config_fetch_retry_maxtimeout",
     ].flatMap((name) => (process.env[name] ? ["--env", `${name}=${process.env[name]}`] : []))
+    await mkdir(containerTemporary)
     const deadline = Date.now() + executionTimeoutMs
     for (const stage of [
       { command: "npm ci", label: "Prototype dependency installation", network: [] },
       { command: "npm run build", label: "Prototype build", network: ["--network", "none"] },
     ]) {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) {
+        throw new Error(
+          `${stage.label} exceeded ${Math.ceil(executionTimeoutMs / 60_000)} minutes.`,
+        )
+      }
       await run(
         "docker",
         [
@@ -133,6 +141,8 @@ export async function runLocalReplicaBuild({
           ...npmEnvironment,
           "--mount",
           `type=bind,source=${checkout},target=/workspace`,
+          "--mount",
+          `type=bind,source=${containerTemporary},target=/tmp`,
           "--workdir",
           "/workspace",
           nodeImage,
@@ -142,7 +152,8 @@ export async function runLocalReplicaBuild({
         ],
         stage.label,
         {
-          timeoutMs: Math.max(1, deadline - Date.now()),
+          timeoutMs: remaining,
+          reportedTimeoutMs: executionTimeoutMs,
           onTimeout: async () => {
             await run(
               "docker",
