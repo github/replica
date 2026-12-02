@@ -568,6 +568,67 @@ describe("proposeUpdates()", () => {
     assert.deepEqual(await store.updatesFor(agent(), { memoryId }), [])
   })
 
+  it("does not send an issue to Copilot once a review comment behind it is removed while drafting starts", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    await store.importHubReviewComments(agent(), weekOneLog(), { grantIds: [grant.id] })
+    await store.annotate(agent(), weekOneLabels().labels)
+    const { proposals } = await store.consolidate(agent(), {
+      consolidator: createRecurrenceConsolidator(),
+      window: { from: "2026-09-29T00:00:00.000000Z", to: "2026-10-05T18:00:00.000000Z" },
+    })
+    const memoryId = proposals[0].id
+    await store.acceptMemory(designer(), memoryId, { expectedDigest: proposals[0].reviewDigest })
+    const recall = await store.recall(agent())
+    for (const commit of ["a", "b"]) {
+      const commitSha = commit.repeat(40)
+      await store.reportUsage(agent(), {
+        reportId: `change-${commit}`,
+        guidanceIds: [recall.guidanceId],
+        commitSha,
+        prototypeId: "11",
+        used: [{ deliveryId: recall.memories[0].deliveryId }],
+      })
+      const [report] = await store.usageForCommit(agent(), { commitSha })
+      const { reviewThreads } = await store.evaluationInputs(agent(), {
+        usedLearningId: report.used[0].id,
+        reviewThreadIds: [109],
+      })
+      await store.recordScore(agent(), {
+        usedLearningId: report.used[0].id,
+        operationId: "33333333-3333-4333-8333-333333333333",
+        efficiency: 2,
+        followed: "followed",
+        reasoning: "A reviewer said full-width buttons crowd the card.",
+        issue: "The rule does not say when buttons should stay inline.",
+        inputs: ["review_comments"],
+        reviewEvidence: reviewThreads[0].evidence,
+        route: { kind: "fusion", fusionTier: "max" },
+      })
+    }
+    let sent = false
+    const drafter = {
+      async draft({ authorizeSend }) {
+        await store.redactHubComment(designer(), 110)
+        return authorizeSend(async () => {
+          sent = true
+        })
+      },
+    }
+
+    await assert.rejects(proposeUpdates(store, agent(), { drafter, memoryId }), {
+      code: "unavailable",
+    })
+    assert.equal(sent, false)
+  })
+
   it("drafts again when a score arrives during a real store's first draft", async () => {
     let now = Date.parse("2026-10-09T12:00:00Z")
     const store = await createLearningStore({

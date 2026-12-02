@@ -4242,14 +4242,33 @@ class LearningStore {
   /**
    * Start a request that drafts new wording only while the learning's evidence still
    * allows evaluation, so withdrawn consent stops its text and issues reaching Copilot.
+   * scoreIds names the scores whose issues the request shows. Each must still be shown
+   * for review, and the review comments it read must still allow evaluation, since its
+   * issue retells them.
    */
-  async authorizeUpdateDraft(context, { memoryId, versionDigest }, start) {
+  async authorizeUpdateDraft(context, { memoryId, versionDigest, scoreIds = [] }, start) {
     return this.#startWhileConsented(context, "drafting", start, async () => {
       const { record, withheld } = await this.getMemory(context, memoryId, {
         purpose: "evaluation",
       })
       if (withheld || record.state !== "accepted" || record.digest !== versionDigest)
         throw new LearningError("unavailable", "Consent or the learning changed before drafting.")
+      if (!scoreIds.length) return
+      const shown = new Set((await this.outcomesFor(context, { memoryId })).map(({ id }) => id))
+      const { eligible } = await this.#statuses(context, "evaluation")
+      const scores = await this.#read("scores", context, { ids: scoreIds })
+      if (
+        scores.length !== scoreIds.length ||
+        scores.some(
+          (score) =>
+            !shown.has(score.id) ||
+            (score.reviewEvidence && !this.#evidenceEligible(score.reviewEvidence, eligible)),
+        )
+      )
+        throw new LearningError(
+          "unavailable",
+          "Review comments or their consent changed before drafting.",
+        )
     })
   }
 

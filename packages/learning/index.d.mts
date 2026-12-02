@@ -1383,10 +1383,14 @@ export interface LearningStore {
     eventIds: string[],
     start: () => Promise<T>,
   ): Promise<T>
-  /** Start a drafting request only while the learning's evidence allows evaluation. */
+  /**
+   * Start a drafting request only while the learning's evidence allows evaluation. scoreIds
+   * names the scores whose issues it shows; each must still be shown for review, with any
+   * review comments it read still allowing evaluation.
+   */
   authorizeUpdateDraft<T>(
     context: LearningContext,
-    request: { memoryId: string; versionDigest: string },
+    request: { memoryId: string; versionDigest: string; scoreIds?: string[] },
     start: () => Promise<T>,
   ): Promise<T>
   /**
