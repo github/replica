@@ -2,7 +2,7 @@ import { LearningError } from "./errors.mjs"
 import { connectCopilot } from "./labelers/copilot.mjs"
 import { assertScreenshot, screenshotDigest } from "./screenshots.mjs"
 import { scrubSecrets } from "./sources/agent-sessions.mjs"
-import { untrustedEvidence } from "./untrusted.mjs"
+import { untrustedEvidence, withoutModelInstructions } from "./untrusted.mjs"
 import { isTimestamp } from "./time.mjs"
 
 /** The most Build diff an evaluator reads; a longer diff is cut, and the prompt says so. */
@@ -167,10 +167,16 @@ export async function scoreUsedLearning(
     const { evidence, ...rest } = thread
     const sent = {
       ...rest,
-      // Counts attach only to comments the store returned, never to withdrawn ones.
+      // Counts attach only to comments the store returned, never to withdrawn ones. A
+      // comment that tries to steer the judge is swapped out, as it is for labeling.
       timeline: thread.timeline.map((entry) => {
-        const counts = entry.commentId !== undefined && reactions?.[String(entry.commentId)]
-        return counts ? { ...entry, reactions: counts } : entry
+        if (entry.commentId === undefined) return entry
+        const counts = reactions?.[String(entry.commentId)]
+        return {
+          ...entry,
+          text: withoutModelInstructions(entry.text),
+          ...(counts ? { reactions: counts } : {}),
+        }
       }),
     }
     reviewLength += JSON.stringify(sent).length
