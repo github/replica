@@ -7,8 +7,9 @@ import { GRANT_LIST_SCHEMA, IMPORT_SCHEMA } from "./constants.ts"
 /**
  * Copies a repository's newest review comments into its learning store, so a score after
  * review feedback reads what people just said. It only uses review comment consent a
- * person already gave, and never adds any. Returns false when there's no such consent or
- * the store can't take the comments right now, so the caller can try again later.
+ * person already gave, and never adds any. When there's no such consent or the copy
+ * fails, it says why instead of throwing, so the caller can log it and try again later.
+ * Only cancellation is thrown, so a stopping worker stops.
  */
 export async function refreshReviewComments(dependencies: {
   capture(): Promise<{ collection: unknown }>
@@ -21,10 +22,11 @@ export async function refreshReviewComments(dependencies: {
   signal: AbortSignal
   store: string[]
   temporaryDirectory: string
-}): Promise<boolean> {
-  const consent = await dependencies.consent()
-  if (consent.turnedOff || (!consent.hubAdministrator && !consent.repositoryGrantId)) return false
+}): Promise<{ refreshed: true } | { refreshed: false; reason: string; problems?: string[] }> {
   try {
+    const consent = await dependencies.consent()
+    if (consent.turnedOff || (!consent.hubAdministrator && !consent.repositoryGrantId))
+      return { refreshed: false, reason: "no_consent" }
     const grantIds = GRANT_LIST_SCHEMA.parse(
       await dependencies.runCommand(["grants", "list", ...dependencies.store], {
         signal: dependencies.signal,
@@ -40,7 +42,7 @@ export async function refreshReviewComments(dependencies: {
           activePurposes.includes("review"),
       )
       .map(({ grant }) => grant.id)
-    if (!grantIds.length) return false
+    if (!grantIds.length) return { refreshed: false, reason: "no_grant" }
     const { collection } = await dependencies.capture()
     const collectionPath = resolve(dependencies.temporaryDirectory, "review-collection.json")
     await writeFile(collectionPath, JSON.stringify(collection), { mode: 0o600 })
@@ -59,9 +61,17 @@ export async function refreshReviewComments(dependencies: {
         { signal: dependencies.signal },
       ),
     )
-    return imported.complete
+    if (!imported.complete)
+      return { refreshed: false, reason: "incomplete", problems: imported.problems ?? [] }
+    return { refreshed: true }
   } catch (error) {
-    if (error instanceof LearningCommandError && error.code !== "cancelled") return false
-    throw error
+    if (
+      dependencies.signal.aborted ||
+      (error instanceof LearningCommandError && error.code === "cancelled")
+    )
+      throw error
+    // Only the kind of failure is kept, since a message may quote stored text.
+    if (error instanceof LearningCommandError) return { refreshed: false, reason: error.code }
+    return { refreshed: false, reason: error instanceof Error ? error.name : "UnknownError" }
   }
 }

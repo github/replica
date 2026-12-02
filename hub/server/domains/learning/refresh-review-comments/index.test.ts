@@ -53,7 +53,7 @@ describe("refreshReviewComments()", () => {
       temporaryDirectory,
     })
 
-    expect(refreshed).toBe(true)
+    expect(refreshed).toEqual({ refreshed: true })
     expect(runCommand).toHaveBeenLastCalledWith(
       [
         "import",
@@ -120,13 +120,16 @@ describe("refreshReviewComments()", () => {
     )
   })
 
-  it("returns false when the store fails so a later pass can retry, but stops when cancelled", async () => {
+  it("says why the copy failed so a later pass can retry, but stops when cancelled", async () => {
     const runCommand = vi
       .fn()
       .mockRejectedValueOnce(new LearningCommandError("unavailable", "The store is busy."))
+      .mockResolvedValueOnce([listedGrant("this-repository")])
       .mockRejectedValueOnce(new LearningCommandError("cancelled", "The worker stopped."))
     const dependencies = {
-      capture: () => Promise.resolve({ collection: { threads: [] } }),
+      capture: vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Hub could not read the review comments.")),
       consent: () =>
         Promise.resolve({
           turnedOff: false,
@@ -139,7 +142,14 @@ describe("refreshReviewComments()", () => {
       temporaryDirectory: "unused",
     }
 
-    await expect(refreshReviewComments(dependencies)).resolves.toBe(false)
+    await expect(refreshReviewComments(dependencies)).resolves.toEqual({
+      refreshed: false,
+      reason: "unavailable",
+    })
+    await expect(refreshReviewComments(dependencies)).resolves.toEqual({
+      refreshed: false,
+      reason: "TypeError",
+    })
     await expect(refreshReviewComments(dependencies)).rejects.toMatchObject({ code: "cancelled" })
   })
 })

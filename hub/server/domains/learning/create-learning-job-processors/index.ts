@@ -17,6 +17,7 @@ import { listAgentScreenshotGrants } from "../../../repositories/agent-screensho
 import { listGrantAgentScreenshots } from "../../../repositories/agent-screenshots/list-grant-agent-screenshots/index.ts"
 import { getRepositoryEvaluationSetting } from "../../../repositories/evaluation-settings/get-repository-evaluation-setting/index.ts"
 import { initializeEvaluationSetting } from "../../../repositories/evaluation-settings/initialize-evaluation-setting/index.ts"
+import { findLearningEvaluationRun } from "../../../repositories/learning-evaluation-runs/find-learning-evaluation-run/index.ts"
 import { finishLearningEvaluationRun } from "../../../repositories/learning-evaluation-runs/finish-learning-evaluation-run/index.ts"
 import { startLearningEvaluationRun } from "../../../repositories/learning-evaluation-runs/start-learning-evaluation-run/index.ts"
 import { sumLearningEvaluationCredits } from "../../../repositories/learning-evaluation-runs/sum-learning-evaluation-credits/index.ts"
@@ -619,6 +620,12 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
         credential: copilot.credential,
         deleteRequest: () =>
           deleteLearningScoreRequest(prisma, { ...repository, revision: pending.revision }),
+        findRun: (usedLearningId, trigger) =>
+          findLearningEvaluationRun(prisma, {
+            repositoryId: request.repositoryId,
+            usedLearningId,
+            trigger,
+          }),
         finish: (runId, input) => finishLearningEvaluationRun(prisma, runId, input),
         hasPendingUserRun: () => hasPendingUserLearningRun(prisma),
         isEnabled: () => evaluationsEnabled(prisma, request.repositoryId),
@@ -661,14 +668,22 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
           // An outage would change the score, so the attempt is retried later instead.
           throw new Error(`Hub could not read an agent screenshot: ${read.status}.`)
         },
-        refreshReviewComments: (input) =>
-          refreshReviewComments({
+        refreshReviewComments: async (input) => {
+          const result = await refreshReviewComments({
             ...input,
             capture: () =>
               loaded.source.captureCompleteSnapshot({ repositoryId: request.repositoryId }),
             consent: reviewCommentConsent,
             runCommand: store.runCommand,
-          }),
+          })
+          if (result.refreshed) return true
+          // Logged so an operator can tell why review feedback scores keep waiting.
+          logger.warn(
+            { ...repository, reason: result.reason, problems: result.problems },
+            "Review comments could not be copied for applied learning scoring",
+          )
+          return false
+        },
         refuseCredential: copilot.refuseCredential,
         requestUpdate: (memoryId) =>
           recordLearningUpdateRequest(prisma, { repositoryId: request.repositoryId, memoryId }),

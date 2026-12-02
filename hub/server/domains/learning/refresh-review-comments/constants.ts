@@ -16,4 +16,6 @@ export const GRANT_LIST_SCHEMA = z.array(
     .loose(),
 )
 
-export const IMPORT_SCHEMA = z.object({ complete: z.boolean() }).loose()
+export const IMPORT_SCHEMA = z
+  .object({ complete: z.boolean(), problems: z.array(z.string()).optional() })
+  .loose()
