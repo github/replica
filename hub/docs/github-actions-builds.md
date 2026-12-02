@@ -23,7 +23,7 @@ Set `builds.workflows` in `.github/replica.json` on the connected repository's a
 }
 ```
 
-Before adding `builds`, upgrade every selected workflow's Replica publish, screenshots, and optional build actions to the same reviewed revision that supports the field. Earlier revisions, including `5ec2d4ad6d5343b61684ba2c7a1c8c82e2914565`, reject it during packaging. The example below pins `9b030400819cecb3ea513df206bce6b5f5a741ff`, which includes this support. Keep existing `hub` and `templates` fields alongside `builds`; supported actions validate the new field but exclude it, like `hub`, from packaged template metadata.
+Before adding `builds`, upgrade every selected workflow's Replica publish, screenshots, and optional build actions to the same reviewed revision that supports the field. Revisions before `865ac2f6370f04995a96ec6e71e9300b7e7614d1` (#319) reject it during packaging. The example below pins `5994b62a27c51341d004d1f7d0b8cac0ef9894cc`, which includes this support. Keep existing `hub` and `templates` fields alongside `builds`; supported actions validate the new field but exclude it, like `hub`, from packaged template metadata.
 
 Hub reads the default branch from GitHub, resolves its commit, and checks its Git tree before reading configuration at that exact revision. Neither `.github` nor `replica.json` may be a symbolic link. Incomplete directory listings stop selection rather than count as missing configuration. Hub never uses the prototype branch's configuration, so existing prototype branches need no configuration update. Webhooks only queue run IDs; import workers and recovery enforce the same validated selection. Each import job or repository poll reads a fresh selection; changing the file affects subsequent work without replacing or deleting successful Builds.
 
@@ -67,7 +67,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run build
-      - uses: github/replica/actions/build/publish@9b030400819cecb3ea513df206bce6b5f5a741ff
+      - uses: github/replica/actions/build/publish@5994b62a27c51341d004d1f7d0b8cac0ef9894cc
 
   screenshots:
     needs: publish
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/replica/actions/build/screenshots@9b030400819cecb3ea513df206bce6b5f5a741ff
+      - uses: github/replica/actions/build/screenshots@5994b62a27c51341d004d1f7d0b8cac0ef9894cc
 ```
 
 The publish action validates and packages the output and uploads `replica-build-v1`. It installs no npm packages and no browser. Its completed-job event queues the Hub import while the dependent screenshot job downloads that exact artifact and uploads `replica-screenshots-v1`. The preview becomes available after webhook delivery, queue processing, and artifact import, not immediately on upload. If the build or artifact upload fails, GitHub skips screenshots and Hub records the failed Build.

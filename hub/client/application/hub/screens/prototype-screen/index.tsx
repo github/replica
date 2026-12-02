@@ -130,6 +130,7 @@ export function PrototypeScreen({
     viewerLogin: workspace.viewer.login,
     selectedBuild: pageData.selectedBuild,
     reviewReadOnly: pageData.reviewReadOnly,
+    optionsShortcut: Boolean(pageData.controlsIdentity),
     transport,
     filters: query.filters,
     selectedThreadId: query.commentId,

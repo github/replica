@@ -16,7 +16,7 @@ function isSelectionMessage(message: unknown): message is Record<string, unknown
   )
 }
 
-function setup() {
+function setup(mode: "improvement" | "comment") {
   document.body.innerHTML = '<button id="save" aria-label="Save changes">Save changes</button>'
   const target = document.querySelector("button")!
   vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 30, 120, 40))
@@ -33,7 +33,7 @@ function setup() {
     new MessageEvent("message", {
       origin,
       source: window,
-      data: { type: "replica:canvas:select", nonce: "improvement", mode: "improvement" },
+      data: { type: "replica:canvas:select", nonce: mode, mode },
     }),
   )
   const surface = Array.from(
@@ -48,7 +48,7 @@ function setup() {
   function anchor() {
     const selected = post.mock.calls.map(([message]): unknown => message).find(isSelectionMessage)
     if (!selected) throw new Error("Expected a selection message")
-    expect(selected.nonce).toBe("improvement")
+    expect(selected.nonce).toBe(mode)
     expect(selected).not.toHaveProperty("capturePending")
     expect(selected).not.toHaveProperty("capture")
     return REVIEW_ANCHOR_SCHEMA.parse(selected.anchor)
@@ -56,10 +56,13 @@ function setup() {
   return { surface, target, pointer, anchor, post }
 }
 
-function withSelection(run: (selection: ReturnType<typeof setup>) => void) {
+function withSelection(
+  run: (selection: ReturnType<typeof setup>) => void,
+  mode: "improvement" | "comment" = "improvement",
+) {
   installBridge(origin)
   try {
-    run(setup())
+    run(setup(mode))
   } finally {
     const bridgeWindow = window as Window & { [installed]?: () => void }
     bridgeWindow[installed]?.()
@@ -84,6 +87,21 @@ describe("installBridge() improvement selection", () => {
       expect(activated).not.toHaveBeenCalled()
     })
   })
+
+  it.each([
+    ["an element", [40, 40], [42, 42], { kind: "element", selector: "#save" }],
+    ["a rectangle", [100, 100], [300, 200], { kind: "area", rect: { width: 200, height: 100 } }],
+  ] as const)(
+    "lets canvas comment selection pick %s",
+    (_, [startX, startY], [endX, endY], expected) => {
+      withSelection(({ pointer, anchor }) => {
+        pointer("pointerdown", startX, startY)
+        pointer("pointermove", endX, endY)
+        pointer("pointerup", endX, endY)
+        expect(anchor()).toMatchObject(expected)
+      }, "comment")
+    },
+  )
 
   it("selects a reverse rectangle and preserves the real route and nearby element context", () => {
     withSelection(({ pointer, anchor }) => {
