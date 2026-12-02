@@ -96,7 +96,7 @@ Creation verifies the policy again before saving. Hosted creation also checks th
 
 ## Internal and external links
 
-The **Share links** page groups two kinds of link for the selected Build. The internal link opens the Hub prototype page pinned to that Build with `?build=N`, so it keeps opening the same Build when newer Builds arrive. People need GitHub sign-in and repository access to open it, and they can view and comment. **Full screen preview** is on by default and adds `view=minimized`, which opens the preview without Hub's interface. The choice is remembered in the browser and also applies to the copy-link buttons in History. The internal link stays available when public sharing is disabled. External links are the public links described below; viewers can't see or add comments.
+The **Share links** page groups two kinds of link for the selected Build. The internal link opens the Hub prototype page pinned to that Build with `?build=N`, so it keeps opening the same Build when newer Builds arrive. It opens only for people who can sign in to this Hub and see the repository, and they can view and comment. **Full screen preview** is on by default and adds `view=minimized`, which opens the preview without Hub's interface. The choice is remembered in the browser and also applies to the copy-link buttons in History. The internal link stays available when public sharing is disabled. External links are the public links described below; viewers can't see or add comments.
 
 ## Link lifecycle
 

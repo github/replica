@@ -103,6 +103,26 @@ describe("ShareLinksIndexPage()", () => {
     expect(within(internal).getByRole("alert")).toHaveTextContent("could not be saved")
   })
 
+  it("nests the unshareable Build explanation inside the external group", () => {
+    render(
+      <ShareLinksIndexPage
+        data={{
+          ...PAGE_DATA,
+          unshareableHeading: "This Build can't be shared publicly",
+          unshareableLabel: "Choose another Build.",
+        }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+
+    expect(
+      within(screen.getByRole("region", { name: "External links" })).getByRole("heading", {
+        name: "This Build can't be shared publicly",
+        level: 3,
+      }),
+    ).toBeVisible()
+  })
+
   it("keeps the internal link when public sharing is disabled and explains it without a Build", () => {
     const { rerender } = render(
       <ShareLinksIndexPage data={{ ...PAGE_DATA, publicSharingEnabled: false }} />,

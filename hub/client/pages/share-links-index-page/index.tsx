@@ -149,7 +149,7 @@ export function ShareLinksIndexPage({
           data.publicSharingEnabled && data.canManage !== false ? (
             data.unshareableHeading ? (
               <section className="share-links__empty">
-                <Heading as="h2" size="5">
+                <Heading as="h3" size="5">
                   {data.unshareableHeading}
                 </Heading>
                 <Text as="p" className="share-links__empty-description">

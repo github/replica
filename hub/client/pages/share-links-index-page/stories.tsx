@@ -34,7 +34,7 @@ const data: ShareLinksIndexPageData = {
   description: "Share a published Build.",
   internalHeading: "Internal link",
   internalDescription:
-    "People with GitHub sign-in and repository access can view and comment on the prototype.",
+    "People who can sign in to this Hub and see this repository can view and comment on the prototype.",
   internalCopyLabel: "Copy internal prototype link",
   internalOpenLabel: "Open internal prototype link",
   internalUnavailableLabel: "Internal prototype link unavailable.",
