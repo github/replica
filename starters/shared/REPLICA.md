@@ -57,9 +57,11 @@ Authors open a running local prototype in the canvas and approve the displayed r
 
 ## Publish the prototype
 
-Publishing needs a configured repository and its existing `.github/workflows/replica.yml` push workflow. Repository creation alone does not configure Hub or create that workflow. Follow the [environment setup guide](https://github.com/github/replica/blob/main/docs/prototype-environment.md) when hosted publishing is requested.
+Publishing needs a configured repository and a selected push workflow that creates Replica artifacts. Repository creation alone does not configure Hub or create a workflow. Follow the [environment setup guide](https://github.com/github/replica/blob/main/docs/prototype-environment.md) when hosted publishing is requested.
 
-Follow the [publishing instructions](REPLICA-AGENTS.md#publishing). Include task-related local changes in focused commits and leave unrelated work untouched. Verify the checkout, current non-default task branch and `origin`; use the existing push workflow. Preserve metadata, register the discovered branch through the canvas, wait for Hub to import the Build matching the pushed commit, and return that Build's exact URL. Preserve entry-page checks and report unverified landing pages.
+Before starting on a new branch, [check the repository's publishing workflow](REPLICA-AGENTS.md#choose-a-prototype-branch) for its `push` filters. For example, `proto/about-sans-serif` matches `proto/**` and uses Hub's automatic registration prefix.
+
+Once you approve the commit and push, Copilot follows the [publishing instructions](REPLICA-AGENTS.md#publishing) to recheck the branch and preserve metadata. After Hub imports the pushed commit, Copilot returns that Build's exact URL and reports any incomplete landing-page checks.
 
 ## Set the start page
 

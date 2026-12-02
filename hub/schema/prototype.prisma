@@ -8,6 +8,7 @@ model Prototype {
 
   // Relations
   learningVerifications LearningReviewerVerification[]
+  learningReviewFeedback LearningReviewFeedback[]
   repository    Repository              @relation(fields: [repositoryId], references: [id], onDelete: Restrict)
   author        User?                   @relation(fields: [authorId], references: [id], onDelete: Restrict)
   builds        Build[]                 @relation("PrototypeBuilds")

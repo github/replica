@@ -1,6 +1,9 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 
-/** The thread's prototype, who gave its first comment, and when its Build started. */
+/**
+ * The thread's prototype, who gave its first comment, and when its Build started along
+ * with that Build's commit.
+ */
 export async function findReviewThreadFeedback(
   transaction: Pick<Prisma.TransactionClient, "reviewThread">,
   threadId: string,
@@ -10,7 +13,7 @@ export async function findReviewThreadFeedback(
     select: {
       repositoryId: true,
       prototypeId: true,
-      build: { select: { workflowCreatedAt: true, createdAt: true } },
+      build: { select: { commitSha: true, workflowCreatedAt: true, createdAt: true } },
       comments: { where: { rootId: null }, select: { authorId: true }, take: 1 },
     },
   })
@@ -20,5 +23,6 @@ export async function findReviewThreadFeedback(
     prototypeId: thread.prototypeId,
     authorId: thread.comments[0]?.authorId ?? null,
     buildStartedAt: thread.build.workflowCreatedAt ?? thread.build.createdAt,
+    buildCommitSha: thread.build.commitSha,
   }
 }

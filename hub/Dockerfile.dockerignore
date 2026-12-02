@@ -7,7 +7,6 @@ packages/*
 packages/learning/*
 !packages/learning/package.json
 !packages/learning/package-lock.json
-!packages/learning/.npmrc
 !packages/learning/index.mjs
 !packages/learning/index.d.mts
 !packages/learning/bin/

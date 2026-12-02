@@ -74,7 +74,17 @@ Scripts CI and dependency-age checks use the Node.js version specified in their 
 
 ## Update dependencies
 
-Hub, the shared build action, and repository tooling wait seven days before resolving newly published dependencies. npm enforces the delay through each project's committed `.npmrc`. Dependabot applies the same cooldown to npm and GitHub Actions updates across the repository. The starter manages its dependency resolution independently.
+Hub, the shared build action, Learning, infrastructure setup and repository tooling wait seven days before resolving newly published dependencies. npm enforces the delay through each project's committed `.npmrc`. Starter apps don't set a resolver delay, because copied prototypes manage their own dependency resolution.
+
+[Dependabot](../.github/dependabot.yml) proposes weekly updates with the same seven-day cooldown, using the default public registries, for:
+
+- npm in Hub, the build action, Learning, infrastructure setup, repository tooling and each starter app;
+- GitHub Actions in workflows and the build action's action definitions;
+- the Hub and Hub devcontainer Docker base images;
+- the Azure Terraform providers;
+- the brand-check Python environment's pip dependencies.
+
+The brand-check `server/Dockerfile` and `server/runtime.Dockerfile` images are not covered. Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
 
 From the repository root, `node scripts/check-dependency-age/index.ts` verifies every npm lockfile except the starter apps and installed dependencies, including Hub, the build action, Learning, and repository tooling. The unconditional [Dependency age workflow](../.github/workflows/dependency-age.yml) runs the same checker. It also requires external GitHub Actions in workflows and action definitions to use full commit SHAs and verifies their commit times. These checks cover existing lockfiles that bypass the resolver delay and fail when publication metadata is unavailable. npm metadata comes from its registry; Action commit metadata comes from GitHub's API. Set `GH_TOKEN` locally if needed for API rate limits; CI supplies its read-only token.
 
