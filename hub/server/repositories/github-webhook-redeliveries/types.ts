@@ -10,4 +10,5 @@ export interface ClaimedGitHubWebhookRedelivery {
   id: string
   githubDeliveryId: number | string
   attempts: number
+  reservationId: string
 }

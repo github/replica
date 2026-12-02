@@ -34,6 +34,7 @@ describe("settleGitHubWebhookRedeliveries()", () => {
               ? "waiting"
               : ("pending" as const),
         attempts: id === exhaustedId || id === staleRequestId ? 5 : 0,
+        reservationId: null,
         retryAt,
         expiresAt: id === expiredId ? retryAt : expiresAt,
         updatedAt: retryAt,
@@ -71,7 +72,7 @@ describe("settleGitHubWebhookRedeliveries()", () => {
     ]) {
       await expect(
         prisma.gitHubWebhookRedelivery.findUniqueOrThrow({ where: { id } }),
-      ).resolves.toMatchObject({ state: "failed", failureCode })
+      ).resolves.toMatchObject({ state: "failed", failureCode, attempts: id === expiredId ? 0 : 5 })
     }
     expect(readActive.mock.calls.length).toBeGreaterThan(1)
     for (const [query] of readActive.mock.calls) {

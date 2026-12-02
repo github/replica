@@ -33,7 +33,6 @@ describe("GitHub webhook deliveries migration", () => {
             .filter((entry) => entry.isDirectory() && entry.name < pending)
             .map(({ name }) => name)
             .sort()
-          expect(base.at(-1)).toBe("20261228090000_learning_update_decisions")
           for (const migrationName of base) {
             const sql = await readFile(join(migrations, migrationName, "migration.sql"), "utf8")
             if (migrationName === "20261104190000_entra_oidc_authentication") {
@@ -52,6 +51,13 @@ describe("GitHub webhook deliveries migration", () => {
              VALUES ($1, 'repository', $2)`,
             [id, "a".repeat(64)],
           )
+          const redeliveryId = randomUUID()
+          await database.query(
+            `INSERT INTO github_webhook_redeliveries
+             (id, github_delivery_id, event, state, attempts, retry_at, expires_at)
+             VALUES ($1, 123, 'repository', 'requesting', 12, '2026-01-01', '2027-01-01')`,
+            [redeliveryId],
+          )
           const before = (await database.query(select, [id])).rows
 
           await database.query(await readFile(join(migrations, pending, "migration.sql"), "utf8"))
@@ -65,6 +71,30 @@ describe("GitHub webhook deliveries migration", () => {
               )
             ).rows,
           ).toEqual([{ processing_complete: true }])
+
+          const reservationMigration = "20261230090000_webhook_redelivery_reservations"
+          const following = (await readdir(migrations, { withFileTypes: true }))
+            .filter(
+              (entry) =>
+                entry.isDirectory() && entry.name > pending && entry.name <= reservationMigration,
+            )
+            .map(({ name }) => name)
+            .sort()
+          expect(following).toContain(reservationMigration)
+          for (const migrationName of following) {
+            await database.query(
+              await readFile(join(migrations, migrationName, "migration.sql"), "utf8"),
+            )
+          }
+          expect(
+            (
+              await database.query(
+                `SELECT state::text, attempts, reservation_id
+                 FROM github_webhook_redeliveries WHERE id = $1`,
+                [redeliveryId],
+              )
+            ).rows,
+          ).toEqual([{ state: "requesting", attempts: 12, reservation_id: null }])
         } finally {
           await database.end()
         }

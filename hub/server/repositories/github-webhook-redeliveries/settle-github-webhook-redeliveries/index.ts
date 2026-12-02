@@ -25,7 +25,7 @@ export async function settleGitHubWebhookRedeliveries(
   for (let offset = 0; offset < deliveredIds.length; offset += batchSize) {
     if (!(await keepLease())) return false
     await database.gitHubWebhookRedelivery.updateMany({
-      data: { state: "succeeded", failureCode: null },
+      data: { state: "succeeded", failureCode: null, reservationId: null },
       where: {
         id: { in: deliveredIds.slice(offset, offset + batchSize) },
         state: { in: [...active] },
@@ -48,7 +48,7 @@ export async function settleGitHubWebhookRedeliveries(
     })
     if (received.length) {
       await database.gitHubWebhookRedelivery.updateMany({
-        data: { state: "succeeded", failureCode: null },
+        data: { state: "succeeded", failureCode: null, reservationId: null },
         where: {
           id: { in: received.map(({ id }) => id) },
           state: { in: [...active] },
@@ -60,17 +60,17 @@ export async function settleGitHubWebhookRedeliveries(
   }
   if (!(await keepLease())) return false
   await database.gitHubWebhookRedelivery.updateMany({
-    data: { state: "failed", failureCode: "window_expired" },
+    data: { state: "failed", failureCode: "window_expired", reservationId: null },
     where: { expiresAt: { lte: now }, state: { in: [...active] } },
   })
   if (!(await keepLease())) return false
   await database.gitHubWebhookRedelivery.updateMany({
-    data: { state: "failed", failureCode: "attempts_exhausted" },
+    data: { state: "failed", failureCode: "attempts_exhausted", reservationId: null },
     where: {
       attempts: { gte: maximumAttempts },
       OR: [
         { retryAt: { lte: now }, state: "waiting" },
-        { state: "requesting", updatedAt: { lte: staleBefore } },
+        { reservationId: null, state: "requesting", updatedAt: { lte: staleBefore } },
       ],
     },
   })

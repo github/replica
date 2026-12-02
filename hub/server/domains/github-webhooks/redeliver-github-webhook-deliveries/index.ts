@@ -1,3 +1,4 @@
+import { beginGitHubWebhookRedeliveryAttempt } from "../../../repositories/github-webhook-redeliveries/begin-github-webhook-redelivery-attempt/index.ts"
 import { claimDueGitHubWebhookRedeliveries } from "../../../repositories/github-webhook-redeliveries/claim-due-github-webhook-redeliveries/index.ts"
 import { recordGitHubWebhookRedeliveryAttempt } from "../../../repositories/github-webhook-redeliveries/record-github-webhook-redelivery-attempt/index.ts"
 import { releaseGitHubWebhookRedeliveryClaim } from "../../../repositories/github-webhook-redeliveries/release-github-webhook-redelivery-claim/index.ts"
@@ -49,13 +50,17 @@ export async function redeliverGitHubWebhookDeliveries(
     if (!claim.held) return false
     const [redelivery] = claim.value
     if (!redelivery) break
-    if (!(await lease.renew())) {
+    const started = await lease.runWhileHeld((transaction) =>
+      beginGitHubWebhookRedeliveryAttempt(transaction, redelivery),
+    )
+    if (!started.held || !started.value) {
       await releaseGitHubWebhookRedeliveryClaim(database, {
-        attempts: redelivery.attempts,
         id: redelivery.id,
+        reservationId: redelivery.reservationId,
         retryAt: now(),
       })
-      return false
+      if (!started.held) return false
+      continue
     }
     let failureCode: string | null = null
     try {
@@ -67,10 +72,10 @@ export async function redeliverGitHubWebhookDeliveries(
       logger.warn({ deliveryId: redelivery.id, err: error }, "GitHub webhook redelivery failed")
     }
     await recordGitHubWebhookRedeliveryAttempt(database, {
-      attempts: redelivery.attempts,
+      attempts: redelivery.attempts + 1,
       failureCode,
       id: redelivery.id,
-      retryAt: new Date(now().getTime() + backoffMs(redelivery.attempts)),
+      retryAt: new Date(now().getTime() + backoffMs(redelivery.attempts + 1)),
     })
   }
   return true
