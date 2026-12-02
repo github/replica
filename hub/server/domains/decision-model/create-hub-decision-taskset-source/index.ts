@@ -929,16 +929,32 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
           }
           for (const withdrawal of withdrawals) {
             if (!withdrawal.purposes.includes("training")) continue
-            const login = withdrawal.withdrawnBy.id.replace(/^(?:github|human):/, "")
+            const githubLogin = withdrawal.withdrawnBy.id.startsWith("github:")
+              ? withdrawal.withdrawnBy.id.slice("github:".length)
+              : null
+            function matchesActor(user: {
+              profile: { login: string; provider: string } | null
+              externalIdentities: { id: string }[]
+            }) {
+              return (
+                githubLogin !== null &&
+                user.profile?.provider === "github" &&
+                user.profile.login.toLowerCase() === githubLogin.toLowerCase() &&
+                user.externalIdentities.length > 0
+              )
+            }
             const matchingJobs = repository.decisionTrainingJobs.filter(
               (candidate) => candidate.consentGrantId === withdrawal.grantId,
             )
             const matchingMembershipIds = new Set([
               ...repository.accessGrants
-                .filter((grant) => grant.membership.user.profile?.login === login)
+                .filter((grant) => matchesActor(grant.membership.user))
                 .map((grant) => grant.membershipId),
               ...repository.decisionTrainingJobs
-                .filter((job) => job.requestedByMembership?.user.profile?.login === login)
+                .filter(
+                  (job) =>
+                    job.requestedByMembership && matchesActor(job.requestedByMembership.user),
+                )
                 .flatMap((job) =>
                   job.requestedByMembershipId ? [job.requestedByMembershipId] : [],
                 ),
@@ -946,7 +962,8 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             // Logins are not unique across memberships, so an ambiguous match is system-attributed.
             const actorMembershipId =
               matchingMembershipIds.size === 1 ? [...matchingMembershipIds][0]! : null
-            const requestedBy = actorMembershipId ? login : "system:replica-hub"
+            const requestedBy =
+              actorMembershipId && githubLogin ? githubLogin : "system:replica-hub"
             if (!matchingJobs.length) {
               pending.push({
                 repositoryId: repository.id,

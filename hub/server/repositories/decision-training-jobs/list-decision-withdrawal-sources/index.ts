@@ -16,7 +16,18 @@ export function listDecisionWithdrawalSources(database: PrismaClient) {
           tasksetDigest: true,
           requestedByMembershipId: true,
           requestedByMembership: {
-            select: { user: { select: { profile: { select: { login: true } } } } },
+            select: {
+              user: {
+                select: {
+                  profile: { select: { login: true, provider: true } },
+                  externalIdentities: {
+                    where: { provider: "github", issuer: "https://github.com" },
+                    select: { id: true },
+                    take: 1,
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -26,7 +37,18 @@ export function listDecisionWithdrawalSources(database: PrismaClient) {
         select: {
           membershipId: true,
           membership: {
-            select: { user: { select: { profile: { select: { login: true } } } } },
+            select: {
+              user: {
+                select: {
+                  profile: { select: { login: true, provider: true } },
+                  externalIdentities: {
+                    where: { provider: "github", issuer: "https://github.com" },
+                    select: { id: true },
+                    take: 1,
+                  },
+                },
+              },
+            },
           },
         },
       },
