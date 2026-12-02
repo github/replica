@@ -238,15 +238,17 @@ export function createCanvasConnections(
         if (reused) return { status: "unauthorized" } as const
       }
       async function deny(status: "unauthorized" | "forbidden", actorMembershipId?: string) {
-        if (!grant && !(await auditUnknownCanvasCredential(database, "renewal", client)))
-          return { status }
-        await recordCanvasAudit(database, {
-          action: "canvas_connection.renew",
-          outcome: "DENIED",
-          source: "canvas",
-          repositoryId: grant?.repositoryId,
-          connectionId: grant?.id,
-          actorMembershipId,
+        await database.$transaction(async (transaction) => {
+          if (!grant && !(await auditUnknownCanvasCredential(transaction, "renewal", client)))
+            return
+          await recordCanvasAudit(transaction, {
+            action: "canvas_connection.renew",
+            outcome: "DENIED",
+            source: "canvas",
+            repositoryId: grant?.repositoryId,
+            connectionId: grant?.id,
+            actorMembershipId,
+          })
         })
         return { status }
       }

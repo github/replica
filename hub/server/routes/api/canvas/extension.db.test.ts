@@ -13,6 +13,7 @@ import { z } from "zod"
 import { createHubClient } from "../../../../../.github/extensions/replica-prototype/create-hub-client/index.mjs"
 import { getDatabaseUrl } from "../../../../test/database/get-database-url"
 import { waitForBlockedQuery } from "../../../../test/database/wait-for-blocked-query"
+import { withFailingSecurityAudit } from "../../../../test/database/with-failing-security-audit"
 import type {
   AgentEvaluationAuthority,
   AgentEvaluationResult,
@@ -386,10 +387,15 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       expect.arrayContaining([original.refreshDigest, promoted.refreshDigest]),
     )
 
-    // Unknown credentials record one denied audit per operation, without changing responses.
+    // Unknown credentials, and pairing codes that can no longer be used, record one denied audit
+    // per operation without changing responses.
     const unknownRefresh = `rr_${"u".repeat(43)}`
+    await prisma.canvasPairing.updateMany({
+      where: { userCode: untrackedPairing.userCode },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    })
     function audits(action: string) {
-      return prisma.securityAudit.count({ where: { action, targetId: null } })
+      return prisma.securityAudit.count({ where: { action } })
     }
     const unknownOperations = [
       {
@@ -403,11 +409,11 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       {
         action: "canvas_pairing.consume",
         attempt: async () => {
-          const polled = await canvas("/api/canvas/pairings/token", {
-            device_code: "d".repeat(43),
-          })
-          expect(polled.status).toBe(200)
-          expect(await polled.json()).toEqual({ status: "expired" })
+          for (const deviceCode of ["d".repeat(43), untrackedPairing.deviceCode]) {
+            const polled = await canvas("/api/canvas/pairings/token", { device_code: deviceCode })
+            expect(polled.status).toBe(200)
+            expect(await polled.json()).toEqual({ status: "expired" })
+          }
         },
       },
       {
@@ -433,6 +439,19 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
         },
       },
     ]
+    // A denial audit that fails to write leaves the hour's audit allowance unused.
+    for (const [action, path, body] of [
+      [
+        "canvas_connection.renew",
+        "/api/canvas/connection/renewal",
+        { refresh_token: unknownRefresh },
+      ],
+      ["canvas_pairing.consume", "/api/canvas/pairings/token", { device_code: "d".repeat(43) }],
+    ] as const) {
+      await withFailingSecurityAudit(action, async () => {
+        expect((await canvas(path, body)).status).toBe(500)
+      })
+    }
     for (const { action, attempt } of unknownOperations) {
       const before = await audits(action)
       for (let repeat = 0; repeat < 3; repeat++) await attempt()

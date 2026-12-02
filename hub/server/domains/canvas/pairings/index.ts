@@ -122,21 +122,30 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
       const pairing = devicePattern.test(deviceCode)
         ? await findCanvasPairingByDevice(database, canvasDigest(deviceCode))
         : null
-      async function deny(status: "expired" | "denied", actorMembershipId?: string) {
-        if (!pairing && !(await auditUnknownCanvasCredential(database, "pairing-consume", client)))
-          return { status }
-        await recordCanvasAudit(database, {
-          action: "canvas_pairing.consume",
-          outcome: "DENIED",
-          source: "canvas",
-          repositoryId: pairing?.repositoryId ?? undefined,
-          pairingId: pairing?.id,
-          actorMembershipId,
+      async function deny(
+        status: "expired" | "denied",
+        options: { actorMembershipId?: string; limited?: boolean } = {},
+      ) {
+        await database.$transaction(async (transaction) => {
+          if (
+            options.limited &&
+            !(await auditUnknownCanvasCredential(transaction, "pairing-consume", client))
+          )
+            return
+          await recordCanvasAudit(transaction, {
+            action: "canvas_pairing.consume",
+            outcome: "DENIED",
+            source: "canvas",
+            repositoryId: pairing?.repositoryId ?? undefined,
+            pairingId: pairing?.id,
+            actorMembershipId: options.actorMembershipId,
+          })
         })
         return { status }
       }
+      // Unknown, expired, and consumed codes can be polled indefinitely, so their audits are limited.
       if (!pairing || pairing.consumedAt || pairing.expiresAt <= new Date()) {
-        return deny("expired")
+        return deny("expired", { limited: true })
       }
       if (!pairing.approvedAt) return { status: "pending" }
       const repository = pairing.repository
@@ -145,7 +154,7 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
       const viewer = reference && (await readCanvasAuthority(database, reference))
       if (!viewer || !pairing.session) return deny("expired")
       if ((await authority.permission(viewer, repository)) === "none") {
-        return deny("denied", viewer.membershipId)
+        return deny("denied", { actorMembershipId: viewer.membershipId })
       }
       const sessionId = pairing.session.id
       const approvedAt = pairing.approvedAt
