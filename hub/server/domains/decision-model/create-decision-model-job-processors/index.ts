@@ -53,7 +53,6 @@ export function createDecisionModelJobProcessors(input: {
             jobId: record.id,
             state: "CANCELLED",
             failureCode: error.code,
-            zeroUsage: record.runtimeJobId === null,
             ...(record.requestedByMembershipId
               ? {
                   audit: {

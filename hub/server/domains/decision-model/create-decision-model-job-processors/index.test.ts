@@ -150,7 +150,7 @@ describe("createDecisionModelJobProcessors()", () => {
     await expect(processors.run.process({ repositoryId, jobId })).resolves.toBeUndefined()
   })
 
-  it("finishes pre-submission work when the runtime reports deletion revocation", async () => {
+  it("keeps the reservation when a retried submission is revoked without a runtime reference", async () => {
     const input = dependencies("RUNNING")
     const job = await input.store.getJob(repositoryId, jobId)
     if (!job) throw new Error("Expected the training job fixture.")
@@ -188,9 +188,9 @@ describe("createDecisionModelJobProcessors()", () => {
         jobId,
         state: "CANCELLED",
         failureCode: "deletion_revoked",
-        zeroUsage: true,
       }),
     )
+    expect(updateJobState).not.toHaveBeenCalledWith(expect.objectContaining({ zeroUsage: true }))
   })
 
   it("continues reconciling withdrawals after one deletion fails", async () => {

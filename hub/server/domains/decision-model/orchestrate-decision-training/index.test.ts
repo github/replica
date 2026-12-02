@@ -394,7 +394,7 @@ describe("decision training orchestration", () => {
     })
   })
 
-  it("does not prepare or transfer a taskset after runtime deletion starts", async () => {
+  it("releases credits when deletion revokes a job this attempt claimed before submission", async () => {
     const prepareTaskset = vi.fn()
     const transferTaskset = vi.fn()
     const updateJobState = vi
@@ -414,11 +414,32 @@ describe("decision training orchestration", () => {
       runtime: { ...dependencies().runtime, transferTaskset },
     })
 
+    await expect(processDecisionTrainingJob({ repositoryId, jobId }, deps)).resolves.toMatchObject({
+      terminal: true,
+      job: { state: "CANCELLED", failureCode: "deletion_revoked" },
+    })
+    expect(updateJobState).toHaveBeenCalledWith(
+      expect.objectContaining({ state: "CANCELLED", zeroUsage: true }),
+    )
+    expect(prepareTaskset).not.toHaveBeenCalled()
+    expect(transferTaskset).not.toHaveBeenCalled()
+  })
+
+  it("leaves a retried submission's revocation to the reservation-keeping failure path", async () => {
+    const updateJobState = vi.fn()
+    const deps = dependencies({
+      store: {
+        ...dependencies().store,
+        getJob: vi.fn().mockResolvedValue(job({ state: "SUBMITTING" })),
+        isTasksetRevoked: vi.fn().mockResolvedValue(true),
+        updateJobState,
+      },
+    })
+
     await expect(processDecisionTrainingJob({ repositoryId, jobId }, deps)).rejects.toMatchObject({
       code: "deletion_revoked",
     })
-    expect(prepareTaskset).not.toHaveBeenCalled()
-    expect(transferTaskset).not.toHaveBeenCalled()
+    expect(updateJobState).not.toHaveBeenCalled()
   })
 
   it("cancels a runtime job when Hub cancellation wins the submission race", async () => {

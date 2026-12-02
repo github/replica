@@ -92,6 +92,8 @@ export async function processDecisionTrainingJob(
         })
         return { terminal: true, job: failed }
       }
+      // Only an attempt that claimed a queued job knows no earlier attempt reached the runtime.
+      let submissionPossible = job.state !== "QUEUED"
       try {
         let current = job
         if (job.state === "QUEUED") {
@@ -143,6 +145,7 @@ export async function processDecisionTrainingJob(
               "The decision runtime stored a different taskset.",
             )
           }
+          submissionPossible = true
           const runtimeJob = await runtime.submitTraining({
             backend: job.backend,
             maxUpdates: job.maxUpdates,
@@ -337,6 +340,29 @@ export async function processDecisionTrainingJob(
         })
         return { terminal: true, job: completed.job }
       } catch (error) {
+        if (
+          !submissionPossible &&
+          (error instanceof DecisionModelError || error instanceof DecisionRuntimeError) &&
+          error.code === "deletion_revoked"
+        ) {
+          const cancelled = await dependencies.store.updateJobState({
+            jobId: job.id,
+            state: "CANCELLED",
+            failureCode: error.code,
+            zeroUsage: true,
+            ...(job.requestedByMembershipId
+              ? {
+                  audit: {
+                    actorMembershipId: job.requestedByMembershipId,
+                    outcome: "cancelled" as const,
+                    reason: error.code,
+                    repositoryId: job.repositoryId,
+                  },
+                }
+              : {}),
+          })
+          return { terminal: true, job: cancelled }
+        }
         if (error instanceof DecisionModelError && error.code === "taskset_drift") {
           const failed = await dependencies.store.updateJobState({
             jobId: job.id,
