@@ -337,6 +337,7 @@ export function createProductRouteDependencies({
     tokenDigest: string,
     userId: string,
     repositoryId: string,
+    expectedAccessRevision?: number | null,
   ) {
     return authorizeCanvasReviewMutation(
       canvasAuthority,
@@ -345,6 +346,7 @@ export function createProductRouteDependencies({
       userId,
       repositoryId,
       (viewer) => repositoryIsVisible(transaction, repositoryId, viewer),
+      expectedAccessRevision,
     )
   }
   return {

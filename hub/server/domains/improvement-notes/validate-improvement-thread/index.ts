@@ -5,9 +5,11 @@ import {
   agentStatuses,
   bodyMaximumBytes,
   loginPattern,
+  threadMaximumBytes,
   uuidPattern,
   workStatuses,
 } from "../constants.ts"
+import { isWellFormedText } from "../../../utils/is-well-formed-text/index.ts"
 import { ImprovementNoteError } from "../errors.ts"
 import { isValidNoteText } from "../is-valid-note-text/index.ts"
 
@@ -37,7 +39,11 @@ function validateAuthor(author: unknown, ownerId: number) {
     invalid("Author snapshots must identify this note's owner.")
   const avatar = author.avatarUrl
   if (avatar === null) return
-  const url = typeof avatar === "string" && avatar.length <= 2048 && URL.parse(avatar)
+  const url =
+    typeof avatar === "string" &&
+    avatar.length <= 2048 &&
+    isWellFormedText(avatar) &&
+    URL.parse(avatar)
   if (
     !url ||
     url.protocol !== "https:" ||
@@ -51,7 +57,7 @@ function validateAuthor(author: unknown, ownerId: number) {
 
 function validateBody(body: unknown, agent: boolean) {
   if (typeof body !== "string" || !isValidNoteText(body))
-    invalid("Message body must be nonblank text.")
+    invalid("Message body must be nonblank text without hidden control characters.")
   if (Buffer.byteLength(body, "utf8") > bodyMaximumBytes)
     invalid(`Message body must be ${bodyMaximumBytes} UTF-8 bytes or fewer.`)
   if (agent && body.length > agentBodyMaximumUnits)
@@ -72,6 +78,8 @@ export function validateImprovementThread(input: {
 }): Thread {
   const { thread, localId, status, ownerId } = input
   if (!object(thread)) invalid("The note thread must be a JSON object.")
+  if (Buffer.byteLength(JSON.stringify(thread), "utf8") > threadMaximumBytes)
+    invalid(`The note thread must be ${threadMaximumBytes} UTF-8 bytes of JSON or fewer.`)
   const fields = [
     "messages",
     "originalStatus",

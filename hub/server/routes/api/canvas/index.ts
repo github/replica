@@ -20,6 +20,7 @@ import type { ProductRouteDependencies } from "../product/types.ts"
 import { canvasReviewRoutes } from "./review-comments/index.ts"
 import { canvasShareLinkRoutes } from "./share-links/index.ts"
 import { canvasImprovementNoteRoutes } from "./improvement-notes/index.ts"
+import { confirmCanvasRead } from "./confirm-canvas-read/index.ts"
 import { authorizeCanvasRequest } from "./authorize-canvas-request/index.ts"
 import type { CanvasRecall } from "./contracts.ts"
 import { recallCanvasLearnings } from "../../../domains/canvas/recall-canvas-learnings/index.ts"
@@ -113,6 +114,12 @@ function scopedResult(
       })
       break
   }
+}
+
+function learningsOff(response: Response) {
+  response
+    .status(404)
+    .json({ code: "learnings_off", error: "Learnings are off for this repository." })
 }
 
 export function canvasRoutes(
@@ -347,21 +354,29 @@ export function canvasRoutes(
       }
       const githubRepositoryId = scope.repository.githubRepositoryId
       // Hub-hosted learnings need a GitHub repository; a local checkout keeps its own.
-      if (!learning || githubRepositoryId === null) {
-        response
-          .status(404)
-          .json({ code: "learnings_off", error: "Learnings are off for this repository." })
-        return
-      }
+      if (!learning || githubRepositoryId === null) return learningsOff(response)
       const result = await recallCanvasLearnings({
         ...learning,
         repository: { id: scope.repository.id, githubRepositoryId },
         connectionId: scope.grantId,
       })
+      if (result.status === "off") return learningsOff(response)
       if (result.status === "unavailable") {
+        // A busy or slow store is routine; anything else points to a broken deployment.
+        if (!["busy", "timeout"].includes(result.reason))
+          request.log.warn({ reason: result.reason }, "Canvas learning recall failed")
         status(response, 503, "Hub could not recall learnings. Try again.")
         return
       }
+      if (
+        !(await confirmCanvasRead(
+          response,
+          prisma,
+          (viewer, id) => product.isRepositoryVisible(viewer, id),
+          scope,
+        ))
+      )
+        return
       response.json({ text: result.text, memories: [...result.memories] } satisfies CanvasRecall)
     }),
   )

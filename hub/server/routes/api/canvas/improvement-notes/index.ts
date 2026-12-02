@@ -2,10 +2,12 @@ import express from "express"
 import type { Request, RequestHandler, Response } from "express"
 
 import type { CanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
+import { noteListMaximum } from "../../../../domains/improvement-notes/constants.ts"
 import { ImprovementNoteError } from "../../../../domains/improvement-notes/errors.ts"
 import { synchronizeImprovementNote } from "../../../../domains/improvement-notes/synchronize-improvement-note/index.ts"
 import type { Prisma, PrismaClient } from "../../../../generated/prisma/client.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
+import { findCanvasPrototype } from "../../../../repositories/canvas/find-canvas-prototype/index.ts"
 import { listImprovementNotes } from "../../../../repositories/improvement-notes/list-improvement-notes/index.ts"
 import type { ProductRouteDependencies } from "../../product/types.ts"
 import { authorizeCanvasRequest, type CanvasScope } from "../authorize-canvas-request/index.ts"
@@ -21,6 +23,8 @@ const statuses: Record<ImprovementNoteError["code"], number> = {
   not_found: 404,
   unauthorized: 401,
 }
+
+const unregistered = "Hub has not registered a reviewable prototype on this branch."
 
 function fail(response: Response, status: number, error: string) {
   response.status(status).json({ error })
@@ -64,10 +68,14 @@ export function canvasImprovementNoteRoutes(input: {
     path,
     handle(async (_request, response, scope) => {
       const { prisma } = await input.load()
-      const notes = await listImprovementNotes(prisma, {
-        prototype: { id: scope.prototype!.id },
-        authorId: scope.viewer.userId,
-      })
+      const notes = await listImprovementNotes(
+        prisma,
+        {
+          prototype: { id: scope.prototype!.id },
+          authorId: scope.viewer.userId,
+        },
+        noteListMaximum,
+      )
       const avatars = await findCanvasAvatars(prisma, scope, [scope.viewer.userId])
       const viewer = { userId: scope.viewer.userId, canWrite: canWrite(scope) }
       if (!(await confirmCanvasRead(response, prisma, input.product.isRepositoryVisible, scope)))
@@ -81,15 +89,15 @@ export function canvasImprovementNoteRoutes(input: {
   router.post(
     path,
     input.limit("canvas-improvement-note", 120),
-    express.json({ limit: "1600kb", strict: true }),
+    // Fits a note's body, target and its largest allowed conversation.
+    express.json({ limit: "256kb", strict: true }),
     handle(async (request, response, scope) => {
       const body = noteBody.safeParse(request.body)
       if (!body.success) return fail(response, 400, "Invalid Canvas request.")
       if (!canWrite(scope))
         return fail(response, 403, "Repository write access is required to save improvement notes.")
       const prototype = scope.prototype!
-      if (prototype.registeredAt === null)
-        return fail(response, 404, "Hub has not registered a reviewable prototype on this branch.")
+      if (prototype.registeredAt === null) return fail(response, 404, unregistered)
       const { prisma } = await input.load()
       const { userId, login, name, viewerId } = scope.viewer
       const note = body.data
@@ -105,15 +113,27 @@ export function canvasImprovementNoteRoutes(input: {
           anchor: note.anchor,
           status: note.status,
           deleted: note.deleted,
-          thread: note.thread,
+          thread: note.thread ?? null,
         },
-        authorize: (transaction: Prisma.TransactionClient) =>
-          input.product.authorizeCanvasMutation(
+        async authorize(transaction: Prisma.TransactionClient) {
+          const allowed = await input.product.authorizeCanvasMutation(
             transaction,
             scope.tokenDigest,
             userId,
             scope.repository.id,
-          ),
+            // Write access was read under this revision; a change may have withdrawn it.
+            scope.viewer.githubAccessRevision,
+          )
+          if (!allowed) return false
+          const current = await findCanvasPrototype(
+            transaction,
+            scope.repository.id,
+            prototype.canvasId,
+          )
+          if (current?.id !== prototype.id || current.registeredAt === null)
+            throw new ImprovementNoteError("not_found", unregistered)
+          return true
+        },
       })
       const avatars = await findCanvasAvatars(prisma, scope, [userId])
       response.json(presentCanvasImprovementNote(saved, { userId, canWrite: true }, avatars))

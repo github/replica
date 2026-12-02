@@ -70,13 +70,15 @@ export interface ProductRouteDependencies {
   canvasReviewComments?: ReviewCommentService
   /**
    * Rechecks a canvas connection and the stored repository access inside a canvas write's
-   * transaction, by the connection's access-token digest.
+   * transaction, by the connection's access-token digest, optionally under the GitHub access
+   * revision the request read its permission under.
    */
   authorizeCanvasMutation?(
     transaction: Prisma.TransactionClient,
     tokenDigest: string,
     userId: string,
     repositoryId: string,
+    expectedAccessRevision?: number | null,
   ): Promise<boolean>
   searchReviewMentions?: ReviewRouteDependencies["searchReviewMentions"]
   isPrototypeReviewable?: ReviewRouteDependencies["isPrototypeReviewable"]

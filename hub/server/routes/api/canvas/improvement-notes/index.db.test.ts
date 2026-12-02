@@ -78,6 +78,10 @@ it("backs up a note's revisions, accepts retries and keeps a deletion tombstone"
     }
     expect((await save(second)).status).toBe(200)
     expect((await save({ ...second, revision: 3, previous_revision: 1 })).status).toBe(409)
+    // The original request is read-only once saved.
+    expect(
+      (await save({ ...second, revision: 3, previous_revision: 2, body: "Different" })).status,
+    ).toBe(422)
     expect(
       (
         await save({
@@ -179,6 +183,9 @@ it("refuses notes that break the conversation rules", async () => {
         },
         422,
       ],
+      [{ ...base, body: "Approve\u202E.exe" }, 422],
+      [{ ...base, anchor: { ...anchor, selectedText: "\ud83d" } }, 422],
+      [{ ...base, thread: undefined }, 422],
       [{ ...base, build_number: 9 }, 404],
       [{ ...base, revision: "1" }, 400],
     ] as const) {
@@ -380,13 +387,19 @@ it("accepts a retried deletion and later revisions that omit the Build number", 
       revision: 2,
       previous_revision: 1,
       build_number: undefined,
-      body: "Round them more",
     }
     const updated = await save(second)
     expect(updated.status).toBe(200)
     expect(await updated.json()).toMatchObject({ revision: 2, buildNumber: 1 })
 
-    const deletion = { ...second, revision: 3, previous_revision: 2, deleted: true }
+    // A deletion need not resend the conversation it clears.
+    const deletion = {
+      ...second,
+      revision: 3,
+      previous_revision: 2,
+      deleted: true,
+      thread: undefined,
+    }
     expect((await save(deletion)).status).toBe(200)
     const retried = await save(deletion)
     expect(retried.status).toBe(200)

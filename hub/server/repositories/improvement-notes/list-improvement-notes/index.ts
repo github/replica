@@ -1,9 +1,10 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 
-/** Lists notes on the matching prototypes, newest first, optionally only one author's. */
+/** Lists the newest notes on the matching prototypes, optionally only one author's. */
 export function listImprovementNotes(
   database: Prisma.TransactionClient,
   where: { prototype: Prisma.PrototypeWhereInput; authorId?: string },
+  take: number,
 ) {
   return database.improvementNote.findMany({
     where: {
@@ -16,5 +17,6 @@ export function listImprovementNotes(
       prototype: { select: { id: true, canvasId: true, name: true, branchName: true } },
     },
     orderBy: [{ createdAt: "desc" }, { publicId: "desc" }],
+    take,
   })
 }

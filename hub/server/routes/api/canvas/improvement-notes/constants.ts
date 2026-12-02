@@ -11,5 +11,6 @@ export const noteBody = z.strictObject({
   anchor: jsonObject,
   status: z.string(),
   deleted: z.boolean(),
-  thread: jsonObject,
+  // A deletion clears the conversation, so it need not resend it.
+  thread: jsonObject.optional(),
 })

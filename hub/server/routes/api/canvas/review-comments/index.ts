@@ -16,6 +16,7 @@ import type {
 import type { PrismaClient } from "../../../../generated/prisma/client.ts"
 import { readIsoMicroseconds } from "../../../../utils/read-iso-microseconds/index.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
+import { noteListMaximum } from "../../../../domains/improvement-notes/constants.ts"
 import { listImprovementNotes } from "../../../../repositories/improvement-notes/list-improvement-notes/index.ts"
 import { eligibleReviewPrototype } from "../../../../repositories/review-comments/collaboration-queries/index.ts"
 import { findPrototypeReviewThread } from "../../../../repositories/review-comments/find-prototype-review-thread/index.ts"
@@ -248,9 +249,13 @@ export function canvasReviewRoutes(input: {
             : await listRepositoryReviewThreads(transaction, scope.repository, scope.viewer.userId),
           filter === "exclude"
             ? []
-            : await listImprovementNotes(transaction, {
-                prototype: eligibleReviewPrototype(scope.repository),
-              }),
+            : await listImprovementNotes(
+                transaction,
+                {
+                  prototype: eligibleReviewPrototype(scope.repository),
+                },
+                noteListMaximum,
+              ),
         ],
         { isolationLevel: "RepeatableRead" },
       )
@@ -395,7 +400,7 @@ export function canvasReviewRoutes(input: {
       const notes =
         unregistered || filter === "exclude"
           ? []
-          : await listImprovementNotes(prisma, { prototype: { id: prototype.id } })
+          : await listImprovementNotes(prisma, { prototype: { id: prototype.id } }, noteListMaximum)
       const avatars = await avatarsFor(scope, [
         ...threadAuthors(threads),
         ...notes.map(({ authorId }) => authorId),

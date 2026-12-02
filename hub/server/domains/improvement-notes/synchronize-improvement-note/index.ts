@@ -56,7 +56,7 @@ export async function synchronizeImprovementNote(
   )
     throw new ImprovementNoteError(
       "invalid",
-      "The note body must be nonblank text of 10000 bytes or fewer.",
+      "The note body must be nonblank text of 10000 bytes or fewer, without hidden control characters.",
     )
   let anchor: Prisma.InputJsonValue
   try {
@@ -94,6 +94,9 @@ export async function synchronizeImprovementNote(
             return saved
           }
           if (saved.deletedAt) conflict("A deleted note cannot be restored.")
+          // The original request is read-only; only deletion clears it.
+          if (!note.deleted && body !== saved.body)
+            throw new ImprovementNoteError("invalid", "A saved note's request cannot change.")
         }
         if (note.previousRevision !== (saved?.revision ?? 0))
           conflict("The Hub note changed since its last synchronization.")

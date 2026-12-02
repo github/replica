@@ -16,14 +16,14 @@ vi.mock("../../../integrations/postgres/with-learning-execution-lock/index.ts", 
   withLearningExecutionLock,
 }))
 
-async function recall() {
+async function recall(learningDatabaseUrl: string | null = "postgresql://learning") {
   const root = await realpath(await mkdtemp(join(tmpdir(), "replica-canvas-recall-")))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   return recallCanvasLearnings({
     databaseUrl: "postgresql://hub",
     learning: {
       cliPath: "replica-learning",
-      learningDatabaseUrl: "postgresql://learning",
+      ...(learningDatabaseUrl ? { learningDatabaseUrl } : {}),
       nodePath: process.execPath,
       root: join(root, "learning"),
       staticDirectories: [],
@@ -61,6 +61,11 @@ describe("recallCanvasLearnings()", () => {
     expect(arguments_).not.toContain("--preview")
   })
 
+  it("reports learnings off when the repository has no store", async () => {
+    await expect(recall(null)).resolves.toEqual({ status: "off" })
+    expect(withLearningExecutionLock).not.toHaveBeenCalled()
+  })
+
   it("gives no text when no learning applies", async () => {
     withLearningExecutionLock.mockImplementation(
       ({ run }: { run: (signal: AbortSignal) => unknown }) => run(new AbortController().signal),
@@ -71,11 +76,11 @@ describe("recallCanvasLearnings()", () => {
 
   it("reports a busy or failing store as unavailable, but not an unexpected error", async () => {
     withLearningExecutionLock.mockRejectedValueOnce(new LearningExecutionBusyError())
-    await expect(recall()).resolves.toEqual({ status: "unavailable" })
+    await expect(recall()).resolves.toEqual({ status: "unavailable", reason: "busy" })
     withLearningExecutionLock.mockRejectedValueOnce(
       new LearningCommandError("storage_corrupt", "Damaged."),
     )
-    await expect(recall()).resolves.toEqual({ status: "unavailable" })
+    await expect(recall()).resolves.toEqual({ status: "unavailable", reason: "storage_corrupt" })
     withLearningExecutionLock.mockRejectedValueOnce(new TypeError("bug"))
     await expect(recall()).rejects.toThrow("bug")
   })
@@ -83,7 +88,7 @@ describe("recallCanvasLearnings()", () => {
   it("answers within its deadline when the store doesn't", async () => {
     withLearningExecutionLock.mockReturnValueOnce(new Promise(() => {}))
     const started = Date.now()
-    await expect(recall()).resolves.toEqual({ status: "unavailable" })
+    await expect(recall()).resolves.toEqual({ status: "unavailable", reason: "timeout" })
     expect(Date.now() - started).toBeLessThan(3_000)
   })
 })

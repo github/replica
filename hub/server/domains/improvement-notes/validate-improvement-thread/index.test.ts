@@ -119,7 +119,26 @@ describe("validateImprovementThread()", () => {
       "Message body must be 10000 UTF-8 bytes or fewer.",
     )
     expect(check([author(randomUUID(), "open", " \n ")], "open")).toThrow(
-      "Message body must be nonblank text.",
+      "Message body must be nonblank text without hidden control characters.",
+    )
+  })
+
+  it("rejects characters that hide or reorder text, but keeps line breaks and emoji joiners", () => {
+    expect(check([author(randomUUID(), "open", "Tab\tand\r\nlines 👩‍💻")], "open")).not.toThrow()
+    for (const hidden of ["\u202E", "\u2066", "\u200B", "\uFEFF", "\u0007", "\u{E0041}"])
+      expect(check([author(randomUUID(), "open", `Ship${hidden}it`)], "open")).toThrow(
+        "Message body must be nonblank text without hidden control characters.",
+      )
+  })
+
+  it("bounds the stored conversation", () => {
+    const messages = Array.from({ length: 14 }, () =>
+      author(randomUUID(), "open", "a".repeat(9_500)),
+    )
+
+    expect(check(messages.slice(0, 13), "open")).not.toThrow()
+    expect(check(messages, "open")).toThrow(
+      "The note thread must be 131072 UTF-8 bytes of JSON or fewer.",
     )
   })
 
