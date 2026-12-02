@@ -308,6 +308,8 @@ export function canvasRoutes(
         load: dependencies,
         limit,
         sharing: publicSharing,
+        isRepositoryVisible: (viewer, repositoryId) =>
+          product.isRepositoryVisible(viewer, repositoryId),
       }),
     )
   }
@@ -476,7 +478,7 @@ export function canvasRoutes(
         interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
       })
       if (result.status !== "ok" || !publicSharing) return scopedResult(response, result)
-      const { enabled } = await publicSharing.getSettings()
+      const enabled = await publicSharing.isEnabled()
       const canPublish = "canPublish" in result.data && result.data.canPublish
       scopedResult(response, {
         status: "ok",
@@ -484,9 +486,8 @@ export function canvasRoutes(
           ...result.data,
           publicSharingEnabled: enabled,
           canManageShareLinks: enabled && canPublish,
-          shareLinkExpirationOptions: enabled
-            ? shareLinkExpirations(publicSharing.maximumDays)
-            : [],
+          // The extension needs the deployment's options to show its disabled state too.
+          shareLinkExpirationOptions: shareLinkExpirations(publicSharing.maximumDays),
         },
       })
     }),

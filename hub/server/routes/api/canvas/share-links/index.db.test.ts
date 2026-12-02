@@ -133,7 +133,7 @@ it("refuses share links while sharing is off or repository access is gone", asyn
       ).resolves.toMatchObject({
         publicSharingEnabled: false,
         canManageShareLinks: false,
-        shareLinkExpirationOptions: [],
+        shareLinkExpirationOptions: ["one_day", "seven_days"],
       })
       const listed = await raw(`${prototypeBase}/share_links`)
       expect(listed.status).toBe(403)
@@ -291,6 +291,17 @@ it("refuses share-link requests from browsers or without a valid connection toke
       })
       expect(forged.status).toBe(401)
       expect(await prisma.shareLink.count()).toBe(0)
+    },
+    { publicSharing },
+  )
+}, 30_000)
+
+it("returns no share links once stored repository access is withdrawn", async () => {
+  const publicSharing = await localSharing(true)
+  await withCanvas(
+    async ({ raw, visibility, prototypeBase }) => {
+      visibility.value = false
+      expect((await raw(`${prototypeBase}/share_links`)).status).toBe(401)
     },
     { publicSharing },
   )

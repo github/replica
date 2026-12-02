@@ -135,7 +135,8 @@ export interface CanvasRealtimeTicket {
 export interface CanvasShareLink {
   /** The public share UUID, also the last path segment of `url`. */
   id: string
-  url: string
+  /** Null for an export link while public share exports are turned off. */
+  url: string | null
   buildNumber: number
   label: string
   expiresAt: IsoTimestamp

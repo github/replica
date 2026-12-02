@@ -14,7 +14,10 @@ import type { PrismaClient } from "../../../../generated/prisma/client.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
 import { verifyCanvasAccess } from "../../../../repositories/canvas/grants/index.ts"
 import { readGitHubRepositoryAccessState } from "../../../../repositories/github-repository-access-states/read-github-repository-access-state/index.ts"
-import type { CanvasShareLink, CanvasShareLinkPage } from "../contracts.ts"
+import { confirmCanvasRead } from "../confirm-canvas-read/index.ts"
+import type { CanvasShareLinkPage } from "../contracts.ts"
+import { presentCanvasShareLink } from "../present-canvas-share-link/index.ts"
+import type { ProductRouteDependencies } from "../../product/types.ts"
 import {
   createBody,
   listQuery,
@@ -68,29 +71,18 @@ export function canvasShareLinkRoutes(input: {
   load: () => Promise<{ prisma: PrismaClient; authority: CanvasAuthorization }>
   limit: (operation: string, maximum: number) => RequestHandler
   sharing: PublicSharingService
+  isRepositoryVisible: ProductRouteDependencies["isRepositoryVisible"]
 }) {
   const { sharing } = input
   const router = express.Router({ mergeParams: true })
   const json = express.json({ limit: "4kb", strict: true })
   const mutationLimit = input.limit("canvas-share-link-mutation", 30)
 
-  function present(link: ShareLinkSummary): CanvasShareLink {
-    const exported = link.backend === "export" && sharing.publicShareOrigin
-    return {
-      id: link.publicId,
-      url: exported
-        ? new URL(`/s/${link.publicId}`, sharing.publicShareOrigin).href
-        : new URL(`/shared/${link.publicId}`, input.applicationOrigin).href,
-      buildNumber: link.buildNumber,
-      label: link.label,
-      expiresAt: link.expiresAt.toISOString(),
-      createdAt: link.createdAt.toISOString(),
-      createdBy: { login: link.createdByLogin, name: null },
-      // Listing already requires write access, which can revoke every link.
-      viewerCanRevoke: true,
-      status: !link.exportStatus || link.exportStatus === "ready" ? "active" : link.exportStatus,
-      hasPassword: link.hasPassword,
-    }
+  function present(link: ShareLinkSummary) {
+    return presentCanvasShareLink(link, {
+      application: input.applicationOrigin,
+      publicShare: sharing.publicShareOrigin,
+    })
   }
 
   function handle(
@@ -124,7 +116,7 @@ export function canvasShareLinkRoutes(input: {
         const scope = result.data
         const prototype = result.data.prototype
         const { userId, sessionProvider, externalIdentityId } = scope.viewer
-        if (!sharing.hosted && !(await sharing.getSettings()).enabled) {
+        if (!sharing.hosted && !(await sharing.isEnabled())) {
           throw new PublicSharingError("disabled", "Public sharing is disabled.")
         }
         const approval = await sharing.hosted?.authorize({
@@ -163,49 +155,38 @@ export function canvasShareLinkRoutes(input: {
 
   router.get(
     path,
-    handle("write", async (request, response, { prototype, approval }) => {
+    handle("write", async (request, response, { scope, prototype, approval }) => {
       const query = listQuery.safeParse(request.query)
       if (!query.success) return invalid(response)
-      let after: { createdAt: number; publicId: string } | undefined
+      let after: { createdAt: Date; id: string } | undefined
       if (query.data.cursor) {
-        const [owner, createdAt, publicId, extra] = Buffer.from(query.data.cursor, "base64url")
+        const [owner, createdAt, id, extra] = Buffer.from(query.data.cursor, "base64url")
           .toString("utf8")
           .split("|")
         const time = z.iso.datetime().safeParse(createdAt)
-        if (owner !== prototype.id || extra !== undefined || !time.success || !publicId)
+        if (
+          owner !== prototype.id ||
+          extra !== undefined ||
+          !time.success ||
+          !z.uuid().safeParse(id).success
+        )
           return fail(response, 400, "The share-link page cursor is invalid.")
-        after = { createdAt: Date.parse(time.data), publicId }
+        after = { createdAt: new Date(time.data), id: id! }
       }
-      const now = Date.now()
-      // A keyset cursor keeps pages stable while links are created, revoked or expire.
-      const links = (await sharing.listLinks(prototype.id, approval))
-        .filter(
-          (link) =>
-            (link.revokedAt === null && link.expiresAt.getTime() > now) ||
-            link.exportStatus === "revoking",
-        )
-        .sort(
-          (left, right) =>
-            right.createdAt.getTime() - left.createdAt.getTime() ||
-            right.publicId.localeCompare(left.publicId),
-        )
-        .filter(
-          (link) =>
-            !after ||
-            link.createdAt.getTime() < after.createdAt ||
-            (link.createdAt.getTime() === after.createdAt &&
-              link.publicId.localeCompare(after.publicId) < 0),
-        )
+      // The database reads only active links after the cursor, one more than a page.
+      const links = await sharing.listLinks(prototype.id, approval, { after, take: pageSize + 1 })
       const page = links.slice(0, pageSize)
       const last = page.at(-1)
-      const hasMore = links.length > page.length && last !== undefined
+      const hasMore = links.length > pageSize && last !== undefined
+      const { prisma } = await input.load()
+      if (!(await confirmCanvasRead(response, prisma, input.isRepositoryVisible, scope))) return
       response.json({
         shareLinks: page.map(present),
         hasMore,
         nextCursor: hasMore
-          ? Buffer.from(
-              `${prototype.id}|${last.createdAt.toISOString()}|${last.publicId}`,
-            ).toString("base64url")
+          ? Buffer.from(`${prototype.id}|${last.createdAt.toISOString()}|${last.id}`).toString(
+              "base64url",
+            )
           : null,
       } satisfies CanvasShareLinkPage)
     }),
