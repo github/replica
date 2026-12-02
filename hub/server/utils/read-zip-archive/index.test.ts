@@ -50,6 +50,13 @@ describe("readZipArchive", () => {
         { name: "dist/J\u030c.js", bytes: "b" },
       ],
     ],
+    [
+      "names that match only under Unicode case folding",
+      [
+        { name: "dist/\u03c2.js", bytes: "a" },
+        { name: "dist/\u03c3.js", bytes: "b" },
+      ],
+    ],
     ["oversized entries", [{ name: "dist/a", bytes: "x".repeat(1_001) }]],
     [
       "oversized totals",
