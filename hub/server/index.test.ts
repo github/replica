@@ -2,6 +2,7 @@ import { generateKeyPairSync } from "node:crypto"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { Prisma } from "./generated/prisma/client.ts"
+import { createJobQueue } from "./integrations/bullmq/create-job-queue"
 import { logger } from "./integrations/pino"
 import { runApi } from "./run-api"
 import { startServerProcesses } from "./start-server-processes"
@@ -11,6 +12,7 @@ import { runJobWorker } from "./workers/run-job-worker"
 vi.mock("./domains/artifacts/create-configured-artifact-storage", () => ({
   createConfiguredArtifactStorage: vi.fn(),
 }))
+vi.mock("./integrations/bullmq/create-job-queue", () => ({ createJobQueue: vi.fn() }))
 vi.mock("./integrations/opentelemetry/start-telemetry", () => ({
   startTelemetry: vi.fn(() => ({ shutdown: vi.fn().mockResolvedValue(undefined) })),
 }))
@@ -68,6 +70,7 @@ describe("server runtime", () => {
     vi.doUnmock("./routes/api/product/create-product-route-dependencies/index.ts")
     vi.doUnmock("./routes/api/settings/github/create-github-setup-route-dependencies/index.ts")
     vi.doUnmock("./routes/api/github/webhooks/create-github-webhook-route-dependencies/index.ts")
+    vi.doUnmock("./domains/github-builds/enqueue-github-workflow-run-import/index.ts")
     vi.mocked(parseRuntimeConfig).mockReturnValue(apiConfiguration)
     vi.mocked(runApi).mockResolvedValue(undefined)
     vi.spyOn(process, "exit").mockImplementation((code) => {
@@ -83,6 +86,72 @@ describe("server runtime", () => {
     expect(runApi).toHaveBeenCalledWith(
       expect.objectContaining({ authentication: undefined, product: undefined }),
     )
+    expect(createJobQueue).not.toHaveBeenCalled()
+  })
+
+  it("reports bounded startup error codes without leaking messages or database metadata", async () => {
+    const secret = "synthetic-startup-secret-do-not-log"
+    const failure = Object.assign(new Error(`Could not connect with ${secret}`), {
+      name: "PrismaClientKnownRequestError",
+      code: "P2010",
+      meta: { code: "42501", database_error: secret, query: `SELECT '${secret}'` },
+      cause: new Error(secret),
+    })
+    vi.mocked(parseRuntimeConfig).mockImplementation(() => {
+      throw failure
+    })
+
+    await expect(import("./index.ts")).rejects.toThrow("Unexpected process exit: 1")
+
+    expect(logger.fatal).toHaveBeenCalledExactlyOnceWith(
+      { errorType: "PrismaClientKnownRequestError", errorCode: "P2010", prismaCode: "42501" },
+      "Hub failed; check runtime configuration, dependencies, telemetry, and shutdown time.",
+    )
+    expect(JSON.stringify(vi.mocked(logger.fatal).mock.calls)).not.toContain(secret)
+  })
+
+  it("reports TLS and nested Prisma adapter codes without leaking metadata", async () => {
+    const secret = "synthetic-adapter-secret"
+    const failure = Object.assign(new Error(secret), {
+      code: "ERR_TLS_CERT_ALTNAME_INVALID",
+      meta: {
+        driverAdapterError: { cause: { originalCode: "40001", message: secret } },
+      },
+    })
+    vi.mocked(parseRuntimeConfig).mockImplementation(() => {
+      throw failure
+    })
+
+    await expect(import("./index.ts")).rejects.toThrow("Unexpected process exit: 1")
+
+    expect(logger.fatal).toHaveBeenCalledExactlyOnceWith(
+      { errorType: "Error", errorCode: "ERR_TLS_CERT_ALTNAME_INVALID", prismaCode: "40001" },
+      "Hub failed; check runtime configuration, dependencies, telemetry, and shutdown time.",
+    )
+    expect(JSON.stringify(vi.mocked(logger.fatal).mock.calls)).not.toContain(secret)
+  })
+
+  it("omits unbounded or unsafe diagnostic fields supplied by dependencies", async () => {
+    const secret = "synthetic-diagnostic-secret"
+    const failure = Object.assign(new Error(secret), {
+      name: `Database error: ${secret}`,
+      code: "A".repeat(65),
+      meta: {
+        code: `postgresql://user:${secret}@database.example.test`,
+        driverAdapterError: { cause: { originalCode: secret } },
+      },
+    })
+    vi.mocked(parseRuntimeConfig).mockImplementation(() => {
+      throw failure
+    })
+
+    await expect(import("./index.ts")).rejects.toThrow("Unexpected process exit: 1")
+
+    expect(logger.fatal).toHaveBeenCalledExactlyOnceWith(
+      { errorType: "UnknownError" },
+      "Hub failed; check runtime configuration, dependencies, telemetry, and shutdown time.",
+    )
+    expect(JSON.stringify(vi.mocked(logger.fatal).mock.calls)).not.toContain(secret)
   })
 
   it("refuses the on-demand runtime before starting a worker with an invalid preview writer", async () => {
@@ -98,6 +167,7 @@ describe("server runtime", () => {
 
     expect(runJobWorker).not.toHaveBeenCalled()
     expect(logger.fatal).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       expect.stringContaining("HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID"),
     )
   })
@@ -116,6 +186,7 @@ describe("server runtime", () => {
     await expect(import(".")).rejects.toThrow("Unexpected process exit: 1")
     expect(runApi).not.toHaveBeenCalled()
     expect(logger.fatal).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       expect.stringContaining("generated azurecontainerapps.io hostname"),
     )
 
@@ -128,6 +199,7 @@ describe("server runtime", () => {
       expect.stringContaining("HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE"),
     )
     expect(logger.fatal).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       expect.stringContaining("DATABASE_URL is required"),
     )
   })
@@ -139,6 +211,7 @@ describe("server runtime", () => {
 
     expect(runApi).not.toHaveBeenCalled()
     expect(logger.fatal).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       "REPLICA_LEARNING_ROOT must be a dedicated private directory outside the public web root.",
     )
   })
@@ -159,6 +232,7 @@ describe("server runtime", () => {
 
       expect(runApi).not.toHaveBeenCalled()
       expect(logger.fatal).toHaveBeenCalledWith(
+        expect.objectContaining({ errorType: expect.any(String) as string }),
         "HUB_APPLICATION_ORIGIN is required when authentication settings are configured.",
       )
     },
@@ -175,6 +249,7 @@ describe("server runtime", () => {
 
     expect(runApi).not.toHaveBeenCalled()
     expect(logger.fatal).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       "HUB_APPLICATION_ORIGIN, HUB_AUTHENTICATION_ENCRYPTION_KEY, and HUB_BOOTSTRAP_SECRET must be valid before setup. See the authentication guide.",
     )
   })
@@ -269,6 +344,7 @@ describe("server runtime", () => {
     expect(disableAuthenticationProviders).not.toHaveBeenCalled()
     expect(runApi).not.toHaveBeenCalled()
     expect(logger.fatal).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       "GitHub App configuration is invalid. Check: GITHUB_APP_ID.",
     )
     expect(JSON.stringify(vi.mocked(logger.fatal).mock.calls)).not.toContain("invalid-app-id")
@@ -287,6 +363,7 @@ describe("server runtime", () => {
 
     expect(runApi).not.toHaveBeenCalled()
     expect(logger.fatal).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       "HUB_LOCAL_SIGN_IN requires NODE_ENV=development and a local development DATABASE_URL.",
     )
   })
@@ -382,6 +459,7 @@ describe("server runtime", () => {
 
     expect(runApi).not.toHaveBeenCalled()
     expect(logger.fatal).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       "DATABASE_URL is required when authentication settings are configured.",
     )
   })
@@ -424,7 +502,10 @@ describe("server runtime", () => {
 
       expect(createAuthenticationRouteDependencies).not.toHaveBeenCalled()
       expect(disableAuthenticationProviders).not.toHaveBeenCalled()
-      expect(logger.fatal).toHaveBeenCalledWith(expect.stringContaining("HUB_TRUSTED_PROXY_HOPS"))
+      expect(logger.fatal).toHaveBeenCalledWith(
+        expect.objectContaining({ errorType: expect.any(String) as string }),
+        expect.stringContaining("HUB_TRUSTED_PROXY_HOPS"),
+      )
       expect(runApi).not.toHaveBeenCalled()
       expect(startServerProcesses).not.toHaveBeenCalled()
     },
@@ -499,101 +580,140 @@ describe("server runtime", () => {
     expect(disableAuthenticationProviders).toHaveBeenCalledOnce()
     expect(runApi).not.toHaveBeenCalled()
     expect(logger.fatal).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: expect.any(String) as string }),
       "Hub database setup is required before API startup. Run npm run setup.",
     )
   })
 
-  it("loads route-owned authentication composition when auth is configured", async () => {
-    const createAuthenticationRouteDependencies = vi.fn()
-    const createCopilotConnectionRouteDependencies = vi.fn()
-    const createLearningsRouteDependencies = vi.fn()
-    const disableAuthenticationProviders = vi.fn()
-    const product = { listRepositories: vi.fn(), findRepositoryIndex: vi.fn() }
-    const createProductRouteDependencies = vi.fn().mockReturnValue(product)
-    const administrators = {}
-    const authentication = {
-      administrators,
-      currentSession: {},
-      github: {
-        signIn: {},
-        administratorEnrollment: {},
-        callback: {},
-      },
-      signOut: {},
-    }
-    configureSharedSettings()
-    configureGitHubApp()
-    vi.stubEnv("HUB_TRUSTED_PROXY_HOPS", "1")
-    const copilotConnection = {
-      applicationOrigin: "https://hub.example.test",
-    }
-    const learnings = {
-      applicationOrigin: "https://hub.example.test",
-    }
-    vi.mocked(parseRuntimeConfig).mockReturnValue({
-      ...apiConfiguration,
-      databaseUrl: "postgresql://hub.example.test/replica",
-    })
-    createAuthenticationRouteDependencies.mockResolvedValue(authentication)
-    createCopilotConnectionRouteDependencies.mockResolvedValue(copilotConnection)
-    createLearningsRouteDependencies.mockResolvedValue(learnings)
-    vi.doMock("./routes/api/auth/create-authentication-route-dependencies/index.ts", () => ({
-      createAuthenticationRouteDependencies,
-      disableAuthenticationProviders,
-    }))
-    vi.doMock("./routes/api/product/create-product-route-dependencies/index.ts", () => ({
-      createProductRouteDependencies,
-    }))
-    const githubSetup = { readStatus: vi.fn() }
-    vi.doMock(
-      "./routes/api/settings/github/create-github-setup-route-dependencies/index.ts",
-      () => ({
-        createGitHubSetupRouteDependencies: vi.fn().mockReturnValue(githubSetup),
-      }),
-    )
-    vi.doMock(
-      "./routes/api/github/webhooks/create-github-webhook-route-dependencies/index.ts",
-      () => ({
-        createGitHubWebhookRouteDependencies: vi.fn().mockReturnValue({}),
-      }),
-    )
-    vi.doMock(
-      "./routes/api/copilot-connection/create-copilot-connection-route-dependencies/index.ts",
-      () => ({ createCopilotConnectionRouteDependencies }),
-    )
-    vi.doMock("./routes/api/learnings/create-learnings-route-dependencies/index.ts", () => ({
-      createLearningsRouteDependencies,
-    }))
+  it.each(["unused", "completed", "failed"] as const)(
+    "loads authenticated routes and owns the lazy webhook queue through an %s runtime",
+    async (outcome) => {
+      const createAuthenticationRouteDependencies = vi.fn()
+      const createCopilotConnectionRouteDependencies = vi.fn()
+      const createLearningsRouteDependencies = vi.fn()
+      const disableAuthenticationProviders = vi.fn()
+      const product = { listRepositories: vi.fn(), findRepositoryIndex: vi.fn() }
+      const createProductRouteDependencies = vi.fn().mockReturnValue(product)
+      const administrators = {}
+      const authentication = {
+        administrators,
+        currentSession: {},
+        github: {
+          signIn: {},
+          administratorEnrollment: {},
+          callback: {},
+        },
+        signOut: {},
+      }
+      const queue = { close: vi.fn().mockResolvedValue(undefined) }
+      vi.mocked(createJobQueue).mockReturnValue(queue as never)
+      const enqueueGitHubWorkflowRunImport = vi.fn().mockResolvedValue(undefined)
+      const createGitHubWebhookRouteDependencies = vi.fn().mockReturnValue({})
+      vi.doMock("./domains/github-builds/enqueue-github-workflow-run-import/index.ts", () => ({
+        enqueueGitHubWorkflowRunImport,
+      }))
+      vi.mocked(runApi).mockImplementation(async () => {
+        expect(createJobQueue).not.toHaveBeenCalled()
+        if (outcome !== "unused") {
+          const input = createGitHubWebhookRouteDependencies.mock.calls[0]![0] as {
+            enqueueWorkflowRunImport: (
+              job: { githubRepositoryId: number; runId: number },
+              deliveryId: string,
+            ) => Promise<unknown>
+          }
+          await input.enqueueWorkflowRunImport({ githubRepositoryId: 1001, runId: 55 }, "first")
+          await input.enqueueWorkflowRunImport({ githubRepositoryId: 1001, runId: 56 }, "second")
+          expect(queue.close).not.toHaveBeenCalled()
+        }
+        if (outcome === "failed") throw new Error("Synthetic runtime failure")
+      })
+      configureSharedSettings()
+      configureGitHubApp()
+      vi.stubEnv("HUB_TRUSTED_PROXY_HOPS", "1")
+      const copilotConnection = {
+        applicationOrigin: "https://hub.example.test",
+      }
+      const learnings = {
+        applicationOrigin: "https://hub.example.test",
+      }
+      vi.mocked(parseRuntimeConfig).mockReturnValue({
+        ...apiConfiguration,
+        databaseUrl: "postgresql://hub.example.test/replica",
+      })
+      createAuthenticationRouteDependencies.mockResolvedValue(authentication)
+      createCopilotConnectionRouteDependencies.mockResolvedValue(copilotConnection)
+      createLearningsRouteDependencies.mockResolvedValue(learnings)
+      vi.doMock("./routes/api/auth/create-authentication-route-dependencies/index.ts", () => ({
+        createAuthenticationRouteDependencies,
+        disableAuthenticationProviders,
+      }))
+      vi.doMock("./routes/api/product/create-product-route-dependencies/index.ts", () => ({
+        createProductRouteDependencies,
+      }))
+      const githubSetup = { readStatus: vi.fn() }
+      vi.doMock(
+        "./routes/api/settings/github/create-github-setup-route-dependencies/index.ts",
+        () => ({
+          createGitHubSetupRouteDependencies: vi.fn().mockReturnValue(githubSetup),
+        }),
+      )
+      vi.doMock(
+        "./routes/api/github/webhooks/create-github-webhook-route-dependencies/index.ts",
+        () => ({
+          createGitHubWebhookRouteDependencies,
+        }),
+      )
+      vi.doMock(
+        "./routes/api/copilot-connection/create-copilot-connection-route-dependencies/index.ts",
+        () => ({ createCopilotConnectionRouteDependencies }),
+      )
+      vi.doMock("./routes/api/learnings/create-learnings-route-dependencies/index.ts", () => ({
+        createLearningsRouteDependencies,
+      }))
 
-    await expect(import("./index.ts")).resolves.toBeDefined()
+      if (outcome === "failed") {
+        await expect(import("./index.ts")).rejects.toThrow("Unexpected process exit: 1")
+      } else {
+        await expect(import("./index.ts")).resolves.toBeDefined()
+      }
 
-    expect(createAuthenticationRouteDependencies).toHaveBeenCalledWith(
-      process.env,
-      globalThis.fetch,
-      logger,
-    )
-    expect(createProductRouteDependencies).toHaveBeenCalledOnce()
-    expect(createCopilotConnectionRouteDependencies).toHaveBeenCalledWith(
-      process.env,
-      logger,
-      administrators,
-    )
-    expect(createLearningsRouteDependencies).toHaveBeenCalledWith(
-      process.env,
-      authentication.currentSession,
-      logger,
-      { scopeGitHubMembers: true },
-    )
-    expect(disableAuthenticationProviders).not.toHaveBeenCalled()
-    expect(runApi).toHaveBeenCalledWith(
-      expect.objectContaining({
-        authentication,
-        copilotConnection,
-        githubSetup,
-        learnings,
-        product,
-        trustedProxyHops: 1,
-      }),
-    )
-  })
+      expect(createJobQueue).toHaveBeenCalledTimes(outcome === "unused" ? 0 : 1)
+      expect(queue.close).toHaveBeenCalledTimes(outcome === "unused" ? 0 : 1)
+      if (outcome !== "unused") {
+        expect(enqueueGitHubWorkflowRunImport.mock.calls).toEqual([
+          [queue, { githubRepositoryId: 1001, runId: 55 }, "first"],
+          [queue, { githubRepositoryId: 1001, runId: 56 }, "second"],
+        ])
+      }
+
+      expect(createAuthenticationRouteDependencies).toHaveBeenCalledWith(
+        process.env,
+        globalThis.fetch,
+        logger,
+      )
+      expect(createProductRouteDependencies).toHaveBeenCalledOnce()
+      expect(createCopilotConnectionRouteDependencies).toHaveBeenCalledWith(
+        process.env,
+        logger,
+        administrators,
+      )
+      expect(createLearningsRouteDependencies).toHaveBeenCalledWith(
+        process.env,
+        authentication.currentSession,
+        logger,
+        { scopeGitHubMembers: true },
+      )
+      expect(disableAuthenticationProviders).not.toHaveBeenCalled()
+      expect(runApi).toHaveBeenCalledWith(
+        expect.objectContaining({
+          authentication,
+          copilotConnection,
+          githubSetup,
+          learnings,
+          product,
+          trustedProxyHops: 1,
+        }),
+      )
+    },
+  )
 })

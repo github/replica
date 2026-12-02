@@ -118,7 +118,7 @@ describe("get()", () => {
       expect(response.status).toBe(303)
       expect(response.headers.location).toBe("/checkout?step=shipping#address")
       expect(response.headers["set-cookie"]?.[0]).toMatch(
-        /^replica_preview=.+; Path=\/; HttpOnly; SameSite=None; Secure; Expires=/,
+        /^__Host-replica_preview=.+; Path=\/; HttpOnly; SameSite=None; Secure; Expires=/,
       )
       expect(response.headers["cache-control"]).toBe("no-store")
       expect(findTargetById).toHaveBeenCalledWith(buildId, "preview")

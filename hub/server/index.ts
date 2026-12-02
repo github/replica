@@ -28,11 +28,14 @@ import { resolveLocalSignInEnvironment } from "./domains/authentication/resolve-
 import { startTelemetry } from "./integrations/opentelemetry/start-telemetry/index.ts"
 import { createDecisionRuntimeClient } from "./integrations/decision-runtime/create-decision-runtime-client/index.ts"
 import { logger } from "./integrations/pino/index.ts"
+import type { JobQueue } from "./integrations/bullmq/types.ts"
 import { isMissingDatabaseSchema } from "./integrations/prisma/is-missing-database-schema/index.ts"
+import { readSafePrismaErrorFields } from "./integrations/prisma/read-safe-prisma-error-fields/index.ts"
 import { runApi } from "./run-api/index.ts"
 import { setup } from "./scripts/setup/index.ts"
 import { startServerProcesses } from "./start-server-processes/index.ts"
 import { parseRuntimeConfig } from "./utils/parse-runtime-config/index.ts"
+import { readSafeErrorFields } from "./utils/read-safe-error-fields/index.ts"
 import { getJobProcessors } from "./workers/configuration.ts"
 import { runJobWorker } from "./workers/run-job-worker/index.ts"
 import type { AgentConnectionRouteDependencies } from "./routes/agent-connections/types.ts"
@@ -81,6 +84,7 @@ try {
       : undefined
   const isStorageReady = storage ? () => storage.isReady() : undefined
   const telemetry = startTelemetry(process.env, logger)
+  let githubImportQueue: JobQueue | undefined
   try {
     const runsApi = configuration.mode === "api" || configuration.mode === "combined"
     const configuredTrustedProxyHops = Number(process.env.HUB_TRUSTED_PROXY_HOPS ?? 0)
@@ -412,13 +416,16 @@ try {
                 syncRepositories: () => setup.syncRepositories(),
                 webhookSecret: appCredentials.webhookSecret,
                 enqueueWorkflowRunImport: async (job, deliveryId) => {
+                  const { createJobQueue } =
+                    await import("./integrations/bullmq/create-job-queue/index.ts")
                   const { enqueueGitHubWorkflowRunImport } =
                     await import("./domains/github-builds/enqueue-github-workflow-run-import/index.ts")
-                  await enqueueGitHubWorkflowRunImport(
-                    { databaseUrl: configuration.databaseUrl ?? "", logger },
-                    job,
-                    deliveryId,
-                  )
+                  githubImportQueue ??= createJobQueue({
+                    name: "on-demand",
+                    databaseUrl,
+                    logger,
+                  })
+                  await enqueueGitHubWorkflowRunImport(githubImportQueue, job, deliveryId)
                 },
               })
             }
@@ -492,10 +499,15 @@ try {
       }
     }
   } finally {
-    await telemetry.shutdown()
+    try {
+      await githubImportQueue?.close()
+    } finally {
+      await telemetry.shutdown()
+    }
   }
 } catch (error) {
   logger.fatal(
+    { ...readSafeErrorFields(error), ...readSafePrismaErrorFields(error) },
     error instanceof AuthenticationConfigurationError ||
       error instanceof PrivatePreviewConfigurationError ||
       error instanceof PrivatePreviewWriterConfigurationError ||

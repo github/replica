@@ -112,7 +112,7 @@ Expired, revoked, disabled, or unavailable hosted links return not found. Local 
 
 `GET /api/shared/:shareId` requires no Hub session. An active response contains only the saved label, prototype display name, Build number, expiration, Controls identity, and a preview authorization URL. It never includes repository identifiers, navigation, comments, screenshots, users, or Hub-session data.
 
-The authorization URL redirects to the existing Build-specific preview origin. A two-minute encrypted public grant is bound to the share link and Build. The preview origin exchanges it for a separate `replica_share_preview` cookie, limited to eight hours or the link deadline, whichever comes first. The authenticated `replica_preview` cookie is not accepted as public authorization, and the public cookie does not authorize signed-in Hub routes.
+The authorization URL redirects to the existing Build-specific preview origin. A two-minute encrypted public grant is bound to the share link and Build. The preview origin exchanges it for a separate `__Host-replica_share_preview` cookie, limited to eight hours or the link deadline, whichever comes first. The authenticated `__Host-replica_preview` cookie is not accepted as public authorization, and the public cookie does not authorize signed-in Hub routes.
 
 Public previews reuse the same artifact lookup, path validation, content types, SPA fallback, security headers, HTML bridge injection, and Controls runtime as signed-in previews. The serving path rechecks the share link and deployment setting for every request and after artifact storage returns, so revocation, expiration, disablement, Build removal, and artifact unavailability stop later responses without a second file-serving implementation.
 
