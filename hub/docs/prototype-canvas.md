@@ -2,7 +2,7 @@
 
 The Copilot prototype extension opens a local prototype, shows Controls and Pick & polish, and asks Copilot to publish changes.
 
-Hub pairs the retained extension and reports repository and Build status. The extension can register an eligible imported branch, publish through the repository's existing workflow, and read or save review conversations for a matching Build. Public sharing stays in Hub rather than the Canvas connection. Learnings and decision-model guidance require their separately configured services.
+Hub pairs the retained extension and reports repository and Build status. The extension can register an eligible imported branch, publish through the repository's existing workflow, and read or save review conversations for a matching Build. It can also manage the prototype's [share links](#share-links) under Hub's sharing rules. Learnings and decision-model guidance require their separately configured services.
 
 See the [extension guide](../../.github/extensions/replica-prototype/README.md) for installation and supported actions, and [Hub architecture](architecture.md) for how it connects to Hub.
 
@@ -48,6 +48,18 @@ Each request checks the connection, its repository and the viewer's live reposit
 Comment authors on GitHub repositories carry their GitHub avatar address, derived from their immutable GitHub user ID so a reused login never shows another person. Local repositories have no GitHub users, so their authors have no avatar.
 
 [`server/routes/api/canvas/contracts.ts`](../server/routes/api/canvas/contracts.ts) defines the response shapes. Canvas code can import them as types only.
+
+## Share links
+
+When [public sharing](share-links.md) is on, the extension manages a prototype's share links under `/api/canvas/repositories/:repositoryId/prototypes/:prototypeId/share_links`. It uses the same rules and service as Hub's **Share links** page.
+
+| Route | Purpose |
+| --- | --- |
+| `GET share_links` | Active links, newest first, 25 per page with an opaque `cursor` |
+| `POST share_links` | Creates a link from `{ share_link: { build_number, label, expiration, password? } }` |
+| `DELETE share_links/:shareId` | Revokes a link and returns `{ status: "revoked" }`, or `"revoking"` while an export copy is still being turned off |
+
+On a hosted Hub, listing and creating links need GitHub write access. Write access revokes any link, and lesser access revokes only the viewer's own links, through a GitHub-backed connection. The route reuses the live permission it has already checked, so it makes no extra GitHub call. `GET /api/canvas/prototype` reports `publicSharingEnabled`, `canManageShareLinks` and the allowed `shareLinkExpirationOptions`. While sharing is off, the routes return `403` with `code: "public_sharing_disabled"`.
 
 ## Pick & polish
 

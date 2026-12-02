@@ -122,4 +122,4 @@ Public previews reuse the same artifact lookup, path validation, content types, 
 
 ## Not included
 
-This flow does not add GitHub account monitoring, Canvas share APIs, notifications, or new deployment infrastructure. Publishing a Build can expose sensitive content included in its files; check the Build itself before creating a public link.
+This flow does not add GitHub account monitoring, notifications, or new deployment infrastructure. The canvas extension manages links through the [Canvas share-link routes](prototype-canvas.md#share-links), under these same rules. Publishing a Build can expose sensitive content included in its files; check the Build itself before creating a public link.

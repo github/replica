@@ -198,6 +198,7 @@ export function createCanvasConnections(
               startPageSet: prototype.startPage !== null,
               registered: prototype.registeredAt !== null,
               canEdit: false,
+              canPublish: ["write", "maintain", "admin"].includes(permission),
               canManageShareLinks: false,
               publicSharingEnabled: false,
               shareLinkExpirationOptions: [],
