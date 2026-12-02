@@ -1,4 +1,4 @@
-import { HistoryIcon, LinkExternalIcon } from "@primer/octicons-react"
+import { HistoryIcon, LinkExternalIcon, ScreenFullIcon } from "@primer/octicons-react"
 import { Link, Stack } from "@primer/react-brand"
 import { useEffect, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
@@ -60,8 +60,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   const [workspaceControlsToolbar, setWorkspaceControlsToolbar] = useState<HTMLSpanElement | null>(
     null,
   )
-  // Inline private playback has no minimized view, so it always stays expanded.
-  const minimized = !data.inlinePreviewUrl && (controlledMinimized ?? localMinimized)
+  const minimized = Boolean(data.selectedBuild) && (controlledMinimized ?? localMinimized)
   const [infoMode, setInfoMode] = useState<"view" | "edit" | null>(
     data.alert ? (canEditDetails ? "edit" : "view") : null,
   )
@@ -187,6 +186,16 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
             size="small"
           />
         </form>
+        {data.inlinePreviewUrl ? (
+          <HubIconButton
+            icon={ScreenFullIcon}
+            aria-label={data.minimizeHubLabel}
+            description={data.minimizeHubLabel}
+            onClick={() => changeMinimized(true)}
+            variant="invisible"
+            size="small"
+          />
+        ) : null}
       </div>
     ) : null
 
@@ -370,7 +379,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
 
               {data.inlinePreviewUrl ? (
                 <>
-                  {privatePreviewActions}
+                  {minimized ? null : privatePreviewActions}
                   <div className="review-shell__inline-preview">
                     <iframe
                       key={data.inlinePreviewUrl}

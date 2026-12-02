@@ -376,6 +376,7 @@ export const StandalonePrivatePreview: Story = {
 }
 
 export const InlinePrivatePreview: Story = {
+  decorators: [keepFormsLocal],
   args: {
     data: {
       ...data,
@@ -394,6 +395,11 @@ export const InlinePrivatePreview: Story = {
       visibleThreads: [singleReviewThread, secondReviewThread],
     }),
   },
+}
+
+export const MinimizedInlinePrivatePreview: Story = {
+  ...InlinePrivatePreview,
+  args: { ...InlinePrivatePreview.args, initialMinimized: true },
 }
 
 export const PrivateLinkWithEmbeddedReview: Story = {
