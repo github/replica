@@ -86,10 +86,14 @@ export function createDecisionModelStore(
     const [groups, evaluationCredits] = await Promise.all([
       transaction.decisionTrainingJob.groupBy({
         by: ["state", "usageUnit"],
-        // Active jobs from earlier months can still spend their reservations.
+        // Jobs from earlier months count while active and in the month they finish.
         where: {
           repositoryId,
-          OR: [{ createdAt: { gte: since } }, { state: { in: [...activeStates] } }],
+          OR: [
+            { createdAt: { gte: since } },
+            { finishedAt: { gte: since } },
+            { state: { in: [...activeStates] } },
+          ],
         },
         _sum: { budgetCredits: true, usageQuantity: true },
       }),

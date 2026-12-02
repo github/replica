@@ -72,7 +72,7 @@ Build evaluation, training budget reservation, and settings changes share a sepa
 
 - the requesting session;
 - repository enablement;
-- the remaining monthly credits, which subtract measured usage, active training reservations from any month, and reservations kept by terminal jobs without a reported credit quantity, including an empty runtime usage list;
+- the remaining monthly credits, which subtract measured usage, active training reservations from any month, and reservations kept by terminal jobs without a reported credit quantity, including an empty runtime usage list. A job started in an earlier month counts in the month it finishes, and its reservation is released only when Hub claimed it and deletion revoked it before submission;
 - the promoted candidate;
 - runtime deletions.
 

@@ -149,6 +149,17 @@ describe("decision training job repositories", () => {
       data: { usageQuantity: "2", usageUnit: "credits" },
     })
     await expect(store.getMonthlyCommittedCredits(repository.id, since)).resolves.toBe("2")
+    await prisma.decisionTrainingJob.updateMany({
+      data: { createdAt: new Date(since.getTime() - 1), finishedAt: new Date() },
+    })
+    await expect(store.getMonthlyUsageCredits(repository.id, since)).resolves.toBe("2")
+    await expect(store.getMonthlyCommittedCredits(repository.id, since)).resolves.toBe("2")
+    await prisma.decisionTrainingJob.updateMany({ data: { usageQuantity: null, usageUnit: null } })
+    await expect(store.getMonthlyCommittedCredits(repository.id, since)).resolves.toBe("10")
+    await prisma.decisionTrainingJob.updateMany({
+      data: { finishedAt: new Date(since.getTime() - 1) },
+    })
+    await expect(store.getMonthlyCommittedCredits(repository.id, since)).resolves.toBe("0")
   })
 
   it("does not replace or re-audit a terminal state", async () => {
