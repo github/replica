@@ -80,10 +80,13 @@ export async function rotateCanvasAccess(
       },
     })
     // Promotion retires the current token and all pending tokens except the one presented.
-    if (
-      (await database.canvasRefreshToken.count({ where: { grantId: id } })) >
-      maxRetiredRefreshTokens
-    ) {
+    const retiredCount = await database.canvasRefreshToken.count({
+      where: { grantId: id, retiredAt: { not: null } },
+    })
+    const pendingCount = await database.canvasRefreshToken.count({
+      where: { grantId: id, retiredAt: null },
+    })
+    if (retiredCount + pendingCount > maxRetiredRefreshTokens) {
       const oldest = await database.canvasRefreshToken.findFirstOrThrow({
         where: { grantId: id, retiredAt: { not: null } },
         orderBy: { retiredAt: "asc" },
