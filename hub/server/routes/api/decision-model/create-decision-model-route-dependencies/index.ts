@@ -282,7 +282,11 @@ export function createDecisionModelRouteDependencies(
             // committed deletion and later ones wait until the request is sent.
             await lockDecisionModelConfiguration(transaction, authority.repositoryId, "share")
             const revoked = store.isCandidateRevoked
-              ? await store.isCandidateRevoked(authority.repositoryId, guard.unrevokedCandidateId)
+              ? await store.isCandidateRevoked(
+                  authority.repositoryId,
+                  guard.unrevokedCandidateId,
+                  transaction,
+                )
               : true
             if (revoked) {
               throw new DecisionModelError(

@@ -125,19 +125,23 @@ export function createDecisionModelStore(
   // Runtime-copy discovery precedes the deletion request, and its receipt sets the
   // runtime deletion ID. Until then, a withdrawn grant's copies may be unlinked, so
   // candidate use stays blocked for the whole repository.
-  async function hasUndiscoveredDeletion(repositoryId: string): Promise<boolean> {
-    const deletion = await database.decisionRuntimeDeletion.findFirst({
+  async function hasUndiscoveredDeletion(
+    client: Prisma.TransactionClient,
+    repositoryId: string,
+  ): Promise<boolean> {
+    const deletion = await client.decisionRuntimeDeletion.findFirst({
       where: { repositoryId, state: "PENDING", runtimeDeletionId: null },
       select: { id: true },
     })
     return Boolean(deletion)
   }
   async function revokedByRuntimeGrant(
+    client: Prisma.TransactionClient,
     repositoryId: string,
     tasksetDigest: string,
   ): Promise<boolean> {
     const [deletions, copies] = await Promise.all([
-      database.decisionRuntimeDeletion.findMany({
+      client.decisionRuntimeDeletion.findMany({
         where: {
           repositoryId,
           state: { in: ["PENDING", "COMPLETED", "FAILED"] },
@@ -145,7 +149,7 @@ export function createDecisionModelStore(
         },
         select: { grantId: true },
       }),
-      database.decisionRuntimeCopy.findMany({
+      client.decisionRuntimeCopy.findMany({
         where: { repositoryId },
         select: { grantIds: true, tasksetDigest: true },
       }),
@@ -621,10 +625,13 @@ export function createDecisionModelStore(
         },
         select: { id: true },
       })
-      return Boolean(direct) || revokedByRuntimeGrant(input.repositoryId, input.tasksetDigest)
+      return (
+        Boolean(direct) || revokedByRuntimeGrant(database, input.repositoryId, input.tasksetDigest)
+      )
     },
-    async isCandidateRevoked(repositoryId, candidateId) {
-      const candidate = await database.decisionCandidate.findFirst({
+    async isCandidateRevoked(repositoryId, candidateId, transaction) {
+      const client = transaction ?? database
+      const candidate = await client.decisionCandidate.findFirst({
         where: { id: candidateId, repositoryId },
         select: {
           trainingJob: {
@@ -638,7 +645,7 @@ export function createDecisionModelStore(
         },
       })
       if (!candidate) return false
-      const direct = await database.decisionRuntimeDeletion.findFirst({
+      const direct = await client.decisionRuntimeDeletion.findFirst({
         where: {
           repositoryId,
           state: { in: ["PENDING", "COMPLETED", "FAILED"] },
@@ -653,8 +660,8 @@ export function createDecisionModelStore(
       })
       return (
         Boolean(direct) ||
-        (await hasUndiscoveredDeletion(repositoryId)) ||
-        revokedByRuntimeGrant(repositoryId, candidate.trainingJob.tasksetDigest)
+        (await hasUndiscoveredDeletion(client, repositoryId)) ||
+        revokedByRuntimeGrant(client, repositoryId, candidate.trainingJob.tasksetDigest)
       )
     },
     async createOrGetDeletion(input) {

@@ -7,6 +7,7 @@ import type {
   DecisionRuntimeDeletionSelectors,
   DecisionRuntimeUsage,
 } from "../../integrations/decision-runtime/create-decision-runtime-client/types.ts"
+import type { Prisma } from "../../generated/prisma/client.ts"
 
 export interface DecisionModelSettings {
   enabled: boolean
@@ -269,7 +270,12 @@ export interface DecisionModelStore {
     evidenceDigest: string
     tasksetDigest: string
   }): Promise<boolean>
-  isCandidateRevoked?(repositoryId: string, candidateId: string): Promise<boolean>
+  /** Pass a transaction to read revocations on its connection instead of another pooled one. */
+  isCandidateRevoked?(
+    repositoryId: string,
+    candidateId: string,
+    transaction?: Prisma.TransactionClient,
+  ): Promise<boolean>
   createOrGetDeletion?(input: {
     repositoryId: string
     requestedByMembershipId: string | null

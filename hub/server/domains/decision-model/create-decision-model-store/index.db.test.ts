@@ -452,16 +452,23 @@ describe("createDecisionModelStore()", () => {
         productionEligible: true,
       },
     })
-    const deletion = await prisma.decisionRuntimeDeletion.create({
-      data: {
-        repositoryId: repository.id,
-        idempotencyKey: "withdrawal-secondary",
-        state: "PENDING",
-        grantId: "grant-secondary",
-        reason: "Training consent was withdrawn.",
-      },
-    })
     const store = createDecisionModelStore(prisma)
+    // Reading on the caller's transaction sees its uncommitted deletion.
+    const deletion = await prisma.$transaction(async (transaction) => {
+      const created = await transaction.decisionRuntimeDeletion.create({
+        data: {
+          repositoryId: repository.id,
+          idempotencyKey: "withdrawal-secondary",
+          state: "PENDING",
+          grantId: "grant-secondary",
+          reason: "Training consent was withdrawn.",
+        },
+      })
+      await expect(
+        store.isCandidateRevoked!(repository.id, candidate.id, transaction),
+      ).resolves.toBe(true)
+      return created
+    })
 
     await expect(store.isCandidateRevoked!(repository.id, candidate.id)).resolves.toBe(true)
 
