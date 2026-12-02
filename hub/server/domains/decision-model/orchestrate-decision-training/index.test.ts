@@ -7,6 +7,7 @@ import type {
   DecisionRuntimeEvaluation,
   DecisionRuntimePromotion,
 } from "../../../integrations/decision-runtime/create-decision-runtime-client/types"
+import { DecisionRuntimeError } from "../../../integrations/decision-runtime/create-decision-runtime-client/errors"
 import { cancelDecisionTraining } from "../cancel-decision-training"
 import { evaluateBuildWithDecisionModel } from "../evaluate-build-with-decision-model"
 import { preflightDecisionTaskset } from "../preflight-decision-taskset"
@@ -840,6 +841,36 @@ describe("decision training orchestration", () => {
       ],
     })
   })
+
+  it.each(["conflict", "succeeded"] as const)(
+    "rechecks authority before returning a job reconciled after a %s cancellation",
+    async (outcome) => {
+      const requireRepositoryAdministrator = vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValue(Object.assign(new Error("Signed out."), { code: "access_denied" }))
+      const cancelTrainingJob =
+        outcome === "conflict"
+          ? vi.fn().mockRejectedValue(new DecisionRuntimeError("conflict", "Already finished."))
+          : vi.fn().mockResolvedValue({ id: "runtime-job-1", state: "succeeded", tasksetDigest })
+      const deps = dependencies({
+        authorization: { requireRepositoryAdministrator },
+        runtime: { ...dependencies().runtime, cancelTrainingJob },
+        store: {
+          ...dependencies().store,
+          getJob: vi
+            .fn()
+            .mockResolvedValueOnce(job({ state: "RUNNING", runtimeJobId: "runtime-job-1" }))
+            .mockResolvedValue(job({ state: "SUCCEEDED", runtimeJobId: "runtime-job-1" })),
+        },
+      })
+
+      await expect(
+        cancelDecisionTraining({ repositoryId, jobId, actorMembershipId: membershipId }, deps),
+      ).rejects.toMatchObject({ code: "access_denied" })
+      expect(requireRepositoryAdministrator).toHaveBeenCalledTimes(2)
+    },
+  )
 
   it("cancels a queued job without contacting the runtime", async () => {
     const cancelTrainingJob = vi.fn()
