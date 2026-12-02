@@ -5,6 +5,7 @@ import type { Request, RequestHandler, Response } from "express"
 import { z } from "zod"
 
 import type { CanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
+import { createRealtimeTicket } from "../../../../domains/canvas/create-realtime-ticket/index.ts"
 import { authorizeCanvasReview } from "../../../../domains/canvas/authorize-canvas-review/index.ts"
 import { parseReviewAnchor } from "../../../../domains/review-comments/parse-review-anchor/index.ts"
 import { serializeReviewCollaboration } from "../../../../domains/review-comments/serialize-review-collaboration/index.ts"
@@ -27,6 +28,7 @@ import type {
   CanvasCommentSummary,
   CanvasMentionCandidates,
   CanvasPrototypeReference,
+  CanvasRealtimeTicket,
   CanvasRepositoryComment,
   CanvasSummaryPage,
   CanvasThreadPage,
@@ -53,6 +55,8 @@ interface Context {
   scope: Scope
   prototype: NonNullable<Scope["prototype"]>
   mutation: ReviewMutationScope
+  /** GitHub repositories get author avatars; local repositories have no GitHub users. */
+  github: boolean
 }
 
 function fail(response: Response, code: number, error: string) {
@@ -71,8 +75,8 @@ function prototypeReference(prototype: {
   return { id: prototype.canvasId, name: prototype.name, branch: prototype.branchName }
 }
 
-function flatten(thread: ReviewThread, viewerId: string): CanvasComment[] {
-  const { root, replies } = presentCanvasReviewThread(thread, viewerId)
+function flatten(thread: ReviewThread, viewerId: string, github: boolean): CanvasComment[] {
+  const { root, replies } = presentCanvasReviewThread(thread, viewerId, github)
   return [root, ...replies]
 }
 
@@ -116,6 +120,7 @@ function sendFitted(response: Response, total: number, render: (count: number) =
  * review service, permissions and change notifications as Hub's review pages.
  */
 export function canvasReviewRoutes(input: {
+  applicationOrigin: string
   load: () => Promise<{ prisma: PrismaClient; authority: CanvasAuthorization }>
   limit: (operation: string, maximum: number) => RequestHandler
   product: Pick<ProductRouteDependencies, "searchReviewMentions" | "isPrototypeReviewable"> & {
@@ -178,7 +183,7 @@ export function canvasReviewRoutes(input: {
   }
 
   function prototypeScoped(
-    run: (request: Request, response: Response, context: Context) => Promise<void>,
+    run: (request: Request, response: Response, context: Context) => Promise<void> | void,
   ) {
     return respond(async (request, response) => {
       const scope = await authorize(request, response, true)
@@ -187,6 +192,7 @@ export function canvasReviewRoutes(input: {
       await run(request, response, {
         scope,
         prototype: scope.prototype,
+        github: !scope.repository.local,
         mutation: {
           sessionDigest: scope.tokenDigest,
           repositoryId: scope.repository.id,
@@ -218,6 +224,7 @@ export function canvasReviewRoutes(input: {
         return flatten(
           serializeReviewCollaboration(stored, scope.viewer.userId),
           scope.viewer.userId,
+          !scope.repository.local,
         ).map((comment) => ({ ...comment, prototype }))
       })
       response.json({
@@ -325,7 +332,9 @@ export function canvasReviewRoutes(input: {
         scope.viewer.userId,
       )
       response.json({
-        comments: threads.flatMap((thread) => flatten(thread, scope.viewer.userId)),
+        comments: threads.flatMap((thread) =>
+          flatten(thread, scope.viewer.userId, !scope.repository.local),
+        ),
         nextCursor: null,
         hasMore: false,
       } satisfies CanvasCommentCollection<CanvasComment>)
@@ -336,7 +345,7 @@ export function canvasReviewRoutes(input: {
     prototypePath,
     mutationLimit,
     json,
-    prototypeScoped(async (request, response, { mutation }) => {
+    prototypeScoped(async (request, response, { mutation, github }) => {
       const body = createBody.safeParse(request.body)
       if (!body.success) return invalid(response)
       const thread = await reviews.createThread({
@@ -345,7 +354,7 @@ export function canvasReviewRoutes(input: {
         body: body.data.review_comment.body,
         anchor: body.data.review_comment.anchor,
       })
-      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId).root], 201)
+      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId, github).root], 201)
     }),
   )
 
@@ -353,7 +362,7 @@ export function canvasReviewRoutes(input: {
     `${prototypePath}/:commentId`,
     mutationLimit,
     json,
-    prototypeScoped(async (request, response, { mutation }) => {
+    prototypeScoped(async (request, response, { mutation, github }) => {
       const commentId = recordParameter.safeParse(request.params.commentId)
       const body = messageBody.safeParse(request.body)
       if (!commentId.success || !body.success) return invalid(response)
@@ -362,23 +371,22 @@ export function canvasReviewRoutes(input: {
         commentId: commentId.data,
         body: body.data.review_comment.body,
       })
-      changed(response, thread, mutation.actor.userId, commentId.data)
+      changed(response, flatten(thread, mutation.actor.userId, github), commentId.data)
     }),
   )
 
   router.delete(
     `${prototypePath}/:commentId`,
     mutationLimit,
-    prototypeScoped(async (request, response, { mutation }) => {
+    prototypeScoped(async (request, response, { mutation, github }) => {
       const commentId = recordParameter.safeParse(request.params.commentId)
       if (!commentId.success) return invalid(response)
       const thread = await reviews.deleteComment({ ...mutation, commentId: commentId.data })
-      changed(response, thread, mutation.actor.userId, commentId.data)
+      changed(response, flatten(thread, mutation.actor.userId, github), commentId.data)
     }),
   )
 
-  function changed(response: Response, thread: ReviewThread, viewerId: string, id: number) {
-    const comments = flatten(thread, viewerId)
+  function changed(response: Response, comments: CanvasComment[], id: number) {
     const comment = comments.find((value) => value.id === id)
     if (!comment) throw new Error("The changed review comment is missing from its thread.")
     change(response, comment.kind === "root" ? [comment] : [comment, comments[0]!])
@@ -388,7 +396,7 @@ export function canvasReviewRoutes(input: {
     `${prototypePath}/:threadId/replies`,
     mutationLimit,
     json,
-    prototypeScoped(async (request, response, { mutation }) => {
+    prototypeScoped(async (request, response, { mutation, github }) => {
       const threadId = recordParameter.safeParse(request.params.threadId)
       const body = messageBody.safeParse(request.body)
       if (!threadId.success || !body.success) return invalid(response)
@@ -397,7 +405,7 @@ export function canvasReviewRoutes(input: {
         threadId: threadId.data,
         body: body.data.review_comment.body,
       })
-      const { root, replies } = presentCanvasReviewThread(thread, mutation.actor.userId)
+      const { root, replies } = presentCanvasReviewThread(thread, mutation.actor.userId, github)
       const reply = replies.at(-1)
       if (!reply) throw new Error("The new review reply is missing from its thread.")
       change(response, [reply, root], 201)
@@ -405,7 +413,7 @@ export function canvasReviewRoutes(input: {
   )
 
   function resolution(resolved: boolean) {
-    return prototypeScoped(async (request, response, { mutation }) => {
+    return prototypeScoped(async (request, response, { mutation, github }) => {
       const threadId = recordParameter.safeParse(request.params.threadId)
       if (!threadId.success) return invalid(response)
       const thread = await reviews.setResolution({
@@ -413,14 +421,14 @@ export function canvasReviewRoutes(input: {
         threadId: threadId.data,
         resolved,
       })
-      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId).root])
+      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId, github).root])
     })
   }
   router.post(`${prototypePath}/:threadId/resolution`, mutationLimit, resolution(true))
   router.delete(`${prototypePath}/:threadId/resolution`, mutationLimit, resolution(false))
 
   function read(marked: boolean) {
-    return prototypeScoped(async (request, response, { mutation }) => {
+    return prototypeScoped(async (request, response, { mutation, github }) => {
       const threadId = recordParameter.safeParse(request.params.threadId)
       const body = marked ? readBody.safeParse(request.body) : null
       if (!threadId.success || body?.success === false) return invalid(response)
@@ -429,14 +437,14 @@ export function canvasReviewRoutes(input: {
         threadId: threadId.data,
         activityVersion: body?.data?.review_thread_read.activity_version ?? null,
       })
-      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId).root])
+      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId, github).root])
     })
   }
   router.post(`${prototypePath}/:threadId/read`, mutationLimit, json, read(true))
   router.delete(`${prototypePath}/:threadId/read`, mutationLimit, read(false))
 
   function react(add: boolean) {
-    return prototypeScoped(async (request, response, { mutation }) => {
+    return prototypeScoped(async (request, response, { mutation, github }) => {
       const commentId = recordParameter.safeParse(request.params.commentId)
       const body = add
         ? reactionAdd.safeParse(request.body)
@@ -454,7 +462,7 @@ export function canvasReviewRoutes(input: {
         activityVersion: value.activity_version,
         add,
       })
-      const comments = flatten(thread, mutation.actor.userId)
+      const comments = flatten(thread, mutation.actor.userId, github)
       change(
         response,
         comments.filter(({ id }) => id === thread.id || id === commentId.data),
@@ -483,6 +491,7 @@ export function canvasReviewRoutes(input: {
       const presented = presentCanvasReviewThread(
         serializeReviewCollaboration(stored, scope.viewer.userId),
         scope.viewer.userId,
+        !scope.repository.local,
       )
       const root = { ...presented.root, prototype: prototypeReference(prototype) }
       const replies = presented.replies.filter(({ deletedAt }) => deletedAt === null)
@@ -519,6 +528,23 @@ export function canvasReviewRoutes(input: {
           nextCursor: hasMore ? encodeCursor([binding, root.activityVersion, end]) : null,
         }
       })
+    }),
+  )
+
+  router.post(
+    "/prototypes/:prototypeId/realtime_ticket",
+    input.limit("canvas-realtime-ticket", 60),
+    prototypeScoped((_request, response, { scope, prototype }) => {
+      const url = new URL("/api/realtime", input.applicationOrigin)
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+      response.json({
+        url: url.href,
+        protocol: createRealtimeTicket(
+          { id: scope.grantId, tokenDigest: scope.tokenDigest },
+          prototype.id,
+        ),
+        channel: `review:${scope.repository.id}:${prototype.id}`,
+      } satisfies CanvasRealtimeTicket)
     }),
   )
 

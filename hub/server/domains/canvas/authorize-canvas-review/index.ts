@@ -63,6 +63,7 @@ export async function authorizeCanvasReview(
       return {
         status: "ok",
         data: {
+          grantId: grant.id,
           tokenDigest,
           viewer,
           permission,
@@ -70,6 +71,7 @@ export async function authorizeCanvasReview(
             id: grant.repositoryId,
             canvasId: repositoryId,
             defaultBranch: grant.repository.defaultBranch,
+            local: grant.repository.localPath !== null,
           },
           prototype,
         },

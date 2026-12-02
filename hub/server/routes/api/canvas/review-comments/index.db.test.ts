@@ -6,14 +6,20 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { expect, it, vi } from "vitest"
+import { expect, it, onTestFinished, vi } from "vitest"
+import WebSocket from "ws"
 
 import { createHubClient } from "../../../../../../.github/extensions/replica-prototype/create-hub-client/index.mjs"
+import { parseMessage } from "../../../../../test/ws/parse-message"
+import { rejected } from "../../../../../test/ws/rejected"
 import { createApp } from "../../../../create-app"
 import { createLogger } from "../../../../integrations/pino/create-logger"
+import { listenForReviewChanges } from "../../../../integrations/postgres/listen-for-review-changes"
+import { attachRealtimeServer } from "../../../../integrations/ws/attach-realtime-server"
 import { prisma } from "../../../../integrations/prisma"
 import { createAuthenticationRouteDependencies } from "../../auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../../product/create-product-route-dependencies"
+import { createReviewRealtimeAccess } from "../../review-comments/create-review-realtime-access"
 
 const anchor = {
   schemaVersion: 1,
@@ -117,6 +123,27 @@ async function pairCanvas(root: string) {
     "request",
     createApp({ authentication, product, logger: createLogger({ level: "silent" }) }),
   )
+  const realtime = attachRealtimeServer({
+    server,
+    path: "/api/realtime",
+    logger: createLogger({ level: "silent" }),
+    limits: { maxSubscriptionsPerConnection: 1 },
+    ...createReviewRealtimeAccess(authentication, product),
+  })
+  const listener = new AbortController()
+  const listenerLogger = createLogger({ level: "silent" })
+  const realtimeReady = new Promise<void>((resolve) => {
+    listenerLogger.info = (input: unknown) => {
+      if (input === "Review live updates are listening") resolve()
+    }
+  })
+  const listening = listenForReviewChanges({
+    databaseUrl: process.env.DATABASE_URL!,
+    signal: listener.signal,
+    logger: listenerLogger,
+    changed: (scope) => realtime.broadcast(`review:${scope}`, { type: "changed", payload: null }),
+    resynchronize: realtime.resynchronize,
+  })
   const directory = join(root, "canvas-store")
   const extension = createHubClient(
     { repositoryPath, target: { repository: "local/example" } },
@@ -155,6 +182,11 @@ async function pairCanvas(root: string) {
   const base = `/api/canvas/repositories/${String(status.prototype.repositoryId)}`
   return {
     server,
+    realtimeReady,
+    async stopRealtime() {
+      listener.abort()
+      await Promise.all([listening, realtime.close()])
+    },
     extension,
     permission,
     beforeDelete,
@@ -185,6 +217,7 @@ async function withCanvas(run: (canvas: Awaited<ReturnType<typeof pairCanvas>>) 
     canvas = await pairCanvas(root)
     await run(canvas)
   } finally {
+    await canvas?.stopRealtime()
     const server = canvas?.server
     if (server?.listening) {
       await new Promise<void>((resolve, reject) => {
@@ -745,4 +778,183 @@ it("suggests and notifies a mentioned teammate as Hub's review pages do", async 
       await prisma.reviewNotification.findMany({ select: { recipientKey: true, kind: true } }),
     ).toEqual([{ recipientKey: `user:${mona.id}`, kind: "mention" }])
   })
+}, 30_000)
+
+it("delivers review changes to a canvas socket admitted by its ticket until access ends", async () => {
+  await withCanvas(
+    async ({ extension, realtimeReady, repository, prototype, build, prototypeBase }) => {
+      await realtimeReady
+      const ticket = (await extension.request(`${prototypeBase}/realtime_ticket`, {
+        method: "POST",
+      })) as { url: string; protocol: string; channel: string }
+      expect(ticket.channel).toBe(`review:${repository.id}:${prototype.id}`)
+
+      const forged = new WebSocket(ticket.url, [
+        "replica-canvas.v1",
+        `${ticket.protocol.slice(0, -1)}${ticket.protocol.endsWith("A") ? "B" : "A"}`,
+      ])
+      forged.on("error", () => {})
+      expect(await rejected(forged)).toBe(401)
+
+      const socket = new WebSocket(ticket.url, ["replica-canvas.v1", ticket.protocol])
+      onTestFinished(() => socket.terminate())
+      await once(socket, "open")
+      expect(socket.protocol).toBe("replica-canvas.v1")
+      const subscribed = once(socket, "message")
+      socket.send(JSON.stringify({ type: "subscribe", channel: ticket.channel }))
+      expect(parseMessage(((await subscribed) as [WebSocket.RawData])[0])).toEqual({
+        type: "subscribed",
+        channel: ticket.channel,
+      })
+
+      const changed = once(socket, "message")
+      await extension.request(`${prototypeBase}/review_comments`, {
+        method: "POST",
+        body: { review_comment: { build_number: 1, body: "Live", anchor } },
+      })
+      expect(parseMessage(((await changed) as [WebSocket.RawData])[0])).toEqual({
+        type: "event",
+        channel: ticket.channel,
+        event: { type: "changed", payload: null },
+      })
+
+      await prisma.canvasGrant.updateMany({ data: { revokedAt: new Date() } })
+      const closed = Promise.race([
+        once(socket, "close").then((args) => (args as [number])[0]),
+        once(socket, "message").then(() => "delivered after revocation"),
+      ])
+      await prisma.reviewThread.create({
+        data: {
+          repositoryId: repository.id,
+          prototypeId: prototype.id,
+          buildId: build.id,
+          anchor,
+          comments: {
+            create: {
+              authorId: (await prisma.user.create({ data: {} })).id,
+              authorLogin: "mona",
+              body: "Hidden",
+            },
+          },
+        },
+      })
+      await expect(closed).resolves.toBe(4403)
+    },
+  )
+}, 30_000)
+
+it("keeps a canvas ticket to its own prototype's channel", async () => {
+  await withCanvas(async ({ extension, realtimeReady, repository, prototypeBase }) => {
+    await realtimeReady
+    const ticket = (await extension.request(`${prototypeBase}/realtime_ticket`, {
+      method: "POST",
+    })) as { url: string; protocol: string }
+    const other = await reviewablePrototype(repository.id, "prototype/other")
+    const socket = new WebSocket(ticket.url, ["replica-canvas.v1", ticket.protocol])
+    onTestFinished(() => socket.terminate())
+    await once(socket, "open")
+    const reply = once(socket, "message")
+    socket.send(
+      JSON.stringify({
+        type: "subscribe",
+        channel: `review:${repository.id}:${other.prototype.id}`,
+      }),
+    )
+    expect(parseMessage(((await reply) as [WebSocket.RawData])[0])).toEqual({
+      type: "error",
+      code: "FORBIDDEN",
+    })
+  })
+}, 30_000)
+
+it("admits a canvas ticket for 30 seconds after it is issued", async () => {
+  await withCanvas(async ({ extension, prototypeBase }) => {
+    const before = Date.now()
+    const ticket = (await extension.request(`${prototypeBase}/realtime_ticket`, {
+      method: "POST",
+    })) as { url: string; protocol: string }
+    const after = Date.now()
+
+    vi.useFakeTimers({ toFake: ["Date"], now: before + 29_000 })
+    const socket = new WebSocket(ticket.url, ["replica-canvas.v1", ticket.protocol])
+    onTestFinished(() => socket.terminate())
+    await once(socket, "open")
+
+    vi.setSystemTime(after + 30_000)
+    const expired = new WebSocket(ticket.url, ["replica-canvas.v1", ticket.protocol])
+    expired.on("error", () => {})
+    expect(await rejected(expired)).toBe(401)
+  })
+}, 30_000)
+
+it("refuses a canvas ticket issued before the connection's access token was renewed", async () => {
+  await withCanvas(async ({ extension, prototypeBase }) => {
+    const stale = (await extension.request(`${prototypeBase}/realtime_ticket`, {
+      method: "POST",
+    })) as { url: string; protocol: string }
+    await prisma.canvasGrant.updateMany({ data: { expiresAt: new Date(0) } })
+    expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
+
+    const refused = new WebSocket(stale.url, ["replica-canvas.v1", stale.protocol])
+    refused.on("error", () => {})
+    expect(await rejected(refused)).toBe(401)
+    const renewed = (await extension.request(`${prototypeBase}/realtime_ticket`, {
+      method: "POST",
+    })) as { url: string; protocol: string }
+    const socket = new WebSocket(renewed.url, ["replica-canvas.v1", renewed.protocol])
+    onTestFinished(() => socket.terminate())
+    await once(socket, "open")
+  })
+}, 30_000)
+
+it("closes a canvas socket from any origin once its user can no longer read the repository", async () => {
+  await withCanvas(
+    async ({
+      extension,
+      realtimeReady,
+      permission,
+      repository,
+      prototype,
+      build,
+      prototypeBase,
+    }) => {
+      await realtimeReady
+      const ticket = (await extension.request(`${prototypeBase}/realtime_ticket`, {
+        method: "POST",
+      })) as { url: string; protocol: string; channel: string }
+      const socket = new WebSocket(ticket.url, ["replica-canvas.v1", ticket.protocol], {
+        origin: "https://elsewhere.example.test",
+      })
+      onTestFinished(() => socket.terminate())
+      await once(socket, "open")
+      const subscribed = once(socket, "message")
+      socket.send(JSON.stringify({ type: "subscribe", channel: ticket.channel }))
+      expect(parseMessage(((await subscribed) as [WebSocket.RawData])[0])).toEqual({
+        type: "subscribed",
+        channel: ticket.channel,
+      })
+
+      permission.value = "none"
+      const closed = Promise.race([
+        once(socket, "close").then((args) => (args as [number])[0]),
+        once(socket, "message").then(() => "delivered without repository access"),
+      ])
+      await prisma.reviewThread.create({
+        data: {
+          repositoryId: repository.id,
+          prototypeId: prototype.id,
+          buildId: build.id,
+          anchor,
+          comments: {
+            create: {
+              authorId: (await prisma.user.create({ data: {} })).id,
+              authorLogin: "mona",
+              body: "Hidden",
+            },
+          },
+        },
+      })
+      await expect(closed).resolves.toBe(4403)
+    },
+  )
 }, 30_000)

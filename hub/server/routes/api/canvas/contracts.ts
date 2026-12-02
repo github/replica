@@ -10,8 +10,8 @@ export type IsoTimestamp = string
 export interface CanvasAuthor {
   login: string
   name: string | null
-  /** Hub stores no avatar for review authors yet. */
-  avatarUrl: null
+  /** The GitHub avatar for the saved login; null on local repositories. */
+  avatarUrl: string | null
 }
 
 export interface CanvasReaction {
@@ -121,6 +121,15 @@ export interface CanvasSummaryPage extends CanvasPage {
 
 export interface CanvasMentionCandidates {
   candidates: { login: string; avatarUrl: string | null; githubId?: number }[]
+}
+
+/** A 30-second ticket for one prototype's review invalidations on `/api/realtime`. */
+export interface CanvasRealtimeTicket {
+  url: string
+  /** Offer as the second subprotocol, after `replica-canvas.v1`. */
+  protocol: string
+  /** Subscribe to exactly this channel. */
+  channel: string
 }
 
 export interface CanvasError {

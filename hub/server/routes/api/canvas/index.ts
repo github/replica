@@ -275,6 +275,7 @@ export function canvasRoutes(
     router.use(
       "/repositories/:repositoryId",
       canvasReviewRoutes({
+        applicationOrigin,
         load: dependencies,
         limit,
         product: {
