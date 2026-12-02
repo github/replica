@@ -7,7 +7,7 @@ inputs:
     required: false
     default: /
   build-only:
-    description: Build static output without packaging, uploading, or capturing screenshots; publish it with a later actions/build/publish step
+    description: Build static output without packaging, uploading, or capturing screenshots; publish it with a later actions/build/publish step. Cannot be combined with skip-build
     required: false
     default: "false"
   skip-build:
@@ -38,6 +38,10 @@ runs:
         fi
         if [[ "$REPLICA_SKIP_BUILD" != "true" && "$REPLICA_SKIP_BUILD" != "false" ]]; then
           echo "::error::skip-build must be true or false."
+          exit 1
+        fi
+        if [[ "$REPLICA_BUILD_ONLY" == "true" && "$REPLICA_SKIP_BUILD" == "true" ]]; then
+          echo "::error::build-only and skip-build cannot both be true."
           exit 1
         fi
         if [[ "$REPLICA_SCREENSHOTS" != "inline" && "$REPLICA_SCREENSHOTS" != "separate" ]]; then

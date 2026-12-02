@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto"
+
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import type { ClaimedGitHubWebhookRedelivery } from "../types.ts"
 
 /**
- * Claims due redeliveries, including requests abandoned by a stopped worker. Each
- * claim is conditional on the row's state and attempt count, so only one wins.
+ * Reserves due redeliveries, including requests abandoned by a stopped worker.
  */
 export async function claimDueGitHubWebhookRedeliveries(
   database: Pick<PrismaClient, "gitHubWebhookRedelivery">,
@@ -21,7 +22,7 @@ export async function claimDueGitHubWebhookRedeliveries(
 ): Promise<ClaimedGitHubWebhookRedelivery[]> {
   const due = await database.gitHubWebhookRedelivery.findMany({
     orderBy: { retryAt: "asc" },
-    select: { attempts: true, githubDeliveryId: true, id: true, state: true },
+    select: { attempts: true, githubDeliveryId: true, id: true, reservationId: true, state: true },
     take: limit,
     where: {
       attempts: { lt: maximumAttempts },
@@ -33,22 +34,28 @@ export async function claimDueGitHubWebhookRedeliveries(
   })
   const claimed: ClaimedGitHubWebhookRedelivery[] = []
   for (const row of due) {
+    const reservationId = randomUUID()
     const { count } = await database.gitHubWebhookRedelivery.updateMany({
-      data: { attempts: { increment: 1 }, state: "requesting" },
+      data: { reservationId, state: "requesting" },
       where: {
         attempts: { equals: row.attempts, lt: maximumAttempts },
         id: row.id,
+        reservationId: row.reservationId,
         state: row.state,
+        ...(row.state === "requesting"
+          ? { updatedAt: { lte: staleBefore } }
+          : { retryAt: { lte: now } }),
       },
     })
     if (count === 1) {
       claimed.push({
-        attempts: row.attempts + 1,
+        attempts: row.attempts,
         githubDeliveryId:
           row.githubDeliveryId <= BigInt(Number.MAX_SAFE_INTEGER)
             ? Number(row.githubDeliveryId)
             : row.githubDeliveryId.toString(),
         id: row.id,
+        reservationId,
       })
     }
   }

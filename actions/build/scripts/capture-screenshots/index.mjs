@@ -1,11 +1,11 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
-import { createServer, request } from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { chromium } from "playwright"
 
 import { closeServer } from "../close-server/index.mjs"
+import { createCaptureProxy } from "../create-capture-proxy/index.mjs"
 import { MAX_SCREENSHOT_HEIGHT, START_ROUTE, VIEWPORTS } from "../constants.mjs"
 import { createStaticServer } from "../create-static-server/index.mjs"
 import { listenOnLoopback } from "../listen-on-loopback/index.mjs"
@@ -13,36 +13,6 @@ import { normalizeBasePath } from "../normalize-base-path/index.mjs"
 import { readTemplates } from "../read-templates/index.mjs"
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
 import { validateBuildOutput } from "../validate-build-output/index.mjs"
-
-async function createCaptureProxy(allowedOrigin) {
-  const proxy = createServer((incoming, response) => {
-    let target
-    try {
-      target = new URL(incoming.url)
-    } catch {
-      response.writeHead(400).end()
-      return
-    }
-    if (target.origin !== allowedOrigin) {
-      response.writeHead(403).end()
-      return
-    }
-    const outgoing = request(target, {
-      method: incoming.method,
-      headers: { ...incoming.headers, host: target.host },
-    })
-    outgoing.on("response", (upstream) => {
-      response.writeHead(upstream.statusCode ?? 502, upstream.headers)
-      upstream.pipe(response)
-    })
-    outgoing.on("error", () => response.writeHead(502).end())
-    incoming.pipe(outgoing)
-  })
-  proxy.on("connect", (_request, socket) => socket.destroy())
-  proxy.on("upgrade", (_request, socket) => socket.destroy())
-  const port = await listenOnLoopback(proxy)
-  return { proxy, address: `http://127.0.0.1:${port}` }
-}
 
 /** Captures the root and declared templates in both color schemes at each width. */
 export async function captureScreenshots(

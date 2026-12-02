@@ -160,8 +160,7 @@ fi
 
 git init -q --initial-branch=main "$files"
 if ! git -C "$files" add --force --all -- . ||
-   ! git -C "$files" commit -q -m 'chore: initialize prototype' \
-     -m 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>'; then
+   ! git -C "$files" commit -q -m 'chore: initialize prototype'; then
   fail 'Could not create the initial commit. Check the Git error above, then configure your Git identity or resolve signing or hook failures before retrying.'
 fi
 

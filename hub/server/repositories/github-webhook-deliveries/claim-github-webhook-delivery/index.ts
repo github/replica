@@ -4,9 +4,10 @@ import type { GitHubWebhookDelivery } from "../types.ts"
 export async function claimGitHubWebhookDelivery(
   database: Pick<Prisma.TransactionClient, "gitHubWebhookDelivery">,
   delivery: GitHubWebhookDelivery,
+  processingComplete = true,
 ) {
   const created = await database.gitHubWebhookDelivery.createMany({
-    data: [delivery],
+    data: [{ ...delivery, processingComplete }],
     skipDuplicates: true,
   })
   if (created.count === 1) return true

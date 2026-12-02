@@ -23,6 +23,7 @@ export function renderInlineLaunch(
   const nonce = randomBytes(18).toString("base64url")
   // The Origin header on each form POST must name Hub without revealing the shell URL.
   response.setHeader("Referrer-Policy", "origin")
+  response.removeHeader("X-Frame-Options")
   response.setHeader(
     "Content-Security-Policy",
     [

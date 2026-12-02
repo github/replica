@@ -1,16 +1,12 @@
-export function createPreviewCookie(input: {
-  value: string
-  expiresAt: Date
-  secure: boolean
-}): string {
+import { previewCookieName } from "../constants.ts"
+
+export function createPreviewCookie(input: { value: string; expiresAt: Date }): string {
   return [
-    `replica_preview=${encodeURIComponent(input.value)}`,
+    `${previewCookieName}=${encodeURIComponent(input.value)}`,
     "Path=/",
     "HttpOnly",
     "SameSite=None",
-    input.secure ? "Secure" : null,
+    "Secure",
     `Expires=${input.expiresAt.toUTCString()}`,
-  ]
-    .filter(Boolean)
-    .join("; ")
+  ].join("; ")
 }

@@ -88,6 +88,16 @@ export async function synchronizeLocalBuilds({
       let result: Awaited<ReturnType<LocalReplicaBuildRunner>> | undefined
       let leaseId: string | null = null
       const newlyWrittenKeys: string[] = []
+      const buildId = prepared.buildId
+      function logCleanupFailure(error: unknown) {
+        logger.warn(
+          {
+            buildId,
+            errorType: error instanceof Error ? error.name : "UnknownError",
+          },
+          "Local Build cleanup failed",
+        )
+      }
       try {
         leaseId = await markLocalBuildRunning(
           database,
@@ -105,6 +115,7 @@ export async function synchronizeLocalBuilds({
           actionRoot,
           temporaryRoot,
           executionTimeoutMs: localBuildExecutionTimeoutMs,
+          onCleanupError: logCleanupFailure,
         })
         const files = await readLocalBuildPackage(result.packageDirectory)
         const artifacts = []
@@ -130,7 +141,7 @@ export async function synchronizeLocalBuilds({
             byteLength: file.bytes.byteLength,
           })
         }
-        const { repositoryId, prototypeId, buildId } = prepared
+        const { repositoryId, prototypeId } = prepared
         if (
           !(await completeLocalBuildSuccess(database, buildId, leaseId, artifacts, (tx) =>
             recordSuccessfulBuildAnalytics(tx, { repositoryId, prototypeId, buildId }),
@@ -140,7 +151,25 @@ export async function synchronizeLocalBuilds({
         }
         summary.successful += 1
       } catch (error) {
-        for (const key of newlyWrittenKeys) await storage.delete(key)
+        for (const key of newlyWrittenKeys) {
+          try {
+            const deletion = await storage.delete(key)
+            if (deletion.status !== "ok" && deletion.status !== "not-found") {
+              logger.warn(
+                { buildId: prepared.buildId, status: deletion.status },
+                "Local Build artifact cleanup failed",
+              )
+            }
+          } catch (cleanupError) {
+            logger.warn(
+              {
+                buildId: prepared.buildId,
+                errorType: cleanupError instanceof Error ? cleanupError.name : "UnknownError",
+              },
+              "Local Build artifact cleanup failed",
+            )
+          }
+        }
         const message = error instanceof Error ? error.message : "The local Build failed."
         if (leaseId) {
           await completeLocalBuildFailure(
@@ -170,15 +199,7 @@ export async function synchronizeLocalBuilds({
           "Local Build failed",
         )
       } finally {
-        await result?.cleanup().catch((error) => {
-          logger.warn(
-            {
-              buildId: prepared.buildId,
-              errorType: error instanceof Error ? error.name : "UnknownError",
-            },
-            "Local Build cleanup failed",
-          )
-        })
+        await result?.cleanup().catch(logCleanupFailure)
       }
     }
   }
