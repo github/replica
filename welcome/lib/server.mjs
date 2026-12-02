@@ -21,7 +21,7 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 }
 
-export function createWelcomeServer({ repoRoot, system = defaultSystem }) {
+export function createWelcomeServer({ repoRoot, baseBranch = null, system = defaultSystem }) {
   const welcomeRoot = path.join(repoRoot, "welcome")
   // An explicit allowlist: request paths never become filesystem paths.
   const files = new Map([
@@ -35,7 +35,7 @@ export function createWelcomeServer({ repoRoot, system = defaultSystem }) {
       path.join(repoRoot, "hub", "client", "components", "replica-logo", "replica-mark.svg"),
     ],
   ])
-  const actions = createActions(repoRoot)
+  const actions = createActions({ repoRoot, baseBranch })
 
   const server = http.createServer(async (request, response) => {
     try {

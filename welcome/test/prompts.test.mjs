@@ -8,14 +8,23 @@ import { createActions } from "../lib/prompts.mjs"
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
 
-test("every checkout path a prompt names exists, so prompts stay grounded in real guides", () => {
-  for (const { id, prompt } of createActions(repoRoot)) {
-    const named =
-      prompt.match(
-        new RegExp(`${repoRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^\\s,)]*`, "g"),
-      ) ?? []
-    assert.ok(named.length > 1, `${id} names checkout paths`)
-    for (const file of named.map((match) => match.replace(/[.:]$/, "")))
-      assert.ok(existsSync(file), `${id} names ${file}, which doesn't exist`)
+test("every guide and script a prompt names exists, so prompts stay grounded", () => {
+  for (const { id, prompt } of createActions({ repoRoot, baseBranch: "main" })) {
+    const named = [...prompt.matchAll(/`((?:docs|hub|infrastructure|scripts)\/[\w./-]+\.\w+)`/g)]
+    assert.ok(named.length > 1, `${id} names repository files`)
+    for (const [, file] of named) {
+      assert.ok(existsSync(path.join(repoRoot, file)), `${id} names ${file}, which doesn't exist`)
+    }
+  }
+})
+
+test("prompts start from the branch Welcome started on, or use the checkout as is without one", () => {
+  for (const { id, prompt } of createActions({ repoRoot: "/repo", baseBranch: "build/hub/new" })) {
+    assert.match(prompt, /`build\/hub\/new`/, id)
+    assert.match(prompt, /Never stash, reset, discard, or commit my existing changes/, id)
+  }
+  for (const { id, prompt } of createActions({ repoRoot: "/repo", baseBranch: null })) {
+    assert.match(prompt, /isn't on a named branch, so use it as it is/, id)
+    assert.doesNotMatch(prompt, /git worktree add/, id)
   }
 })

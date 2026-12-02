@@ -30,6 +30,18 @@ Pick where prompts go. The page remembers your choice in this browser and marks 
 
 On native Windows, the page can open the Copilot app; use **Copy prompt** for VS Code and Copilot CLI.
 
+## Checkouts and branches
+
+Welcome records the branch checked out when it starts, and each prompt bases new work on that branch. The agent fetches the branch's upstream and starts from it when the local branch is only behind. Prompts never stash, reset, discard, or commit existing changes, and never switch the current checkout's branch.
+
+| Action | Where the agent works |
+| --- | --- |
+| Create your design prototype app | The current checkout, fast-forwarded, when it's clean and on that branch. Otherwise, a temporary detached worktree that it removes afterward. The starter is copied to a new folder, so nothing is saved in either checkout. |
+| Launch Replica Hub locally | A new `hub-local` worktree beside the checkout. It keeps Hub's `.env`, local prototypes, and data, so the agent doesn't remove it. |
+| Deploy your own hub to the cloud | The current checkout when `infrastructure/.local/` already has saved installations. Otherwise, a new `hub-deploy` worktree. The wizard saves configuration and Terraform working files there, so it must be kept for as long as the installation exists. |
+
+The Copilot app link doesn't name a repository. If it did, the app would create its own worktree, and archiving that session would remove the worktree with Hub's local data or the deployment files.
+
 ## Safety
 
 The page opens an agent only when you select an action. The server:
