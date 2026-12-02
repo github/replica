@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 import express from "express"
 import type { Request, RequestHandler, Response } from "express"
 import { z } from "zod"
@@ -113,12 +115,31 @@ function decodeCursor(cursor: string) {
   return Buffer.from(cursor, "base64url").toString("utf8").split("|")
 }
 
-function sendBounded(response: Response, body: unknown) {
-  if (Buffer.byteLength(JSON.stringify(body)) > responseLimit) {
-    fail(response, 413, "The response is too large. Request a smaller page.")
+/** Binds a cursor to the request it continues, so replaying it elsewhere is rejected. */
+function cursorBinding(parts: (string | number | undefined)[]) {
+  return createHash("sha256").update(JSON.stringify(parts)).digest("base64url").slice(0, 22)
+}
+
+/**
+ * Sends the largest page of complete records that fits the response budget, so a large page
+ * shrinks rather than failing. Only a single record that cannot fit returns 413.
+ */
+function sendFitted(response: Response, total: number, render: (count: number) => unknown) {
+  function fits(count: number) {
+    return Buffer.byteLength(JSON.stringify(render(count))) <= responseLimit
+  }
+  let low = 0
+  let high = total
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    if (fits(middle)) low = middle
+    else high = middle - 1
+  }
+  if ((total > 0 && low === 0) || !fits(low)) {
+    fail(response, 413, "A review record is too large to return.")
     return
   }
-  response.json(body)
+  response.json(render(low))
 }
 
 /**
@@ -243,14 +264,26 @@ export function canvasReviewRoutes(input: {
     repositoryScoped(async (request, response, scope) => {
       const query = summaryQuery.safeParse(request.query)
       if (!query.success) return invalid(response)
+      const summaryBinding = cursorBinding([
+        scope.repository.id,
+        scope.viewer.userId,
+        query.data.resolution,
+        query.data.from,
+        query.data.to,
+      ])
       let after: { createdAt: Date; publicId: number } | undefined
       if (query.data.cursor) {
-        const [createdAt, publicId, extra] = decodeCursor(query.data.cursor)
+        const [binding, createdAt, publicId, extra] = decodeCursor(query.data.cursor)
         const parsed = {
           createdAt: z.iso.datetime().safeParse(createdAt),
           publicId: recordParameter.safeParse(publicId),
         }
-        if (extra !== undefined || !parsed.createdAt.success || !parsed.publicId.success)
+        if (
+          binding !== summaryBinding ||
+          extra !== undefined ||
+          !parsed.createdAt.success ||
+          !parsed.publicId.success
+        )
           return invalid(response)
         after = { createdAt: new Date(parsed.createdAt.data), publicId: parsed.publicId.data }
       }
@@ -262,10 +295,8 @@ export function canvasReviewRoutes(input: {
         after,
         take: query.data.pageSize + 1,
       })
-      const page = records.slice(0, query.data.pageSize)
-      const last = page.at(-1)
-      const hasMore = records.length > page.length && last !== undefined
-      const comments = page.map((record): CanvasCommentSummary => {
+      const more = records.length > query.data.pageSize
+      const comments = records.slice(0, query.data.pageSize).map((record): CanvasCommentSummary => {
         const anchor = parseReviewAnchor(record.thread.anchor)
         const prototype = record.thread.prototype
         return {
@@ -303,11 +334,15 @@ export function canvasReviewRoutes(input: {
           screenshotReference: null,
         }
       })
-      sendBounded(response, {
-        comments,
-        hasMore,
-        nextCursor: hasMore ? encodeCursor([last.createdAt.toISOString(), last.publicId]) : null,
-      } satisfies CanvasSummaryPage)
+      sendFitted(response, comments.length, (count): CanvasSummaryPage => {
+        const last = comments[count - 1]
+        const hasMore = last !== undefined && (more || count < comments.length)
+        return {
+          comments: comments.slice(0, count),
+          hasMore,
+          nextCursor: hasMore ? encodeCursor([summaryBinding, last.createdAt, last.id]) : null,
+        }
+      })
     }),
   )
 
@@ -476,30 +511,45 @@ export function canvasReviewRoutes(input: {
         scope.viewer.userId,
       )
       if (!stored) return fail(response, 404, "Review thread not found.")
-      const { root, replies } = presentCanvasReviewThread(
+      const presented = presentCanvasReviewThread(
         serializeReviewCollaboration(stored, scope.viewer.userId),
         scope.viewer.userId,
       )
+      const root = { ...presented.root, prototype: prototypeReference(prototype) }
+      const replies = presented.replies.filter(({ deletedAt }) => deletedAt === null)
+      const binding = cursorBinding([
+        scope.repository.id,
+        prototype.id,
+        root.id,
+        scope.viewer.userId,
+      ])
       let offset = 0
       if (query.data.cursor) {
-        const [activity, position, extra] = decodeCursor(query.data.cursor)
-        const parsed = z.coerce.number().int().min(1).max(replies.length).safeParse(position)
-        if (extra !== undefined || !parsed.success || !/^[1-9]\d*$/.test(activity ?? ""))
+        const [received, activity, position, extra] = decodeCursor(query.data.cursor)
+        const parsed = z.coerce.number().int().min(1).safeParse(position)
+        if (
+          received !== binding ||
+          extra !== undefined ||
+          !parsed.success ||
+          !/^[1-9]\d*$/.test(activity ?? "")
+        )
           return invalid(response)
-        if (Number(activity) !== root.activityVersion)
+        if (Number(activity) !== root.activityVersion || parsed.data > replies.length)
           return fail(response, 409, "The thread changed. Load it again from the first page.")
         offset = parsed.data
       }
-      const page = replies.slice(offset, offset + query.data.pageSize)
-      const end = offset + page.length
-      const hasMore = end < replies.length
-      sendBounded(response, {
-        root: { ...root, prototype: prototypeReference(prototype) },
-        replies: page,
-        replyCount: replies.length,
-        hasMore,
-        nextCursor: hasMore ? encodeCursor([root.activityVersion, end]) : null,
-      } satisfies CanvasThreadPage)
+      const remaining = replies.slice(offset, offset + query.data.pageSize)
+      sendFitted(response, remaining.length, (count): CanvasThreadPage => {
+        const end = offset + count
+        const hasMore = end < replies.length
+        return {
+          root,
+          replies: remaining.slice(0, count),
+          replyCount: replies.length,
+          hasMore,
+          nextCursor: hasMore ? encodeCursor([binding, root.activityVersion, end]) : null,
+        }
+      })
     }),
   )
 

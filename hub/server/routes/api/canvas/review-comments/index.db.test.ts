@@ -298,11 +298,15 @@ it("pages thread replies and repository summaries with opaque cursors", async ()
       })) as { comments: { id: number }[] }
       roots.push(result.comments[0]!.id)
     }
-    for (const body of ["One", "Two", "Three"]) {
-      await extension.request(`${prototypeBase}/review_comments/${roots[0]}/replies`, {
-        method: "POST",
-        body: { review_comment: { body } },
-      })
+    for (const body of ["One", "Gone", "Two", "Three"]) {
+      const reply = (await extension.request(
+        `${prototypeBase}/review_comments/${roots[0]}/replies`,
+        { method: "POST", body: { review_comment: { body } } },
+      )) as { comments: { id: number }[] }
+      if (body === "Gone")
+        await extension.request(`${prototypeBase}/review_comments/${reply.comments[0]!.id}`, {
+          method: "DELETE",
+        })
     }
 
     const first = (await extension.request(
@@ -318,6 +322,11 @@ it("pages thread replies and repository summaries with opaque cursors", async ()
       `${prototypeBase}/review_comments/${roots[0]}/thread?pageSize=2&cursor=${first.nextCursor}`,
     )
     expect(second).toMatchObject({ replies: [{ body: "Three" }], hasMore: false, nextCursor: null })
+    await expect(
+      extension.request(
+        `${prototypeBase}/review_comments/${roots[1]}/thread?pageSize=2&cursor=${first.nextCursor}`,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 })
     await extension.request(`${prototypeBase}/review_comments/${roots[0]}/replies`, {
       method: "POST",
       body: { review_comment: { body: "Four" } },
@@ -357,10 +366,41 @@ it("pages thread replies and repository summaries with opaque cursors", async ()
       `${repositoryBase}/review_comment_summaries?pageSize=1&cursor=${summaries.nextCursor}`,
     )) as { comments: { id: number; replyCount: number }[]; hasMore: boolean }
     expect(next).toMatchObject({ hasMore: false, nextCursor: null })
+    await expect(
+      extension.request(
+        `${repositoryBase}/review_comment_summaries?pageSize=1&resolution=resolved&cursor=${summaries.nextCursor}`,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 })
     expect(next.comments).toEqual([expect.objectContaining({ id: roots[0], replyCount: 4 })])
     await expect(
       extension.request(`${repositoryBase}/review_comment_summaries?resolution=unresolved`),
     ).resolves.toMatchObject({ comments: [{ id: roots[0] }] })
+  })
+}, 30_000)
+
+it("shrinks a summary page to the response budget instead of failing", async () => {
+  await withCanvas(async ({ extension, prototypeBase, repositoryBase }) => {
+    for (let index = 0; index < 8; index += 1) {
+      await extension.request(`${prototypeBase}/review_comments`, {
+        method: "POST",
+        body: {
+          review_comment: { build_number: 1, body: `${index} ${"x".repeat(9_000)}`, anchor },
+        },
+      })
+    }
+    const first = (await extension.request(`${repositoryBase}/review_comment_summaries`)) as {
+      comments: unknown[]
+      hasMore: boolean
+      nextCursor: string
+    }
+    expect(first.comments.length).toBeGreaterThan(0)
+    expect(first.comments.length).toBeLessThan(8)
+    expect(first.hasMore).toBe(true)
+    const rest = (await extension.request(
+      `${repositoryBase}/review_comment_summaries?cursor=${first.nextCursor}`,
+    )) as { comments: unknown[]; hasMore: boolean }
+    expect(first.comments.length + rest.comments.length).toBe(8)
+    expect(rest.hasMore).toBe(false)
   })
 }, 30_000)
 
