@@ -483,10 +483,25 @@ export function createDecisionModelRouteDependencies(
             "Another decision-model budget operation is still running for this repository.",
           )
         }
-        return saveDecisionModelConfiguration(transaction, {
+        const configuration = await saveDecisionModelConfiguration(transaction, {
           repositoryId: input.repositoryId,
           ...input.settings,
         })
+        // The settings write can wait on a training reservation's row lock, so the session can expire meanwhile.
+        if (
+          !(await lockRepositoryAdministratorSession(transaction, {
+            membershipId: input.actorMembershipId,
+            repositoryId: input.repositoryId,
+            sessionDigest: input.sessionDigest,
+          }))
+        ) {
+          throw new DecisionModelError(
+            403,
+            "access_denied",
+            "Repository administrator access is required.",
+          )
+        }
+        return configuration
       })
       return {
         enabled: saved.enabled,

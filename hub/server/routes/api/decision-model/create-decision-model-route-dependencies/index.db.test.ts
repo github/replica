@@ -14,6 +14,7 @@ async function evaluationFixture(
     token: string
     expiresAt: Date
   }>,
+  sessionExpiresAt = new Date(Date.now() + 60_000),
 ) {
   const provider = await prisma.authenticationProvider.create({
     data: { key: "github", enabled: false },
@@ -51,7 +52,7 @@ async function evaluationFixture(
   await prisma.hubSession.create({
     data: {
       digest: sessionDigest,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: sessionExpiresAt,
       externalIdentityId: identity.id,
       membershipId,
       providerRevisionId: revision.id,
@@ -151,6 +152,44 @@ async function evaluationFixture(
 }
 
 describe("createDecisionModelRouteDependencies()", () => {
+  it("does not save settings when the session expires while waiting for the settings row", async () => {
+    const { dependencies, input } = await evaluationFixture(
+      vi.fn(),
+      () => Promise.resolve({ token: "fixture", expiresAt: new Date(Date.now() + 60_000) }),
+      new Date(Date.now() + 1_000),
+    )
+    let save: Promise<unknown> | undefined
+    await prisma.$transaction(
+      async (transaction) => {
+        await transaction.$queryRaw`
+          SELECT id FROM decision_model_configurations
+          WHERE repository_id = ${input.repositoryId}::uuid
+          FOR UPDATE
+        `
+        save = dependencies.saveSettings({
+          ...input,
+          settings: {
+            enabled: true,
+            backend: "fixture",
+            maxUpdates: 4,
+            maxSeconds: 300,
+            monthlyBudgetCredits: "50",
+          },
+        })
+        void save.catch(() => {})
+        await new Promise((resolve) => setTimeout(resolve, 1_500))
+      },
+      { timeout: 10_000 },
+    )
+
+    await expect(save).rejects.toMatchObject({ code: "access_denied" })
+    await expect(
+      prisma.decisionModelConfiguration.findUniqueOrThrow({
+        where: { repositoryId: input.repositoryId },
+      }),
+    ).resolves.toMatchObject({ maxUpdates: 8, generation: 1 })
+  }, 15_000)
+
   it("does not send after sign-out completes while runtime credentials are pending", async () => {
     const credentialsEntered = deferred<void>()
     const credentials = deferred<{ token: string; expiresAt: Date }>()
