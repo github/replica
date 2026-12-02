@@ -1,5 +1,6 @@
 import { claimDueGitHubWebhookRedeliveries } from "../../../repositories/github-webhook-redeliveries/claim-due-github-webhook-redeliveries/index.ts"
 import { recordGitHubWebhookRedeliveryAttempt } from "../../../repositories/github-webhook-redeliveries/record-github-webhook-redelivery-attempt/index.ts"
+import { releaseGitHubWebhookRedeliveryClaim } from "../../../repositories/github-webhook-redeliveries/release-github-webhook-redelivery-claim/index.ts"
 import { settleGitHubWebhookRedeliveries } from "../../../repositories/github-webhook-redeliveries/settle-github-webhook-redeliveries/index.ts"
 import {
   maximumWebhookRedeliveryAttempts,
@@ -37,13 +38,25 @@ export async function redeliverGitHubWebhookDeliveries(
   for (let index = 0; index < webhookRedeliveriesPerRun; index += 1) {
     if (!(await lease.renew())) return false
     const claimTime = now()
-    const [redelivery] = await claimDueGitHubWebhookRedeliveries(database, {
-      limit: 1,
-      maximumAttempts: maximumWebhookRedeliveryAttempts,
-      now: claimTime,
-      staleBefore: new Date(claimTime.getTime() - webhookRecoveryLeaseMs),
-    })
+    const claim = await lease.runWhileHeld((transaction) =>
+      claimDueGitHubWebhookRedeliveries(transaction, {
+        limit: 1,
+        maximumAttempts: maximumWebhookRedeliveryAttempts,
+        now: claimTime,
+        staleBefore: new Date(claimTime.getTime() - webhookRecoveryLeaseMs),
+      }),
+    )
+    if (!claim.held) return false
+    const [redelivery] = claim.value
     if (!redelivery) break
+    if (!(await lease.renew())) {
+      await releaseGitHubWebhookRedeliveryClaim(database, {
+        attempts: redelivery.attempts,
+        id: redelivery.id,
+        retryAt: now(),
+      })
+      return false
+    }
     let failureCode: string | null = null
     try {
       if ((await redeliver(redelivery.githubDeliveryId)) === "unavailable") {

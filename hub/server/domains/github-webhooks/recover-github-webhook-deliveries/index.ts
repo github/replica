@@ -36,6 +36,17 @@ export async function recoverGitHubWebhookDeliveries(
         data: { ...data, leaseExpiresAt: leaseExpiresAtFrom(now) },
         leaseId,
       }),
+    runWhileHeld: (run) =>
+      database.$transaction(async (transaction) => {
+        // Hold the checkpoint row lock until the delivery claim commits.
+        const held = await updateGitHubWebhookRecoveryCheckpoint(transaction, {
+          appId,
+          data: { leaseExpiresAt: leaseExpiresAtFrom(now) },
+          leaseId,
+        })
+        if (!held) return { held: false as const }
+        return { held: true as const, value: await run(transaction) }
+      }),
   }
   try {
     let deliveredIds: string[] = []
