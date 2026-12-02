@@ -63,6 +63,22 @@ describe("presentSecurityAudit()", () => {
     },
   )
 
+  it("shows only the refresh-token reuse reason for Canvas disconnects", () => {
+    const record = {
+      action: "canvas_connection.revoke",
+      createdAt,
+      id: auditId,
+      outcome: "SUCCESS" as const,
+      targetId: "17",
+    }
+    const context = { source: "canvas", actorMembershipId, connectionId: 17 }
+    expect(
+      presentSecurityAudit({ ...record, context: { ...context, reason: "refresh_token_reused" } })
+        .context,
+    ).toEqual({ reason: "refresh_token_reused" })
+    expect(presentSecurityAudit({ ...record, context }).context).toEqual({})
+  })
+
   it.each([
     {
       label: "bootstrap denial",
