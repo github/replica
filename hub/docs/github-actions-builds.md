@@ -197,7 +197,7 @@ Both packages use the same path, size, and entry-count limits as local Builds:
 | All extracted package files    | 150 MiB                     |
 | Downloaded ZIP                 | 160 MiB                     |
 
-A separate data asset must leave room for `index.html` and the rest of the app within the total `dist/` budget. Package validation also enforces path, entry-count, and archive protections.
+A separate data asset must leave room for `index.html` and the rest of the app within the total `dist/` budget. Package validation also enforces path, entry-count, and archive protections. The build action rejects `dist/` paths that Hub would refuse during import, naming the file: a `.replica-internal` segment, which Hub reserves, or a path longer than 2,043 bytes. Hub limits package entry names, including the `dist/` prefix, to 2,048 bytes.
 
 Hub buffers the downloaded ZIP and extracted files in memory; storage writes also copy the current file to preserve its bytes during the write. Keep the default on-demand worker concurrency of one for the 1 GiB Azure runtime. Additional concurrent imports need memory headroom. The [preview layer](build-previews.md#file-behavior) bounds buffered responses across concurrent HTTP requests independently of worker concurrency.
 
