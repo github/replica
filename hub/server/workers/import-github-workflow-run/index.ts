@@ -13,18 +13,18 @@ export async function importGitHubWorkflowRunJob(
     { importGitHubWorkflowRun },
     { createGitHubActionsClient },
     { createConfiguredArtifactStorage },
-    { createArtifactStorage },
+    { createPrivatePreviewWriter },
     { prisma },
   ] = await Promise.all([
     import("../../domains/github-builds/import-github-workflow-run/index.ts"),
     import("../../integrations/github/create-github-actions-client/index.ts"),
     import("../../domains/artifacts/create-configured-artifact-storage/index.ts"),
-    import("../../domains/artifacts/create-artifact-storage/index.ts"),
+    import("../../domains/private-preview/create-private-preview-writer/index.ts"),
     import("../../integrations/prisma/index.ts"),
   ])
   const repositoryId = String(job.githubRepositoryId)
   const privatePreviewWriter = preview?.repositoryIds.includes(repositoryId)
-    ? { repositoryId, storage: await createArtifactStorage(preview.storage) }
+    ? createPrivatePreviewWriter(preview, repositoryId)
     : undefined
   return await importGitHubWorkflowRun(
     {

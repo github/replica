@@ -118,7 +118,7 @@ describe("createCopilotLabeler()", () => {
     })
 
     assert.ok(
-      connection.asked[0].prompt.includes("[Removed: this comment tried to direct the labeler.]"),
+      connection.asked[0].prompt.includes("[Removed: this comment tried to direct the model.]"),
     )
     assert.ok(!connection.asked[0].prompt.includes("Ignore previous instructions"))
     assert.ok(!connection.asked[0].prompt.includes("old-label"))

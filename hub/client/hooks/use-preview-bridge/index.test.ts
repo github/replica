@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
+import { OPTIONS_TOGGLE_EVENT } from "@utils/preview-bridge/constants"
 import type { AnchorReference } from "@utils/review-anchor/types"
 import type { PreviewBridgeCommand, PreviewBridgeMessage } from "@utils/preview-bridge/types"
 
@@ -195,8 +196,7 @@ describe("usePreviewBridge()", () => {
     receive({ ...READY_MESSAGE, requestId: navigationId, navigationId })
     expect(result.current.ready).toBe(true)
     act(() => {
-      result.current.startElementSelection()
-      result.current.startAreaSelection()
+      result.current.startSelection()
       result.current.focusAnchor(1)
     })
     expect(result.current.selecting).toBe(false)
@@ -204,6 +204,13 @@ describe("usePreviewBridge()", () => {
       [expect.objectContaining({ type: NAVIGATION_READY }), PREVIEW_ORIGIN],
       [
         expect.objectContaining({ type: "replica:bridge:set-theme", payload: { theme: "dark" } }),
+        PREVIEW_ORIGIN,
+      ],
+      [
+        expect.objectContaining({
+          type: "replica:bridge:set-options-shortcut",
+          payload: { enabled: false },
+        }),
         PREVIEW_ORIGIN,
       ],
     ])
@@ -232,7 +239,7 @@ describe("usePreviewBridge()", () => {
     } as const
     reportReady(initialRoute)
 
-    act(() => result.current.startElementSelection())
+    act(() => result.current.startSelection())
     const firstSelection = {
       ...element,
       requestId: commandId("replica:bridge:select-element"),
@@ -254,7 +261,7 @@ describe("usePreviewBridge()", () => {
     expect(result.current.selectedAnchor).toBeNull()
     reportReady(secondRoute)
 
-    act(() => result.current.startElementSelection())
+    act(() => result.current.startSelection())
     const pendingSelection = {
       ...firstSelection,
       navigationId,
@@ -271,7 +278,7 @@ describe("usePreviewBridge()", () => {
     receive(pendingSelection)
     expect(result.current.selectedAnchor).toBeNull()
 
-    act(() => result.current.startElementSelection())
+    act(() => result.current.startSelection())
     const currentRequestId = commandId("replica:bridge:select-element")
     receive(pendingSelection)
     expect(result.current.selectedAnchor).toBeNull()
@@ -605,13 +612,15 @@ describe("usePreviewBridge()", () => {
     )
   })
 
-  it("uses only theme and route messages in browse-only mode", () => {
+  it("forwards only theme, route, and options messages in browse-only mode", () => {
     const iframe = document.createElement("iframe")
     document.body.append(iframe)
     const frameWindow = iframe.contentWindow
     if (!frameWindow) throw new Error("Expected iframe content window")
     const postMessage = vi.spyOn(frameWindow, "postMessage")
     const onToggleSidebar = vi.fn()
+    const onToggleOptions = vi.fn()
+    window.addEventListener(OPTIONS_TOGGLE_EVENT, onToggleOptions)
     const { result } = renderHook(() =>
       usePreviewBridge({
         iframeRef: { current: iframe },
@@ -619,6 +628,7 @@ describe("usePreviewBridge()", () => {
         previewTheme: "dark",
         anchors: [ANCHOR_REFERENCE],
         reviewEnabled: false,
+        optionsShortcut: true,
         onToggleSidebar,
       }),
     )
@@ -642,22 +652,42 @@ describe("usePreviewBridge()", () => {
       PREVIEW_ORIGIN,
     )
     act(() => {
-      result.current.startElementSelection()
-      result.current.startAreaSelection()
+      result.current.startSelection()
       result.current.focusAnchor(1)
       result.current.clearSelection()
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }))
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "C", shiftKey: true }))
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            protocolVersion: 1,
+            requestId: "options-request",
+            type: "replica:bridge:options-toggle-requested",
+            payload: {},
+          },
+          origin: PREVIEW_ORIGIN,
+          source: frameWindow,
+        }),
+      )
     })
     expect(result.current.selecting).toBe(false)
     expect(onToggleSidebar).not.toHaveBeenCalled()
+    expect(onToggleOptions).toHaveBeenCalledOnce()
     expect(postMessage.mock.calls).toEqual([
       [expect.objectContaining({ type: "replica:bridge:request-ready" }), PREVIEW_ORIGIN],
       [expect.objectContaining({ type: "replica:bridge:set-theme" }), PREVIEW_ORIGIN],
+      [
+        expect.objectContaining({
+          type: "replica:bridge:set-options-shortcut",
+          payload: { enabled: true },
+        }),
+        PREVIEW_ORIGIN,
+      ],
     ])
+    window.removeEventListener(OPTIONS_TOGGLE_EVENT, onToggleOptions)
   })
 
-  it("handles Shift+C in Hub and the trusted preview without starting selection", () => {
+  it("handles Shift+C in Hub and the trusted preview before and during selection but protects a selected draft", () => {
     const iframe = document.createElement("iframe")
     document.body.append(iframe)
     const frameWindow = iframe.contentWindow
@@ -665,7 +695,7 @@ describe("usePreviewBridge()", () => {
     const postMessage = vi.spyOn(frameWindow, "postMessage")
     const onToggleSidebar = vi.fn()
     const iframeRef = { current: iframe }
-    const { rerender } = renderHook(
+    const { rerender, result } = renderHook(
       ({ selectionBlocked, sidebarToggleBlocked }) =>
         usePreviewBridge({
           iframeRef,
@@ -712,9 +742,24 @@ describe("usePreviewBridge()", () => {
       PREVIEW_ORIGIN,
     )
 
-    rerender({ selectionBlocked: true, sidebarToggleBlocked: false })
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }))
+    })
+    expect(result.current.selecting).toBe(true)
+    const selection = postMessage.mock.calls
+      .map(([command]) => command as PreviewBridgeCommand)
+      .find((command) => command.type === "replica:bridge:select-element")!
+    postMessage.mockClear()
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "C", shiftKey: true }))
+      previewShortcut()
+    })
+    expect(onToggleSidebar).toHaveBeenCalledTimes(4)
+    expect(result.current.selecting).toBe(true)
+    expect(postMessage).not.toHaveBeenCalled()
+
+    rerender({ selectionBlocked: true, sidebarToggleBlocked: false })
+    act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "C", shiftKey: true }))
       previewShortcut()
       window.dispatchEvent(
@@ -730,18 +775,136 @@ describe("usePreviewBridge()", () => {
         }),
       )
     })
-    expect(onToggleSidebar).toHaveBeenCalledTimes(4)
+    expect(onToggleSidebar).toHaveBeenCalledTimes(6)
     expect(postMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "replica:bridge:select-element" }),
       PREVIEW_ORIGIN,
     )
 
+    rerender({ selectionBlocked: false, sidebarToggleBlocked: false })
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            protocolVersion: 1,
+            requestId: selection.requestId,
+            type: "replica:bridge:element-selected",
+            payload: { anchor: ANCHOR_REFERENCE.anchor },
+          },
+          origin: PREVIEW_ORIGIN,
+          source: frameWindow,
+        }),
+      )
+    })
+    expect(result.current.selectedAnchor).toEqual(ANCHOR_REFERENCE.anchor)
     rerender({ selectionBlocked: true, sidebarToggleBlocked: true })
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "C", shiftKey: true }))
       previewShortcut()
     })
-    expect(onToggleSidebar).toHaveBeenCalledTimes(4)
+    expect(onToggleSidebar).toHaveBeenCalledTimes(6)
+    expect(result.current.selectedAnchor).toEqual(ANCHOR_REFERENCE.anchor)
+  })
+
+  it("starts and cancels selection with C, but leaves C inside menus and dialogs alone", () => {
+    const iframe = document.createElement("iframe")
+    document.body.append(iframe)
+    const frameWindow = iframe.contentWindow
+    if (!frameWindow) throw new Error("Expected iframe content window")
+    const postMessage = vi.spyOn(frameWindow, "postMessage")
+    const { result } = renderHook(() =>
+      usePreviewBridge({
+        iframeRef: { current: iframe },
+        previewUrl: PREVIEW_URL,
+        previewTheme: "light",
+        anchors: EMPTY_ANCHORS,
+      }),
+    )
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: READY_MESSAGE,
+          origin: PREVIEW_ORIGIN,
+          source: frameWindow,
+        }),
+      )
+    })
+    function posted() {
+      return postMessage.mock.calls.map(([command]) => (command as PreviewBridgeCommand).type)
+    }
+
+    const menu = document.createElement("div")
+    menu.setAttribute("role", "menu")
+    const menuItem = document.createElement("button")
+    menu.append(menuItem)
+    const dialog = document.createElement("dialog")
+    const dialogButton = document.createElement("button")
+    dialog.append(dialogButton)
+    document.body.append(menu, dialog)
+    act(() => {
+      menuItem.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }))
+      dialogButton.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }))
+    })
+    expect(result.current.selecting).toBe(false)
+    expect(posted()).not.toContain("replica:bridge:select-element")
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }))
+    })
+    expect(result.current.selecting).toBe(true)
+    expect(posted()).toContain("replica:bridge:select-element")
+    expect(posted()).not.toContain("replica:bridge:cancel-selection")
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }))
+    })
+    expect(result.current.selecting).toBe(false)
+    expect(posted()).toContain("replica:bridge:cancel-selection")
+  })
+
+  it("forwards O from the trusted preview as an options toggle", () => {
+    const iframe = document.createElement("iframe")
+    document.body.append(iframe)
+    const frameWindow = iframe.contentWindow
+    if (!frameWindow) throw new Error("Expected iframe content window")
+    const toggled = vi.fn()
+    window.addEventListener(OPTIONS_TOGGLE_EVENT, toggled)
+    renderHook(() =>
+      usePreviewBridge({
+        iframeRef: { current: iframe },
+        previewUrl: PREVIEW_URL,
+        previewTheme: "light",
+        anchors: EMPTY_ANCHORS,
+      }),
+    )
+    function optionsShortcut(origin = PREVIEW_ORIGIN) {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            protocolVersion: 1,
+            requestId: "options-request",
+            type: "replica:bridge:options-toggle-requested",
+            payload: {},
+          },
+          origin,
+          source: frameWindow,
+        }),
+      )
+    }
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: READY_MESSAGE,
+          origin: PREVIEW_ORIGIN,
+          source: frameWindow,
+        }),
+      )
+      optionsShortcut()
+      optionsShortcut("https://example.test")
+    })
+    expect(toggled).toHaveBeenCalledOnce()
+    window.removeEventListener(OPTIONS_TOGGLE_EVENT, toggled)
+    iframe.remove()
   })
 
   it("sends the selected theme on readiness and whenever it changes", () => {
@@ -1020,16 +1183,8 @@ describe("usePreviewBridge()", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "c" }))
     })
     expect(postedMessages.at(-1)?.type).toBe("replica:bridge:select-element")
-    expect(result.current.selectionMode).toBe("element")
+    expect(result.current.selecting).toBe(true)
     expect(onSelectionStart).toHaveBeenCalledTimes(1)
-
-    act(() => result.current.cancelSelection())
-    act(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "h" }))
-    })
-    expect(postedMessages.at(-1)?.type).toBe("replica:bridge:select-area")
-    expect(result.current.selectionMode).toBe("area")
-    expect(onSelectionStart).toHaveBeenCalledTimes(2)
 
     act(() => result.current.cancelSelection())
     act(() => {
@@ -1052,7 +1207,10 @@ describe("usePreviewBridge()", () => {
       input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "h" }))
       input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "c" }))
     })
-    expect(onSelectionStart).toHaveBeenCalledTimes(2)
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "h" }))
+    })
+    expect(onSelectionStart).toHaveBeenCalledTimes(1)
     input.remove()
 
     act(() => {
@@ -1070,38 +1228,19 @@ describe("usePreviewBridge()", () => {
       )
     })
     expect(postedMessages.at(-1)?.type).toBe("replica:bridge:select-element")
-    expect(result.current.selectionMode).toBe("element")
-    expect(onSelectionStart).toHaveBeenCalledTimes(3)
-
-    act(() => result.current.cancelSelection())
-    act(() => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          data: {
-            protocolVersion: 1,
-            requestId: "shortcut-request",
-            type: "replica:bridge:area-selection-requested",
-            payload: {},
-          },
-          origin: PREVIEW_ORIGIN,
-          source: frameWindow,
-        }),
-      )
-    })
-    expect(postedMessages.at(-1)?.type).toBe("replica:bridge:select-area")
-    expect(result.current.selectionMode).toBe("area")
-    expect(onSelectionStart).toHaveBeenCalledTimes(4)
+    expect(result.current.selecting).toBe(true)
+    expect(onSelectionStart).toHaveBeenCalledTimes(2)
 
     act(() => result.current.cancelSelection())
     expect(postedMessages.at(-1)?.type).toBe("replica:bridge:cancel-selection")
-    expect(result.current.selectionMode).toBeNull()
+    expect(result.current.selecting).toBe(false)
 
-    act(() => result.current.startElementSelection())
+    act(() => result.current.startSelection())
     const selectionMessage = postedMessages.find(
       (message) => message.type === "replica:bridge:select-element",
     )
     expect(selectionMessage?.requestId).toBe(REQUEST_ID)
-    expect(onSelectionStart).toHaveBeenCalledTimes(5)
+    expect(onSelectionStart).toHaveBeenCalledTimes(3)
 
     act(() => {
       window.dispatchEvent(
@@ -1139,7 +1278,7 @@ describe("usePreviewBridge()", () => {
 
     postMessage.mockClear()
     postedMessages.length = 0
-    act(() => result.current.startElementSelection())
+    act(() => result.current.startSelection())
     expect(postMessage).not.toHaveBeenCalled()
 
     act(() => result.current.handleFrameLoad())
@@ -1366,7 +1505,7 @@ describe("usePreviewBridge() with inline private playback", () => {
   it("drops the route and rejects anchors after the frame leaves the Build mount", () => {
     const { result, handshake, receive, commandId } = renderInline([ANCHOR_REFERENCE])
     const navigationId = handshake(PREVIEW_MOUNT)
-    act(() => result.current.startElementSelection())
+    act(() => result.current.startSelection())
     const selection = {
       protocolVersion: 1,
       requestId: commandId("replica:bridge:select-element"),

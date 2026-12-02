@@ -151,8 +151,8 @@ describe("App()", () => {
     )
     await screen.findByRole("button", { name: "Publish" })
     const frame = screen.getByTitle("Demo prototype")
-    fireEvent.click(screen.getByRole("button", { name: "Controls" }))
-    const controls = screen.getByRole("complementary", { name: "Controls" })
+    fireEvent.click(screen.getByRole("button", { name: "Options" }))
+    const controls = screen.getByRole("complementary", { name: "Options" })
     const theme = view.container.querySelector(".canvas-base")
     const browserTheme = screen
       .getByRole("navigation", { name: "Prototype navigation" })

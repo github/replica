@@ -1,11 +1,15 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto"
 import { once } from "node:events"
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises"
 import { createServer, request as httpRequest, type RequestListener } from "node:http"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { createApp } from "../../../create-app"
 import type { AzureBlobArtifactSettings } from "../../../integrations/azure-blob/create-azure-blob-artifact-storage/types"
+import { createPrivateArtifactReader } from "../../../integrations/filesystem/create-private-artifact-reader"
 import type {
   GitHubWorkflowArtifact,
   GitHubWorkflowRun,
@@ -28,6 +32,8 @@ import type { ArtifactStorage } from "../../artifacts/create-artifact-storage/ty
 import { extractDistPackage } from "../../build-artifacts/extract-dist-package"
 import { readBuildPreviewFile } from "../../build-preview/read-build-preview-file"
 import { createPrivatePreviewAuthority } from "../../private-preview/create-authority"
+import { createPrivatePreviewWriter } from "../../private-preview/create-private-preview-writer"
+import { readPrivatePreviewWriterSettings } from "../../private-preview/read-writer-settings"
 import {
   readerAuthorizePath,
   readerExchangePath,
@@ -336,6 +342,65 @@ async function listenBehindProxy(origin: string, app: RequestListener) {
 
 describe("importGitHubWorkflowRun", () => {
   describe("private preview publishing", () => {
+    it.runIf(process.platform === "linux")(
+      "keeps the ordinary Build when the filesystem destination is missing and publishes it on retry",
+      async () => {
+        const fixture = await createPrototypeFixture()
+        const { repositoryId, id } = fixture.run
+        const root = await mkdtemp(join(tmpdir(), "replica-private-preview-"))
+        onTestFinished(() => rm(root, { recursive: true, force: true }))
+        const ordinary = join(root, "artifacts")
+        const directory = join(root, "private-previews")
+        await mkdir(ordinary)
+        const settings = readPrivatePreviewWriterSettings({
+          ARTIFACT_STORAGE_PROVIDER: "filesystem",
+          ARTIFACT_STORAGE_DIRECTORY: ordinary,
+          HUB_PRIVATE_PREVIEW_WRITE_ENABLED: "true",
+          HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: String(repositoryId),
+          HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY: directory,
+        })
+        if (!settings) throw new Error("Missing test preview writer settings.")
+        const asset = Buffer.from([0, 255, 9])
+        fixture.packages.set(
+          distArtifactName,
+          privatePreviewPackage(`/previews/github/${repositoryId}/${id}/`, asset),
+        )
+
+        await expect(
+          fixture.importRun(undefined, createPrivatePreviewWriter(settings, String(repositoryId))),
+        ).rejects.toThrow("destination-unavailable")
+        const pending = await fixture.findBuild()
+        expect(pending).toMatchObject({ state: "successful", privatePreviewState: "pending" })
+
+        await mkdir(directory)
+        await fixture.importRun(
+          undefined,
+          createPrivatePreviewWriter(settings, String(repositoryId)),
+        )
+
+        const build = await fixture.findBuild()
+        expect(build).toMatchObject({
+          id: pending.id,
+          state: "successful",
+          privatePreviewState: "ready",
+        })
+        const served = build.artifacts.filter(({ path }) =>
+          ["dist/index.html", "dist/assets/app.bin"].includes(path),
+        )
+        expect((await readdir(directory)).sort()).toEqual(
+          served.map(({ storageKey }) => storageKey).sort(),
+        )
+        const assetKey = served.find(({ path }) => path === "dist/assets/app.bin")!.storageKey
+        await expect(
+          createPrivateArtifactReader(directory)(
+            assetKey,
+            asset.length,
+            new AbortController().signal,
+          ),
+        ).resolves.toEqual({ status: "ok", bytes: asset })
+      },
+    )
+
     it("serves the owning run's published Build only after a Hub handoff", async () => {
       const fixture = await createPrototypeFixture()
       const { repositoryId, id } = fixture.run

@@ -19,6 +19,7 @@ export function usePrototypeReview({
   selectedBuild,
   transport,
   reviewReadOnly = false,
+  optionsShortcut = false,
   filters: controlledFilters,
   onFiltersChange,
   selectedThreadId: controlledThreadId,
@@ -98,6 +99,7 @@ export function usePrototypeReview({
     onToggleSidebar: toggleSidebar,
     selectionBlocked: conversationDraftActive || reviewReadOnly,
     sidebarToggleBlocked: conversationDraftActive,
+    optionsShortcut,
   })
   const visibleThreads = useMemo(
     () =>
@@ -191,12 +193,8 @@ export function usePrototypeReview({
         }).point
     : null
 
-  function startElementSelection() {
-    bridge.startElementSelection()
-  }
-
-  function startAreaSelection() {
-    bridge.startAreaSelection()
+  function startSelection() {
+    bridge.startSelection()
   }
 
   function selectThread(thread: ReviewThread) {
@@ -252,8 +250,7 @@ export function usePrototypeReview({
     toggleSidebar,
     showPins,
     sidebarOpen,
-    startAreaSelection,
-    startElementSelection,
+    startSelection,
     threads,
     visibleThreads,
   }

@@ -112,7 +112,7 @@ describe("installReplicaPreviewBridge()", () => {
     expect(postMessage).not.toHaveBeenCalled()
   })
 
-  it.each(["prevent-default", "element", "area"])(
+  it.each(["prevent-default", "element"])(
     "does not forward Escape after a later window listener handles it with %s",
     async (action) => {
       const { parent, preview, postMessage } = bridgeWindow()
@@ -148,7 +148,7 @@ describe("installReplicaPreviewBridge()", () => {
   })
 
   it.each(["legacy", "scoped"])(
-    "keeps default-branch previews browse-only after a %s handshake",
+    "keeps default-branch previews browse-only except for O after a %s handshake",
     (handshake) => {
       const { parent, preview, postMessage } = bridgeWindow({ reviewEnabled: false })
       const request =
@@ -183,11 +183,25 @@ describe("installReplicaPreviewBridge()", () => {
         preview.dispatchEvent(event)
         expect(event.defaultPrevented).toBe(false)
       }
-      expect(applicationShortcut).toHaveBeenCalledTimes(3)
+      const withoutOptions = new preview.KeyboardEvent("keydown", { key: "o", cancelable: true })
+      preview.dispatchEvent(withoutOptions)
+      expect(withoutOptions.defaultPrevented).toBe(false)
       expect(postMessage).not.toHaveBeenCalled()
+      dispatchMessage(
+        preview,
+        parent,
+        message("replica:bridge:set-options-shortcut", { enabled: true }),
+      )
+      const options = new preview.KeyboardEvent("keydown", { key: "o", cancelable: true })
+      preview.dispatchEvent(options)
+      expect(options.defaultPrevented).toBe(true)
+      expect(applicationShortcut).toHaveBeenCalledTimes(4)
+      expect(postedMessages(postMessage)).toEqual([
+        expect.objectContaining({ type: "replica:bridge:options-toggle-requested" }),
+      ])
+      postMessage.mockClear()
 
       dispatchMessage(preview, parent, message("replica:bridge:select-element"))
-      dispatchMessage(preview, parent, message("replica:bridge:select-area"))
       dispatchMessage(
         preview,
         parent,
@@ -905,14 +919,16 @@ describe("installReplicaPreviewBridge()", () => {
     expect(highlight?.style.opacity).toBe("1")
     expect(highlight?.style.transition).toBe("opacity 200ms ease-out")
 
-    button.dispatchEvent(
-      new preview.MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 45,
-        clientY: 46,
-      }),
+    const buttonClick = vi.fn()
+    button.addEventListener("click", buttonClick)
+    button.dispatchEvent(pointerEvent(preview, "pointerdown", 45, 46))
+    expect(postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "replica:bridge:element-selected" }),
+      expect.anything(),
     )
+    button.dispatchEvent(pointerEvent(preview, "pointerup", 47, 48))
+    button.dispatchEvent(new preview.MouseEvent("click", { bubbles: true, cancelable: true }))
+    expect(buttonClick).not.toHaveBeenCalled()
 
     const selected = postedMessages(postMessage).at(-1)
     expect(selected).toMatchObject({
@@ -950,7 +966,7 @@ describe("installReplicaPreviewBridge()", () => {
     expect(preview.document.documentElement.style.cursor).toBe("wait")
   })
 
-  it("draws and clears one bounded area with sampled element context", () => {
+  it("turns a comment press dragged past the threshold into one bounded area", () => {
     const { parent, postMessage, preview } = bridgeWindow()
     const button = preview.document.createElement("button")
     button.id = "save"
@@ -972,7 +988,7 @@ describe("installReplicaPreviewBridge()", () => {
       value: () => [button],
     })
 
-    dispatchMessage(preview, parent, message("replica:bridge:select-area"))
+    dispatchMessage(preview, parent, message("replica:bridge:select-element"))
     button.dispatchEvent(pointerEvent(preview, "pointerdown", 20, 40))
     button.dispatchEvent(pointerEvent(preview, "pointermove", 80, 70))
     button.dispatchEvent(pointerEvent(preview, "pointerup", 120, 100))
@@ -985,8 +1001,10 @@ describe("installReplicaPreviewBridge()", () => {
           kind: "area",
           path: [
             { x: 0, y: 0 },
-            { x: 0.6, y: 0.5 },
+            { x: 1, y: 0 },
             { x: 1, y: 1 },
+            { x: 0, y: 1 },
+            { x: 0, y: 0 },
           ],
           rect: { x: 20, y: 40, width: 100, height: 60 },
           elements: [
@@ -1004,26 +1022,101 @@ describe("installReplicaPreviewBridge()", () => {
       "[data-replica-bridge='area-highlight']",
     )
     expect(outline?.style.opacity).toBe("1")
-
-    dispatchMessage(preview, parent, message("replica:bridge:clear-selection"))
-
-    expect(outline?.style.opacity).toBe("0")
   })
 
-  it("requests element selection with C and area selection with H", () => {
-    const { postMessage, preview } = bridgeWindow()
+  it.each([
+    [20, 7],
+    [7, 20],
+  ])("rejects a region only %s by %s pixels despite a wider intermediate drag", (width, height) => {
+    const { parent, postMessage, preview } = bridgeWindow()
+    const button = preview.document.createElement("button")
+    button.id = "save"
+    preview.document.body.append(button)
+
+    dispatchMessage(preview, parent, message("replica:bridge:select-element"))
+    button.dispatchEvent(pointerEvent(preview, "pointerdown", 20, 40))
+    button.dispatchEvent(pointerEvent(preview, "pointermove", 80, 90))
+    button.dispatchEvent(pointerEvent(preview, "pointerup", 20 + width, 40 + height))
+
+    expect(postedMessages(postMessage).at(-1)).toMatchObject({
+      type: "replica:bridge:selection-failed",
+      payload: { reason: "area-too-small" },
+    })
+  })
+
+  it("cancels an active selection with C and leaves O to prototype menus, dialogs and shadow fields", () => {
+    const { parent, postMessage, preview } = bridgeWindow()
+    preview.document.body.innerHTML = `
+      <div role="menu"><button id="menu-item">Item</button></div>
+      <dialog open><button id="dialog-button">Close</button></dialog>
+      <div id="host"></div>
+    `
+    const shadowInput = preview.document.createElement("input")
+    preview.document.getElementById("host")!.attachShadow({ mode: "open" }).append(shadowInput)
+    dispatchMessage(preview, parent, message("replica:bridge:request-ready"))
+    dispatchMessage(
+      preview,
+      parent,
+      message("replica:bridge:set-options-shortcut", { enabled: true }),
+    )
+    postMessage.mockClear()
+
+    for (const target of [
+      preview.document.getElementById("menu-item")!,
+      preview.document.getElementById("dialog-button")!,
+      shadowInput,
+    ]) {
+      const options = new preview.KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        key: "o",
+      })
+      target.dispatchEvent(options)
+      expect(options.defaultPrevented).toBe(false)
+    }
+    expect(postMessage).not.toHaveBeenCalled()
+
+    dispatchMessage(preview, parent, message("replica:bridge:select-element"))
+    expect(preview.document.documentElement.style.cursor).toBe("crosshair")
+    postMessage.mockClear()
+    const cancel = new preview.KeyboardEvent("keydown", {
+      bubbles: true,
+      cancelable: true,
+      key: "c",
+    })
+    preview.document.dispatchEvent(cancel)
+    expect(cancel.defaultPrevented).toBe(true)
+    expect(postedMessages(postMessage).map((entry) => (entry as { type: string }).type)).toEqual([
+      "replica:bridge:selection-cancelled",
+    ])
+    expect(preview.document.documentElement.style.cursor).toBe("")
+  })
+
+  it("requests selection with C, the sidebar with Shift+C, and options with O, and ignores H", () => {
+    const { parent, postMessage, preview } = bridgeWindow()
     const button = preview.document.createElement("button")
     const input = preview.document.createElement("input")
     preview.document.body.append(button)
 
-    preview.document.dispatchEvent(
-      new preview.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "h" }),
-    )
-    expect(postedMessages(postMessage).at(-1)).toMatchObject({
-      type: "replica:bridge:area-selection-requested",
-    })
-
+    for (const key of ["c", "o"]) {
+      const beforeHandshake = new preview.KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key,
+      })
+      preview.document.dispatchEvent(beforeHandshake)
+      expect(beforeHandshake.defaultPrevented).toBe(false)
+    }
+    expect(postMessage).not.toHaveBeenCalled()
+    dispatchMessage(preview, parent, message("replica:bridge:request-ready"))
     postMessage.mockClear()
+
+    const h = new preview.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "h" })
+    preview.document.dispatchEvent(h)
+    expect(h.defaultPrevented).toBe(false)
+    expect(postMessage).not.toHaveBeenCalled()
+
     preview.document.dispatchEvent(
       new preview.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "c" }),
     )
@@ -1031,6 +1124,7 @@ describe("installReplicaPreviewBridge()", () => {
       type: "replica:bridge:element-selection-requested",
     })
 
+    dispatchMessage(preview, parent, message("replica:bridge:select-element"))
     postMessage.mockClear()
     preview.document.dispatchEvent(
       new preview.KeyboardEvent("keydown", {
@@ -1042,6 +1136,21 @@ describe("installReplicaPreviewBridge()", () => {
     )
     expect(postedMessages(postMessage).at(-1)).toMatchObject({
       type: "replica:bridge:sidebar-toggle-requested",
+    })
+    expect(preview.document.documentElement.style.cursor).toBe("crosshair")
+    dispatchMessage(preview, parent, message("replica:bridge:cancel-selection"))
+
+    dispatchMessage(
+      preview,
+      parent,
+      message("replica:bridge:set-options-shortcut", { enabled: true }),
+    )
+    postMessage.mockClear()
+    preview.document.dispatchEvent(
+      new preview.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "o" }),
+    )
+    expect(postedMessages(postMessage).at(-1)).toMatchObject({
+      type: "replica:bridge:options-toggle-requested",
     })
 
     postMessage.mockClear()
@@ -1073,70 +1182,120 @@ describe("installReplicaPreviewBridge()", () => {
     expect(postMessage).not.toHaveBeenCalled()
   })
 
-  it("rejects an accidental area tap", () => {
+  it("treats a press that stays within the drag threshold as an element comment", () => {
     const { parent, postMessage, preview } = bridgeWindow()
     const button = preview.document.createElement("button")
+    button.id = "save"
+    button.getBoundingClientRect = () => ({
+      bottom: 72,
+      height: 32,
+      left: 20,
+      right: 120,
+      top: 40,
+      width: 100,
+      x: 20,
+      y: 40,
+      toJSON: () => ({}),
+    })
     preview.document.body.append(button)
 
-    dispatchMessage(preview, parent, message("replica:bridge:select-area"))
+    dispatchMessage(preview, parent, message("replica:bridge:select-element"))
     button.dispatchEvent(pointerEvent(preview, "pointerdown", 20, 40))
-    button.dispatchEvent(pointerEvent(preview, "pointerup", 22, 42))
+    button.dispatchEvent(pointerEvent(preview, "pointermove", 25, 44))
+    button.dispatchEvent(pointerEvent(preview, "pointerup", 25, 44))
 
     expect(postedMessages(postMessage).at(-1)).toMatchObject({
-      type: "replica:bridge:selection-failed",
-      payload: { reason: "area-too-small" },
+      type: "replica:bridge:element-selected",
+      payload: { anchor: { selector: "#save" } },
     })
+    expect(
+      preview.document.querySelector<SVGElement>("[data-replica-bridge='area-highlight']")?.style
+        .opacity ?? "0",
+    ).toBe("0")
   })
 
-  it("bounds freehand paths and cleans closed shapes when Shift is held", () => {
-    const { parent, postMessage, preview } = bridgeWindow()
-    const surface = preview.document.createElement("div")
-    preview.document.body.append(surface)
-    Object.defineProperty(preview.document, "elementsFromPoint", { value: () => [] })
+  it.each([
+    {
+      start: [110, 90],
+      end: [10, 10],
+      rect: { x: 10, y: 10, width: 100, height: 80 },
+      outline: "70,60 110,60 110,90 70,90 70,60",
+    },
+    {
+      start: [10, 10],
+      end: [18, 18],
+      rect: { x: 10, y: 10, width: 8, height: 8 },
+      outline: "10,10 70,10 70,60 10,60 10,10",
+    },
+  ] as const)(
+    "draws a closed rectangle from $start to $end regardless of the stroke",
+    ({ start, end, rect, outline }) => {
+      const { parent, postMessage, preview } = bridgeWindow()
+      const surface = preview.document.createElement("div")
+      preview.document.body.append(surface)
+      Object.defineProperty(preview.document, "elementsFromPoint", { value: () => [] })
 
-    dispatchMessage(preview, parent, message("replica:bridge:select-area"))
-    surface.dispatchEvent(pointerEvent(preview, "pointerdown", 10, 50))
-    for (let index = 1; index < 200; index += 1) {
-      surface.dispatchEvent(
-        pointerEvent(preview, "pointermove", 10 + index, 50 + Math.sin(index) * 10),
-      )
-    }
-    surface.dispatchEvent(pointerEvent(preview, "pointerup", 210, 50))
+      dispatchMessage(preview, parent, message("replica:bridge:select-element"))
+      surface.dispatchEvent(pointerEvent(preview, "pointerdown", start[0], start[1]))
+      surface.dispatchEvent(pointerEvent(preview, "pointermove", 300, 200))
+      surface.dispatchEvent(pointerEvent(preview, "pointermove", 70, 60, true))
+      expect(
+        preview.document
+          .querySelector("[data-replica-bridge='area-highlight'] polyline")
+          ?.getAttribute("points"),
+      ).toBe(outline)
+      surface.dispatchEvent(pointerEvent(preview, "pointerup", end[0], end[1], true))
 
-    const freehandMessage = PREVIEW_BRIDGE_MESSAGE_SCHEMA.parse(postedMessages(postMessage).at(-1))
-    expect(freehandMessage).toMatchObject({ type: "replica:bridge:area-selected" })
-    if (freehandMessage.type !== "replica:bridge:area-selected") {
-      throw new Error("Expected an area selection")
-    }
-    expect(freehandMessage.payload.anchor.path).toHaveLength(160)
-
-    dispatchMessage(preview, parent, message("replica:bridge:clear-selection"))
-    dispatchMessage(preview, parent, message("replica:bridge:select-area"))
-    surface.dispatchEvent(pointerEvent(preview, "pointerdown", 10, 10))
-    surface.dispatchEvent(pointerEvent(preview, "pointermove", 60, 10, true))
-    surface.dispatchEvent(pointerEvent(preview, "pointermove", 110, 10, true))
-    surface.dispatchEvent(pointerEvent(preview, "pointermove", 110, 35, true))
-    surface.dispatchEvent(pointerEvent(preview, "pointermove", 110, 60, true))
-    surface.dispatchEvent(pointerEvent(preview, "pointermove", 60, 60, true))
-    surface.dispatchEvent(pointerEvent(preview, "pointermove", 10, 60, true))
-    surface.dispatchEvent(pointerEvent(preview, "pointermove", 10, 35, true))
-    surface.dispatchEvent(pointerEvent(preview, "pointerup", 10, 10, true))
-
-    expect(postedMessages(postMessage).at(-1)).toMatchObject({
-      type: "replica:bridge:area-selected",
-      payload: {
-        anchor: {
-          path: [
-            { x: 0, y: 0 },
-            { x: 1, y: 0 },
-            { x: 1, y: 1 },
-            { x: 0, y: 1 },
-            { x: 0, y: 0 },
-          ],
+      const selected = PREVIEW_BRIDGE_MESSAGE_SCHEMA.parse(postedMessages(postMessage).at(-1))
+      expect(selected).toMatchObject({
+        type: "replica:bridge:area-selected",
+        payload: {
+          anchor: {
+            rect,
+            path: [
+              { x: 0, y: 0 },
+              { x: 1, y: 0 },
+              { x: 1, y: 1 },
+              { x: 0, y: 1 },
+              { x: 0, y: 0 },
+            ],
+          },
         },
-      },
-    })
-  })
+      })
+    },
+  )
+
+  it.each(["Escape", "pointercancel"])(
+    "cancels a rectangle with %s without saving a region",
+    (action) => {
+      const { parent, postMessage, preview } = bridgeWindow()
+      const surface = preview.document.createElement("div")
+      preview.document.body.append(surface)
+      dispatchMessage(preview, parent, message("replica:bridge:select-element"))
+      surface.dispatchEvent(pointerEvent(preview, "pointerdown", 10, 10))
+      surface.dispatchEvent(pointerEvent(preview, "pointermove", 100, 100))
+      if (action === "Escape") {
+        preview.document.dispatchEvent(
+          new preview.KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      } else {
+        surface.dispatchEvent(pointerEvent(preview, "pointercancel", 100, 100))
+      }
+      surface.dispatchEvent(pointerEvent(preview, "pointerup", 100, 100))
+      expect(postedMessages(postMessage)).toEqual([
+        expect.objectContaining({ type: "replica:bridge:selection-cancelled" }),
+      ])
+      expect(preview.document.documentElement.style.cursor).toBe("")
+      expect(
+        preview.document.querySelector<SVGElement>("[data-replica-bridge='area-highlight']")?.style
+          .opacity,
+      ).toBe("0")
+    },
+  )
 
   it("reports pushState, replaceState, popstate, and hashchange routes", () => {
     const { postMessage, preview } = bridgeWindow()
@@ -1312,6 +1471,13 @@ describe("installReplicaPreviewBridge()", () => {
 
   it("resolves original, moved, changed, and missing area anchors without guessing", () => {
     const { parent, postMessage, preview } = bridgeWindow()
+    const savedFreehand = areaAnchor({
+      path: [
+        { x: 0, y: 0 },
+        { x: 0.4, y: 0.7 },
+        { x: 1, y: 1 },
+      ],
+    })
     const button = preview.document.createElement("button")
     button.id = "save"
     button.setAttribute("aria-label", "Save")
@@ -1351,8 +1517,8 @@ describe("installReplicaPreviewBridge()", () => {
       message("replica:bridge:resolve-anchors", {
         replace: true,
         anchors: [
-          { commentId: 1, originBuild: true, anchor: areaAnchor() },
-          { commentId: 2, originBuild: false, anchor: areaAnchor() },
+          { commentId: 1, originBuild: true, anchor: savedFreehand },
+          { commentId: 2, originBuild: false, anchor: savedFreehand },
           {
             commentId: 3,
             originBuild: false,

@@ -74,6 +74,7 @@ function TemplateScreen({ loaderData }: { loaderData: ProductTemplateResponse })
     previewTheme: resolvedColorMode,
     anchors: EMPTY_ANCHORS,
     reviewEnabled: false,
+    optionsShortcut: Boolean(pageData.controlsIdentity),
   })
   const viewer = usePrototypeViewerUrl({
     selectedBuild: pageData.selectedBuild,
