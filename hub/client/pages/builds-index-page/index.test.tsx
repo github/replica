@@ -47,6 +47,27 @@ const PAGE_DATA: BuildsIndexPageData = {
 }
 
 describe("BuildsIndexPage()", () => {
+  it("copies an inline-playback Build's link without full screen", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    render(
+      <BuildsIndexPage
+        data={{
+          ...PAGE_DATA,
+          builds: [{ ...PAGE_DATA.builds[0]!, fullScreenAvailable: false }],
+        }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy link to Build 2" }))
+
+    expect(await screen.findByRole("button", { name: "Link to Build 2 copied" })).toBeVisible()
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+      new URL("/repositories/2001/prototypes/1?build=2", window.location.href).href,
+    )
+  })
+
   it("links to the exact Build when its link can't be copied", async () => {
     const writeText = vi.fn().mockRejectedValue(new Error("Clipboard unavailable"))
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })

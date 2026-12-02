@@ -46,7 +46,10 @@ function exportLinkState(
 
 export function productShareLinksData(
   workspace: WorkspaceResponse,
-  response: ProductSharingResponse,
+  response: ProductSharingResponse & {
+    /** Set when only the internal link could load: sharing is off or the viewer can't manage it. */
+    publicLinksUnavailable?: "disabled" | "forbidden" | "unavailable"
+  },
   search: URLSearchParams,
   origin: string,
 ): ShareLinksIndexPageData {
@@ -96,7 +99,17 @@ export function productShareLinksData(
     internalCopyLabel: "Copy internal prototype link",
     internalOpenLabel: "Open internal prototype link",
     internalUnavailableLabel: "Internal prototype link unavailable.",
+    // Hub opens any successful Build, including ones that can't have public links.
+    internalLink:
+      selectedBuild?.state === "successful"
+        ? {
+            path: resourcePath(base, { build: selectedBuild.number }),
+            fullScreenAvailable: Boolean(selectedBuild.previewUrl),
+          }
+        : undefined,
     fullScreenPreviewLabel: "Full screen preview",
+    fullScreenUnavailableLabel:
+      "This Build plays inside Hub, so its link always opens with Hub's interface.",
     externalHeading: "External links",
     externalDescription:
       "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
@@ -156,11 +169,16 @@ export function productShareLinksData(
     managementBuildNumber: selected?.number,
     publicSharingEnabled: response.enabled,
     disabledLabel:
-      "Public sharing is disabled for this Hub. No public links can be created or opened. A Hub administrator must explicitly enable sharing; previously revoked links never return.",
+      response.publicLinksUnavailable === "forbidden"
+        ? "Public share links can be viewed and created only by people with write access to this repository who signed in with GitHub."
+        : response.publicLinksUnavailable === "unavailable"
+          ? "Public share links aren't available for this prototype on this Hub."
+          : "Public sharing is disabled for this Hub. No public links can be created or opened. A Hub administrator must explicitly enable sharing; previously revoked links never return.",
     canManage: response.canManage,
     openInNewTab: false,
-    readOnlyLabel:
-      "You can view share links, but you do not have permission to create or delete them.",
+    readOnlyLabel: response.publicLinksUnavailable
+      ? undefined
+      : "You can view share links, but you do not have permission to create or delete them.",
     shareLinks: active.map((link) => ({
       id: link.id,
       label: link.label,

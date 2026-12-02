@@ -33,11 +33,12 @@ export function ShareLinksIndexPage({
   busy?: boolean
 }) {
   const fullScreenPreviewId = useId()
+  const internal = data.internalLink
   const internalUrl =
-    data.selectedBuild && data.closePath && !controlSettings?.blocked
+    internal && !controlSettings?.blocked
       ? withViewMode(
-          withControlQuery(data.closePath, controlSettings?.query ?? ""),
-          previewPreference?.fullScreenPreview ?? true,
+          withControlQuery(internal.path, controlSettings?.query ?? ""),
+          internal.fullScreenAvailable && (previewPreference?.fullScreenPreview ?? true),
         )
       : null
   return (
@@ -74,7 +75,11 @@ export function ShareLinksIndexPage({
                     description={data.internalOpenLabel}
                   />
                 </div>
-                {previewPreference ? (
+                {!internal?.fullScreenAvailable ? (
+                  <Text as="p" className="share-links__group-description">
+                    {data.fullScreenUnavailableLabel}
+                  </Text>
+                ) : previewPreference ? (
                   <FormControl id={fullScreenPreviewId}>
                     <Checkbox
                       checked={previewPreference.fullScreenPreview}
@@ -83,7 +88,9 @@ export function ShareLinksIndexPage({
                     <FormControl.Label>{data.fullScreenPreviewLabel}</FormControl.Label>
                   </FormControl>
                 ) : null}
-                {previewPreference?.error ? <p role="alert">{previewPreference.error}</p> : null}
+                {internal?.fullScreenAvailable && previewPreference?.error ? (
+                  <p role="alert">{previewPreference.error}</p>
+                ) : null}
               </>
             ) : (
               <p role="status">{data.internalUnavailableLabel}</p>

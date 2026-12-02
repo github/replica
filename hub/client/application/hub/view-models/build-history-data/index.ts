@@ -29,7 +29,6 @@ export function buildHistoryData(
 
   return {
     ...workspaceData,
-    shareLinksPath: data.prototype.canManageShareLinks ? workspaceData.shareLinksPath : undefined,
     builds: data.builds.map((build) => {
       const githubAuthor =
         build.commitAuthorProvider === undefined || build.commitAuthorProvider === "github"
@@ -58,6 +57,8 @@ export function buildHistoryData(
         commitSha: build.commitSha,
         createdAt: build.createdAt,
         createdLabel: `Added to Hub ${formatBuildTime(build.createdAt)}`,
+        // Inline private playback has no full-screen view.
+        fullScreenAvailable: Boolean(build.previewUrl),
         number: build.number,
         numberLabel: `Build ${build.number}`,
         path:

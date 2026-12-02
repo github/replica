@@ -26,16 +26,8 @@ export function prototypeShowData(
     search,
     surface: "preview",
   })
-  const repositoryCapabilities = workspace.repositories.find(
-    ({ id }) => id === data.repository.id,
-  )?.capabilities
-
   return {
     ...workspaceData,
-    shareLinksPath:
-      (data.prototype.canManageShareLinks ?? repositoryCapabilities?.manageSharing)
-        ? workspaceData.shareLinksPath
-        : undefined,
     buildPinned: search.has("build"),
     controlsIdentity: data.controlsIdentity,
     prototypeName: data.prototype.name,

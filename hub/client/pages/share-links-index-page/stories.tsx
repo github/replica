@@ -38,7 +38,10 @@ const data: ShareLinksIndexPageData = {
   internalCopyLabel: "Copy internal prototype link",
   internalOpenLabel: "Open internal prototype link",
   internalUnavailableLabel: "Internal prototype link unavailable.",
+  internalLink: { path: "/repositories/2001/prototypes/1?build=1", fullScreenAvailable: true },
   fullScreenPreviewLabel: "Full screen preview",
+  fullScreenUnavailableLabel:
+    "This Build plays inside Hub, so its link always opens with Hub's interface.",
   externalHeading: "External links",
   externalDescription:
     "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
@@ -88,6 +91,7 @@ export const NoBuild: Story = {
       buildOptions: [],
       closePath: "/repositories/2001/prototypes/1",
       selectedBuild: undefined,
+      internalLink: undefined,
       shareLinksLabel: undefined,
       shareLinksPath: undefined,
     },
@@ -135,6 +139,31 @@ export const WithHubInterface: Story = {
       fullScreenPreview: false,
       error: "This setting could not be saved. It will only apply to this link.",
       onChange: fn(),
+    },
+  },
+}
+
+export const InlinePlayback: Story = {
+  name: "Internal link for inline private playback",
+  args: {
+    data: {
+      ...data,
+      buildOptions: [],
+      selectedBuild: undefined,
+      internalLink: { path: "/repositories/2001/prototypes/1?build=1", fullScreenAvailable: false },
+    },
+  },
+}
+
+export const ViewerWithoutWriteAccess: Story = {
+  name: "Internal link for a viewer without write access",
+  args: {
+    data: {
+      ...data,
+      publicSharingEnabled: false,
+      canManage: false,
+      disabledLabel:
+        "Public share links can be viewed and created only by people with write access to this repository who signed in with GitHub.",
     },
   },
 }
