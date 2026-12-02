@@ -1,4 +1,4 @@
-import { previewCookieName } from "../preview-cookie-name/index.ts"
+import { previewCookieName } from "../constants.ts"
 
 export function createPreviewCookie(input: { value: string; expiresAt: Date }): string {
   return [

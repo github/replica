@@ -13,7 +13,7 @@ import { readSharePreviewSession } from "../../../../domains/public-sharing/read
 import {
   previewCookieName,
   sharePreviewCookieName,
-} from "../../../../integrations/express/preview-cookie-name/index.ts"
+} from "../../../../integrations/express/constants.ts"
 import { readCookie } from "../../../../integrations/express/read-cookie/index.ts"
 import { trackResponseReservations } from "../../../../integrations/express/track-response-reservations/index.ts"
 import type { BuildPreviewRouteDependencies } from "../../types.ts"

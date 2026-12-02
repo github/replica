@@ -1,4 +1,4 @@
-import { sharePreviewCookieName } from "../preview-cookie-name/index.ts"
+import { sharePreviewCookieName } from "../constants.ts"
 
 export function createSharePreviewCookie(input: { value: string; expiresAt: Date }) {
   return [
