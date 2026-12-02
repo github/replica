@@ -90,6 +90,27 @@ async function advanceThread(
   return updated.count === 1
 }
 
+function countPrototypeComments(
+  transaction: Transaction,
+  repositoryId: string,
+  prototypeId: string,
+) {
+  return transaction.reviewComment.count({ where: { thread: { repositoryId, prototypeId } } })
+}
+
+async function hasCommentCapacity(
+  transaction: Transaction,
+  input: Mutation,
+  repository: Repository,
+) {
+  // The row lock queues additions per prototype; serializable retries recount after a stale snapshot.
+  await transaction.$queryRaw`
+    SELECT "id" FROM "prototypes" WHERE "id" = ${input.prototypeId}::uuid FOR UPDATE
+  `
+  const count = await countPrototypeComments(transaction, repository.id, input.prototypeId)
+  return count < maximumPrototypeReviewComments
+}
+
 export function createReviewCommentRepository(database: Database) {
   function mutate(
     input: Mutation,
@@ -136,9 +157,7 @@ export function createReviewCommentRepository(database: Database) {
             select: { id: true },
           })
           if (!prototype) return failure("prototype_not_found")
-          const count = await transaction.reviewComment.count({
-            where: { thread: { repositoryId, prototypeId } },
-          })
+          const count = await countPrototypeComments(transaction, repositoryId, prototypeId)
           if (count > maximumPrototypeReviewComments) return failure("collection_too_large")
           const threads = await transaction.reviewThread.findMany({
             where: { repositoryId, prototypeId },
@@ -177,6 +196,9 @@ export function createReviewCommentRepository(database: Database) {
           select: { id: true },
         })
         if (!build) return failure("build_not_found")
+        if (!(await hasCommentCapacity(transaction, input, repository))) {
+          return failure("collection_full")
+        }
         const thread = await transaction.reviewThread.create({
           data: {
             repositoryId: repository.id,
@@ -204,6 +226,9 @@ export function createReviewCommentRepository(database: Database) {
         if (!root) return failure("thread_not_found")
         if (root.deletedAt) return failure("thread_deleted")
         if (root.thread.resolvedAt) return failure("thread_closed")
+        if (!(await hasCommentCapacity(transaction, input, repository))) {
+          return failure("collection_full")
+        }
         if (!(await advanceThread(transaction, root.thread))) return failure("conflict")
         const comment = await transaction.reviewComment.create({
           data: {

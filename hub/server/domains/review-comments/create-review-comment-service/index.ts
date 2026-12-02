@@ -20,6 +20,11 @@ import type { ReviewCommentService, ReviewMentionRecipient, ReviewMutationScope 
 
 function persistenceError(reason: ReviewPersistenceFailure): ReviewCommentError {
   switch (reason) {
+    case "collection_full":
+      return new ReviewCommentError(
+        "unprocessable",
+        "This prototype has reached the review collection limit of 5,000 comments.",
+      )
     case "collection_too_large":
       return new ReviewCommentError(
         "unprocessable",

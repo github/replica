@@ -3,7 +3,7 @@ import { z } from "zod"
 
 import type { CurrentSessionDependencies } from "../../../../../auth/types.ts"
 import type { ReviewRouteDependencies } from "../../../../../product/types.ts"
-import { createCollaborationHandlers } from "../../../../../review-comments/collaboration-handlers/index.ts"
+import { handleReviewRequest } from "../../../../../review-comments/handle-review-request/index.ts"
 import { readReviewIdentifiers } from "../../../../../review-comments/read-review-identifiers/index.ts"
 import { presentReviewThreadComments } from "../../../../../review-comments/present-review-thread-comments/index.ts"
 
@@ -13,7 +13,9 @@ export function post(
   session: CurrentSessionDependencies,
   review: ReviewRouteDependencies,
 ): RequestHandler {
-  return createCollaborationHandlers(session, review).handle(
+  return handleReviewRequest(
+    session,
+    review,
     "change",
     async (input, request) => {
       const identifiers = readReviewIdentifiers(request, ["threadId"])

@@ -104,48 +104,92 @@ function createTestReviewService() {
   }
 }
 
+async function seedReviewThread(
+  repositoryId: string,
+  prototype: { id: string },
+  build: { id: string },
+  actor: { userId: string; login: string },
+  replies: number,
+) {
+  const thread = await prisma.reviewThread.create({
+    data: { repositoryId, prototypeId: prototype.id, buildId: build.id, anchor },
+  })
+  const author = { authorId: actor.userId, authorLogin: actor.login, body: "Feedback." }
+  const root = await prisma.reviewComment.create({ data: { threadId: thread.id, ...author } })
+  await prisma.reviewComment.createMany({
+    data: Array.from({ length: replies }, () => ({
+      threadId: thread.id,
+      rootId: root.id,
+      ...author,
+    })),
+  })
+  return root
+}
+
 describe("bounded review collections", () => {
+  it("rejects new threads and replies once a prototype holds 5,000 comments", async () => {
+    const repository = await createRepository()
+    const { prototype, build } = await createReviewablePrototype(repository.id, "full-review")
+    const actor = await createUser("reviewer", null)
+    const first = await seedReviewThread(repository.id, prototype, build, actor, 4_997)
+    const second = await seedReviewThread(repository.id, prototype, build, actor, 0)
+    const service = createTestReviewService()
+    function reply(root: { publicId: number }) {
+      return service.createReply({
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        threadId: root.publicId,
+        body: "Another reply.",
+        actor,
+      })
+    }
+
+    const concurrent = await Promise.allSettled([reply(first), reply(second)])
+
+    expect(concurrent.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
+    expect(concurrent.find(({ status }) => status === "rejected")).toMatchObject({
+      reason: { code: "unprocessable" },
+    })
+    await expect(reply(first)).rejects.toMatchObject({ code: "unprocessable" })
+    await expect(
+      service.createThread({
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        buildNumber: 1,
+        body: "A new thread.",
+        anchor,
+        actor,
+      }),
+    ).rejects.toMatchObject({ code: "unprocessable" })
+    await expect(
+      prisma.reviewComment.count({ where: { thread: { prototypeId: prototype.id } } }),
+    ).resolves.toBe(5_000)
+    await expect(service.listPrototypeThreads(repository.id, prototype.id)).resolves.toHaveLength(2)
+  })
+
   it("refuses an oversized collection before loading message bodies", async () => {
     const repository = await createRepository()
     const { prototype, build } = await createReviewablePrototype(repository.id, "large-review")
     const actor = await createUser("reviewer", null)
-    const thread = await prisma.reviewThread.create({
-      data: { repositoryId: repository.id, prototypeId: prototype.id, buildId: build.id, anchor },
-    })
-    const root = await prisma.reviewComment.create({
-      data: {
-        threadId: thread.id,
-        authorId: actor.userId,
-        authorLogin: actor.login,
-        body: "Feedback.",
+    await seedReviewThread(repository.id, prototype, build, actor, 5_000)
+    const queries: string[] = []
+    const observed = prisma.$extends({
+      query: {
+        $allOperations({ model, operation, args, query }) {
+          queries.push(`${model ?? "$"}.${operation}`)
+          return query(args)
+        },
       },
     })
-    await prisma.reviewComment.createMany({
-      data: Array.from({ length: 4_999 }, () => ({
-        threadId: thread.id,
-        rootId: root.id,
-        authorId: actor.userId,
-        authorLogin: actor.login,
-        body: "Feedback.",
-      })),
-    })
-    const service = createTestReviewService()
-    await expect(service.listPrototypeThreads(repository.id, prototype.id)).resolves.toHaveLength(1)
-    await prisma.reviewComment.create({
-      data: {
-        threadId: thread.id,
-        rootId: root.id,
-        authorId: actor.userId,
-        authorLogin: actor.login,
-        body: "One more reply.",
-      },
-    })
-    const findMany = vi.spyOn(prisma.reviewThread, "findMany")
+    // Query-only observation preserves delegates, but Prisma's extension types differ.
+    const database = observed as unknown as Parameters<typeof createReviewCommentService>[0]
+    const service = createReviewCommentService(database, () => Promise.resolve(true))
 
-    await expect(
-      createTestReviewService().listPrototypeThreads(repository.id, prototype.id),
-    ).rejects.toMatchObject({ code: "unprocessable" })
-    expect(findMany).not.toHaveBeenCalled()
+    await expect(service.listPrototypeThreads(repository.id, prototype.id)).rejects.toMatchObject({
+      code: "unprocessable",
+    })
+    expect(queries).toContain("ReviewComment.count")
+    expect(queries).not.toContain("ReviewThread.findMany")
   })
 })
 

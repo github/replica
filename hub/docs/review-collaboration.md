@@ -35,7 +35,9 @@ The product review surface uses these authenticated JSON routes:
 
 Reads and mutations retain the existing flat `comments` response contract used by the review client. Root records also carry ordered resolution history for backend consumers; the retained client ignores fields it does not present. Expected failures use `401` for no live session, `403` for another user's message, `404` for inaccessible or cross-scope records, `409` for concurrent changes, and `422` for invalid content or a thread state that rejects the requested change.
 
-The collection read refuses prototypes with more than 5,000 comments, including replies and deleted messages, with `422`. It never returns a truncated collection as complete.
+The collection read refuses prototypes with more than 5,000 comments, including replies and deleted messages, with `422`. It never returns a truncated collection as complete. Deleted messages count because the read still returns them as placeholders.
+
+Starting a thread or adding a reply is rejected with `422` once the prototype already holds 5,000 comments, so a prototype cannot grow past the readable limit. Hub queues additions per prototype and recounts inside the saving transaction. Deleting a message does not free capacity. A prototype that exceeded the limit before this check existed stays unreadable through this API; there is no paginated read or recovery path yet.
 
 The retained prototype screen loads this API directly. A conversation starts from an element or area anchor supplied by the preview bridge and records the selected successful Build number. The bridge runs in legacy Build previews and in [inline private playback](build-previews.md#inline-review). Opening a thread saved on another page of the same Build navigates the preview to that page and focuses the anchor. Replies, edits, deletion, resolution, and reopening update the saved thread without changing Build artifacts. Ordinary failed writes keep the loaded conversation and draft available for retry. A refreshed `401`, `403`, `404`, or `503` clears comments that are no longer authorized.
 

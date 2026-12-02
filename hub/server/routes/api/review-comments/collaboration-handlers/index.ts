@@ -1,15 +1,13 @@
-import type { Request, RequestHandler } from "express"
+import type { Request } from "express"
 import { z } from "zod"
 
 import { reviewReactionContents } from "../../../../domains/review-comments/types.ts"
 import type { ReviewMutationScope } from "../../../../domains/review-comments/types.ts"
 import type { CurrentSessionDependencies } from "../../auth/types.ts"
 import type { ReviewRouteDependencies } from "../../product/types.ts"
+import { handleReviewRequest } from "../handle-review-request/index.ts"
 import { presentReviewThreadComments } from "../present-review-thread-comments/index.ts"
 import { readReviewIdentifiers } from "../read-review-identifiers/index.ts"
-import { readReviewSession } from "../read-review-session/index.ts"
-import { requireReviewAccess } from "../require-review-access/index.ts"
-import { respondReviewError } from "../respond-review-error/index.ts"
 
 const version = z.number().int().positive().max(2_147_483_647)
 const content = z.enum(reviewReactionContents)
@@ -34,60 +32,8 @@ export function createCollaborationHandlers(
   function handle<Result>(
     permission: "view" | "change",
     run: (input: ReviewMutationScope, request: Request) => Promise<Result | null>,
-    status = 200,
-  ): RequestHandler {
-    return async (request, response, next) => {
-      try {
-        const actor = await readReviewSession(request, session)
-        if (!actor) {
-          response.status(401).json({ error: "Sign in to continue." })
-          return
-        }
-        const identifiers = readReviewIdentifiers(request, ["repositoryId", "prototypeId"])
-        if (!identifiers) {
-          response.status(400).json({ error: "Enter a valid review address." })
-          return
-        }
-        if (
-          !(await requireReviewAccess(
-            response,
-            review,
-            identifiers.repositoryId,
-            actor,
-            permission,
-          ))
-        )
-          return
-        const result = await run(
-          { ...identifiers, sessionDigest: actor.sessionDigest, actor },
-          request,
-        )
-        if (result === null) {
-          response.status(400).json({ error: "The review request is invalid." })
-          return
-        }
-        if (permission === "view") {
-          const current = await readReviewSession(request, session)
-          if (!current || current.userId !== actor.userId) {
-            response.status(401).json({ error: "Sign in to continue." })
-            return
-          }
-          if (
-            !(await requireReviewAccess(
-              response,
-              review,
-              identifiers.repositoryId,
-              current,
-              "view",
-            ))
-          )
-            return
-        }
-        response.status(status).json(result)
-      } catch (error) {
-        if (!respondReviewError(error, response)) next(error)
-      }
-    }
+  ) {
+    return handleReviewRequest(session, review, permission, run)
   }
 
   function react(add: boolean) {
@@ -131,7 +77,6 @@ export function createCollaborationHandlers(
     })
   }
   return {
-    handle,
     addReaction: react(true),
     removeReaction: react(false),
     markRead: markRead(true),
