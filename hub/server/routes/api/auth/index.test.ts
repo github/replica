@@ -1003,14 +1003,16 @@ describe("authenticationRoutes()", () => {
     })
   })
 
-  it("keeps the previous session cookie when ending that session is busy", async () => {
+  it("keeps the previous session cookie and ends the undelivered one when ending the previous session is busy", async () => {
     const { dependencies, completeProof, admitSession, endPreviousSession } = routeDependencies()
     completeProof.mockResolvedValue({
       purpose: "SIGN_IN",
       proof: { authorizationAttemptId: "attempt-id", externalIdentityId: "identity-id" },
     })
     admitSession.mockResolvedValue({ expiresAt: new Date("2030-01-01T00:00:00Z") })
-    endPreviousSession.mockRejectedValue(new SessionTerminationConflictError())
+    endPreviousSession
+      .mockRejectedValueOnce(new SessionTerminationConflictError())
+      .mockResolvedValue(true)
     const previous = randomBytes(32).toString("base64url")
 
     await withServer(dependencies, async (baseUrl) => {
@@ -1029,9 +1031,11 @@ describe("authenticationRoutes()", () => {
       )
       const cookies = response.headers.getSetCookie()
       expect(cookies.some((cookie) => cookie.startsWith("hub_session="))).toBe(false)
-      expect(endPreviousSession).toHaveBeenCalledExactlyOnceWith(
-        createHash("sha256").update(previous).digest("hex"),
-      )
+      const [admitted] = admitSession.mock.calls[0] as [{ sessionDigest: string }]
+      expect(endPreviousSession.mock.calls).toEqual([
+        [createHash("sha256").update(previous).digest("hex")],
+        [admitted.sessionDigest],
+      ])
     })
   })
 

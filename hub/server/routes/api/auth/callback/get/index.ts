@@ -125,8 +125,14 @@ export function get(
         readCookie(request, hubSessionCookieName),
         dependencies.secureCookie ? readCookie(request, secureHubSessionCookieName) : null,
       ])
-      for (const value of previousSessionValues) {
-        if (value) await dependencies.endSession(hashAuthenticationValue(value))
+      try {
+        for (const value of previousSessionValues) {
+          if (value) await dependencies.endSession(hashAuthenticationValue(value))
+        }
+      } catch (error) {
+        // The browser never receives the new session's cookie, so it must not stay active.
+        await dependencies.endSession(hashAuthenticationValue(sessionValue)).catch(() => undefined)
+        throw error
       }
       const returnTo =
         completed.purpose === "SIGN_IN" ? readSignInReturn(request, browserBinding.data) : null
