@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { HubThemeProvider } from "@components/hub-theme-provider"
@@ -47,6 +47,21 @@ const PAGE_DATA: BuildsIndexPageData = {
 }
 
 describe("BuildsIndexPage()", () => {
+  it("links to the exact Build when its link can't be copied", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("Clipboard unavailable"))
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    render(<BuildsIndexPage data={PAGE_DATA} />, { wrapper: HubThemeProvider })
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy link to Build 2" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("Could not copy the link")
+    expect(within(alert).getByRole("link", { name: "Build 2" })).toHaveAttribute(
+      "href",
+      new URL("/repositories/2001/prototypes/1?build=2&view=minimized", window.location.href).href,
+    )
+  })
+
   it.each([
     [true, "/repositories/2001/prototypes/1?build=2&view=minimized"],
     [false, "/repositories/2001/prototypes/1?build=2"],
