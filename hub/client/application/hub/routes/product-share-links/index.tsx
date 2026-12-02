@@ -17,7 +17,7 @@ import type {
 } from "@application/hub/product-contracts/types"
 import { readRecordIdentifier } from "@application/hub/read-record-identifier"
 import { readRouteQuery } from "@application/hub/read-route-query"
-import { ProductFormBoundary } from "@application/hub/screens/product-form-boundary"
+import { FormBoundary } from "@application/hub/form-boundary"
 import { useRevalidateWhile } from "@application/hub/use-revalidate-while"
 import { productShareLinksData } from "@application/hub/view-models/product-share-links-data"
 
@@ -150,7 +150,7 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ProductS
     exportStatusRefreshInterval,
   )
   return (
-    <ProductFormBoundary
+    <FormBoundary
       busy={busy}
       error={result?.saved === false ? result.error : null}
       notice={result?.saved ? result.notice : null}
@@ -167,6 +167,6 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ProductS
           window.location.origin,
         )}
       />
-    </ProductFormBoundary>
+    </FormBoundary>
   )
 }

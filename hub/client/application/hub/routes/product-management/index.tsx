@@ -11,7 +11,7 @@ import type {
 } from "@application/hub/product-contracts/types"
 import { readRecordIdentifier } from "@application/hub/read-record-identifier"
 import { updatePrototype } from "@application/hub/requests/update-prototype"
-import { ProductFormBoundary } from "@application/hub/screens/product-form-boundary"
+import { FormBoundary } from "@application/hub/form-boundary"
 import { productManagementData } from "@application/hub/view-models/product-management-data"
 
 import { productActionError } from "../product-action-error"
@@ -99,7 +99,7 @@ export default function ProductManagement({
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
   return (
-    <ProductFormBoundary
+    <FormBoundary
       busy={busy}
       error={result?.saved === false ? result.error : null}
       notice={result?.saved ? result.notice : null}
@@ -114,6 +114,6 @@ export default function ProductManagement({
         saved={result?.saved}
         readOnly={!loaderData.canManage}
       />
-    </ProductFormBoundary>
+    </FormBoundary>
   )
 }
