@@ -150,7 +150,7 @@ async function evaluationFixture(
   }
 }
 
-describe("Build evaluation dispatch authority", () => {
+describe("createDecisionModelRouteDependencies()", () => {
   it("does not send after sign-out completes while runtime credentials are pending", async () => {
     const credentialsEntered = deferred<void>()
     const credentials = deferred<{ token: string; expiresAt: Date }>()
