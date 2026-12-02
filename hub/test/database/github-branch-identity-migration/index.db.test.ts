@@ -29,7 +29,7 @@ describe("GitHub branch identity migration", () => {
           await database.connect()
           const hubRoot = fileURLToPath(new URL("../../../", import.meta.url))
           const migrations = join(hubRoot, "schema/migrations")
-          const firstPullRequestMigration = "20261210120000_github_workflow_builds"
+          const firstPullRequestMigration = "20261201172000_github_workflow_builds"
           const base = (await readdir(migrations, { withFileTypes: true }))
             .filter((entry) => entry.isDirectory() && entry.name < firstPullRequestMigration)
             .map(({ name }) => name)

@@ -5,7 +5,8 @@ export interface ReviewCommentControlProps {
   copy: ReviewCommentsCopy
   selectionBlocked: boolean
   selecting: boolean
+  /** Advertises C only where the host handles it. */
+  shortcuts?: boolean
   onCancelSelection: () => void
-  onStartAreaSelection: () => void
-  onStartElementSelection: () => void
+  onStartSelection: () => void
 }

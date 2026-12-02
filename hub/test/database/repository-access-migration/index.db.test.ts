@@ -30,7 +30,7 @@ async function withExactMigrationBase(
       const hubRoot = fileURLToPath(new URL("../../../", import.meta.url))
       const migrationDirectory = join(hubRoot, "schema/migrations")
       // Later migrations may rely on the access schema this fixture deliberately withholds.
-      const lastAccessMigration = "20261204120000_repository_access_levels"
+      const lastAccessMigration = "20261201170500_repository_access_levels"
       const baseMigrations = (await readdir(migrationDirectory, { withFileTypes: true }))
         .filter(
           (entry) =>
@@ -98,7 +98,7 @@ describe("repository access migration", () => {
     "backfills every existing repository grant as READ",
     async () => {
       await withExactMigrationBase(
-        ["20261204120000_repository_access_levels"],
+        ["20261201170500_repository_access_levels"],
         async (database, deploy) => {
           const userId = randomUUID()
           const membershipId = randomUUID()
@@ -144,8 +144,8 @@ describe("repository access migration", () => {
         [
           "20261201120000_repository_access_grants",
           "20261201150000_github_webhook_deliveries",
-          "20261202120000_github_scoping_activation",
-          "20261204120000_repository_access_levels",
+          "20261201160000_github_scoping_activation",
+          "20261201170500_repository_access_levels",
         ],
         async (database, deploy) => {
           const providerId = randomUUID()
@@ -352,7 +352,7 @@ describe("repository access migration", () => {
     "upgrades existing GitHub access without changing records and protects the activation marker",
     async () => {
       await withExactMigrationBase(
-        ["20261202120000_github_scoping_activation"],
+        ["20261201160000_github_scoping_activation"],
         async (database, deploy) => {
           const providerId = randomUUID()
           const revisionId = randomUUID()

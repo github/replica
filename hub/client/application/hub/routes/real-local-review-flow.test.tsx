@@ -370,7 +370,7 @@ describe("real local review flow", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Back to comments" }))
     fireEvent.click(screen.getByRole("button", { name: "Add a comment" }))
-    fireEvent.click(screen.getByRole("menuitem", { name: "Comment on element" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add a comment" }))
     const selection = commands.findLast(
       (command) => command.type === "replica:bridge:select-element",
     )
