@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { HubThemeProvider } from "@components/hub-theme-provider"
@@ -46,12 +46,74 @@ const PAGE_DATA: ShareLinksIndexPageData = {
 }
 
 describe("ShareLinksIndexPage()", () => {
-  it("warns that public links can expose sensitive or customer information before creation", () => {
+  it("warns in the external group that public links can't comment and may expose information", () => {
     render(<ShareLinksIndexPage data={PAGE_DATA} />, { wrapper: HubThemeProvider })
+    const external = screen.getByRole("region", { name: "External links" })
     expect(
-      screen.getByText(/Anyone with a link can view this Build without signing in/),
-    ).toHaveTextContent("sensitive or customer information")
-    expect(screen.getByRole("button", { name: "Create share link" })).toBeInTheDocument()
+      within(external).getByText(/Anyone with a link can view its Build without signing in/),
+    ).toHaveTextContent(/cannot view or add comments.*sensitive or customer information/)
+    expect(within(external).getByRole("button", { name: "Create share link" })).toBeInTheDocument()
+    expect(within(external).getByRole("link", { name: "Open" })).toBeInTheDocument()
+  })
+
+  it("offers the internal link to the selected Build in full screen by default", () => {
+    const onChange = vi.fn()
+    render(
+      <ShareLinksIndexPage
+        data={PAGE_DATA}
+        previewPreference={{ fullScreenPreview: true, error: "", onChange }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    const internal = screen.getByRole("region", { name: "Internal link" })
+    const expected = new URL(
+      "/repositories/2001/prototypes/1?build=2&view=minimized",
+      window.location.href,
+    ).href
+
+    expect(within(internal).getByText(/can view and comment/)).toBeVisible()
+    expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(expected)
+    expect(
+      within(internal).getByRole("link", { name: "Open internal prototype link" }),
+    ).toHaveAttribute("href", expected)
+    fireEvent.click(within(internal).getByRole("checkbox", { name: "Full screen preview" }))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it("opens the internal link with Hub's interface when full screen is off", () => {
+    render(
+      <ShareLinksIndexPage
+        data={PAGE_DATA}
+        previewPreference={{
+          fullScreenPreview: false,
+          error: "This setting could not be saved. It will only apply to this link.",
+          onChange: vi.fn(),
+        }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    const internal = screen.getByRole("region", { name: "Internal link" })
+
+    expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(
+      new URL("/repositories/2001/prototypes/1?build=2", window.location.href).href,
+    )
+    expect(
+      within(internal).getByRole("checkbox", { name: "Full screen preview" }),
+    ).not.toBeChecked()
+    expect(within(internal).getByRole("alert")).toHaveTextContent("could not be saved")
+  })
+
+  it("keeps the internal link when public sharing is disabled and explains it without a Build", () => {
+    const { rerender } = render(
+      <ShareLinksIndexPage data={{ ...PAGE_DATA, publicSharingEnabled: false }} />,
+      { wrapper: HubThemeProvider },
+    )
+    expect(screen.getByRole("textbox", { name: "Internal link" })).toBeInTheDocument()
+
+    rerender(<ShareLinksIndexPage data={{ ...PAGE_DATA, selectedBuild: undefined }} />)
+    expect(
+      within(screen.getByRole("region", { name: "Internal link" })).getByRole("status"),
+    ).toHaveTextContent("Internal prototype link unavailable.")
   })
 
   it("explains disabled sharing without a create form or remembered public links", () => {
@@ -130,7 +192,7 @@ describe("ShareLinksIndexPage()", () => {
       "/repositories/2001/prototypes/1?build=2",
     )
     expect(
-      screen.getByRole("heading", { name: "Share links", level: 2 }).closest("header"),
+      screen.getByRole("heading", { name: "Share prototype", level: 2 }).closest("header"),
     ).toHaveClass("hub-content-page-header")
     expect(screen.getByRole("button", { name: "Choose build, v2" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
@@ -150,7 +212,7 @@ describe("ShareLinksIndexPage()", () => {
       wrapper: HubThemeProvider,
     })
 
-    expect(screen.getByRole("heading", { name: "Share links" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Share prototype" })).toBeInTheDocument()
     expect(screen.getByLabelText("Label")).toHaveAttribute("maxlength", "100")
     expect(screen.getByLabelText("Expires after")).toHaveValue("seven_days")
     expect(container.querySelector('input[name="share_link[build_number]"]')).toHaveValue("2")

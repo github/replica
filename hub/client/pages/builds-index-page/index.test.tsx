@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react"
-import { describe, it } from "vitest"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 
 import { HubThemeProvider } from "@components/hub-theme-provider"
 
@@ -47,6 +47,40 @@ const PAGE_DATA: BuildsIndexPageData = {
 }
 
 describe("BuildsIndexPage()", () => {
+  it.each([
+    [true, "/repositories/2001/prototypes/1?build=2&view=minimized"],
+    [false, "/repositories/2001/prototypes/1?build=2"],
+  ])("copies each successful Build's exact link (full screen %s)", async (fullScreen, path) => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    render(
+      <BuildsIndexPage
+        fullScreenPreview={fullScreen}
+        data={{
+          ...PAGE_DATA,
+          builds: [
+            PAGE_DATA.builds[0]!,
+            {
+              ...PAGE_DATA.builds[0]!,
+              number: 3,
+              path: null,
+              state: "failed",
+              stateLabel: "Failed",
+            },
+          ],
+        }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy link to Build 2" }))
+
+    expect(await screen.findByRole("button", { name: "Link to Build 2 copied" })).toBeVisible()
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(new URL(path, window.location.href).href)
+    expect(screen.queryByRole("button", { name: "Copy link to Build 3" })).not.toBeInTheDocument()
+  })
+
   it("shows build history in the repository review workspace", () => {
     const { container } = render(<BuildsIndexPage data={PAGE_DATA} />, {
       wrapper: HubThemeProvider,

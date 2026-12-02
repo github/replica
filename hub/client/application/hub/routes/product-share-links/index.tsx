@@ -2,6 +2,7 @@ import { data, useFetcher, useLocation, useOutletContext } from "react-router"
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 
 import { ShareLinksIndexPage } from "@pages/share-links-index-page"
+import { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import {
   productLinkCreatedResponseSchema,
@@ -139,6 +140,7 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ProductS
   const workspace = useOutletContext<WorkspaceResponse>()
   const location = useLocation()
   const fetcher = useFetcher<ProductActionResult>()
+  const previewPreference = useShareFullScreenPreview()
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
   // Export links settle in a worker, so reload while any is still changing.
@@ -160,6 +162,7 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ProductS
     >
       <ShareLinksIndexPage
         busy={busy}
+        previewPreference={previewPreference}
         data={productShareLinksData(
           workspace,
           loaderData,

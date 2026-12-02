@@ -89,8 +89,17 @@ export function productShareLinksData(
     copyLabel: "Copy link",
     deleteLabel: "Delete link",
     openLabel: "Open",
-    description:
-      "Anyone with a link can view this Build without signing in. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
+    description: "Share a published Build.",
+    internalHeading: "Internal link",
+    internalDescription:
+      "People with GitHub sign-in and repository access can view and comment on the prototype.",
+    internalCopyLabel: "Copy internal prototype link",
+    internalOpenLabel: "Open internal prototype link",
+    internalUnavailableLabel: "Internal prototype link unavailable.",
+    fullScreenPreviewLabel: "Full screen preview",
+    externalHeading: "External links",
+    externalDescription:
+      "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
     emptyHeading: "No active share links",
     emptyLabel: "Create a link when someone needs signed-out access.",
     form: {
@@ -136,7 +145,7 @@ export function productShareLinksData(
             "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
         }
       : {}),
-    heading: "Share links",
+    heading: "Share prototype",
     noBuildHeading: "No successful Build",
     noBuildLabel: "A successful Build is required before creating a share link.",
     pageTitle: `${prototype.name} share links`,
