@@ -167,6 +167,28 @@ describe("bounded review collections", () => {
     await expect(service.listPrototypeThreads(repository.id, prototype.id)).resolves.toHaveLength(2)
   })
 
+  it("rejects an addition when the session ends while waiting for the prototype lock", async () => {
+    const repository = await createRepository()
+    const { prototype, build } = await createReviewablePrototype(repository.id, "expiring-review")
+    const actor = await createUser("expiring-reviewer", null)
+    const root = await seedReviewThread(repository.id, prototype, build, actor, 0)
+    const authorize = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false)
+    const service = createReviewCommentService(prisma, authorize)
+
+    await expect(
+      service.createReply({
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        threadId: root.publicId,
+        body: "Written after sign-out.",
+        actor,
+        sessionDigest,
+      }),
+    ).rejects.toMatchObject({ code: "unauthorized" })
+    expect(authorize).toHaveBeenCalledTimes(2)
+    await expect(prisma.reviewComment.count({ where: { rootId: root.id } })).resolves.toBe(0)
+  })
+
   it("refuses an oversized collection before loading message bodies", async () => {
     const repository = await createRepository()
     const { prototype, build } = await createReviewablePrototype(repository.id, "large-review")

@@ -116,24 +116,30 @@ async function lockPrototype(transaction: Transaction, prototypeId: string) {
   `
 }
 
-async function hasCommentCapacity(
-  transaction: Transaction,
-  input: Mutation,
-  repository: Repository,
-) {
+async function lockPrototypeForMutation(transaction: Transaction, input: Mutation) {
   await lockPrototype(transaction, input.prototypeId)
-  const count = await countPrototypeComments(transaction, repository.id, input.prototypeId)
-  return count < maximumPrototypeReviewComments
+  // The session can expire while this lock waits, so authority is read again before writing.
+  return input.authorize(transaction)
 }
 
-async function hasActivityCapacity(
+async function checkCommentCapacity(
   transaction: Transaction,
   input: Mutation,
   repository: Repository,
 ) {
-  await lockPrototype(transaction, input.prototypeId)
+  if (!(await lockPrototypeForMutation(transaction, input))) return "session_invalid" as const
+  const count = await countPrototypeComments(transaction, repository.id, input.prototypeId)
+  return count < maximumPrototypeReviewComments ? null : ("collection_full" as const)
+}
+
+async function checkActivityCapacity(
+  transaction: Transaction,
+  input: Mutation,
+  repository: Repository,
+) {
+  if (!(await lockPrototypeForMutation(transaction, input))) return "session_invalid" as const
   const count = await countPrototypeActivity(transaction, repository.id, input.prototypeId)
-  return count < maximumPrototypeReviewActivity
+  return count < maximumPrototypeReviewActivity ? null : ("activity_full" as const)
 }
 
 export function createReviewCommentRepository(database: Database) {
@@ -223,9 +229,8 @@ export function createReviewCommentRepository(database: Database) {
           select: { id: true },
         })
         if (!build) return failure("build_not_found")
-        if (!(await hasCommentCapacity(transaction, input, repository))) {
-          return failure("collection_full")
-        }
+        const unavailable = await checkCommentCapacity(transaction, input, repository)
+        if (unavailable) return failure(unavailable)
         const thread = await transaction.reviewThread.create({
           data: {
             repositoryId: repository.id,
@@ -253,9 +258,8 @@ export function createReviewCommentRepository(database: Database) {
         if (!root) return failure("thread_not_found")
         if (root.deletedAt) return failure("thread_deleted")
         if (root.thread.resolvedAt) return failure("thread_closed")
-        if (!(await hasCommentCapacity(transaction, input, repository))) {
-          return failure("collection_full")
-        }
+        const unavailable = await checkCommentCapacity(transaction, input, repository)
+        if (unavailable) return failure(unavailable)
         if (!(await advanceThread(transaction, root.thread))) return failure("conflict")
         const comment = await transaction.reviewComment.create({
           data: {
@@ -338,9 +342,8 @@ export function createReviewCommentRepository(database: Database) {
         if (root.deletedAt) return failure("thread_deleted")
         let version = root.thread.collaborationVersion
         if (input.resolved !== Boolean(root.thread.resolvedAt)) {
-          if (!(await hasActivityCapacity(transaction, input, repository))) {
-            return failure("activity_full")
-          }
+          const unavailable = await checkActivityCapacity(transaction, input, repository)
+          if (unavailable) return failure(unavailable)
           const occurredAt = new Date()
           const changed = await advanceThread(transaction, root.thread, {
             resolvedAt: input.resolved ? occurredAt : null,
@@ -389,8 +392,9 @@ export function createReviewCommentRepository(database: Database) {
         })
         let version = comment.thread.collaborationVersion
         if (input.add === Boolean(existing)) return success({ id: comment.threadId, version })
-        if (input.add && !(await hasActivityCapacity(transaction, input, repository))) {
-          return failure("activity_full")
+        if (input.add) {
+          const unavailable = await checkActivityCapacity(transaction, input, repository)
+          if (unavailable) return failure(unavailable)
         }
         // Reactions change review activity without changing the source snapshot.
         if (
