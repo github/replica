@@ -277,55 +277,58 @@ describe("get()", () => {
   })
 
   it("serves revalidated assets and both named screenshots with path-derived content types", async () => {
-    await withServeRoute(async ({ origin, buildId, cookie, findArtifact, read }) => {
-      findArtifact.mockImplementation((_buildId, path) =>
-        Promise.resolve({
-          storageKey: path,
-          byteLength: 2,
-        }),
-      )
-      read.mockResolvedValue({
-        status: "ok",
-        bytes: Uint8Array.of(7, 8),
-      })
-      const headers = requestHeaders(buildId, origin, cookie)
+    await withServeRoute(
+      async ({ origin, buildId, cookie, findArtifact, read, restoreSession }) => {
+        findArtifact.mockImplementation((_buildId, path) =>
+          Promise.resolve({
+            storageKey: path,
+            byteLength: 2,
+          }),
+        )
+        read.mockResolvedValue({
+          status: "ok",
+          bytes: Uint8Array.of(7, 8),
+        })
+        const headers = requestHeaders(buildId, origin, cookie)
 
-      const asset = await request(origin, "/assets/app.css", headers)
-      const desktop = await request(origin, "/__replica/screenshots/desktop.png", headers)
-      const narrow = await request(origin, "/__replica/screenshots/narrow.png", headers)
+        const asset = await request(origin, "/assets/app.css", headers)
+        const desktop = await request(origin, "/__replica/screenshots/desktop.png", headers)
+        const narrow = await request(origin, "/__replica/screenshots/narrow.png", headers)
 
-      expect(findArtifact).toHaveBeenNthCalledWith(1, buildId, "dist/assets/app.css")
-      expect(findArtifact).toHaveBeenNthCalledWith(2, buildId, "screenshots/desktop.png")
-      expect(findArtifact).toHaveBeenNthCalledWith(3, buildId, "screenshots/narrow.png")
-      expect(asset.headers["content-type"]).toBe("text/css; charset=utf-8")
-      expect(desktop.headers["content-type"]).toBe("image/png")
-      expect(narrow.headers["content-type"]).toBe("image/png")
-      for (const response of [asset, desktop, narrow]) {
-        expect(response.status).toBe(200)
-        expect(response.headers["cache-control"]).toBe("private, no-cache")
-        expect(response.body).toEqual(Buffer.from([7, 8]))
-      }
-      expect(asset.headers["cross-origin-resource-policy"]).toBe("same-origin")
-      expect(desktop.headers["cross-origin-resource-policy"]).toBe("cross-origin")
+        expect(findArtifact).toHaveBeenNthCalledWith(1, buildId, "dist/assets/app.css")
+        expect(findArtifact).toHaveBeenNthCalledWith(2, buildId, "screenshots/desktop.png")
+        expect(findArtifact).toHaveBeenNthCalledWith(3, buildId, "screenshots/narrow.png")
+        expect(asset.headers["content-type"]).toBe("text/css; charset=utf-8")
+        expect(desktop.headers["content-type"]).toBe("image/png")
+        expect(narrow.headers["content-type"]).toBe("image/png")
+        for (const response of [asset, desktop, narrow]) {
+          expect(response.status).toBe(200)
+          expect(response.headers["cache-control"]).toBe("private, no-cache")
+          expect(response.body).toEqual(Buffer.from([7, 8]))
+        }
+        expect(asset.headers["cross-origin-resource-policy"]).toBe("same-origin")
+        expect(desktop.headers["cross-origin-resource-policy"]).toBe("cross-origin")
 
-      // Each revalidation still checks the viewer's authority, but answers 304 from artifact
-      // metadata without reading or reserving the file again.
-      read.mockClear()
-      const revalidated = await request(origin, "/assets/app.css", {
-        ...headers,
-        "if-none-match": asset.headers.etag!,
-      })
-      expect(revalidated.status).toBe(304)
-      expect(revalidated.headers.etag).toBe(asset.headers.etag)
-      expect(revalidated.body.byteLength).toBe(0)
-      expect(read).not.toHaveBeenCalled()
-      const revoked = await request(origin, "/assets/app.css", {
-        ...requestHeaders(buildId, origin, ""),
-        "if-none-match": asset.headers.etag!,
-      })
-      expect(revoked.status).toBe(404)
-      expect(narrow.headers["cross-origin-resource-policy"]).toBe("cross-origin")
-    })
+        // Each revalidation still checks the viewer's authority, but answers 304 from artifact
+        // metadata without reading or reserving the file again.
+        read.mockClear()
+        const revalidated = await request(origin, "/assets/app.css", {
+          ...headers,
+          "if-none-match": asset.headers.etag!,
+        })
+        expect(revalidated.status).toBe(304)
+        expect(revalidated.headers.etag).toBe(asset.headers.etag)
+        expect(revalidated.body.byteLength).toBe(0)
+        expect(read).not.toHaveBeenCalled()
+        restoreSession.mockResolvedValueOnce(null)
+        const revoked = await request(origin, "/assets/app.css", {
+          ...headers,
+          "if-none-match": asset.headers.etag!,
+        })
+        expect(revoked.status).toBe(404)
+        expect(narrow.headers["cross-origin-resource-policy"]).toBe("cross-origin")
+      },
+    )
   })
 
   it("serves a packaged 100 MiB asset through ZIP import and immutable Azure artifact storage", async () => {
