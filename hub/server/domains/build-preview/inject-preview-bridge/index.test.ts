@@ -32,4 +32,14 @@ describe("injectPreviewBridge()", () => {
     expect(parsed.head.querySelector('script[src="/__replica/bridge/v3.js"]')).not.toBeNull()
     expect(parsed.compatMode).toBe("CSS1Compat")
   })
+
+  it("keeps the byte order mark and every other byte unchanged", () => {
+    // 0xE9 is "é" in Windows-1252 and is not valid UTF-8 on its own.
+    const prefix = [0xef, 0xbb, 0xbf, ...new TextEncoder().encode("<!doctype html>")]
+    const body = [...new TextEncoder().encode("<p>caf"), 0xe9, ...new TextEncoder().encode("</p>")]
+
+    const output = injectPreviewBridge(new Uint8Array([...prefix, ...body]))
+
+    expect([...output]).toEqual([...prefix, ...new TextEncoder().encode(script), ...body])
+  })
 })

@@ -18,6 +18,23 @@ async function keptDestination(root) {
 }
 
 describe("prepareBuildOutput()", () => {
+  it("explains the reserved metadata name without overwriting application output", async () => {
+    const root = await temporaryDirectory()
+    const source = path.join(root, "site")
+    await mkdir(source)
+    await writeFile(path.join(source, "index.html"), "preview")
+    await writeFile(path.join(source, "replica-preview-base.json"), "application metadata")
+
+    await assert.rejects(
+      prepareBuildOutput(root, "site", path.join(root, "normalized"), "/previews/github/10/20/"),
+      /replica-preview-base\.json is reserved/,
+    )
+    assert.equal(
+      await readFile(path.join(source, "replica-preview-base.json"), "utf8"),
+      "application metadata",
+    )
+  })
+
   it("records the private mount without rewriting the compiled site", async () => {
     const root = await temporaryDirectory()
     const output = path.join(root, "normalized")

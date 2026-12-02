@@ -42,14 +42,17 @@ export function createApp({
   app.set("trust proxy", trustedProxyHops)
   app.set(secureHubSessionCookieSetting, authentication?.signOut.secureCookie === true)
   app.use(createRequestLogger(logger))
+  // Any site could otherwise frame signed-in Hub pages, including one-click approvals. Routes that
+  // must be framed, such as the inline launch shell and Build origins, replace both headers.
+  app.use((_request, response, next) => {
+    response.setHeader("Content-Security-Policy", "frame-ancestors 'none'")
+    response.setHeader("X-Frame-Options", "DENY")
+    response.setHeader("X-Content-Type-Options", "nosniff")
+    response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin")
+    next()
+  })
   if (privatePreview) {
     app.set(sameSitePreviewReaderSetting, true)
-    // Same-site prototype code would otherwise frame signed-in Hub pages. Routes that may be
-    // framed, such as the inline launch shell and legacy Build origins, replace this policy.
-    app.use((_request, response, next) => {
-      response.setHeader("Content-Security-Policy", "frame-ancestors 'none'")
-      next()
-    })
     app.use("/api", rejectSameSiteApiRequests(privatePreview.settings.readerOrigin))
   }
   app.use(

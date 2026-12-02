@@ -1,16 +1,12 @@
-export function createSharePreviewCookie(input: {
-  value: string
-  expiresAt: Date
-  secure: boolean
-}) {
+import { sharePreviewCookieName } from "../constants.ts"
+
+export function createSharePreviewCookie(input: { value: string; expiresAt: Date }) {
   return [
-    `replica_share_preview=${encodeURIComponent(input.value)}`,
+    `${sharePreviewCookieName}=${encodeURIComponent(input.value)}`,
     "Path=/",
     "HttpOnly",
     "SameSite=None",
-    input.secure ? "Secure" : null,
+    "Secure",
     `Expires=${input.expiresAt.toUTCString()}`,
-  ]
-    .filter(Boolean)
-    .join("; ")
+  ].join("; ")
 }

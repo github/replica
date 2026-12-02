@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises"
 import path from "node:path"
+import { performance } from "node:perf_hooks"
 
 import { nodeImage } from "./constants.ts"
 import type { LocalReplicaBuildInput, LocalReplicaBuildResult } from "./types.ts"
@@ -9,7 +10,7 @@ async function run(
   command: string,
   arguments_: string[],
   label: string,
-  options: { timeoutMs?: number; onTimeout?: () => Promise<void> } = {},
+  options: { timeoutMs?: number; reportedTimeoutMs?: number; onTimeout?: () => Promise<void> } = {},
 ) {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(command, arguments_, {
@@ -45,13 +46,13 @@ async function run(
     async function finish(code: number | null) {
       clearTimeout(timer)
       await timeoutCleanup
-      if (code === 0) resolve()
+      if (code === 0 && !timedOut) resolve()
       else {
         const detail = output.trim().split("\n").slice(-8).join("\n").slice(-800)
         reject(
           new Error(
             timedOut
-              ? `${label} exceeded ${Math.ceil((options.timeoutMs ?? 0) / 60_000)} minutes.`
+              ? `${label} exceeded ${Math.ceil((options.reportedTimeoutMs ?? options.timeoutMs ?? 0) / 60_000)} minutes.`
               : `${label} failed${detail ? `: ${detail}` : "."}`,
           ),
         )
@@ -66,6 +67,7 @@ export async function runLocalReplicaBuild({
   actionRoot,
   temporaryRoot,
   executionTimeoutMs,
+  onCleanupError,
 }: LocalReplicaBuildInput): Promise<LocalReplicaBuildResult> {
   await mkdir(temporaryRoot, { recursive: true })
   const directory = await mkdtemp(path.join(temporaryRoot, "replica-local-build-"))
@@ -73,17 +75,22 @@ export async function runLocalReplicaBuild({
   const buildRoot = path.join(directory, "build-root")
   const screenshots = path.join(directory, "screenshots")
   const packageDirectory = path.join(directory, "replica-build-v1")
+  const containerTemporary = path.join(directory, "container-tmp")
   let worktreeAdded = false
 
   async function cleanup() {
-    if (worktreeAdded) {
-      await run(
-        "git",
-        ["-C", repositoryPath, "worktree", "remove", "--force", checkout],
-        "Build checkout cleanup",
-      ).catch(() => undefined)
+    try {
+      if (worktreeAdded) {
+        await run(
+          "git",
+          ["-C", repositoryPath, "worktree", "remove", "--force", checkout],
+          "Build checkout cleanup",
+        )
+        worktreeAdded = false
+      }
+    } finally {
+      await rm(directory, { force: true, recursive: true })
     }
-    await rm(directory, { force: true, recursive: true })
   }
 
   try {
@@ -108,44 +115,61 @@ export async function runLocalReplicaBuild({
       "npm_config_fetch_retry_mintimeout",
       "npm_config_fetch_retry_maxtimeout",
     ].flatMap((name) => (process.env[name] ? ["--env", `${name}=${process.env[name]}`] : []))
-    await run(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "--cap-drop=ALL",
-        "--security-opt=no-new-privileges",
-        "--pids-limit=512",
-        "--memory=2g",
-        "--cpus=2",
-        "--name",
-        containerName,
-        "--user",
-        user,
-        "--env",
-        "HOME=/tmp",
-        ...npmEnvironment,
-        "--mount",
-        `type=bind,source=${checkout},target=/workspace`,
-        "--workdir",
-        "/workspace",
-        nodeImage,
-        "sh",
-        "-lc",
-        "npm ci && npm run build",
-      ],
-      "Prototype build",
-      {
-        timeoutMs: executionTimeoutMs,
-        onTimeout: async () => {
-          await run(
-            "docker",
-            ["rm", "--force", containerName],
-            "Prototype container cleanup",
-          ).catch(() => undefined)
+    await mkdir(containerTemporary)
+    const deadline = performance.now() + executionTimeoutMs
+    for (const stage of [
+      { command: "npm ci", label: "Prototype dependency installation", network: [] },
+      { command: "npm run build", label: "Prototype build", network: ["--network", "none"] },
+    ]) {
+      const remaining = deadline - performance.now()
+      if (remaining <= 0) {
+        throw new Error(
+          `${stage.label} exceeded ${Math.ceil(executionTimeoutMs / 60_000)} minutes.`,
+        )
+      }
+      await run(
+        "docker",
+        [
+          "run",
+          "--rm",
+          "--cap-drop=ALL",
+          "--security-opt=no-new-privileges",
+          "--pids-limit=512",
+          "--memory=2g",
+          "--cpus=2",
+          "--name",
+          containerName,
+          "--user",
+          user,
+          "--env",
+          "HOME=/tmp",
+          ...stage.network,
+          ...npmEnvironment,
+          "--mount",
+          `type=bind,source=${checkout},target=/workspace`,
+          "--mount",
+          `type=bind,source=${containerTemporary},target=/tmp`,
+          "--workdir",
+          "/workspace",
+          nodeImage,
+          "sh",
+          "-lc",
+          stage.command,
+        ],
+        stage.label,
+        {
+          timeoutMs: remaining,
+          reportedTimeoutMs: executionTimeoutMs,
+          onTimeout: async () => {
+            await run(
+              "docker",
+              ["rm", "--force", containerName],
+              "Prototype container cleanup",
+            ).catch(() => undefined)
+          },
         },
-      },
-    )
+      )
+    }
     await mkdir(buildRoot, { recursive: true })
     await cp(path.join(checkout, "dist"), path.join(buildRoot, "dist"), {
       recursive: true,
@@ -186,7 +210,7 @@ export async function runLocalReplicaBuild({
 
     return { packageDirectory, cleanup }
   } catch (error) {
-    await cleanup()
+    await cleanup().catch(onCleanupError)
     throw error
   }
 }
