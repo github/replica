@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises"
 import path from "node:path"
+import { performance } from "node:perf_hooks"
 
 import { nodeImage } from "./constants.ts"
 import type { LocalReplicaBuildInput, LocalReplicaBuildResult } from "./types.ts"
@@ -66,6 +67,7 @@ export async function runLocalReplicaBuild({
   actionRoot,
   temporaryRoot,
   executionTimeoutMs,
+  onCleanupError,
 }: LocalReplicaBuildInput): Promise<LocalReplicaBuildResult> {
   await mkdir(temporaryRoot, { recursive: true })
   const directory = await mkdtemp(path.join(temporaryRoot, "replica-local-build-"))
@@ -77,14 +79,18 @@ export async function runLocalReplicaBuild({
   let worktreeAdded = false
 
   async function cleanup() {
-    if (worktreeAdded) {
-      await run(
-        "git",
-        ["-C", repositoryPath, "worktree", "remove", "--force", checkout],
-        "Build checkout cleanup",
-      ).catch(() => undefined)
+    try {
+      if (worktreeAdded) {
+        await run(
+          "git",
+          ["-C", repositoryPath, "worktree", "remove", "--force", checkout],
+          "Build checkout cleanup",
+        )
+        worktreeAdded = false
+      }
+    } finally {
+      await rm(directory, { force: true, recursive: true })
     }
-    await rm(directory, { force: true, recursive: true })
   }
 
   try {
@@ -110,12 +116,12 @@ export async function runLocalReplicaBuild({
       "npm_config_fetch_retry_maxtimeout",
     ].flatMap((name) => (process.env[name] ? ["--env", `${name}=${process.env[name]}`] : []))
     await mkdir(containerTemporary)
-    const deadline = Date.now() + executionTimeoutMs
+    const deadline = performance.now() + executionTimeoutMs
     for (const stage of [
       { command: "npm ci", label: "Prototype dependency installation", network: [] },
       { command: "npm run build", label: "Prototype build", network: ["--network", "none"] },
     ]) {
-      const remaining = deadline - Date.now()
+      const remaining = deadline - performance.now()
       if (remaining <= 0) {
         throw new Error(
           `${stage.label} exceeded ${Math.ceil(executionTimeoutMs / 60_000)} minutes.`,
@@ -204,7 +210,7 @@ export async function runLocalReplicaBuild({
 
     return { packageDirectory, cleanup }
   } catch (error) {
-    await cleanup()
+    await cleanup().catch(onCleanupError)
     throw error
   }
 }

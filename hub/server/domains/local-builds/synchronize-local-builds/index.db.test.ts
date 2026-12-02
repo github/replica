@@ -387,6 +387,61 @@ describe("synchronizeLocalBuilds()", () => {
     expect(successful.prototypes[0]!.builds[0]!.artifacts).toHaveLength(4)
   })
 
+  it("persists the build failure and safely logs a checkout cleanup failure", async () => {
+    await createLocalDeveloper()
+    const root = createRoot()
+    const repositoryPath = `${root}/prototype`
+    const privatePath = "/private/synthetic-checkout/secret"
+    const buildError = new Error("original prototype build failure")
+    const cleanupError = new RangeError(`Cannot remove ${privatePath}`)
+    const runBuild = vi.fn(
+      (input: { repositoryPath: string; onCleanupError?: (error: unknown) => void }) => {
+        input.onCleanupError?.(cleanupError)
+        return Promise.reject(buildError)
+      },
+    )
+    const { storage } = createMemoryStorage()
+    const logLines: string[] = []
+    const cleanupLogger = pino({ level: "trace" }, { write: (line) => logLines.push(line) })
+
+    await expect(
+      synchronizeLocalBuilds({
+        database: prisma,
+        storage,
+        prototypeRoot: root,
+        actionRoot: `${root}/action`,
+        temporaryRoot: `${root}/temporary`,
+        logger: cleanupLogger,
+        discover: vi
+          .fn()
+          .mockResolvedValue(
+            discovery([{ path: repositoryPath, name: "prototype", commitSha: "a".repeat(40) }]),
+          ),
+        runBuild,
+      }),
+    ).resolves.toMatchObject({ queued: 1, failed: 1, successful: 0 })
+
+    const failed = await prisma.build.findFirstOrThrow({
+      where: { prototype: { repository: { localPath: repositoryPath } } },
+    })
+    expect(failed).toMatchObject({
+      state: "failed",
+      failureSummary: buildError.message,
+      localLeaseId: null,
+      localLeaseExpiresAt: null,
+    })
+    expect(runBuild).toHaveBeenCalledTimes(1)
+    expect.soft(runBuild.mock.calls[0]![0].onCleanupError).toEqual(expect.any(Function))
+    const logs = logLines.map(
+      (line) => JSON.parse(line) as { buildId?: string; errorType?: string },
+    )
+    expect
+      .soft(logs.filter((entry) => entry.buildId === failed.id && entry.errorType === "RangeError"))
+      .toHaveLength(1)
+    expect(logLines.join("")).not.toContain(privatePath)
+    expect(logLines.join("")).not.toContain(cleanupError.message)
+  })
+
   it("persists the upload failure and continues other branches when artifact cleanup fails", async () => {
     await createLocalDeveloper()
     const root = createRoot()
