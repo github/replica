@@ -8,22 +8,23 @@ import type { CanvasAuthorization } from "../authorization/index.ts"
 import { accessPattern, canvasDigest, inactiveLifetime } from "../credentials/index.ts"
 
 /**
- * Authorizes one canvas review request for the connection's repository and, optionally, one of
- * its prototypes. It uses the same grant, identity and live permission checks as the connection
+ * Authorizes one canvas request for the connection's repository, which a path may name, and
+ * optionally one of its prototypes. It uses the same grant, identity and live permission checks as the connection
  * read, so a review request costs no more than reading the prototype.
  */
 export async function authorizeCanvasReview(
   database: PrismaClient,
   authority: CanvasAuthorization,
   secret: string,
-  input: { repositoryId: string; prototypeId?: number; interactive: boolean },
+  input: { repositoryId?: string; prototypeId?: number; interactive: boolean },
 ) {
   if (!accessPattern.test(secret)) return { status: "unauthorized" } as const
   const tokenDigest = canvasDigest(secret)
   const grant = await findCanvasGrant(database, tokenDigest)
   if (!grant) return { status: "unauthorized" } as const
   const repositoryId = canvasRepositoryId(grant.repository)
-  if (String(repositoryId) !== input.repositoryId) return { status: "hidden" } as const
+  if (input.repositoryId !== undefined && String(repositoryId) !== input.repositoryId)
+    return { status: "hidden" } as const
   const reference = await readCanvasAuthority(database, grant)
   if (!reference) return { status: "unauthorized" } as const
   const permission = await authority.permission(reference, grant.repository)
@@ -72,6 +73,7 @@ export async function authorizeCanvasReview(
             canvasId: repositoryId,
             defaultBranch: grant.repository.defaultBranch,
             local: grant.repository.localPath !== null,
+            githubRepositoryId: grant.repository.githubRepositoryId,
           },
           prototype,
         },

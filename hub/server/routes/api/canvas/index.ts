@@ -19,6 +19,11 @@ import type { AgentVisualCriticRouteDependencies } from "./decision-model/types.
 import type { ProductRouteDependencies } from "../product/types.ts"
 import { canvasReviewRoutes } from "./review-comments/index.ts"
 import { canvasShareLinkRoutes } from "./share-links/index.ts"
+import { canvasImprovementNoteRoutes } from "./improvement-notes/index.ts"
+import { authorizeCanvasRequest } from "./authorize-canvas-request/index.ts"
+import type { CanvasRecall } from "./contracts.ts"
+import { recallCanvasLearnings } from "../../../domains/canvas/recall-canvas-learnings/index.ts"
+import type { AgentConnectionRouteDependencies } from "../../agent-connections/types.ts"
 import type { PublicSharingService } from "../../../domains/public-sharing/types.ts"
 
 const startSchema = z
@@ -115,6 +120,7 @@ export function canvasRoutes(
   product: ProductRouteDependencies & { getRepositoryPermission?: GetCanvasRepositoryPermission },
   agentVisualCritic?: AgentVisualCriticRouteDependencies,
   publicSharing?: PublicSharingService,
+  learning?: Pick<AgentConnectionRouteDependencies, "databaseUrl" | "learning">,
 ) {
   const router = express.Router()
   const browserMutation = requireOrigin(applicationOrigin)
@@ -299,6 +305,48 @@ export function canvasRoutes(
       }),
     )
   }
+
+  if (product.authorizeCanvasMutation) {
+    const authorizeCanvasMutation = product.authorizeCanvasMutation.bind(product)
+    router.use(
+      "/repositories/:repositoryId",
+      canvasImprovementNoteRoutes({
+        load: dependencies,
+        limit,
+        product: {
+          authorizeCanvasMutation,
+          isRepositoryVisible: (viewer, repositoryId) =>
+            product.isRepositoryVisible(viewer, repositoryId),
+        },
+      }),
+    )
+  }
+  router.post(
+    "/learnings/recall",
+    limit("canvas-learning-recall", 30),
+    handler(async (request, response) => {
+      const scope = await authorizeCanvasRequest(request, response, dependencies, false)
+      if (!scope) return
+      const githubRepositoryId = scope.repository.githubRepositoryId
+      // Hub-hosted learnings need a GitHub repository; a local checkout keeps its own.
+      if (!learning || githubRepositoryId === null) {
+        response
+          .status(404)
+          .json({ code: "learnings_off", error: "Learnings are off for this repository." })
+        return
+      }
+      const result = await recallCanvasLearnings({
+        ...learning,
+        repository: { id: scope.repository.id, githubRepositoryId },
+        connectionId: scope.grantId,
+      })
+      if (result.status === "unavailable") {
+        status(response, 503, "Hub could not recall learnings. Try again.")
+        return
+      }
+      response.json({ text: result.text, memories: [...result.memories] } satisfies CanvasRecall)
+    }),
+  )
 
   if (publicSharing) {
     router.use(

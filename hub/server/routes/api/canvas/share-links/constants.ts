@@ -1,7 +1,5 @@
 import { z } from "zod"
 
-export const repositoryParameter = z.string().regex(/^[1-9]\d{0,15}$/)
-export const prototypeParameter = z.coerce.number().int().positive().max(2_147_483_647)
 export const shareParameter = z.uuid()
 export const listQuery = z.strictObject({ cursor: z.string().min(1).max(4096).optional() })
 export const createBody = z.strictObject({

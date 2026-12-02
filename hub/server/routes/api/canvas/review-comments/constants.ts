@@ -3,14 +3,13 @@ import { z } from "zod"
 import { reviewReactionContents } from "../../../../domains/review-comments/types.ts"
 import { readIsoMicroseconds } from "../../../../utils/read-iso-microseconds/index.ts"
 
-export const repositoryParameter = z.string().regex(/^[1-9]\d{0,15}$/)
 export const recordParameter = z.coerce.number().int().positive().max(2_147_483_647)
 const version = z.number().int().positive().max(2_147_483_647)
 export const reaction = z.enum(reviewReactionContents)
 const pageSize = z.coerce.number().int().min(1).max(200).default(200)
 const cursorText = z.string().min(1).max(4096)
 export const feedQuery = z.strictObject({
-  improvement_notes: z.literal("exclude").default("exclude"),
+  improvement_notes: z.enum(["exclude", "include", "only"]).default("exclude"),
   cursor: cursorText.optional(),
 })
 export const threadQuery = z.strictObject({ pageSize, cursor: cursorText.optional() })

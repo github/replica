@@ -16,6 +16,7 @@ type ProductMocks = {
       | "authorizeReviewAccess"
       | "reviewComments"
       | "canvasReviewComments"
+      | "authorizeCanvasMutation"
       | "findLocalPrototypeManagement"
       | "findPrototypeManagement"
       | "analytics"

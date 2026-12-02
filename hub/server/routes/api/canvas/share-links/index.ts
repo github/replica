@@ -3,7 +3,6 @@ import type { Request, RequestHandler, Response } from "express"
 import { z } from "zod"
 
 import type { CanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
-import { authorizeCanvasReview } from "../../../../domains/canvas/authorize-canvas-review/index.ts"
 import { PublicSharingError } from "../../../../domains/public-sharing/errors.ts"
 import type {
   HostedSharingApproval,
@@ -15,20 +14,14 @@ import { GitHubProviderRequestError } from "../../../../integrations/github/erro
 import { canWriteRepository } from "../../../../utils/can-write-repository/index.ts"
 import { verifyCanvasAccess } from "../../../../repositories/canvas/grants/index.ts"
 import { readGitHubRepositoryAccessState } from "../../../../repositories/github-repository-access-states/read-github-repository-access-state/index.ts"
+import { authorizeCanvasRequest, type CanvasScope } from "../authorize-canvas-request/index.ts"
 import { confirmCanvasRead } from "../confirm-canvas-read/index.ts"
 import type { CanvasShareLinkPage } from "../contracts.ts"
 import { presentCanvasShareLink } from "../present-canvas-share-link/index.ts"
 import type { ProductRouteDependencies } from "../../product/types.ts"
-import {
-  createBody,
-  listQuery,
-  pageSize,
-  prototypeParameter,
-  repositoryParameter,
-  shareParameter,
-} from "./constants.ts"
+import { createBody, listQuery, pageSize, shareParameter } from "./constants.ts"
 
-type Scope = Extract<Awaited<ReturnType<typeof authorizeCanvasReview>>, { status: "ok" }>["data"]
+type Scope = CanvasScope
 interface Context {
   scope: Scope
   prototype: NonNullable<Scope["prototype"]>
@@ -92,30 +85,10 @@ export function canvasShareLinkRoutes(input: {
   ): RequestHandler {
     return async (request, response, next) => {
       try {
-        response.set("Cache-Control", "private, no-store")
-        const repositoryId = repositoryParameter.safeParse(request.params.repositoryId)
-        const prototypeId = prototypeParameter.safeParse(request.params.prototypeId)
-        if (!repositoryId.success || !prototypeId.success) return invalid(response)
-        const header = request.get("Authorization")
-        const { prisma, authority } = await input.load()
-        const result = await authorizeCanvasReview(
-          prisma,
-          authority,
-          header?.startsWith("Bearer ") ? header.slice(7) : "",
-          {
-            repositoryId: repositoryId.data,
-            prototypeId: prototypeId.data,
-            interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
-          },
-        )
-        if (result.status === "unauthorized")
-          return fail(response, 401, "Canvas connection is no longer active.")
-        if (result.status === "forbidden")
-          return fail(response, 403, "Repository access was denied.")
-        if (result.status === "hidden" || !result.data.prototype)
-          return fail(response, 404, "Canvas repository or prototype was not found.")
-        const scope = result.data
-        const prototype = result.data.prototype
+        const { prisma } = await input.load()
+        const scope = await authorizeCanvasRequest(request, response, input.load, true)
+        if (!scope?.prototype) return
+        const prototype = scope.prototype
         const { userId, sessionProvider, externalIdentityId } = scope.viewer
         if (!sharing.hosted && !(await sharing.isEnabled())) {
           throw new PublicSharingError("disabled", "Public sharing is disabled.")

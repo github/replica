@@ -59,7 +59,9 @@ export interface CanvasReplyComment extends CanvasCommentBase {
 
 export type CanvasComment = CanvasRootComment | CanvasReplyComment
 
-export type CanvasRepositoryComment = CanvasComment & { prototype: CanvasPrototypeReference }
+export type CanvasRepositoryComment = (CanvasComment | CanvasImprovementNote) & {
+  prototype: CanvasPrototypeReference
+}
 
 export interface CanvasCommentChange {
   comments: CanvasComment[]
@@ -150,6 +152,30 @@ export interface CanvasShareLink {
 
 export interface CanvasShareLinkPage extends CanvasPage {
   shareLinks: CanvasShareLink[]
+}
+
+export interface CanvasImprovementNote {
+  id: number
+  kind: "improvement_note"
+  localId: string
+  revision: number
+  status: "open" | "sent" | "ready" | "blocked" | "resolved"
+  buildNumber: number
+  body: string | null
+  anchor: unknown
+  /** The note's conversation as the extension saved it; null once deleted. */
+  thread: unknown
+  deletedAt: IsoTimestamp | null
+  createdAt: IsoTimestamp
+  updatedAt: IsoTimestamp
+  author: CanvasAuthor
+  viewerCanEdit: boolean
+  viewerCanDelete: boolean
+}
+
+export interface CanvasRecall {
+  text: string
+  memories: { id: string; digest: string }[]
 }
 
 export interface CanvasError {
