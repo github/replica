@@ -110,12 +110,36 @@ describe("server runtime", () => {
     expect(JSON.stringify(vi.mocked(logger.fatal).mock.calls)).not.toContain(secret)
   })
 
+  it("reports TLS and nested Prisma adapter codes without leaking metadata", async () => {
+    const secret = "synthetic-adapter-secret"
+    const failure = Object.assign(new Error(secret), {
+      code: "ERR_TLS_CERT_ALTNAME_INVALID",
+      meta: {
+        driverAdapterError: { cause: { originalCode: "40001", message: secret } },
+      },
+    })
+    vi.mocked(parseRuntimeConfig).mockImplementation(() => {
+      throw failure
+    })
+
+    await expect(import("./index.ts")).rejects.toThrow("Unexpected process exit: 1")
+
+    expect(logger.fatal).toHaveBeenCalledExactlyOnceWith(
+      { errorType: "Error", errorCode: "ERR_TLS_CERT_ALTNAME_INVALID", prismaCode: "40001" },
+      "Hub failed; check runtime configuration, dependencies, telemetry, and shutdown time.",
+    )
+    expect(JSON.stringify(vi.mocked(logger.fatal).mock.calls)).not.toContain(secret)
+  })
+
   it("omits unbounded or unsafe diagnostic fields supplied by dependencies", async () => {
     const secret = "synthetic-diagnostic-secret"
     const failure = Object.assign(new Error(secret), {
       name: `Database error: ${secret}`,
-      code: "A".repeat(21),
-      meta: { code: `postgresql://user:${secret}@database.example.test` },
+      code: "A".repeat(65),
+      meta: {
+        code: `postgresql://user:${secret}@database.example.test`,
+        driverAdapterError: { cause: { originalCode: secret } },
+      },
     })
     vi.mocked(parseRuntimeConfig).mockImplementation(() => {
       throw failure

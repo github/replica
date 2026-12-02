@@ -36,8 +36,32 @@ export function createGitHubWebhookRouteDependencies(input: {
   /** Keeps queued or active work; a redelivery can retry finished work. Imports are idempotent. */
   enqueueWorkflowRunImport?: (job: GitHubWorkflowRunJob, key: string) => Promise<unknown>
 }): GitHubWebhookRouteDependencies {
+  let active: Promise<void> | undefined
+  let queued: Promise<void> | undefined
+
+  function startRefresh() {
+    const refresh = Promise.resolve().then(async () => {
+      await input.syncRepositories()
+    })
+    active = refresh
+    function finish() {
+      if (active === refresh && !queued) active = undefined
+    }
+    void refresh.then(finish, finish)
+    return refresh
+  }
+
   async function syncRepositories() {
-    await input.syncRepositories()
+    if (!active) {
+      await startRefresh()
+    } else {
+      function startQueuedRefresh() {
+        queued = undefined
+        return startRefresh()
+      }
+      queued ??= active.then(startQueuedRefresh, startQueuedRefresh)
+      await queued
+    }
     return true
   }
   return {

@@ -14,6 +14,7 @@ import { listInstallationRepositories } from "../../../../../integrations/github
 import { prisma } from "../../../../../integrations/prisma"
 import { createSecurityAudit } from "../../../../../repositories/security-audits/create-security-audit"
 import { withFailingSecurityAudit } from "../../../../../../test/database/with-failing-security-audit"
+import { deferred } from "../../../../../../test/ws/deferred"
 import type { ConnectedRepositoryEvidence } from "../../../../../repositories/repository-access/types"
 import { createGitHubWebhookRouteDependencies } from "."
 
@@ -302,6 +303,151 @@ async function signInWithGitHubAccess(input: {
 }
 
 describe("createGitHubWebhookRouteDependencies()", () => {
+  it("coalesces overlapping metadata refreshes and completes each receipt after its covering scan", async () => {
+    const scans = [deferred<void>(), deferred<void>(), deferred<void>()]
+    const started = [deferred<void>(), deferred<void>(), deferred<void>()]
+    const syncRepositories = vi.fn(() => {
+      const index = syncRepositories.mock.calls.length - 1
+      started[index]?.resolve()
+      return scans[index]?.promise ?? Promise.reject(new Error("Unexpected scan."))
+    })
+    const dependencies = createGitHubWebhookRouteDependencies({
+      installationId: "700",
+      provider: githubProvider,
+      syncRepositories,
+      webhookSecret: "webhook-secret-for-tests",
+    })
+    const requests = [
+      { event: "repository", payload: { action: "edited", repository: { id: 1001 } } },
+      { event: "repository", payload: { action: "archived", repository: { id: 1001 } } },
+      { event: "installation_target", payload: { action: "renamed", account: { id: 99 } } },
+      { event: "repository", payload: { action: "unarchived", repository: { id: 1001 } } },
+    ].map(({ event, payload }) => ({ event, payload, delivery: deliveryFor(payload) }))
+    const results: Promise<unknown>[] = []
+    function submit(index: number) {
+      const request = requests[index]!
+      const result = dependencies
+        .handleEvent(request.event, request.payload, request.delivery)
+        .then(
+          (value) => value,
+          (error: unknown) => error,
+        )
+      results.push(result)
+      return result
+    }
+
+    try {
+      const first = submit(0)
+      await started[0]!.promise
+      const second = submit(1)
+      const third = submit(2)
+      expect(syncRepositories).toHaveBeenCalledOnce()
+      expect(await prisma.gitHubWebhookDelivery.count()).toBe(0)
+
+      scans[0]!.resolve()
+      await started[1]!.promise
+      expect(await first).toBe(true)
+      expect(syncRepositories).toHaveBeenCalledTimes(2)
+      await expect(
+        prisma.gitHubWebhookDelivery.findMany({ select: { id: true, processingComplete: true } }),
+      ).resolves.toEqual([{ id: requests[0]!.delivery.id, processingComplete: true }])
+
+      const fourth = submit(3)
+      expect(
+        await prisma.gitHubWebhookDelivery.count({
+          where: { id: requests[3]!.delivery.id, processingComplete: true },
+        }),
+      ).toBe(0)
+      expect(syncRepositories).toHaveBeenCalledTimes(2)
+      scans[1]!.resolve()
+      await started[2]!.promise
+      expect(await Promise.all([second, third])).toEqual([true, true])
+      expect(syncRepositories).toHaveBeenCalledTimes(3)
+      expect(
+        await prisma.gitHubWebhookDelivery.count({
+          where: { id: requests[3]!.delivery.id, processingComplete: true },
+        }),
+      ).toBe(0)
+
+      scans[2]!.resolve()
+      expect(await fourth).toBe(true)
+      expect(
+        await prisma.gitHubWebhookDelivery.count({ where: { processingComplete: true } }),
+      ).toBe(4)
+    } finally {
+      scans.forEach((scan) => scan.resolve())
+      await Promise.all(results)
+    }
+  })
+
+  it("propagates failed scans to their deliveries without stranding later refreshes", async () => {
+    const scans = [deferred<Error | null>(), deferred<Error | null>(), deferred<Error | null>()]
+    const started = [deferred<void>(), deferred<void>(), deferred<void>()]
+    const syncRepositories = vi.fn(async () => {
+      const index = syncRepositories.mock.calls.length - 1
+      started[index]?.resolve()
+      const scan = scans[index]
+      if (!scan) throw new Error("Unexpected scan.")
+      const error = await scan.promise
+      if (error) throw error
+    })
+    const dependencies = createGitHubWebhookRouteDependencies({
+      installationId: "700",
+      provider: githubProvider,
+      syncRepositories,
+      webhookSecret: "webhook-secret-for-tests",
+    })
+    const requests = ["edited", "archived", "renamed", "unarchived"].map((action) => {
+      const payload = { action, repository: { id: 1001 } }
+      return { payload, delivery: deliveryFor(payload) }
+    })
+    const results: Promise<unknown>[] = []
+    function submit(index: number) {
+      const request = requests[index]!
+      const result = dependencies.handleEvent("repository", request.payload, request.delivery).then(
+        (value) => value,
+        (error: unknown) => error,
+      )
+      results.push(result)
+      return result
+    }
+
+    try {
+      const first = submit(0)
+      await started[0]!.promise
+      const second = submit(1)
+      const third = submit(2)
+      expect(await prisma.gitHubWebhookDelivery.count()).toBe(0)
+      expect(syncRepositories).toHaveBeenCalledOnce()
+
+      const firstError = new Error("First scan failed.")
+      scans[0]!.resolve(firstError)
+      await started[1]!.promise
+      expect(await first).toBe(firstError)
+      expect(syncRepositories).toHaveBeenCalledTimes(2)
+      expect(await prisma.gitHubWebhookDelivery.count()).toBe(0)
+
+      const fourth = submit(3)
+      expect(await prisma.gitHubWebhookDelivery.count()).toBe(0)
+      expect(syncRepositories).toHaveBeenCalledTimes(2)
+      const secondError = new Error("Follow-up scan failed.")
+      scans[1]!.resolve(secondError)
+      await started[2]!.promise
+      expect(await Promise.all([second, third])).toEqual([secondError, secondError])
+      expect(syncRepositories).toHaveBeenCalledTimes(3)
+      expect(await prisma.gitHubWebhookDelivery.count()).toBe(0)
+
+      scans[2]!.resolve(null)
+      expect(await fourth).toBe(true)
+      await expect(
+        prisma.gitHubWebhookDelivery.findMany({ select: { id: true, processingComplete: true } }),
+      ).resolves.toEqual([{ id: requests[3]!.delivery.id, processingComplete: true }])
+    } finally {
+      scans.forEach((scan) => scan.resolve(null))
+      await Promise.all(results)
+    }
+  })
+
   it.each([
     ["repository", "renamed"],
     ["repository", "edited"],
