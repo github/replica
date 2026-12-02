@@ -191,6 +191,46 @@ describe("bounded review collections", () => {
     expect(queries).toContain("ReviewComment.count")
     expect(queries).not.toContain("ReviewThread.findMany")
   })
+
+  it("bounds resolution changes and reactions that every collection read loads", async () => {
+    const repository = await createRepository()
+    const { prototype, build } = await createReviewablePrototype(repository.id, "busy-review")
+    const actor = await createUser("reviewer", null)
+    const root = await seedReviewThread(repository.id, prototype, build, actor, 0)
+    const event = { threadId: root.threadId, actorId: actor.userId, actorLogin: actor.login }
+    await prisma.reviewThreadResolutionEvent.createMany({
+      data: Array.from({ length: 20_000 }, (_, index) => ({
+        ...event,
+        sequence: index + 2,
+        state: index % 2 === 0 ? ("RESOLVED" as const) : ("REOPENED" as const),
+        occurredAt: new Date(),
+      })),
+    })
+    const service = createReviewCommentService(prisma, () => Promise.resolve(true))
+    const scope = { sessionDigest, repositoryId: repository.id, prototypeId: prototype.id, actor }
+
+    await expect(
+      service.setResolution({ ...scope, threadId: root.publicId, resolved: true }),
+    ).rejects.toMatchObject({ code: "unprocessable" })
+    await expect(
+      service.setReaction({
+        ...scope,
+        commentId: root.publicId,
+        content: "heart",
+        activityVersion: 0,
+        add: true,
+      }),
+    ).rejects.toMatchObject({ code: "unprocessable" })
+    await expect(service.listPrototypeThreads(repository.id, prototype.id)).resolves.toHaveLength(1)
+
+    await prisma.reviewReaction.create({
+      data: { commentId: root.id, userId: actor.userId, content: "heart" },
+    })
+
+    await expect(service.listPrototypeThreads(repository.id, prototype.id)).rejects.toMatchObject({
+      code: "unprocessable",
+    })
+  })
 })
 
 describe("review comments", () => {

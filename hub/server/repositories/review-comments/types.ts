@@ -12,6 +12,8 @@ export type StoredReviewThread = Prisma.ReviewThreadGetPayload<{
 }>
 
 export type ReviewPersistenceFailure =
+  | "activity_full"
+  | "activity_too_large"
   | "collection_full"
   | "collection_too_large"
   | "comment_deleted"

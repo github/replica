@@ -6,7 +6,7 @@ import {
 } from "../collaboration-queries/index.ts"
 import type { CollaborationThread } from "../collaboration-queries/index.ts"
 import type { ReviewPersistenceFailure, ReviewPersistenceResult } from "../types.ts"
-import { maximumPrototypeReviewComments } from "../constants.ts"
+import { maximumPrototypeReviewActivity, maximumPrototypeReviewComments } from "../constants.ts"
 
 type Database = Pick<PrismaClient, "$transaction" | "repository">
 type Transaction = Prisma.TransactionClient
@@ -98,17 +98,42 @@ function countPrototypeComments(
   return transaction.reviewComment.count({ where: { thread: { repositoryId, prototypeId } } })
 }
 
+async function countPrototypeActivity(
+  transaction: Transaction,
+  repositoryId: string,
+  prototypeId: string,
+) {
+  const where = { thread: { repositoryId, prototypeId } }
+  const resolutions = await transaction.reviewThreadResolutionEvent.count({ where })
+  const reactions = await transaction.reviewReaction.count({ where: { comment: where } })
+  return resolutions + reactions
+}
+
+async function lockPrototype(transaction: Transaction, prototypeId: string) {
+  // The row lock queues additions per prototype; serializable retries recount after a stale snapshot.
+  await transaction.$queryRaw`
+    SELECT "id" FROM "prototypes" WHERE "id" = ${prototypeId}::uuid FOR UPDATE
+  `
+}
+
 async function hasCommentCapacity(
   transaction: Transaction,
   input: Mutation,
   repository: Repository,
 ) {
-  // The row lock queues additions per prototype; serializable retries recount after a stale snapshot.
-  await transaction.$queryRaw`
-    SELECT "id" FROM "prototypes" WHERE "id" = ${input.prototypeId}::uuid FOR UPDATE
-  `
+  await lockPrototype(transaction, input.prototypeId)
   const count = await countPrototypeComments(transaction, repository.id, input.prototypeId)
   return count < maximumPrototypeReviewComments
+}
+
+async function hasActivityCapacity(
+  transaction: Transaction,
+  input: Mutation,
+  repository: Repository,
+) {
+  await lockPrototype(transaction, input.prototypeId)
+  const count = await countPrototypeActivity(transaction, repository.id, input.prototypeId)
+  return count < maximumPrototypeReviewActivity
 }
 
 export function createReviewCommentRepository(database: Database) {
@@ -159,6 +184,8 @@ export function createReviewCommentRepository(database: Database) {
           if (!prototype) return failure("prototype_not_found")
           const count = await countPrototypeComments(transaction, repositoryId, prototypeId)
           if (count > maximumPrototypeReviewComments) return failure("collection_too_large")
+          const activity = await countPrototypeActivity(transaction, repositoryId, prototypeId)
+          if (activity > maximumPrototypeReviewActivity) return failure("activity_too_large")
           const threads = await transaction.reviewThread.findMany({
             where: { repositoryId, prototypeId },
             include: collaborationInclude(viewerId),
@@ -311,6 +338,9 @@ export function createReviewCommentRepository(database: Database) {
         if (root.deletedAt) return failure("thread_deleted")
         let version = root.thread.collaborationVersion
         if (input.resolved !== Boolean(root.thread.resolvedAt)) {
+          if (!(await hasActivityCapacity(transaction, input, repository))) {
+            return failure("activity_full")
+          }
           const occurredAt = new Date()
           const changed = await advanceThread(transaction, root.thread, {
             resolvedAt: input.resolved ? occurredAt : null,
@@ -359,6 +389,9 @@ export function createReviewCommentRepository(database: Database) {
         })
         let version = comment.thread.collaborationVersion
         if (input.add === Boolean(existing)) return success({ id: comment.threadId, version })
+        if (input.add && !(await hasActivityCapacity(transaction, input, repository))) {
+          return failure("activity_full")
+        }
         // Reactions change review activity without changing the source snapshot.
         if (
           version !== input.activityVersion ||

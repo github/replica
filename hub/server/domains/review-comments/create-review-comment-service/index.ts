@@ -21,6 +21,16 @@ import type { ReviewCommentService, ReviewMentionRecipient, ReviewMutationScope 
 
 function persistenceError(reason: ReviewPersistenceFailure): ReviewCommentError {
   switch (reason) {
+    case "activity_full":
+      return new ReviewCommentError(
+        "unprocessable",
+        "This prototype has reached the review activity limit of 20,000 resolution changes and reactions.",
+      )
+    case "activity_too_large":
+      return new ReviewCommentError(
+        "unprocessable",
+        "This prototype exceeds the review activity limit of 20,000 resolution changes and reactions.",
+      )
     case "collection_full":
       return new ReviewCommentError(
         "unprocessable",
