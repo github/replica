@@ -40,7 +40,7 @@ agent-browser --session <run-owned-session> snapshot --json
 agent-browser --session <run-owned-session> close
 ```
 
-These are shapes, not a script to execute all at once. Confirm target and
+Do not run them as one script. Confirm target and
 deterministic readiness after opening and state changes, using the installed
 wait/assertion commands supported by the adapter. Network idle alone may never
 occur or may precede application readiness.
@@ -69,7 +69,7 @@ sensitive content. Do not upload evidence without authorization.
 
 ## Failure and cleanup
 
-After a missing/stale ref, take a fresh snapshot, do not reuse canvas refs.
+After a missing/stale ref, take a fresh snapshot; do not reuse canvas refs.
 After a timed-out action inspect current state before any retry that might
 duplicate an effect. A missing browser or connection failure is a blocker, not
 permission to repair the installation.

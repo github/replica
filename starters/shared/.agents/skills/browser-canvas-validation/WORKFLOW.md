@@ -69,7 +69,7 @@ once before reporting stale rendering.
 
 A read timeout can be retried once after checking the declared readiness signal. Refocus the same owned panel and retry inspection only with valid required identifiers and the existing schema. Rediscover only if the runtime contract's invalidation condition applies, not because a read timed out. Do not loop or create duplicate panels.
 For further failures use only the repository's authorized recovery procedure.
-Do not replay a timed-out state-changing action, its effect may already have
+Do not replay a timed-out state-changing action; its effect may already have
 occurred. Inspect resulting state first. Restarting servers, installing packages
 or resetting profiles is not automatic recovery.
 Do not restart a healthy server because its canvas timed out. If recovery leaves

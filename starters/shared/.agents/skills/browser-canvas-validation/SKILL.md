@@ -35,8 +35,7 @@ Read `PRODUCT-DESIGN.md` when expected product behavior is unresolved, when asse
 
 Missing required context stops validation. Report the selected root/file and
 offer `setup-skills` to author or refresh context under the shared
-resolution rules. Do not invoke it
-automatically. Never read drafts as active context. Follow relevant owner links and evidence anchors, preserve `proposed-default` labels and disclose conflicts. Read the complete applicable owner sections, not unrelated sections or topics. Product context owns scenarios and state policy. Browser context owns target URL, server, routes and recovery.
+resolution rules. Do not invoke it automatically. Never read drafts as active context. Follow relevant owner links and evidence anchors, preserve `proposed-default` labels and disclose conflicts. Read the complete applicable owner sections, not unrelated sections or topics. Product context owns scenarios and state policy. Browser context owns target URL, server, routes and recovery.
 
 Use only permitted sources. Do not research remotely or broaden exclusions
 during validation. Request explicit refresh if required documentation is stale

@@ -50,7 +50,7 @@ Count each distinct problem once at its highest applicable severity, even when
 it affects multiple categories. Category status is separate: pass when all
 applicable checks were verified without a finding, fail for confirmed failures,
 and manual when evidence is incomplete. A category can fail and still have
-untested checks, list both.
+untested checks; list both.
 
 ## Report
 

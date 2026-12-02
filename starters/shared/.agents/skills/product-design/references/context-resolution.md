@@ -46,7 +46,7 @@ Report the selected root and exact missing documents, then offer `setup-skills`
 to author or refresh them. That skill reuses complete saved intake and asks only
 for missing or invalid answers. Explicit source skips remain answered intake.
 Never invoke setup automatically merely because context is absent.
-Normal setup authors all documents by default, configure-only still stops early.
+Normal setup authors all documents by default; configure-only still stops early.
 
 If only legacy owner packs or obsolete capability files satisfy a required
 document, report **existing context needs reviewed migration**. Retained legacy

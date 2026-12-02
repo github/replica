@@ -168,7 +168,8 @@ The optional `agent-browser` CLI follows the shared workflow's narrower policy.
 
 Existing automated test suites, CI and build-artifact capture keep their
 configured drivers: they run without the Copilot canvas host. Canvas-first
-governs interactive agent work, not replacing reproducible headless pipelines.
+applies to interactive agent work and does not replace reproducible headless
+pipelines.
 
 ## Setup and prototype work
 

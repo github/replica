@@ -37,7 +37,7 @@ consumers do not need a live source.
 
 ## Commands
 
-Find preview, focused tests, lint and type checks. A command existing is not
+Find preview, focused tests, lint and type checks. A command's existence is not
 evidence that it passes. Commands alone do not answer implementation topics.
 Inspect command definitions without running them during setup.
 Distinguish read-only checks from commands that write, autofix or install.
@@ -56,7 +56,7 @@ Find exclusions and the Git workflow. Building is not permission for deletion, c
 Record the publishing workflow selection, its source, and the selected workflows' `push` branch patterns, or link the repository's publishing guide. Identify workspace naming rules and any app-managed branch controls. Surface these facts before branch creation or rename. If the selection or pattern cannot be verified, record it as unknown instead of assuming `proto/**` or the default branch. Refer to `REPLICA-AGENTS.md` for the separate commit and push checks.
 
 An explicit repository research opt-out leaves commands and entry points
-unverified, not permission to infer them from a provider repository.
+unverified; it does not permit inferring them from a provider repository.
 
 ## Handoff evidence and output
 

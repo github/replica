@@ -33,8 +33,7 @@ adapter differences, commands and session/auth profile selection.
 
 Missing required context stops this path. Report the selected root/file and
 offer `setup-skills` to author or refresh context under the shared resolution
-rules. Do not invoke it automatically. Never read drafts as
-active context. Follow current owner links and evidence anchors on every run.
+rules. Do not invoke it automatically. Never read drafts as active context. Follow current owner links and evidence anchors on every run.
 Preserve `proposed-default` labels, disclose conflicts and retain exclusions.
 Use only permitted sources, request explicit refresh for missing documentation.
 

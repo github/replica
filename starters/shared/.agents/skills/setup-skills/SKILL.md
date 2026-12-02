@@ -55,8 +55,9 @@ Read `.agents/context-sources.json`, the library's `SKILL.md` document/source
 mapping and the shared questions in [Intake](./references/source-workflow.md#intake).
 Ask each missing shared source question once, respecting the client's question
 limits. The six shared questions cover design-system and product sources.
-Their sources are optional, their answers are mandatory. Explicit skip/none/unavailable
-counts, silence, discovered files and tool availability do not. No interaction
+Their sources are optional, but their answers are mandatory. An explicit
+skip/none/unavailable answer counts; silence, discovered files and tool
+availability do not. No interaction
 means pause only for unanswered required categories. Do not interleave decision research.
 
 Repository sources have no intake or permission question. Use

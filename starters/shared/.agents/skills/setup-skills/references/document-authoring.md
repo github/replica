@@ -209,7 +209,7 @@ rewrite their prose as coordinator or convert drafts to claims.
 Record each revision directory and exact inventory with the same agent ID,
 reassess it, and retain differences. Check retained dependencies against the
 frozen copies without treating them as newly authored or newly verified.
-Unresolved material conflicts block activation, not honest partial drafts.
+Unresolved material conflicts block activation but not honest partial drafts.
 
 Save `quality-assessment.md` with concrete answers, source checks, per-document
 verdicts, preservation accounting, repairs and limitations. State what was actually

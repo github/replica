@@ -34,8 +34,8 @@ Read current shared-owner guidance on every review. A link is not a frozen
 dependency or proof that the linked contents were approved together.
 Follow shared-owner links, evidence anchors and local documentation indexes.
 Read complete relevant sections. Preserve limitations and `proposed-default`
-labels, not treating approved proposals as verified policy. Report conflicts
-and task-blocking gaps, while continuing supported independent checks.
+labels, and do not treat approved proposals as verified policy. Report conflicts
+and task-blocking gaps, and continue supported independent checks.
 
 ## Evidence preflight
 

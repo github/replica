@@ -29,9 +29,8 @@ applicable topic. Review-only context is not a build dependency.
 
 Missing required context stops implementation. Name the selected root and missing
 document. Offer `setup-skills` to author or refresh it, reusing complete saved
-intake. Do not invoke it
-automatically or use clarification as a replacement context setup. Missing
-installed files, including this reference or
+intake. Do not invoke it automatically or use clarification as a replacement
+context setup. Missing installed files, including this reference or
 [product-design](../../product-design/SKILL.md), stop affected work with the
 exact path. Do not install dependencies or invent fallback policy.
 

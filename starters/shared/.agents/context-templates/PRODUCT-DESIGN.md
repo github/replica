@@ -107,7 +107,7 @@ Bounded proposal (`proposed-default`):
 
 ## Feature onboarding
 
-Find appropriate help, dismissal and persistence policy. No source does not
+Find appropriate help, dismissal and persistence policy. A missing source does not
 prove the product has no onboarding. Do not invent tracking or frequency guarantees.
 
 Bounded proposal (`proposed-default`):
