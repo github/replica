@@ -94,10 +94,10 @@ Terraform keeps its three deployment grants on the principal that first created 
 | Container registry `replicahub<hash>` | AcrPush | Publishing the Hub image |
 | App resource group | Owner, or Contributor plus Role Based Access Control Administrator | Terraform-managed apps, jobs and workload grants |
 | Installation storage account `<installation without dashes>hub` | Storage Blob Data Contributor | Release lease and Terraform's `deployment.lock` |
-| Reader resource group `<installation>-preview`, when the private prototype service is on or removed | Owner, or Contributor plus Role Based Access Control Administrator | Reader app and its grants |
-| Public sharing resource group `<installation>-share`, when public sharing is on or removed | Owner, or Contributor plus Role Based Access Control Administrator | Share reader app, export storage and their grants |
+| Reader resource group `<installation>-preview`, when it exists | Owner, or Contributor plus Role Based Access Control Administrator | Reader app and its grants, whatever the saved choice |
+| Public sharing resource group `<installation>-share`, when it exists | Owner, or Contributor plus Role Based Access Control Administrator | Share reader app, export storage and their grants, whatever the saved choice |
 
-Limit Role Based Access Control Administrator with a condition where your policy allows. Registering providers isn't needed once an installation exists; Reader is enough to check them. Privileged Identity Management eligibility works; activate the roles before running setup.
+Turning on the private prototype service or public sharing for the first time creates its resource group. That Update needs Owner, or Contributor plus Role Based Access Control Administrator, on the subscription. Limit Role Based Access Control Administrator with a condition where your policy allows. Registering providers isn't needed once an installation exists; Reader is enough to check them. Privileged Identity Management eligibility works; activate the roles before running setup.
 
 Before the review, Update checks these scopes with Azure's read-only effective-permissions API (`Microsoft.Authorization/permissions`). The result includes group membership and inherited assignments. Missing actions or data actions are listed with the role and scope to request. Interactive runs wait while you get access and then recheck; unattended runs stop. The check runs once shared inputs exist. The state account's own grant check also counts group membership, so a group grant doesn't make setup create a personal one.
 

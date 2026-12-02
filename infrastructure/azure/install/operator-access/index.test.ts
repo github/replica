@@ -16,8 +16,9 @@ const config: DeploymentConfig = {
   },
 }
 
-function permissions(byScope: (scope: string) => unknown) {
+function permissions(byScope: (scope: string) => unknown, groups: string[] = []) {
   return async (...args: string[]) => {
+    if (args.slice(0, 2).join(" ") === "group exists") return JSON.stringify(groups.includes(args[args.indexOf("--name") + 1]!))
     const url = args[args.indexOf("--url") + 1]!
     return JSON.stringify({ value: byScope(url.replace(/\/providers\/Microsoft\.Authorization\/permissions\?.*$/, "")) })
   }
@@ -58,14 +59,40 @@ it("reports a scope whose access could not be read instead of assuming it is gra
   expect(missing.every((entry) => entry.endsWith("your access there could not be read."))).toBe(true)
 })
 
-it("checks the public sharing reader's resource group when sharing is on", async () => {
+it("checks an existing reader group even when its feature is off", async () => {
+  const azure = permissions(
+    (scope) => (scope.endsWith("/resourceGroups/test-hub-share") ? [{ actions: ["*/read"] }] : [{ actions: ["*"], dataActions: ["*"] }]),
+    ["test-hub-share"],
+  )
+
+  const missing = await findMissingAccess({ azure, config: { ...config, publicShare: { reader: "off" } } })
+
+  expect(missing).toEqual([expect.stringMatching(/^Owner, or Contributor plus .* on .*\/resourceGroups\/test-hub-share: missing/)])
+})
+
+it("asks for subscription rights to create a reader group the first time its feature is turned on", async () => {
+  const azure = permissions((scope) =>
+    scope.endsWith("/00000000-0000-0000-0000-000000000001") ? [{ actions: ["*/read"] }] : [{ actions: ["*"], dataActions: ["*"] }],
+  )
+
+  const missing = await findMissingAccess({
+    azure,
+    config: { ...config, privatePreview: { reader: "on", inline: false, writerRepositoryIds: [] } },
+  })
+
+  expect(missing).toEqual([
+    expect.stringMatching(/on the subscription, to create resource group test-hub-preview, on \/subscriptions\/.*: missing Microsoft\.Resources\/subscriptions\/resourceGroups\/write/),
+  ])
+})
+
+it("requires nothing for a reader group that doesn't exist and isn't being turned on", async () => {
   const scopes: string[] = []
   const azure = async (...args: string[]) => {
+    if (args[0] === "group") return "false"
     scopes.push(args[args.indexOf("--url") + 1]!)
     return JSON.stringify({ value: [{ actions: ["*"], dataActions: ["*"] }] })
   }
 
-  await findMissingAccess({ azure, config: { ...config, publicShare: { reader: "on" } } })
-
-  expect(scopes).toContainEqual(expect.stringContaining("/resourceGroups/test-hub-share/providers/Microsoft.Authorization/permissions"))
+  expect(await findMissingAccess({ azure, config: { ...config, publicShare: { reader: "removed" } } })).toEqual([])
+  expect(scopes.some((scope) => scope.includes("-share"))).toBe(false)
 })

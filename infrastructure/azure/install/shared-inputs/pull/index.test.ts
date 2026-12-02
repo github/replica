@@ -212,3 +212,13 @@ it("treats public sharing settings derived from the saved choice as regenerated,
 
   expect(s.ui.select).not.toHaveBeenCalled()
 })
+
+it("lists a differing public sharing choice by name", async () => {
+  const s = await scenario()
+  await saveConfig(s.path, { ...config, publicShare: { reader: "on" } })
+  const unattended = { ...s.ui, select: undefined }
+
+  await expect(pullSharedInputs({ azure: s.azure, ui: unattended }, { path: s.path })).rejects.toThrow(
+    /configuration publicShare/,
+  )
+})

@@ -50,6 +50,32 @@ export async function findMissingAccess(context: Pick<AzureInstallation, "azure"
   const { azure, config } = context
   const names = installationNames(config)
   const group = (name: string) => `/subscriptions/${config.azure.subscriptionId}/resourceGroups/${name}`
+  // Terraform manages a reader's resource group whenever it exists, whatever the saved choice.
+  // Turning a reader on for the first time creates the group, which needs rights on the subscription.
+  const readerActions = appManagement.filter((action) => !action.includes("/jobs/"))
+  async function readerGroup(name: string, turningOn: boolean): Promise<Requirement[]> {
+    let exists: unknown
+    try {
+      exists = JSON.parse(await azure("group", "exists", "--name", name))
+    } catch (error) {
+      if (
+        (error instanceof CommandExecutionError && error.aborted) ||
+        (error instanceof DOMException && error.name === "AbortError")
+      )
+        throw error
+    }
+    // An unknown answer is checked like an existing group, so it can't hide missing access.
+    if (exists !== false) return [{ scope: group(name), role: appRole, actions: readerActions }]
+    return turningOn
+      ? [
+          {
+            scope: `/subscriptions/${config.azure.subscriptionId}`,
+            role: `${appRole.replace(/,$/, "")} on the subscription, to create resource group ${name},`,
+            actions: ["Microsoft.Resources/subscriptions/resourceGroups/write", ...readerActions],
+          },
+        ]
+      : []
+  }
   const requirements: Requirement[] = [
     {
       // Setup reads provider registration and regional PostgreSQL capabilities at subscription scope.
@@ -100,13 +126,8 @@ export async function findMissingAccess(context: Pick<AzureInstallation, "azure"
       role: "Storage Blob Data Contributor",
       dataActions: blobData,
     },
-    // Turning a reader on, or removing it, changes its resource group; that group is kept after removal.
-    ...(config.privatePreview && config.privatePreview.reader !== "off"
-      ? [{ scope: group(`${config.name}-preview`), role: appRole, actions: appManagement.filter((action) => !action.includes("/jobs/")) }]
-      : []),
-    ...(config.publicShare && config.publicShare.reader !== "off"
-      ? [{ scope: group(`${config.name}-share`), role: appRole, actions: appManagement.filter((action) => !action.includes("/jobs/")) }]
-      : []),
+    ...(await readerGroup(`${config.name}-preview`, config.privatePreview?.reader === "on")),
+    ...(await readerGroup(`${config.name}-share`, config.publicShare?.reader === "on")),
   ]
   const missing: string[] = []
   for (const requirement of requirements) {
