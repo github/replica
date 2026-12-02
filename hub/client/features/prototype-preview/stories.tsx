@@ -69,11 +69,13 @@ export const AppOwnedOptions: Story = {
     const title = await canvas.findByRole("textbox", { name: "Title" })
     const frame = canvas.getByTitle("Replica preview")
     if (!(frame instanceof HTMLIFrameElement)) throw new Error("The preview fixture did not load.")
-    await waitFor(() => {
-      expect(title).toHaveValue("Title from the app")
-      expect(frame.contentDocument?.querySelector("h1")).toHaveTextContent("Title from the app")
-      expect(frame.contentWindow?.location.search).not.toContain("rc.storyPage.title")
-      expect(canvas.getByRole("button", { name: "Reset all options" })).toBeEnabled()
+    await waitFor(async () => {
+      await expect(title).toHaveValue("Title from the app")
+      await expect(frame.contentDocument?.querySelector("h1")).toHaveTextContent(
+        "Title from the app",
+      )
+      await expect(frame.contentWindow?.location.search).not.toContain("rc.storyPage.title")
+      await expect(canvas.getByRole("button", { name: "Reset all options" })).toBeEnabled()
     })
   },
 }
