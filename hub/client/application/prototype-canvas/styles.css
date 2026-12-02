@@ -108,6 +108,26 @@ body,
   overflow: clip;
 }
 
+.canvas-shell--waiting {
+  grid-template-rows: var(--canvas-browser-bar-height) minmax(0, 1fr);
+}
+
+.canvas-shell__connection {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  overflow: auto;
+  background: var(--hub-canvas-subtle);
+}
+
+.canvas-shell__health {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 1rem;
+  inset-block-start: var(--canvas-preview-top);
+}
+
 .prototype-frame {
   display: block;
   width: 100%;

@@ -586,14 +586,9 @@ describe("startMissingPrototypeServer()", () => {
         error:
           "Could not connect to that server. Make sure it is running, then scan again or choose another server.",
       })
-      const startupFailure = await fetch(new URL("/start?script=revision:dev", server.url), {
-        method: "POST",
-        headers,
-      })
-      assert.equal(startupFailure.status, 500)
-      const startupError = await startupFailure.json()
-      assert.deepEqual(startupError, {
-        error: "Could not start the dev server. Scan again, then retry or start it manually.",
+      await assert.rejects(server.request("/start?script=revision:dev", "POST"), {
+        statusCode: 500,
+        message: "Could not start the dev server. Scan again, then retry or start it manually.",
       })
       const status = await (await fetch(new URL("/status", server.url), { headers })).json()
       assert.deepEqual(status.startup, {
@@ -602,7 +597,7 @@ describe("startMissingPrototypeServer()", () => {
         output: "Intentional script output",
       })
       assert.doesNotMatch(
-        JSON.stringify([scanError, scanResult, connectionError, startupError, status]),
+        JSON.stringify([scanError, scanResult, connectionError, status]),
         /DO_NOT_EXPOSE|private\/checkout/,
       )
     } finally {

@@ -13,18 +13,20 @@ import { copy } from "@utils/prototype-canvas/en"
 
 import "./styles.css"
 
-type Props = {
+type Navigation = {
   address: string
   addressRef?: Ref<HTMLInputElement>
   canGoBack: boolean
   canGoForward: boolean
-  appearance: "light" | "dark"
-  onAppearanceChange: (appearance: "light" | "dark") => void
   onBack: () => void
   onForward: () => void
   onNavigate: (url: string) => void
   onOpenTab: () => Promise<void>
   onReload: () => void
+}
+type Props = Partial<Navigation> & {
+  appearance: "light" | "dark"
+  onAppearanceChange: (appearance: "light" | "dark") => void
 }
 
 export function BrowserBar({
@@ -41,11 +43,13 @@ export function BrowserBar({
   onReload,
 }: Props) {
   const [edit, setEdit] = useState<{ address: string; value: string; error: string } | null>(null)
-  const draft = edit?.address === address ? edit.value : address
-  const error = edit?.address === address ? edit.error : ""
+  const activeEdit = edit?.address === address ? edit : null
+  const draft = activeEdit?.value ?? address ?? ""
+  const error = activeEdit?.error ?? ""
 
   function navigate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!address || !onNavigate) return
     try {
       const url = new URL(draft.trim(), address)
       if (
@@ -71,7 +75,7 @@ export function BrowserBar({
           <button
             type="button"
             aria-label={copy.browserBack}
-            disabled={!canGoBack}
+            disabled={!canGoBack || !onBack}
             onClick={onBack}
           >
             <ArrowLeftIcon size={16} />
@@ -79,12 +83,17 @@ export function BrowserBar({
           <button
             type="button"
             aria-label={copy.browserForward}
-            disabled={!canGoForward}
+            disabled={!canGoForward || !onForward}
             onClick={onForward}
           >
             <ArrowRightIcon size={16} />
           </button>
-          <button type="button" aria-label={copy.browserReload} onClick={onReload}>
+          <button
+            type="button"
+            aria-label={copy.browserReload}
+            disabled={!address || !onReload}
+            onClick={onReload}
+          >
             <SyncIcon size={16} />
           </button>
         </div>
@@ -97,8 +106,10 @@ export function BrowserBar({
             aria-describedby={error ? "canvas-browser-address-error" : undefined}
             spellCheck={false}
             value={draft}
+            disabled={!address || !onNavigate}
+            placeholder={address ? undefined : copy.browserDisconnected}
             onChange={(event) => {
-              setEdit({ address, value: event.target.value, error: "" })
+              if (address) setEdit({ address, value: event.target.value, error: "" })
             }}
             onFocus={(event) => event.currentTarget.select()}
             onKeyDown={(event) => {
@@ -124,7 +135,9 @@ export function BrowserBar({
             type="button"
             aria-label={copy.browserOpenTab}
             title={copy.browserOpenTab}
+            disabled={!address || !onOpenTab}
             onClick={() => {
+              if (!address || !onOpenTab) return
               void onOpenTab().catch((cause: unknown) => {
                 setEdit({
                   address,

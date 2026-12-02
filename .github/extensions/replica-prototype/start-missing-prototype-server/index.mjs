@@ -12,6 +12,8 @@ const CONNECT_ERROR =
   "Could not connect to that server. Make sure it is running, then scan again or choose another server."
 const DISCONNECTED_MESSAGE =
   "Prototype server unavailable. Start it again or choose another server."
+const UNVERIFIED_SAVED_MESSAGE =
+  "Could not verify that the saved preview belongs to this checkout. Choose a server or start one here."
 export async function startMissingPrototypeServer({
   discover,
   connect,
@@ -23,6 +25,12 @@ export async function startMissingPrototypeServer({
   let scan
   let prototypeUrl = null
   let message = ""
+  function status() {
+    return {
+      message,
+      ...(devServer ? { startup: publicStartupStatus(devServer.status()) } : {}),
+    }
+  }
   const server = createServer((request, response) => {
     void serve(request, response)
   })
@@ -63,16 +71,7 @@ export async function startMissingPrototypeServer({
       return
     }
     if (request.method === "GET" && requestUrl.pathname === "/status") {
-      send(
-        response,
-        200,
-        JSON.stringify({
-          prototypeUrl,
-          message,
-          ...(devServer ? { startup: publicStartupStatus(devServer.status()) } : {}),
-        }),
-        "application/json",
-      )
+      send(response, 200, JSON.stringify({ prototypeUrl, ...status() }), "application/json")
       return
     }
     if (request.method === "POST" && requestUrl.pathname === "/start" && devServer) {
@@ -138,7 +137,10 @@ export async function startMissingPrototypeServer({
           200,
           JSON.stringify({
             servers: result.servers.map(({ url, command, pid }) => ({ url, command, pid })),
-            warnings: result.warnings.map(publicWarning),
+            warnings: [
+              ...(message === UNVERIFIED_SAVED_MESSAGE ? [message] : []),
+              ...result.warnings.map(publicWarning),
+            ],
             ...(devServer
               ? {
                   development: await devServer.describe().catch((error) => ({
@@ -173,6 +175,25 @@ export async function startMissingPrototypeServer({
   }
   return {
     url: `http://127.0.0.1:${address.port}/?document=${documentToken}`,
+    status,
+    async request(route, method = "GET") {
+      const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
+        method,
+        headers: { "X-Replica-Canvas-Token": token },
+        redirect: "error",
+      })
+      if (response.status === 404)
+        throw Object.assign(new Error("Dev server startup is unavailable for this checkout."), {
+          statusCode: 404,
+        })
+      const result = await response.json()
+      if (!response.ok)
+        throw Object.assign(
+          new Error(typeof result.error === "string" ? result.error : "The server request failed."),
+          { statusCode: response.status },
+        )
+      return result
+    },
     connect(url) {
       prototypeUrl = url
       message = ""
@@ -180,6 +201,10 @@ export async function startMissingPrototypeServer({
     disconnect() {
       prototypeUrl = null
       message = DISCONNECTED_MESSAGE
+    },
+    rejectSavedConnection() {
+      prototypeUrl = null
+      message = UNVERIFIED_SAVED_MESSAGE
     },
     close: () => closeServer(server),
   }
