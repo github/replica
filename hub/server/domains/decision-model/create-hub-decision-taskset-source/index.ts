@@ -929,41 +929,13 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
           }
           for (const withdrawal of withdrawals) {
             if (!withdrawal.purposes.includes("training")) continue
-            const githubLogin = withdrawal.withdrawnBy.id.startsWith("github:")
-              ? withdrawal.withdrawnBy.id.slice("github:".length)
-              : null
-            function matchesActor(user: {
-              profile: { login: string; provider: string } | null
-              externalIdentities: { id: string }[]
-            }) {
-              return (
-                githubLogin !== null &&
-                user.profile?.provider === "github" &&
-                user.profile.login.toLowerCase() === githubLogin.toLowerCase() &&
-                user.externalIdentities.length > 0
-              )
-            }
             const matchingJobs = repository.decisionTrainingJobs.filter(
               (candidate) => candidate.consentGrantId === withdrawal.grantId,
             )
-            const matchingMembershipIds = new Set([
-              ...repository.accessGrants
-                .filter((grant) => matchesActor(grant.membership.user))
-                .map((grant) => grant.membershipId),
-              ...repository.decisionTrainingJobs
-                .filter(
-                  (job) =>
-                    job.requestedByMembership && matchesActor(job.requestedByMembership.user),
-                )
-                .flatMap((job) =>
-                  job.requestedByMembershipId ? [job.requestedByMembershipId] : [],
-                ),
-            ])
-            // Logins are not unique across memberships, so an ambiguous match is system-attributed.
-            const actorMembershipId =
-              matchingMembershipIds.size === 1 ? [...matchingMembershipIds][0]! : null
-            const requestedBy =
-              actorMembershipId && githubLogin ? githubLogin : "system:replica-hub"
+            // The learning store records withdrawal actors as asserted, not verified, so Hub
+            // attributes recorded withdrawals to the system rather than to a member.
+            const actorMembershipId = null
+            const requestedBy = "system:replica-hub"
             if (!matchingJobs.length) {
               pending.push({
                 repositoryId: repository.id,

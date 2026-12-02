@@ -304,7 +304,7 @@ describe("createHubDecisionTasksetSource()", () => {
 
   it("continues withdrawal discovery after one repository store fails", async () => {
     vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
-      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", decisionTrainingJobs: [], accessGrants: [] },
+      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", decisionTrainingJobs: [] },
       {
         id: repositoryId,
         decisionTrainingJobs: [
@@ -313,24 +313,6 @@ describe("createHubDecisionTasksetSource()", () => {
             trainingExportId: "export-1",
             evidenceDigest: `sha256:${"e".repeat(64)}`,
             tasksetDigest: `sha256:${"t".repeat(64)}`,
-            requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-            requestedByMembership: {
-              user: {
-                profile: { provider: "github", login: "mona" },
-                externalIdentities: [{ id: "github-identity-1" }],
-              },
-            },
-          },
-        ],
-        accessGrants: [
-          {
-            membershipId: "99999999-9999-4999-8999-999999999999",
-            membership: {
-              user: {
-                profile: { provider: "github", login: "active-admin" },
-                externalIdentities: [{ id: "github-identity-2" }],
-              },
-            },
           },
         ],
       },
@@ -389,7 +371,6 @@ describe("createHubDecisionTasksetSource()", () => {
             tasksetDigest: `sha256:${"t".repeat(64)}`,
           },
         ],
-        accessGrants: [],
       },
     ] as never)
 
@@ -409,13 +390,6 @@ describe("createHubDecisionTasksetSource()", () => {
       trainingExportId: "export-1",
       evidenceDigest: `sha256:${"e".repeat(64)}`,
       tasksetDigest: `sha256:${"d".repeat(64)}`,
-      requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-      requestedByMembership: {
-        user: {
-          profile: { provider: "github", login: "mona" },
-          externalIdentities: [{ id: "github-identity-1" }],
-        },
-      },
     }
     vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
       {
@@ -429,7 +403,6 @@ describe("createHubDecisionTasksetSource()", () => {
             tasksetDigest: `sha256:${"v".repeat(64)}`,
           },
         ],
-        accessGrants: [],
       },
     ] as never)
     vi.mocked(prepareLearningStore).mockResolvedValue({
@@ -451,8 +424,8 @@ describe("createHubDecisionTasksetSource()", () => {
       withdrawals: [
         {
           repositoryId,
-          actorMembershipId: trainingJob.requestedByMembershipId,
-          actorLogin: "mona",
+          actorMembershipId: null,
+          actorLogin: "system:replica-hub",
           authorization: "recorded_training_withdrawal",
           selectors: {
             exportId: trainingJob.trainingExportId,
@@ -469,7 +442,7 @@ describe("createHubDecisionTasksetSource()", () => {
     expect(listDecisionWithdrawalSources).toHaveBeenCalledOnce()
   })
 
-  it("maps training grant withdrawals to idempotent runtime deletion selectors", async () => {
+  it("maps asserted training grant withdrawals to system-attributed deletion selectors", async () => {
     vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
       {
         id: repositoryId,
@@ -479,24 +452,6 @@ describe("createHubDecisionTasksetSource()", () => {
             trainingExportId: "export-1",
             evidenceDigest: `sha256:${"e".repeat(64)}`,
             tasksetDigest: `sha256:${"t".repeat(64)}`,
-            requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-            requestedByMembership: {
-              user: {
-                profile: { provider: "github", login: "hubot" },
-                externalIdentities: [{ id: "github-identity-1" }],
-              },
-            },
-          },
-        ],
-        accessGrants: [
-          {
-            membershipId: "99999999-9999-4999-8999-999999999999",
-            membership: {
-              user: {
-                profile: { provider: "github", login: "mona" },
-                externalIdentities: [{ id: "github-identity-2" }],
-              },
-            },
           },
         ],
       },
@@ -520,8 +475,8 @@ describe("createHubDecisionTasksetSource()", () => {
       withdrawals: [
         {
           repositoryId,
-          actorMembershipId: "99999999-9999-4999-8999-999999999999",
-          actorLogin: "mona",
+          actorMembershipId: null,
+          actorLogin: "system:replica-hub",
           authorization: "recorded_training_withdrawal",
           selectors: { grantId: "grant-secondary" },
           reason: "The repository administrator withdrew training consent.",
@@ -531,201 +486,6 @@ describe("createHubDecisionTasksetSource()", () => {
       failedRepositoryIds: [],
     })
   })
-
-  it("attributes a withdrawal to the system when its login matches several members", async () => {
-    vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
-      {
-        id: repositoryId,
-        decisionTrainingJobs: [
-          {
-            consentGrantId: "grant-training",
-            trainingExportId: "export-1",
-            evidenceDigest: `sha256:${"e".repeat(64)}`,
-            tasksetDigest: `sha256:${"t".repeat(64)}`,
-            requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-            requestedByMembership: {
-              user: {
-                profile: { provider: "github", login: "mona" },
-                externalIdentities: [{ id: "github-identity-1" }],
-              },
-            },
-          },
-          {
-            consentGrantId: "grant-training",
-            trainingExportId: "export-2",
-            evidenceDigest: `sha256:${"f".repeat(64)}`,
-            tasksetDigest: `sha256:${"u".repeat(64)}`,
-            requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-            requestedByMembership: {
-              user: {
-                profile: { provider: "github", login: "mona" },
-                externalIdentities: [{ id: "github-identity-1" }],
-              },
-            },
-          },
-        ],
-        accessGrants: [
-          {
-            membershipId: "99999999-9999-4999-8999-999999999999",
-            membership: {
-              user: {
-                profile: { provider: "github", login: "mona" },
-                externalIdentities: [{ id: "github-identity-2" }],
-              },
-            },
-          },
-        ],
-      },
-    ] as never)
-    vi.mocked(prepareLearningStore).mockResolvedValue({
-      directory: "/private/learning/repository",
-      repositoryScope: "github.com/repositories/123",
-      repositoryId,
-    })
-    vi.mocked(runLearningCommand).mockResolvedValue([
-      {
-        id: "withdrawal-1",
-        grantId: "grant-training",
-        purposes: ["training"],
-        withdrawnBy: { id: "github:mona" },
-      },
-    ])
-
-    const { withdrawals } = await source(storage({})).listTrainingWithdrawals()
-
-    expect(withdrawals).toHaveLength(2)
-    for (const withdrawal of withdrawals) {
-      expect(withdrawal).toMatchObject({
-        actorMembershipId: null,
-        actorLogin: "system:replica-hub",
-      })
-    }
-  })
-
-  it.each([
-    ["requester", "entra", []],
-    ["administrator", "entra", []],
-    ["requester", "entra", [{ id: "github-identity-1" }]],
-    ["administrator", "entra", [{ id: "github-identity-1" }]],
-    ["requester", "github", []],
-    ["administrator", "github", []],
-  ])(
-    "does not attribute a GitHub withdrawal to an ineligible %s with a %s profile",
-    async (sourceKind, provider, externalIdentities) => {
-      const user = { profile: { provider, login: "mona" }, externalIdentities }
-      vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
-        {
-          id: repositoryId,
-          decisionTrainingJobs: [
-            {
-              consentGrantId: "grant-training",
-              trainingExportId: "export-1",
-              evidenceDigest: `sha256:${"e".repeat(64)}`,
-              tasksetDigest: `sha256:${"t".repeat(64)}`,
-              requestedByMembershipId:
-                sourceKind === "requester" ? "44444444-4444-4444-8444-444444444444" : null,
-              requestedByMembership: sourceKind === "requester" ? { user } : null,
-            },
-          ],
-          accessGrants:
-            sourceKind === "administrator"
-              ? [
-                  {
-                    membershipId: "99999999-9999-4999-8999-999999999999",
-                    membership: { user },
-                  },
-                ]
-              : [],
-        },
-      ] as never)
-      vi.mocked(prepareLearningStore).mockResolvedValue({
-        directory: "/private/learning/repository",
-        repositoryScope: "github.com/repositories/123",
-        repositoryId,
-      })
-      vi.mocked(runLearningCommand).mockResolvedValue([
-        {
-          id: "withdrawal-1",
-          grantId: "grant-training",
-          purposes: ["training"],
-          withdrawnBy: { id: "github:mona" },
-        },
-      ])
-
-      await expect(source(storage({})).listTrainingWithdrawals()).resolves.toMatchObject({
-        withdrawals: [
-          {
-            actorMembershipId: null,
-            actorLogin: "system:replica-hub",
-            selectors: { grantId: "grant-training", exportId: "export-1" },
-          },
-        ],
-        failedRepositoryIds: [],
-      })
-    },
-  )
-
-  it.each(["human:departed-reviewer", "human:mona", "github:departed-reviewer", "system:mona"])(
-    "does not attribute %s withdrawals to an unrelated administrator or job requester",
-    async (withdrawnBy) => {
-      vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
-        {
-          id: repositoryId,
-          decisionTrainingJobs: [
-            {
-              consentGrantId: "grant-training",
-              trainingExportId: "export-1",
-              evidenceDigest: `sha256:${"e".repeat(64)}`,
-              tasksetDigest: `sha256:${"t".repeat(64)}`,
-              requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-              requestedByMembership: {
-                user: {
-                  profile: { provider: "github", login: "mona" },
-                  externalIdentities: [{ id: "github-identity-1" }],
-                },
-              },
-            },
-          ],
-          accessGrants: [
-            {
-              membershipId: "99999999-9999-4999-8999-999999999999",
-              membership: {
-                user: {
-                  profile: { provider: "github", login: "mona" },
-                  externalIdentities: [{ id: "github-identity-2" }],
-                },
-              },
-            },
-          ],
-        },
-      ] as never)
-      vi.mocked(prepareLearningStore).mockResolvedValue({
-        directory: "/private/learning/repository",
-        repositoryScope: "github.com/repositories/123",
-        repositoryId,
-      })
-      vi.mocked(runLearningCommand).mockResolvedValue([
-        {
-          id: "withdrawal-1",
-          grantId: "grant-training",
-          purposes: ["training"],
-          withdrawnBy: { id: withdrawnBy },
-        },
-      ])
-
-      await expect(source(storage({})).listTrainingWithdrawals()).resolves.toMatchObject({
-        withdrawals: [
-          {
-            actorMembershipId: null,
-            actorLogin: "system:replica-hub",
-            authorization: "recorded_training_withdrawal",
-            selectors: { grantId: "grant-training", exportId: "export-1" },
-          },
-        ],
-        failedRepositoryIds: [],
-      })
-    },
-  )
 
   it("reports deterministic eligible evidence, task, split, and label counts", async () => {
     vi.mocked(withLearningExecutionLock).mockImplementation(({ run }) =>
