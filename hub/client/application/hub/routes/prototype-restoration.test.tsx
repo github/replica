@@ -45,23 +45,20 @@ describe("Hub retained prototype interactions", () => {
     const reader = previewRecords({ canEdit: false, canBranch: false })
     const router = await renderHubFlow(servePreview(reader), `${reader.path}?build=3`)
 
-    const controls = screen.getByRole("button", { name: "Controls" })
+    const controls = screen.getByRole("button", { name: "Options" })
     expect(controls).toHaveAttribute("aria-expanded", "false")
     fireEvent.click(controls)
-    fireEvent.click(await screen.findByRole("button", { name: "Collapse controls" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse options" }))
     expect(controls).toHaveAttribute("aria-expanded", "true")
     fireEvent.click(controls)
-    expect(screen.queryByRole("button", { name: "Expand controls" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Expand options" })).not.toBeInTheDocument()
 
     await router.settle(() => router.navigate(`${reader.path}?build=1`))
 
     expect(screen.getByTitle("Welcome, Build 1 preview")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Controls" }))
-    expect(await screen.findByRole("button", { name: "Expand controls" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Controls" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    )
+    fireEvent.click(screen.getByRole("button", { name: "Options" }))
+    expect(await screen.findByRole("button", { name: "Expand options" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Options" })).toHaveAttribute("aria-expanded", "true")
   })
 
   it("uses only the viewed pathname in the branch prompt while preserving the pinned Build and route", async () => {
@@ -154,7 +151,7 @@ describe("Hub retained prototype interactions", () => {
     await renderHubFlow(servePreview(data), data.path)
 
     expect(document.querySelector("iframe")).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Controls" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Options" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Branch from here" }))
     expect(
       screen.getByRole("textbox", { name: "What changes would you like to make?" }),

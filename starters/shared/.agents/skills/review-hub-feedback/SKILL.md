@@ -28,6 +28,8 @@ saving review/handoff artifacts or presenting findings, remove secrets, credenti
 contact/payment data and unnecessary personal details from text and metadata. Use stable reviewer aliases
 where identity is unnecessary; retain source IDs and human/agent distinctions.
 If redaction removes necessary meaning, mark that evidence insufficient.
+Fetch only the repository, filters and threads the request needs. Never copy secrets
+or personal details from comments into commits, files or pull request descriptions.
 
 Use `list_repository_comments` with `improvementNotes: "include"`,
 `resolution: "all"` and `read: "all"`, no dates unless requested. This includes

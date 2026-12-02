@@ -86,7 +86,11 @@ const COMMIT_SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 const OPERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const EFFICIENCY_RUBRIC = "replica.efficiency-rubric/v1"
 const FOLLOWED = ["followed", "not_followed", "unclear"]
-const SCORE_INPUTS = ["screenshots", "build_diff", "reviewer_verification"]
+const SCORE_INPUTS = ["screenshots", "build_diff", "reviewer_verification", "review_comments"]
+// Enough for every thread a host names, with each thread's events split into references
+// of at most 100.
+const MAX_REVIEW_THREADS = 100
+const MAX_REVIEW_EVIDENCE = 1000
 /** The grant source a person names to allow evaluating agent screenshots. */
 const SCREENSHOT_SOURCE = "agent_screenshots"
 
@@ -3964,17 +3968,40 @@ class LearningStore {
   /**
    * What an evaluator may read about one used learning: the exact text the agent received,
    * the report it came from, and the screenshots whose consent still allows evaluation. A
-   * screenshot's bytes are null when this store does not keep them, as on a host.
+   * screenshot's bytes are null when this store does not keep them, as on a host. When the
+   * host names Hub review threads on the report's prototype, their comments and resolution
+   * changes come too, so the evaluator can see how people reacted to the work. reviewUntil
+   * leaves out replies and resolution changes from that time on, such as once a newer
+   * Build started, so they can't be mistaken for reactions to this work.
    */
-  async evaluationInputs(context, { usedLearningId } = {}) {
+  async evaluationInputs(context, { usedLearningId, reviewThreadIds = [], reviewUntil } = {}) {
     assertContext(context)
     if (typeof usedLearningId !== "string" || !RECORD_ID.test(usedLearningId))
       throw new LearningError("invalid_input", "Name the used learning to evaluate.")
+    if (
+      !Array.isArray(reviewThreadIds) ||
+      reviewThreadIds.length > MAX_REVIEW_THREADS ||
+      reviewThreadIds.some((id) => !Number.isSafeInteger(id) || id < 1)
+    )
+      throw new LearningError(
+        "invalid_input",
+        `Name at most ${MAX_REVIEW_THREADS} review threads by their Hub comment IDs.`,
+      )
+    if (reviewUntil !== undefined && !isTimestamp(reviewUntil))
+      throw new LearningError(
+        "invalid_input",
+        "reviewUntil is UTC with six fractional digits, such as 2026-10-10T12:00:00.000000Z.",
+      )
     const { used, report, delivery, version } = await this.#permittedUse(
       context,
       usedLearningId,
       "evaluation",
     )
+    if (reviewThreadIds.length && !report.prototypeId)
+      throw new LearningError(
+        "invalid_input",
+        "Review threads need a usage report that names its prototype.",
+      )
     const ids = [used.beforeScreenshotId, used.afterScreenshotId].filter(Boolean)
     const screenshots = []
     for (const shot of ids.length ? await this.#read("screenshots", context, { ids }) : []) {
@@ -4004,17 +4031,145 @@ class LearningStore {
         reportedAt: report.reportedAt,
       },
       screenshots,
+      reviewThreads: reviewThreadIds.length
+        ? await this.#reviewThreads(context, report.prototypeId, reviewThreadIds, reviewUntil)
+        : [],
     }
+  }
+
+  /**
+   * The named Hub review threads on one prototype, in the order named, as an evaluator
+   * may read them. Each comment shows its newest text, and deleted comments are left
+   * out. Only events that allow both evaluation and review are kept, because the score
+   * that retells them is kept for review. People are named "person 1", "person 2", and
+   * so on, so the model doesn't judge feedback by who gave it. Comment text is shown as
+   * written, so a name someone typed still appears. Replies and resolution changes from
+   * until on are left out, but a thread's first comment always shows. Each thread cites
+   * the events it shows, so a score can be hidden once one of them is withdrawn.
+   */
+  async #reviewThreads(context, prototypeId, threadIds, until) {
+    const wanted = new Set(threadIds)
+    function named(episode) {
+      return (
+        episode.source.kind === HUB_SOURCE &&
+        String(episode.source.prototypeId) === prototypeId &&
+        wanted.has(episode.source.threadId)
+      )
+    }
+    const episodeIds = (await this.#read("episodes", context)).filter(named).map((e) => e.id)
+    if (!episodeIds.length) return []
+    const [observations, { eligibility }] = await Promise.all([
+      this.#observations(context, { episodeIds }),
+      this.#eligibility(context),
+    ])
+    const [evaluable, reviewable] = await Promise.all([
+      this.#eligible(observations, eligibility, "evaluation"),
+      this.#eligible(observations, eligibility, "review"),
+    ])
+    function usable(event) {
+      return [evaluable, reviewable].every(
+        (view) => view.eventsById.has(event.id) && !view.hiddenEdits.has(event.id),
+      )
+    }
+    function late(at) {
+      return until !== undefined && compare(at, until) >= 0
+    }
+    const threads = new Map()
+    const threadOf = new Map()
+    for (const episode of observations.episodes.filter(named)) {
+      const { threadId, buildNumber } = episode.source
+      if (!threads.has(threadId))
+        threads.set(threadId, { buildNumber, comments: new Map(), statuses: new Map() })
+      threadOf.set(episode.id, threads.get(threadId))
+    }
+    for (const event of observations.events) {
+      const thread = threadOf.get(event.episodeId)
+      if (!thread || !usable(event)) continue
+      if (event.type === "human_comment" && typeof event.payload.body === "string") {
+        if (event.payload.role !== "root" && late(event.payload.createdAt)) continue
+        // A comment's versions and its copies in migrated episodes share one comment ID.
+        const current = thread.comments.get(event.payload.commentId)
+        if (!current || compare(event.at, current.at) > 0) {
+          thread.comments.set(event.payload.commentId, event)
+        }
+      } else if (event.type === "status_change") {
+        const { status, at, sequence } = event.payload
+        if (late(at)) continue
+        thread.statuses.set(canonicalJson([status, at, sequence ?? null]), event)
+      }
+    }
+    const people = new Map()
+    function person(actor) {
+      if (actor?.kind !== "human") return undefined
+      if (!people.has(actor.id)) people.set(actor.id, `person ${people.size + 1}`)
+      return people.get(actor.id)
+    }
+    const order = new Map(threadIds.map((id, index) => [id, index]))
+    return [...threads.entries()]
+      .filter(([, thread]) => thread.comments.size)
+      .sort(([left], [right]) => order.get(left) - order.get(right))
+      .map(([threadId, thread]) => {
+        const comments = [...thread.comments.values()]
+        const entries = [
+          ...comments.map((event) => ({ at: event.payload.createdAt, event })),
+          ...[...thread.statuses.values()].map((event) => ({ at: event.payload.at, event })),
+        ].sort(
+          (left, right) => compare(left.at, right.at) || compare(left.event.id, right.event.id),
+        )
+        const timeline = entries.map(({ at, event }) => {
+          if (event.type === "status_change") {
+            const by = person(event.payload.by)
+            return { status: event.payload.status, at, ...(by ? { by } : {}) }
+          }
+          const { commentId, role, body, editedAt } = event.payload
+          return {
+            commentId,
+            role,
+            by: person(event.actor),
+            at,
+            text: body,
+            ...(editedAt ? { edited: true } : {}),
+          }
+        })
+        const context = comments.find((event) => event.payload.role === "root")?.payload.context
+        const cited = new Map()
+        for (const { event } of entries) {
+          if (!cited.has(event.episodeId)) cited.set(event.episodeId, [])
+          cited.get(event.episodeId).push(event.id)
+        }
+        const evidence = [...cited.entries()].flatMap(([episodeId, eventIds]) => {
+          const references = []
+          for (let offset = 0; offset < eventIds.length; offset += 100)
+            references.push({ episodeId, eventIds: eventIds.slice(offset, offset + 100) })
+          return references
+        })
+        return {
+          threadId,
+          buildNumber: thread.buildNumber,
+          ...(context ? { context } : {}),
+          timeline,
+          evidence,
+        }
+      })
   }
 
   /**
    * Start an evaluator request only while its evidence and screenshots remain authorized.
    * A request that carries a commit's changes also needs chats to allow evaluation, since
-   * those changes come from the agent's session.
+   * those changes come from the agent's session. A request that carries review comments
+   * needs every comment and resolution change it shows to still be the current, consented
+   * one.
    */
   async authorizeEvaluation(
     context,
-    { usedLearningId, screenshots, requireSessionEvaluation = false },
+    {
+      usedLearningId,
+      screenshots,
+      requireSessionEvaluation = false,
+      reviewThreadIds = [],
+      reviewUntil,
+      reviewEvidence = [],
+    },
     start,
   ) {
     return this.#startWhileConsented(context, "evaluation", start, async () => {
@@ -4023,13 +4178,27 @@ class LearningStore {
           "unavailable",
           "Chat evaluation consent changed before evaluation or needs an unbounded grant because the commit time is unknown.",
         )
-      const current = await this.evaluationInputs(context, { usedLearningId })
+      const current = await this.evaluationInputs(context, {
+        usedLearningId,
+        reviewThreadIds,
+        reviewUntil,
+      })
       function key({ sha256, role, route, viewport, theme, capturedAt }) {
         return canonicalJson({ sha256, role, route, viewport, theme, capturedAt })
       }
       const allowed = new Set(current.screenshots.map(key))
       if (screenshots.some((shot) => !allowed.has(key(shot))))
         throw new LearningError("unavailable", "Screenshot consent changed before evaluation.")
+      const shown = new Set(
+        current.reviewThreads.flatMap((thread) =>
+          thread.evidence.flatMap(({ eventIds }) => eventIds),
+        ),
+      )
+      if (reviewEvidence.some(({ eventIds }) => eventIds.some((id) => !shown.has(id))))
+        throw new LearningError(
+          "unavailable",
+          "Review comments or their consent changed before evaluation.",
+        )
     })
   }
 
@@ -4073,14 +4242,33 @@ class LearningStore {
   /**
    * Start a request that drafts new wording only while the learning's evidence still
    * allows evaluation, so withdrawn consent stops its text and issues reaching Copilot.
+   * scoreIds names the scores whose issues the request shows. Each must still be shown
+   * for review, and the review comments it read must still allow evaluation, since its
+   * issue retells them.
    */
-  async authorizeUpdateDraft(context, { memoryId, versionDigest }, start) {
+  async authorizeUpdateDraft(context, { memoryId, versionDigest, scoreIds = [] }, start) {
     return this.#startWhileConsented(context, "drafting", start, async () => {
       const { record, withheld } = await this.getMemory(context, memoryId, {
         purpose: "evaluation",
       })
       if (withheld || record.state !== "accepted" || record.digest !== versionDigest)
         throw new LearningError("unavailable", "Consent or the learning changed before drafting.")
+      if (!scoreIds.length) return
+      const shown = new Set((await this.outcomesFor(context, { memoryId })).map(({ id }) => id))
+      const { eligible } = await this.#statuses(context, "evaluation")
+      const scores = await this.#read("scores", context, { ids: scoreIds })
+      if (
+        scores.length !== scoreIds.length ||
+        scores.some(
+          (score) =>
+            !shown.has(score.id) ||
+            (score.reviewEvidence && !this.#evidenceEligible(score.reviewEvidence, eligible)),
+        )
+      )
+        throw new LearningError(
+          "unavailable",
+          "Review comments or their consent changed before drafting.",
+        )
     })
   }
 
@@ -4136,7 +4324,8 @@ class LearningStore {
   /**
    * A used learning with its report, delivery, and the version the agent
    * received, while that version's evidence still allows the purpose. Otherwise
-   * it fails with unavailable.
+   * it fails with unavailable. The eligible evidence it checked comes back too, so a
+   * caller can check other evidence against the same view.
    */
   async #permittedUse(context, usedLearningId, purpose) {
     const [used] = await this.#read("usedLearnings", context, { ids: [usedLearningId] })
@@ -4146,18 +4335,24 @@ class LearningStore {
     const [delivery] = await this.#read("deliveries", context, { ids: [used.deliveryId] })
     if (!report || !delivery)
       throw new LearningError("not_found", `Used learning ${usedLearningId} lost its report.`)
-    const delivered = (await this.#deliveredVersions(context, purpose))(used.memoryId, delivery)
+    const view = await this.#statuses(context, purpose)
+    const delivered = (await this.#deliveredVersions(context, purpose, view))(
+      used.memoryId,
+      delivery,
+    )
     if (!delivered?.allowed)
       throw new LearningError(
         "unavailable",
         `The evidence behind used learning ${usedLearningId} no longer allows ${purpose}.`,
       )
-    return { used, report, delivery, version: delivered.version }
+    return { used, report, delivery, version: delivered.version, eligible: view.eligible }
   }
 
   /**
    * Keep an evaluator's score for one used learning. The host names each scoring attempt with
-   * an operation ID, so a retry keeps the first score instead of adding another.
+   * an operation ID, so a retry keeps the first score instead of adding another. A score
+   * that read review comments cites them in reviewEvidence, so it can be hidden once one of
+   * them is withdrawn.
    */
   async recordScore(
     context,
@@ -4169,6 +4364,7 @@ class LearningStore {
       reasoning,
       issue,
       inputs = [],
+      reviewEvidence,
       route,
     } = {},
   ) {
@@ -4185,7 +4381,7 @@ class LearningStore {
       token: await this.#provider.decisionFence(context.scope),
     }
     const at = this.#now()
-    const { used } = await this.#permittedUse(context, usedLearningId, "review")
+    const { used, eligible } = await this.#permittedUse(context, usedLearningId, "review")
     const { grants } = await this.#eligibility(context, at)
     const expires = grants
       .map((grant) => grant.expiresAt)
@@ -4197,6 +4393,27 @@ class LearningStore {
       throw new LearningError("invalid_input", `followed is one of ${FOLLOWED.join(", ")}.`)
     if (!Array.isArray(inputs) || inputs.some((input) => !SCORE_INPUTS.includes(input)))
       throw new LearningError("invalid_input", `Score inputs are ${SCORE_INPUTS.join(", ")}.`)
+    if (
+      reviewEvidence !== undefined &&
+      (!Array.isArray(reviewEvidence) ||
+        !reviewEvidence.length ||
+        reviewEvidence.length > MAX_REVIEW_EVIDENCE ||
+        reviewEvidence.some((reference) => !reference || typeof reference !== "object"))
+    )
+      throw new LearningError(
+        "invalid_input",
+        `reviewEvidence lists 1 to ${MAX_REVIEW_EVIDENCE} references to review comment events.`,
+      )
+    if ((reviewEvidence !== undefined) !== inputs.includes("review_comments"))
+      throw new LearningError(
+        "invalid_input",
+        "A score that read review comments cites them in reviewEvidence, and only then.",
+      )
+    if (reviewEvidence && !this.#evidenceEligible(reviewEvidence, eligible))
+      throw new LearningError(
+        "unavailable",
+        "The review comments behind this score no longer allow review.",
+      )
     const id = derivedId("score", { usedLearningId, operationId })
     const score = sealRecord({
       schemaVersion: SCHEMA_VERSIONS.score,
@@ -4212,6 +4429,7 @@ class LearningStore {
       reasoning,
       ...(efficiency <= 2 ? { issue } : {}),
       inputs: SCORE_INPUTS.filter((input) => inputs.includes(input)),
+      ...(reviewEvidence ? { reviewEvidence } : {}),
       route,
       scoredBy: context.principal,
       scoredAt: this.#now(),
@@ -4247,7 +4465,8 @@ class LearningStore {
   /**
    * How agents' uses of one learning were scored, in stored order, so a host can show what was
    * observed. Each outcome names the version the agent received and the commit it reported.
-   * A score of a version whose evidence no longer permits review is left out. When
+   * A score of a version whose evidence no longer permits review is left out, and so is a
+   * score whose cited review comments no longer permit it. When
    * throughScoreId is given, include only scores through that stored score; if it is
    * missing, include all scores so callers cannot mistake old evidence for new.
    */
@@ -4300,6 +4519,7 @@ class LearningStore {
         .filter((record) => reports.has(record.usageReportId))
         .map((record) => [record.id, record]),
     )
+    reviewView ??= await this.#statuses(context, "review")
     const delivered = await this.#deliveredVersions(context, "review", reviewView)
     function screenshot(id) {
       const record = shots.get(id)
@@ -4313,6 +4533,11 @@ class LearningStore {
       const delivery = record && deliveries.get(record.deliveryId)
       const match = delivery && delivered(score.memoryId, delivery)
       if (!report || !match?.allowed) continue
+      if (
+        score.reviewEvidence &&
+        !this.#evidenceEligible(score.reviewEvidence, reviewView.eligible)
+      )
+        continue
       const before = screenshot(record.beforeScreenshotId)
       const after = screenshot(record.afterScreenshotId)
       outcomes.get(score.memoryId)?.push({
@@ -4351,7 +4576,12 @@ class LearningStore {
     const [stored] = await this.#read("scores", context, { ids: [id] })
     if (!stored) return null
     // A score's reasoning retells the evidence, so it follows outcomesFor's rule.
-    await this.#permittedUse(context, usedLearningId, "review")
+    const { eligible } = await this.#permittedUse(context, usedLearningId, "review")
+    if (stored.reviewEvidence && !this.#evidenceEligible(stored.reviewEvidence, eligible))
+      throw new LearningError(
+        "unavailable",
+        `The review comments behind score ${id} no longer allow review.`,
+      )
     return stored
   }
 

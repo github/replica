@@ -7,7 +7,6 @@ import type {
   ReviewRoute,
 } from "@utils/review-anchor/types"
 
-export type ReviewSelectionMode = "element" | "area"
 export type ReviewSelectionFailure = "element-unavailable" | "area-too-small" | "area-unavailable"
 
 export interface PreviewBridgeOptions {
@@ -20,6 +19,8 @@ export interface PreviewBridgeOptions {
   onToggleSidebar?: () => void
   selectionBlocked?: boolean
   sidebarToggleBlocked?: boolean
+  /** Lets the preview forward O only when the host shows an Options panel. */
+  optionsShortcut?: boolean
 }
 
 export interface PreviewBridgeState {
@@ -27,13 +28,11 @@ export interface PreviewBridgeState {
   route: ReviewRoute | null
   previewMount?: string | null
   selecting: boolean
-  selectionMode: ReviewSelectionMode | null
   selectedAnchor: ReviewAnchor | null
   selectionFailure: ReviewSelectionFailure | null
   resolutions: Map<number, AnchorResolution>
   handleFrameLoad: () => void
-  startElementSelection: () => void
-  startAreaSelection: () => void
+  startSelection: () => void
   cancelSelection: () => void
   clearSelection: () => void
   focusAnchor: (commentId: number) => void

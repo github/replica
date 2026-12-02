@@ -165,7 +165,7 @@ The option is only for API value bindings with a `read` method, not buttons. Ord
 
 Canvas and Hub persist ordinary overrides in prototype URLs as `rc.<scope>.<controlId>`. Missing overrides use JSON defaults. Edits use `replaceState`, preserving router-owned history state without reload or extra history entries. These settings never belong in a private renderer/proxy capability URL or review route.
 
-Back/Forward restores the settings in that history entry. Invalid or duplicate overrides produce a visible notice; settings exceeding the 8 KB limit remain in memory with a saving error. Actions and results are never persisted. **Reset all controls** restores every set, including inactive sets, and removes overrides. Existing private Controls files are not read, migrated or deleted.
+Back/Forward restores the settings in that history entry. Invalid or duplicate overrides produce a visible notice; settings exceeding the 8 KB limit remain in memory with a saving error. Actions and results are never persisted. **Reset all options** restores every set, including inactive sets, and removes overrides. Existing private Controls files are not read, migrated or deleted.
 
 For a page selector, test a direct link to both the default and a non-default page without any `rc` override, app Back/Forward, and Reset all. With `initial: "app"`, the non-default link stays on its page and Reset all navigates to the default.
 
