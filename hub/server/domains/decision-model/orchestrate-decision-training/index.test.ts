@@ -775,10 +775,9 @@ describe("decision training orchestration", () => {
       cancelDecisionTraining({ repositoryId, jobId, actorMembershipId: membershipId }, deps),
     ).resolves.toMatchObject({ state: "CANCELLED" })
 
-    expect(cancelTrainingJob).toHaveBeenCalledWith({
-      id: "runtime-job-1",
-      idempotencyKey: `cancel:${jobId}`,
-    })
+    expect(cancelTrainingJob).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "runtime-job-1", idempotencyKey: `cancel:${jobId}` }),
+    )
     expect(completeAdministratorCancellation).toHaveBeenCalledWith({
       jobId,
       actorMembershipId: membershipId,
@@ -1122,6 +1121,37 @@ describe("decision training orchestration", () => {
       expect(savedAtRecheck).toBe(true)
     },
   )
+
+  it("does not send a cancellation when authority expires while obtaining runtime credentials", async () => {
+    const denied = new Error("Repository administrator authority was revoked.")
+    const send = vi.fn()
+    const completeAdministratorCancellation = vi.fn()
+    const deps = dependencies({
+      dispatchAuthorizedRuntimeRequest: (authority) => {
+        expect(authority).toEqual({ membershipId, repositoryId })
+        return Promise.reject(denied)
+      },
+      runtime: {
+        ...dependencies().runtime,
+        cancelTrainingJob: ({ dispatch }) => {
+          if (!dispatch)
+            return Promise.reject(new Error("Expected an authorized dispatch callback."))
+          return dispatch(send)
+        },
+      },
+      store: {
+        ...dependencies().store,
+        getJob: vi.fn().mockResolvedValue(job({ state: "RUNNING", runtimeJobId: "runtime-job-1" })),
+        completeAdministratorCancellation,
+      },
+    })
+
+    await expect(
+      cancelDecisionTraining({ repositoryId, jobId, actorMembershipId: membershipId }, deps),
+    ).rejects.toBe(denied)
+    expect(send).not.toHaveBeenCalled()
+    expect(completeAdministratorCancellation).not.toHaveBeenCalled()
+  })
 
   it.each(["PROMOTE", "ROLLBACK"] as const)(
     "does not send %s when authority expires while obtaining runtime credentials",

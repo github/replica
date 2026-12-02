@@ -36,6 +36,11 @@ export async function cancelDecisionTraining(
       runtimeJob = await runtime.cancelTrainingJob({
         id: job.runtimeJobId,
         idempotencyKey: `cancel:${job.id}`,
+        dispatch: (send) =>
+          dependencies.dispatchAuthorizedRuntimeRequest(
+            { membershipId: input.actorMembershipId, repositoryId: input.repositoryId },
+            send,
+          ),
       })
     } catch (error) {
       if (error instanceof DecisionRuntimeError && error.code === "conflict") {

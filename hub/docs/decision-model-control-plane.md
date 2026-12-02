@@ -66,6 +66,8 @@ Candidate duration comes from the runtime job's start and completion times. Usag
 
 Promotion, rollback, and rejection share one Hub decision-control lock. Runtime work remains outside Prisma transactions, but loss of the lock connection aborts the runtime request before Hub persists a decision. This prevents a concurrent rejection from racing a promotion into inconsistent Hub and runtime state while the lock is held. After obtaining runtime credentials, Hub locks and rechecks session and repository authority while it starts the promotion or rollback request. It records a received success even if the session has ended, and rechecks access before returning it.
 
+Training cancellation uses the same authorized dispatch for its runtime request. If the session ends after the runtime accepts the cancellation, the training worker records the cancelled runtime state when it next polls the job.
+
 Build evaluation, training budget reservation, and settings changes share a separate budget lock for each repository, so they never block other repositories, sign-in, or Hub-wide administration. Build evaluation authorizes the live session before it tries the lock, then holds the lock through preparation and runtime inference. Under the lock, it rechecks:
 
 - the requesting session;

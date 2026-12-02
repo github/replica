@@ -138,6 +138,7 @@ export interface DecisionRuntimeClient {
     id: string
     idempotencyKey: string
     signal?: AbortSignal
+    dispatch?: <T>(send: () => T) => Promise<T>
   }): Promise<DecisionRuntimeJob>
   getCandidate(id: string, signal?: AbortSignal): Promise<DecisionRuntimeCandidate>
   getPromotion(signal?: AbortSignal): Promise<DecisionRuntimePromotion>
