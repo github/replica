@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import pg from "pg"
 import { describe, expect, it } from "vitest"
 
-const baseMigration = "20261228090000_learning_update_decisions"
+const baseMigration = "20261202163000_learning_review_feedback"
 
 describe("canvas pairing names migration", () => {
   it("keeps pending pairings bound to their repository name and requires a repository once approved", async () => {
@@ -47,7 +47,7 @@ describe("canvas pairing names migration", () => {
 
         await database.query(
           await readFile(
-            join(root, "20261229090000_canvas_pairing_names_and_refresh_rotation/migration.sql"),
+            join(root, "20261202183000_canvas_pairing_names_and_refresh_rotation/migration.sql"),
             "utf8",
           ),
         )
