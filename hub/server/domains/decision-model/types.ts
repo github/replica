@@ -194,6 +194,8 @@ export interface DecisionModelStore {
   updateJobState(input: {
     jobId: string
     state: DecisionTrainingJobRecord["state"]
+    // Applies the update only from these states; defaults to every active state.
+    expectedStates?: DecisionTrainingJobRecord["state"][]
     candidateRuntimeId?: string
     failureCode?: string
     usage?: DecisionRuntimeUsage[]

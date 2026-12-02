@@ -344,7 +344,7 @@ export function createDecisionModelStore(
         const result = await updateDecisionTrainingJob(transaction, {
           id: input.jobId,
           state: input.state,
-          expectedStates: [...activeStates],
+          expectedStates: input.expectedStates ?? [...activeStates],
           candidateRuntimeId: input.candidateRuntimeId,
           failureCode: input.failureCode,
           usage: input.usage,

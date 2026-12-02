@@ -280,4 +280,47 @@ describe("createDecisionModelStore()", () => {
     await expect(prisma.decisionRuntimeDeletion.count()).resolves.toBe(0)
     await expect(store.createOrGetDeletion!(deletion)).resolves.toMatchObject({ state: "PENDING" })
   })
+
+  it("releases a revoked job's credits only while no attempt has claimed it", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/revoked-claim", defaultBranch: "main" },
+    })
+    const digest = `sha256:${"a".repeat(64)}`
+    const job = await prisma.decisionTrainingJob.create({
+      data: {
+        repositoryId: repository.id,
+        idempotencyKey: "revoked-claim",
+        configurationGeneration: 1,
+        backend: "fixture",
+        maxUpdates: 8,
+        maxSeconds: 300,
+        budgetCredits: "10",
+        consentGrantId: "grant-1",
+        trainingExportId: "export-1",
+        evidenceDigest: digest,
+        exportDigest: digest,
+        repeatableReviewSnapshotDigest: digest,
+        questionDigest: digest,
+        buildSetDigest: digest,
+        tasksetDigest: digest,
+      },
+    })
+    const store = createDecisionModelStore(prisma, {
+      authorizeRepositoryAdministration: () => Promise.resolve(false),
+    })
+    await store.markJobSubmitting(job.id)
+
+    await expect(
+      store.updateJobState({
+        jobId: job.id,
+        state: "CANCELLED",
+        expectedStates: ["QUEUED"],
+        failureCode: "deletion_revoked",
+        zeroUsage: true,
+      }),
+    ).resolves.toMatchObject({ state: "SUBMITTING" })
+    await expect(
+      prisma.decisionTrainingJob.findUniqueOrThrow({ where: { id: job.id } }),
+    ).resolves.toMatchObject({ state: "SUBMITTING", usageQuantity: null })
+  })
 })

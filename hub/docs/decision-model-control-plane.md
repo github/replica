@@ -72,7 +72,7 @@ Build evaluation, training budget reservation, settings changes, and runtime del
 
 - the requesting session;
 - repository enablement;
-- the remaining monthly credits, which subtract measured usage, active training reservations from any month, and reservations kept by terminal jobs without a reported credit quantity, including an empty runtime usage list. A job started in an earlier month counts in the month it finishes, and its reservation is released only when Hub claimed it and deletion revoked it before submission;
+- the remaining monthly credits, which subtract measured usage, active training reservations from any month, and reservations kept by terminal jobs without a reported credit quantity, including an empty runtime usage list. A job started in an earlier month counts in the month it finishes, and its reservation is released only when deletion revokes it while it is still queued and no attempt has claimed it for submission;
 - the promoted candidate;
 - runtime deletions.
 

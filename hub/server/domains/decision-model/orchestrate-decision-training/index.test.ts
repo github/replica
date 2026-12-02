@@ -394,8 +394,8 @@ describe("decision training orchestration", () => {
     })
   })
 
-  it("releases credits when deletion revokes a job this attempt claimed before submission", async () => {
-    const prepareTaskset = vi.fn()
+  it("releases credits when deletion revokes a job before any attempt claims it", async () => {
+    const markJobSubmitting = vi.fn()
     const transferTaskset = vi.fn()
     const updateJobState = vi
       .fn()
@@ -404,11 +404,11 @@ describe("decision training orchestration", () => {
           Promise.resolve(job({ state: input.state, failureCode: input.failureCode ?? null })),
       )
     const deps = dependencies({
-      prepareTaskset,
       store: {
         ...dependencies().store,
         getJob: vi.fn().mockResolvedValue(job()),
         isTasksetRevoked: vi.fn().mockResolvedValue(true),
+        markJobSubmitting,
         updateJobState,
       },
       runtime: { ...dependencies().runtime, transferTaskset },
@@ -419,9 +419,31 @@ describe("decision training orchestration", () => {
       job: { state: "CANCELLED", failureCode: "deletion_revoked" },
     })
     expect(updateJobState).toHaveBeenCalledWith(
-      expect.objectContaining({ state: "CANCELLED", zeroUsage: true }),
+      expect.objectContaining({ state: "CANCELLED", expectedStates: ["QUEUED"], zeroUsage: true }),
     )
-    expect(prepareTaskset).not.toHaveBeenCalled()
+    expect(markJobSubmitting).not.toHaveBeenCalled()
+    expect(transferTaskset).not.toHaveBeenCalled()
+  })
+
+  it("keeps credits when another attempt claims a revoked job first", async () => {
+    const markJobSubmitting = vi.fn()
+    const transferTaskset = vi.fn()
+    const deps = dependencies({
+      store: {
+        ...dependencies().store,
+        getJob: vi.fn().mockResolvedValue(job()),
+        isTasksetRevoked: vi.fn().mockResolvedValue(true),
+        markJobSubmitting,
+        updateJobState: vi.fn().mockResolvedValue(job({ state: "SUBMITTING" })),
+      },
+      runtime: { ...dependencies().runtime, transferTaskset },
+    })
+
+    await expect(processDecisionTrainingJob({ repositoryId, jobId }, deps)).resolves.toMatchObject({
+      terminal: false,
+      job: { state: "SUBMITTING" },
+    })
+    expect(markJobSubmitting).not.toHaveBeenCalled()
     expect(transferTaskset).not.toHaveBeenCalled()
   })
 
