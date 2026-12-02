@@ -1,12 +1,30 @@
-import { ChatIcon, CommentIcon, PaintbrushIcon, XIcon } from "@primer/octicons-react"
-import { ActionMenu, Tooltip } from "@primer/react-brand"
+import { ChatIcon, CommentIcon, XIcon } from "@primer/octicons-react"
+import { ActionMenu } from "@primer/react-brand"
 import { useId } from "react"
 import { HubIconButton } from "@components/hub-icon-button"
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
+import { ShortcutTooltip } from "@components/shortcut-tooltip"
 
 import type { ReviewCommentControlProps } from "./types"
 
 import "./styles.css"
+
+function MenuLabel({ children, shortcut }: { children: string; shortcut?: string[] }) {
+  return (
+    <span className="review-comment-control__menu-label">
+      {children}
+      {shortcut ? (
+        <span aria-hidden="true" className="review-comment-control__shortcut">
+          {shortcut.map((key) => (
+            <kbd key={key} className="review-comment-control__key">
+              {key}
+            </kbd>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  )
+}
 
 /** Starts or cancels selecting a target for a review comment. */
 export function ReviewCommentControl({
@@ -14,9 +32,9 @@ export function ReviewCommentControl({
   copy,
   selectionBlocked,
   selecting,
+  shortcuts = true,
   onCancelSelection,
-  onStartAreaSelection,
-  onStartElementSelection,
+  onStartSelection,
 }: ReviewCommentControlProps) {
   const descriptionId = useId()
   const unavailable = !bridgeReady || selectionBlocked
@@ -28,16 +46,22 @@ export function ReviewCommentControl({
 
   if (selecting) {
     return (
-      <HubIconButton
-        icon={XIcon}
-        aria-label={copy.cancelSelectionLabel}
-        description={copy.cancelSelectionLabel}
-        aria-pressed
-        size="small"
-        variant="default"
-        className="review-comment-control__trigger"
-        onClick={onCancelSelection}
-      />
+      <ShortcutTooltip
+        text={copy.cancelSelectionLabel}
+        shortcut={shortcuts ? "C" : undefined}
+        type="description"
+      >
+        <HubIconButton
+          icon={XIcon}
+          aria-label={copy.cancelSelectionLabel}
+          aria-keyshortcuts={shortcuts ? "C" : undefined}
+          aria-pressed
+          size="small"
+          variant="default"
+          className="review-comment-control__trigger"
+          onClick={onCancelSelection}
+        />
+      </ShortcutTooltip>
     )
   }
 
@@ -48,6 +72,7 @@ export function ReviewCommentControl({
         variant="secondary"
         aria-label={copy.commentMenuLabel}
         aria-describedby={descriptionId}
+        aria-keyshortcuts={shortcuts ? "C" : undefined}
         leadingVisual={<ChatIcon size={16} />}
         onClick={(event) => {
           const button = event.currentTarget
@@ -66,33 +91,18 @@ export function ReviewCommentControl({
       <ActionMenu.Overlay aria-label={copy.commentMenuLabel}>
         <ActionMenu.Item
           className="review-comment-control__menu-item"
-          value="element"
+          value="comment"
           leadingVisual={<CommentIcon size={16} />}
-          aria-keyshortcuts="C"
-          onClick={onStartElementSelection}
+          aria-keyshortcuts={shortcuts ? "C" : undefined}
+          onClick={onStartSelection}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault()
-              onStartElementSelection()
+              onStartSelection()
             }
           }}
         >
-          {copy.commentOnElementLabel}
-        </ActionMenu.Item>
-        <ActionMenu.Item
-          className="review-comment-control__menu-item"
-          value="area"
-          leadingVisual={<PaintbrushIcon size={16} />}
-          aria-keyshortcuts="H"
-          onClick={onStartAreaSelection}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault()
-              onStartAreaSelection()
-            }
-          }}
-        >
-          {copy.highlightRegionLabel}
+          <MenuLabel shortcut={shortcuts ? ["C"] : undefined}>{copy.commentMenuLabel}</MenuLabel>
         </ActionMenu.Item>
       </ActionMenu.Overlay>
     </ActionMenu>
@@ -108,8 +118,13 @@ export function ReviewCommentControl({
   }
 
   return (
-    <Tooltip id={descriptionId} text={actionDescription} type="description">
+    <ShortcutTooltip
+      id={descriptionId}
+      text={actionDescription}
+      shortcut={shortcuts ? "C" : undefined}
+      type="description"
+    >
       <div>{menu}</div>
-    </Tooltip>
+    </ShortcutTooltip>
   )
 }

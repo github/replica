@@ -10,7 +10,7 @@ For a local prototype without a shared team baseline, use [prototype repository 
 
 A designer or design-system maintainer leads the guidance and starting pages. An engineer helps connect packages and get the local app working. A repository maintainer grants the team access.
 
-The person preparing the repository needs the [GitHub Copilot app](https://github.com/features/ai/github-app), [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Use a Node.js version matching `engines.node` in [starter/package.json](../starter/package.json). Reuse an existing compatible installation, or arrange an approved installation with an engineer. The starter does not install these tools.
+The person preparing the repository needs the [GitHub Copilot app](https://github.com/features/ai/github-app), [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Use a Node.js version matching `engines.node` in the selected starter's `package.json`, such as [Minimal's](../starters/minimal/package.json). Reuse an existing compatible installation, or arrange an approved installation with an engineer. The starter does not install these tools.
 
 Authors using the canvas preview workflow need macOS or Linux, with `lsof` available on the machine running the extension for server discovery. Install `lsof` with the system's package manager if needed. The canvas's **Start dev server** action supports only macOS and Linux.
 
@@ -28,7 +28,7 @@ Copilot checks the sources, offers any needed package installations for your app
 
 Try a small change using the approved guidance. Confirm that Copilot uses the intended components and patterns, not just similar-looking replacements. Have an engineer resolve package or build problems before the repository becomes your team's starting point.
 
-The [starter guide](../starter/README.md) explains the included app and skills. The [setup and troubleshooting guide](../starter/SETUP.md) covers technical canvas integration and installation errors.
+Each app's README explains its own commands and examples, and the shared [Replica setup and workflows](../starters/shared/REPLICA.md) explains the skills, canvas and publishing. The [setup and troubleshooting guide](../starters/shared/SETUP.md) covers technical canvas integration and installation errors.
 
 ## 3. Prepare useful starting pages
 

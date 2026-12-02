@@ -167,7 +167,6 @@ function reviewState(
       ready: true,
       route: { pathname: new URL(previewUrl).pathname, search: "", hash: "" },
       selecting: false,
-      selectionMode: null,
       selectedAnchor: null,
       selectionFailure: null,
       resolutions: new Map([
@@ -183,8 +182,7 @@ function reviewState(
         ],
       ]),
       handleFrameLoad: noop,
-      startElementSelection: noop,
-      startAreaSelection: noop,
+      startSelection: noop,
       cancelSelection: noop,
       clearSelection: noop,
       focusAnchor: noop,
@@ -224,8 +222,7 @@ function reviewState(
     toggleSidebar: noop,
     showPins: true,
     sidebarOpen: false,
-    startAreaSelection: noop,
-    startElementSelection: noop,
+    startSelection: noop,
     threads: [],
     visibleThreads: [],
     ...overrides,
@@ -564,7 +561,7 @@ export const HubToolbarControls: Story = {
 export const HubToolbarControlsOpen: Story = {
   args: HubToolbarControls.args,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Controls" }))
+    await userEvent.click(canvas.getByRole("button", { name: "Options" }))
     await canvas.findByRole("checkbox", { name: "Show description" })
   },
 }

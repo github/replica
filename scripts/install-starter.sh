@@ -3,9 +3,16 @@ set -euo pipefail
 unset CDPATH
 unset TAR_OPTIONS
 
-if [[ $# -ne 1 ]]; then
-  printf 'Usage: %s <new-repository-directory>\n' "$0" >&2
+usage() {
+  printf 'Usage: %s [--starter <id>] <new-repository-directory>\n       %s --list\n' "$0" "$0"
+}
+if [[ $# -eq 0 ]]; then
+  usage >&2
   exit 2
+fi
+if [[ $# -eq 1 && ( "$1" == --help || "$1" == -h ) ]]; then
+  usage
+  exit 0
 fi
 
 fail() {
@@ -13,21 +20,36 @@ fail() {
   exit 1
 }
 
-argument="$1"
-if [[ "$OSTYPE" == cygwin* || "$OSTYPE" == msys* ]]; then
-  argument="$(cygpath -u -- "$argument")"
+invocation="$(pwd -P)"
+# Run from the invocation directory so relative destinations resolve there.
+resolve_destination() {
+  local argument="$1" name parent
+  if [[ "$OSTYPE" == cygwin* || "$OSTYPE" == msys* ]]; then
+    argument="$(cygpath -u -- "$argument")"
+  fi
+  name="$(basename -- "$argument")"
+  if [[ -z "$name" || "$name" == "." || "$name" == ".." || "$name" == "/" ]] ||
+     ! parent="$(cd -- "$(dirname -- "$argument")" && pwd -P)"; then
+    fail 'Destination must have an existing parent directory.'
+  fi
+  destination="${parent%/}/$name"
+  if [[ -e "$destination" || -L "$destination" ]]; then
+    fail "Destination already exists: $destination"
+  fi
+}
+
+# Refuse an identifiable destination before downloading. Full argument
+# validation needs the downloaded catalog helper.
+last="${*: -1}"
+previous=""
+if [[ $# -gt 1 ]]; then
+  previous="${*: -2:1}"
 fi
-name="$(basename -- "$argument")"
-if [[ -z "$name" || "$name" == "." || "$name" == ".." || "$name" == "/" ]] ||
-   ! parent="$(cd -- "$(dirname -- "$argument")" && pwd -P)"; then
-  fail 'Destination must have an existing parent directory.'
-fi
-destination="${parent%/}/$name"
-if [[ -e "$destination" || -L "$destination" ]]; then
-  fail "Destination already exists: $destination"
+if [[ "$last" != -* && "$previous" != --starter ]]; then
+  resolve_destination "$last"
 fi
 
-temporary="$(mktemp -d "$(pwd -P)/.replica-download.XXXXXX")"
+temporary="$(mktemp -d "$invocation/.replica-download.XXXXXX")"
 active=""
 cleanup() {
   local status=$?
@@ -75,10 +97,14 @@ fi
 
 root="replica-main"
 script="scripts/create-prototype-repo.sh"
+helper="scripts/starter-catalog.sh"
+catalog="starters/catalog.tsv"
 unsafe='[[:cntrl:]\\:<>"|?*]|[. ](/|$)'
 device='(^|/)([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9])([./]|$)'
 git_metadata='(^|/)\.[Gg][Ii][Tt](/|$)'
 has_script=0
+has_helper=0
+has_catalog=0
 has_skills=0
 has_templates=0
 : > selected
@@ -95,11 +121,11 @@ while IFS= read -r member; do
       fail "Replica source archive contains an unsafe path: $member"
     fi
   fi
-  if [[ "$path" == starter/* && "$path" =~ $git_metadata ]]; then
+  if [[ "$path" == starters/* && "$path" =~ $git_metadata ]]; then
     fail 'Replica source archive contains Git metadata.'
   fi
   case "$path" in
-    ""|starter|starter/*|scripts|"$script")
+    ""|starters|starters/*|scripts|"$helper"|"$script")
       expected="-"
       if [[ "$member" == */ ]]; then
         expected="d"
@@ -112,8 +138,10 @@ while IFS= read -r member; do
   esac
   case "$path" in
     "$script") has_script=1 ;;
-    starter/.agents/skills/setup-skills/SKILL.md) has_skills=1 ;;
-    starter/.agents/context-templates/SKILL.md) has_templates=1 ;;
+    "$helper") has_helper=1 ;;
+    "$catalog") has_catalog=1 ;;
+    starters/shared/.agents/skills/setup-skills/SKILL.md) has_skills=1 ;;
+    starters/shared/.agents/context-templates/SKILL.md) has_templates=1 ;;
   esac
 done < members 3< types
 
@@ -132,12 +160,39 @@ check_duplicates() (
 )
 check_duplicates
 
-if (( ! has_script || ! has_skills || ! has_templates )); then
-  fail 'Replica source archive is missing the starter or setup script.'
+if (( ! has_script || ! has_helper || ! has_catalog || ! has_skills || ! has_templates )); then
+  fail 'Replica source archive is missing the starter catalog, shared skills or setup scripts.'
 fi
-tar -xzf "$archive" -- "$root/starter" "$root/$script"
-if [[ ! -f "$root/$script" || -L "$root/$script" ]]; then
-  fail 'Replica source archive is missing the starter or setup script.'
+if ! tar -xzf "$archive" -- "$root/$catalog" "$root/$helper" "$root/$script"; then
+  fail 'Could not extract the Replica setup files.'
+fi
+for path in "$catalog" "$helper" "$script"; do
+  if [[ ! -f "$root/$path" || -L "$root/$path" ]]; then
+    fail 'Replica source archive is missing the starter catalog, shared skills or setup scripts.'
+  fi
+done
+
+source "$root/$helper"
+parse_starter_arguments "$@" || exit
+if ((show_help)); then
+  usage
+  exit 0
+fi
+if ((list_starters)); then
+  run_and_wait "$BASH" "$root/$script" --list
+  exit
+fi
+read_starter_catalog "$root/$catalog" || exit
+select_starter || exit
+if [[ -z "$destination_argument" ]]; then
+  usage >&2
+  exit 2
+fi
+cd -- "$invocation"
+resolve_destination "$destination_argument"
+cd -- "$temporary"
+if ! tar -xzf "$archive" -- "$root/starters/shared" "$root/$starter_directory"; then
+  fail 'Could not extract the selected Replica starter and shared tooling.'
 fi
 
-run_and_wait "$BASH" "$root/$script" "$destination"
+run_and_wait "$BASH" "$root/$script" --starter "$starter_id" -- "$destination"

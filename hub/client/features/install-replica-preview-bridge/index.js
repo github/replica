@@ -29,14 +29,15 @@
   const VIEWPORT_DIMENSION_MAXIMUM = 100_000
   const HIGHLIGHT_FADE_MILLISECONDS = 200
   const BRIDGE_NODE_ATTRIBUTE = "data-replica-bridge"
+  const DRAG_THRESHOLD_PIXELS = 8
+  const AREA_MINIMUM_DIMENSION = 8
   const textEncoder = new TextEncoder()
   const nativeReplaceState = History.prototype.replaceState
 
   let selectionMode = null
   let selectionRequestId = null
   let drawingPointerId = null
-  let shapeOptimizing = false
-  let areaStroke = []
+  let pressStart = null
   let selectionPending = false
   let pendingAreaAnchor = null
   let highlightedElement = null
@@ -50,6 +51,10 @@
   let pendingFragmentRoute = null
   let fragmentRestoreToken = null
   let navigationId = null
+  // Shortcuts are forwarded only after a Hub page asks for readiness, so unrelated pages keep their keys.
+  let hostConnected = false
+  // O belongs to the prototype unless the host shows an Options panel.
+  let optionsShortcut = false
   const anchors = new Map()
   const geometry = new Map()
 
@@ -248,7 +253,6 @@
     if (
       message.type === "replica:bridge:request-ready" ||
       message.type === "replica:bridge:select-element" ||
-      message.type === "replica:bridge:select-area" ||
       message.type === "replica:bridge:cancel-selection" ||
       message.type === "replica:bridge:clear-selection"
     ) {
@@ -260,6 +264,12 @@
         hasExactKeys(message.payload, ["commentId"]) &&
         Number.isSafeInteger(message.payload.commentId) &&
         message.payload.commentId > 0
+      )
+    }
+
+    if (message.type === "replica:bridge:set-options-shortcut") {
+      return (
+        hasExactKeys(message.payload, ["enabled"]) && typeof message.payload.enabled === "boolean"
       )
     }
 
@@ -579,46 +589,13 @@
     }
   }
 
-  function pointToSegmentDistance(point, start, end) {
-    const dx = end.x - start.x
-    const dy = end.y - start.y
-    const lengthSquared = dx * dx + dy * dy
-    if (lengthSquared === 0) return pointDistance(point, start)
-
-    const projection = clamp(
-      ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared,
-      0,
-      1,
-    )
-    return Math.hypot(point.x - (start.x + projection * dx), point.y - (start.y + projection * dy))
-  }
-
-  function pathScore(points, candidate, normalizer) {
-    const squaredErrors = points.map((point) => {
-      let nearest = Number.POSITIVE_INFINITY
-      for (let index = 1; index < candidate.length; index += 1) {
-        nearest = Math.min(
-          nearest,
-          pointToSegmentDistance(point, candidate[index - 1], candidate[index]),
-        )
-      }
-      return nearest * nearest
-    })
-    return (
-      Math.sqrt(squaredErrors.reduce((sum, error) => sum + error, 0) / squaredErrors.length) /
-      normalizer
-    )
-  }
-
-  function rectanglePath(bounds, square) {
-    const centerX = (bounds.left + bounds.right) / 2
-    const centerY = (bounds.top + bounds.bottom) / 2
-    const halfWidth = square ? (bounds.width + bounds.height) / 4 : bounds.width / 2
-    const halfHeight = square ? halfWidth : bounds.height / 2
-    const left = centerX - halfWidth
-    const right = centerX + halfWidth
-    const top = centerY - halfHeight
-    const bottom = centerY + halfHeight
+  function rectanglePath(start, end) {
+    const endX = clamp(end.x, 0, window.innerWidth)
+    const endY = clamp(end.y, 0, window.innerHeight)
+    const left = Math.min(start.x, endX)
+    const right = Math.max(start.x, endX)
+    const top = Math.min(start.y, endY)
+    const bottom = Math.max(start.y, endY)
     return [
       { x: left, y: top },
       { x: right, y: top },
@@ -626,46 +603,6 @@
       { x: left, y: bottom },
       { x: left, y: top },
     ]
-  }
-
-  function ellipsePath(bounds, circle) {
-    const centerX = (bounds.left + bounds.right) / 2
-    const centerY = (bounds.top + bounds.bottom) / 2
-    const radiusX = circle ? (bounds.width + bounds.height) / 4 : bounds.width / 2
-    const radiusY = circle ? radiusX : bounds.height / 2
-    return Array.from({ length: 49 }, (_, index) => {
-      const angle = (index / 48) * Math.PI * 2
-      return {
-        x: centerX + Math.cos(angle) * radiusX,
-        y: centerY + Math.sin(angle) * radiusY,
-      }
-    })
-  }
-
-  function optimizedStroke(points) {
-    if (points.length < 2) return points
-
-    const bounds = pathBounds(points)
-    if (bounds.diagonal < 16) return points
-
-    const first = points[0]
-    const last = points[points.length - 1]
-    const closureRatio = pointDistance(first, last) / bounds.diagonal
-    if (closureRatio > 0.25 || points.length < 8) {
-      const line = [first, last]
-      return pathScore(points, line, bounds.diagonal) <= 0.08 ? line : points
-    }
-
-    const candidates = [
-      rectanglePath(bounds, false),
-      rectanglePath(bounds, true),
-      ellipsePath(bounds, false),
-      ellipsePath(bounds, true),
-    ].map((path) => ({ path, score: pathScore(points, path, bounds.diagonal) }))
-    const best = candidates.reduce((current, candidate) =>
-      candidate.score < current.score ? candidate : current,
-    )
-    return best.score <= 0.1 ? best.path : points
   }
 
   function downsamplePath(points, maximum) {
@@ -736,11 +673,11 @@
     }))
   }
 
-  function capturedAreaAnchor(clientPoints, optimize) {
-    let points = optimize ? optimizedStroke(clientPoints) : clientPoints
-    points = downsamplePath(points, AREA_PATH_MAXIMUM_POINTS)
+  function capturedAreaAnchor(points) {
     const bounds = pathBounds(points)
-    if (bounds.diagonal < AREA_MINIMUM_DIAGONAL) return { reason: "area-too-small" }
+    if (bounds.width < AREA_MINIMUM_DIMENSION || bounds.height < AREA_MINIMUM_DIMENSION) {
+      return { reason: "area-too-small" }
+    }
 
     const left = clamp(bounds.left + window.scrollX, 0, GEOMETRY_ABSOLUTE_MAXIMUM)
     const top = clamp(bounds.top + window.scrollY, 0, GEOMETRY_ABSOLUTE_MAXIMUM)
@@ -1232,15 +1169,13 @@
     selectionMode = null
     selectionRequestId = null
     drawingPointerId = null
-    shapeOptimizing = false
-    areaStroke = []
+    pressStart = null
     if (wasSelecting) {
       document.documentElement.style.cursor = originalCursor
       document.documentElement.style.touchAction = originalTouchAction
     }
     document.removeEventListener("pointermove", handleElementPointerMove, true)
     document.removeEventListener("pointerdown", handleElementPointerDown, true)
-    document.removeEventListener("pointerdown", handleAreaPointerDown, true)
     document.removeEventListener("pointermove", handleAreaPointerMove, true)
     document.removeEventListener("pointerup", handleAreaPointerUp, true)
     document.removeEventListener("pointercancel", handleAreaPointerCancel, true)
@@ -1266,14 +1201,9 @@
 
   function startElementSelection(requestId) {
     prepareSelection(requestId, "element")
+    document.documentElement.style.touchAction = "none"
     document.addEventListener("pointermove", handleElementPointerMove, true)
     document.addEventListener("pointerdown", handleElementPointerDown, true)
-  }
-
-  function startAreaSelection(requestId) {
-    prepareSelection(requestId, "area")
-    document.documentElement.style.touchAction = "none"
-    document.addEventListener("pointerdown", handleAreaPointerDown, true)
     document.addEventListener("pointermove", handleAreaPointerMove, true)
     document.addEventListener("pointerup", handleAreaPointerUp, true)
     document.addEventListener("pointercancel", handleAreaPointerCancel, true)
@@ -1286,18 +1216,50 @@
   }
 
   function handleElementPointerMove(event) {
+    if (selectionMode !== "element") return
+    if (pressStart && event.pointerId === drawingPointerId) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const point = { x: event.clientX, y: event.clientY }
+      if (pointDistance(pressStart.point, point) < DRAG_THRESHOLD_PIXELS) return
+      // Dragging past the threshold turns the press into a region selection.
+      selectionMode = "area"
+      hideHighlight()
+      showAreaHighlight(rectanglePath(pressStart.point, point))
+      return
+    }
     const element = eventElement(event)
     if (element && element !== highlightedElement) showHighlight(element)
   }
 
   function handleElementPointerDown(event) {
-    if (selectionMode !== "element" || !selectionRequestId) return
+    if (
+      selectionMode !== "element" ||
+      !selectionRequestId ||
+      drawingPointerId !== null ||
+      event.button !== 0
+    ) {
+      return
+    }
     event.preventDefault()
     event.stopImmediatePropagation()
+    drawingPointerId = event.pointerId
+    pressStart = {
+      element: eventElement(event),
+      point: { x: event.clientX, y: event.clientY },
+    }
+  }
+
+  function selectPressedElement(event) {
     const requestId = selectionRequestId
-    const element = eventElement(event)
-    const anchor = element ? capturedAnchor(element, event) : null
+    const element = pressStart.element
+    const anchor = element
+      ? capturedAnchor(element, { clientX: pressStart.point.x, clientY: pressStart.point.y })
+      : null
+    event.preventDefault()
+    event.stopImmediatePropagation()
     stopSelection(true)
+    suppressNextClick()
     if (anchor && isElementAnchor(anchor)) {
       selectionPending = true
       post("replica:bridge:element-selected", requestId, { anchor })
@@ -1306,22 +1268,13 @@
     }
   }
 
-  function handleAreaPointerDown(event) {
-    if (
-      selectionMode !== "area" ||
-      !selectionRequestId ||
-      drawingPointerId !== null ||
-      event.button !== 0
-    ) {
-      return
+  function suppressNextClick() {
+    function suppress(event) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
     }
-
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    drawingPointerId = event.pointerId
-    shapeOptimizing = event.shiftKey
-    areaStroke = [{ x: event.clientX, y: event.clientY }]
-    showAreaHighlight(areaStroke)
+    document.addEventListener("click", suppress, { capture: true, once: true })
+    window.setTimeout(() => document.removeEventListener("click", suppress, true), 0)
   }
 
   function handleAreaPointerMove(event) {
@@ -1336,13 +1289,19 @@
     event.preventDefault()
     event.stopImmediatePropagation()
     const point = { x: event.clientX, y: event.clientY }
-    const previous = areaStroke[areaStroke.length - 1]
-    if (!previous || pointDistance(previous, point) >= 1) areaStroke.push(point)
-    shapeOptimizing = event.shiftKey
-    showAreaHighlight(shapeOptimizing ? optimizedStroke(areaStroke) : areaStroke)
+    showAreaHighlight(rectanglePath(pressStart.point, point))
   }
 
   function handleAreaPointerUp(event) {
+    if (
+      selectionMode === "element" &&
+      pressStart &&
+      selectionRequestId &&
+      event.pointerId === drawingPointerId
+    ) {
+      selectPressedElement(event)
+      return
+    }
     if (
       selectionMode !== "area" ||
       !selectionRequestId ||
@@ -1355,11 +1314,9 @@
     event.preventDefault()
     event.stopImmediatePropagation()
     const finalPoint = { x: event.clientX, y: event.clientY }
-    const previous = areaStroke[areaStroke.length - 1]
-    if (!previous || pointDistance(previous, finalPoint) >= 1) areaStroke.push(finalPoint)
-
     const requestId = selectionRequestId
-    const captured = capturedAreaAnchor(areaStroke, shapeOptimizing || event.shiftKey)
+    suppressNextClick()
+    const captured = capturedAreaAnchor(rectanglePath(pressStart.point, finalPoint))
     if (captured.anchor) {
       selectionPending = true
       pendingAreaAnchor = captured.anchor
@@ -1375,7 +1332,7 @@
 
   function handleAreaPointerCancel(event) {
     if (
-      selectionMode !== "area" ||
+      selectionMode === null ||
       !selectionRequestId ||
       drawingPointerId === null ||
       event.pointerId !== drawingPointerId
@@ -1389,7 +1346,15 @@
   }
 
   function handleSelectionKeyDown(event) {
-    if (!selectionMode || event.key !== "Escape" || !selectionRequestId) return
+    const cancelShortcut =
+      event.key.toLowerCase() === "c" &&
+      !event.shiftKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.repeat &&
+      !isShortcutExcluded(event)
+    if (!selectionMode || (event.key !== "Escape" && !cancelShortcut) || !selectionRequestId) return
 
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -1398,13 +1363,16 @@
     post("replica:bridge:selection-cancelled", requestId, {})
   }
 
-  function isEditableTarget(target) {
-    if (!(target instanceof Element)) return false
-
-    const editable = target.closest("[contenteditable]")
-    return (
-      target.matches("input, textarea, select") ||
-      (editable && editable.getAttribute("contenteditable") !== "false")
+  function isShortcutExcluded(event) {
+    const path = event.composedPath().filter((target) => target instanceof Element)
+    if (path.length === 0 && event.target instanceof Element) path.push(event.target)
+    return path.some(
+      (element) =>
+        element.matches(
+          'input, textarea, select, [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menuitem"], [role="dialog"], dialog',
+        ) ||
+        (element.hasAttribute("contenteditable") &&
+          element.getAttribute("contenteditable") !== "false"),
     )
   }
 
@@ -1431,16 +1399,17 @@
 
   function handleShortcutKeyDown(event) {
     const key = event.key.toLowerCase()
+    if (!hostConnected || (!REVIEW_ENABLED && key !== "o")) return
     const messageType =
-      key === "c" && event.shiftKey
-        ? "replica:bridge:sidebar-toggle-requested"
-        : key === "c"
-          ? "replica:bridge:element-selection-requested"
-          : key === "h" && !event.shiftKey
-            ? "replica:bridge:area-selection-requested"
-            : null
+      key === "o" && !event.shiftKey && optionsShortcut
+        ? "replica:bridge:options-toggle-requested"
+        : key !== "c"
+          ? null
+          : event.shiftKey
+            ? "replica:bridge:sidebar-toggle-requested"
+            : "replica:bridge:element-selection-requested"
     if (
-      selectionMode ||
+      (selectionMode && messageType !== "replica:bridge:sidebar-toggle-requested") ||
       selectionPending ||
       pendingAreaAnchor ||
       event.defaultPrevented ||
@@ -1449,7 +1418,7 @@
       event.ctrlKey ||
       event.altKey ||
       !messageType ||
-      isEditableTarget(event.target)
+      isShortcutExcluded(event)
     ) {
       return
     }
@@ -1593,6 +1562,7 @@
 
     const message = event.data
     if (message.type === "replica:bridge:request-navigation-ready") {
+      hostConnected = true
       navigationId = message.requestId
       if (typeof previewMount === "string") {
         // Older parents ignore this message and still accept the unchanged ready envelope.
@@ -1602,8 +1572,13 @@
       return
     }
     if (message.type === "replica:bridge:request-ready") {
+      hostConnected = true
       // Older parents reject fields outside the original v1 message shape.
       post("replica:bridge:ready", message.requestId, { route: currentRoute() }, null)
+      return
+    }
+    if (message.type === "replica:bridge:set-options-shortcut") {
+      optionsShortcut = message.payload.enabled
       return
     }
     if (message.type === "replica:bridge:set-theme") {
@@ -1621,10 +1596,6 @@
 
     if (message.type === "replica:bridge:select-element") {
       startElementSelection(message.requestId)
-      return
-    }
-    if (message.type === "replica:bridge:select-area") {
-      startAreaSelection(message.requestId)
       return
     }
     if (message.type === "replica:bridge:cancel-selection") {
@@ -1680,8 +1651,8 @@
   }
 
   window.addEventListener("message", handleMessage)
+  window.addEventListener("keydown", handleShortcutKeyDown, true)
   if (REVIEW_ENABLED) {
-    window.addEventListener("keydown", handleShortcutKeyDown, true)
     window.addEventListener("keydown", handleConversationEscape)
   }
   window.addEventListener("popstate", routeChanged)

@@ -299,7 +299,7 @@ describe("labelComments()", () => {
         threads.flatMap(({ comments }) => comments.map(({ text }) => text)),
       ),
       [
-        "[Removed: this comment tried to direct the labeler.]",
+        "[Removed: this comment tried to direct the model.]",
         "The form labels vanish when I type.",
         'Keep the label visible: ```jsx <label htmlFor="email">Email</label> ```',
       ],

@@ -13,6 +13,7 @@
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
+    "db:drift": "prisma migrate diff --from-migrations schema/migrations --to-schema schema --exit-code",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed:index": "node server/scripts/seed-prototype-index/index.ts",
@@ -66,7 +67,7 @@
     "storybook": "storybook dev --disable-telemetry --host 0.0.0.0 --port 6006 --initial-path /story/hub-design-overview--taxonomy",
     "storybook:build": "storybook build --disable-telemetry --output-dir storybook-static",
     "test": "vitest run --project=node --project=browser",
-    "test:database": "vitest run --project=node-database --project=browser-database --passWithNoTests",
+    "test:database": "vitest run --project=node-database --project=browser-database",
     "test:local": "vitest run --project=local-smoke --maxWorkers=1",
     "typecheck": "react-router typegen && tsc --noEmit && tsc --project ../.github/extensions/replica-prototype/tsconfig.json"
   },

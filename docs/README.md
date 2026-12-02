@@ -4,6 +4,8 @@ These guides apply across the Replica monorepo. Start with [Contributing](../CON
 
 ## Prototype guides
 
+[Create your first local prototype](local-prototyping.md) walks someone trying Replica on their own through creating a starter repository, previewing it in the canvas, adding team guidance, and building a first prototype without Hub.
+
 [Get started with Replica](getting-started.md) walks new users through installing Copilot, adding their team's repository and canvas, creating a local prototype, and adding controls.
 
 [Set up a prototype repository](prototype-repository-setup.md) guides agents through new or existing repository targets, starter installation, the fresh-session handoff, and a verified local preview before optional product guidance or team setup.
@@ -23,7 +25,7 @@ Commits and pull requests follow the [contribution conventions](../CONTRIBUTING.
 - [Hub documentation](../hub/docs/README.md) covers the TypeScript API and frontend, local development, configured deployment, and current limits.
 - [Azure Hub installation](../infrastructure/README.md) covers Terraform, release ordering, ownership, and recovery.
 - [Installer terminal design](../infrastructure/docs/terminal-design.md) records working TUI patterns for layout, field feedback, progress, and resumable sessions.
-- [Starter instructions](../starter/AGENTS.md) and [setup guide](../starter/SETUP.md) cover the copyable prototype app and skills.
+- The [shared starter instructions](../starters/shared/REPLICA-AGENTS.md), [setup guide](../starters/shared/SETUP.md) and each app in the [starter catalog](../starters/catalog.tsv) cover the copyable prototype apps and skills.
 - [Build action setup](../CONTRIBUTING.md#replica-build-action) covers the shared action.
 - [Controls documentation](../hub/docs/prototype-controls.md) covers the shared engine and definition schema owned by Hub.
 - [Prototype canvas](../hub/docs/prototype-canvas.md) covers the Copilot plugin and injected Controls integration.

@@ -18,6 +18,7 @@ const prisma = {
   learningDecisionOperation: { findMany: vi.fn() },
   repository: { findUnique: vi.fn() },
   reviewComment: { findMany: vi.fn(), updateMany: vi.fn() },
+  learningReviewFeedback: { findMany: vi.fn() },
   learningScoreRequest: { deleteMany: vi.fn(), findMany: vi.fn() },
 }
 
@@ -117,6 +118,7 @@ describe("createLearningJobProcessors()", () => {
       prisma.agentScreenshot.groupBy.mockResolvedValue([])
       prisma.repositoryEvaluationSetting.findMany.mockResolvedValue([])
       prisma.learningDecisionOperation.findMany.mockResolvedValue([])
+      prisma.learningReviewFeedback.findMany.mockResolvedValue([])
       prisma.learningScoreRequest.findMany.mockResolvedValue([])
       prisma.reviewComment.findMany.mockResolvedValue([
         {

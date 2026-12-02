@@ -122,6 +122,64 @@ describe("ReviewCommentMarkers()", () => {
     expect(onSelect).toHaveBeenCalledWith(THREAD)
   })
 
+  it("draws a saved freehand area along its original path", () => {
+    const freehand: ReviewThread = {
+      ...THREAD,
+      root: {
+        ...THREAD.root,
+        anchor: {
+          schemaVersion: 1,
+          kind: "area",
+          route: { pathname: "/", search: "", hash: "" },
+          rect: { x: 20, y: 30, width: 100, height: 60 },
+          viewport: { width: 1_280, height: 720, scrollX: 0, scrollY: 0 },
+          elements: [],
+          path: [
+            { x: 0, y: 0.5 },
+            { x: 0.3, y: 0 },
+            { x: 0.8, y: 0.2 },
+            { x: 1, y: 0.9 },
+            { x: 0.2, y: 1 },
+          ],
+        },
+      },
+    }
+    const { container } = render(
+      <ReviewCommentMarkers
+        threads={[freehand]}
+        resolutions={
+          new Map([
+            [
+              1,
+              {
+                commentId: 1,
+                status: "resolved" as const,
+                rect: { x: 0, y: 0, width: 100, height: 50 },
+                point: { x: 100, y: 0 },
+              },
+            ],
+          ])
+        }
+        selectedThreadId={1}
+        selectionBlocked={false}
+        copy={{
+          heading: "Comments",
+          markerLabel: "Thread started by %{author}",
+          unreadMarkerLabel: "Unread thread started by %{author}",
+          markerWithRepliesLabel: "Thread started by %{author}, %{count} comments",
+          unreadMarkerWithRepliesLabel: "Unread thread started by %{author}, %{count} comments",
+        }}
+        onSelect={vi.fn()}
+      />,
+    )
+
+    expect(container.querySelector("polyline")).toHaveAttribute(
+      "points",
+      "0,25 30,0 80,10 100,45 20,50",
+    )
+    expect(screen.getByRole("button", { name: "Thread started by @octocat" })).toBeVisible()
+  })
+
   it("names unread markers without exposing read state to the preview", () => {
     render(
       <ReviewCommentMarkers
