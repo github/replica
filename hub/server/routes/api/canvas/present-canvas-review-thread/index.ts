@@ -5,17 +5,13 @@ import type {
 } from "../../../../domains/review-comments/types.ts"
 import type { CanvasAuthor, CanvasReplyComment, CanvasRootComment } from "../contracts.ts"
 
-function author(actor: ReviewActor, github: boolean): CanvasAuthor {
-  return {
-    login: actor.login,
-    name: actor.name,
-    avatarUrl: github
-      ? `https://avatars.githubusercontent.com/${encodeURIComponent(actor.login)}`
-      : null,
-  }
+type Avatars = ReadonlyMap<string, string>
+
+function author(actor: ReviewActor, avatars: Avatars): CanvasAuthor {
+  return { login: actor.login, name: actor.name, avatarUrl: avatars.get(actor.userId) ?? null }
 }
 
-function message(value: ReviewMessage, viewerId: string, github: boolean) {
+function message(value: ReviewMessage, viewerId: string, avatars: Avatars) {
   const own = value.author.userId === viewerId && value.deletedAt === null
   return {
     id: value.id,
@@ -25,7 +21,7 @@ function message(value: ReviewMessage, viewerId: string, github: boolean) {
     updatedAt: value.updatedAt.toISOString(),
     editedAt: value.editedAt?.toISOString() ?? null,
     deletedAt: value.deletedAt?.toISOString() ?? null,
-    author: author(value.author, github),
+    author: author(value.author, avatars),
     viewerCanEdit: own,
     viewerCanDelete: own,
     reactions: value.reactions ?? [],
@@ -34,27 +30,27 @@ function message(value: ReviewMessage, viewerId: string, github: boolean) {
 
 /**
  * Presents one thread in the canvas comment shape: its root, then its replies oldest first.
- * GitHub repositories get avatars from the saved login; local repositories have no GitHub users.
+ * `avatars` maps Hub user IDs to avatar addresses; authors without one have no avatar.
  */
 export function presentCanvasReviewThread(
   thread: ReviewThread,
   viewerId: string,
-  github: boolean,
+  avatars: Avatars,
 ): { root: CanvasRootComment; replies: CanvasReplyComment[] } {
   return {
     root: {
-      ...message(thread.root, viewerId, github),
+      ...message(thread.root, viewerId, avatars),
       kind: "root",
       buildNumber: thread.buildNumber,
       buildPath: `/repositories/${thread.repositoryId}/prototypes/${thread.prototype.id}?build=${thread.buildNumber}`,
       anchor: thread.anchor,
       resolvedAt: thread.resolvedAt?.toISOString() ?? null,
-      resolvedBy: thread.resolvedBy ? author(thread.resolvedBy, github) : null,
+      resolvedBy: thread.resolvedBy ? author(thread.resolvedBy, avatars) : null,
       activityVersion: thread.activityVersion,
       viewerLastSeenActivityVersion: thread.viewerLastSeenActivityVersion ?? null,
     },
     replies: thread.replies.map((reply) => ({
-      ...message(reply, viewerId, github),
+      ...message(reply, viewerId, avatars),
       kind: "reply",
       rootId: thread.id,
     })),

@@ -7,6 +7,7 @@ import { z } from "zod"
 import type { CanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
 import { createRealtimeTicket } from "../../../../domains/canvas/create-realtime-ticket/index.ts"
 import { authorizeCanvasReview } from "../../../../domains/canvas/authorize-canvas-review/index.ts"
+import { githubReviewId } from "../../../../domains/review-comments/create-review-mention-directory/index.ts"
 import { parseReviewAnchor } from "../../../../domains/review-comments/parse-review-anchor/index.ts"
 import { serializeReviewCollaboration } from "../../../../domains/review-comments/serialize-review-collaboration/index.ts"
 import type {
@@ -16,6 +17,7 @@ import type {
 } from "../../../../domains/review-comments/types.ts"
 import type { PrismaClient } from "../../../../generated/prisma/client.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
+import { reviewPersonKeys } from "../../../../repositories/review-comments/collaboration-queries/index.ts"
 import { findPrototypeReviewThread } from "../../../../repositories/review-comments/find-prototype-review-thread/index.ts"
 import { listRepositoryReviewThreads } from "../../../../repositories/review-comments/list-repository-review-threads/index.ts"
 import { listReviewThreadSummaries } from "../../../../repositories/review-comments/list-review-thread-summaries/index.ts"
@@ -55,8 +57,8 @@ interface Context {
   scope: Scope
   prototype: NonNullable<Scope["prototype"]>
   mutation: ReviewMutationScope
-  /** GitHub repositories get author avatars; local repositories have no GitHub users. */
-  github: boolean
+  /** Finds the GitHub avatars of the threads' authors. */
+  avatars: (threads: ReviewThread[]) => Promise<Avatars>
 }
 
 function fail(response: Response, code: number, error: string) {
@@ -75,8 +77,10 @@ function prototypeReference(prototype: {
   return { id: prototype.canvasId, name: prototype.name, branch: prototype.branchName }
 }
 
-function flatten(thread: ReviewThread, viewerId: string, github: boolean): CanvasComment[] {
-  const { root, replies } = presentCanvasReviewThread(thread, viewerId, github)
+type Avatars = ReadonlyMap<string, string>
+
+function flatten(thread: ReviewThread, viewerId: string, avatars: Avatars): CanvasComment[] {
+  const { root, replies } = presentCanvasReviewThread(thread, viewerId, avatars)
   return [root, ...replies]
 }
 
@@ -173,6 +177,29 @@ export function canvasReviewRoutes(input: {
     }
   }
 
+  /**
+   * Maps authors to avatars by their immutable GitHub user ID, so a renamed login never shows
+   * another person's picture. Local repositories have no GitHub users.
+   */
+  async function avatarsFor(scope: Scope, threads: ReviewThread[]): Promise<Avatars> {
+    const ids = new Set(
+      threads.flatMap((thread) => [
+        thread.root.author.userId,
+        ...thread.replies.map((reply) => reply.author.userId),
+        ...(thread.resolvedBy ? [thread.resolvedBy.userId] : []),
+      ]),
+    )
+    if (scope.repository.local || !ids.size) return new Map()
+    const { prisma } = await input.load()
+    const keys = await reviewPersonKeys(prisma, [...ids], false)
+    return new Map(
+      [...keys].flatMap(([userId, key]) => {
+        const githubId = githubReviewId(key)
+        return githubId ? [[userId, `https://avatars.githubusercontent.com/u/${githubId}`]] : []
+      }),
+    )
+  }
+
   function repositoryScoped(
     run: (request: Request, response: Response, scope: Scope) => Promise<void>,
   ) {
@@ -192,7 +219,7 @@ export function canvasReviewRoutes(input: {
       await run(request, response, {
         scope,
         prototype: scope.prototype,
-        github: !scope.repository.local,
+        avatars: (threads) => avatarsFor(scope, threads),
         mutation: {
           sessionDigest: scope.tokenDigest,
           repositoryId: scope.repository.id,
@@ -219,14 +246,17 @@ export function canvasReviewRoutes(input: {
         scope.repository,
         scope.viewer.userId,
       )
-      const comments = threads.flatMap((stored): CanvasRepositoryComment[] => {
-        const prototype = prototypeReference(stored.prototype)
-        return flatten(
-          serializeReviewCollaboration(stored, scope.viewer.userId),
-          scope.viewer.userId,
-          !scope.repository.local,
-        ).map((comment) => ({ ...comment, prototype }))
-      })
+      const serialized = threads.map((stored) => ({
+        prototype: prototypeReference(stored.prototype),
+        thread: serializeReviewCollaboration(stored, scope.viewer.userId),
+      }))
+      const avatars = await avatarsFor(
+        scope,
+        serialized.map(({ thread }) => thread),
+      )
+      const comments = serialized.flatMap(({ prototype, thread }): CanvasRepositoryComment[] =>
+        flatten(thread, scope.viewer.userId, avatars).map((comment) => ({ ...comment, prototype })),
+      )
       response.json({
         comments,
         nextCursor: null,
@@ -331,10 +361,9 @@ export function canvasReviewRoutes(input: {
         prototype.id,
         scope.viewer.userId,
       )
+      const avatars = await avatarsFor(scope, threads)
       response.json({
-        comments: threads.flatMap((thread) =>
-          flatten(thread, scope.viewer.userId, !scope.repository.local),
-        ),
+        comments: threads.flatMap((thread) => flatten(thread, scope.viewer.userId, avatars)),
         nextCursor: null,
         hasMore: false,
       } satisfies CanvasCommentCollection<CanvasComment>)
@@ -345,7 +374,7 @@ export function canvasReviewRoutes(input: {
     prototypePath,
     mutationLimit,
     json,
-    prototypeScoped(async (request, response, { mutation, github }) => {
+    prototypeScoped(async (request, response, { mutation, avatars }) => {
       const body = createBody.safeParse(request.body)
       if (!body.success) return invalid(response)
       const thread = await reviews.createThread({
@@ -354,7 +383,11 @@ export function canvasReviewRoutes(input: {
         body: body.data.review_comment.body,
         anchor: body.data.review_comment.anchor,
       })
-      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId, github).root], 201)
+      change(
+        response,
+        [presentCanvasReviewThread(thread, mutation.actor.userId, await avatars([thread])).root],
+        201,
+      )
     }),
   )
 
@@ -362,7 +395,7 @@ export function canvasReviewRoutes(input: {
     `${prototypePath}/:commentId`,
     mutationLimit,
     json,
-    prototypeScoped(async (request, response, { mutation, github }) => {
+    prototypeScoped(async (request, response, { mutation, avatars }) => {
       const commentId = recordParameter.safeParse(request.params.commentId)
       const body = messageBody.safeParse(request.body)
       if (!commentId.success || !body.success) return invalid(response)
@@ -371,18 +404,26 @@ export function canvasReviewRoutes(input: {
         commentId: commentId.data,
         body: body.data.review_comment.body,
       })
-      changed(response, flatten(thread, mutation.actor.userId, github), commentId.data)
+      changed(
+        response,
+        flatten(thread, mutation.actor.userId, await avatars([thread])),
+        commentId.data,
+      )
     }),
   )
 
   router.delete(
     `${prototypePath}/:commentId`,
     mutationLimit,
-    prototypeScoped(async (request, response, { mutation, github }) => {
+    prototypeScoped(async (request, response, { mutation, avatars }) => {
       const commentId = recordParameter.safeParse(request.params.commentId)
       if (!commentId.success) return invalid(response)
       const thread = await reviews.deleteComment({ ...mutation, commentId: commentId.data })
-      changed(response, flatten(thread, mutation.actor.userId, github), commentId.data)
+      changed(
+        response,
+        flatten(thread, mutation.actor.userId, await avatars([thread])),
+        commentId.data,
+      )
     }),
   )
 
@@ -396,7 +437,7 @@ export function canvasReviewRoutes(input: {
     `${prototypePath}/:threadId/replies`,
     mutationLimit,
     json,
-    prototypeScoped(async (request, response, { mutation, github }) => {
+    prototypeScoped(async (request, response, { mutation, avatars }) => {
       const threadId = recordParameter.safeParse(request.params.threadId)
       const body = messageBody.safeParse(request.body)
       if (!threadId.success || !body.success) return invalid(response)
@@ -405,7 +446,11 @@ export function canvasReviewRoutes(input: {
         threadId: threadId.data,
         body: body.data.review_comment.body,
       })
-      const { root, replies } = presentCanvasReviewThread(thread, mutation.actor.userId, github)
+      const { root, replies } = presentCanvasReviewThread(
+        thread,
+        mutation.actor.userId,
+        await avatars([thread]),
+      )
       const reply = replies.at(-1)
       if (!reply) throw new Error("The new review reply is missing from its thread.")
       change(response, [reply, root], 201)
@@ -413,7 +458,7 @@ export function canvasReviewRoutes(input: {
   )
 
   function resolution(resolved: boolean) {
-    return prototypeScoped(async (request, response, { mutation, github }) => {
+    return prototypeScoped(async (request, response, { mutation, avatars }) => {
       const threadId = recordParameter.safeParse(request.params.threadId)
       if (!threadId.success) return invalid(response)
       const thread = await reviews.setResolution({
@@ -421,14 +466,16 @@ export function canvasReviewRoutes(input: {
         threadId: threadId.data,
         resolved,
       })
-      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId, github).root])
+      change(response, [
+        presentCanvasReviewThread(thread, mutation.actor.userId, await avatars([thread])).root,
+      ])
     })
   }
   router.post(`${prototypePath}/:threadId/resolution`, mutationLimit, resolution(true))
   router.delete(`${prototypePath}/:threadId/resolution`, mutationLimit, resolution(false))
 
   function read(marked: boolean) {
-    return prototypeScoped(async (request, response, { mutation, github }) => {
+    return prototypeScoped(async (request, response, { mutation, avatars }) => {
       const threadId = recordParameter.safeParse(request.params.threadId)
       const body = marked ? readBody.safeParse(request.body) : null
       if (!threadId.success || body?.success === false) return invalid(response)
@@ -437,14 +484,16 @@ export function canvasReviewRoutes(input: {
         threadId: threadId.data,
         activityVersion: body?.data?.review_thread_read.activity_version ?? null,
       })
-      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId, github).root])
+      change(response, [
+        presentCanvasReviewThread(thread, mutation.actor.userId, await avatars([thread])).root,
+      ])
     })
   }
   router.post(`${prototypePath}/:threadId/read`, mutationLimit, json, read(true))
   router.delete(`${prototypePath}/:threadId/read`, mutationLimit, read(false))
 
   function react(add: boolean) {
-    return prototypeScoped(async (request, response, { mutation, github }) => {
+    return prototypeScoped(async (request, response, { mutation, avatars }) => {
       const commentId = recordParameter.safeParse(request.params.commentId)
       const body = add
         ? reactionAdd.safeParse(request.body)
@@ -462,7 +511,7 @@ export function canvasReviewRoutes(input: {
         activityVersion: value.activity_version,
         add,
       })
-      const comments = flatten(thread, mutation.actor.userId, github)
+      const comments = flatten(thread, mutation.actor.userId, await avatars([thread]))
       change(
         response,
         comments.filter(({ id }) => id === thread.id || id === commentId.data),
@@ -488,10 +537,11 @@ export function canvasReviewRoutes(input: {
         scope.viewer.userId,
       )
       if (!stored) return fail(response, 404, "Review thread not found.")
+      const thread = serializeReviewCollaboration(stored, scope.viewer.userId)
       const presented = presentCanvasReviewThread(
-        serializeReviewCollaboration(stored, scope.viewer.userId),
+        thread,
         scope.viewer.userId,
-        !scope.repository.local,
+        await avatarsFor(scope, [thread]),
       )
       const root = { ...presented.root, prototype: prototypeReference(prototype) }
       const replies = presented.replies.filter(({ deletedAt }) => deletedAt === null)

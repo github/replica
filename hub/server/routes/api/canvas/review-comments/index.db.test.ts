@@ -795,6 +795,12 @@ it("delivers review changes to a canvas socket admitted by its ticket until acce
       ])
       forged.on("error", () => {})
       expect(await rejected(forged)).toBe(401)
+      const outOfRange = new WebSocket(ticket.url, [
+        "replica-canvas.v1",
+        ticket.protocol.replace(/^replica-canvas\.\d+\./, "replica-canvas.9999999999."),
+      ])
+      outOfRange.on("error", () => {})
+      expect(await rejected(outOfRange)).toBe(401)
 
       const socket = new WebSocket(ticket.url, ["replica-canvas.v1", ticket.protocol])
       onTestFinished(() => socket.terminate())

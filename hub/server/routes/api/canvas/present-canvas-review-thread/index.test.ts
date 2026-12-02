@@ -5,7 +5,7 @@ import type { ReviewThread } from "../../../../domains/review-comments/types"
 import { presentCanvasReviewThread } from "."
 
 describe("presentCanvasReviewThread()", () => {
-  it("gives GitHub authors their avatar by login and local authors none", () => {
+  it("gives each author the avatar found for their user ID, and none otherwise", () => {
     const mona = { userId: "mona-id", login: "mona", name: "Mona" }
     const at = new Date("2026-12-01T00:00:00Z")
     const message = {
@@ -34,11 +34,13 @@ describe("presentCanvasReviewThread()", () => {
       updatedAt: at,
     } as unknown as ReviewThread
 
-    const github = presentCanvasReviewThread(thread, "viewer-id", true)
-    const avatar = "https://avatars.githubusercontent.com/mona"
+    const avatar = "https://avatars.githubusercontent.com/u/583231"
+    const github = presentCanvasReviewThread(thread, "viewer-id", new Map([["mona-id", avatar]]))
     expect(github.root.author.avatarUrl).toBe(avatar)
     expect(github.root.resolvedBy?.avatarUrl).toBe(avatar)
     expect(github.replies[0]?.author.avatarUrl).toBe(avatar)
-    expect(presentCanvasReviewThread(thread, "viewer-id", false).root.author.avatarUrl).toBeNull()
+    expect(
+      presentCanvasReviewThread(thread, "viewer-id", new Map()).root.author.avatarUrl,
+    ).toBeNull()
   })
 })

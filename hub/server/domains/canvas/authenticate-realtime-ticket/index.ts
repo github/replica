@@ -30,7 +30,8 @@ export async function authenticateRealtimeTicket(
   const match = offered.includes(realtimeProtocol) && ticket ? ticketPattern.exec(ticket) : null
   if (!match) return null
   const [, id, prototypeId, expiresAt, signature] = match
-  if (Number(expiresAt) * 1000 <= now) return null
+  // Connection IDs are 32-bit; a larger forged ID must fail like any other unknown ticket.
+  if (Number(expiresAt) * 1000 <= now || Number(id) > 2_147_483_647) return null
   const grant = await findActiveCanvasGrant(database, Number(id), true)
   if (!grant) return null
   const expected = Buffer.from(
