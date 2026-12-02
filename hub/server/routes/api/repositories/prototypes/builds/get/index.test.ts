@@ -15,6 +15,7 @@ type ProductMocks = {
       keyof ProductRouteDependencies,
       | "authorizeReviewAccess"
       | "reviewComments"
+      | "canvasReviewComments"
       | "findLocalPrototypeManagement"
       | "findPrototypeManagement"
       | "analytics"

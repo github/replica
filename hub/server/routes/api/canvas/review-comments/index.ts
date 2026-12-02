@@ -1,0 +1,530 @@
+import express from "express"
+import type { Request, RequestHandler, Response } from "express"
+import { z } from "zod"
+
+import type { CanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
+import { authorizeCanvasReview } from "../../../../domains/canvas/authorize-canvas-review/index.ts"
+import { parseReviewAnchor } from "../../../../domains/review-comments/parse-review-anchor/index.ts"
+import { serializeReviewCollaboration } from "../../../../domains/review-comments/serialize-review-collaboration/index.ts"
+import { reviewReactionContents } from "../../../../domains/review-comments/types.ts"
+import type {
+  ReviewCommentService,
+  ReviewMutationScope,
+  ReviewThread,
+} from "../../../../domains/review-comments/types.ts"
+import type { PrismaClient } from "../../../../generated/prisma/client.ts"
+import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
+import { findPrototypeReviewThread } from "../../../../repositories/review-comments/find-prototype-review-thread/index.ts"
+import { listRepositoryReviewThreads } from "../../../../repositories/review-comments/list-repository-review-threads/index.ts"
+import { listReviewThreadSummaries } from "../../../../repositories/review-comments/list-review-thread-summaries/index.ts"
+import type { ProductRouteDependencies } from "../../product/types.ts"
+import { respondReviewError } from "../../review-comments/respond-review-error/index.ts"
+import type {
+  CanvasComment,
+  CanvasCommentChange,
+  CanvasCommentCollection,
+  CanvasCommentSummary,
+  CanvasMentionCandidates,
+  CanvasPrototypeReference,
+  CanvasRepositoryComment,
+  CanvasSummaryPage,
+  CanvasThreadPage,
+} from "../contracts.ts"
+import { presentCanvasReviewThread } from "../present-canvas-review-thread/index.ts"
+
+const repositoryParameter = z.string().regex(/^[1-9]\d{0,15}$/)
+const recordParameter = z.coerce.number().int().positive().max(2_147_483_647)
+const version = z.number().int().positive().max(2_147_483_647)
+const reaction = z.enum(reviewReactionContents)
+const pageSize = z.coerce.number().int().min(1).max(200).default(200)
+const cursorText = z.string().min(1).max(4096)
+const feedQuery = z.strictObject({
+  improvement_notes: z.literal("exclude").default("exclude"),
+  cursor: cursorText.optional(),
+})
+const threadQuery = z.strictObject({ pageSize, cursor: cursorText.optional() })
+const summaryQuery = z
+  .strictObject({
+    resolution: z.enum(["all", "unresolved", "resolved"]).default("all"),
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+    pageSize,
+    cursor: cursorText.optional(),
+  })
+  .refine(({ from, to }) => !from || !to || Date.parse(from) < Date.parse(to))
+const candidateQuery = z.strictObject({
+  q: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{0,39}$/)
+    .default(""),
+})
+const createBody = z.strictObject({
+  review_comment: z.strictObject({
+    build_number: z.number().int().positive().max(2_147_483_647),
+    body: z.unknown(),
+    anchor: z.unknown(),
+  }),
+})
+const messageBody = z.strictObject({ review_comment: z.strictObject({ body: z.unknown() }) })
+const reactionAdd = z.strictObject({
+  review_comment_reaction: z.strictObject({ content: reaction, activity_version: version }),
+})
+const reactionRemove = z.strictObject({
+  review_comment_reaction: z.strictObject({ activity_version: version }),
+})
+const readBody = z.strictObject({
+  review_thread_read: z.strictObject({ activity_version: version }),
+})
+const responseLimit = 60 * 1024
+
+type Scope = Extract<Awaited<ReturnType<typeof authorizeCanvasReview>>, { status: "ok" }>["data"]
+interface Context {
+  scope: Scope
+  prototype: NonNullable<Scope["prototype"]>
+  mutation: ReviewMutationScope
+}
+
+function fail(response: Response, code: number, error: string) {
+  response.status(code).json({ error })
+}
+
+function invalid(response: Response) {
+  fail(response, 400, "Invalid Canvas request.")
+}
+
+function prototypeReference(prototype: {
+  canvasId: number
+  name: string | null
+  branchName: string
+}): CanvasPrototypeReference {
+  return { id: prototype.canvasId, name: prototype.name, branch: prototype.branchName }
+}
+
+function flatten(thread: ReviewThread, viewerId: string): CanvasComment[] {
+  const { root, replies } = presentCanvasReviewThread(thread, viewerId)
+  return [root, ...replies]
+}
+
+function encodeCursor(parts: (string | number)[]) {
+  return Buffer.from(parts.join("|")).toString("base64url")
+}
+
+function decodeCursor(cursor: string) {
+  return Buffer.from(cursor, "base64url").toString("utf8").split("|")
+}
+
+function sendBounded(response: Response, body: unknown) {
+  if (Buffer.byteLength(JSON.stringify(body)) > responseLimit) {
+    fail(response, 413, "The response is too large. Request a smaller page.")
+    return
+  }
+  response.json(body)
+}
+
+/**
+ * Serves review comments to the canvas extension with its connection token, using the same
+ * review service, permissions and change notifications as Hub's review pages.
+ */
+export function canvasReviewRoutes(input: {
+  load: () => Promise<{ prisma: PrismaClient; authority: CanvasAuthorization }>
+  limit: (operation: string, maximum: number) => RequestHandler
+  product: Pick<ProductRouteDependencies, "searchReviewMentions" | "isPrototypeReviewable"> & {
+    canvasReviewComments: ReviewCommentService
+  }
+}) {
+  const router = express.Router({ mergeParams: true })
+  const reviews = input.product.canvasReviewComments
+  const json = express.json({ limit: "32kb", strict: true })
+  const mutationLimit = input.limit("canvas-review-mutation", 120)
+
+  async function authorize(request: Request, response: Response, withPrototype: boolean) {
+    response.set("Cache-Control", "private, no-store")
+    const repositoryId = repositoryParameter.safeParse(request.params.repositoryId)
+    const prototypeId = withPrototype
+      ? recordParameter.safeParse(request.params.prototypeId)
+      : undefined
+    if (!repositoryId.success || prototypeId?.success === false) return invalid(response)
+    const header = request.get("Authorization")
+    const { prisma, authority } = await input.load()
+    const result = await authorizeCanvasReview(
+      prisma,
+      authority,
+      header?.startsWith("Bearer ") ? header.slice(7) : "",
+      {
+        repositoryId: repositoryId.data,
+        prototypeId: prototypeId?.data,
+        interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
+      },
+    )
+    if (result.status === "unauthorized")
+      return fail(response, 401, "Canvas connection is no longer active.")
+    if (result.status === "forbidden") return fail(response, 403, "Repository access was denied.")
+    if (result.status === "hidden")
+      return fail(response, 404, "Canvas repository or prototype was not found.")
+    return result.data
+  }
+
+  function respond(run: (request: Request, response: Response) => Promise<void>): RequestHandler {
+    return async (request, response, next) => {
+      try {
+        await run(request, response)
+      } catch (error) {
+        if (error instanceof GitHubProviderRequestError) {
+          fail(response, 503, "Repository access could not be verified. Try again.")
+          return
+        }
+        if (!respondReviewError(error, response)) next(error)
+      }
+    }
+  }
+
+  function repositoryScoped(
+    run: (request: Request, response: Response, scope: Scope) => Promise<void>,
+  ) {
+    return respond(async (request, response) => {
+      const scope = await authorize(request, response, false)
+      if (scope) await run(request, response, scope)
+    })
+  }
+
+  function prototypeScoped(
+    run: (request: Request, response: Response, context: Context) => Promise<void>,
+  ) {
+    return respond(async (request, response) => {
+      const scope = await authorize(request, response, true)
+      if (!scope?.prototype) return
+      const { userId, login, name } = scope.viewer
+      await run(request, response, {
+        scope,
+        prototype: scope.prototype,
+        mutation: {
+          sessionDigest: scope.tokenDigest,
+          repositoryId: scope.repository.id,
+          prototypeId: scope.prototype.id,
+          actor: { userId, login, name },
+        },
+      })
+    })
+  }
+
+  function change(response: Response, comments: CanvasComment[], status = 200) {
+    response.status(status).json({ comments } satisfies CanvasCommentChange)
+  }
+
+  const prototypePath = "/prototypes/:prototypeId/review_comments"
+
+  router.get(
+    "/review_comments",
+    repositoryScoped(async (request, response, scope) => {
+      if (!feedQuery.safeParse(request.query).success) return invalid(response)
+      const { prisma } = await input.load()
+      const threads = await listRepositoryReviewThreads(
+        prisma,
+        scope.repository,
+        scope.viewer.userId,
+      )
+      const comments = threads.flatMap((stored): CanvasRepositoryComment[] => {
+        const prototype = prototypeReference(stored.prototype)
+        return flatten(
+          serializeReviewCollaboration(stored, scope.viewer.userId),
+          scope.viewer.userId,
+        ).map((comment) => ({ ...comment, prototype }))
+      })
+      response.json({
+        comments,
+        nextCursor: null,
+        hasMore: false,
+      } satisfies CanvasCommentCollection<CanvasRepositoryComment>)
+    }),
+  )
+
+  router.get(
+    "/review_comment_summaries",
+    repositoryScoped(async (request, response, scope) => {
+      const query = summaryQuery.safeParse(request.query)
+      if (!query.success) return invalid(response)
+      let after: { createdAt: Date; publicId: number } | undefined
+      if (query.data.cursor) {
+        const [createdAt, publicId, extra] = decodeCursor(query.data.cursor)
+        const parsed = {
+          createdAt: z.iso.datetime().safeParse(createdAt),
+          publicId: recordParameter.safeParse(publicId),
+        }
+        if (extra !== undefined || !parsed.createdAt.success || !parsed.publicId.success)
+          return invalid(response)
+        after = { createdAt: new Date(parsed.createdAt.data), publicId: parsed.publicId.data }
+      }
+      const { prisma } = await input.load()
+      const records = await listReviewThreadSummaries(prisma, scope.repository, {
+        resolution: query.data.resolution,
+        from: query.data.from ? new Date(query.data.from) : undefined,
+        to: query.data.to ? new Date(query.data.to) : undefined,
+        after,
+        take: query.data.pageSize + 1,
+      })
+      const page = records.slice(0, query.data.pageSize)
+      const last = page.at(-1)
+      const hasMore = records.length > page.length && last !== undefined
+      const comments = page.map((record): CanvasCommentSummary => {
+        const anchor = parseReviewAnchor(record.thread.anchor)
+        const prototype = record.thread.prototype
+        return {
+          id: record.publicId,
+          body: record.body,
+          authorLogin: record.authorLogin,
+          createdAt: record.createdAt.toISOString(),
+          editedAt: record.editedAt?.toISOString() ?? null,
+          prototype: prototypeReference(prototype),
+          buildNumber: record.thread.build.number,
+          buildPath: `/repositories/${scope.repository.id}/prototypes/${prototype.id}?build=${record.thread.build.number}`,
+          resolvedAt: record.thread.resolvedAt?.toISOString() ?? null,
+          replyCount: record._count.replies,
+          targetContext:
+            anchor.kind === "element"
+              ? {
+                  kind: "element",
+                  route: anchor.route,
+                  accessibleName: anchor.accessibleName,
+                  tagName: anchor.tagName,
+                  selectedText: anchor.selectedText,
+                }
+              : {
+                  kind: "area",
+                  route: anchor.route,
+                  elements: anchor.elements.map(
+                    ({ accessibleName, tagName, role, textExcerpt }) => ({
+                      accessibleName,
+                      tagName,
+                      role,
+                      textExcerpt,
+                    }),
+                  ),
+                },
+          screenshotReference: null,
+        }
+      })
+      sendBounded(response, {
+        comments,
+        hasMore,
+        nextCursor: hasMore ? encodeCursor([last.createdAt.toISOString(), last.publicId]) : null,
+      } satisfies CanvasSummaryPage)
+    }),
+  )
+
+  router.get(
+    prototypePath,
+    prototypeScoped(async (request, response, { scope, prototype }) => {
+      if (!feedQuery.safeParse(request.query).success) return invalid(response)
+      const threads = await reviews.listPrototypeThreads(
+        scope.repository.id,
+        prototype.id,
+        scope.viewer.userId,
+      )
+      response.json({
+        comments: threads.flatMap((thread) => flatten(thread, scope.viewer.userId)),
+        nextCursor: null,
+        hasMore: false,
+      } satisfies CanvasCommentCollection<CanvasComment>)
+    }),
+  )
+
+  router.post(
+    prototypePath,
+    mutationLimit,
+    json,
+    prototypeScoped(async (request, response, { mutation }) => {
+      const body = createBody.safeParse(request.body)
+      if (!body.success) return invalid(response)
+      const thread = await reviews.createThread({
+        ...mutation,
+        buildNumber: body.data.review_comment.build_number,
+        body: body.data.review_comment.body,
+        anchor: body.data.review_comment.anchor,
+      })
+      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId).root], 201)
+    }),
+  )
+
+  router.patch(
+    `${prototypePath}/:commentId`,
+    mutationLimit,
+    json,
+    prototypeScoped(async (request, response, { mutation }) => {
+      const commentId = recordParameter.safeParse(request.params.commentId)
+      const body = messageBody.safeParse(request.body)
+      if (!commentId.success || !body.success) return invalid(response)
+      const thread = await reviews.editComment({
+        ...mutation,
+        commentId: commentId.data,
+        body: body.data.review_comment.body,
+      })
+      changed(response, thread, mutation.actor.userId, commentId.data)
+    }),
+  )
+
+  router.delete(
+    `${prototypePath}/:commentId`,
+    mutationLimit,
+    prototypeScoped(async (request, response, { mutation }) => {
+      const commentId = recordParameter.safeParse(request.params.commentId)
+      if (!commentId.success) return invalid(response)
+      const thread = await reviews.deleteComment({ ...mutation, commentId: commentId.data })
+      changed(response, thread, mutation.actor.userId, commentId.data)
+    }),
+  )
+
+  function changed(response: Response, thread: ReviewThread, viewerId: string, id: number) {
+    const comments = flatten(thread, viewerId)
+    const comment = comments.find((value) => value.id === id)
+    if (!comment) throw new Error("The changed review comment is missing from its thread.")
+    change(response, comment.kind === "root" ? [comment] : [comment, comments[0]!])
+  }
+
+  router.post(
+    `${prototypePath}/:threadId/replies`,
+    mutationLimit,
+    json,
+    prototypeScoped(async (request, response, { mutation }) => {
+      const threadId = recordParameter.safeParse(request.params.threadId)
+      const body = messageBody.safeParse(request.body)
+      if (!threadId.success || !body.success) return invalid(response)
+      const thread = await reviews.createReply({
+        ...mutation,
+        threadId: threadId.data,
+        body: body.data.review_comment.body,
+      })
+      const { root, replies } = presentCanvasReviewThread(thread, mutation.actor.userId)
+      const reply = replies.at(-1)
+      if (!reply) throw new Error("The new review reply is missing from its thread.")
+      change(response, [reply, root], 201)
+    }),
+  )
+
+  function resolution(resolved: boolean) {
+    return prototypeScoped(async (request, response, { mutation }) => {
+      const threadId = recordParameter.safeParse(request.params.threadId)
+      if (!threadId.success) return invalid(response)
+      const thread = await reviews.setResolution({
+        ...mutation,
+        threadId: threadId.data,
+        resolved,
+      })
+      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId).root])
+    })
+  }
+  router.post(`${prototypePath}/:threadId/resolution`, mutationLimit, resolution(true))
+  router.delete(`${prototypePath}/:threadId/resolution`, mutationLimit, resolution(false))
+
+  function read(marked: boolean) {
+    return prototypeScoped(async (request, response, { mutation }) => {
+      const threadId = recordParameter.safeParse(request.params.threadId)
+      const body = marked ? readBody.safeParse(request.body) : null
+      if (!threadId.success || body?.success === false) return invalid(response)
+      const thread = await reviews.markThreadRead({
+        ...mutation,
+        threadId: threadId.data,
+        activityVersion: body?.data?.review_thread_read.activity_version ?? null,
+      })
+      change(response, [presentCanvasReviewThread(thread, mutation.actor.userId).root])
+    })
+  }
+  router.post(`${prototypePath}/:threadId/read`, mutationLimit, json, read(true))
+  router.delete(`${prototypePath}/:threadId/read`, mutationLimit, read(false))
+
+  function react(add: boolean) {
+    return prototypeScoped(async (request, response, { mutation }) => {
+      const commentId = recordParameter.safeParse(request.params.commentId)
+      const body = add
+        ? reactionAdd.safeParse(request.body)
+        : reactionRemove.safeParse(request.body)
+      if (!commentId.success || !body.success) return invalid(response)
+      const value = body.data.review_comment_reaction
+      const content = reaction.safeParse(
+        "content" in value ? value.content : request.params.content,
+      )
+      if (!content.success) return invalid(response)
+      const thread = await reviews.setReaction({
+        ...mutation,
+        commentId: commentId.data,
+        content: content.data,
+        activityVersion: value.activity_version,
+        add,
+      })
+      const comments = flatten(thread, mutation.actor.userId)
+      change(
+        response,
+        comments.filter(({ id }) => id === thread.id || id === commentId.data),
+        add ? 201 : 200,
+      )
+    })
+  }
+  router.post(`${prototypePath}/:commentId/reactions`, mutationLimit, json, react(true))
+  router.delete(`${prototypePath}/:commentId/reactions/:content`, mutationLimit, json, react(false))
+
+  router.get(
+    `${prototypePath}/:threadId/thread`,
+    prototypeScoped(async (request, response, { scope, prototype }) => {
+      const threadId = recordParameter.safeParse(request.params.threadId)
+      const query = threadQuery.safeParse(request.query)
+      if (!threadId.success || !query.success) return invalid(response)
+      const { prisma } = await input.load()
+      const stored = await findPrototypeReviewThread(
+        prisma,
+        scope.repository,
+        prototype.id,
+        threadId.data,
+        scope.viewer.userId,
+      )
+      if (!stored) return fail(response, 404, "Review thread not found.")
+      const { root, replies } = presentCanvasReviewThread(
+        serializeReviewCollaboration(stored, scope.viewer.userId),
+        scope.viewer.userId,
+      )
+      let offset = 0
+      if (query.data.cursor) {
+        const [activity, position, extra] = decodeCursor(query.data.cursor)
+        const parsed = z.coerce.number().int().min(1).max(replies.length).safeParse(position)
+        if (extra !== undefined || !parsed.success || !/^[1-9]\d*$/.test(activity ?? ""))
+          return invalid(response)
+        if (Number(activity) !== root.activityVersion)
+          return fail(response, 409, "The thread changed. Load it again from the first page.")
+        offset = parsed.data
+      }
+      const page = replies.slice(offset, offset + query.data.pageSize)
+      const end = offset + page.length
+      const hasMore = end < replies.length
+      sendBounded(response, {
+        root: { ...root, prototype: prototypeReference(prototype) },
+        replies: page,
+        replyCount: replies.length,
+        hasMore,
+        nextCursor: hasMore ? encodeCursor([root.activityVersion, end]) : null,
+      } satisfies CanvasThreadPage)
+    }),
+  )
+
+  router.get(
+    "/prototypes/:prototypeId/mention_candidates",
+    prototypeScoped(async (request, response, { scope, prototype }) => {
+      const query = candidateQuery.safeParse(request.query)
+      const { searchReviewMentions, isPrototypeReviewable } = input.product
+      if (!query.success) return invalid(response)
+      const candidates = searchReviewMentions
+        ? await searchReviewMentions(
+            scope.repository.id,
+            prototype.id,
+            query.data.q.toLowerCase(),
+            scope.viewer.userId,
+          )
+        : []
+      if (
+        isPrototypeReviewable &&
+        !(await isPrototypeReviewable(scope.repository.id, prototype.id))
+      )
+        return fail(response, 404, "Reviewable prototype not found.")
+      response.json({ candidates } satisfies CanvasMentionCandidates)
+    }),
+  )
+
+  return router
+}

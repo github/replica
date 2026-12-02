@@ -17,6 +17,7 @@ import { reserveAuthenticationRateLimit } from "../../../repositories/authentica
 import { post as handleAgentVisualCriticPost } from "./decision-model/evaluations/post/index.ts"
 import type { AgentVisualCriticRouteDependencies } from "./decision-model/types.ts"
 import type { ProductRouteDependencies } from "../product/types.ts"
+import { canvasReviewRoutes } from "./review-comments/index.ts"
 
 const startSchema = z
   .object({
@@ -267,6 +268,22 @@ export function canvasRoutes(
         next(error)
       }
     }
+  }
+
+  const { canvasReviewComments } = product
+  if (canvasReviewComments) {
+    router.use(
+      "/repositories/:repositoryId",
+      canvasReviewRoutes({
+        load: dependencies,
+        limit,
+        product: {
+          canvasReviewComments,
+          searchReviewMentions: product.searchReviewMentions,
+          isPrototypeReviewable: product.isPrototypeReviewable,
+        },
+      }),
+    )
   }
 
   if (agentVisualCritic) {

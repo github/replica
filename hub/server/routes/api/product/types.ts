@@ -65,6 +65,8 @@ export interface ProductRouteDependencies {
     knownGitHubRepositoryId?: bigint,
   ): Promise<RepositoryPermission | null>
   reviewComments?: ReviewCommentService
+  /** The same review service, authorized by a canvas connection instead of a Hub session. */
+  canvasReviewComments?: ReviewCommentService
   searchReviewMentions?: ReviewRouteDependencies["searchReviewMentions"]
   isPrototypeReviewable?: ReviewRouteDependencies["isPrototypeReviewable"]
   reviewInbox?: ReturnType<typeof createReviewInbox>

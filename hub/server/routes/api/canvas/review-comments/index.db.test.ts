@@ -1,0 +1,449 @@
+import { execFileSync } from "node:child_process"
+import { randomBytes, randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { mkdir, readdir, readFile, rm } from "node:fs/promises"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { expect, it, vi } from "vitest"
+
+import { createHubClient } from "../../../../../../.github/extensions/replica-prototype/create-hub-client/index.mjs"
+import { createApp } from "../../../../create-app"
+import { createLogger } from "../../../../integrations/pino/create-logger"
+import { prisma } from "../../../../integrations/prisma"
+import { createAuthenticationRouteDependencies } from "../../auth/create-authentication-route-dependencies"
+import { createProductRouteDependencies } from "../../product/create-product-route-dependencies"
+
+const anchor = {
+  schemaVersion: 1,
+  kind: "element",
+  route: { pathname: "/checkout", search: "", hash: "" },
+  selector: "#pay",
+  accessibleName: "Pay now",
+  tagName: "button",
+  selectedText: "",
+  rect: { x: 24, y: 120, width: 120, height: 40 },
+  viewport: { width: 1280, height: 800, scrollX: 0, scrollY: 0 },
+  elementOffset: { x: 0.5, y: 0.5 },
+}
+
+const timestamp: unknown = expect.any(String)
+
+async function findAccessToken(directory: string): Promise<string> {
+  for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const text = await readFile(join(entry.parentPath, entry.name), "utf8").catch(() => "")
+    const token = /"token":"(rp_[A-Za-z0-9_-]{43})"/.exec(text)?.[1]
+    if (token) return token
+  }
+  throw new Error("The paired extension saved no access token.")
+}
+
+/** Pairs the unchanged extension through local sign-in against a reviewable local prototype. */
+async function pairCanvas(root: string) {
+  const repositoryPath = join(root, ".local", "prototypes", "example")
+  await mkdir(repositoryPath, { recursive: true })
+  function git(...args: string[]) {
+    execFileSync("git", args, { cwd: repositoryPath })
+  }
+  git("init", "--initial-branch=main", "--quiet")
+  git(
+    "-c",
+    "user.name=Local developer",
+    "-c",
+    "user.email=local@example.test",
+    "commit",
+    "--allow-empty",
+    "--no-gpg-sign",
+    "-m",
+    "Synthetic checkout",
+    "--quiet",
+  )
+  git("switch", "--create", "prototype/example", "--quiet")
+  const repository = await prisma.repository.create({
+    data: { nameWithOwner: "local/example", defaultBranch: "main", localPath: repositoryPath },
+  })
+  const prototype = await prisma.prototype.create({
+    data: {
+      repositoryId: repository.id,
+      branchName: "prototype/example",
+      name: "Example draft",
+      registeredAt: new Date("2026-11-20T12:00:00Z"),
+    },
+  })
+  const build = await prisma.build.create({
+    data: {
+      prototypeId: prototype.id,
+      number: 1,
+      commitSha: "a".repeat(40),
+      state: "successful",
+      startedAt: new Date("2026-11-20T12:00:00Z"),
+      finishedAt: new Date("2026-11-20T12:01:00Z"),
+    },
+  })
+  const server = createServer()
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const authentication = await createAuthenticationRouteDependencies(
+    {
+      NODE_ENV: "development",
+      DATABASE_URL: process.env.DATABASE_URL,
+      HUB_LOCAL_SIGN_IN: "true",
+      HUB_APPLICATION_ORIGIN: origin,
+      HUB_AUTHENTICATION_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+      HUB_BOOTSTRAP_SECRET: "synthetic-bootstrap-secret-for-canvas-test",
+    },
+    () => {
+      throw new Error("The Canvas test must not reach an outside provider.")
+    },
+  )
+  const permission = { value: "admin" as "none" | "read" | "admin" }
+  const product = Object.assign(createProductRouteDependencies(), {
+    getRepositoryPermission: vi.fn(() => Promise.resolve(permission.value)),
+  })
+  server.on(
+    "request",
+    createApp({ authentication, product, logger: createLogger({ level: "silent" }) }),
+  )
+  const directory = join(root, "canvas-store")
+  const extension = createHubClient(
+    { repositoryPath, target: { repository: "local/example" } },
+    { origin, directory },
+  )
+  const pairing = await extension.pair()
+  const returnTo = new URL(pairing.verificationUrl).pathname
+  const start = await fetch(`${origin}/api/auth/local/start`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { Origin: origin },
+    body: new URLSearchParams({ return_to: returnTo }),
+  })
+  const callback = await fetch(new URL(start.headers.get("location")!, origin), {
+    redirect: "manual",
+    headers: {
+      Cookie: start.headers
+        .getSetCookie()
+        .map((cookie) => cookie.split(";", 1)[0])
+        .join("; "),
+    },
+  })
+  const session = callback.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith("hub_session="))!
+    .split(";", 1)[0]!
+  const approval = await fetch(`${origin}/api/canvas/approvals/${pairing.userCode}`, {
+    method: "POST",
+    headers: { Cookie: session, Origin: origin },
+  })
+  expect(approval.status).toBe(200)
+  expect(await extension.poll()).toEqual({ status: "approved" })
+  const status = await extension.status({ register: false })
+  if (status.state !== "connected") throw new Error("The extension did not connect.")
+  const token = await findAccessToken(directory)
+  const base = `/api/canvas/repositories/${String(status.prototype.repositoryId)}`
+  return {
+    server,
+    extension,
+    permission,
+    repository,
+    prototype,
+    build,
+    repositoryBase: base,
+    prototypeBase: `${base}/prototypes/${String(status.prototype.id)}`,
+    canvasPrototypeId: status.prototype.id as number,
+    raw: (path: string, init: RequestInit = {}) =>
+      fetch(origin + path, {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          ...init.headers,
+        },
+      }),
+  }
+}
+
+async function withCanvas(run: (canvas: Awaited<ReturnType<typeof pairCanvas>>) => Promise<void>) {
+  const root = fileURLToPath(
+    new URL(`../../../../../.local/canvas-review-test-${randomUUID()}/`, import.meta.url),
+  )
+  let canvas: Awaited<ReturnType<typeof pairCanvas>> | undefined
+  try {
+    canvas = await pairCanvas(root)
+    await run(canvas)
+  } finally {
+    const server = canvas?.server
+    if (server?.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
+    await rm(root, { force: true, recursive: true })
+  }
+}
+
+it("lets the unchanged extension start, discuss, resolve and delete a review thread", async () => {
+  await withCanvas(async ({ extension, raw, prototypeBase, repositoryBase, canvasPrototypeId }) => {
+    const created = await raw(`${prototypeBase}/review_comments`, {
+      method: "POST",
+      body: JSON.stringify({
+        review_comment: { build_number: 1, body: "Move @nobody's button", anchor },
+      }),
+    })
+    expect(created.status).toBe(201)
+    const {
+      comments: [root],
+    } = (await created.json()) as { comments: { id: number }[] }
+    expect(root).toMatchObject({
+      kind: "root",
+      body: "Move @nobody's button",
+      buildNumber: 1,
+      anchor,
+      author: { login: "local-developer", avatarUrl: null },
+      viewerCanEdit: true,
+      resolvedAt: null,
+      activityVersion: 1,
+      viewerLastSeenActivityVersion: 1,
+    })
+    const threadId = root!.id
+
+    const reply = (await extension.request(`${prototypeBase}/review_comments/${threadId}/replies`, {
+      method: "POST",
+      body: { review_comment: { body: "Done" } },
+    })) as { comments: { id: number; kind: string; rootId?: number }[] }
+    expect(reply.comments.map(({ kind }) => kind)).toEqual(["reply", "root"])
+    expect(reply.comments[0]).toMatchObject({ rootId: threadId })
+    const replyId = reply.comments[0]!.id
+
+    const reacted = (await extension.request(
+      `${prototypeBase}/review_comments/${replyId}/reactions`,
+      {
+        method: "POST",
+        body: { review_comment_reaction: { content: "+1", activity_version: 2 } },
+      },
+    )) as { comments: { id: number; reactions: unknown[] }[] }
+    expect(reacted.comments.find(({ id }) => id === replyId)?.reactions).toEqual([
+      { content: "+1", count: 1, viewerHasReacted: true },
+    ])
+    await extension.request(`${prototypeBase}/review_comments/${replyId}/reactions/%2B1`, {
+      method: "DELETE",
+      body: { review_comment_reaction: { activity_version: 3 } },
+    })
+    await expect(
+      extension.request(`${prototypeBase}/review_comments/${threadId}/read`, { method: "DELETE" }),
+    ).resolves.toMatchObject({ comments: [{ viewerLastSeenActivityVersion: null }] })
+
+    await expect(
+      extension.request(`${prototypeBase}/review_comments/${threadId}/resolution`, {
+        method: "POST",
+      }),
+    ).resolves.toMatchObject({
+      comments: [{ resolvedBy: { login: "local-developer" }, resolvedAt: timestamp }],
+    })
+    await expect(
+      extension.request(`${prototypeBase}/review_comments/${threadId}/replies`, {
+        method: "POST",
+        body: { review_comment: { body: "Too late" } },
+      }),
+    ).rejects.toMatchObject({ statusCode: 422 })
+    await extension.request(`${prototypeBase}/review_comments/${threadId}/resolution`, {
+      method: "DELETE",
+    })
+    await expect(
+      extension.request(`${prototypeBase}/review_comments/${replyId}`, {
+        method: "PATCH",
+        body: { review_comment: { body: "Done now" } },
+      }),
+    ).resolves.toMatchObject({
+      comments: [{ id: replyId, body: "Done now", editedAt: timestamp }, { id: threadId }],
+    })
+    await extension.request(`${prototypeBase}/review_comments/${replyId}`, { method: "DELETE" })
+
+    const listed = (await extension.request(`${prototypeBase}/review_comments`)) as {
+      comments: { id: number; body: string | null; deletedAt: string | null }[]
+      hasMore: boolean
+      nextCursor: null
+    }
+    expect(listed).toMatchObject({ hasMore: false, nextCursor: null })
+    expect(listed.comments.map(({ id, body }) => [id, body])).toEqual([
+      [threadId, "Move @nobody's button"],
+      [replyId, null],
+    ])
+    const repository = (await extension.request(`${repositoryBase}/review_comments`)) as {
+      comments: { prototype: unknown }[]
+    }
+    expect(repository.comments[0]?.prototype).toEqual({
+      id: canvasPrototypeId,
+      name: "Example draft",
+      branch: "prototype/example",
+    })
+    await expect(
+      extension.request(`${prototypeBase}/review_comments?improvement_notes=include`),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    await expect(extension.request(`${prototypeBase}/mention_candidates?q=local`)).resolves.toEqual(
+      { candidates: [] },
+    )
+  })
+}, 30_000)
+
+it("pages thread replies and repository summaries with opaque cursors", async () => {
+  await withCanvas(async ({ extension, prototypeBase, repositoryBase, canvasPrototypeId }) => {
+    const roots: number[] = []
+    for (const body of ["First", "Second"]) {
+      const result = (await extension.request(`${prototypeBase}/review_comments`, {
+        method: "POST",
+        body: { review_comment: { build_number: 1, body, anchor } },
+      })) as { comments: { id: number }[] }
+      roots.push(result.comments[0]!.id)
+    }
+    for (const body of ["One", "Two", "Three"]) {
+      await extension.request(`${prototypeBase}/review_comments/${roots[0]}/replies`, {
+        method: "POST",
+        body: { review_comment: { body } },
+      })
+    }
+
+    const first = (await extension.request(
+      `${prototypeBase}/review_comments/${roots[0]}/thread?pageSize=2`,
+    )) as { replies: { body: string }[]; replyCount: number; hasMore: boolean; nextCursor: string }
+    expect(first).toMatchObject({
+      root: { id: roots[0], prototype: { id: canvasPrototypeId } },
+      replyCount: 3,
+      hasMore: true,
+    })
+    expect(first.replies.map(({ body }) => body)).toEqual(["One", "Two"])
+    const second = await extension.request(
+      `${prototypeBase}/review_comments/${roots[0]}/thread?pageSize=2&cursor=${first.nextCursor}`,
+    )
+    expect(second).toMatchObject({ replies: [{ body: "Three" }], hasMore: false, nextCursor: null })
+    await extension.request(`${prototypeBase}/review_comments/${roots[0]}/replies`, {
+      method: "POST",
+      body: { review_comment: { body: "Four" } },
+    })
+    await expect(
+      extension.request(
+        `${prototypeBase}/review_comments/${roots[0]}/thread?pageSize=2&cursor=${first.nextCursor}`,
+      ),
+    ).rejects.toMatchObject({ statusCode: 409 })
+
+    await extension.request(`${prototypeBase}/review_comments/${roots[1]}/resolution`, {
+      method: "POST",
+    })
+    const summaries = (await extension.request(
+      `${repositoryBase}/review_comment_summaries?pageSize=1`,
+    )) as { comments: { id: number }[]; hasMore: boolean; nextCursor: string }
+    expect(summaries.comments).toEqual([
+      expect.objectContaining({
+        id: roots[1],
+        body: "Second",
+        authorLogin: "local-developer",
+        prototype: { id: canvasPrototypeId, name: "Example draft", branch: "prototype/example" },
+        buildNumber: 1,
+        resolvedAt: timestamp,
+        replyCount: 0,
+        targetContext: {
+          kind: "element",
+          route: anchor.route,
+          accessibleName: "Pay now",
+          tagName: "button",
+          selectedText: "",
+        },
+        screenshotReference: null,
+      }),
+    ])
+    const next = (await extension.request(
+      `${repositoryBase}/review_comment_summaries?pageSize=1&cursor=${summaries.nextCursor}`,
+    )) as { comments: { id: number; replyCount: number }[]; hasMore: boolean }
+    expect(next).toMatchObject({ hasMore: false, nextCursor: null })
+    expect(next.comments).toEqual([expect.objectContaining({ id: roots[0], replyCount: 4 })])
+    await expect(
+      extension.request(`${repositoryBase}/review_comment_summaries?resolution=unresolved`),
+    ).resolves.toMatchObject({ comments: [{ id: roots[0] }] })
+  })
+}, 30_000)
+
+it("limits review access to the connection's repository, live permission and own messages", async () => {
+  await withCanvas(
+    async ({
+      extension,
+      raw,
+      permission,
+      repository,
+      prototype,
+      build,
+      prototypeBase,
+      canvasPrototypeId,
+    }) => {
+      const other = await prisma.user.create({
+        data: { profile: { create: { provider: "local", login: "mona", name: "Mona" } } },
+      })
+      const thread = await prisma.reviewThread.create({
+        data: {
+          repositoryId: repository.id,
+          prototypeId: prototype.id,
+          buildId: build.id,
+          anchor,
+          comments: {
+            create: { authorId: other.id, authorLogin: "mona", authorName: "Mona", body: "Mona's" },
+          },
+        },
+        include: { comments: true },
+      })
+      const othersId = thread.comments[0]!.publicId
+      const listed = (await extension.request(`${prototypeBase}/review_comments`)) as {
+        comments: { viewerCanEdit: boolean; author: unknown }[]
+      }
+      expect(listed.comments[0]).toMatchObject({
+        viewerCanEdit: false,
+        author: { login: "mona", name: "Mona", avatarUrl: null },
+      })
+      await expect(
+        extension.request(`${prototypeBase}/review_comments/${othersId}`, {
+          method: "PATCH",
+          body: { review_comment: { body: "Mine now" } },
+        }),
+      ).rejects.toMatchObject({ statusCode: 403 })
+
+      expect(
+        (
+          await raw(
+            `/api/canvas/repositories/999999/prototypes/${canvasPrototypeId}/review_comments`,
+          )
+        ).status,
+      ).toBe(404)
+      expect((await raw(`${prototypeBase}0/review_comments`)).status).toBe(404)
+      expect(
+        (
+          await raw(`${prototypeBase}/review_comments`, {
+            headers: { Authorization: "Bearer rp_x" },
+          })
+        ).status,
+      ).toBe(401)
+      expect(
+        (
+          await raw(`${prototypeBase}/review_comments`, {
+            headers: { Origin: "https://example.test" },
+          })
+        ).status,
+      ).toBe(403)
+      permission.value = "none"
+      const denied = await raw(`${prototypeBase}/review_comments`, {
+        method: "POST",
+        body: JSON.stringify({ review_comment: { build_number: 1, body: "Hidden", anchor } }),
+      })
+      expect(denied.status).toBe(403)
+      permission.value = "read"
+      expect(
+        (
+          await raw(`${prototypeBase}/review_comments`, {
+            method: "POST",
+            body: JSON.stringify({ review_comment: { build_number: 1, body: "Reader", anchor } }),
+          })
+        ).status,
+      ).toBe(201)
+      expect(await prisma.reviewComment.count({ where: { body: "Hidden" } })).toBe(0)
+    },
+  )
+}, 30_000)
