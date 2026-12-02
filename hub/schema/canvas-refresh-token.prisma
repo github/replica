@@ -14,7 +14,7 @@ model CanvasRefreshToken {
   // Timestamp columns
   retiredAt DateTime? @map("retired_at") @db.Timestamptz(3)
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([grantId, retiredAt])
   @@map("canvas_refresh_tokens")

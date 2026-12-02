@@ -380,20 +380,58 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       expect.arrayContaining([original.refreshDigest, promoted.refreshDigest]),
     )
 
+    // Unknown credentials record one denied audit per operation, without changing responses.
     const unknownRefresh = `rr_${"u".repeat(43)}`
-    function audits() {
-      return prisma.securityAudit.count({
-        where: { action: "canvas_connection.renew", targetId: null },
-      })
+    function audits(action: string) {
+      return prisma.securityAudit.count({ where: { action, targetId: null } })
     }
-    const unknownAuditsBefore = await audits()
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const result = await canvas("/api/canvas/connection/renewal", {
-        refresh_token: unknownRefresh,
-      })
-      expect(result.status).toBe(401)
+    const unknownOperations = [
+      {
+        action: "canvas_connection.renew",
+        attempt: async () =>
+          expect(
+            (await canvas("/api/canvas/connection/renewal", { refresh_token: unknownRefresh }))
+              .status,
+          ).toBe(401),
+      },
+      {
+        action: "canvas_pairing.consume",
+        attempt: async () => {
+          const polled = await canvas("/api/canvas/pairings/token", {
+            device_code: "d".repeat(43),
+          })
+          expect(polled.status).toBe(200)
+          expect(await polled.json()).toEqual({ status: "expired" })
+        },
+      },
+      {
+        action: "canvas_connection.revoke",
+        attempt: async () => {
+          expect(
+            (
+              await canvas(
+                "/api/canvas/connection/renewal",
+                { refresh_token: unknownRefresh },
+                "DELETE",
+              )
+            ).status,
+          ).toBe(204)
+          expect(
+            (
+              await fetch(`${origin}/api/canvas/connection`, {
+                method: "DELETE",
+                headers: { Authorization: `Bearer rp_${"u".repeat(43)}` },
+              })
+            ).status,
+          ).toBe(401)
+        },
+      },
+    ]
+    for (const { action, attempt } of unknownOperations) {
+      const before = await audits(action)
+      for (let repeat = 0; repeat < 3; repeat++) await attempt()
+      expect(await audits(action)).toBe(before + 1)
     }
-    expect(await audits()).toBe(unknownAuditsBefore + 1)
 
     expect(
       (await canvas("/api/canvas/connection/renewal", { refresh_token: replacedRefresh })).status,

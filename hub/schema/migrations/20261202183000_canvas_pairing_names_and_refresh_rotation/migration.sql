@@ -21,7 +21,7 @@ CREATE TABLE "canvas_refresh_tokens" (
     "digest" VARCHAR(64) NOT NULL,
     "retired_at" TIMESTAMPTZ(3),
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMPTZ(3) NOT NULL,
+    "updated_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "canvas_refresh_tokens_pkey" PRIMARY KEY ("id")
 );
