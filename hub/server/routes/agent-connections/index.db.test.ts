@@ -2,13 +2,30 @@ import { createHash, randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
+import pg from "pg"
 import { expect, it, vi } from "vitest"
 
+import { getDatabaseUrl } from "../../../test/database/get-database-url"
+import { waitForBlockedQuery } from "../../../test/database/wait-for-blocked-query"
 import { createApp } from "../../create-app"
 import { createLogger } from "../../integrations/pino/create-logger"
 import { prisma } from "../../integrations/prisma"
 import { createAuthenticationRouteDependencies } from "../api/auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../api/product/create-product-route-dependencies"
+
+vi.mock("../../integrations/prisma", async () => {
+  const [{ PrismaPg }, { PrismaClient }] = await Promise.all([
+    import("@prisma/adapter-pg"),
+    import("../../generated/prisma/client"),
+  ])
+  return {
+    prisma: new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
+      // The expiry races must outlast Prisma's default five-second transaction timeout.
+      transactionOptions: { timeout: 20_000 },
+    }),
+  }
+})
 
 it("connects an agent with a protected Hub session and ends access on sign-out", async () => {
   const server = createServer()
@@ -419,8 +436,97 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
     ).json()) as { access_token: string; refresh_token: string }
     expect((await callMcp(sessionBoundTokens.access_token)).status).toBe(403)
 
-    const signedOut = await browser("/api/auth/session/sign-out", "POST")
-    expect(signedOut.status).toBe(204)
+    async function approvedCode() {
+      const response = await fetch(
+        `${requestOrigin}/authorize?${new URLSearchParams({
+          response_type: "code",
+          client_id: registered.client_id,
+          redirect_uri: redirectUri,
+          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+          code_challenge_method: "S256",
+        })}`,
+        { redirect: "manual" },
+      )
+      const path = `/api/agent-connections/authorizations/${response.headers.get("location")!.split("/").at(-1)}`
+      const approval = (await (
+        await browser(`${path}/approve`, "POST", { session: pending.session })
+      ).json()) as { redirectUrl: string }
+      return {
+        code: new URL(approval.redirectUrl).searchParams.get("code")!,
+        authorizationId: path.split("/").at(-1)!,
+      }
+    }
+
+    const locker = new pg.Client({ connectionString: getDatabaseUrl() })
+    const inspector = new pg.Client({ connectionString: getDatabaseUrl() })
+    await locker.connect()
+    await inspector.connect()
+    try {
+      const sessionRecord = await prisma.hubSession.findUniqueOrThrow({
+        where: { id: pending.session },
+      })
+      const { rows } = await locker.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
+      const blockerPid = rows[0]!.pid
+      for (const ending of ["expiry-authority", "expiry-session", "sign-out"] as const) {
+        const { code, authorizationId } = await approvedCode()
+        const expiringSession =
+          ending !== "sign-out"
+            ? await prisma.hubSession.create({
+                data: {
+                  membershipId: sessionRecord.membershipId,
+                  externalIdentityId: sessionRecord.externalIdentityId,
+                  providerRevisionId: sessionRecord.providerRevisionId,
+                  revocationRevision: sessionRecord.revocationRevision,
+                  digest: createHash("sha256").update(randomBytes(32)).digest("hex"),
+                  expiresAt: new Date(Date.now() + 8_000),
+                },
+              })
+            : null
+        if (expiringSession) {
+          await prisma.agentAuthorization.update({
+            where: { id: authorizationId },
+            data: { sessionId: expiringSession.id },
+          })
+        }
+        const connectionCount = await prisma.agentConnection.count()
+        await locker.query("BEGIN")
+        try {
+          if (ending === "expiry-session") {
+            await locker.query("SELECT id FROM hub_sessions WHERE id = $1 FOR UPDATE", [
+              expiringSession!.id,
+            ])
+          } else {
+            await locker.query(
+              "SELECT revision FROM session_revocation_states WHERE key = 'global' FOR UPDATE",
+            )
+          }
+          const exchange = requestTokens({ ...codeExchange, code, code_verifier: verifier })
+          await waitForBlockedQuery(
+            inspector,
+            blockerPid,
+            ending === "expiry-session" ? "hub_sessions" : "session_revocation_states",
+          )
+          if (expiringSession) {
+            await locker.query(
+              "SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - clock_timestamp())) + 0.02))",
+              [expiringSession.expiresAt],
+            )
+          } else {
+            expect((await browser("/api/auth/session/sign-out", "POST")).status).toBe(204)
+          }
+          await locker.query("COMMIT")
+          const response = await exchange
+          expect(response.status).toBe(400)
+          expect(await response.json()).toMatchObject({ error: "invalid_grant" })
+          expect(await prisma.agentConnection.count()).toBe(connectionCount)
+        } finally {
+          await locker.query("ROLLBACK")
+        }
+      }
+    } finally {
+      await locker.end()
+      await inspector.end()
+    }
     expect((await callMcp(sessionBoundTokens.access_token)).status).toBe(401)
     expect((await refreshWith(registered.client_id, sessionBoundTokens.refresh_token)).status).toBe(
       400,
@@ -429,12 +535,13 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
       await prisma.securityAudit.count({
         where: { action: { in: ["agent_connection.approve", "agent_connection.revoke"] } },
       }),
-    ).toBe(6)
+    ).toBe(9)
   } finally {
     if (server.listening) {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))
       })
     }
+    await prisma.$disconnect()
   }
-}, 20_000)
+}, 60_000)

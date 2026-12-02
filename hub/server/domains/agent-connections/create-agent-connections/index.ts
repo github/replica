@@ -14,6 +14,7 @@ import { recordAgentConnectionAudit } from "../../../repositories/agent-connecti
 import { revokeAgentConnection } from "../../../repositories/agent-connections/revoke-agent-connection/index.ts"
 import { rotateAgentConnection } from "../../../repositories/agent-connections/rotate-agent-connection/index.ts"
 import { touchAgentConnection } from "../../../repositories/agent-connections/touch-agent-connection/index.ts"
+import { lockLiveHubSession } from "../../../repositories/hub-sessions/lock-live-hub-session/index.ts"
 import {
   canvasAuthorityReference,
   readCanvasAuthority,
@@ -62,8 +63,7 @@ function tokenResponse(tokens: ReturnType<typeof issueTokens>) {
 export function createAgentConnections(database: PrismaClient) {
   const authority = createCanvasAuthorization(database)
 
-  // Holds provider, revocation, and membership authority until the transaction commits, so a
-  // concurrent sign-out or provider change cannot end between this check and the token write.
+  // Holds provider, revocation, and membership authority until the token write commits.
   async function lockCurrentViewer(
     transaction: Prisma.TransactionClient,
     owner: Parameters<typeof canvasAuthorityReference>[0],
@@ -156,7 +156,7 @@ export function createAgentConnections(database: PrismaClient) {
         if (!claimed || !session || redirectUri !== claimed.redirectUri) return null
         if (session.endedAt || session.expiresAt <= new Date()) return null
         const viewer = await lockCurrentViewer(transaction, session)
-        if (!viewer) return null
+        if (!viewer || !(await lockLiveHubSession(transaction, session.id))) return null
         const tokens = issueTokens()
         await createAgentConnection(transaction, {
           clientId,
