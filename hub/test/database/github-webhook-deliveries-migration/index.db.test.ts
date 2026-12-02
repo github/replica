@@ -28,7 +28,7 @@ describe("GitHub webhook deliveries migration", () => {
         await database.connect()
         try {
           const migrations = fileURLToPath(new URL("../../../schema/migrations/", import.meta.url))
-          const pending = "20261229090000_webhook_processing_completion"
+          const pending = "20261202181500_webhook_processing_completion"
           const base = (await readdir(migrations, { withFileTypes: true }))
             .filter((entry) => entry.isDirectory() && entry.name < pending)
             .map(({ name }) => name)
@@ -72,7 +72,7 @@ describe("GitHub webhook deliveries migration", () => {
             ).rows,
           ).toEqual([{ processing_complete: true }])
 
-          const reservationMigration = "20261230090000_webhook_redelivery_reservations"
+          const reservationMigration = "20261202182000_webhook_redelivery_reservations"
           const following = (await readdir(migrations, { withFileTypes: true }))
             .filter(
               (entry) =>
