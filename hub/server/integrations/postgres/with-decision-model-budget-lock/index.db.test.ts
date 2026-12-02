@@ -102,6 +102,7 @@ describe("withDecisionModelBudgetLock()", () => {
         entered.resolve(signal)
         await once(signal, "abort")
         await cleanup.promise
+        throw new Error("The decision runtime request was cancelled.")
       },
     })
 

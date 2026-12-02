@@ -41,7 +41,8 @@ export async function withDecisionModelBudgetLock<T>(input: {
   } finally {
     controller.abort()
     try {
-      await running
+      // Wait for the runtime to stop without replacing the error the race already chose.
+      await running?.catch(() => {})
     } finally {
       await client.end()
     }
