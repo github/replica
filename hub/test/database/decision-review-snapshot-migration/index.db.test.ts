@@ -8,7 +8,7 @@ import pg from "pg"
 import { describe, expect, it } from "vitest"
 
 const timeoutMs = 180_000
-const baseMigration = "20261220150000_inbox_unread_lookup"
+const baseMigration = "20261201181000_inbox_unread_lookup"
 
 describe("decision review snapshot migration", () => {
   it(
