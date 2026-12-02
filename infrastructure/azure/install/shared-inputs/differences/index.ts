@@ -18,13 +18,15 @@ const generated = new Set([
   "release_record",
 ])
 
-// Update derives the private prototype service settings from the saved choice, so they are compared through that choice.
+// Update derives the private prototype service and public sharing settings from the saved choices, so they are compared through those choices.
 function operatorInputs(inputs: Record<string, unknown>): Record<string, unknown> {
   const owned = Object.fromEntries(Object.entries(inputs).filter(([key]) => !generated.has(key)))
   for (const key of ["runtime_environment_variables", "runtime_secret_references"]) {
     const map = owned[key]
     if (typeof map !== "object" || map === null || Array.isArray(map)) continue
-    const kept = Object.entries(map).filter(([name]) => !name.startsWith("HUB_PRIVATE_PREVIEW_"))
+    const kept = Object.entries(map).filter(
+      ([name]) => !name.startsWith("HUB_PRIVATE_PREVIEW_") && !name.startsWith("HUB_PUBLIC_SHARE_"),
+    )
     if (kept.length) owned[key] = Object.fromEntries(kept)
     else delete owned[key]
   }
@@ -49,6 +51,7 @@ export function sharedDifferences(
         ? ([
             ["npmRegistry", local.config.npmRegistry, record.config.npmRegistry],
             ["privatePreview", local.config.privatePreview, record.config.privatePreview],
+            ["publicShare", local.config.publicShare, record.config.publicShare],
           ] as [string, unknown, unknown][])
         : []),
     ]

@@ -133,7 +133,7 @@ To change a setting by hand, such as the custom domain or backup retention, edit
 Automation uses the same contract without local files: with a missing `--config` file, an unattended run loads the shared inputs.
 
 ```sh
-npm run setup:server -- --config .local/staging.json \
+npm run setup:server -- --config .local/YOUR_CONFIG.json \
   --subscription SUBSCRIPTION_ID --installation INSTALLATION_NAME \
   --non-interactive --approve-deployment
 ```

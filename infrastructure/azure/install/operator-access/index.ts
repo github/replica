@@ -52,6 +52,15 @@ export async function findMissingAccess(context: Pick<AzureInstallation, "azure"
   const group = (name: string) => `/subscriptions/${config.azure.subscriptionId}/resourceGroups/${name}`
   const requirements: Requirement[] = [
     {
+      // Setup reads provider registration and regional PostgreSQL capabilities at subscription scope.
+      scope: `/subscriptions/${config.azure.subscriptionId}`,
+      role: "Reader",
+      actions: [
+        "Microsoft.Resources/subscriptions/providers/read",
+        "Microsoft.DBforPostgreSQL/locations/capabilities/read",
+      ],
+    },
+    {
       scope: `${group(names.stateGroup)}/providers/Microsoft.Storage/storageAccounts/${names.stateAccount}`,
       role: "Storage Blob Data Contributor",
       dataActions: blobData,
@@ -91,8 +100,12 @@ export async function findMissingAccess(context: Pick<AzureInstallation, "azure"
       role: "Storage Blob Data Contributor",
       dataActions: blobData,
     },
-    ...(config.privatePreview?.reader === "on"
+    // Turning a reader on, or removing it, changes its resource group; that group is kept after removal.
+    ...(config.privatePreview && config.privatePreview.reader !== "off"
       ? [{ scope: group(`${config.name}-preview`), role: appRole, actions: appManagement.filter((action) => !action.includes("/jobs/")) }]
+      : []),
+    ...(config.publicShare && config.publicShare.reader !== "off"
+      ? [{ scope: group(`${config.name}-share`), role: appRole, actions: appManagement.filter((action) => !action.includes("/jobs/")) }]
       : []),
   ]
   const missing: string[] = []

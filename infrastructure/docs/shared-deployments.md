@@ -14,7 +14,7 @@ The same Entra authentication, Blob data role, versioning and 14-day soft deleti
 
 | Field | Contents |
 | ----- | -------- |
-| `config` | The saved setup configuration: target, owner, npm proxy and private prototype service choice. |
+| `config` | The saved setup configuration: target, owner, npm proxy, and the private prototype service and public sharing choices. |
 | `terraformInputs` | The complete `installation.tfvars.json`: public settings and Key Vault references (vault IDs and secret URLs). |
 | `lastDeployment` | The most recent successful run's [deployment record](#deployment-records). |
 | `revision`, `updatedAt`, `updatedBy` | Which version this is, when it was written and by whom. |
@@ -31,7 +31,7 @@ The files under `infrastructure/.local/` are a cache of the shared inputs. A pri
 - **Local edits on top of the current version.** When the record matches the current shared version, local differences are this operator's edits. Update lists them by name in the deployment review, deploys them and publishes them after success.
 - **A copy based on an older version, or never loaded.** The interactive wizard lists the differing settings by name and asks before replacing the local copy. It keeps a private `.bak` copy of each replaced file. Unattended runs stop.
 
-Comparisons cover only settings the operator owns. Setup regenerates the image, database secret references, target fields and release record on every run, and derives the private prototype service settings from the saved choice. A failed run's leftover values therefore don't count as edits.
+Comparisons cover only settings the operator owns. Setup regenerates the image, database secret references, target fields and release record on every run, and derives the private prototype service and public sharing settings from their saved choices. A failed run's leftover values therefore don't count as edits.
 
 ### When setup reads and writes them
 
@@ -86,6 +86,7 @@ Terraform keeps its three deployment grants on the principal that first created 
 
 | Scope | Role | Used for |
 | ----- | ---- | -------- |
+| Subscription | Reader | Finding the installation, provider registration and regional PostgreSQL capability checks |
 | State storage account `replicastate<hash>` | Storage Blob Data Contributor | Shared inputs, deployment records, Terraform state, installation lease |
 | State resource group `<installation>-state` | Contributor | Reapplying versioning and soft-delete settings |
 | Foundation resource group `<installation>-foundation` | Owner, or Contributor plus Role Based Access Control Administrator | Terraform reconciliation of the registry and vault, and grants to individual secrets and the registry |
@@ -93,9 +94,10 @@ Terraform keeps its three deployment grants on the principal that first created 
 | Container registry `replicahub<hash>` | AcrPush | Publishing the Hub image |
 | App resource group | Owner, or Contributor plus Role Based Access Control Administrator | Terraform-managed apps, jobs and workload grants |
 | Installation storage account `<installation without dashes>hub` | Storage Blob Data Contributor | Release lease and Terraform's `deployment.lock` |
-| Reader resource group `<installation>-preview`, when the private prototype service is on | Owner, or Contributor plus Role Based Access Control Administrator | Reader app and its grants |
+| Reader resource group `<installation>-preview`, when the private prototype service is on or removed | Owner, or Contributor plus Role Based Access Control Administrator | Reader app and its grants |
+| Public sharing resource group `<installation>-share`, when public sharing is on or removed | Owner, or Contributor plus Role Based Access Control Administrator | Share reader app, export storage and their grants |
 
-Limit Role Based Access Control Administrator with a condition where your policy allows. Subscription-wide provider registration isn't needed once an installation exists. Privileged Identity Management eligibility works; activate the roles before running setup.
+Limit Role Based Access Control Administrator with a condition where your policy allows. Registering providers isn't needed once an installation exists; Reader is enough to check them. Privileged Identity Management eligibility works; activate the roles before running setup.
 
 Before the review, Update checks these scopes with Azure's read-only effective-permissions API (`Microsoft.Authorization/permissions`). The result includes group membership and inherited assignments. Missing actions or data actions are listed with the role and scope to request. Interactive runs wait while you get access and then recheck; unattended runs stop. The check runs once shared inputs exist. The state account's own grant check also counts group membership, so a group grant doesn't make setup create a personal one.
 
@@ -104,7 +106,7 @@ Before the review, Update checks these scopes with Azure's read-only effective-p
 A GitHub Actions job uses the same contract with no local files:
 
 ```sh
-npm run setup:server -- --config .local/staging.json \
+npm run setup:server -- --config .local/YOUR_CONFIG.json \
   --subscription "$AZURE_SUBSCRIPTION_ID" --installation "$INSTALLATION_NAME" \
   --non-interactive --approve-deployment
 ```

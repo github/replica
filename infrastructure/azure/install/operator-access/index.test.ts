@@ -57,3 +57,15 @@ it("reports a scope whose access could not be read instead of assuming it is gra
   expect(missing.length).toBeGreaterThan(0)
   expect(missing.every((entry) => entry.endsWith("your access there could not be read."))).toBe(true)
 })
+
+it("checks the public sharing reader's resource group when sharing is on", async () => {
+  const scopes: string[] = []
+  const azure = async (...args: string[]) => {
+    scopes.push(args[args.indexOf("--url") + 1]!)
+    return JSON.stringify({ value: [{ actions: ["*"], dataActions: ["*"] }] })
+  }
+
+  await findMissingAccess({ azure, config: { ...config, publicShare: { reader: "on" } } })
+
+  expect(scopes).toContainEqual(expect.stringContaining("/resourceGroups/test-hub-share/providers/Microsoft.Authorization/permissions"))
+})

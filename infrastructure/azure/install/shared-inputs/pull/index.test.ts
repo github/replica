@@ -194,3 +194,21 @@ it("fails when loading an installation that is only in Azure cannot read its sha
     /storage account was not found/,
   )
 })
+
+it("treats public sharing settings derived from the saved choice as regenerated, not as edits", async () => {
+  const s = await scenario()
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
+  s.republish()
+  await writeFile(
+    s.inputsPath(),
+    JSON.stringify({
+      ...terraformInputs,
+      runtime_environment_variables: { ...terraformInputs.runtime_environment_variables, HUB_PUBLIC_SHARE_ENABLED: "false" },
+    }),
+    { mode: 0o600 },
+  )
+
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })
+
+  expect(s.ui.select).not.toHaveBeenCalled()
+})
