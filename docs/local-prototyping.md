@@ -18,9 +18,8 @@ Check that you have:
 - **[Node.js](https://nodejs.org/) and npm**, matching `engines.node` in the chosen starter's `package.json`. npm comes with Node.js.
 - **Bash, `curl`, and `tar`** to download and run the starter installer. On native Windows, use [Git Bash](prototype-repository-setup.md#2-choose-and-create-the-independent-starter).
 - **macOS or Linux** for the canvas preview, with `lsof` installed for server discovery.
-- **[GitHub CLI](https://cli.github.com/)**, signed in with `gh auth login --hostname github.com`, for the canvas's branch checks.
 
-The installer does not install Node.js or change your shell configuration. Creating a local starter does not need GitHub repository access. You can use a Copilot plan or [connect your own model provider](https://docs.github.com/en/copilot/how-tos/github-copilot-app/use-byok-models).
+The installer does not install Node.js or change your shell configuration. Creating a local starter does not need GitHub repository access or [GitHub CLI](https://cli.github.com/). Install and sign in to GitHub CLI later, with `gh auth login --hostname github.com`, when you push the repository to GitHub or connect it to Hub; the canvas uses it for branch and Hub checks. You can use a Copilot plan or [connect your own model provider](https://docs.github.com/en/copilot/how-tos/github-copilot-app/use-byok-models).
 
 ## 2. Create the repository from the starter
 
@@ -119,5 +118,5 @@ Use sample data throughout. Keep production credentials and real customer data o
 
 Keep this repository and the work above; you don't need to repeat it.
 
-- **Share a team starting point without Hub:** confirm the GitHub owner, visibility, and access, then push the reviewed default branch. [Environment setup](prototype-environment.md) covers shared guidance, starting pages, and inviting teammates. Keep prototype work on its separate branch.
+- **Share a team starting point without Hub:** sign in to GitHub CLI, confirm the GitHub owner, visibility, and access, then push the reviewed default branch. [Environment setup](prototype-environment.md) covers shared guidance, starting pages, and inviting teammates. Keep prototype work on its separate branch.
 - **Publish Builds and review them in Hub:** your organization needs an operator-managed Hub. See [Hub status](../hub/README.md) and [deployment](../hub/docs/deployment.md), then add the repository's [Build workflow](../hub/docs/github-actions-builds.md) once Hub is connected.
