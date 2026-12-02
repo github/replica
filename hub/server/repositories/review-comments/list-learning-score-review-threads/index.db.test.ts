@@ -95,6 +95,7 @@ describe("listLearningScoreReviewThreads()", () => {
       }),
     ).resolves.toEqual({
       scoredBuildNumber: 4,
+      until: "2026-12-07T00:00:00.000Z",
       threads: [
         { id: onScored.root.publicId, reactions: { [onScored.root.publicId]: { "+1": 2 } } },
         { id: onPrevious.root.publicId },

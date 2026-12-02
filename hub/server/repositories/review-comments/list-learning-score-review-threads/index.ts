@@ -5,7 +5,9 @@ import type { PrismaClient } from "../../../generated/prisma/client.ts"
  * threads on the Build before it that it may answer, and older threads with replies while
  * it was the newest Build. Each comes with reaction counts on its comments that still
  * exist, keyed by public comment ID. Newest threads come first, since a scorer may not
- * have room for all of them. Returns null when the commit has no successful Build.
+ * have room for all of them. When a newer Build exists, until says when it started, so
+ * the scorer can leave out later replies that may be about that newer work. Returns null
+ * when the commit has no successful Build.
  */
 export async function listLearningScoreReviewThreads(
   database: Pick<PrismaClient, "build" | "reviewThread">,
@@ -58,6 +60,7 @@ export async function listLearningScoreReviewThreads(
   })
   return {
     scoredBuildNumber: build.number,
+    ...(next ? { until: new Date(started(next)).toISOString() } : {}),
     threads: threads.flatMap((thread) => {
       const root = thread.comments.find((comment) => comment.rootId === null)
       if (!root) return []
