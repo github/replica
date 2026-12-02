@@ -21,6 +21,16 @@ describe("summarizeError()", () => {
     expect(summarizeError(error)).toEqual({ name: "Error", stack: "[OMITTED]" })
   })
 
+  it("keeps only frame lines after the error's own header", () => {
+    const error = new Error("safe")
+    error.stack = "Error: safe\nprivate token rar_secret\n    at handler (index.ts:1:1)"
+
+    expect(summarizeError(error)).toEqual({
+      name: "Error",
+      stack: "    at handler (index.ts:1:1)",
+    })
+  })
+
   it("names only the type of a thrown value that is not an error", () => {
     expect(summarizeError("ra_secret")).toEqual({ type: "string" })
   })
