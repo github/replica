@@ -74,6 +74,7 @@ function dependencies(
     },
     now: () => new Date("2026-11-18T12:00:00Z"),
     withControlLock: (operation) => operation(new AbortController().signal),
+    withRepositoryBudgetLock: (_repositoryId, operation) => operation(new AbortController().signal),
     preflightTaskset: vi.fn().mockResolvedValue({
       counts: { prototypes: 0, builds: 0, screenshots: 0, questions: 0, samples: 0 },
       warnings: [],
@@ -1216,9 +1217,68 @@ describe("decision training orchestration", () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it("does not prepare or dispatch a Build evaluation without the control lock", async () => {
+  it("authorizes a Build evaluation before taking the repository budget lock", async () => {
+    const withControlLock = vi.fn()
+    const withRepositoryBudgetLock = vi.fn()
     const deps = dependencies({
-      withControlLock: vi.fn().mockRejectedValue(new Error("control lock busy")),
+      authorization: {
+        requireRepositoryAdministrator: vi
+          .fn()
+          .mockRejectedValue(new Error("A live repository administrator session is required.")),
+      },
+      withControlLock,
+      withRepositoryBudgetLock,
+    })
+
+    await expect(
+      evaluateBuildWithDecisionModel(
+        { repositoryId, buildId, actorMembershipId: membershipId },
+        deps,
+      ),
+    ).rejects.toThrow("A live repository administrator session is required.")
+
+    expect(withRepositoryBudgetLock).not.toHaveBeenCalled()
+    expect(withControlLock).not.toHaveBeenCalled()
+  })
+
+  it("does not prepare or dispatch a Build evaluation without the repository budget lock", async () => {
+    const withControlLock = vi.fn()
+    const withRepositoryBudgetLock = vi.fn().mockRejectedValue(new Error("budget lock busy"))
+    const deps = dependencies({ withControlLock, withRepositoryBudgetLock })
+    const prepare = vi.spyOn(deps, "prepareBuildEvaluation")
+    const evaluate = vi.spyOn(deps.runtime, "evaluate")
+
+    await expect(
+      evaluateBuildWithDecisionModel(
+        { repositoryId, buildId, actorMembershipId: membershipId },
+        deps,
+      ),
+    ).rejects.toThrow("budget lock busy")
+
+    expect(withRepositoryBudgetLock).toHaveBeenCalledWith(repositoryId, expect.any(Function))
+    expect(withControlLock).not.toHaveBeenCalled()
+    expect(prepare).not.toHaveBeenCalled()
+    expect(evaluate).not.toHaveBeenCalled()
+  })
+
+  it("does not dispatch a Build evaluation when settings change during preparation", async () => {
+    const deps = dependencies()
+    const settings = {
+      enabled: true,
+      backend: "customer-gpu",
+      maxUpdates: 500,
+      maxSeconds: 1_800,
+      monthlyBudgetCredits: "100",
+    }
+    vi.spyOn(deps.store, "getConfiguration")
+      .mockResolvedValueOnce({ ...settings, generation: 3 })
+      .mockResolvedValueOnce({ ...settings, generation: 4 })
+    vi.spyOn(deps.store, "getPromotion").mockResolvedValue({
+      candidateId: "candidate-1",
+      runtimeCandidateId: "runtime-candidate-1",
+      previousCandidateId: null,
+      previousRuntimeCandidateId: null,
+      runtimeGeneration: 8,
     })
     const prepare = vi.spyOn(deps, "prepareBuildEvaluation")
     const evaluate = vi.spyOn(deps.runtime, "evaluate")
@@ -1228,28 +1288,89 @@ describe("decision training orchestration", () => {
         { repositoryId, buildId, actorMembershipId: membershipId },
         deps,
       ),
-    ).rejects.toThrow("control lock busy")
+    ).rejects.toMatchObject({ code: "configuration_stale" })
 
-    expect(prepare).not.toHaveBeenCalled()
+    expect(prepare).toHaveBeenCalledOnce()
     expect(evaluate).not.toHaveBeenCalled()
   })
 
-  it("does not reserve training credits while a decision-control operation holds the lock", async () => {
-    const deps = dependencies({
-      withControlLock: vi.fn().mockRejectedValue(new Error("control lock busy")),
+  it("does not dispatch a Build evaluation when the budget is used during preparation", async () => {
+    const deps = dependencies()
+    vi.spyOn(deps.store, "getMonthlyCommittedCredits")
+      .mockResolvedValueOnce("0")
+      .mockResolvedValueOnce("100")
+    vi.spyOn(deps.store, "getPromotion").mockResolvedValue({
+      candidateId: "candidate-1",
+      runtimeCandidateId: "runtime-candidate-1",
+      previousCandidateId: null,
+      previousRuntimeCandidateId: null,
+      runtimeGeneration: 8,
     })
-    const createJob = vi.spyOn(deps.store, "createOrGetJob")
+    const prepare = vi.spyOn(deps, "prepareBuildEvaluation")
+    const evaluate = vi.spyOn(deps.runtime, "evaluate")
+
     await expect(
-      requestDecisionTraining(
-        {
-          repositoryId,
-          actorMembershipId: membershipId,
-          idempotencyKey: "reserved-during-evaluation",
-          expectedConfigurationGeneration: 3,
-        },
+      evaluateBuildWithDecisionModel(
+        { repositoryId, buildId, actorMembershipId: membershipId },
         deps,
       ),
-    ).rejects.toThrow("control lock busy")
-    expect(createJob).not.toHaveBeenCalled()
+    ).rejects.toMatchObject({ code: "budget_exceeded" })
+
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(evaluate).not.toHaveBeenCalled()
+  })
+  it("records the result and usage of a dispatched Build evaluation after its lock drops", async () => {
+    const controller = new AbortController()
+    const base = dependencies({
+      withRepositoryBudgetLock: (_repositoryId, operation) => operation(controller.signal),
+    })
+    const saveBuildEvaluation = vi.fn().mockResolvedValue({ id: "evaluation-record-1" })
+    const usage = [
+      {
+        connector: "customer-gpu",
+        kind: "inference",
+        quantity: 2,
+        unit: "credits",
+        cost: null,
+        currency: null,
+        source: "customer-runtime",
+        metadata: {},
+      },
+    ]
+    const deps = {
+      ...base,
+      runtime: {
+        ...base.runtime,
+        evaluate: vi.fn().mockImplementation(() => {
+          controller.abort()
+          return Promise.resolve({
+            id: "runtime-evaluation-1",
+            candidateId: "runtime-candidate-1",
+            generation: 8,
+            responseDigest: `sha256:${"7".repeat(64)}`,
+            evaluations: [],
+            usage,
+          })
+        }),
+      },
+      store: {
+        ...base.store,
+        saveBuildEvaluation,
+        getPromotion: vi.fn().mockResolvedValue({
+          candidateId: "candidate-1",
+          runtimeCandidateId: "runtime-candidate-1",
+          previousCandidateId: null,
+          previousRuntimeCandidateId: null,
+          runtimeGeneration: 8,
+        }),
+      },
+    }
+
+    await evaluateBuildWithDecisionModel(
+      { repositoryId, buildId, actorMembershipId: membershipId },
+      deps,
+    )
+
+    expect(saveBuildEvaluation).toHaveBeenCalledWith(expect.objectContaining({ usage }))
   })
 })

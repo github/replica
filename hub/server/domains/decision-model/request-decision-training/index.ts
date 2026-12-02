@@ -73,16 +73,13 @@ export async function requestDecisionTraining(
           "Decision-model use is blocked by a runtime deletion.",
         )
       }
-      const result = await dependencies.withControlLock((signal) => {
-        signal.throwIfAborted()
-        return dependencies.store.createOrGetJob({
-          repositoryId: input.repositoryId,
-          requestedByMembershipId: input.actorMembershipId,
-          idempotencyKey: input.idempotencyKey,
-          configurationGeneration: configuration.generation,
-          settings: configuration,
-          taskset,
-        })
+      const result = await dependencies.store.createOrGetJob({
+        repositoryId: input.repositoryId,
+        requestedByMembershipId: input.actorMembershipId,
+        idempotencyKey: input.idempotencyKey,
+        configurationGeneration: configuration.generation,
+        settings: configuration,
+        taskset,
       })
       return result
     },

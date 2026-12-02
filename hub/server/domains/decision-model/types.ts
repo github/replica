@@ -324,6 +324,10 @@ export interface DecisionModelDependencies {
   runtimeForRepository?: (repositoryId: string) => DecisionRuntimeClient
   store: DecisionModelStore
   withControlLock<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T>
+  withRepositoryBudgetLock<T>(
+    repositoryId: string,
+    operation: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T>
   listTrainingWithdrawals?(): Promise<DecisionTrainingWithdrawalDiscovery>
 }
 

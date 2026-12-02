@@ -4,7 +4,7 @@ import { prisma } from "../../../integrations/prisma"
 import { createDecisionModelStore } from "."
 
 describe("createDecisionModelStore()", () => {
-  it("counts Build inference credits once and excludes other units and earlier months", async () => {
+  it("records Build inference credits after the session ends, once, and only for this month", async () => {
     const repository = await prisma.repository.create({
       data: { nameWithOwner: "team/inference-usage", defaultBranch: "main" },
     })
@@ -54,7 +54,7 @@ describe("createDecisionModelStore()", () => {
       },
     })
     const store = createDecisionModelStore(prisma, {
-      authorizeRepositoryAdministration: () => Promise.resolve(true),
+      authorizeRepositoryAdministration: () => Promise.resolve(false),
     })
     const input = {
       repositoryId: repository.id,

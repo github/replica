@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto"
 import { describe, expect, it } from "vitest"
 
 import { createDecisionModelStore } from "../../domains/decision-model/create-decision-model-store/index.ts"
+import { withDecisionModelBudgetLock } from "../../integrations/postgres/with-decision-model-budget-lock/index.ts"
 import { prisma } from "../../integrations/prisma/index.ts"
+import { getDatabaseUrl } from "../../../test/database/get-database-url"
 import { createOrGetDecisionTrainingJob } from "./create-or-get-decision-training-job/index.ts"
 
 describe("decision training job repositories", () => {
@@ -286,5 +288,77 @@ describe("decision training job repositories", () => {
         taskset,
       }),
     ).rejects.toMatchObject({ code: "budget_exceeded" })
+  })
+  it("authorizes before locking the repository budget or settings and refuses a held budget", async () => {
+    const { membership, repository } = await configuredRepository()
+    const settings = {
+      enabled: true,
+      backend: "fixture",
+      maxUpdates: 8,
+      maxSeconds: 300,
+      monthlyBudgetCredits: "10",
+    }
+    const taskset = {
+      upload: {
+        schemaVersion: "replica.decision-taskset-upload/v1" as const,
+        manifest: {},
+        tasks: [{}],
+        images: [
+          {
+            path: "screenshots/home.png",
+            mediaType: "image/png",
+            digest: `sha256:${"f".repeat(64)}`,
+            dataBase64: "AQID",
+          },
+        ],
+      },
+      consentGrantId: "grant_training",
+      trainingExportId: "export_training",
+      evidenceDigest: `sha256:${"9".repeat(64)}`,
+      exportDigest: `sha256:${"a".repeat(64)}`,
+      repeatableReviewSnapshotDigest: `sha256:${"e".repeat(64)}`,
+      questionDigest: `sha256:${"b".repeat(64)}`,
+      buildSetDigest: `sha256:${"c".repeat(64)}`,
+      tasksetDigest: `sha256:${"d".repeat(64)}`,
+    }
+    const heldDuringAuthorization: string[] = []
+    const store = createDecisionModelStore(prisma, {
+      async authorizeRepositoryAdministration() {
+        // Another connection probes the locks a session-bound authorizer could wait behind.
+        await prisma.$transaction(async (transaction) => {
+          const [budget] = await transaction.$queryRaw<Array<{ locked: boolean }>>`
+            SELECT pg_try_advisory_xact_lock(1919242349, hashtext(${repository.id})) AS locked
+          `
+          if (!budget?.locked) heldDuringAuthorization.push("budget")
+          const configuration = await transaction.$queryRaw<Array<{ id: string }>>`
+            SELECT id
+            FROM decision_model_configurations
+            WHERE repository_id = ${repository.id}::uuid
+            FOR UPDATE SKIP LOCKED
+          `
+          if (configuration.length === 0) heldDuringAuthorization.push("configuration")
+        })
+        return true
+      },
+    })
+    const input = {
+      repositoryId: repository.id,
+      requestedByMembershipId: membership.id,
+      configurationGeneration: 1,
+      settings,
+      taskset,
+    }
+
+    await store.createOrGetJob({ ...input, idempotencyKey: "authorized-first" })
+    expect(heldDuringAuthorization).toEqual([])
+
+    await expect(
+      withDecisionModelBudgetLock({
+        databaseUrl: getDatabaseUrl(),
+        repositoryId: repository.id,
+        run: () => store.createOrGetJob({ ...input, idempotencyKey: "during-evaluation" }),
+      }),
+    ).rejects.toMatchObject({ code: "control_busy" })
+    expect(await prisma.decisionTrainingJob.count()).toBe(1)
   })
 })

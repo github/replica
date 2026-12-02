@@ -73,6 +73,8 @@ export function createConfiguredDecisionModelJobProcessors(
         runtime: createDecisionRuntimeClient(runtimeConfiguration),
         store: createDecisionModelStore(prisma),
         withControlLock: (operation) => operation(new AbortController().signal),
+        withRepositoryBudgetLock: () =>
+          Promise.reject(new Error("Decision-model workers do not evaluate Builds.")),
         listTrainingWithdrawals: () => source.tasksetSource.listTrainingWithdrawals(),
       },
     })

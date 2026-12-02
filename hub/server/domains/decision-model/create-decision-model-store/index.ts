@@ -7,6 +7,7 @@ import { getDecisionCandidate } from "../../../repositories/decision-candidates/
 import { saveDecisionCandidate } from "../../../repositories/decision-candidates/save-decision-candidate/index.ts"
 import { rejectDecisionCandidate } from "../../../repositories/decision-candidates/reject-decision-candidate/index.ts"
 import { getDecisionModelConfiguration } from "../../../repositories/decision-model-configurations/get-decision-model-configuration/index.ts"
+import { tryLockDecisionModelBudget } from "../../../repositories/decision-model-configurations/try-lock-decision-model-budget/index.ts"
 import { getDecisionModelPromotion } from "../../../repositories/decision-model-promotions/get-decision-model-promotion/index.ts"
 import { saveDecisionModelPromotion } from "../../../repositories/decision-model-promotions/save-decision-model-promotion/index.ts"
 import { createOrGetDecisionTrainingJob } from "../../../repositories/decision-training-jobs/create-or-get-decision-training-job/index.ts"
@@ -153,12 +154,7 @@ export function createDecisionModelStore(
     async createOrGetJob(input) {
       return database.$transaction(
         async (transaction) => {
-          await transaction.$queryRaw`
-            SELECT id
-            FROM decision_model_configurations
-            WHERE repository_id = ${input.repositoryId}::uuid
-            FOR UPDATE
-          `
+          // Lock order is session authority, repository budget, then configuration row.
           if (
             !(await authorize(transaction, {
               membershipId: input.requestedByMembershipId,
@@ -171,6 +167,19 @@ export function createDecisionModelStore(
               "Repository administrator access is required.",
             )
           }
+          if (!(await tryLockDecisionModelBudget(transaction, input.repositoryId))) {
+            throw new DecisionModelError(
+              409,
+              "control_busy",
+              "Another decision-model budget operation is still running for this repository.",
+            )
+          }
+          await transaction.$queryRaw`
+            SELECT id
+            FROM decision_model_configurations
+            WHERE repository_id = ${input.repositoryId}::uuid
+            FOR UPDATE
+          `
           const configuration = await getDecisionModelConfiguration(transaction, input.repositoryId)
           if (
             !configuration?.enabled ||
@@ -524,19 +533,9 @@ export function createDecisionModelStore(
       })
     },
     async saveBuildEvaluation(input) {
+      // Evaluation authorizes before runtime dispatch. Saving reconciles the result and
+      // its usage, so it must not depend on the requesting session still being live.
       return database.$transaction(async (transaction) => {
-        if (
-          !(await authorize(transaction, {
-            membershipId: input.actorMembershipId,
-            repositoryId: input.repositoryId,
-          }))
-        ) {
-          throw new DecisionModelError(
-            403,
-            "access_denied",
-            "Repository administrator access is required.",
-          )
-        }
         const summary: Prisma.InputJsonObject = {
           findings: input.summary.findings.map((finding) => ({
             learning: {

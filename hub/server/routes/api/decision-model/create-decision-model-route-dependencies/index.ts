@@ -26,8 +26,11 @@ import {
   DecisionModelControlBusyError,
   withDecisionModelControlLock,
 } from "../../../../integrations/postgres/with-decision-model-control-lock/index.ts"
+import { withDecisionModelBudgetLock } from "../../../../integrations/postgres/with-decision-model-budget-lock/index.ts"
+import { DecisionModelBudgetBusyError } from "../../../../integrations/postgres/with-decision-model-budget-lock/errors.ts"
 import { getDecisionModelOverview } from "../../../../repositories/decision-model-configurations/get-decision-model-overview/index.ts"
 import { saveDecisionModelConfiguration } from "../../../../repositories/decision-model-configurations/save-decision-model-configuration/index.ts"
+import { tryLockDecisionModelBudget } from "../../../../repositories/decision-model-configurations/try-lock-decision-model-budget/index.ts"
 import { lockRepositoryAdministratorAuthority } from "../../../../repositories/repository-access/lock-repository-administrator-authority/index.ts"
 import { lockRepositoryAdministratorSession } from "../../../../repositories/repository-access/lock-repository-administrator-session/index.ts"
 import type { Prisma } from "../../../../generated/prisma/client.ts"
@@ -215,6 +218,28 @@ export function createDecisionModelRouteDependencies(
             409,
             "control_busy",
             "Another decision-model control operation is still running.",
+            { cause: error },
+          )
+        }
+        throw error
+      }
+    },
+    withRepositoryBudgetLock: async <Result>(
+      repositoryId: string,
+      operation: (signal: AbortSignal) => Promise<Result>,
+    ) => {
+      try {
+        return await withDecisionModelBudgetLock({
+          databaseUrl: options.databaseUrl,
+          repositoryId,
+          run: operation,
+        })
+      } catch (error) {
+        if (error instanceof DecisionModelBudgetBusyError) {
+          throw new DecisionModelError(
+            409,
+            "control_busy",
+            "Another decision-model budget operation is still running for this repository.",
             { cause: error },
           )
         }
@@ -430,6 +455,14 @@ export function createDecisionModelRouteDependencies(
             403,
             "access_denied",
             "Repository administrator access is required.",
+          )
+        }
+        // Settings changes refuse to run while a Build evaluation or training reservation holds the budget.
+        if (!(await tryLockDecisionModelBudget(transaction, input.repositoryId))) {
+          throw new DecisionModelError(
+            409,
+            "control_busy",
+            "Another decision-model budget operation is still running for this repository.",
           )
         }
         return saveDecisionModelConfiguration(transaction, {

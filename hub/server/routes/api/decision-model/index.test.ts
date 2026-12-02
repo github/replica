@@ -17,6 +17,7 @@ const repositoryMocks = vi.hoisted(() => ({
   lockRepositoryAdministratorAuthority: vi.fn(),
   lockRepositoryAdministratorSession: vi.fn(),
   saveDecisionModelConfiguration: vi.fn(),
+  tryLockDecisionModelBudget: vi.fn(),
 }))
 
 vi.mock("../../../integrations/prisma/index.ts", () => ({
@@ -49,6 +50,10 @@ vi.mock(
 vi.mock(
   "../../../repositories/decision-model-configurations/save-decision-model-configuration/index.ts",
   () => ({ saveDecisionModelConfiguration: repositoryMocks.saveDecisionModelConfiguration }),
+)
+vi.mock(
+  "../../../repositories/decision-model-configurations/try-lock-decision-model-budget/index.ts",
+  () => ({ tryLockDecisionModelBudget: repositoryMocks.tryLockDecisionModelBudget }),
 )
 
 const repositoryId = "11111111-2222-4333-8444-555555555555"
@@ -643,6 +648,50 @@ describe("decision-model routes", () => {
       expect.anything(),
       { membershipId, repositoryId, sessionDigest: "ended-session" },
     )
+    expect(repositoryMocks.saveDecisionModelConfiguration).not.toHaveBeenCalled()
+  })
+  it("does not save settings while the repository budget is held", async () => {
+    repositoryMocks.lockRepositoryAdministratorSession.mockResolvedValue(true)
+    repositoryMocks.tryLockDecisionModelBudget.mockResolvedValue(false)
+    const routeDependencies = createDecisionModelRouteDependencies({
+      applicationOrigin: "http://127.0.0.1:5173",
+      currentSession: dependencies("ADMINISTRATOR").currentSession,
+      databaseUrl: "postgresql://unused",
+      logger: createLogger({ level: "silent" }),
+      runtimeForRepository: vi.fn(),
+      tasksetSource: {
+        preflight: vi.fn(),
+        hasTrainingConsent: vi.fn(),
+        getAcceptedLearningTexts: vi.fn(),
+        listTrainingWithdrawals: vi.fn(),
+        exportTrainingEvidence: vi.fn(),
+        readBuildArtifacts: vi.fn(),
+        createTaskset: vi.fn(),
+      },
+      prepareBuildEvaluation: vi.fn(),
+    })
+
+    await expect(
+      routeDependencies.saveSettings({
+        repositoryId,
+        actorMembershipId: membershipId,
+        sessionDigest: "current-session",
+        settings: {
+          enabled: false,
+          backend: "fixture",
+          maxUpdates: 8,
+          maxSeconds: 300,
+          monthlyBudgetCredits: "1",
+        },
+      }),
+    ).rejects.toMatchObject({ code: "control_busy" })
+    expect(repositoryMocks.tryLockDecisionModelBudget).toHaveBeenCalledWith(
+      expect.anything(),
+      repositoryId,
+    )
+    expect(
+      repositoryMocks.lockRepositoryAdministratorSession.mock.invocationCallOrder[0],
+    ).toBeLessThan(repositoryMocks.tryLockDecisionModelBudget.mock.invocationCallOrder[0]!)
     expect(repositoryMocks.saveDecisionModelConfiguration).not.toHaveBeenCalled()
   })
 })

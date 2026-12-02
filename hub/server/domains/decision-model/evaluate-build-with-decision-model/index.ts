@@ -15,52 +15,79 @@ export async function evaluateBuildWithDecisionModel(
       "replica.repository.id": input.repositoryId,
       "replica.build.id": input.buildId,
     },
-    () =>
-      dependencies.withControlLock(async (signal) => {
-        const authority = {
-          membershipId: input.actorMembershipId,
-          repositoryId: input.repositoryId,
-        }
-        await dependencies.authorization.requireRepositoryAdministrator(authority)
-        const configuration = await dependencies.store.getConfiguration(input.repositoryId)
-        if (!configuration?.enabled) {
-          throw new DecisionModelError(
-            409,
-            "configuration_disabled",
-            "Decision-model evaluation is not enabled for this repository.",
+    async () => {
+      const authority = {
+        membershipId: input.actorMembershipId,
+        repositoryId: input.repositoryId,
+      }
+      // Authorize first so unauthorized requests cannot hold or contend for the repository lock.
+      await dependencies.authorization.requireRepositoryAdministrator(authority)
+      return dependencies.withRepositoryBudgetLock(input.repositoryId, async (signal) => {
+        async function readEvaluationState() {
+          await dependencies.authorization.requireRepositoryAdministrator(authority)
+          const configuration = await dependencies.store.getConfiguration(input.repositoryId)
+          if (!configuration?.enabled) {
+            throw new DecisionModelError(
+              409,
+              "configuration_disabled",
+              "Decision-model evaluation is not enabled for this repository.",
+            )
+          }
+          const since = new Date(dependencies.now())
+          since.setUTCDate(1)
+          since.setUTCHours(0, 0, 0, 0)
+          const usage = await dependencies.store.getMonthlyCommittedCredits(
+            input.repositoryId,
+            since,
           )
+          if (Number(usage) >= Number(configuration.monthlyBudgetCredits)) {
+            throw new DecisionModelError(
+              409,
+              "budget_exceeded",
+              "The repository decision-model budget has been reached.",
+            )
+          }
+          const promotion = await dependencies.store.getPromotion(input.repositoryId)
+          if (!promotion) {
+            throw new DecisionModelError(
+              409,
+              "configuration_disabled",
+              "No decision candidate is promoted for this repository.",
+            )
+          }
+          if (
+            await dependencies.store.isCandidateRevoked?.(input.repositoryId, promotion.candidateId)
+          ) {
+            throw new DecisionModelError(
+              409,
+              "deletion_revoked",
+              "Decision-model use is blocked by a runtime deletion.",
+            )
+          }
+          return { configuration, promotion }
         }
-        const since = new Date(dependencies.now())
-        since.setUTCDate(1)
-        since.setUTCHours(0, 0, 0, 0)
-        const usage = await dependencies.store.getMonthlyCommittedCredits(input.repositoryId, since)
-        if (Number(usage) >= Number(configuration.monthlyBudgetCredits)) {
+        const { configuration, promotion } = await readEvaluationState()
+        const prepared = await dependencies.prepareBuildEvaluation(input)
+        signal.throwIfAborted()
+        const current = await readEvaluationState()
+        if (current.configuration.generation !== configuration.generation) {
           throw new DecisionModelError(
             409,
-            "budget_exceeded",
-            "The repository decision-model budget has been reached.",
-          )
-        }
-        const promotion = await dependencies.store.getPromotion(input.repositoryId)
-        if (!promotion) {
-          throw new DecisionModelError(
-            409,
-            "configuration_disabled",
-            "No decision candidate is promoted for this repository.",
+            "configuration_stale",
+            "The repository decision-model settings changed.",
           )
         }
         if (
-          await dependencies.store.isCandidateRevoked?.(input.repositoryId, promotion.candidateId)
+          current.promotion.candidateId !== promotion.candidateId ||
+          current.promotion.runtimeGeneration !== promotion.runtimeGeneration
         ) {
           throw new DecisionModelError(
             409,
-            "deletion_revoked",
-            "Decision-model use is blocked by a runtime deletion.",
+            "promotion_stale",
+            "The promoted decision model changed during Build evaluation.",
           )
         }
-        const prepared = await dependencies.prepareBuildEvaluation(input)
         signal.throwIfAborted()
-        await dependencies.authorization.requireRepositoryAdministrator(authority)
         const idempotencyKey = `evaluation:${createHash("sha256")
           .update(
             [
@@ -101,7 +128,8 @@ export async function evaluateBuildWithDecisionModel(
                 : "Across the submitted captured views, the promoted decision model found the Build at least as likely to follow the learning as break it.",
           }
         })
-        signal.throwIfAborted()
+        // The runtime call was authorized and may have consumed credits, so record it
+        // even if the session ended or the lock connection dropped during inference.
         const saved = await dependencies.store.saveBuildEvaluation({
           repositoryId: input.repositoryId,
           buildId: input.buildId,
@@ -120,6 +148,7 @@ export async function evaluateBuildWithDecisionModel(
           runtimeEvaluationId: result.id ?? null,
           id: saved.id,
         }
-      }),
+      })
+    },
   )
 }
