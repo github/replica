@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../../generated/prisma/client.ts"
+import type { Prisma, PrismaClient } from "../../../generated/prisma/client.ts"
 import { claimAgentAuthorization } from "../../../repositories/agent-authorizations/claim-agent-authorization/index.ts"
 import { createAgentAuthorization } from "../../../repositories/agent-authorizations/create-agent-authorization/index.ts"
 import { decideAgentAuthorization } from "../../../repositories/agent-authorizations/decide-agent-authorization/index.ts"
@@ -18,7 +18,7 @@ import {
   canvasAuthorityReference,
   readCanvasAuthority,
 } from "../../../repositories/canvas/authority/index.ts"
-import type { CanvasBrowser } from "../../canvas/authorization/index.ts"
+import { createCanvasAuthorization, type CanvasBrowser } from "../../canvas/authorization/index.ts"
 import {
   accessLifetime,
   canvasDigest,
@@ -60,6 +60,19 @@ function tokenResponse(tokens: ReturnType<typeof issueTokens>) {
  * of codes and tokens are stored.
  */
 export function createAgentConnections(database: PrismaClient) {
+  const authority = createCanvasAuthorization(database)
+
+  // Holds provider, revocation, and membership authority until the transaction commits, so a
+  // concurrent sign-out or provider change cannot end between this check and the token write.
+  async function lockCurrentViewer(
+    transaction: Prisma.TransactionClient,
+    owner: Parameters<typeof canvasAuthorityReference>[0],
+  ) {
+    const reference = canvasAuthorityReference(owner)
+    const viewer = reference && (await readCanvasAuthority(transaction, reference))
+    return viewer && authority.current(transaction, viewer)
+  }
+
   return {
     async registerClient(client: { id: string; name: string; redirectUris: string[] }) {
       return database.$transaction(async (transaction) => {
@@ -142,8 +155,7 @@ export function createAgentConnections(database: PrismaClient) {
         const session = claimed?.session
         if (!claimed || !session || redirectUri !== claimed.redirectUri) return null
         if (session.endedAt || session.expiresAt <= new Date()) return null
-        const reference = canvasAuthorityReference(session)
-        const viewer = reference && (await readCanvasAuthority(transaction, reference))
+        const viewer = await lockCurrentViewer(transaction, session)
         if (!viewer) return null
         const tokens = issueTokens()
         await createAgentConnection(transaction, {
@@ -169,8 +181,7 @@ export function createAgentConnections(database: PrismaClient) {
       return database.$transaction(async (transaction) => {
         await lockAgentClientLifecycle(transaction, "authorize")
         const current = await findRefreshableAgentConnection(transaction, clientId, refreshDigest)
-        const reference = current && canvasAuthorityReference(current)
-        if (!reference || !(await readCanvasAuthority(transaction, reference))) return null
+        if (!current || !(await lockCurrentViewer(transaction, current))) return null
         const rotated = await rotateAgentConnection(transaction, {
           clientId,
           refreshDigest,

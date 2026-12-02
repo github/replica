@@ -218,9 +218,28 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
       where: { id: firstConnection.id },
       data: { revocationRevision: firstConnection.revocationRevision },
     })
-    const tokens = (await (
-      await refreshWith(registered.client_id, firstTokens.refresh_token)
-    ).json()) as { access_token: string; refresh_token: string }
+    // Refresh waits for a revocation in progress instead of rotating under authority it read earlier.
+    let releaseRevocation!: () => void
+    let revocationLocked!: () => void
+    const locked = new Promise<void>((resolve) => (revocationLocked = resolve))
+    const revocation = prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`SELECT 1 FROM "session_revocation_states" WHERE "key" = 'global' FOR UPDATE`
+      revocationLocked()
+      await new Promise<void>((resolve) => (releaseRevocation = resolve))
+    })
+    await locked
+    let refreshSettled = false
+    const blockedRefresh = refreshWith(registered.client_id, firstTokens.refresh_token).finally(
+      () => (refreshSettled = true),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(refreshSettled).toBe(false)
+    releaseRevocation()
+    await revocation
+    const tokens = (await (await blockedRefresh).json()) as {
+      access_token: string
+      refresh_token: string
+    }
     expect((await callMcp(firstTokens.access_token)).status).toBe(401)
     expect((await refreshWith(registered.client_id, firstTokens.refresh_token)).status).toBe(400)
 
