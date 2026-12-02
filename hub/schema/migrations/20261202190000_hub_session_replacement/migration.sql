@@ -20,4 +20,3 @@ ALTER TABLE "hub_session_replacements" ADD CONSTRAINT "hub_session_replacements_
 
 -- AddForeignKey
 ALTER TABLE "hub_session_replacements" ADD CONSTRAINT "hub_session_replacements_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "hub_sessions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
