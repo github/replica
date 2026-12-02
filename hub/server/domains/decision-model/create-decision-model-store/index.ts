@@ -188,6 +188,19 @@ export function createDecisionModelStore(
             WHERE repository_id = ${input.repositoryId}::uuid
             FOR UPDATE
           `
+          // An evaluation reservation can hold this row, so authority is read again after the wait.
+          if (
+            !(await authorize(transaction, {
+              membershipId: input.requestedByMembershipId,
+              repositoryId: input.repositoryId,
+            }))
+          ) {
+            throw new DecisionModelError(
+              403,
+              "access_denied",
+              "Repository administrator access is required.",
+            )
+          }
           const configuration = await getDecisionModelConfiguration(transaction, input.repositoryId)
           if (
             !configuration?.enabled ||

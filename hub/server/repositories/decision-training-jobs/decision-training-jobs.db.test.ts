@@ -328,6 +328,48 @@ describe("decision training job repositories", () => {
       ).rejects.toMatchObject({ code: "budget_exceeded" })
     },
   )
+  it("rejects a reservation when authority ends while waiting for the settings row", async () => {
+    const { membership, repository } = await configuredRepository()
+    let authorizations = 0
+    const store = createDecisionModelStore(prisma, {
+      authorizeRepositoryAdministration: () => Promise.resolve(authorizations++ === 0),
+    })
+
+    await expect(
+      store.createOrGetJob({
+        repositoryId: repository.id,
+        requestedByMembershipId: membership.id,
+        idempotencyKey: "authority-ended",
+        configurationGeneration: 1,
+        settings: {
+          enabled: true,
+          backend: "fixture",
+          maxUpdates: 8,
+          maxSeconds: 300,
+          monthlyBudgetCredits: "10",
+        },
+        taskset: {
+          upload: {
+            schemaVersion: "replica.decision-taskset-upload/v1" as const,
+            manifest: {},
+            tasks: [{}],
+            images: [],
+          },
+          consentGrantId: "grant_training",
+          trainingExportId: "export_training",
+          evidenceDigest: `sha256:${"9".repeat(64)}`,
+          exportDigest: `sha256:${"a".repeat(64)}`,
+          repeatableReviewSnapshotDigest: `sha256:${"e".repeat(64)}`,
+          questionDigest: `sha256:${"b".repeat(64)}`,
+          buildSetDigest: `sha256:${"c".repeat(64)}`,
+          tasksetDigest: `sha256:${"d".repeat(64)}`,
+        },
+      }),
+    ).rejects.toMatchObject({ code: "access_denied" })
+    expect(authorizations).toBe(2)
+    await expect(prisma.decisionTrainingJob.count()).resolves.toBe(0)
+  })
+
   it("authorizes before locking the repository budget or settings and refuses a held budget", async () => {
     const { membership, repository } = await configuredRepository()
     const settings = {
@@ -361,8 +403,11 @@ describe("decision training job repositories", () => {
       tasksetDigest: `sha256:${"d".repeat(64)}`,
     }
     const heldDuringAuthorization: string[] = []
+    let authorizations = 0
     const store = createDecisionModelStore(prisma, {
       async authorizeRepositoryAdministration() {
+        // The entry check must run before any lock; the recheck after the row lock is expected.
+        if (authorizations++ % 2 === 1) return true
         // Another connection probes the locks a session-bound authorizer could wait behind.
         await prisma.$transaction(async (transaction) => {
           const [budget] = await transaction.$queryRaw<Array<{ locked: boolean }>>`
