@@ -155,11 +155,7 @@ export async function startCanvasServer(
       throw new Error("Hub did not identify the connected reviewer.")
     if (typeof scope.branch !== "string" || !scope.branch)
       throw new Error("Open a named branch before using local comments.")
-    const identifiedScope = {
-      ...scope,
-      viewerLogin: scope.viewerLogin,
-      branch: scope.branch,
-    }
+    const identifiedScope = { ...scope, viewerLogin: scope.viewerLogin, branch: scope.branch }
     const identity = await readCanvasRepository(context)
     const hubHostname = new URL(hub.origin).hostname
     const local =
@@ -170,21 +166,13 @@ export async function startCanvasServer(
         hubHostname.endsWith(".localhost"))
     const profile = local
       ? {
-          author: {
-            login: identifiedScope.viewerLogin,
-            name: null,
-            avatarUrl: null,
-          },
+          author: { login: identifiedScope.viewerLogin, name: null, avatarUrl: null },
           error: null,
         }
       : await reviewerProfile.read(identifiedScope)
     if ((await hub.connectionKey(status.repository)) !== connectionId)
       throw httpError(409, "The Hub connection changed. Refresh before using local comments.")
-    return {
-      ...identifiedScope,
-      author: profile.author,
-      profileError: profile.error,
-    }
+    return { ...identifiedScope, author: profile.author, profileError: profile.error }
   }
   async function updateMetadata(
     { name, description, startPage }: Metadata,
@@ -811,11 +799,7 @@ async function routeRequest(
           "The Hub review target changed. Select a target again before commenting.",
         )
       const commentInput = readHubObject(body.review_comment)
-      const attributes: {
-        body: unknown
-        anchor: unknown
-        build_number?: number
-      } = {
+      const attributes: { body: unknown; anchor: unknown; build_number?: number } = {
         body: commentInput?.body,
         anchor: commentInput?.anchor,
       }
