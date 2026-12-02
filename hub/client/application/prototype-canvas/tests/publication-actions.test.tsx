@@ -51,7 +51,7 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
     expect(
-      within(sidebar).getByText("This branch won't appear in the hub until you publish."),
+      within(sidebar).getByText("This branch won't appear in Hub until you publish."),
     ).toBeInTheDocument()
     expect(within(sidebar).queryByText(/committed files only/)).not.toBeInTheDocument()
     fireEvent.click(within(sidebar).getByRole("button", { name: "Publish" }))

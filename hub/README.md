@@ -1,12 +1,12 @@
 # Replica Hub
 
-Hub is being rebuilt on `build/hub/new` using TypeScript, Express, React, Vite, and Vitest. The branch supports local development and a configured hosted deployment, but it still awaits integration into `main` and is not a production-readiness guarantee.
+Hub uses TypeScript, Express, React, Vite, and Vitest. It supports local development and a configured hosted deployment, but this is not a production-readiness guarantee.
 
 Signed-in members can browse repositories, preview Builds and templates, create a prototype brief, and review a saved Build. Hub uses the Express API and PostgreSQL. [Storybook](docs/storybook.md) renders pages with sample data without the API.
 
 Contributors can use PostgreSQL and Prisma locally or in the devcontainer. The backend provides:
 
-- A provider-neutral identity foundation and configured [GitHub authentication](docs/authentication.md).
+- A provider-neutral identity foundation with configured GitHub and Microsoft Entra sign-in. See the [authentication overview](docs/authentication.md).
 - PostgreSQL-backed [background jobs](docs/background-jobs.md) with separate on-demand and scheduled workers. A scheduled job reconciles the GitHub App installation's repositories.
 - Explicit server-side [telemetry spans](docs/telemetry.md).
 - Authenticated [WebSocket updates](docs/websockets.md) for saved review activity.

@@ -19,7 +19,7 @@ export const readinessCopy = {
     "This Hub cannot verify sharing or publishing permission. Update Hub and retry.",
   restricted: "Sharing unavailable",
   publishDenied:
-    "Publishing requires repository write access. Ask a prototype author to publish a Build.",
+    "Publishing requires repository write access. Ask someone with write access to publish a Build.",
   local: "Local development prototypes cannot create public share links.",
   changed: "Sharing target changed",
   changedDetail:

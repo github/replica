@@ -41,7 +41,7 @@ export function RouteFeedback({
           <div className="hub-route-feedback__actions">
             {onRetry ? (
               <Button variant="primary" onClick={onRetry} disabled={retrying}>
-                {retrying ? "Retrying..." : "Try again"}
+                {retrying ? "Retrying…" : "Try again"}
               </Button>
             ) : null}
             <Button as="a" href={embedded ? "/repositories" : "/"} variant="secondary">

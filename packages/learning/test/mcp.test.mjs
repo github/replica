@@ -164,7 +164,7 @@ describe("createLearningMcpServer", () => {
     }
   })
 
-  it("limits hosted session submissions to Pick & Polish notes", async () => {
+  it("limits hosted session submissions to Pick & polish notes", async () => {
     const submitted = []
     const { client, server } = await connect(
       {
@@ -210,7 +210,7 @@ describe("createLearningMcpServer", () => {
     }
   })
 
-  it("preserves and validates Pick & Polish thread offsets", async () => {
+  it("preserves and validates Pick & polish thread offsets", async () => {
     const submitted = []
     const { client, server } = await connect({
       submitSession: async (input) => {
@@ -347,7 +347,7 @@ describe("createLearningMcpServer", () => {
       {
         errorMessages: {
           grant_inactive:
-            "A repository administrator can enable Pick & Polish notes in Hub settings.",
+            "A repository administrator can enable Pick & polish notes in Hub settings.",
         },
       },
     )
@@ -359,7 +359,7 @@ describe("createLearningMcpServer", () => {
       })
       assert.equal(
         result.content[0].text,
-        "grant_inactive: A repository administrator can enable Pick & Polish notes in Hub settings.",
+        "grant_inactive: A repository administrator can enable Pick & polish notes in Hub settings.",
       )
     } finally {
       await client.close()

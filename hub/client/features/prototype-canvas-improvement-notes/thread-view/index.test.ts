@@ -57,7 +57,7 @@ describe("improvementThreadView()", () => {
     const note = createNote()
     note.author = "local"
     expect(improvementThreadView(note)).toMatchObject({
-      author: "Local author",
+      author: "Local user",
       avatarUrl: undefined,
     })
   })
