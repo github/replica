@@ -11,6 +11,8 @@ export interface PrototypeReviewOptions {
   viewerLogin: string
   transport?: ReviewCommentsTransport
   reviewReadOnly?: boolean
+  /** Set when the page shows an Options panel for the selected Build. */
+  optionsShortcut?: boolean
   filters?: ReviewCommentFilters
   onFiltersChange?: (filters: ReviewCommentFilters) => void
   selectedThreadId?: number | null

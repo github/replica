@@ -9,6 +9,7 @@ model Repository {
   learningEvaluationRuns     LearningEvaluationRun[]
   learningScoreRequests      LearningScoreRequest[]
   learningVerifications      LearningReviewerVerification[]
+  learningReviewFeedback     LearningReviewFeedback[]
   learningUpdateRequests     LearningUpdateRequest[]
   learningUpdateRuns         LearningUpdateRun[]
   learningShares LearningShare[]

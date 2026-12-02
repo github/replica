@@ -167,12 +167,15 @@ Use
   outcomes <memory-id>            List how agents' uses of one learning were scored
   score <used-learning-id> --operation-id <uuid> [--diff-file <file>]
         [--screenshots <dir>] [--reviewer-verified-at <time>]
+        [--review-threads <file>]
                                   Score how well one used learning helped, with
                                   Copilot Fusion or else Auto; --screenshots names
                                   a directory of PNGs named by their sha256 hex for
                                   a store that does not keep them;
                                   --reviewer-verified-at says when a reviewer
-                                  confirmed the work addressed their feedback
+                                  confirmed the work addressed their feedback;
+                                  --review-threads names a JSON file of Hub review
+                                  threads to read, with their comments' reactions
   propose-update <memory-id>      Suggest new wording for an accepted learning when
                                   scored uses keep showing the same issue; Copilot
                                   drafts it only when the evidence is enough
@@ -268,6 +271,7 @@ const OPTIONS = {
   commit: { type: "string" },
   "diff-file": { type: "string" },
   "reviewer-verified-at": { type: "string" },
+  "review-threads": { type: "string" },
   screenshots: { type: "string" },
   days: { type: "string" },
   confirm: { type: "string" },
@@ -1782,6 +1786,9 @@ async function score(session) {
     : null
   const { store } = await open(session)
   const verifiedAt = time(session, session.values["reviewer-verified-at"], "--reviewer-verified-at")
+  const review = session.values["review-threads"]
+    ? await readJsonFile(session, session.values["review-threads"])
+    : undefined
   const evaluator = createCopilotEvaluator({ token: session.env.COPILOT_GITHUB_TOKEN || undefined })
   let result
   try {
@@ -1797,6 +1804,7 @@ async function score(session) {
           diff !== undefined || Boolean(session.values["require-session-evaluation"]),
         ...(kept ? { readScreenshot: (sha256) => kept.read(sha256) } : {}),
         ...(verifiedAt !== undefined ? { reviewerVerifiedAt: verifiedAt } : {}),
+        ...(review !== undefined ? { review } : {}),
       })
     })
   } catch (error) {

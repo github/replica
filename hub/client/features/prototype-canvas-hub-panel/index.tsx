@@ -171,7 +171,7 @@ export function PrototypeCanvasHubPanel({
   >(new Map())
   const [bridgeReady, setBridgeReady] = useState(false)
   const [bridgeProblem, setBridgeProblem] = useState("")
-  const [selectionMode, setSelectionMode] = useState<"element" | "area" | null>(null)
+  const [selectionMode, setSelectionMode] = useState<"comment" | null>(null)
   const [preparingSelection, setPreparingSelection] = useState(false)
   const [selectedAnchor, setSelectedAnchor] = useState<ReviewAnchor | null>(null)
   const [selectionFailure, setSelectionFailure] = useState<
@@ -504,61 +504,58 @@ export function PrototypeCanvasHubPanel({
     [config.prototypeUrl, config.previewUrl, frameRef],
   )
 
-  const startSelection = useCallback(
-    async (mode: "element" | "area") => {
-      if (config.pickAndPolish || !bridgeReady || !canCreateComment || selectionBlocked) return
-      const requestedIdentity = identity
-      const selectionRequest = ++selectionRequestRef.current
-      selectionRevisionRef.current = undefined
-      setPreparingSelection(true)
-      setCreateError("")
-      setSelected(null)
-      setSelectionFailure(null)
-      setSelectionMode(mode)
-      onClose()
-      try {
-        const next = await request<HubStatus>("/api/hub/status", config.token)
-        if (
-          identityRef.current !== requestedIdentity ||
-          selectionRequestRef.current !== selectionRequest
-        )
-          return
-        if (
-          (!next.repositoryAuthorized && next.state !== "connected") ||
-          next.prototype?.id !== prototypeId ||
-          next.hubOrigin !== status?.hubOrigin ||
-          next.repository !== status?.repository ||
-          next.branch !== status?.branch ||
-          !next.reviewRevision
-        )
-          throw new Error(next.reviewError || copy.commentPreparationFailed)
-        selectionRevisionRef.current = next.reviewRevision
-        sendBridge("replica:canvas:select", { mode })
-      } catch (cause) {
-        if (
-          identityRef.current === requestedIdentity &&
-          selectionRequestRef.current === selectionRequest
-        ) {
-          setSelectionMode(null)
-          setCreateError(cause instanceof Error ? cause.message : String(cause))
-        }
-      } finally {
-        if (selectionRequestRef.current === selectionRequest) setPreparingSelection(false)
+  const startSelection = useCallback(async () => {
+    if (config.pickAndPolish || !bridgeReady || !canCreateComment || selectionBlocked) return
+    const requestedIdentity = identity
+    const selectionRequest = ++selectionRequestRef.current
+    selectionRevisionRef.current = undefined
+    setPreparingSelection(true)
+    setCreateError("")
+    setSelected(null)
+    setSelectionFailure(null)
+    setSelectionMode("comment")
+    onClose()
+    try {
+      const next = await request<HubStatus>("/api/hub/status", config.token)
+      if (
+        identityRef.current !== requestedIdentity ||
+        selectionRequestRef.current !== selectionRequest
+      )
+        return
+      if (
+        (!next.repositoryAuthorized && next.state !== "connected") ||
+        next.prototype?.id !== prototypeId ||
+        next.hubOrigin !== status?.hubOrigin ||
+        next.repository !== status?.repository ||
+        next.branch !== status?.branch ||
+        !next.reviewRevision
+      )
+        throw new Error(next.reviewError || copy.commentPreparationFailed)
+      selectionRevisionRef.current = next.reviewRevision
+      sendBridge("replica:canvas:select", { mode: "comment" })
+    } catch (cause) {
+      if (
+        identityRef.current === requestedIdentity &&
+        selectionRequestRef.current === selectionRequest
+      ) {
+        setSelectionMode(null)
+        setCreateError(cause instanceof Error ? cause.message : String(cause))
       }
-    },
-    [
-      config.pickAndPolish,
-      bridgeReady,
-      canCreateComment,
-      config.token,
-      identity,
-      onClose,
-      prototypeId,
-      selectionBlocked,
-      sendBridge,
-      status,
-    ],
-  )
+    } finally {
+      if (selectionRequestRef.current === selectionRequest) setPreparingSelection(false)
+    }
+  }, [
+    config.pickAndPolish,
+    bridgeReady,
+    canCreateComment,
+    config.token,
+    identity,
+    onClose,
+    prototypeId,
+    selectionBlocked,
+    sendBridge,
+    status,
+  ])
 
   const cancelSelection = useCallback(() => {
     if (!selectionMode) return
@@ -1066,8 +1063,8 @@ export function PrototypeCanvasHubPanel({
                 selectionBlocked={selectionBlocked}
                 selecting={selectionMode !== null}
                 onCancelSelection={cancelSelection}
-                onStartAreaSelection={() => void startSelection("area")}
-                onStartElementSelection={() => void startSelection("element")}
+                shortcuts={false}
+                onStartSelection={() => void startSelection()}
               />
               <Tooltip
                 ref={commentsButtonRef}

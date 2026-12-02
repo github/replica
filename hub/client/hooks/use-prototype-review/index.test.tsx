@@ -120,13 +120,11 @@ describe("usePrototypeReview()", () => {
     expect(result.current.sidebarOpen).toBe(true)
 
     act(() => {
-      result.current.startElementSelection()
-      result.current.startAreaSelection()
+      result.current.startSelection()
       result.current.setConversationDraftActive(true)
     })
     expect(result.current.bridge.selecting).toBe(false)
     expect(commands.map(({ type }) => type)).not.toContain("replica:bridge:select-element")
-    expect(commands.map(({ type }) => type)).not.toContain("replica:bridge:select-area")
     hostShortcut()
     expect(result.current.sidebarOpen).toBe(true)
     frameShortcut()
@@ -192,7 +190,7 @@ describe("usePrototypeReview()", () => {
     async (sidebarOpen) => {
       const { result, commands, receive, fetchMock } = await openReview()
       if (sidebarOpen) act(() => result.current.toggleSidebar())
-      act(() => result.current.startElementSelection())
+      act(() => result.current.startSelection())
       const selection = commands.findLast(
         (command) => command.type === "replica:bridge:select-element",
       )!
@@ -317,11 +315,11 @@ describe("usePrototypeReview()", () => {
         ...result.current.threads[0]!,
         root: createdComment,
       })
-      result.current.startAreaSelection()
+      result.current.startSelection()
     })
     expect(result.current.sidebarOpen).toBe(false)
     expect(result.current.selectedThreadId).toBe(octocatRootComment.id)
-    expect(commands.some((command) => command.type === "replica:bridge:select-area")).toBe(false)
+    expect(commands.some((command) => command.type === "replica:bridge:select-element")).toBe(false)
 
     act(() => result.current.setConversationDraftActive(false))
     act(() => result.current.toggleSidebar())

@@ -594,7 +594,7 @@ export const PinWithCommentsClosed: Story = {
     docs: {
       description: {
         story:
-          "Click the avatar pin beside Save to open its conversation while the comments pane stays closed. To post a comment, choose Add a comment, then Comment on element, and click Save.",
+          "Click the avatar pin beside Save to open its conversation while the comments pane stays closed. To post a comment, choose Add a comment, then click Save.",
       },
     },
   },
@@ -676,7 +676,9 @@ export const PostedCommentWithCommentsClosed: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole("button", { name: "Unread thread started by @octocat" })
     await userEvent.click(canvas.getByRole("button", { name: "Add a comment" }))
-    await userEvent.click(await canvas.findByRole("menuitem", { name: "Comment on element" }))
+    await userEvent.click(
+      await canvas.findByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel }),
+    )
     const target = canvasElement.querySelector("iframe")?.contentDocument?.getElementById("save")
     if (!target) throw new Error("The preview target is unavailable.")
     await userEvent.click(target)

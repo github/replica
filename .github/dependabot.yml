@@ -5,6 +5,7 @@ updates:
       - "/hub"
       - "/actions/build"
       - "/starters/minimal"
+      - "/starters/coreai"
       - "/scripts"
       - "/infrastructure"
       - "/packages/learning"

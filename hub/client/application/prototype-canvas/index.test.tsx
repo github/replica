@@ -25,11 +25,11 @@ describe("App()", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000)
     })
-    fireEvent.click(screen.getByRole("button", { name: "Controls" }))
-    expect(screen.getByText("Local controls couldn't connect.")).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "Options" }))
+    expect(screen.getByText("Local options couldn't connect.")).toBeVisible()
     expect(
       screen.getByText(
-        "The preview has not responded to controls. Retry the connection or ask Copilot to diagnose the cause.",
+        "The preview has not responded to options. Retry the connection or ask Copilot to diagnose the cause.",
       ),
     ).toBeVisible()
     const input = screen.getByRole("textbox", { name: "Prototype address" })
@@ -142,15 +142,15 @@ describe("App()", () => {
       />,
     )
     const frame = screen.getByTitle("Demo prototype")
-    const controls = screen.getByRole("button", { name: "Controls" })
+    const controls = screen.getByRole("button", { name: "Options" })
     fireEvent.click(controls)
-    await screen.findByRole("complementary", { name: "Controls" })
+    await screen.findByRole("complementary", { name: "Options" })
     expect(view.container.querySelector(".canvas-shell .canvas-controls-panel")).not.toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Collapse controls" }))
+    fireEvent.click(screen.getByRole("button", { name: "Collapse options" }))
     fireEvent.click(controls)
-    expect(screen.queryByRole("complementary", { name: "Controls" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("complementary", { name: "Options" })).not.toBeInTheDocument()
     fireEvent.click(controls)
-    expect(screen.getByRole("button", { name: "Expand controls" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Expand options" })).toHaveAttribute(
       "aria-expanded",
       "false",
     )
