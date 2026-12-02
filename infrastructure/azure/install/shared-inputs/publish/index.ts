@@ -5,7 +5,10 @@ import { readPrivateFile } from "../../../../installer/private-files/index.ts"
 import type { InstallerUI } from "../../../../installer/types.ts"
 import { readPostDeployment } from "../../../post/deployment/index.ts"
 import { readInstallationInputs } from "../../inputs/index.ts"
-import { readBlobLease } from "../../lease/read/index.ts"
+import { CommandExecutionError } from "../../../../installer/command/index.ts"
+import { acquireLease } from "../../lease/index.ts"
+import { findDeployment } from "../../deployment-record/find/index.ts"
+import { canonicalJson } from "../../../../installer/canonical-json/index.ts"
 import { operatorIdentity } from "../../operator/index.ts"
 import { installationNames } from "../../settings.ts"
 import type { AzureInstallation } from "../../types.ts"
@@ -49,80 +52,111 @@ export async function publishLocalInputs(
     const inputs = JSON.parse(content) as Record<string, unknown>
     const shared = sharedInputs(installation, { name: config.name, subscriptionId: config.azure.subscriptionId })
     const existing = await shared.read()
-    if (existing && !sharedDifferences(existing.record, { config, inputs: content }).length)
-      return `The shared inputs for ${config.name} already match this machine's copy (revision ${existing.record.revision}). Nothing was published.`
-    const lock = await readBlobLease(
-      installation,
-      installationNames(config).stateAccount,
-      "terraform",
-      `${config.name}/installer.lock`,
-    )
+    // Compare everything, including the image and release record, so a missed publication after an Update is caught.
     if (
-      typeof lock !== "object" ||
-      lock === null ||
-      !("status" in lock) ||
-      lock.status !== "unlocked"
+      existing &&
+      canonicalJson(existing.record.config) === canonicalJson(config) &&
+      canonicalJson(existing.record.terraformInputs) === canonicalJson(inputs)
     )
+      return `The shared inputs for ${config.name} already match this machine's copy (revision ${existing.record.revision}). Nothing was published.`
+    // Holding the installation lease keeps any Update from deploying between this comparison and publication.
+    let lock: Awaited<ReturnType<typeof acquireLease>>
+    try {
+      lock = await acquireLease(
+        { ...installation, ui: { ...ui, select: undefined } },
+        installationNames(config).stateAccount,
+        "terraform",
+        `${config.name}/installer.lock`,
+        false,
+        { activity: "publish-inputs" },
+      )
+    } catch (error) {
+      if (
+        (error instanceof CommandExecutionError && error.aborted) ||
+        (error instanceof DOMException && error.name === "AbortError")
+      )
+        throw error
       throw new Error(
         `${config.name}'s installation lock is held or unreadable, so a deployment may be running. Wait for it to finish, then publish again. Nothing was published.`,
+        { cause: error },
       )
-    ui.status("Comparing the saved inputs with the running Hub")
-    const deployment = await readPostDeployment(installation)
-    const mismatched: string[] = []
-    if (inputs.image !== deployment.image) mismatched.push("image")
-    const named: Record<string, unknown> = {
-      HUB_APPLICATION_ORIGIN: inputs.hub_application_origin,
-      GITHUB_APP_ID: inputs.github_app_id,
-      GITHUB_CLIENT_ID: inputs.github_client_id,
-      GITHUB_APP_INSTALLATION_ID: inputs.github_app_installation_id,
-      GITHUB_PROVIDER_REVISION: inputs.github_provider_revision,
     }
-    const desired: Record<string, string> = {
-      ...((inputs.runtime_environment_variables as Record<string, string> | undefined) ?? {}),
-      ...Object.fromEntries(
-        Object.entries(named)
-          .filter(([, value]) => value !== undefined && value !== null)
-          .map(([key, value]) => [key, String(value)]),
-      ),
-    }
-    for (const key of [...new Set([...Object.keys(desired), ...Object.keys(deployment.environment)])].sort())
-      if (!deploymentSettings.has(key) && desired[key] !== deployment.environment[key]) mismatched.push(key)
-    const references = (inputs.runtime_secret_references ?? {}) as Record<string, { secret_id: string }>
-    const database = inputs.runtime_database_secret as { secret_id?: string } | undefined
-    const desiredReferences: Record<string, string | undefined> = {
-      DATABASE_URL: database?.secret_id,
-      ...Object.fromEntries(Object.entries(references).map(([key, value]) => [key, value.secret_id])),
-    }
-    let liveReferences: Record<string, unknown> = {}
     try {
-      liveReferences = JSON.parse(deployment.environment.AZURE_KEY_VAULT_SECRET_REFERENCES ?? "{}") as Record<string, unknown>
-    } catch {
-      mismatched.push("AZURE_KEY_VAULT_SECRET_REFERENCES")
-    }
-    for (const key of [...new Set([...Object.keys(desiredReferences), ...Object.keys(liveReferences)])].sort())
-      if (desiredReferences[key] !== liveReferences[key]) mismatched.push(`secret reference ${key}`)
-    if (mismatched.length)
-      throw new Error(
-        `This machine's saved inputs for ${config.name} do not match the running Hub: ${mismatched.join(", ")}. Values were not printed. Run Update to deploy these inputs, or reconcile the saved inputs first. Nothing was published.`,
-      )
-    if (existing) {
-      const differences = sharedDifferences(existing.record, { config, inputs: content })
-      if (
-        !ui.select ||
-        !(await ui.confirm(
-          `Shared inputs already exist for ${config.name} (revision ${existing.record.revision}, updated by ${existing.record.updatedBy} at ${existing.record.updatedAt}) and differ from this machine's copy: ${differences.join(", ")}.\nThis machine's image, runtime settings, and secret references match the running Hub; database, backup retention, and custom-domain settings are not compared. Replace the shared inputs with it? Earlier versions stay recoverable as blob versions.`,
-        ))
-      )
+      ui.status("Comparing the saved inputs with the running Hub")
+      const deployment = await readPostDeployment(installation)
+      const mismatched: string[] = []
+      if (inputs.image !== deployment.image) mismatched.push("image")
+      const named: Record<string, unknown> = {
+        HUB_APPLICATION_ORIGIN: inputs.hub_application_origin,
+        GITHUB_APP_ID: inputs.github_app_id,
+        GITHUB_CLIENT_ID: inputs.github_client_id,
+        GITHUB_APP_INSTALLATION_ID: inputs.github_app_installation_id,
+        GITHUB_PROVIDER_REVISION: inputs.github_provider_revision,
+      }
+      const desired: Record<string, string> = {
+        ...((inputs.runtime_environment_variables as Record<string, string> | undefined) ?? {}),
+        ...Object.fromEntries(
+          Object.entries(named)
+            .filter(([, value]) => value !== undefined && value !== null)
+            .map(([key, value]) => [key, String(value)]),
+        ),
+      }
+      for (const key of [...new Set([...Object.keys(desired), ...Object.keys(deployment.environment)])].sort())
+        if (!deploymentSettings.has(key) && desired[key] !== deployment.environment[key]) mismatched.push(key)
+      const references = (inputs.runtime_secret_references ?? {}) as Record<string, { secret_id: string }>
+      const database = inputs.runtime_database_secret as { secret_id?: string } | undefined
+      const learning = inputs.learning_database_secret as { secret_id?: string } | undefined
+      const desiredReferences: Record<string, string | undefined> = {
+        DATABASE_URL: database?.secret_id,
+        ...(learning ? { REPLICA_LEARNING_DATABASE_URL: learning.secret_id } : {}),
+        ...Object.fromEntries(Object.entries(references).map(([key, value]) => [key, value.secret_id])),
+      }
+      let liveReferences: Record<string, unknown> = {}
+      try {
+        liveReferences = JSON.parse(deployment.environment.AZURE_KEY_VAULT_SECRET_REFERENCES ?? "{}") as Record<string, unknown>
+      } catch {
+        mismatched.push("AZURE_KEY_VAULT_SECRET_REFERENCES")
+      }
+      for (const key of [...new Set([...Object.keys(desiredReferences), ...Object.keys(liveReferences)])].sort())
+        if (desiredReferences[key] !== liveReferences[key]) mismatched.push(`secret reference ${key}`)
+      if (mismatched.length)
         throw new Error(
-          "The existing shared inputs were not replaced. Load them with Update, or rerun interactively to confirm replacing them. Nothing was published.",
+          `This machine's saved inputs for ${config.name} do not match the running Hub: ${mismatched.join(", ")}. Values were not printed. Run Update to deploy these inputs, or reconcile the saved inputs first. Nothing was published.`,
         )
+      if (existing) {
+        const differences = sharedDifferences(existing.record, { config, inputs: content })
+        if (!differences.length) differences.push("the deployed image or its release record")
+        if (
+          !ui.select ||
+          !(await ui.confirm(
+            `Shared inputs already exist for ${config.name} (revision ${existing.record.revision}, updated by ${existing.record.updatedBy} at ${existing.record.updatedAt}) and differ from this machine's copy: ${differences.join(", ")}.\nThis machine's image, runtime settings, and secret references match the running Hub; database, backup retention, and custom-domain settings are not compared. Replace the shared inputs with it? Earlier versions stay recoverable as blob versions.`,
+          ))
+        )
+          throw new Error(
+            "The existing shared inputs were not replaced. Load them with Update, or rerun interactively to confirm replacing them. Nothing was published.",
+          )
+      }
+      // Keep the rollback check accurate: describe the run that deployed this image, when it was recorded.
+      const lastDeployment =
+        typeof inputs.image === "string" && existing?.record.lastDeployment?.image !== inputs.image
+          ? await findDeployment(installation, inputs.image)
+          : undefined
+      const { record, etag } = await shared.publish(
+        {
+          config,
+          terraformInputs: inputs,
+          updatedBy: await operatorIdentity(installation),
+          ...(lastDeployment ? { lastDeployment } : {}),
+        },
+        existing,
+      )
+      await sharedBase(workspace.directory).write(etag, record.revision)
+      await lock.release()
+      return `Published the inputs for ${config.name} as shared revision ${record.revision} at ${shared.location.account}/${shared.location.container}/${shared.location.blob}. Other authorized operators can now deploy it from a clean checkout.`
+    } finally {
+      // Nothing was deployed, so the lock is released even when publishing stops.
+      if (lock.held) await lock.release()
     }
-    const { record, etag } = await shared.publish(
-      { config, terraformInputs: inputs, updatedBy: await operatorIdentity(installation) },
-      existing,
-    )
-    await sharedBase(workspace.directory).write(etag, record.revision)
-    return `Published the inputs for ${config.name} as shared revision ${record.revision} at ${shared.location.account}/${shared.location.container}/${shared.location.blob}. Other authorized operators can now deploy it from a clean checkout.`
   } finally {
     await workspace.close()
   }

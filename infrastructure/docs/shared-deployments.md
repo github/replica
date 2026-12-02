@@ -37,7 +37,7 @@ Comparisons cover only settings the operator owns. Setup regenerates the image, 
 
 - Before the review, Update reads the shared inputs and compares them with this machine's copy. If the identity can't read them yet, for example during a first installation that was interrupted, setup continues and checks again later.
 - After acquiring the installation lease, Update reads the version again. If it changed, or if a record now exists that couldn't be read before the review, the run stops before building or applying anything.
-- After a successful Create or Update, setup publishes the inputs it applied while it still holds the installation lease. Post-setup checks the version under its leases and publishes after a successful configuration change.
+- After a successful Create or Update, setup publishes the inputs it applied while it still holds the installation lease. Post-setup checks the version under its leases and publishes after a successful configuration change, before releasing them. Restart Hub applies no saved inputs and publishes nothing.
 - Create stops when the installation already has shared inputs.
 
 ## Deployment records
@@ -71,7 +71,7 @@ flowchart TD
   G --> H[Break only the selected lease, verify it is unlocked, continue]
 ```
 
-The recent-activity check covers what Azure can't see, such as a run that is building an image or waiting at a prompt. It blocks both clearing the lock and the guided Hub stop. A holder whose process crashed, or whose computer went to sleep, stops refreshing the lock, so it can be cleared after 15 quiet minutes once the other checks pass. A run that is still open, even at a prompt, must be exited first. When a machine resumes its own lease, proven by renewing it, its earlier heartbeat isn't a blocker. Leases taken by the release command or by earlier installer versions show their holder as not recorded.
+The recent-activity check covers what Azure can't see, such as a run that is building an image or waiting at a prompt. It blocks both clearing the lock and the guided Hub stop. A holder whose process crashed, or whose computer went to sleep, stops refreshing the lock, so it can be cleared after 15 quiet minutes once the other checks pass. A run that is still open, even at a prompt, must be exited first. When a machine resumes its own lease, proven by renewing it, its earlier heartbeat isn't a blocker. Before a run releases a lease, it marks its record as released. Leases taken by the release command or by earlier installer versions therefore show their holder as not recorded.
 
 A run checks that it still holds its installation lease before the maintenance release and before publishing. If someone else cleared the lease, the run stops.
 
@@ -79,6 +79,7 @@ A run checks that it still holds its installation lease before the maintenance r
 
 - The version check under the lease stops a run from deploying after someone else has deployed.
 - The deployment review compares the checkout with `lastDeployment.sourceCommit`. If that commit is present but not an ancestor of `HEAD`, the review warns that the run rolls back the deployment, and unattended runs refuse. If the commit isn't in the local history, the review says ancestry couldn't be checked, and unattended runs refuse.
+- Ancestry proves nothing when the record doesn't describe what runs now. The review warns, and unattended runs refuse, when the last recorded deployment included uncommitted changes, or when Hub runs a different image from that deployment, for example after a release by another path. One interactive Update from a pushed commit records a known baseline again.
 
 ## Required access
 
@@ -117,7 +118,7 @@ Unattended runs:
 
 - never clear locks;
 - never replace a differing local copy;
-- refuse a rollback, or a deployed commit missing from the checkout's history;
+- refuse a rollback, a deployed commit missing from the checkout's history, or a running deployment whose source isn't recorded;
 - stop if another operator deployed after the run started.
 
 Use a full clone (`fetch-depth: 0`) and a workflow concurrency group per installation. Before relying on this path, check two things in a real tenant: Terraform's Azure CLI authentication under a federated service principal, and Docker Buildx on the runner. The [`Deploy Hub to Azure development`](../README.md#protected-github-actions-deployment) workflow keeps its own inputs and doesn't set `release_record`.

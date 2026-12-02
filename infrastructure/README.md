@@ -144,7 +144,7 @@ An installation deployed before shared inputs existed has none until its operato
 npm run setup:server -- --config .local/YOUR_CONFIG.json --publish-inputs
 ```
 
-The command checks that no installation lock is held. It checks that the saved image, runtime settings and secret references match the running Hub, then publishes the inputs with a create-only write. It doesn't compare database, backup retention or custom-domain settings, so review those first. A mismatch stops the command and names the differing settings without printing their values. Alternatively, the next successful Update publishes the inputs it deployed.
+The command holds the installation lock while it works, so no Update can deploy in between. It checks that the saved image, runtime settings and secret references match the running Hub, then publishes the inputs with a create-only write. It doesn't compare database, backup retention or custom-domain settings, so review those first. A mismatch stops the command and names the differing settings without printing their values. Alternatively, the next successful Update publishes the inputs it deployed.
 
 ### Deployment result
 

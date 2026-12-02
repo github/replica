@@ -559,6 +559,29 @@ it("records completion before releasing the installation leases", async () => {
   expect(test.leases.size).toBe(0)
 })
 
+it("shares applied inputs while both leases are still held", async () => {
+  const test = await scenario()
+  const order: string[] = []
+  const run: RunCommand = async (executable, args, options) => {
+    if (args.slice(0, 4).join(" ") === "storage blob lease release") order.push("release")
+    return test.run(executable, args, options)
+  }
+
+  const message = await postSetupAzure(test.target, {
+    action: "sign-in",
+    run,
+    ui: test.ui,
+    request: test.request,
+    share: async () => {
+      order.push(`share with ${test.leases.size} leases`)
+      return "Shared inputs updated to revision 2."
+    },
+  })
+
+  expect(order).toEqual(["share with 2 leases", "release", "release"])
+  expect(message).toContain("Shared inputs updated to revision 2.")
+})
+
 it("retains leases and resumes when the completion marker cannot be saved", async () => {
   const test = await scenario()
   const journal = join(test.directory, "post-desired.json")

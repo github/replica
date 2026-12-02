@@ -222,3 +222,30 @@ it("lists a differing public sharing choice by name", async () => {
     /configuration publicShare/,
   )
 })
+
+it("refreshes regenerated values such as the image from a newer shared version", async () => {
+  const s = await scenario()
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
+  const older = { ...terraformInputs, image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}` }
+  await writeFile(s.inputsPath(), JSON.stringify(older), { mode: 0o600 })
+  s.republish()
+
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })
+
+  expect(JSON.parse(await readFile(s.inputsPath(), "utf8"))).toEqual(terraformInputs)
+})
+
+it("keeps the saved inputs that an unfinished post-setup action depends on", async () => {
+  const s = await scenario()
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
+  const pending = JSON.stringify({ ...terraformInputs, image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}` })
+  await writeFile(s.inputsPath(), pending, { mode: 0o600 })
+  await writeFile(join(installationWorkspace(config, s.directory), "post-desired.json"), JSON.stringify({ phase: "pending" }), {
+    mode: 0o600,
+  })
+  s.republish()
+
+  await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })
+
+  expect(await readFile(s.inputsPath(), "utf8")).toBe(pending)
+})

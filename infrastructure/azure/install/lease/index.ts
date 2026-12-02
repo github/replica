@@ -185,12 +185,18 @@ export async function acquireLease(
     if (ui.notice) ui.notice("warning", message)
     else ui.status(message)
   }
+  let refreshing: Promise<void> = Promise.resolve()
   const heartbeat = setInterval(() => {
-    holder.record(lease, identity).catch(() => {
+    refreshing = holder.record(lease, identity).catch(() => {
       // A missed refresh only makes the lock look idle sooner; the lease itself is unaffected.
     })
   }, heartbeatMilliseconds)
   heartbeat.unref()
+  // Stops refreshing and waits for a refresh in flight, so it can't overwrite a later write.
+  const stopHeartbeat = async () => {
+    clearInterval(heartbeat)
+    await refreshing
+  }
   let released = false
   return {
     resumed,
@@ -222,7 +228,17 @@ export async function acquireLease(
       clearInterval(heartbeat)
     },
     async release() {
-      clearInterval(heartbeat)
+      await stopHeartbeat()
+      try {
+        await holder.finish(lease, identity)
+      } catch (error) {
+        if (
+          (error instanceof CommandExecutionError && error.aborted) ||
+          (error instanceof DOMException && error.name === "AbortError")
+        )
+          throw error
+        // A stale holder record only makes recovery wait up to 15 minutes; releasing the lease matters more.
+      }
       await azure("storage", "blob", "lease", "release", ...args, "--lease-id", lease)
       released = true
     },

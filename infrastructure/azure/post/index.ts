@@ -35,6 +35,7 @@ export async function postSetupAzure(
     signal,
     request,
     verifyShared,
+    share,
   }: {
     action: PostSetupAction
     run: RunCommand
@@ -43,6 +44,9 @@ export async function postSetupAzure(
     request?: typeof fetch
     // Rechecked under the leases, so a deployment by someone else since the inputs were loaded stops post-setup.
     verifyShared?: () => Promise<void>
+    // Publishes the applied inputs while the leases are still held, so no other run can deploy in between.
+    // Returns a line for the summary; the caller reports its own failures.
+    share?: () => Promise<string>
   },
 ): Promise<string> {
   signal?.throwIfAborted()
@@ -632,6 +636,7 @@ export async function postSetupAzure(
           action,
         }),
       )
+    const shared = await share?.()
     for (const lock of [...locks].reverse()) await lock.release()
     success = true
     ui.complete?.()
@@ -646,7 +651,7 @@ export async function postSetupAzure(
     const setupUrl = action === "restart" ? publicOrigin
       : action === "learning" ? `${publicOrigin}/settings/copilot`
       : `${publicOrigin}/settings/github/setup`
-    return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${setupUrl}\n${result}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}`
+    return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${setupUrl}\n${result}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}${shared ? `\n${shared}` : ""}`
   } catch (error) {
     if (changesStarted) {
       const summary = `Post-setup stopped; secrets or runtime changes may be partial, and Hub may remain stopped. ${desiredSaved ? "Desired inputs and their private backup were saved; rerun the same post-setup action to replan." : "Previous inputs were retained; rerun after reviewing the failed step. Named shared secrets already created will be reused."} No rollback, database setup, image rebuild, or lock breaking was attempted. If Azure created a grant not recorded in state, reconcile that exact resource before retrying.${bootstrapFile ? ` Bootstrap secret retained privately at ${bootstrapFile}.` : ""}`

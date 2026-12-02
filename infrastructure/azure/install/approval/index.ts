@@ -37,9 +37,12 @@ export async function approveDeployment(
   {
     lastDeployment,
     localChanges,
+    liveImage,
   }: {
     lastDeployment?: DeploymentSummary
     localChanges?: { revision: number; names: string[] }
+    // The image Hub runs now, when it could be read.
+    liveImage?: string
   } = {},
 ): Promise<DeploymentApproval> {
   const repository = resolve(import.meta.dirname, "../../../..")
@@ -60,6 +63,18 @@ export async function approveDeployment(
   if (ancestry === "unknown" && !ui.select)
     throw new Error(
       `The last deployed commit ${deployed} is not in this checkout's history, so a rollback cannot be ruled out. Unattended deployment needs that history: fetch it, for example with a full clone. If the commit was never pushed, run one interactive Update from a pushed commit. No cloud changes were started.`,
+    )
+  // Commit ancestry proves nothing when the record doesn't describe what runs now.
+  const provenance = !lastDeployment
+    ? undefined
+    : lastDeployment.sourceDirty
+      ? `The last recorded deployment ${deployed} included uncommitted changes, which this checkout may not contain.`
+      : liveImage && lastDeployment.image && liveImage !== lastDeployment.image
+        ? `Hub runs ${liveImage}, not the image of the last recorded deployment ${deployed}. It was released another way, so the source it runs is unknown.`
+        : undefined
+  if (provenance && !ui.select)
+    throw new Error(
+      `${provenance} Unattended deployment can't rule out a rollback. Run one interactive Update from a pushed commit to record a known baseline. No cloud changes were started.`,
     )
   const lineage =
     ancestry === "older"
@@ -94,6 +109,7 @@ export async function approveDeployment(
     "",
     `Source: ${sourceRevision}${sourceStatus ? " with uncommitted changes" : " (clean checkout)"}.`,
     ...(lineage ? [lineage] : []),
+    ...(provenance ? [`WARNING: ${provenance} Continuing may remove changes that are running now.`] : []),
     ...(localChanges
       ? [
           `This machine changed these shared settings on top of shared revision ${localChanges.revision}: ${localChanges.names.join(", ")}. They are deployed and published for other operators after success.`,

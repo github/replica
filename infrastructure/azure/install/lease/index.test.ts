@@ -1500,3 +1500,62 @@ it("clears a lock after its holder has been quiet for 15 minutes and the other c
   expect(s.breaks()).toHaveLength(1)
   expect(s.evidence.holders[s.target.blob]?.metadata.replica_operator).toBe("operator@example.com")
 })
+
+it("refreshes the holder record while the lock is held and stops after release", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  try {
+    const s = scenario()
+    s.unlock()
+    const lock = await acquireLease(s.context, s.target.account, s.target.container, s.target.blob)
+    const updates = () => s.commands.filter((args) => args.slice(0, 4).join(" ") === "storage blob metadata update")
+    expect(updates()).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(updates()).toHaveLength(3)
+
+    await lock.release()
+    const finished = updates().length
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(updates()).toHaveLength(finished)
+    // The final write marks the record released, so a later holder that records nothing isn't shown as this run.
+    expect(updates().at(-1)).toContain("replica_state=released")
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("keeps the lease held when a holder refresh fails", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  try {
+    const s = scenario()
+    s.unlock()
+    const lock = await acquireLease(s.context, s.target.account, s.target.container, s.target.blob)
+    s.onCommand((args) => {
+      if (args.slice(0, 4).join(" ") === "storage blob metadata update" && !args.includes("replica_state=released"))
+        throw new CommandExecutionError("Refresh failed", false, 1)
+    })
+
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+
+    expect(lock.held).toBe(true)
+    await lock.release()
+    expect(lock.held).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("shows no holder for a lock taken after a finished run released it", async () => {
+  const s = scenario()
+  // A run finished a minute ago; a holder that records nothing, such as the release command, took the lock next.
+  s.evidence.holders[s.target.blob] = {
+    metadata: { replica_operator: "first@example.com", replica_run: "finished-run", replica_state: "released" },
+    lastModified: new Date(Date.now() - 60 * 1000).toISOString(),
+  }
+  s.choices.push("recover")
+
+  await s.acquire()
+
+  expect(s.messages.join("\n")).toMatch(/Holder: not recorded/)
+  expect(s.breaks()).toHaveLength(1)
+})

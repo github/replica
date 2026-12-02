@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 
 import { CommandExecutionError } from "../../../../installer/command/index.ts"
 import { loadConfig, saveConfig } from "../../../../installer/config/index.ts"
+import { canonicalJson } from "../../../../installer/canonical-json/index.ts"
 import { readPrivateFile, writePrivateFile } from "../../../../installer/private-files/index.ts"
 import type { DeploymentConfig, InstallerUI } from "../../../../installer/types.ts"
 import type { AzureInstallation, SharedRecord } from "../../types.ts"
@@ -11,6 +12,18 @@ import { sharedDifferences } from "../differences/index.ts"
 import { sharedInputs, type SharedTarget } from "../index.ts"
 import { sharedBase } from "../base/index.ts"
 import { installationNames } from "../../settings.ts"
+
+async function pendingPostSetup(workspace: string): Promise<boolean> {
+  const marker = await readPrivateFile(join(workspace, "post-desired.json"), { createDirectory: false })
+  if (marker === undefined) return false
+  try {
+    const value: unknown = JSON.parse(marker)
+    return !(typeof value === "object" && value !== null && "phase" in value && value.phase === "complete")
+  } catch {
+    // An unreadable marker is kept for review, and so is the file it describes.
+    return true
+  }
+}
 
 async function readLocalConfig(path: string): Promise<DeploymentConfig | undefined> {
   try {
@@ -86,6 +99,15 @@ export async function pullSharedInputs(
       )
     if (!differences.length) {
       if (!local) await saveConfig(path, record.config, { exclusive: true })
+      // A newer deployment changed only values setup regenerates, such as the image and database references.
+      // Post-setup compares the saved copy with the running Hub, so the cache takes them, unless an unfinished
+      // post-setup action has recorded a hash of the current file for its recovery.
+      if (
+        inputs !== undefined &&
+        canonicalJson(JSON.parse(inputs)) !== canonicalJson(record.terraformInputs) &&
+        !(await pendingPostSetup(workspace.directory))
+      )
+        await writePrivateFile(inputsPath, JSON.stringify(record.terraformInputs))
       await base.write(loaded.etag, record.revision)
       return { config: record.config, shared: loaded }
     }

@@ -50,6 +50,26 @@ export function lockHolder(
         `replica_activity=${safe(holder.activity)}`,
         `replica_run=${safe(holder.run)}`,
         `replica_started=${safe(holder.startedAt)}`,
+        "replica_state=held",
+      )
+    },
+    // Marks the record finished before the lease is released, so a later holder that records nothing, such as the
+    // release command, isn't shown as this run.
+    async finish(lease: string, holder: Pick<LockHolder, "operator" | "activity" | "run" | "startedAt">): Promise<void> {
+      await azure(
+        "storage",
+        "blob",
+        "metadata",
+        "update",
+        ...target,
+        "--lease-id",
+        lease,
+        "--metadata",
+        `replica_operator=${safe(holder.operator)}`,
+        `replica_activity=${safe(holder.activity)}`,
+        `replica_run=${safe(holder.run)}`,
+        `replica_started=${safe(holder.startedAt)}`,
+        "replica_state=released",
       )
     },
     async read(): Promise<LockHolder | undefined> {
@@ -70,6 +90,7 @@ export function lockHolder(
         const entry = metadata?.[name]
         return typeof entry === "string" && /^[\x21-\x7e]{1,128}$/.test(entry) ? entry : undefined
       }
+      if (field("replica_state") === "released") return undefined
       const operator = field("replica_operator")
       const time = typeof lastModified === "string" ? new Date(lastModified) : undefined
       if (!operator || !time || Number.isNaN(time.getTime())) return undefined

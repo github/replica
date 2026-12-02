@@ -24,11 +24,14 @@ function actionsRun(environment: NodeJS.ProcessEnv): string | undefined {
 export async function startDeploymentRecord(
   context: Pick<AzureInstallation, "azure" | "config" | "ui">,
   {
+    id = randomUUID(),
     operator,
     sourceCommit,
     sourceDirty,
     environment = process.env,
   }: {
+    // The run ID shown as the lock holder, so both records identify the same run.
+    id?: string
     operator: string
     sourceCommit: string
     sourceDirty: boolean
@@ -38,7 +41,7 @@ export async function startDeploymentRecord(
   const { config, ui } = context
   const run = actionsRun(environment)
   let summary: DeploymentSummary = {
-    id: randomUUID(),
+    id,
     operation: "deployment",
     result: "started",
     startedAt: new Date().toISOString(),

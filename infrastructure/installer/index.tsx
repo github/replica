@@ -147,8 +147,9 @@ if (values.help) {
             ({ existing }) =>
               existing?.name === chosen.name && existing.azure.subscriptionId === chosen.subscriptionId,
           )
-          const file =
-            known?.path ?? join(directory, `installation-${chosen.name}-${chosen.subscriptionId.slice(0, 8)}.json`)
+          // A known configuration may have a draft or another writer; Update checks those, then loads the shared inputs.
+          if (known) return known.path
+          const file = join(directory, `installation-${chosen.name}-${chosen.subscriptionId.slice(0, 8)}.json`)
           await pullSharedInputs({ azure: azureFor(execute, chosen.subscriptionId), ui }, { path: file, target: chosen })
           return file
         },
@@ -175,7 +176,7 @@ if (values.help) {
         }
       }
       if (values["non-interactive"]) {
-        if (!existing) throw new Error("An existing complete configuration is required.")
+        if (!existing && !target) throw new Error("An existing complete configuration is required.")
         const ui: InstallerUI = telemetry.observe({
           status: (value) => console.log(value),
           confirm: async () => true,
@@ -214,6 +215,7 @@ if (values.help) {
         }
         if (entry.postAction) {
           if (!existing) throw new Error("Post-setup requires an existing saved installation.")
+          let unshared: unknown
           message = await postSetupAzure(
             { path, config: existing },
             {
@@ -231,19 +233,28 @@ if (values.help) {
                     "The shared inputs changed after post-setup loaded them; another operator may have deployed. No further changes were started. Restart post-setup to load the current inputs.",
                   )
               },
+              // Restart applies no saved inputs, so only configuration changes are shared.
+              ...(entry.postAction !== "restart" && {
+                async share() {
+                  try {
+                    return await sharePostSetupInputs(
+                      { azure: azureFor(run, existing!.azure.subscriptionId) },
+                      { path, config: existing!, loaded: shared },
+                    )
+                  } catch (error) {
+                    if (abort.signal.aborted) throw error
+                    unshared = error
+                    return "Shared inputs were not updated."
+                  }
+                },
+              }),
             },
           )
-          try {
-            message += `\n${await sharePostSetupInputs(
-              { azure: azureFor(run, existing.azure.subscriptionId) },
-              { path, config: existing, loaded: shared },
-            )}`
-          } catch (error) {
+          if (unshared)
             throw new Error(
-              `Post-setup completed, but the shared inputs were not updated, so other operators would load the previous settings. ${error instanceof Error ? error.message : ""} Publish this machine's inputs with --publish-inputs after reviewing the difference.`,
-              { cause: error },
+              `Post-setup completed, but the shared inputs were not updated, so other operators would load the previous settings. ${unshared instanceof Error ? unshared.message : ""} Publish this machine's inputs with --publish-inputs after reviewing the difference.`,
+              { cause: unshared },
             )
-          }
         } else {
           message = await runWizard({
             ui,

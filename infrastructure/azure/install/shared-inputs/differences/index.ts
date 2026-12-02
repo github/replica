@@ -37,7 +37,6 @@ function operatorInputs(inputs: Record<string, unknown>): Record<string, unknown
 export function sharedDifferences(
   record: SharedRecord,
   local: { config?: DeploymentConfig; inputs?: string },
-  { compareChoices = true }: { compareChoices?: boolean } = {},
 ): string[] {
   const differences: string[] = []
   if (local.config) {
@@ -47,13 +46,9 @@ export function sharedDifferences(
       ...(["tenantId", "subscriptionId", "location", "resourceGroup"] as const).map(
         (key): [string, unknown, unknown] => [`azure.${key}`, local.config!.azure[key], record.config.azure[key]],
       ),
-      ...(compareChoices
-        ? ([
-            ["npmRegistry", local.config.npmRegistry, record.config.npmRegistry],
-            ["privatePreview", local.config.privatePreview, record.config.privatePreview],
-            ["publicShare", local.config.publicShare, record.config.publicShare],
-          ] as [string, unknown, unknown][])
-        : []),
+      ["npmRegistry", local.config.npmRegistry, record.config.npmRegistry],
+      ["privatePreview", local.config.privatePreview, record.config.privatePreview],
+      ["publicShare", local.config.publicShare, record.config.publicShare],
     ]
     for (const [name, mine, shared] of fields)
       if (canonicalJson(mine ?? null) !== canonicalJson(shared ?? null)) differences.push(`configuration ${name}`)

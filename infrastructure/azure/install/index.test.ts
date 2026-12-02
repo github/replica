@@ -155,6 +155,8 @@ async function scenario({
     const name = args[args.indexOf("--name") + 1]!
     return name.endsWith("/installation.json") || name.includes("/deployments/")
   }
+  // The image Hub runs, when a test simulates a release by another path.
+  let liveImage: string | undefined
   let released = false
   let imageAttempts = 0
   let releaseLocked = retainedRelease
@@ -359,6 +361,7 @@ async function scenario({
           ? args[args.indexOf("--proposed-lease-id") + 1]
           : "lease-id",
       )
+    if (args.slice(0, 2).join(" ") === "containerapp show") return JSON.stringify(liveImage ?? image)
     if (operation === "containerapp job list" || args.slice(0, 2).join(" ") === "containerapp list")
       return "[]"
     if (operation === "keyvault secret list")
@@ -435,6 +438,7 @@ async function scenario({
       },
     }),
     released: () => released,
+    setLiveImage: (value: string) => (liveImage = value),
     missingPermissions,
     blobs,
     shared: () => {
@@ -2308,4 +2312,53 @@ it("refuses an unattended deployment when the last deployed commit is missing fr
   await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/rollback cannot be ruled out/)
 
   expect(cloudWrites(s.events)).toEqual([])
+})
+
+it("refuses an unattended deployment after a deployment that included uncommitted changes", async () => {
+  const s = await scenario()
+  const dirty: RunCommand = async (executable, args, options) =>
+    executable === "git" && args[0] === "status" ? " M hub/server/index.ts" : s.run(executable, args, options)
+  // Only an interactive run can publish uncommitted changes.
+  await installAzure(s.config, { ...s, run: dirty, ui: { ...s.ui, select: vi.fn(async () => "retry") } })
+  s.events.length = 0
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/included uncommitted changes.*can't rule out a rollback/s)
+
+  expect(cloudWrites(s.events)).toEqual([])
+})
+
+it("refuses an unattended deployment when Hub runs an image released another way", async () => {
+  const s = await scenario()
+  await installAzure(s.config, s)
+  s.setLiveImage(`registry.azurecr.io/replica-hub@sha256:${"e".repeat(64)}`)
+  s.events.length = 0
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/released another way/)
+
+  expect(cloudWrites(s.events)).toEqual([])
+})
+
+it("stops when another operator changed a configuration choice after this machine loaded the shared inputs", async () => {
+  const s = await scenario()
+  await installAzure(s.config, s)
+  const shared = [...s.blobs.entries()].find(([key]) => key.endsWith("/installation.json"))![1]
+  const record = JSON.parse(shared.content!)
+  record.config.publicShare = { reader: "off" }
+  record.revision = 2
+  shared.content = JSON.stringify(record)
+  shared.etag = '"someone-else"'
+  s.events.length = 0
+
+  await expect(installAzure(s.config, s)).rejects.toThrow(/differ from the shared inputs.*configuration publicShare/s)
+
+  expect(cloudWrites(s.events)).toEqual([])
+})
+
+it("uses one run ID for the lock holder and the deployment record", async () => {
+  const s = await scenario()
+
+  await installAzure(s.config, s)
+
+  const lock = [...s.blobs.entries()].find(([key]) => key.endsWith("/installer.lock"))![1]
+  expect(s.deploymentRecords()[0]!.id).toBe(lock.metadata!.replica_run)
 })

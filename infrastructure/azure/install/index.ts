@@ -170,9 +170,8 @@ async function install(
   if (loaded) {
     const differences = sharedDifferences(
       loaded.record,
+      // Choices changed in this Update are local edits on the current version; changes by someone else since loading are not.
       { config, inputs: await readPrivateFile(join(directory, "installation.tfvars.json")) },
-      // Update may deliberately change these choices; they are published after success.
-      { compareChoices: false },
     )
     if (differences.includes("Terraform inputs (missing on this machine)"))
       throw new Error(
@@ -193,7 +192,28 @@ async function install(
     }
   }
   await ui.phase?.("review")
+  let liveImage: string | undefined
+  if (loaded?.record.lastDeployment)
+    try {
+      const value: unknown = JSON.parse(
+        await azure(
+          "containerapp",
+          "show",
+          "--name",
+          `${config.name}-hub`,
+          "--resource-group",
+          config.azure.resourceGroup,
+          "--query",
+          "properties.template.containers[0].image",
+        ),
+      )
+      if (typeof value === "string") liveImage = value
+    } catch (error) {
+      // Without Hub, there's no running release to compare.
+      if (!(error instanceof CommandExecutionError) || error.aborted) throw error
+    }
   context.approval = await approveDeployment(context, postgres, {
+    liveImage,
     lastDeployment: loaded?.record.lastDeployment,
     localChanges: loaded && localChanges.length ? { revision: loaded.record.revision, names: localChanges } : undefined,
   })
@@ -247,6 +267,7 @@ async function install(
       )
     }
     record = await startDeploymentRecord(context, {
+      id: context.runId,
       operator,
       sourceCommit: context.approval.sourceRevision,
       sourceDirty: context.approval.sourceStatus !== "",

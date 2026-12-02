@@ -2,6 +2,9 @@ import { configurationFields, parseAzureId } from "../../../../installer/config/
 import type { RunCommand, WizardUI } from "../../../../installer/types.ts"
 import type { SharedTarget } from "../index.ts"
 
+// Installation names and subscription IDs can't contain spaces, so this can't collide with a real choice.
+const back = "go back"
+
 // Lets an operator pick an existing installation from Azure instead of a local file. Read-only.
 export async function chooseSharedInstallation(
   run: RunCommand,
@@ -20,9 +23,9 @@ export async function chooseSharedInstallation(
     )
   const subscription = await ui.select("Choose the subscription that contains the installation.", [
     ...subscriptions.map(({ id, name }) => ({ label: `${name} (${id})`, value: id })),
-    { label: "Back", value: "back" },
+    { label: "Back", value: back },
   ])
-  if (subscription === "back") return undefined
+  if (subscription === back) return undefined
   const subscriptionId = parseAzureId(subscription)
   // The installer tags each state resource group with its installation name.
   const found: unknown = JSON.parse(
@@ -61,7 +64,7 @@ export async function chooseSharedInstallation(
   }
   const name = await ui.select("Choose the installation to update.", [
     ...installations.map((value) => ({ label: value, value })),
-    { label: "Back", value: "back" },
+    { label: "Back", value: back },
   ])
-  return name === "back" ? undefined : { name, subscriptionId }
+  return name === back ? undefined : { name, subscriptionId }
 }

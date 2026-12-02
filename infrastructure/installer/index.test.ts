@@ -412,3 +412,63 @@ it("loads the shared inputs before resuming an unfinished setup", async () => {
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+it("deploys unattended from shared inputs when only the installation and subscription are named", async () => {
+  vi.resetModules()
+  const directory = resolve(`.installer-cli-target-test-${randomUUID()}`)
+  await mkdir(directory, { mode: 0o700 })
+  const path = join(directory, "missing.json")
+  const argv = process.argv
+  const exitCode = process.exitCode
+  const shared = {
+    version: 1 as const,
+    cloud: "azure" as const,
+    name: "test-hub",
+    owner: "test-team",
+    azure: {
+      subscriptionId: "00000000-0000-0000-0000-000000000001",
+      tenantId: "00000000-0000-0000-0000-000000000002",
+      location: "eastus2",
+      resourceGroup: "test-hub-group",
+    },
+  }
+  try {
+    process.argv = [
+      process.execPath,
+      resolve("installer/index.tsx"),
+      "--config",
+      path,
+      "--subscription",
+      shared.azure.subscriptionId,
+      "--installation",
+      shared.name,
+      "--non-interactive",
+      "--approve-deployment",
+    ]
+    process.exitCode = undefined
+    const preflight = await import("../azure/install/preflight/index.ts")
+    const pull = await import("../azure/install/shared-inputs/pull/index.ts")
+    const install = await import("../azure/install/index.ts")
+    const summary = await import("./deployment-summary/index.ts")
+    vi.spyOn(preflight, "azurePreflight").mockResolvedValue([])
+    const load = vi.spyOn(pull, "pullSharedInputs").mockResolvedValue({ config: shared })
+    const deploy = vi.spyOn(install, "installAzure").mockResolvedValue({} as never)
+    vi.spyOn(summary, "formatDeploymentSummary").mockReturnValue("Deployed.")
+    vi.spyOn(console, "log").mockImplementation(() => undefined)
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    await import("./index.tsx")
+
+    expect(process.exitCode ?? 0).toBe(0)
+    expect(load).toHaveBeenCalledWith(expect.anything(), {
+      path,
+      target: { name: shared.name, subscriptionId: shared.azure.subscriptionId },
+    })
+    expect(deploy).toHaveBeenCalledWith(shared, expect.anything())
+  } finally {
+    process.argv = argv
+    process.exitCode = exitCode
+    vi.restoreAllMocks()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
