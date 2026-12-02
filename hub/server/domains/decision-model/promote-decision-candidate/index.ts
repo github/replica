@@ -86,6 +86,13 @@ export async function promoteDecisionCandidate(
       )
     }
     signal.throwIfAborted()
+    if (promotion === remote) {
+      // No dispatch happened in this request, so the success audit needs live authority.
+      await dependencies.authorization.requireRepositoryAdministrator({
+        membershipId: input.actorMembershipId,
+        repositoryId: input.repositoryId,
+      })
+    }
     const saved = await dependencies.store.savePromotion({
       repositoryId: input.repositoryId,
       candidateId: candidate.id,

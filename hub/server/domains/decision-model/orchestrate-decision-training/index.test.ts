@@ -1117,6 +1117,56 @@ describe("decision training orchestration", () => {
     )
   })
 
+  it("does not attribute a reconciled runtime promotion to a session that has ended", async () => {
+    const savePromotion = vi.fn()
+    const deps = dependencies({
+      authorization: {
+        requireRepositoryAdministrator: vi
+          .fn()
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValue(Object.assign(new Error("Signed out."), { code: "access_denied" })),
+      },
+      runtime: {
+        ...dependencies().runtime,
+        getPromotion: vi.fn().mockResolvedValue({
+          candidateId: "runtime-candidate-1",
+          generation: 5,
+        }),
+      },
+      store: {
+        ...dependencies().store,
+        getCandidate: vi.fn().mockResolvedValue({
+          id: "candidate-1",
+          repositoryId,
+          runtimeCandidateId: "runtime-candidate-1",
+          tasksetDigest,
+        }),
+        getPromotion: vi.fn().mockResolvedValue({
+          candidateId: "candidate-0",
+          runtimeCandidateId: "runtime-candidate-0",
+          previousCandidateId: null,
+          previousRuntimeCandidateId: null,
+          runtimeGeneration: 4,
+        }),
+        savePromotion,
+      },
+    })
+
+    await expect(
+      promoteDecisionCandidate(
+        {
+          repositoryId,
+          candidateId: "candidate-1",
+          actorMembershipId: membershipId,
+          actorLogin: "mona",
+          expectedGeneration: 4,
+        },
+        deps,
+      ),
+    ).rejects.toMatchObject({ code: "access_denied" })
+    expect(savePromotion).not.toHaveBeenCalled()
+  })
+
   it.each(["PROMOTE", "ROLLBACK"] as const)(
     "saves a completed %s before denying a session that expired during the runtime call",
     async (operation) => {
