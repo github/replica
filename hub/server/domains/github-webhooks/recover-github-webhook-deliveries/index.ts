@@ -45,10 +45,14 @@ export async function recoverGitHubWebhookDeliveries(
       // Redeliveries already recorded can still proceed while listing is unavailable.
       dependencies.logger.warn({ err: error }, "GitHub webhook delivery scan failed")
     }
-    await redeliverGitHubWebhookDeliveries(dependencies, lease, deliveredIds)
-    await deleteSettledGitHubWebhookRedeliveries(database, {
-      before: new Date(now().getTime() - webhookRedeliveryRetentionMs),
-    })
+    if (
+      (await redeliverGitHubWebhookDeliveries(dependencies, lease, deliveredIds)) &&
+      (await lease.renew())
+    ) {
+      await deleteSettledGitHubWebhookRedeliveries(database, {
+        before: new Date(now().getTime() - webhookRedeliveryRetentionMs),
+      })
+    }
   } finally {
     await updateGitHubWebhookRecoveryCheckpoint(database, {
       appId,

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { GitHubWebhookDeliveryAttempt } from "../../../integrations/github/create-github-webhook-deliveries-client/types.ts"
 import { prisma } from "../../../integrations/prisma/index.ts"
 import type { GitHubWebhookRecoveryDependencies } from "../types.ts"
+import { redeliverGitHubWebhookDeliveries } from "../redeliver-github-webhook-deliveries"
 import { recoverGitHubWebhookDeliveries } from "./index.ts"
 
 const minute = 60 * 1_000
@@ -236,6 +237,94 @@ describe("recoverGitHubWebhookDeliveries", () => {
 
     await expect(recoverGitHubWebhookDeliveries(recovery)).resolves.toBe(false)
     expect(recovery.listDeliveries).not.toHaveBeenCalled()
+  })
+
+  it("stops multi-batch settlement after losing the lease without claiming due work", async () => {
+    const now = new Date()
+    const attempts = Array.from({ length: 501 }, () => delivery())
+    const lastRetry = attempts[500]!
+    await prisma.gitHubWebhookRedelivery.createMany({
+      data: attempts.map((attempt) => ({
+        id: attempt.guid,
+        githubDeliveryId: BigInt(attempt.id),
+        event: attempt.event,
+        state: "waiting",
+        attempts: attempt === lastRetry ? 11 : 0,
+        retryAt: now,
+        expiresAt: new Date(now.getTime() + day),
+      })),
+    })
+    const recovery = dependencies([], { now: () => now })
+    const readBatch = vi.spyOn(prisma.gitHubWebhookRedelivery, "findMany")
+    const renew = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false)
+
+    await expect(redeliverGitHubWebhookDeliveries(recovery, { renew }, [])).resolves.toBe(false)
+
+    expect(readBatch).toHaveBeenCalledOnce()
+    expect(recovery.redeliver).not.toHaveBeenCalled()
+    expect(await prisma.gitHubWebhookRedelivery.count({ where: { attempts: { gt: 0 } } })).toBe(1)
+    expect(await redelivery(lastRetry.guid)).toMatchObject({ state: "waiting", attempts: 11 })
+  })
+
+  it("does not claim the last retry after losing the lease at the end of settlement", async () => {
+    const now = new Date()
+    const lastRetry = delivery()
+    await prisma.gitHubWebhookRedelivery.create({
+      data: {
+        id: lastRetry.guid,
+        githubDeliveryId: BigInt(lastRetry.id),
+        event: lastRetry.event,
+        state: "waiting",
+        attempts: 11,
+        retryAt: now,
+        expiresAt: new Date(now.getTime() + day),
+      },
+    })
+    const recovery = dependencies([], { now: () => now })
+    const updates = vi.spyOn(prisma.gitHubWebhookRedelivery, "updateMany")
+    function renew() {
+      return Promise.resolve(
+        !updates.mock.calls.some(([query]) => query.data.failureCode === "attempts_exhausted"),
+      )
+    }
+
+    await expect(redeliverGitHubWebhookDeliveries(recovery, { renew }, [])).resolves.toBe(false)
+
+    expect(recovery.redeliver).not.toHaveBeenCalled()
+    expect(await redelivery(lastRetry.guid)).toMatchObject({ state: "waiting", attempts: 11 })
+  })
+
+  it("does not claim a second delivery after the lease is lost while sending the first", async () => {
+    const now = new Date()
+    const first = delivery()
+    const lastRetry = delivery()
+    await prisma.gitHubWebhookRedelivery.createMany({
+      data: [first, lastRetry].map((attempt, index) => ({
+        id: attempt.guid,
+        githubDeliveryId: BigInt(attempt.id),
+        event: attempt.event,
+        state: "waiting",
+        attempts: index === 1 ? 11 : 0,
+        retryAt: new Date(now.getTime() - (2 - index) * minute),
+        expiresAt: new Date(now.getTime() + day),
+      })),
+    })
+    let hasLease = true
+    const recovery = dependencies([], {
+      now: () => now,
+      redeliver: () => {
+        hasLease = false
+        return Promise.resolve("requested")
+      },
+    })
+
+    await expect(
+      redeliverGitHubWebhookDeliveries(recovery, { renew: () => Promise.resolve(hasLease) }, []),
+    ).resolves.toBe(false)
+
+    expect(recovery.redeliver).toHaveBeenCalledExactlyOnceWith(first.id)
+    expect(await redelivery(first.guid)).toMatchObject({ state: "waiting", attempts: 1 })
+    expect(await redelivery(lastRetry.guid)).toMatchObject({ state: "waiting", attempts: 11 })
   })
 
   it("resumes a scan from its cursor and stops at the previous scan", async () => {

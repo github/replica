@@ -23,23 +23,27 @@ export async function redeliverGitHubWebhookDeliveries(
   { database, logger, now, redeliver }: GitHubWebhookRecoveryDependencies,
   lease: GitHubWebhookRecoveryLease,
   deliveredIds: string[],
-): Promise<void> {
+): Promise<boolean> {
   const currentTime = now()
   const staleBefore = new Date(currentTime.getTime() - webhookRecoveryLeaseMs)
-  await settleGitHubWebhookRedeliveries(database, {
+  const settled = await settleGitHubWebhookRedeliveries(database, {
     deliveredIds,
+    keepLease: lease.renew,
     maximumAttempts: maximumWebhookRedeliveryAttempts,
     now: currentTime,
     staleBefore,
   })
-  const claimed = await claimDueGitHubWebhookRedeliveries(database, {
-    limit: webhookRedeliveriesPerRun,
-    maximumAttempts: maximumWebhookRedeliveryAttempts,
-    now: currentTime,
-    staleBefore,
-  })
-  for (const redelivery of claimed) {
-    if (!(await lease.renew())) return
+  if (!settled) return false
+  for (let index = 0; index < webhookRedeliveriesPerRun; index += 1) {
+    if (!(await lease.renew())) return false
+    const claimTime = now()
+    const [redelivery] = await claimDueGitHubWebhookRedeliveries(database, {
+      limit: 1,
+      maximumAttempts: maximumWebhookRedeliveryAttempts,
+      now: claimTime,
+      staleBefore: new Date(claimTime.getTime() - webhookRecoveryLeaseMs),
+    })
+    if (!redelivery) break
     let failureCode: string | null = null
     try {
       if ((await redeliver(redelivery.githubDeliveryId)) === "unavailable") {
@@ -56,4 +60,5 @@ export async function redeliverGitHubWebhookDeliveries(
       retryAt: new Date(now().getTime() + backoffMs(redelivery.attempts)),
     })
   }
+  return true
 }

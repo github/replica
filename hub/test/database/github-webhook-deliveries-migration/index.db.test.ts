@@ -11,6 +11,75 @@ const migrationTestTimeoutMs = 120_000
 
 describe("GitHub webhook deliveries migration", () => {
   it(
+    "keeps existing receipts complete when adding processing status",
+    async () => {
+      const adminUrl = process.env.TEST_DATABASE_URL
+      if (!adminUrl) throw new Error("TEST_DATABASE_URL is required.")
+      const name = `replica_webhook_upgrade_${randomBytes(8).toString("hex")}`
+      const admin = new pg.Client({ connectionString: adminUrl })
+      await admin.connect()
+      let created = false
+      try {
+        await admin.query(`CREATE DATABASE ${pg.escapeIdentifier(name)}`)
+        created = true
+        const databaseUrl = new URL(adminUrl)
+        databaseUrl.pathname = name
+        const database = new pg.Client({ connectionString: databaseUrl.toString() })
+        await database.connect()
+        try {
+          const migrations = fileURLToPath(new URL("../../../schema/migrations/", import.meta.url))
+          const pending = "20261229090000_webhook_processing_completion"
+          const base = (await readdir(migrations, { withFileTypes: true }))
+            .filter((entry) => entry.isDirectory() && entry.name < pending)
+            .map(({ name }) => name)
+            .sort()
+          expect(base.at(-1)).toBe("20261228090000_learning_update_decisions")
+          for (const migrationName of base) {
+            const sql = await readFile(join(migrations, migrationName, "migration.sql"), "utf8")
+            if (migrationName === "20261104190000_entra_oidc_authentication") {
+              const statements = sql.split("\n")
+              await database.query(statements.slice(0, 2).join("\n"))
+              await database.query(statements.slice(2).join("\n"))
+            } else {
+              await database.query(sql)
+            }
+          }
+          const id = randomUUID()
+          const select = `SELECT id, event, payload_digest, created_at, updated_at
+                          FROM github_webhook_deliveries WHERE id = $1`
+          await database.query(
+            `INSERT INTO github_webhook_deliveries (id, event, payload_digest)
+             VALUES ($1, 'repository', $2)`,
+            [id, "a".repeat(64)],
+          )
+          const before = (await database.query(select, [id])).rows
+
+          await database.query(await readFile(join(migrations, pending, "migration.sql"), "utf8"))
+
+          expect((await database.query(select, [id])).rows).toEqual(before)
+          expect(
+            (
+              await database.query(
+                "SELECT processing_complete FROM github_webhook_deliveries WHERE id = $1",
+                [id],
+              )
+            ).rows,
+          ).toEqual([{ processing_complete: true }])
+        } finally {
+          await database.end()
+        }
+      } finally {
+        try {
+          if (created) await admin.query(`DROP DATABASE ${pg.escapeIdentifier(name)} WITH (FORCE)`)
+        } finally {
+          await admin.end()
+        }
+      }
+    },
+    migrationTestTimeoutMs,
+  )
+
+  it(
     "preserves the exact base and stores one receipt per delivery ID",
     async () => {
       const adminUrl = process.env.TEST_DATABASE_URL

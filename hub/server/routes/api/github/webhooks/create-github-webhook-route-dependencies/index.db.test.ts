@@ -8,6 +8,7 @@ import { runAdmissionTransaction } from "../../../../../domains/admission/run-ad
 import { runSessionRestoreTransaction } from "../../../../../domains/admission/run-session-restore-transaction"
 import { syncGitHubInstallationRepositories as syncBoundGitHubInstallationRepositories } from "../../../../../domains/admission/sync-github-installation-repositories"
 import type { GitHubWorkflowRunJob } from "../../../../../domains/github-builds/get-github-workflow-run-job-definition"
+import { recoverGitHubWebhookDeliveries } from "../../../../../domains/github-webhooks/recover-github-webhook-deliveries"
 import { createGitHubUserAuthenticationAdapter } from "../../../../../integrations/github/create-user-authentication-adapter"
 import { listInstallationRepositories } from "../../../../../integrations/github/list-installation-repositories"
 import { prisma } from "../../../../../integrations/prisma"
@@ -331,8 +332,9 @@ describe("createGitHubWebhookRouteDependencies()", () => {
       repository: { id: 1001, full_name: "untrusted/payload-name" },
       account: { id: 99, login: "untrusted-payload-account" },
     }
+    const delivery = deliveryFor(payload)
 
-    await expect(dependencies.handleEvent(event, payload, deliveryFor(payload))).resolves.toBe(true)
+    await expect(dependencies.handleEvent(event, payload, delivery)).resolves.toBe(true)
 
     expect(syncRepositories).toHaveBeenCalledOnce()
     await expect(
@@ -345,6 +347,32 @@ describe("createGitHubWebhookRouteDependencies()", () => {
     await expect(
       prisma.prototype.findUniqueOrThrow({ where: { id: history.prototypeId } }),
     ).resolves.toMatchObject({ currentBuildId: history.buildId })
+
+    const redeliver = vi.fn().mockResolvedValue("requested")
+    await recoverGitHubWebhookDeliveries({
+      appId: "123",
+      database: prisma,
+      installationId: "700",
+      listDeliveries: () =>
+        Promise.resolve({
+          deliveries: [
+            {
+              id: 42,
+              guid: delivery.id,
+              deliveredAt: new Date(),
+              statusCode: 0,
+              event,
+              installationId: 700,
+            },
+          ],
+          nextCursor: null,
+        }),
+      logger: { error: vi.fn(), warn: vi.fn() },
+      now: () => new Date(),
+      redeliver,
+    })
+    expect(redeliver).not.toHaveBeenCalled()
+    expect(await prisma.gitHubWebhookRedelivery.count({ where: { id: delivery.id } })).toBe(0)
   })
 
   it.each(["deleted", "transferred", "publicized", "privatized"])(
@@ -418,20 +446,121 @@ describe("createGitHubWebhookRouteDependencies()", () => {
     },
   )
 
-  it("retries a failed visibility sync without revoking access restored after its receipt", async () => {
-    const revisionId = await createProvider("github")
-    const repository = await createRepository(1001, "visibility-changed")
-    const member = await createMember({
-      provider: "github",
-      providerRevisionId: revisionId,
-      repositoryIds: [repository.id],
-      subject: "101",
-    })
+  it.each(["publicized", "transferred"])(
+    "recovers a failed repository %s sync without revoking restored access",
+    async (action) => {
+      const revisionId = await createProvider("github")
+      const repository = await createRepository(1001, "visibility-changed")
+      const member = await createMember({
+        provider: "github",
+        providerRevisionId: revisionId,
+        repositoryIds: [repository.id],
+        subject: "101",
+      })
+      const syncRepositories = vi
+        .fn(() =>
+          syncGitHubInstallationRepositories(prisma, () =>
+            Promise.resolve([
+              { ...installationRepository(repository), nameWithOwner: "team/live-provider-name" },
+            ]),
+          ),
+        )
+        .mockRejectedValueOnce(new Error("Installation snapshot unavailable."))
+      const dependencies = createGitHubWebhookRouteDependencies({
+        installationId: "700",
+        provider: githubProvider,
+        syncRepositories,
+        webhookSecret: "webhook-secret-for-tests",
+      })
+      const payload = {
+        action,
+        installation: { id: 700 },
+        repository: { id: 1001 },
+      }
+      const delivery = deliveryFor(payload)
+
+      await expect(dependencies.handleEvent("repository", payload, delivery)).rejects.toThrow(
+        "Installation snapshot unavailable.",
+      )
+      expect(await repositoryGrants(member.membershipId)).toEqual([])
+      await expect(restore(member.sessions[0]!.digest)).resolves.toBeNull()
+      expect(await prisma.gitHubWebhookDelivery.count({ where: { id: delivery.id } })).toBe(1)
+      if (action === "transferred") {
+        await syncGitHubInstallationRepositories(prisma, () =>
+          Promise.resolve([installationRepository(repository)]),
+        )
+      }
+      const refreshed = await signInWithGitHubAccess({
+        member,
+        repositories: [repository],
+        revisionId,
+        subject: 101,
+      })
+      expect(await repositoryGrants(member.membershipId)).toEqual([repository.id])
+
+      let now = new Date()
+      let redeliveryResult: boolean | undefined
+      const redeliver = vi.fn(async () => {
+        redeliveryResult = await dependencies.handleEvent("repository", payload, delivery)
+        return "requested" as const
+      })
+      const recovery = {
+        appId: "123",
+        database: prisma,
+        installationId: "700",
+        listDeliveries: () =>
+          Promise.resolve({
+            deliveries: [
+              {
+                id: 42,
+                guid: delivery.id,
+                deliveredAt: now,
+                statusCode: 502,
+                event: "repository",
+                installationId: 700,
+              },
+            ],
+            nextCursor: null,
+          }),
+        logger: { error: vi.fn(), warn: vi.fn() },
+        now: () => now,
+        redeliver,
+      }
+
+      await recoverGitHubWebhookDeliveries(recovery)
+
+      expect(redeliver).toHaveBeenCalledExactlyOnceWith(42)
+      expect(redeliveryResult).toBe(true)
+      expect(syncRepositories).toHaveBeenCalledTimes(2)
+      expect(await repositoryGrants(member.membershipId)).toEqual([repository.id])
+      await expect(restore(refreshed.sessionDigest)).resolves.toMatchObject({
+        membershipId: member.membershipId,
+      })
+      await expect(
+        prisma.repository.findUniqueOrThrow({ where: { id: repository.id } }),
+      ).resolves.toMatchObject({ nameWithOwner: "team/live-provider-name", removedAt: null })
+      expect(await prisma.gitHubWebhookDelivery.count()).toBe(1)
+      now = new Date(now.getTime() + 2 * 60_000)
+      await recoverGitHubWebhookDeliveries(recovery)
+      expect(redeliver).toHaveBeenCalledOnce()
+      await expect(
+        prisma.gitHubWebhookRedelivery.findUniqueOrThrow({ where: { id: delivery.id } }),
+      ).resolves.toMatchObject({ state: "succeeded", attempts: 1 })
+    },
+  )
+
+  it.each([
+    ["repository", "renamed"],
+    ["repository", "edited"],
+    ["installation_target", "renamed"],
+  ])("records %s %s only after sync so recovery can retry a timeout", async (event, action) => {
+    await createProvider("github")
+    const repository = await createRepository(1001, "old-name")
     const syncRepositories = vi
       .fn(() =>
         syncGitHubInstallationRepositories(prisma, () =>
           Promise.resolve([
-            { ...installationRepository(repository), nameWithOwner: "team/live-provider-name" },
+            { ...installationRepository(repository), nameWithOwner: "team/live-name" },
           ]),
         ),
       )
@@ -443,42 +572,78 @@ describe("createGitHubWebhookRouteDependencies()", () => {
       webhookSecret: "webhook-secret-for-tests",
     })
     const payload = {
-      action: "publicized",
+      action,
       installation: { id: 700 },
       repository: { id: 1001 },
+      account: { id: 99 },
     }
     const delivery = deliveryFor(payload)
 
-    await expect(dependencies.handleEvent("repository", payload, delivery)).rejects.toThrow(
+    await expect(dependencies.handleEvent(event, payload, delivery)).rejects.toThrow(
       "Installation snapshot unavailable.",
     )
-    expect(await repositoryGrants(member.membershipId)).toEqual([])
-    await expect(restore(member.sessions[0]!.digest)).resolves.toBeNull()
-    const receipt = await prisma.gitHubWebhookDelivery.findUniqueOrThrow({
-      where: { id: delivery.id },
+    expect(await prisma.gitHubWebhookDelivery.count({ where: { id: delivery.id } })).toBe(0)
+    let now = new Date()
+    let redeliveryResult: boolean | undefined
+    const redeliver = vi.fn(async () => {
+      redeliveryResult = await dependencies.handleEvent(event, payload, delivery)
+      return "requested" as const
     })
-    const refreshed = await signInWithGitHubAccess({
-      member,
-      repositories: [repository],
-      revisionId,
-      subject: 101,
-    })
-    expect(await repositoryGrants(member.membershipId)).toEqual([repository.id])
-
-    await expect(dependencies.handleEvent("repository", payload, delivery)).resolves.toBe(true)
-
-    expect(syncRepositories).toHaveBeenCalledTimes(2)
-    expect(await repositoryGrants(member.membershipId)).toEqual([repository.id])
-    await expect(restore(refreshed.sessionDigest)).resolves.toMatchObject({
-      membershipId: member.membershipId,
-    })
+    const recovery = {
+      appId: "123",
+      database: prisma,
+      installationId: "700",
+      listDeliveries: () =>
+        Promise.resolve({
+          deliveries: [
+            {
+              id: 42,
+              guid: delivery.id,
+              deliveredAt: now,
+              statusCode: 0,
+              event,
+              installationId: 700,
+            },
+          ],
+          nextCursor: null,
+        }),
+      logger: { error: vi.fn(), warn: vi.fn() },
+      now: () => now,
+      redeliver,
+    }
+    await recoverGitHubWebhookDeliveries(recovery)
+    expect(redeliver).toHaveBeenCalledExactlyOnceWith(42)
+    expect(redeliveryResult).toBe(true)
     await expect(
       prisma.repository.findUniqueOrThrow({ where: { id: repository.id } }),
-    ).resolves.toMatchObject({ nameWithOwner: "team/live-provider-name", removedAt: null })
+    ).resolves.toMatchObject({ nameWithOwner: "team/live-name" })
+
+    now = new Date(now.getTime() + 120_000)
+    await recoverGitHubWebhookDeliveries(recovery)
+    expect(redeliver).toHaveBeenCalledOnce()
     await expect(
-      prisma.gitHubWebhookDelivery.findUniqueOrThrow({ where: { id: delivery.id } }),
-    ).resolves.toEqual(receipt)
-    expect(await prisma.gitHubWebhookDelivery.count()).toBe(1)
+      prisma.gitHubWebhookRedelivery.findUniqueOrThrow({ where: { id: delivery.id } }),
+    ).resolves.toMatchObject({ state: "succeeded", attempts: 1 })
+
+    const changedPayload = { ...payload, account: { id: 100 } }
+    await expect(
+      dependencies.handleEvent(event, changedPayload, {
+        ...deliveryFor(changedPayload),
+        id: delivery.id,
+      }),
+    ).rejects.toThrow()
+
+    syncRepositories.mockRejectedValueOnce(new Error("Installation snapshot unavailable."))
+    const callsBeforeReplay = syncRepositories.mock.calls.length
+    const replay = await dependencies.handleEvent(event, payload, delivery).then(
+      () => null,
+      (error: unknown) => error,
+    )
+    if (syncRepositories.mock.calls.length > callsBeforeReplay) {
+      expect(replay).toMatchObject({ message: "Installation snapshot unavailable." })
+    } else {
+      expect(replay).toBeNull()
+    }
   })
 
   it("does not refresh metadata for malformed repository or installation target evidence", async () => {

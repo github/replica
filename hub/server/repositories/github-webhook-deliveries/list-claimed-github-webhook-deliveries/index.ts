@@ -8,7 +8,7 @@ export async function listClaimedGitHubWebhookDeliveries(
   if (ids.length === 0) return new Set()
   const claimed = await database.gitHubWebhookDelivery.findMany({
     select: { id: true },
-    where: { id: { in: ids } },
+    where: { id: { in: ids }, processingComplete: true },
   })
   return new Set(claimed.map(({ id }) => id))
 }

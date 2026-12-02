@@ -30,6 +30,7 @@ import { createDecisionRuntimeClient } from "./integrations/decision-runtime/cre
 import { logger } from "./integrations/pino/index.ts"
 import type { JobQueue } from "./integrations/bullmq/types.ts"
 import { isMissingDatabaseSchema } from "./integrations/prisma/is-missing-database-schema/index.ts"
+import { readSafePrismaErrorFields } from "./integrations/prisma/read-safe-prisma-error-fields/index.ts"
 import { runApi } from "./run-api/index.ts"
 import { setup } from "./scripts/setup/index.ts"
 import { startServerProcesses } from "./start-server-processes/index.ts"
@@ -502,7 +503,7 @@ try {
   }
 } catch (error) {
   logger.fatal(
-    readSafeErrorFields(error),
+    { ...readSafeErrorFields(error), ...readSafePrismaErrorFields(error) },
     error instanceof AuthenticationConfigurationError ||
       error instanceof PrivatePreviewConfigurationError ||
       error instanceof PrivatePreviewWriterConfigurationError ||

@@ -3,6 +3,7 @@ import { revokeGitHubRepositoryAccess } from "../../../../../domains/admission/r
 import { recordGitHubBranchDeletion } from "../../../../../domains/prototypes/record-github-branch-deletion/index.ts"
 import { prisma } from "../../../../../integrations/prisma/index.ts"
 import { claimGitHubWebhookDelivery } from "../../../../../repositories/github-webhook-deliveries/claim-github-webhook-delivery/index.ts"
+import { completeGitHubWebhookDelivery } from "../../../../../repositories/github-webhook-deliveries/complete-github-webhook-delivery/index.ts"
 import { findConnectedGitHubRepository } from "../../../../../repositories/repository-access/find-connected-github-repository/index.ts"
 import type { GitHubWebhookRouteDependencies } from "../types.ts"
 import {
@@ -114,7 +115,9 @@ export function createGitHubWebhookRouteDependencies(input: {
         const event = installationTargetEvent.safeParse(payload)
         if (!event.success) return false
         // Repository names include the account login; reload them by immutable GitHub ID.
-        return syncRepositories()
+        await syncRepositories()
+        await completeGitHubWebhookDelivery(prisma, receipt)
+        return true
       }
       if (name === "repository") {
         const event = repositoryEvent.safeParse(payload)
@@ -132,13 +135,16 @@ export function createGitHubWebhookRouteDependencies(input: {
               delivery: receipt,
               disconnect: change === "deleted" || change === "transferred",
               githubRepositoryIds: [event.data.repository.id],
+              syncAfterRevocation: change !== "deleted",
             },
             input.provider,
           )
         }
         if (change === "deleted") return true
         // A transfer can retain installation access, but cached user grants must be refreshed.
-        return syncRepositories()
+        await syncRepositories()
+        await completeGitHubWebhookDelivery(prisma, receipt)
+        return true
       }
       if (name === "installation") {
         const event = installationEvent.safeParse(payload)

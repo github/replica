@@ -52,6 +52,7 @@ describe("settleGitHubWebhookRedeliveries()", () => {
 
     await settleGitHubWebhookRedeliveries(prisma, {
       deliveredIds,
+      keepLease: () => Promise.resolve(true),
       maximumAttempts: 5,
       now,
       staleBefore: now,
@@ -86,5 +87,53 @@ describe("settleGitHubWebhookRedeliveries()", () => {
         expect((query.where.id as { in: string[] }).in.length).toBeLessThanOrEqual(500)
       }
     }
+  })
+
+  it("leaves incomplete receipts eligible for retry while settling completed receipts", async () => {
+    const now = new Date("2026-01-02T00:00:00Z")
+    const incompleteId = randomUUID()
+    const completeId = randomUUID()
+    await prisma.gitHubWebhookRedelivery.createMany({
+      data: [incompleteId, completeId].map((id, index) => ({
+        id,
+        githubDeliveryId: BigInt(index + 1),
+        event: "repository",
+        state: "waiting",
+        attempts: 1,
+        retryAt: now,
+        expiresAt: new Date("2026-01-03T00:00:00Z"),
+      })),
+    })
+    await prisma.gitHubWebhookDelivery.createMany({
+      data: [
+        {
+          id: incompleteId,
+          event: "repository",
+          payloadDigest: "a".repeat(64),
+          processingComplete: false,
+        },
+        {
+          id: completeId,
+          event: "repository",
+          payloadDigest: "b".repeat(64),
+          processingComplete: true,
+        },
+      ],
+    })
+
+    await settleGitHubWebhookRedeliveries(prisma, {
+      deliveredIds: [],
+      keepLease: () => Promise.resolve(true),
+      maximumAttempts: 5,
+      now,
+      staleBefore: now,
+    })
+
+    await expect(
+      prisma.gitHubWebhookRedelivery.findUniqueOrThrow({ where: { id: incompleteId } }),
+    ).resolves.toMatchObject({ state: "waiting", attempts: 1 })
+    await expect(
+      prisma.gitHubWebhookRedelivery.findUniqueOrThrow({ where: { id: completeId } }),
+    ).resolves.toMatchObject({ state: "succeeded", attempts: 1 })
   })
 })

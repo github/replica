@@ -10,12 +10,20 @@ export async function settleGitHubWebhookRedeliveries(
   database: Pick<PrismaClient, "gitHubWebhookDelivery" | "gitHubWebhookRedelivery">,
   {
     deliveredIds,
+    keepLease,
     maximumAttempts,
     now,
     staleBefore,
-  }: { deliveredIds: string[]; maximumAttempts: number; now: Date; staleBefore: Date },
-): Promise<void> {
+  }: {
+    deliveredIds: string[]
+    keepLease: () => Promise<boolean>
+    maximumAttempts: number
+    now: Date
+    staleBefore: Date
+  },
+): Promise<boolean> {
   for (let offset = 0; offset < deliveredIds.length; offset += batchSize) {
+    if (!(await keepLease())) return false
     await database.gitHubWebhookRedelivery.updateMany({
       data: { state: "succeeded", failureCode: null },
       where: {
@@ -26,6 +34,7 @@ export async function settleGitHubWebhookRedeliveries(
   }
   let after: string | undefined
   while (true) {
+    if (!(await keepLease())) return false
     const batch = await database.gitHubWebhookRedelivery.findMany({
       select: { id: true },
       where: { state: { in: [...active] }, ...(after ? { id: { gt: after } } : {}) },
@@ -35,7 +44,7 @@ export async function settleGitHubWebhookRedeliveries(
     if (batch.length === 0) break
     const received = await database.gitHubWebhookDelivery.findMany({
       select: { id: true },
-      where: { id: { in: batch.map(({ id }) => id) } },
+      where: { id: { in: batch.map(({ id }) => id) }, processingComplete: true },
     })
     if (received.length) {
       await database.gitHubWebhookRedelivery.updateMany({
@@ -49,10 +58,12 @@ export async function settleGitHubWebhookRedeliveries(
     after = batch[batch.length - 1]?.id
     if (batch.length < batchSize) break
   }
+  if (!(await keepLease())) return false
   await database.gitHubWebhookRedelivery.updateMany({
     data: { state: "failed", failureCode: "window_expired" },
     where: { expiresAt: { lte: now }, state: { in: [...active] } },
   })
+  if (!(await keepLease())) return false
   await database.gitHubWebhookRedelivery.updateMany({
     data: { state: "failed", failureCode: "attempts_exhausted" },
     where: {
@@ -63,4 +74,5 @@ export async function settleGitHubWebhookRedeliveries(
       ],
     },
   })
+  return true
 }
