@@ -68,6 +68,7 @@ type Entry = MissingPrototypeServer & {
   context: CanvasContext
   prototype: CanvasServer
   agentCommands: AgentCommands
+  connectionIntent?: symbol
   connecting?: boolean
   closed?: boolean
 }
@@ -1127,6 +1128,7 @@ export async function registerPrototypeCanvas(
           let input = suppliedInput
           const restoringConnection = !suppliedInput.prototypeUrl && existing?.kind !== "prototype"
           const previousContext = existing?.context
+          const previousIntent = existing?.connectionIntent
           if (!suppliedInput.prototypeUrl) {
             try {
               input = {
@@ -1164,13 +1166,17 @@ export async function registerPrototypeCanvas(
             // A delayed restore must not replace a connection selected during discovery.
             if (
               current &&
-              (current !== existing || current.context !== previousContext || current.connecting)
+              (current !== existing ||
+                current.context !== previousContext ||
+                current.connectionIntent !== previousIntent ||
+                current.connecting)
             )
               return openResult(current)
             if (existing?.closed)
               throw new CanvasError("canvas_not_open", "The setup panel was closed.")
           }
           let entry = existing
+          let created = false
           if (!entry) {
             let devServer
             try {
@@ -1209,7 +1215,7 @@ export async function registerPrototypeCanvas(
                 ...missing,
                 devServer,
                 kind: "missing",
-                input,
+                input: suppliedInput,
                 contextOptions,
                 connection,
                 context,
@@ -1222,23 +1228,25 @@ export async function registerPrototypeCanvas(
               await Promise.all([missing.close(), devServer?.release()])
               throw error
             }
-            if (restoringConnection && servers.has(ctx.instanceId)) {
+            if (servers.has(ctx.instanceId)) {
               await closeEntry(entry)
-              return openResult(requireOpenEntry(ctx.instanceId))
+              entry = requireOpenEntry(ctx.instanceId)
+              if (restoringConnection) return openResult(entry)
+            } else {
+              servers.set(ctx.instanceId, entry)
+              created = true
             }
-            servers.set(ctx.instanceId, entry)
           }
           try {
             if (rejectedSavedConnection) entry.rejectSavedConnection()
             if (input.prototypeUrl) {
-              const result = await activatePrototype(entry, input, false)
-              if (!result.connected && entry.kind === "missing") entry.disconnect()
+              await activatePrototype(entry, input, false, restoringConnection)
             } else if (entry.kind === "missing") {
               entry.input = input
             }
             return openResult(entry)
           } catch (error) {
-            if (!existing) {
+            if (created && servers.get(ctx.instanceId) === entry) {
               servers.delete(ctx.instanceId)
               await closeEntry(entry)
             }
@@ -1294,6 +1302,7 @@ export async function registerPrototypeCanvas(
     if (typeof prototypeUrl !== "string")
       throw new CanvasError("connect_failed", "prototypeUrl must be a valid HTTP or HTTPS URL.")
     const result = await activatePrototype(entry, { ...entry.input, prototypeUrl }, true)
+    if (!result) throw new CanvasError("prototype_connecting", "A newer connection was selected.")
     if (!result.connected) {
       throw new CanvasError("prototype_unavailable", result.message)
     }
@@ -1304,11 +1313,23 @@ export async function registerPrototypeCanvas(
     entry: Entry,
     input: PrototypeInput,
     persist: boolean,
-  ): Promise<{ connected: false; message: string } | { connected: true; prototypeUrl: string }> {
+    restoring = false,
+  ): Promise<
+    { connected: false; message: string } | { connected: true; prototypeUrl: string } | undefined
+  > {
     if (entry.connecting) {
+      if (restoring) return
       throw new CanvasError("prototype_connecting", "This panel is already connecting.")
     }
-    entry.connecting = true
+    const intent = Symbol()
+    entry.connectionIntent = intent
+    if (!restoring) entry.connecting = true
+
+    function isCurrent() {
+      if (entry.closed) throw new CanvasError("canvas_not_open", "The setup panel was closed.")
+      return entry.connectionIntent === intent
+    }
+
     try {
       const context = await createCanvasContext({
         ...input,
@@ -1316,19 +1337,25 @@ export async function registerPrototypeCanvas(
       })
       const { normalizedUrl } = context
       if (!normalizedUrl) throw new Error("prototypeUrl must be a valid HTTP or HTTPS URL.")
+      if (!isCurrent()) return
       const status = await checkServer(normalizedUrl)
-      if (entry.closed) throw new CanvasError("canvas_not_open", "The setup panel was closed.")
+      if (!isCurrent()) return
       if (!status.available) {
+        if (!persist && entry.kind === "missing") entry.disconnect()
         return { connected: false, message: status.message }
       }
-      async function saveConnection() {
-        if (entry.closed) {
-          throw new CanvasError("canvas_not_open", "The setup panel was closed.")
-        }
-        if (persist) await entry.connection.save(input)
-        if (entry.closed) {
-          throw new CanvasError("canvas_not_open", "The setup panel was closed.")
-        }
+      const save = persist
+        ? async () => {
+            if (isCurrent()) await entry.connection.save(input)
+          }
+        : undefined
+      function commit() {
+        if (!isCurrent()) return false
+        entry.input = input
+        entry.context = context
+        entry.kind = "prototype"
+        entry.connect(entry.prototype.url)
+        return true
       }
       if (
         entry.context.stateId !== context.stateId ||
@@ -1336,20 +1363,19 @@ export async function registerPrototypeCanvas(
         entry.context.name !== context.name ||
         entry.context.improvementThreadsSample !== context.improvementThreadsSample
       ) {
-        await entry.prototype.setContext(context, saveConnection)
+        // Check the intent at the renderer swap, after the replacement proxy is ready.
+        if (!(await entry.prototype.setContext(context, { save, commit }))) return
       } else {
-        await saveConnection()
+        await save?.()
+        if (!commit()) return
       }
       if (entry.closed) throw new CanvasError("canvas_not_open", "The setup panel was closed.")
-      entry.input = input
-      entry.context = context
-      entry.kind = "prototype"
-      entry.connect(entry.prototype.url)
       return { prototypeUrl: normalizedUrl, connected: true }
     } catch (error) {
+      if (restoring && !entry.closed && entry.connectionIntent !== intent) return
       throw toCanvasError("connect_failed", error)
     } finally {
-      entry.connecting = false
+      if (!restoring) entry.connecting = false
     }
   }
 

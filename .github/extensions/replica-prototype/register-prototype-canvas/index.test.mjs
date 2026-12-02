@@ -2218,4 +2218,110 @@ esac
       }
     })
   })
+
+  for (const { name, available, savedStatus } of [
+    {
+      name: "connects an explicit URL despite a late saved preview failure",
+      available: true,
+      savedStatus: { available: false, message: "Saved server unavailable." },
+    },
+    {
+      name: "reports an unavailable explicit URL despite a late saved preview success",
+      available: false,
+      savedStatus: { available: true },
+    },
+  ]) {
+    it(name, { timeout: 10_000 }, async (t) => {
+      await withContext(async (context) => {
+        const savedUrl = "http://127.0.0.1:5173/saved"
+        const route = "/selected/route?mode=preview#section"
+        const selectedUrl = `http://127.0.0.1:4321${route}`
+        const connection = prototypeConnection(context.sessionWorkspacePath, context.repositoryPath)
+        await connection.save({ prototypeUrl: savedUrl })
+
+        const checkingSaved = Promise.withResolvers()
+        const savedReadiness = Promise.withResolvers()
+        const finishRestore = () => savedReadiness.resolve(savedStatus)
+        t.signal.addEventListener("abort", finishRestore, { once: true })
+        let discoverSaved = false
+        let selectedAvailable = available
+        const unavailableMessage = "Selected server unavailable."
+        const canvas = await register(
+          context,
+          [],
+          async (url) => {
+            if (url === savedUrl) {
+              checkingSaved.resolve(true)
+              return savedReadiness.promise
+            }
+            assert.equal(url, selectedUrl)
+            return { available: selectedAvailable, message: unavailableMessage }
+          },
+          {},
+          () => {},
+          async () => ({
+            servers: discoverSaved
+              ? [{ url: new URL("/", savedUrl).href, command: "node", pid: 123 }]
+              : [],
+            warnings: [],
+          }),
+        )
+        const ctx = {
+          instanceId: "pending-saved-preview",
+          sessionId: "test-session",
+          session: { workingDirectory: context.repositoryPath },
+        }
+        const connect = canvas.actions.find((action) => action.name === "connect_prototype")
+        const select = () => connect.handler({ ...ctx, input: { prototypeUrl: selectedUrl } })
+        let restoring
+        try {
+          const opened = await canvas.open(ctx)
+          assert.equal(opened.status, "Ready to connect")
+
+          discoverSaved = true
+          restoring = canvas.open({ ...ctx, input: { improvementThreadsSample: false } })
+          assert.equal(
+            await Promise.race([checkingSaved.promise, restoring.then(() => false)]),
+            true,
+            "Expected the verified saved URL to be checked before the explicit selection.",
+          )
+
+          if (available) {
+            assert.deepEqual(await select(), { connected: true, prototypeUrl: selectedUrl })
+          } else {
+            await assert.rejects(select(), {
+              code: "prototype_unavailable",
+              message: unavailableMessage,
+            })
+          }
+          const assertSelection = async () => {
+            const { config } = await readRenderer(opened.url)
+            assert.equal(config.prototypeUrl, available ? selectedUrl : null)
+            if (available) {
+              const { pathname, search, hash } = new URL(config.previewUrl)
+              assert.equal(`${pathname}${search}${hash}`, route)
+            } else {
+              assert.equal(config.previewUrl, undefined)
+            }
+            assert.equal((await connection.read()).prototypeUrl, available ? selectedUrl : savedUrl)
+          }
+          await assertSelection()
+
+          finishRestore()
+          assert.equal((await restoring).url, opened.url)
+          await assertSelection()
+
+          if (!available) {
+            selectedAvailable = true
+            assert.deepEqual(await select(), { connected: true, prototypeUrl: selectedUrl })
+            assert.equal((await readRenderer(opened.url)).config.prototypeUrl, selectedUrl)
+          }
+        } finally {
+          finishRestore()
+          await restoring?.catch(() => {})
+          await canvas.onClose(ctx)
+        }
+      })
+    })
+  }
 })

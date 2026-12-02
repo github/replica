@@ -82,7 +82,7 @@ Use the existing browser workflow for rendered checks. Source and jsdom tests do
 
 ## Contributor workflow
 
-Frontend source stays under `client/application/prototype-canvas/`, with startup code in `application/start-prototype-canvas/` and the preview bridge in `application/prototype-preview-bridge/`. The **Prototype canvas / Server connection** stories use the real preview shell with isolated fixtures for discovery, startup, and unverified saved previews. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
+Frontend source stays under `client/application/prototype-canvas/`, with startup code in `application/start-prototype-canvas/` and the preview bridge in `application/prototype-preview-bridge/`. The **Prototype canvas / Server connection** stories use the real preview shell with isolated fixtures for discovery, startup, and unverified saved previews. The **Prototype canvas / Preview frame** story shows the health-check alert while the preview stays open. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
 
 Extension commands and local servers live under `.github/extensions/replica-prototype/`. Edit their TypeScript `.mts` files, then regenerate the committed `.mjs` files. Installed users run those generated files without installing Hub's dependencies.
 

@@ -14,7 +14,6 @@ import { AppDialogs } from "@features/prototype-canvas-dialogs"
 import { BrowserBar } from "@components/prototype-browser-bar"
 import { ControlsPanel } from "@components/prototype-controls-panel"
 import type { ControlsPanelLayout } from "@components/prototype-controls-panel/types"
-import { HubAlert } from "@components/hub-alert"
 import { PrototypeCanvasHubPanel } from "@features/prototype-canvas-hub-panel"
 import { copy } from "@utils/prototype-canvas/en"
 import { request } from "@utils/prototype-canvas-request"
@@ -34,6 +33,7 @@ import { useShareIntent } from "@hooks/use-canvas-share-intent"
 import { useShareLinks } from "@hooks/use-canvas-share-links"
 import { controlsStatus } from "@utils/prototype-controls-status"
 
+import { CanvasPreviewFrame } from "./preview-frame"
 import { ServerConnectionShell } from "./server-connection"
 import { requestConnection } from "./server-connection/request-connection"
 import "./styles.css"
@@ -298,26 +298,14 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
           }}
         />
 
-        <iframe
-          key={frameKey}
-          ref={frameRef}
-          className="prototype-frame"
+        <CanvasPreviewFrame
+          frameKey={frameKey}
+          frameRef={frameRef}
           title={copy.prototypeFrameTitle(config.name)}
-          src={source}
-          style={{
-            colorScheme: appearance,
-            backgroundColor: "var(--hub-canvas-default)",
-          }}
+          source={source}
+          appearance={appearance}
+          healthError={healthError}
         />
-
-        {healthError ? (
-          <HubAlert
-            className="canvas-shell__health"
-            variant="critical"
-            layout="compact"
-            title={healthError}
-          />
-        ) : null}
 
         <PrototypeCanvasHubPanel
           config={config}

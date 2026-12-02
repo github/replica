@@ -456,7 +456,7 @@ export async function startCanvasServer(
       source,
     })
   }
-  let previewUpdate = Promise.resolve()
+  let previewUpdate = Promise.resolve(true)
   try {
     if (context.normalizedUrl) preview = await connectPreview(context.normalizedUrl)
   } catch (error) {
@@ -465,7 +465,10 @@ export async function startCanvasServer(
   }
   return {
     url,
-    setContext(nextContext: CanvasContext, beforeChange?: () => Promise<void>) {
+    setContext(
+      nextContext: CanvasContext,
+      transition?: { save?: () => Promise<void>; commit: () => boolean },
+    ) {
       // Each caller receives its own failure; a failed transition must not block later retries.
       previewUpdate = previewUpdate
         .catch(() => {})
@@ -481,18 +484,21 @@ export async function startCanvasServer(
               : upstream
                 ? await connectPreview(upstream.href)
                 : undefined
+          let committed = false
           try {
             // Validate the replacement proxy before changing the saved connection.
-            await beforeChange?.()
-          } catch (error) {
-            if (nextPreview !== previous) await nextPreview?.close()
-            throw error
+            await transition?.save?.()
+            committed = transition?.commit() ?? true
+          } finally {
+            if (!committed && nextPreview !== previous) await nextPreview?.close()
           }
+          if (!committed) return false
           options.agentCommands?.close()
           context = nextContext
           preview = nextPreview
           hubConnection.invalidate()
           if (previous !== nextPreview) await previous?.close()
+          return true
         })
       return previewUpdate
     },

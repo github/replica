@@ -221,7 +221,7 @@ Open the `replica-prototype` canvas with a stable instance ID. Omit the input to
 }
 ```
 
-Without `prototypeUrl`, a new panel restores a saved connection for this session and checkout only if discovery finds a server with the same origin. If discovery cannot verify the saved server, the shell explains why it did not open the preview and offers any available servers or start options for this checkout. An explicit URL takes precedence and can still open a running preview from another worktree.
+Without `prototypeUrl`, a new panel restores a saved connection for this session and checkout only if discovery finds a server with the same origin. If discovery cannot verify the saved server, the shell explains why it did not open the preview and offers any available servers or start options for this checkout. An explicit URL can open a running preview from another worktree. Selecting an explicit URL cancels an in-progress restore, even if the selected server is unavailable.
 
 The scan uses `lsof` to find listening processes in the current checkout or its subdirectories. It excludes other worktrees and Copilot's own canvas servers, then checks loopback HTTP URLs for an HTML response. Results show the URL, process name, and PID so you can choose a server. IPv4 and IPv6 loopback addresses are displayed as `localhost`; connecting still uses the detected address. **Connect** checks the selection again and opens the preview in the same panel.
 
