@@ -26,7 +26,7 @@ const data: PrototypeManagementPageData = {
   repositoryChoices: {
     repositories: [githubPrototype, githubEmpty],
     path: "/repositories/2001/prototypes/manage?props_at=data.repositoryChoices",
-    loadingLabel: "Loading repositories...",
+    loadingLabel: "Loading repositories…",
     errorLabel: "Hub could not load all repository choices.",
     retryLabel: "Retry repository choices",
     failed: false,
@@ -43,7 +43,7 @@ const data: PrototypeManagementPageData = {
       "No branches available to add. When you create a new branch, it will appear here so you can add it to Hub.",
     candidateCheckFailed: false,
     candidateCheckFailedLabel: "Hub could not check which branches you can add.",
-    candidateLoadingLabel: "Checking branches you can add...",
+    candidateLoadingLabel: "Checking branches you can add…",
     candidateRetryLabel: "Retry branch check",
     candidateDataPath: "/repositories/2001/prototypes/manage?props_at=data.management",
     candidatePage: 1,

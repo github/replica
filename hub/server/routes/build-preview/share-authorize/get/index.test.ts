@@ -134,9 +134,9 @@ describe("get()", () => {
       expect(response.status).toBe(303)
       expect(response.headers.location).toBe("/checkout?step=shipping#address")
       expect(response.headers["set-cookie"]?.[0]).toMatch(
-        /^replica_share_preview=.+; Path=\/; HttpOnly; SameSite=None; Secure; Expires=/,
+        /^__Host-replica_share_preview=.+; Path=\/; HttpOnly; SameSite=None; Secure; Expires=/,
       )
-      expect(response.headers["set-cookie"]?.[0]).not.toContain("replica_preview=")
+      expect(response.headers["set-cookie"]?.[0]).not.toContain("-replica_preview=")
       expect(response.headers["set-cookie"]?.[0]).not.toContain("hub_session=")
       expect(response.headers["cache-control"]).toBe("private, no-store")
       expect(readAvailableLink).toHaveBeenCalledWith(shareLinkId, buildId)

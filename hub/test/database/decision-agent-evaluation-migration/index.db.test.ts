@@ -24,7 +24,7 @@ it("adds bounded content-free agent evaluation reservations to the exact decisio
     try {
       const hubRoot = fileURLToPath(new URL("../../../", import.meta.url))
       const migrationsRoot = join(hubRoot, "schema/migrations")
-      const migration = "20261219120000_decision_agent_evaluations"
+      const migration = "20261201174500_decision_agent_evaluations"
       const base = (await readdir(migrationsRoot, { withFileTypes: true }))
         .filter((entry) => entry.isDirectory() && entry.name < migration)
         .map((entry) => entry.name)

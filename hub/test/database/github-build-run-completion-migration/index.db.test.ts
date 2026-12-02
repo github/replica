@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest"
 
 const migrationTestTimeoutMs = 120_000
 // Last migration at the exact base, 1cf8ab2c63e931ca8034f7e4fd637a06e281f7bc.
-const baseMigration = "20261217120000_github_recovery_ordering"
+const baseMigration = "20261201173500_github_recovery_ordering"
 
 describe("GitHub Build run completion migration", () => {
   it(

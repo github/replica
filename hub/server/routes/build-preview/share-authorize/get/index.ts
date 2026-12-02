@@ -53,9 +53,6 @@ export function get(
             preview.encryptionKey,
           ),
           expiresAt,
-          secure:
-            new URL(preview.previewBaseOrigin).protocol === "https:" ||
-            new URL(preview.previewBaseOrigin).hostname.endsWith(".localhost"),
         }),
       )
       response.redirect(303, destination)

@@ -83,9 +83,6 @@ export function get(dependencies: BuildPreviewRouteDependencies): RequestHandler
             grant.target === "template",
           ),
           expiresAt,
-          secure:
-            new URL(dependencies.previewBaseOrigin).protocol === "https:" ||
-            new URL(dependencies.previewBaseOrigin).hostname.endsWith(".localhost"),
         }),
       )
       response.redirect(303, destination)

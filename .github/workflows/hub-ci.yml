@@ -14,7 +14,7 @@ defaults:
 
 jobs:
   check:
-    name: Hub ${{ matrix.command == 'test' && 'unit tests' || matrix.command == 'test:database' && 'database tests' || matrix.command }}${{ matrix.node == 26 && ' (Node 26)' || '' }}
+    name: Hub ${{ matrix.command == 'test' && 'unit tests' || matrix.command == 'test:database' && 'database tests' || matrix.command }}${{ startsWith(matrix.postgres, '17') && ' (PostgreSQL 17)' || '' }}${{ matrix.node == 26 && ' (Node 26)' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -22,9 +22,15 @@ jobs:
       matrix:
         node: [24, 26]
         command: [lint, typecheck, test, build, storybook:build, "db:validate", "test:database"]
+        postgres: [18.6-bookworm]
+        include:
+          # Hub supports PostgreSQL 17 and 18; keep the minimum major covered.
+          - node: 24
+            command: "test:database"
+            postgres: 17.12-bookworm
     services:
       postgres:
-        image: ${{ matrix.command == 'test:database' && 'postgres:18.6-bookworm' || '' }}
+        image: ${{ matrix.command == 'test:database' && format('postgres:{0}', matrix.postgres) || '' }}
         env:
           POSTGRES_USER: replica
           POSTGRES_PASSWORD: replica
@@ -49,6 +55,13 @@ jobs:
             packages/learning/package-lock.json
       - run: npm ci --engine-strict
       - run: npm ci --prefix ../packages/learning --ignore-scripts --engine-strict
+      - name: Check committed migrations match the schema
+        if: matrix.command == 'test:database'
+        run: |
+          psql "postgresql://replica:replica@127.0.0.1:5432/postgres" -c 'CREATE DATABASE prisma_shadow'
+          npm run db:drift
+        env:
+          SHADOW_DATABASE_URL: postgresql://replica:replica@127.0.0.1:5432/prisma_shadow
       - run: npm run ${{ matrix.command }}
         env:
           TEST_DATABASE_URL: ${{ matrix.command == 'test:database' && 'postgresql://replica:replica@127.0.0.1:5432/postgres' || '' }}

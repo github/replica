@@ -21,6 +21,7 @@ export async function revokeGitHubRepositoryAccess(
     githubRepositoryIds: number[] | "all"
     githubUserId?: number
     delivery?: GitHubWebhookDelivery
+    syncAfterRevocation?: boolean
   },
   provider: { configurationDigest: string; revision: number },
 ) {
@@ -30,7 +31,14 @@ export async function revokeGitHubRepositoryAccess(
         await lockRepositoryAdministrationChanges(transaction)
         await lockSessionAuthorityChanges(transaction)
         await requireCurrentGitHubInstallation(transaction, provider)
-        if (input.delivery && !(await claimGitHubWebhookDelivery(transaction, input.delivery))) {
+        if (
+          input.delivery &&
+          !(await claimGitHubWebhookDelivery(
+            transaction,
+            input.delivery,
+            !input.syncAfterRevocation,
+          ))
+        ) {
           return
         }
         const { changedAt } = await advanceGitHubRepositoryAccessState(transaction)

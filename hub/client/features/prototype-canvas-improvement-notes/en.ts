@@ -1,6 +1,6 @@
 export const copy = {
   title: "Pick & polish",
-  localAuthor: "Local author",
+  localAuthor: "Local user",
   bridgeUnavailable:
     "Annotation needs the updated Replica preview bridge. Reconnect or reload the preview after updating the canvas.",
   sourceUnavailable:
@@ -13,7 +13,7 @@ export const copy = {
   regionSmall: "Choose a larger region, at least 8 preview pixels wide and high.",
   add: "Add improvement note",
   label: "What should change?",
-  placeholder: "Describe the improvement you want Copilot to make...",
+  placeholder: "Describe the improvement you want Copilot to make…",
   save: "Save note",
   cancel: "Cancel",
   discard: "Discard draft",
@@ -24,7 +24,7 @@ export const copy = {
   previewUnavailable: "The preview selection is unavailable. Try selecting the target again.",
   routeUnavailable: "This note's saved route cannot be opened in this preview.",
   saved: "Note added.",
-  storageLoading: "Loading your notes...",
+  storageLoading: "Loading your notes…",
   branchChanged: "The prototype branch changed. Close this draft and select the target again.",
   workChanged: "The open improvements changed while syncing. Review them and select Fix all again.",
   closeComposer: "Close note composer",

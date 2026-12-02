@@ -182,7 +182,7 @@ describe("ControlsPanel()", () => {
     const failed = { ...ready, scopes: [scopeProjection(controller)] }
     const onDiagnose = vi.fn(() => Promise.resolve())
     const view = render(<Example state={{ ...failed, loading: true }} onDiagnose={onDiagnose} />)
-    expect(screen.getByText("Connecting options...")).toBeVisible()
+    expect(screen.getByText("Connecting options…")).toBeVisible()
     expect(screen.queryByText(technical)).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Fix with Copilot" })).not.toBeInTheDocument()
     expect(onDiagnose).not.toHaveBeenCalled()

@@ -66,9 +66,9 @@ while IFS= read -r path; do
   [ -f "$path" ] || continue
 
   case "$path" in
-    *.rb | *.rake | *.ru | *.js | *.jsx | *.mjs | *.ts | *.tsx | *.css | *.scss | \
-      *.sh | *.bash | *.zsh | *.yml | *.yaml | *.erb | *.props | \
-      Gemfile | */Gemfile | Rakefile | */Rakefile | Dockerfile | */Dockerfile | \
+    *.js | *.jsx | *.mjs | *.ts | *.tsx | *.css | *.scss | \
+      *.sh | *.bash | *.zsh | *.yml | *.yaml | *.props | \
+      Dockerfile | */Dockerfile | \
       bin/* | */bin/*)
       comments=$(
         awk '

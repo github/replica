@@ -17,7 +17,7 @@ const listedGrants = z.array(
 )
 const purposes = ["review", "instruction"] as const
 const basis =
-  "A repository administrator allowed Hub to learn from Pick & Polish notes agents send."
+  "A repository administrator allowed Hub to learn from Pick & polish notes agents send."
 
 export async function changePickAndPolishConsent(input: {
   actor: string

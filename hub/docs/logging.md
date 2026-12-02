@@ -16,6 +16,8 @@ log("info", "Build imported", { buildId })
 
 Keep messages short and static. Pass data as structured fields, not message text. Redaction matches keys; it cannot detect secrets in free text, including messages and stacks.
 
+Fatal runtime records include a bounded error type and, when available, an error code and Prisma's underlying database code. They exclude raw errors, stacks, and provider metadata. Known configuration errors still name the setting operators must correct.
+
 In handlers, use `request.log.info({ buildId }, "Build imported")` to include the request ID, or pass `request.log` as the fourth argument to `log()`.
 
 Follow the [import boundaries](backend-architecture.md#import-boundaries). Repositories and other integrations must receive a logger rather than import Pino's shared instance. Never put payloads in `logger.child()` or `setBindings()`: those fields bypass sanitization.

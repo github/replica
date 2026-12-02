@@ -30,7 +30,7 @@ describe("local Build pipeline migration", () => {
         try {
           const hubRoot = fileURLToPath(new URL("../../../", import.meta.url))
           const migrationDirectory = join(hubRoot, "schema/migrations")
-          const localBuildMigration = "20261202120000_local_build_pipeline"
+          const localBuildMigration = "20261201160500_local_build_pipeline"
           const base = await mkdtemp(join(tmpdir(), "replica-local-build-migrations-"))
           onTestFinished(() => rm(base, { recursive: true, force: true }))
           const baseMigrationsDirectory = join(base, "migrations")

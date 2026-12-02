@@ -5,7 +5,7 @@ import { enqueueRecoverableJob } from "../../../integrations/bullmq/enqueue-reco
 import { exportPublicShareJob } from "../jobs/export-public-share.ts"
 
 /**
- * Enqueues one link's export work with a stable job ID. A finished or exhausted job is replaced,
+ * Enqueues one link's export work with a stable job ID. A finished or exhausted job is retried,
  * and a queued or running one is kept, because each run reads the link's latest saved state.
  */
 export async function enqueuePublicShareExport(

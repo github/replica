@@ -4,9 +4,11 @@ Hub imports Builds from selected GitHub Actions workflows in connected prototype
 
 ## Requirements
 
-The Hub that imports a repository's Builds is the Hub whose GitHub App is installed on that repository. The App needs **Actions: read** and **Contents: read** and must subscribe to the **Workflow runs**, **Workflow jobs**, **Push**, and **Branch or tag deletion** webhook events. Hub imports only `push` runs of selected workflows in connected repositories, not pull request, `workflow_dispatch`, or `workflow_run` triggered runs. To exclude tag runs, each selected workflow must restrict its trigger to branches. The installer branch is excluded. Imports never create repositories.
+The Hub that imports a repository's Builds is the Hub whose GitHub App is installed on that repository. The App needs **Actions: read**, **Contents: write**, and **Pull requests: write**, plus **Members: read** for organization installations. Subscribe to **Push**, **Branch or tag deletion**, **Workflow run**, **Workflow job**, **Installation target**, **Repository**, **Member**, **Membership**, **Organization**, and **Team** webhook events. The [setup requirements](../client/utils/github-app-requirements/index.ts) list the permissions and subscriptions checked by Hub. GitHub sends installation lifecycle events automatically.
 
-Create the App manually and connect it with the `setup:post` wizard. If the App was created before these settings were required, open its **Permissions & events** settings, confirm **Actions: read** and **Contents: read**, select these four events under **Subscribe to events**, and save. If either permission was added, each installation must accept the updated permissions.
+Hub imports only `push` runs of selected workflows in connected repositories, not pull request, `workflow_dispatch`, or `workflow_run` triggered runs. To exclude tag runs, each selected workflow must restrict its trigger to branches. The installer branch is excluded. Imports never create repositories.
+
+Create the App manually and connect it with the `setup:post` wizard. If the App was created before these settings were required, open its **Permissions & events** settings, confirm the permissions above, select the listed events under **Subscribe to events**, and save. Each installation must accept any updated permissions.
 
 Webhooks give the fastest import. Without webhook reachability, [recovery](#recovery) still imports retained artifacts by polling, typically within about five minutes after Hub is available. Workflows do not contact Hub directly or need publishing credentials.
 
@@ -120,7 +122,7 @@ sequenceDiagram
 
 For connected repositories, the webhook queues `workflow_run` (`requested`, `in_progress`, `completed`) and every completed `workflow_job`, because job events are the earliest signal that the dist artifact exists. Intake makes no GitHub provider requests before acknowledging delivery. The import worker reads GitHub's run record, rejects ineligible events and branches before loading configuration, then checks the selected caller path. `workflow_run.completed` arrives only after every job, including screenshots, so it cannot provide early preview availability.
 
-The route enqueues before recording the delivery receipt. A queue failure therefore leaves the delivery unrecorded, so [recovery](#recovery) can redeliver it. Each delivery gets its own job ID, so an event that arrives while an earlier import of the same run is active still triggers another pass.
+The API reuses one import queue client until shutdown. The route enqueues before recording the delivery receipt. A queue failure therefore leaves the delivery unrecorded, so [recovery](#recovery) can redeliver it. Each delivery gets its own job ID, so an event that arrives while an earlier import of the same run is active still triggers another pass. A same-ID redelivery keeps queued or active work but retries finished or exhausted work, even if a receipt already exists. Imports must therefore remain idempotent; a receipt does not mean the worker completed the import.
 
 ## Import worker
 
@@ -220,7 +222,7 @@ GitHub does not retry failed webhook deliveries, so scheduled jobs recover misse
 | Every 5 minutes  | `retry-github-builds-awaiting-import` | Re-enqueues queued or running Builds, successful Builds whose final author or screenshot pass is still owed, and failed Builds whose author lookup is still owed. |
 | Every 15 minutes | `reconcile-github-installation`       | Refreshes the installation's repository list.                                                                                                                     |
 
-Webhook redelivery covers deliveries from the past three days, the limit of GitHub's delivery history. It retries unrecorded deliveries with status 0, 401, 403, 404, 429, or 5xx, including access-removal events rejected during an authentication or routing outage. A lease lets one worker run at a time. Each missed delivery is retried at most 12 times, with backoff from one minute to one hour, and settled records are removed after 30 days. Redelivery cannot help while Hub is unreachable; discovery and retry then import the Build once Hub is back, as long as its artifact has not expired.
+Webhook redelivery covers deliveries from the past three days, the limit of GitHub's delivery history. It retries incomplete or unrecorded deliveries with status 0, 401, 403, 404, 429, or 5xx, including access-removal events rejected during an authentication or routing outage. A lease lets one worker reserve deliveries at a time. If it loses the lease before recording dispatch, another worker can retry the reservation without consuming an attempt. Once Hub records dispatch, an interrupted request counts as an attempt even if its outcome is unknown. Each missed delivery is retried at most 12 times, with backoff from one minute to one hour, and settled records are removed after 30 days. Redelivery cannot help while Hub is unreachable; discovery and retry then import the Build once Hub is back, as long as its artifact has not expired.
 
 Discovery and retry look back three days, matching the artifacts' retention. Runs older than that, or whose artifacts expired, are not imported.
 

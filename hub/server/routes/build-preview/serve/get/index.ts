@@ -10,6 +10,10 @@ import { readPreviewSession } from "../../../../domains/build-preview/read-previ
 import { readTemplateScreenshotPath } from "../../../../domains/build-preview/template-screenshot-path/index.ts"
 import { reserveBuildPreviewBytes } from "../../../../domains/build-preview/reserve-build-preview-bytes/index.ts"
 import { readSharePreviewSession } from "../../../../domains/public-sharing/read-share-preview-session/index.ts"
+import {
+  previewCookieName,
+  sharePreviewCookieName,
+} from "../../../../integrations/express/constants.ts"
 import { readCookie } from "../../../../integrations/express/read-cookie/index.ts"
 import { trackResponseReservations } from "../../../../integrations/express/track-response-reservations/index.ts"
 import type { BuildPreviewRouteDependencies } from "../../types.ts"
@@ -19,6 +23,7 @@ function setSecurityHeaders(
   applicationOrigin: string,
   sharedScreenshot: boolean,
 ) {
+  response.removeHeader("X-Frame-Options")
   response.setHeader(
     "Content-Security-Policy",
     [
@@ -71,12 +76,14 @@ export function get(
         next()
         return
       }
-      const sessionValue = readCookie(request, "replica_preview")
-      const authenticated =
-        sessionValue && readPreviewSession(sessionValue, buildId, dependencies.encryptionKey)
-      const shareValue = readCookie(request, "replica_share_preview")
-      const shareSession =
-        shareValue && readSharePreviewSession(shareValue, buildId, dependencies.encryptionKey)
+      const sessionValue = readCookie(request, previewCookieName)
+      const authenticated = sessionValue
+        ? readPreviewSession(sessionValue, buildId, dependencies.encryptionKey)
+        : null
+      const shareValue = readCookie(request, sharePreviewCookieName)
+      const shareSession = shareValue
+        ? readSharePreviewSession(shareValue, buildId, dependencies.encryptionKey)
+        : null
       const privateAuthorized = authenticated && (await authorizePrivate(authenticated, buildId))
       const publicLink =
         !privateAuthorized && shareSession && dependencies.readAvailableShareLink
@@ -116,10 +123,8 @@ export function get(
             JSON.stringify(String(Boolean(privateAuthorized && authenticated && !authenticated.t))),
           )
         const source = `${reviewSource}\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge(${JSON.stringify(dependencies.applicationOrigin)});`
-        response.setHeader(
-          "Cache-Control",
-          publicLink ? "private, no-store" : "private, max-age=300",
-        )
+        // The source varies with the viewer's session, so a cached copy could outlive it.
+        response.setHeader("Cache-Control", "private, no-store")
         response.type("text/javascript").send(source)
         return
       }
@@ -129,6 +134,7 @@ export function get(
           acceptsHtml: Boolean(request.accepts("html")),
           buildId,
           distOnly: publicLink?.hosted,
+          ifNoneMatch: request.get("if-none-match"),
           reportMount: Boolean(privateAuthorized),
           requestPath: request.path,
         },
@@ -138,7 +144,7 @@ export function get(
         },
       )
       if (response.destroyed) return
-      if (file.status !== "ok") {
+      if (file.status === "not-found" || file.status === "unavailable") {
         response.status(file.status === "not-found" ? 404 : 503).end()
         return
       }
@@ -162,13 +168,17 @@ export function get(
         "Cache-Control",
         publicLink || (templateScreenshot && authenticated && authenticated.t)
           ? "private, no-store"
-          : file.html
-            ? "private, no-cache"
-            : "private, max-age=31536000, immutable",
+          : // Browsers revalidate every file, so a revoked viewer cannot keep reading cached copies.
+            "private, no-cache",
       )
+      if (file.etag) response.setHeader("ETag", file.etag)
+      if (file.status === "not-modified") {
+        response.status(304).end()
+        return
+      }
       response.setHeader("Content-Type", file.contentType)
-      response.setHeader("Content-Length", file.bytes.byteLength)
-      response.end(file.bytes)
+      // send() keeps an ETag set above, otherwise derives one, and answers a fresh request with 304.
+      response.send(Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength))
     } catch (error) {
       next(error)
     } finally {

@@ -43,19 +43,20 @@ The API does not start background consumers. When needed, run `npm run worker:on
 
 ## Check and build
 
-[Testing and operations](docs/testing-and-operations.md) owns the complete check workflow. Hub CI runs these package scripts independently on both supported Node majors:
+[Testing and operations](docs/testing-and-operations.md) owns the complete check workflow. Hub CI runs these package scripts independently on both supported Node majors, and runs database tests on PostgreSQL 17 and 18:
 
 ```sh
 npm run lint
 npm run db:validate
 npm run typecheck
 npm test
+npm run db:drift
 npm run test:database
 npm run build
 npm run storybook:build
 ```
 
-`npm test` runs Node.js and jsdom tests without PostgreSQL. Use `npm test -- server/create-app/index.test.ts` for a focused case. Database tests use `.db.test.ts` or `.db.test.tsx`; start PostgreSQL and set `TEST_DATABASE_URL` as described in [parallel database tests](docs/testing-and-operations.md#parallel-database-tests). Use a local test user allowed to create and drop databases, never a production connection. The harness creates isolated worker databases and resets their records between cases.
+`npm test` runs Node.js and jsdom tests without PostgreSQL. Use `npm test -- server/create-app/index.test.ts` for a focused case. Database tests use `.db.test.ts` or `.db.test.tsx`; start PostgreSQL and set `TEST_DATABASE_URL` as described in [parallel database tests](docs/testing-and-operations.md#parallel-database-tests). Use a local test user allowed to create and drop databases, never a production connection. The harness creates isolated worker databases and resets their records between cases. `npm run db:drift` needs `SHADOW_DATABASE_URL`; see [migration drift](docs/testing-and-operations.md#migration-drift).
 
 `npm run build` checks types and writes `dist/client/` and `dist/server/`. `npm start` runs the compiled API; `npm run preview` serves the built frontend separately for local inspection. `npm run storybook` opens the presentation workbench on port 6006.
 

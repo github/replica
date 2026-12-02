@@ -9,7 +9,7 @@ import {
 
 /**
  * Recovery uses one job ID per run, so repeated passes never stack duplicate imports
- * while one is waiting or active, and a finished or exhausted job is replaced.
+ * while one is waiting or active, and a finished or exhausted job is retried.
  */
 export async function enqueueGitHubWorkflowRunRetries(
   connection: { databaseUrl: string; logger: Logger },

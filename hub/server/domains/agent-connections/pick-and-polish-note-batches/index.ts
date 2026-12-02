@@ -26,14 +26,14 @@ export function* pickAndPolishNoteBatches(
   // edit on every retry. Reject ambiguous submissions before the first import.
   const noteIds = new Set<string>()
   for (const { localId, body, thread } of notes) {
-    if (noteIds.has(localId)) throw invalid("Pick & Polish notes must have different local IDs.")
+    if (noteIds.has(localId)) throw invalid("Pick & polish notes must have different local IDs.")
     noteIds.add(localId)
     const replies = thread?.messages ?? []
     if (!Number.isSafeInteger((thread?.messageOffset ?? 0) + replies.length))
-      throw invalid("A Pick & Polish thread exceeds the position limit.")
+      throw invalid("A Pick & polish thread exceeds the position limit.")
     const positions = new Set(body?.trim() ? ["request"] : [])
     for (const { id } of replies) {
-      if (positions.has(id)) throw invalid("A Pick & Polish note repeats a message ID.")
+      if (positions.has(id)) throw invalid("A Pick & polish note repeats a message ID.")
       positions.add(id)
     }
   }
