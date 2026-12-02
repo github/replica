@@ -130,6 +130,8 @@ export function createHubClient(context, options = {}) {
       headers: {
         Accept: "application/json",
         "X-Replica-Canvas-Version": "1",
+        // Hub issues renewable connections only to clients that store each rotated refresh token.
+        "X-Replica-Canvas-Refresh-Rotation": "1",
         ...(interactive ? { "X-Replica-Canvas-Activity": "interactive" } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

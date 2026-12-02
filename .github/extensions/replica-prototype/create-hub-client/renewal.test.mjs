@@ -125,6 +125,7 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     if (request.url === "/api/canvas/pairings") {
       state.pairs++
       assert.equal(body.renewable, true)
+      assert.equal(request.headers["x-replica-canvas-refresh-rotation"], "1")
       return json({
         deviceCode: "device",
         userCode: "CODE",
@@ -143,6 +144,7 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     }
     if (request.url === "/api/canvas/connection/renewal") {
       assert.ok([state.refresh, state.pendingRefresh].includes(body.refresh_token))
+      assert.equal(request.headers["x-replica-canvas-refresh-rotation"], "1")
       if (request.method === "DELETE") {
         state.revoked = true
         return json({})

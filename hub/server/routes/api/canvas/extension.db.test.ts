@@ -166,10 +166,13 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     expect(approval.code).toBe(pairing.userCode)
     expect(approval.repository).toBe("local/example")
 
-    function canvas(path: string, body: unknown, method = "POST") {
+    function canvas(path: string, body: unknown, method = "POST", rotation = true) {
       return fetch(origin + path, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(rotation ? { "X-Replica-Canvas-Refresh-Rotation": "1" } : {}),
+        },
         body: JSON.stringify(body),
       })
     }
@@ -327,20 +330,23 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     expect(renewed.tokenDigest).not.toBe(original.tokenDigest)
     expect(renewed.inactiveAt).toEqual(original.inactiveAt)
     expect(renewed.refreshDigest).toBe(original.refreshDigest)
-    expect(renewed.pendingRefreshDigest).not.toBeNull()
+    const [pending] = await prisma.canvasRefreshToken.findMany({
+      where: { grantId: id, retiredAt: null },
+    })
+    expect(pending).toBeDefined()
 
     await prisma.canvasGrant.update({ where: { id }, data: { expiresAt: new Date(0) } })
     expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
     const promoted = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
-    expect(promoted.refreshDigest).toBe(renewed.pendingRefreshDigest)
+    expect(promoted.refreshDigest).toBe(pending!.digest)
 
     // Rotate twice more so the original refresh token is several generations old.
     for (let rotation = 0; rotation < 2; rotation++) {
       await prisma.canvasGrant.update({ where: { id }, data: { expiresAt: new Date(0) } })
       expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
     }
-    const retired = await prisma.canvasRetiredRefreshToken.findMany({
-      where: { grantId: id },
+    const retired = await prisma.canvasRefreshToken.findMany({
+      where: { grantId: id, retiredAt: { not: null } },
       select: { digest: true },
     })
     expect(retired).toHaveLength(3)
@@ -382,7 +388,8 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       .object({ connections: z.array(z.object({ id: z.number() })) })
       .parse(await (await browser("/api/canvas/connections")).json()).connections
 
-    // A second renewal with the current token supersedes the first pending token.
+    // Renewing twice with the current token, as a retry after a lost response does, keeps both
+    // pending tokens usable. Using one retires the other.
     const currentRefresh = z
       .object({ refreshToken: z.string() })
       .parse(JSON.parse(await readFile(credentialPath, "utf8"))).refreshToken
@@ -393,15 +400,55 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       expect(response.status).toBe(200)
       return z.object({ refreshToken: z.string() }).parse(await response.json()).refreshToken
     }
-    const supersededRefresh = await renewWith(currentRefresh)
-    await renewWith(currentRefresh)
+    const firstPending = await renewWith(currentRefresh)
+    const secondPending = await renewWith(currentRefresh)
+    await renewWith(firstPending)
+
+    // Pending tokens are capped, so the current token cannot stage tokens indefinitely.
+    for (let renewal = 0; renewal < 9; renewal++) await renewWith(firstPending)
     expect(
-      (await canvas("/api/canvas/connection/renewal", { refresh_token: supersededRefresh })).status,
+      (await canvas("/api/canvas/connection/renewal", { refresh_token: firstPending })).status,
     ).toBe(401)
     expect(
       (await prisma.canvasGrant.findUniqueOrThrow({ where: { id: reconnected!.id } })).revokedAt,
+    ).toBeNull()
+
+    // Disconnecting with a retired token revokes the connection instead of leaving it active.
+    expect(
+      (await canvas("/api/canvas/connection/renewal", { refresh_token: secondPending }, "DELETE"))
+        .status,
+    ).toBe(204)
+    expect(
+      (await prisma.canvasGrant.findUniqueOrThrow({ where: { id: reconnected!.id } })).revokedAt,
     ).not.toBeNull()
+    expect(
+      await prisma.securityAudit.findFirst({
+        where: { action: "canvas_connection.revoke", targetId: String(reconnected!.id) },
+        select: { context: true },
+      }),
+    ).toMatchObject({ context: { reason: "refresh_token_reused" } })
+    expect(await prisma.canvasRefreshToken.count({ where: { grantId: reconnected!.id } })).toBe(0)
     expect(await extension.status({ register: false })).toMatchObject({ state: "disconnected" })
+
+    // Extensions that do not store rotated refresh tokens cannot renew.
+    const legacy = await canvas(
+      "/api/canvas/pairings",
+      { repository: "local/example", renewable: true },
+      "POST",
+      false,
+    )
+    expect(legacy.status).toBe(201)
+    expect(await legacy.json()).toMatchObject({ refreshToken: null })
+    expect(
+      (
+        await canvas(
+          "/api/canvas/connection/renewal",
+          { refresh_token: firstPending },
+          "POST",
+          false,
+        )
+      ).status,
+    ).toBe(401)
 
     const replaced = await extension.pair()
     expect((await browser(`/api/canvas/approvals/${replaced.userCode}`, "POST")).status).toBe(200)

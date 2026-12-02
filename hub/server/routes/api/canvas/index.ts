@@ -228,6 +228,12 @@ export function canvasRoutes(
     next()
   })
 
+  // Extensions that ignore rotated refresh tokens would keep reusing a retired one, so they pair
+  // without renewal instead.
+  function rotatesRefreshTokens(request: Request) {
+    return request.get("X-Replica-Canvas-Refresh-Rotation") === "1"
+  }
+
   const json = express.json({ limit: "4kb", strict: true })
   function limit(operation: string, maximum: number): RequestHandler {
     return async (request, response, next) => {
@@ -326,7 +332,10 @@ export function canvasRoutes(
     handler(async (request, response, { pairings }) => {
       const parsed = startSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
-      const result = await pairings.start(parsed.data.repository, parsed.data.renewable === true)
+      const result = await pairings.start(
+        parsed.data.repository,
+        parsed.data.renewable === true && rotatesRefreshTokens(request),
+      )
       response.status(201).json({
         ...result,
         verificationUrl: new URL(`/canvas/pair/${result.userCode}`, applicationOrigin).href,
@@ -350,6 +359,10 @@ export function canvasRoutes(
     handler(async (request, response, { connections }) => {
       const parsed = renewalSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
+      if (!rotatesRefreshTokens(request)) {
+        status(response, 401, "Canvas connection is no longer active.")
+        return
+      }
       scopedResult(response, await connections.renew(parsed.data.refresh_token, client(request)))
     }),
   )

@@ -8,11 +8,13 @@ export async function revokeReusedCanvasGrant(
   const now = new Date()
   const [revoked] = await database.canvasGrant.updateManyAndReturn({
     where: {
-      retiredRefreshTokens: { some: { digest: retiredRefreshDigest } },
+      refreshTokens: { some: { digest: retiredRefreshDigest, retiredAt: { not: null } } },
       ...activeCanvasGrant(now),
     },
     data: { revokedAt: now },
     select: { id: true, repositoryId: true, membershipId: true },
   })
-  return revoked ?? null
+  if (!revoked) return null
+  await database.canvasRefreshToken.deleteMany({ where: { grantId: revoked.id } })
+  return revoked
 }

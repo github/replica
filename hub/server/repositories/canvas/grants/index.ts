@@ -9,9 +9,14 @@ export function issueCanvasGrant(
   return database.canvasGrant.create({ data })
 }
 
+const maxPendingRefreshTokens = 10
+
 function refreshableCanvasGrant(refreshDigest: string, now: Date) {
   return {
-    OR: [{ refreshDigest }, { pendingRefreshDigest: refreshDigest }],
+    OR: [
+      { refreshDigest },
+      { refreshTokens: { some: { digest: refreshDigest, retiredAt: null } } },
+    ],
     revokedAt: null,
     inactiveAt: { gt: now },
   }
@@ -48,41 +53,63 @@ export async function verifyCanvasAccess(
   return result.count === 1
 }
 
-// Renewal with the current refresh token stages a new pending one and keeps the current one valid,
-// so a client that lost the response can retry. Renewal with the pending token makes it current.
-// Either way the replaced token is retired, which revokes the grant if it is presented again.
+// Renewal with the current refresh token stages another pending token and keeps earlier pending
+// ones, so a client still holds a usable token after a lost response or a late duplicate request.
+// Presenting a pending token makes it current and retires the previous current token and every
+// other pending token; presenting a retired token later revokes the grant.
 export async function rotateCanvasAccess(
   database: Prisma.TransactionClient,
   id: number,
   refreshDigest: string,
   credentials: { tokenDigest: string; nextRefreshDigest: string },
-  accessLifetime: number,
+  lifetimes: { access: number; retiredRetention: number },
 ) {
   const now = new Date()
   const active = await database.canvasGrant.findFirst({
     where: { id, ...refreshableCanvasGrant(refreshDigest, now) },
-    select: { inactiveAt: true, refreshDigest: true, pendingRefreshDigest: true },
+    select: { inactiveAt: true, refreshDigest: true },
   })
   if (!active?.inactiveAt || !active.refreshDigest) return null
-  const expiresAt = new Date(Math.min(now.getTime() + accessLifetime, active.inactiveAt.getTime()))
   const promoted = active.refreshDigest !== refreshDigest
-  const retired = promoted ? active.refreshDigest : active.pendingRefreshDigest
+  if (
+    !promoted &&
+    (await database.canvasRefreshToken.count({ where: { grantId: id, retiredAt: null } })) >=
+      maxPendingRefreshTokens
+  ) {
+    return null
+  }
+  const expiresAt = new Date(
+    Math.min(now.getTime() + lifetimes.access, active.inactiveAt.getTime()),
+  )
   const [updated] = await database.canvasGrant.updateManyAndReturn({
-    where: promoted
-      ? { id, refreshDigest: active.refreshDigest, pendingRefreshDigest: refreshDigest }
-      : { id, refreshDigest, pendingRefreshDigest: active.pendingRefreshDigest },
+    where: { id, refreshDigest: active.refreshDigest },
     data: {
       tokenDigest: credentials.tokenDigest,
-      pendingRefreshDigest: credentials.nextRefreshDigest,
-      ...(promoted ? { refreshDigest } : {}),
       expiresAt,
+      ...(promoted ? { refreshDigest } : {}),
     },
     select: { id: true, expiresAt: true, inactiveAt: true },
   })
   if (!updated) return null
-  if (retired) {
-    await database.canvasRetiredRefreshToken.create({ data: { digest: retired, grantId: id } })
+  if (promoted) {
+    await database.canvasRefreshToken.deleteMany({ where: { grantId: id, digest: refreshDigest } })
+    await database.canvasRefreshToken.updateMany({
+      where: { grantId: id, retiredAt: null },
+      data: { retiredAt: now },
+    })
+    await database.canvasRefreshToken.create({
+      data: { grantId: id, digest: active.refreshDigest, retiredAt: now },
+    })
+    await database.canvasRefreshToken.deleteMany({
+      where: {
+        grantId: id,
+        retiredAt: { lt: new Date(now.getTime() - lifetimes.retiredRetention) },
+      },
+    })
   }
+  await database.canvasRefreshToken.create({
+    data: { grantId: id, digest: credentials.nextRefreshDigest },
+  })
   return updated
 }
 
@@ -103,7 +130,9 @@ export async function revokeCanvasGrant(
     data: { revokedAt: now },
     select: { id: true, repositoryId: true, membershipId: true },
   })
-  return revoked ?? null
+  if (!revoked) return null
+  await database.canvasRefreshToken.deleteMany({ where: { grantId: revoked.id } })
+  return revoked
 }
 
 export function listCanvasGrants(

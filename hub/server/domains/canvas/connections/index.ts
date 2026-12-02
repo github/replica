@@ -270,7 +270,7 @@ export function createCanvasConnections(
               tokenDigest: canvasDigest(accessToken),
               nextRefreshDigest: canvasDigest(refreshToken),
             },
-            accessLifetime,
+            { access: accessLifetime, retiredRetention: inactiveLifetime },
           )
           if (!renewed) return null
           await recordCanvasAudit(transaction, {
@@ -300,15 +300,23 @@ export function createCanvasConnections(
 
     async revokeDevice(secret: string, refresh: boolean, client: string) {
       return database.$transaction(async (transaction) => {
-        const revoked = (refresh ? refreshPattern : accessPattern).test(secret)
-          ? await revokeCanvasGrant(transaction, { digest: canvasDigest(secret), refresh })
+        const wellFormed = (refresh ? refreshPattern : accessPattern).test(secret)
+        const digest = canvasDigest(secret)
+        const current = wellFormed
+          ? await revokeCanvasGrant(transaction, { digest, refresh })
           : null
+        const reused =
+          !current && wellFormed && refresh
+            ? await revokeReusedCanvasGrant(transaction, digest)
+            : null
+        const revoked = current ?? reused
         if (!revoked && !(await auditUnknownCanvasCredential(transaction, "revoke", client)))
           return false
         await recordCanvasAudit(transaction, {
           action: "canvas_connection.revoke",
           outcome: revoked ? "SUCCESS" : "DENIED",
           source: "canvas",
+          reason: reused ? "refresh_token_reused" : undefined,
           repositoryId: revoked?.repositoryId,
           connectionId: revoked?.id,
           actorMembershipId: revoked?.membershipId,
