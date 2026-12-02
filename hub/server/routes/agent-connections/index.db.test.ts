@@ -239,19 +239,26 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
     let releaseRevocation!: () => void
     let revocationLocked!: () => void
     const locked = new Promise<void>((resolve) => (revocationLocked = resolve))
+    let revocationPid = 0
     const revocation = prisma.$transaction(async (transaction) => {
+      const [backend] = await transaction.$queryRaw<
+        Array<{ pid: number }>
+      >`SELECT pg_backend_pid() AS pid`
+      revocationPid = backend!.pid
       await transaction.$queryRaw`SELECT 1 FROM "session_revocation_states" WHERE "key" = 'global' FOR UPDATE`
       revocationLocked()
       await new Promise<void>((resolve) => (releaseRevocation = resolve))
     })
     await locked
-    let refreshSettled = false
-    const blockedRefresh = refreshWith(registered.client_id, firstTokens.refresh_token).finally(
-      () => (refreshSettled = true),
-    )
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(refreshSettled).toBe(false)
-    releaseRevocation()
+    const blockedRefresh = refreshWith(registered.client_id, firstTokens.refresh_token)
+    const revocationInspector = new pg.Client({ connectionString: getDatabaseUrl() })
+    await revocationInspector.connect()
+    try {
+      await waitForBlockedQuery(revocationInspector, revocationPid, "session_revocation_states")
+    } finally {
+      await revocationInspector.end()
+      releaseRevocation()
+    }
     await revocation
     const tokens = (await (await blockedRefresh).json()) as {
       access_token: string
@@ -313,6 +320,28 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
     })
     expect(omittedRedirect.status).toBe(400)
     expect(await omittedRedirect.json()).toMatchObject({ error: "invalid_grant" })
+
+    // A request saved before the redirect policy cannot send the browser to a disallowed address.
+    const staleRedirect = await fetch(
+      `${requestOrigin}/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: registered.client_id,
+        redirect_uri: redirectUri,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+      })}`,
+      { redirect: "manual" },
+    )
+    const staleRedirectId = staleRedirect.headers.get("location")!.split("/").at(-1)!
+    await prisma.agentAuthorization.update({
+      where: { id: staleRedirectId },
+      data: { redirectUri: "javascript:alert(1)" },
+    })
+    const staleRedirectPath = `/api/agent-connections/authorizations/${staleRedirectId}`
+    expect((await browser(staleRedirectPath)).status).toBe(410)
+    expect(
+      (await browser(`${staleRedirectPath}/approve`, "POST", { session: pending.session })).status,
+    ).toBe(410)
 
     // An agent can also give up its own access through the standard revocation endpoint.
     const again = await fetch(
@@ -467,6 +496,58 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
       })
       const { rows } = await locker.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
       const blockerPid = rows[0]!.pid
+      // Refresh rechecks the session after waiting for its row or the connection's row.
+      for (const blocked of ["hub_sessions", "agent_connections"] as const) {
+        const expiringSession = await prisma.hubSession.create({
+          data: {
+            membershipId: sessionRecord.membershipId,
+            externalIdentityId: sessionRecord.externalIdentityId,
+            providerRevisionId: sessionRecord.providerRevisionId,
+            revocationRevision: sessionRecord.revocationRevision,
+            digest: createHash("sha256").update(randomBytes(32)).digest("hex"),
+            expiresAt: new Date(Date.now() + 4_000),
+          },
+        })
+        const { code, authorizationId } = await approvedCode()
+        await prisma.agentAuthorization.update({
+          where: { id: authorizationId },
+          data: { sessionId: expiringSession.id },
+        })
+        const expiringTokens = (await (
+          await requestTokens({ ...codeExchange, code, code_verifier: verifier })
+        ).json()) as { refresh_token: string }
+        const connection = await prisma.agentConnection.findFirstOrThrow({
+          where: { sessionId: expiringSession.id },
+        })
+        await locker.query("BEGIN")
+        try {
+          await locker.query(
+            blocked === "hub_sessions"
+              ? "SELECT id FROM hub_sessions WHERE id = $1 FOR UPDATE"
+              : "SELECT id FROM agent_connections WHERE id = $1 FOR UPDATE",
+            [blocked === "hub_sessions" ? expiringSession.id : connection.id],
+          )
+          const refresh = refreshWith(registered.client_id, expiringTokens.refresh_token)
+          await waitForBlockedQuery(inspector, blockerPid, blocked)
+          await locker.query(
+            "SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - clock_timestamp())) + 0.02))",
+            [expiringSession.expiresAt],
+          )
+          await locker.query("COMMIT")
+          const response = await refresh
+          expect(response.status).toBe(400)
+          expect(await response.json()).toMatchObject({ error: "invalid_grant" })
+          expect(
+            await prisma.agentConnection.findUniqueOrThrow({ where: { id: connection.id } }),
+          ).toMatchObject({
+            refreshDigest: connection.refreshDigest,
+            tokenDigest: connection.tokenDigest,
+          })
+        } finally {
+          await locker.query("ROLLBACK")
+        }
+      }
+
       for (const ending of ["expiry-authority", "expiry-session", "sign-out"] as const) {
         const { code, authorizationId } = await approvedCode()
         const expiringSession =
@@ -535,7 +616,7 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
       await prisma.securityAudit.count({
         where: { action: { in: ["agent_connection.approve", "agent_connection.revoke"] } },
       }),
-    ).toBe(9)
+    ).toBe(11)
   } finally {
     if (server.listening) {
       await new Promise<void>((resolve, reject) => {
@@ -544,4 +625,4 @@ it("connects an agent with a protected Hub session and ends access on sign-out",
     }
     await prisma.$disconnect()
   }
-}, 60_000)
+}, 90_000)

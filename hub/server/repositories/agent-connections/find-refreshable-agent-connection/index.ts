@@ -16,6 +16,7 @@ export function findRefreshableAgentConnection(
       session: { is: { endedAt: null, expiresAt: { gt: now } } },
     },
     select: {
+      sessionId: true,
       membershipId: true,
       externalIdentityId: true,
       providerRevisionId: true,

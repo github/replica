@@ -23,6 +23,8 @@ export async function lockLiveHubSession(
     FOR SHARE OF revocation, revision, provider
   `
   if (rows.length !== 1) return false
+  // The session can expire while the first query waits for its row lock, even when the
+  // blocking transaction changes nothing, so check expiry again after the wait.
   const live = await database.$queryRaw<Array<{ id: string }>>`
     SELECT "id" FROM "hub_sessions"
     WHERE "id" = ${id}::uuid

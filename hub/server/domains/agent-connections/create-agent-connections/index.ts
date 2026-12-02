@@ -15,6 +15,7 @@ import { revokeAgentConnection } from "../../../repositories/agent-connections/r
 import { rotateAgentConnection } from "../../../repositories/agent-connections/rotate-agent-connection/index.ts"
 import { touchAgentConnection } from "../../../repositories/agent-connections/touch-agent-connection/index.ts"
 import { lockLiveHubSession } from "../../../repositories/hub-sessions/lock-live-hub-session/index.ts"
+import { isAllowedAgentRedirectUri } from "../../../utils/is-allowed-agent-redirect-uri/index.ts"
 import {
   canvasAuthorityReference,
   readCanvasAuthority,
@@ -31,6 +32,8 @@ import {
 const accessPattern = /^ra_[A-Za-z0-9_-]{43}$/
 const refreshPattern = /^rar_[A-Za-z0-9_-]{43}$/
 const codePattern = /^rac_[A-Za-z0-9_-]{43}$/
+
+class RefreshSessionEndedError extends Error {}
 
 function issueTokens() {
   const accessToken = canvasSecret("ra_")
@@ -73,6 +76,12 @@ export function createAgentConnections(database: PrismaClient) {
     return viewer && authority.current(transaction, viewer)
   }
 
+  // Requests started before the redirect policy cannot send people to a disallowed address.
+  async function findAllowedPendingAuthorization(id: string) {
+    const pending = await findPendingAgentAuthorization(database, id)
+    return pending && isAllowedAgentRedirectUri(pending.redirectUri) ? pending : null
+  }
+
   return {
     async registerClient(client: { id: string; name: string; redirectUris: string[] }) {
       return database.$transaction(async (transaction) => {
@@ -103,7 +112,7 @@ export function createAgentConnections(database: PrismaClient) {
     },
 
     async readAuthorization(id: string) {
-      const pending = await findPendingAgentAuthorization(database, id)
+      const pending = await findAllowedPendingAuthorization(id)
       return (
         pending && {
           clientName: pending.client.name,
@@ -114,7 +123,7 @@ export function createAgentConnections(database: PrismaClient) {
     },
 
     async decideAuthorization(id: string, browser: CanvasBrowser, approve: boolean) {
-      const pending = await findPendingAgentAuthorization(database, id)
+      const pending = await findAllowedPendingAuthorization(id)
       if (!pending) return null
       const redirect = new URL(pending.redirectUri)
       const code = canvasSecret("rac_")
@@ -178,20 +187,31 @@ export function createAgentConnections(database: PrismaClient) {
       if (!refreshPattern.test(refreshToken)) return null
       const refreshDigest = canvasDigest(refreshToken)
       const tokens = issueTokens()
-      return database.$transaction(async (transaction) => {
-        await lockAgentClientLifecycle(transaction, "authorize")
-        const current = await findRefreshableAgentConnection(transaction, clientId, refreshDigest)
-        if (!current || !(await lockCurrentViewer(transaction, current))) return null
-        const rotated = await rotateAgentConnection(transaction, {
-          clientId,
-          refreshDigest,
-          tokenDigest: tokens.tokenDigest,
-          nextRefreshDigest: tokens.refreshDigest,
-          expiresAt: tokens.expiresAt,
-          inactiveAt: tokens.inactiveAt,
+      try {
+        return await database.$transaction(async (transaction) => {
+          await lockAgentClientLifecycle(transaction, "authorize")
+          const current = await findRefreshableAgentConnection(transaction, clientId, refreshDigest)
+          if (!current || !(await lockCurrentViewer(transaction, current))) return null
+          if (!(await lockLiveHubSession(transaction, current.sessionId))) return null
+          const rotated = await rotateAgentConnection(transaction, {
+            clientId,
+            refreshDigest,
+            tokenDigest: tokens.tokenDigest,
+            nextRefreshDigest: tokens.refreshDigest,
+            expiresAt: tokens.expiresAt,
+            inactiveAt: tokens.inactiveAt,
+          })
+          if (!rotated) return null
+          // Waiting for the connection row can outlast the session, so undo the rotation then.
+          if (!(await lockLiveHubSession(transaction, current.sessionId))) {
+            throw new RefreshSessionEndedError()
+          }
+          return tokenResponse(tokens)
         })
-        return rotated ? tokenResponse(tokens) : null
-      })
+      } catch (error) {
+        if (error instanceof RefreshSessionEndedError) return null
+        throw error
+      }
     },
 
     /** Returns who the token acts for, or null when it or their Hub access has ended. */
