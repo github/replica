@@ -7,6 +7,8 @@ export function isPreviewHost(host: string | undefined, previewBaseOrigin: strin
   } catch {
     return false
   }
-  const base = new URL(previewBaseOrigin).hostname
+  // DNS treats a trailing root dot as the same name.
+  hostname = hostname.replace(/\.$/, "")
+  const base = new URL(previewBaseOrigin).hostname.replace(/\.$/, "")
   return hostname === base || hostname.endsWith(`.${base}`)
 }
