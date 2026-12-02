@@ -277,6 +277,45 @@ describe("Learnings frontend integration", () => {
     expect(screen.queryByText(/Accepted by @octocat/)).not.toBeInTheDocument()
   })
 
+  it("shows a non-JSON history 404 instead of treating it as a missing learning", async () => {
+    const server = stubHubFetch(...learningsWorkspace())
+    server.use(
+      http.get("/api/repositories/2001/learnings", () => Response.json(learningsResponse())),
+      http.get(
+        "/api/repositories/2001/learnings/mem_accepted/history",
+        () => new Response("<html>Not found</html>", { status: 404 }),
+      ),
+    )
+    await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
+
+    expect(await screen.findByRole("heading", { name: "Page or record not found" })).toBeVisible()
+    expect(screen.getByText("The Hub API request failed (HTTP 404).")).toBeVisible()
+    expect(screen.queryByText(/Accepted by @octocat/)).not.toBeInTheDocument()
+  })
+
+  it("keeps the list available when a selected learning disappears", async () => {
+    const server = stubHubFetch(...learningsWorkspace())
+    server.use(
+      http.get("/api/repositories/2001/learnings", () => Response.json(learningsResponse())),
+      http.get("/api/repositories/2001/learnings/mem_accepted/history", () =>
+        Response.json(
+          { code: "not_found", error: "That learning no longer exists." },
+          { status: 404 },
+        ),
+      ),
+    )
+    const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
+
+    expect(await screen.findByText(/Accepted by @octocat/)).toBeVisible()
+    expect(
+      screen.queryByRole("heading", { name: "Page or record not found" }),
+    ).not.toBeInTheDocument()
+    await router.settle(() => router.navigate("/repositories/2001/learnings"))
+    expect(
+      await screen.findByRole("link", { name: "Show a visible label above every form field." }),
+    ).toBeVisible()
+  })
+
   it("keeps the first-run consent action available when Hub has daily runs", async () => {
     const server = stubHubFetch(...learningsWorkspace())
     server.use(

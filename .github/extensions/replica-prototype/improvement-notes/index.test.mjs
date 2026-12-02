@@ -1326,6 +1326,31 @@ it("retains local notes when Hub cannot sync and rejects malformed note input", 
   })
 })
 
+for (const connectionState of ["disconnected", "pairing"]) {
+  it(`explains that ${connectionState} notes need a Hub connection`, async () => {
+    await fixture(async ({ create, anchor }) => {
+      const hub = {
+        origin: "https://hub.example.com",
+        status: async () => ({ state: connectionState }),
+      }
+      const store = create(async () => hub)
+      let state = await store.save({
+        ...(await store.load()),
+        operation: "create",
+        body: "Keep this improvement local.",
+        anchor,
+      })
+
+      state = await store.sync(state)
+
+      assert.equal(state.notes.length, 1)
+      assert.equal(state.syncErrorKind, null)
+      assert.match(state.syncError, /connect/i)
+      assert.doesNotMatch(state.syncError, /discover/i)
+    })
+  })
+}
+
 it("distinguishes branch discovery notices from sync failures after reloading notes", async () => {
   await fixture(async ({ create, anchor }) => {
     let message

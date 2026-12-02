@@ -1,10 +1,11 @@
-import { act, render, renderHook, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react"
 import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
 
 import { copy } from "../en"
+import type { Note } from "../types"
 import { usePreviewSelection } from "."
 
 describe("usePreviewSelection()", () => {
@@ -80,7 +81,7 @@ describe("usePreviewSelection()", () => {
     unmount()
   })
 
-  it("reports an incompatible bridge once even while it keeps answering resolve requests", async () => {
+  it("reports an incompatible bridge once across note changes until it recovers", async () => {
     const nonce = "00000000-0000-4000-8000-000000000003"
     vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
     const frameRef = createRef<HTMLIFrameElement>()
@@ -93,18 +94,36 @@ describe("usePreviewSelection()", () => {
     const onRoute = vi.fn()
     const onCancel = vi.fn()
     const onProblem = vi.fn()
-    const view = renderHook(() =>
-      usePreviewSelection({
-        frameRef,
-        previewUrl: "https://preview.example.test/",
-        notes: [],
-        annotating: true,
-        composing: false,
-        onSelect,
-        onRoute,
-        onCancel,
-        onProblem,
-      }),
+    const note: Note = {
+      id: 1,
+      localId: "note",
+      kind: "improvement_note",
+      author: "local",
+      body: "Improve this",
+      route: "/",
+      target: "Target",
+      selector: null,
+      rect: { x: 0, y: 0, width: 10, height: 10 },
+      anchor: octocatRootComment.anchor,
+      status: "open",
+      sync: "local",
+      revision: 1,
+      thread: { originalStatus: "open", messages: [] },
+    }
+    const view = renderHook(
+      ({ notes }: { notes: Note[] }) =>
+        usePreviewSelection({
+          frameRef,
+          previewUrl: "https://preview.example.test/",
+          notes,
+          annotating: true,
+          composing: false,
+          onSelect,
+          onRoute,
+          onCancel,
+          onProblem,
+        }),
+      { initialProps: { notes: [] as Note[] } },
     )
     function receive(data: Record<string, unknown>) {
       act(() => {
@@ -130,6 +149,52 @@ describe("usePreviewSelection()", () => {
     expect(view.result.current.ready).toBe(false)
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onProblem).toHaveBeenCalledExactlyOnceWith(copy.bridgeUnavailable)
+
+    view.rerender({ notes: [note] })
+    receive({
+      type: "replica:canvas:ready",
+      protocolVersion: 0,
+      route: { pathname: "/", search: "", hash: "" },
+    })
+    view.rerender({ notes: [] })
+    receive({
+      type: "replica:canvas:ready",
+      protocolVersion: 0,
+      route: { pathname: "/", search: "", hash: "" },
+    })
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onProblem).toHaveBeenCalledTimes(1)
+
+    receive({
+      type: "replica:canvas:ready",
+      protocolVersion: 1,
+      improvementSelection: true,
+      route: { pathname: "/", search: "", hash: "" },
+    })
+    expect(view.result.current.ready).toBe(true)
+    receive({
+      type: "replica:canvas:ready",
+      protocolVersion: 0,
+      route: { pathname: "/", search: "", hash: "" },
+    })
+    expect(onCancel).toHaveBeenCalledTimes(2)
+    expect(onProblem).toHaveBeenCalledTimes(2)
+
+    fireEvent.load(frameRef.current!)
+    const cancellationsAfterReload = onCancel.mock.calls.length
+    receive({
+      type: "replica:canvas:ready",
+      protocolVersion: 0,
+      route: { pathname: "/", search: "", hash: "" },
+    })
+    view.rerender({ notes: [note] })
+    receive({
+      type: "replica:canvas:ready",
+      protocolVersion: 0,
+      route: { pathname: "/", search: "", hash: "" },
+    })
+    expect(onCancel).toHaveBeenCalledTimes(cancellationsAfterReload + 1)
+    expect(onProblem).toHaveBeenCalledTimes(3)
     view.unmount()
   })
 

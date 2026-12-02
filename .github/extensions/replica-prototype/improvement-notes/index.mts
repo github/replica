@@ -952,7 +952,12 @@ export function createImprovementNotes(
               ? "branch-undiscovered"
               : null
           record.syncError = record.notes.length
-            ? status.message || "Notes are saved locally until Hub discovers this branch."
+            ? status.message ||
+              (status.state === "undiscovered"
+                ? "Notes are saved locally until Hub discovers this branch."
+                : status.state === "pairing"
+                  ? "Notes are saved locally. Finish connecting to Hub to sync."
+                  : "Notes are saved locally. Connect to Hub to sync.")
             : null
           return
         }

@@ -41,6 +41,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [discarding, setDiscarding] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [message, setMessage] = useState("")
+  const [routeError, setRouteError] = useState("")
   const captureGeneration = useRef(0)
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
@@ -185,21 +186,24 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         activeBatch={Boolean(saved.state?.activeBatch)}
         error={
           saved.error ||
+          routeError ||
           syncError ||
           saved.state?.profileError ||
           (!saved.state ? copy.storageLoading : !preview.ready ? copy.bridgeUnavailable : "")
         }
         onSelect={(id) => {
           const note = notes.find((item) => item.id === id)
-          if (!note || note.route === route) return
+          if (!note) return
+          setRouteError("")
+          if (note.route === route) return
           const base = new URL(canvas.prototypeUrl)
           if (!URL.canParse(note.route, base)) {
-            setMessage(copy.previewUnavailable)
+            setRouteError(copy.routeUnavailable)
             return
           }
           const destination = new URL(note.route, base)
           if (destination.origin !== base.origin || destination.username || destination.password) {
-            setMessage(copy.previewUnavailable)
+            setRouteError(copy.routeUnavailable)
             return
           }
           canvas.onNavigate(destination.href)

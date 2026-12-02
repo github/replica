@@ -437,6 +437,7 @@ describe("App()", () => {
     { route: "https://untrusted.example/settings", destination: null },
     { route: "//untrusted.example/settings", destination: null },
     { route: "http://user:password@localhost:4321/settings", destination: null },
+    { route: "http://[invalid", destination: null },
   ])(
     "only navigates to a safe same-origin saved note route: $route",
     async ({ route, destination }) => {
@@ -457,6 +458,15 @@ describe("App()", () => {
         sync: "local",
         revision: 1,
       })
+      if (!destination) {
+        saved.notes.push({
+          ...saved.notes[0]!,
+          id: 2,
+          localId: "valid",
+          body: "Check the account page.",
+          route: "/account",
+        })
+      }
       const onNavigate = vi.fn()
       const view = render(
         <ImprovementNotesPrototype
@@ -483,7 +493,21 @@ describe("App()", () => {
         expect(screen.queryByText(copy.previewUnavailable)).not.toBeInTheDocument()
       } else {
         expect(onNavigate).not.toHaveBeenCalled()
-        expect(screen.getByText(copy.previewUnavailable)).toHaveAttribute("role", "status")
+        const error = screen
+          .getAllByRole("alert")
+          .find((element) => /route|address/i.test(element.textContent ?? ""))
+        expect(error).toBeDefined()
+        expect(error).toBeVisible()
+        expect(error?.closest(".visually-hidden")).toBeNull()
+        fireEvent.click(
+          screen.getByRole("button", { name: "Open improvement: Check the account page." }),
+        )
+        expect(onNavigate).toHaveBeenCalledExactlyOnceWith(`${origin}/account`)
+        expect(
+          screen
+            .queryAllByRole("alert")
+            .some((element) => /route|address/i.test(element.textContent ?? "")),
+        ).toBe(false)
       }
       view.unmount()
     },

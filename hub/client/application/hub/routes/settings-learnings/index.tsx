@@ -3,7 +3,11 @@ import { data, useFetcher, useLocation, useOutletContext, useRevalidator } from 
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 
 import { LearningsPage } from "@pages/learnings-page"
-import { recordIdentifierSchema, workspaceResponseSchema } from "@application/hub/contracts"
+import {
+  apiErrorSchema,
+  recordIdentifierSchema,
+  workspaceResponseSchema,
+} from "@application/hub/contracts"
 import type {
   LearningHistoryResponse,
   LearningsResponse,
@@ -74,8 +78,13 @@ async function learningHistory(
 
 function learningNotFound(error: unknown) {
   if (!(error instanceof ApiRequestError) || error.status !== 404) return false
-  const body = error.body as { code?: unknown } | undefined
-  return body?.code !== "repository_not_found"
+  const body = error.body
+  return (
+    apiErrorSchema.safeParse(body).success &&
+    typeof body === "object" &&
+    body !== null &&
+    (!("code" in body) || body.code !== "repository_not_found")
+  )
 }
 
 export async function clientAction({ request, params }: ActionFunctionArgs) {

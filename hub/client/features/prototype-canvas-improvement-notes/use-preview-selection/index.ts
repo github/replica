@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState, type RefObject } from "react"
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react"
 
 import {
   ANCHOR_RESOLUTION_SCHEMA,
@@ -41,6 +41,9 @@ export function usePreviewSelection({
   const frameUrl = previewUrl ?? prototypeUrl
   const [connection, setConnection] = useState<{ nonce: string; ready: boolean } | null>(null)
   const [resolutions, setResolutions] = useState<Map<number, AnchorResolution>>(new Map())
+  const outage = useRef<{ frame: HTMLIFrameElement; url: string; unavailable: boolean } | null>(
+    null,
+  )
   const anchorKey = JSON.stringify(
     notes.filter((note) => note.anchor).map((note) => ({ id: note.id, anchor: note.anchor })),
   )
@@ -68,17 +71,19 @@ export function usePreviewSelection({
   useEffect(() => {
     const frame = frameRef?.current
     if (!frame || !frameUrl) return
+    if (outage.current?.frame !== frame || outage.current.url !== frameUrl)
+      outage.current = { frame, url: frameUrl, unavailable: false }
+    const currentOutage = outage.current
     const origin = new URL(frameUrl).origin
     let nonce = crypto.randomUUID()
     let lastResponse = Date.now()
-    let unavailable = false
     const anchors: unknown = JSON.parse(anchorKey)
     function responded() {
       lastResponse = Date.now()
     }
     function reportUnavailable() {
-      if (unavailable) return
-      unavailable = true
+      if (currentOutage.unavailable) return
+      currentOutage.unavailable = true
       setConnection({ nonce, ready: false })
       setResolutions(new Map())
       onCancel()
@@ -91,7 +96,7 @@ export function usePreviewSelection({
     function loaded() {
       nonce = crypto.randomUUID()
       responded()
-      unavailable = false
+      currentOutage.unavailable = false
       setConnection({ nonce, ready: false })
       setResolutions(new Map())
       onCancel()
@@ -113,7 +118,7 @@ export function usePreviewSelection({
           return
         }
         responded()
-        unavailable = false
+        currentOutage.unavailable = false
         setConnection((previous) =>
           previous?.nonce === nonce && previous.ready ? previous : { nonce, ready: true },
         )

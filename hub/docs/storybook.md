@@ -58,7 +58,7 @@ Start Storybook before opening these links. Each row points to an example of a d
 | `/settings/github/setup`                                                       | [Guided GitHub App setup](http://localhost:6006/?path=/story/hub-pages-github-setup-setup--configured)                                                                          |
 | Unknown route                                                                  | [Not found](http://localhost:6006/?path=/story/hub-pages-route-feedback--not-found)                                                                                             |
 
-The unused legacy GitHub App settings, registration, and installation pages and their stories have been removed. Use guided GitHub App setup in the app.
+Use guided GitHub App setup in the app.
 
 ## Component usage
 
@@ -75,8 +75,10 @@ These surfaces use their existing parent stories instead of duplicating the same
 | `mention-text`                            | **Hub / Features / Review / Thread Message / Managed User Mention** renders the shared mention presentation.                                                                                                                                                                                                                                                                                                                |
 | `build-controls`                          | **Hub / Features / Prototype Preview / With Controls**, **Minimized Controls**, and **Missing Controls Runtime** cover the panel and recovery; **Hub / Pages / Replica Browse / Template Controls** covers template use.                                                                                                                                                                                                    |
 | `preview-unavailable`                     | **Hub / Pages / Prototype Review / Preview Hosting Unavailable** and **Hub / Pages / Replica Browse / Template Screenshot Fallback** show the supported fallbacks.                                                                                                                                                                                                                                                          |
-| `prototype-canvas-improvement-notes`      | This adapter loads private local notes and exchanges iframe messages. Its presentation is covered by **Components / Prototype canvas / Improvement threads / Active Notes**, **Blocked Notes**, **Copilot Answer**, **Author Identity Unavailable**, and **No Pending Requests**. Bridge, storage, composer, and navigation behavior stay in the canvas integration tests rather than a story that replaces those services. |
+| `prototype-canvas-improvement-notes`      | This adapter loads private local notes and exchanges iframe messages. Its presentation is covered by **Components / Prototype canvas / Improvement threads / Active Notes**, **Blocked Notes**, **Copilot Answer**, **Author Identity Unavailable**, **Saved Route Unavailable**, and **No Pending Requests**. Bridge, storage, composer, and navigation behavior stay in the canvas integration tests rather than a story that replaces those services. |
 | `template-catalog`                        | **Hub / Pages / Repositories / Create / Template Picker Open**, **Single**, and **Empty** cover template selection and availability in its create flow.                                                                                                                                                                                                                                                                     |
+
+### Component usage report
 
 The **Used in** panel analyzes production TypeScript JSX consumers under `client/` and follows them to pages and application surfaces. Counts represent source locations, not runtime instances. It excludes stories, fixtures, test support, and tests. Missing metadata and unused components have distinct empty states.
 
