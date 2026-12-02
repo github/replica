@@ -18,6 +18,8 @@
   )
   > .repository-workspace__content {
   inset: 0;
+  overflow: clip;
+  scrollbar-gutter: auto;
   transition: none;
 }
 

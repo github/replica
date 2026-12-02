@@ -134,7 +134,7 @@ it("plays a private Build inline only when it has no legacy review viewer", () =
 
   expect(show(null)).toMatchObject({
     inlinePreviewUrl,
-    minimizedPreview: false,
+    minimizedPreview: true,
     copyPrivatePreviewLinkLabel: "Copy private Hub link to this Build",
     // Inline playback is the reviewable preview for this Build.
     selectedBuild: { number: 2, previewUrl: inlinePreviewUrl },
