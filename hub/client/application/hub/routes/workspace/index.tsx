@@ -1,7 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import {
-  Navigate,
   Outlet,
   redirect,
   useLocation,
@@ -11,7 +10,6 @@ import {
 } from "react-router"
 import type { ShouldRevalidateFunctionArgs } from "react-router"
 
-import { canvasConnectionsPath } from "@application/hub/canvas-connections/contract"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import { noRepositoryAccessLocation } from "@application/hub/no-repository-access-location"
 import { readWorkspaceRepositoryId } from "@application/hub/read-workspace-repository-id"
@@ -25,9 +23,15 @@ import { useWorkspaceRepositoryPermissions } from "@application/hub/use-workspac
 import { hubWorkspace } from "@application/hub/view-models/hub-workspace"
 import { WorkspaceCompletionContext } from "@application/hub/workspace-completion-context"
 import { HubWorkspace } from "@features/hub-workspace"
+import { SessionLoadingPage } from "@pages/session-loading-page"
 
 import type { Route } from "./+types/index"
 import type { WorkspaceRouteHandle } from "./types"
+
+// Signed-in pages rarely need sign-in, so its screen stays out of their first load.
+const HubApplication = lazy(() =>
+  import("@application/hub-application").then((module) => ({ default: module.HubApplication })),
+)
 
 type WorkspaceData = {
   workspace: WorkspaceResponse
@@ -53,24 +57,18 @@ export async function clientLoader({
   const path = new URL(request.url).pathname.toLowerCase().replace(/\/+$/, "") || "/"
   const session = path === "/" ? await restoreWorkspaceSession(request) : undefined
   if (session === null) return null
-  const supportsSignedOut = path === "/" || path === canvasConnectionsPath
 
   try {
     return { workspace: await getWorkspace(request, "navigation") }
   } catch (error) {
     if (!(error instanceof ApiRequestError || error instanceof ApiContractError)) throw error
-    if (error.status === 401) {
-      if (supportsSignedOut) return null
-      throw redirect("/")
-    }
+    // Signed-out visitors sign in on the requested page so they can return to it.
+    if (error.status === 401) return null
     if (error.status === 403) throw error
 
     // An independently authorized Hub page can still open when repository navigation fails.
     const current = session ?? (await restoreWorkspaceSession(request))
-    if (!current) {
-      if (supportsSignedOut) return null
-      throw redirect("/")
-    }
+    if (!current) return null
     return {
       workspace: {
         viewer: {
@@ -108,11 +106,20 @@ export function shouldRevalidate({
 }
 
 export default function Workspace({ loaderData }: Pick<Route.ComponentProps, "loaderData">) {
+  const { pathname, search } = useLocation()
+  const revalidator = useRevalidator()
   const matches = useMatches()
   const match = matches.at(-1)
   const handle = match?.handle as WorkspaceRouteHandle | undefined
   if (!loaderData && !handle?.signedOutEntry) {
-    return <Navigate to="/" replace />
+    return (
+      <Suspense fallback={<SessionLoadingPage />}>
+        <HubApplication
+          signInReturnTo={`${pathname}${search}`}
+          onSessionRestored={() => revalidator.revalidate()}
+        />
+      </Suspense>
+    )
   }
   // Either API can observe session expiry while entering Canvas connections.
   if (!loaderData || (handle?.signedOutEntry === "canvas" && match?.loaderData === null)) {

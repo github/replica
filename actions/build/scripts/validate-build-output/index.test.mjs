@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readdir, symlink, truncate, writeFile } from "node:fs/promises"
+import { mkdir, readdir, symlink, truncate, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { describe, it } from "node:test"
 
@@ -133,6 +133,19 @@ describe("validateBuildOutput()", () => {
       validateBuildOutput(root),
       new Error(
         "Build output path must use printable ASCII names that work on Windows and Unix: CON",
+      ),
+    )
+  })
+
+  it("rejects the path name Hub reserves", async () => {
+    const root = await buildRoot()
+    await mkdir(path.join(root, "dist", "assets", ".replica-internal"))
+    await writeFile(path.join(root, "dist", "assets", ".replica-internal", "app.js"), "app")
+
+    await assert.rejects(
+      validateBuildOutput(root),
+      new Error(
+        "Build output path must not use .replica-internal, which Hub reserves: assets/.replica-internal",
       ),
     )
   })

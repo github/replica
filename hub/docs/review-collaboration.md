@@ -41,6 +41,8 @@ Starting a thread or adding a reply is rejected with `422` once the prototype al
 
 The retained prototype screen loads this API directly. A conversation starts from an element or area anchor supplied by the preview bridge and records the selected successful Build number. The bridge runs in legacy Build previews and in [inline private playback](build-previews.md#inline-review). Opening a thread saved on another page of the same Build navigates the preview to that page and focuses the anchor. Replies, edits, deletion, resolution, and reopening update the saved thread without changing Build artifacts. Ordinary failed writes keep the loaded conversation and draft available for retry. A refreshed `401`, `403`, `404`, or `503` clears comments that are no longer authorized.
 
+On Hub prototype pages, reviewers start a comment with the header's single **Add a comment** action or `C`. They then click an element or drag a rectangle of at least eight pixels to anchor a region. `C` again cancels selection. `Shift+C` opens or closes the comments sidebar, including during selection, and `O` toggles **Options**. Shortcuts apply when focus is not in an editable field, menu or dialog, and the menu and tooltips show their keys. Earlier freehand region anchors stay valid: their saved paths still resolve, render and focus.
+
 ## Reactions, mentions, and unread state
 
 Members can react to both roots and replies. Each member can add a given reaction once. Repeating an add or removal does not create another activity. Reactions and read changes do not reorder conversations.

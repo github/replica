@@ -23,7 +23,7 @@ Set `builds.workflows` in `.github/replica.json` on the connected repository's a
 }
 ```
 
-Before adding `builds`, upgrade every selected workflow's Replica publish, screenshots, and optional build actions to the same reviewed revision that supports the field. Earlier revisions, including `5ec2d4ad6d5343b61684ba2c7a1c8c82e2914565`, reject it during packaging. The example below pins `9b030400819cecb3ea513df206bce6b5f5a741ff`, which includes this support. Keep existing `hub` and `templates` fields alongside `builds`; supported actions validate the new field but exclude it, like `hub`, from packaged template metadata.
+Before adding `builds`, upgrade every selected workflow's Replica publish, screenshots, and optional build actions to the same reviewed revision that supports the field. Revisions before `865ac2f6370f04995a96ec6e71e9300b7e7614d1` (#319) reject it during packaging. The example below pins `5994b62a27c51341d004d1f7d0b8cac0ef9894cc`, which includes this support. Keep existing `hub` and `templates` fields alongside `builds`; supported actions validate the new field but exclude it, like `hub`, from packaged template metadata.
 
 Hub reads the default branch from GitHub, resolves its commit, and checks its Git tree before reading configuration at that exact revision. Neither `.github` nor `replica.json` may be a symbolic link. Incomplete directory listings stop selection rather than count as missing configuration. Hub never uses the prototype branch's configuration, so existing prototype branches need no configuration update. Webhooks only queue run IDs; import workers and recovery enforce the same validated selection. Each import job or repository poll reads a fresh selection; changing the file affects subsequent work without replacing or deleting successful Builds.
 
@@ -40,6 +40,8 @@ When several selected workflows publish the same branch and commit, they share o
 Save this as `.github/workflows/replica.yml` in a connected prototype repository. Replace the build steps with the repository's own build; they must write static output, with an `index.html`, to `dist` or to the directory set in `output-directory`.
 
 The example runs on every pushed branch, including nested `proto/` branches, and not on tag pushes. Use a branch filter in existing workflows too: GitHub's workflow run data does not reliably distinguish a tag from a same-named branch. If you restrict workflow branches, include `branches: ['proto/**']` to cover names such as `proto/settings/mobile`. Add patterns for any other branches users track manually; a branch without a workflow run cannot produce an imported Build.
+
+Before creating or renaming a prototype branch, check the `push` filters of a [selected workflow](#select-build-workflows). Use a matching `proto/` name for automatic registration in Hub. Confirm workflow access separately: a matching branch does not grant permission to push or guarantee that Actions can run. See the [starter's branch selection instructions](../../starters/shared/REPLICA-AGENTS.md#choose-a-prototype-branch).
 
 The example pins both Replica actions to the same implementation revision. That revision must be available on GitHub before enabling the workflow in another repository. When upgrading, replace both references with the same reviewed commit.
 
@@ -65,7 +67,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run build
-      - uses: github/replica/actions/build/publish@9b030400819cecb3ea513df206bce6b5f5a741ff
+      - uses: github/replica/actions/build/publish@5994b62a27c51341d004d1f7d0b8cac0ef9894cc
 
   screenshots:
     needs: publish
@@ -74,7 +76,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/replica/actions/build/screenshots@9b030400819cecb3ea513df206bce6b5f5a741ff
+      - uses: github/replica/actions/build/screenshots@5994b62a27c51341d004d1f7d0b8cac0ef9894cc
 ```
 
 The publish action validates and packages the output and uploads `replica-build-v1`. It installs no npm packages and no browser. Its completed-job event queues the Hub import while the dependent screenshot job downloads that exact artifact and uploads `replica-screenshots-v1`. The preview becomes available after webhook delivery, queue processing, and artifact import, not immediately on upload. If the build or artifact upload fails, GitHub skips screenshots and Hub records the failed Build.
@@ -195,7 +197,7 @@ Both packages use the same path, size, and entry-count limits as local Builds:
 | All extracted package files    | 150 MiB                     |
 | Downloaded ZIP                 | 160 MiB                     |
 
-A separate data asset must leave room for `index.html` and the rest of the app within the total `dist/` budget. Package validation also enforces path, entry-count, and archive protections.
+A separate data asset must leave room for `index.html` and the rest of the app within the total `dist/` budget. Package validation also enforces path, entry-count, and archive protections. The build action rejects `dist/` paths that Hub would refuse during import, naming the file: a `.replica-internal` segment, which Hub reserves, or a path longer than 2,043 bytes. Hub limits package entry names, including the `dist/` prefix, to 2,048 bytes.
 
 Hub buffers the downloaded ZIP and extracted files in memory; storage writes also copy the current file to preserve its bytes during the write. Keep the default on-demand worker concurrency of one for the 1 GiB Azure runtime. Additional concurrent imports need memory headroom. The [preview layer](build-previews.md#file-behavior) bounds buffered responses across concurrent HTTP requests independently of worker concurrency.
 

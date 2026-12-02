@@ -7,6 +7,7 @@ import { recordReviewAnalyticsActivity } from "../../analytics/record-event/inde
 import { classifyPrismaTransactionError } from "../../../integrations/prisma/classify-transaction-error/index.ts"
 import { createReviewCommentRepository } from "../../../repositories/review-comments/create-review-comment-repository/index.ts"
 import type { ReviewPersistenceFailure } from "../../../repositories/review-comments/types.ts"
+import { recordReviewFeedback } from "../../learning/record-review-feedback/index.ts"
 import { recordReviewerVerification } from "../../learning/record-reviewer-verification/index.ts"
 import { runWithBoundedRetries } from "../../identity/run-with-bounded-retries/index.ts"
 import { applyReviewActivity } from "../apply-review-activity/index.ts"
@@ -117,6 +118,14 @@ export function createReviewCommentService(
             kind,
             sourceId,
             threadId,
+          })
+        }
+        if (kind === "comment" || kind === "reply") {
+          await recordReviewFeedback(transaction, {
+            deploymentConsent: options.deploymentReviewConsent,
+            threadId,
+            reply: kind === "reply",
+            givenAt: new Date(),
           })
         }
         if (kind === "resolved") {

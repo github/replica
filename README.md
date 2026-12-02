@@ -30,7 +30,9 @@ Replica has five parts:
 | **GitHub build action** | Builds prototype files and screenshots for a connected Hub to import from GitHub Actions. It is not needed for local prototyping. |
 | **Replica learning (preview)** | Turns the feedback you give agents into guidance you approve, so later prototypes follow it. It works locally without Hub and is not published to npm yet. |
 
-**Ready to make prototypes?** Follow [Get started with Replica](docs/getting-started.md) to install the GitHub Copilot app, add your team's prototyping repository, install the canvas, and create your first local prototype with controls.
+**Trying Replica on your own?** Follow [Create your first local prototype](docs/local-prototyping.md) to create a repository from the starter, preview it in the canvas, and build with your team's guidance. No Hub or GitHub repository is required.
+
+**Joining your team's prototypes?** Follow [Get started with Replica](docs/getting-started.md) to install the GitHub Copilot app, add your team's prototyping repository, install the canvas, and create your first local prototype with controls.
 
 **Creating a prototyping repository?** Point your agent at [prototype repository setup](docs/prototype-repository-setup.md). It covers new and existing repositories, getting the starter running locally, and continuing with product guidance or a shared team baseline. Local prototyping needs no Hub.
 
@@ -39,6 +41,20 @@ Replica has five parts:
 **Setting up Replica for your organization?** Follow [environment setup](docs/prototype-environment.md) to add shared guidance and starting pages. This local team baseline does not require Hub. Operators who want a shared service can review [Hub architecture](hub/docs/architecture.md) and the [Azure installation](infrastructure/README.md).
 
 **How did setup go?** [Share your feedback](https://survey.alchemer.com/s3/9055055/Replica-feedback). It helps us make Replica easier to start.
+
+### Have Copilot help you get started
+
+Paste this prompt into the GitHub Copilot app, and Copilot will guide you:
+
+```text
+Read the Replica README at https://github.com/github/replica. Ask which getting-started path fits my needs, then guide me through it step by step.
+```
+
+### What you need
+
+**Local prototyping** uses the GitHub Copilot app, Git, and Node.js with npm. The canvas preview runs on macOS or Linux. Each guide lists its exact requirements.
+
+**A shared Hub** also needs an operator to run its container image with PostgreSQL, artifact storage, a sign-in provider, and a GitHub App. See [Hub deployment](hub/docs/deployment.md).
 
 ### Copilot requirements
 

@@ -98,8 +98,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           review.conversationDraftActive,
         selecting: bridge.selecting,
         onCancelSelection: bridge.cancelSelection,
-        onStartAreaSelection: review.startAreaSelection,
-        onStartElementSelection: review.startElementSelection,
+        onStartSelection: review.startSelection,
         commentCount: review.threads.length,
         hasUnreadComments:
           Boolean(data.reviewComments.supportsReadState) &&

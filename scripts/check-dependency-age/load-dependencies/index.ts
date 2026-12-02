@@ -15,7 +15,7 @@ export function loadDependencies(root: string): Dependency[] {
   }
   for (const path of globSync("**/package-lock.json", {
     cwd: root,
-    exclude: ["**/node_modules/**", ".git/**", "starter/**"],
+    exclude: ["**/node_modules/**", ".git/**", "starters/**"],
   })) {
     const lock = JSON.parse(readFileSync(resolve(root, path), "utf8"))
     if (!lock.packages || lock.lockfileVersion < 2) {

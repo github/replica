@@ -13,7 +13,18 @@ const expression = (value: unknown) =>
     .trim()
 const suffix = "${{ matrix.node == 26 && ' (Node 26)' || '' }}"
 
+function readStarterCatalog(root: string) {
+  return readFileSync(resolve(root, "starters/catalog.tsv"), "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => {
+      const [id, directory] = line.split("\t")
+      return { id, directory }
+    })
+}
+
 export function checkWorkflows(root: string): void {
+  const starters = readStarterCatalog(root)
   const workflow = (name: string): Workflow =>
     parse(readFileSync(resolve(root, `.github/workflows/${name}.yml`), "utf8")) as Workflow
   for (const [name, ids] of [
@@ -39,7 +50,13 @@ export function checkWorkflows(root: string): void {
       assert(!job.uses && job.steps?.length, `${name}/${id}: run checks, not an aggregate gate`)
     }
   }
-  for (const project of ["hub", "starter", "actions/build", "packages/learning", "scripts"]) {
+  for (const project of [
+    "hub",
+    ...starters.map(({ directory }) => directory),
+    "actions/build",
+    "packages/learning",
+    "scripts",
+  ]) {
     const manifest = JSON.parse(readFileSync(resolve(root, project, "package.json"), "utf8"))
     const lock = JSON.parse(readFileSync(resolve(root, project, "package-lock.json"), "utf8"))
     assert.equal(manifest.engines.node, "^24.15.0 || ^26.0.0", `${project}: supported Node majors`)
@@ -59,14 +76,31 @@ export function checkWorkflows(root: string): void {
       assert(job.name?.endsWith(suffix), `${name}/${id}: distinguish Node 26 check names`)
       const setup = job.steps.find((step) => step.uses?.startsWith("actions/setup-node@"))
       assert.equal(expression(setup?.with?.["node-version"]), "matrix.node")
-      const installs = job.steps.filter((step) => step.run?.startsWith("npm ci"))
+      const installs =
+        name === "starter-ci"
+          ? readFileSync(resolve(root, "scripts/check-starter.sh"), "utf8")
+              .split("\n")
+              .filter((line) => line.trim().startsWith("npm ci"))
+          : job.steps.flatMap((step) => (step.run?.startsWith("npm ci") ? [step.run] : []))
       assert(
-        installs.length &&
-          installs.every((step) => step.run?.split(/\s+/).includes("--engine-strict")),
+        installs.length && installs.every((run) => run.split(/\s+/).includes("--engine-strict")),
         `${name}/${id}: enforce dependency engines`,
       )
     }
   }
+  const starterCheck = workflow("starter-ci").jobs.test
+  assert.deepEqual(
+    starterCheck.strategy?.matrix.starter,
+    starters,
+    "starter-ci/test: starter matrix must match starters/catalog.tsv",
+  )
+  assert(
+    starterCheck.steps?.some(
+      (step) =>
+        step.run === 'bash scripts/check-starter.sh "${{ matrix.starter.id }}" "$RUNNER_TEMP/prototype"',
+    ),
+    "starter-ci/test: run scripts/check-starter.sh for each catalog starter",
+  )
   const hub = workflow("hub-ci").jobs
   assert.deepEqual(hub.check.strategy?.matrix.command, [
     "lint",

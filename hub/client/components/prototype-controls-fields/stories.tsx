@@ -508,8 +508,7 @@ function ScopeDividersExample({ inPanel = false }: { inPanel?: boolean }) {
             connection={{
               command: (operation, scope, id, value) => {
                 if (!id) throw new Error("Missing example control ID.")
-                if (operation === "reset")
-                  throw new Error("Use Reset all controls in this example.")
+                if (operation === "reset") throw new Error("Use Reset all options in this example.")
                 return Promise.resolve(command(operation, scope, id, value))
               },
               retry: () => undefined,

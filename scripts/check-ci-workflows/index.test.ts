@@ -18,7 +18,15 @@ function fixture() {
   directories.push(directory)
   mkdirSync(join(directory, ".github"), { recursive: true })
   cpSync(join(root, ".github/workflows"), join(directory, ".github/workflows"), { recursive: true })
-  for (const project of ["hub", "starter", "actions/build", "packages/learning", "scripts"]) {
+  for (const path of ["starters/catalog.tsv", "scripts/check-starter.sh"]) {
+    mkdirSync(join(directory, path, ".."), { recursive: true })
+    cpSync(join(root, path), join(directory, path))
+  }
+  const starters = readFileSync(join(root, "starters/catalog.tsv"), "utf8")
+    .split("\n")
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => line.split("\t")[1])
+  for (const project of ["hub", ...starters, "actions/build", "packages/learning", "scripts"]) {
     mkdirSync(join(directory, project), { recursive: true })
     for (const name of ["package.json", "package-lock.json"]) {
       cpSync(join(root, project, name), join(directory, project, name))
@@ -78,9 +86,29 @@ describe("checkWorkflows()", () => {
     const path = join(directory, ".github/workflows/starter-ci.yml")
     const workflow = parse(readFileSync(path, "utf8")) as Workflow
     assert(workflow.on)
-    workflow.on[event] = { ...workflow.on[event], paths: ["starter/**"] }
+    workflow.on[event] = { ...workflow.on[event], paths: ["starters/**"] }
     writeFileSync(path, stringify(workflow))
     expect(() => checkWorkflows(directory)).toThrow(/starter-ci/)
+  })
+
+  it("rejects a starter matrix that differs from the catalog", () => {
+    const directory = fixture()
+    writeFileSync(
+      join(directory, "starters/catalog.tsv"),
+      `${readFileSync(join(root, "starters/catalog.tsv"), "utf8")}extra\tstarters/extra\tExtra\tAn extra app.\n`,
+    )
+    mkdirSync(join(directory, "starters/extra"), { recursive: true })
+    for (const name of ["package.json", "package-lock.json"]) {
+      cpSync(join(root, "starters/minimal", name), join(directory, "starters/extra", name))
+    }
+    expect(() => checkWorkflows(directory)).toThrow(/starters\/catalog.tsv/)
+  })
+
+  it("rejects starter checks that install without engine enforcement", () => {
+    const directory = fixture()
+    const path = join(directory, "scripts/check-starter.sh")
+    writeFileSync(path, readFileSync(path, "utf8").replace("npm ci --engine-strict", "npm ci"))
+    expect(() => checkWorkflows(directory)).toThrow(/starter-ci\/test: enforce dependency engines/)
   })
 
   it.each([

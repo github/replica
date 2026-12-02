@@ -6,7 +6,7 @@ const DIRECTIVE =
 /** Replace comment text that tries to control the model instead of describing design. */
 export function withoutModelInstructions(text) {
   return typeof text === "string" && DIRECTIVE.test(text)
-    ? "[Removed: this comment tried to direct the labeler.]"
+    ? "[Removed: this comment tried to direct the model.]"
     : text
 }
 

@@ -1,4 +1,5 @@
 enum LearningScoreTrigger {
   USAGE
   REVIEWER_VERIFICATION
+  REVIEW_FEEDBACK
 }
