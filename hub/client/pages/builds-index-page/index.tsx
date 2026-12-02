@@ -54,10 +54,7 @@ export function BuildsIndexPage({
 
                     {build.path ? (
                       <CopyBuildLinkButton
-                        url={withViewMode(
-                          build.path,
-                          fullScreenPreview && build.fullScreenAvailable !== false,
-                        )}
+                        url={withViewMode(build.path, fullScreenPreview)}
                         buildNumber={build.number}
                       />
                     ) : null}

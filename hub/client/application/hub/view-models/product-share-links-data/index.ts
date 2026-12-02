@@ -100,16 +100,11 @@ export function productShareLinksData(
     internalOpenLabel: "Open internal prototype link",
     internalUnavailableLabel: "Internal prototype link unavailable.",
     // Hub opens any successful Build, including ones that can't have public links.
-    internalLink:
+    internalPath:
       selectedBuild?.state === "successful"
-        ? {
-            path: resourcePath(base, { build: selectedBuild.number }),
-            fullScreenAvailable: Boolean(selectedBuild.previewUrl),
-          }
+        ? resourcePath(base, { build: selectedBuild.number })
         : undefined,
     fullScreenPreviewLabel: "Full screen preview",
-    fullScreenUnavailableLabel:
-      "This Build plays inside Hub, so its link always opens with Hub's interface.",
     externalHeading: "External links",
     externalDescription:
       "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",

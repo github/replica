@@ -56,8 +56,5 @@ it("links an inline-playback Build internally even when it can't have legacy pub
   )
 
   expect(data.selectedBuild).toBeUndefined()
-  expect(data.internalLink).toEqual({
-    path: "/repositories/2001/prototypes/1?build=2",
-    fullScreenAvailable: false,
-  })
+  expect(data.internalPath).toBe("/repositories/2001/prototypes/1?build=2")
 })

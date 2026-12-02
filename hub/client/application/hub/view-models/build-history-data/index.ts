@@ -57,8 +57,6 @@ export function buildHistoryData(
         commitSha: build.commitSha,
         createdAt: build.createdAt,
         createdLabel: `Added to Hub ${formatBuildTime(build.createdAt)}`,
-        // Inline private playback has no full-screen view.
-        fullScreenAvailable: Boolean(build.previewUrl),
         number: build.number,
         numberLabel: `Build ${build.number}`,
         path:

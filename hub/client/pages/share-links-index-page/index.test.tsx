@@ -18,7 +18,7 @@ const PAGE_DATA: ShareLinksIndexPageData = {
     buildLabel: "Build 2",
   },
   managementBuildNumber: 2,
-  internalLink: { path: "/repositories/2001/prototypes/1?build=2", fullScreenAvailable: true },
+  internalPath: "/repositories/2001/prototypes/1?build=2",
   buildOptions: [
     {
       number: 2,
@@ -104,31 +104,6 @@ describe("ShareLinksIndexPage()", () => {
     expect(within(internal).getByRole("alert")).toHaveTextContent("could not be saved")
   })
 
-  it("links a Build without public links that plays inside Hub, without a full-screen option", () => {
-    render(
-      <ShareLinksIndexPage
-        data={{
-          ...PAGE_DATA,
-          selectedBuild: undefined,
-          internalLink: {
-            path: "/repositories/2001/prototypes/1?build=2",
-            fullScreenAvailable: false,
-          },
-        }}
-        previewPreference={{ fullScreenPreview: true, error: "Not saved.", onChange: vi.fn() }}
-      />,
-      { wrapper: HubThemeProvider },
-    )
-    const internal = screen.getByRole("region", { name: "Internal link" })
-
-    expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(
-      new URL("/repositories/2001/prototypes/1?build=2", window.location.href).href,
-    )
-    expect(within(internal).queryByRole("checkbox")).not.toBeInTheDocument()
-    expect(within(internal).queryByRole("alert")).not.toBeInTheDocument()
-    expect(within(internal).getByText(/always opens with Hub's interface/)).toBeVisible()
-  })
-
   it("nests the unshareable Build explanation inside the external group", () => {
     render(
       <ShareLinksIndexPage
@@ -158,7 +133,7 @@ describe("ShareLinksIndexPage()", () => {
 
     rerender(
       <ShareLinksIndexPage
-        data={{ ...PAGE_DATA, selectedBuild: undefined, internalLink: undefined }}
+        data={{ ...PAGE_DATA, selectedBuild: undefined, internalPath: undefined }}
       />,
     )
     expect(

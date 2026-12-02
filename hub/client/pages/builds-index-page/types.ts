@@ -12,7 +12,6 @@ export interface BuildsIndexPageData extends PrototypeWorkspaceData {
     commitSha: string | null
     createdAt: string
     createdLabel: string
-    fullScreenAvailable?: boolean
     number: number
     numberLabel: string
     path: string | null
