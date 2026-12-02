@@ -67,6 +67,7 @@ function scopedResult(
   response: Response,
   result:
     | { status: "ok"; data: unknown }
+    | { status: "rate_limited"; retryAfter: number }
     | { status: "activity" | "unauthorized" | "hidden" | "forbidden" | "excluded" },
 ) {
   switch (result.status) {
@@ -78,6 +79,10 @@ function scopedResult(
       break
     case "unauthorized":
       status(response, 401, "Canvas connection is no longer active.")
+      break
+    case "rate_limited":
+      response.set("Retry-After", String(result.retryAfter))
+      status(response, 429, "Too many Canvas renewals. Try again later or reconnect in Copilot.")
       break
     case "forbidden":
       status(response, 403, "Repository access was denied.")
@@ -360,7 +365,7 @@ export function canvasRoutes(
       const parsed = renewalSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
       if (!rotatesRefreshTokens(request)) {
-        status(response, 401, "Canvas connection is no longer active.")
+        status(response, 401, "Update the Replica extension before reconnecting to Hub.")
         return
       }
       scopedResult(response, await connections.renew(parsed.data.refresh_token, client(request)))

@@ -272,7 +272,23 @@ export function createCanvasConnections(
             },
             { access: accessLifetime, retiredRetention: inactiveLifetime },
           )
-          if (!renewed) return null
+          if (!renewed) {
+            const reused = await revokeReusedCanvasGrant(transaction, refreshDigest)
+            if (!reused) return null
+            await recordCanvasAudit(transaction, {
+              action: "canvas_connection.revoke",
+              outcome: "SUCCESS",
+              source: "canvas",
+              reason: "refresh_token_reused",
+              repositoryId: reused.repositoryId,
+              connectionId: reused.id,
+              actorMembershipId: reused.membershipId,
+            })
+            return { status: "unauthorized" } as const
+          }
+          if (renewed.status === "limited") {
+            return { status: "rate_limited", retryAfter: renewed.retryAfter } as const
+          }
           await recordCanvasAudit(transaction, {
             action: "canvas_connection.renew",
             outcome: "SUCCESS",
@@ -285,7 +301,7 @@ export function createCanvasConnections(
             status: "ok",
             data: {
               ...canvasCredentials(
-                renewed,
+                renewed.grant,
                 accessToken,
                 grant.repository.nameWithOwner,
                 viewer.login,

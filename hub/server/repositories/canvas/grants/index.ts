@@ -10,6 +10,7 @@ export function issueCanvasGrant(
 }
 
 const maxPendingRefreshTokens = 10
+const maxRetiredRefreshTokens = 1_000
 
 function refreshableCanvasGrant(refreshDigest: string, now: Date) {
   return {
@@ -71,6 +72,35 @@ export async function rotateCanvasAccess(
   })
   if (!active?.inactiveAt || !active.refreshDigest) return null
   const promoted = active.refreshDigest !== refreshDigest
+  if (promoted) {
+    await database.canvasRefreshToken.deleteMany({
+      where: {
+        grantId: id,
+        retiredAt: { lt: new Date(now.getTime() - lifetimes.retiredRetention) },
+      },
+    })
+    // Promotion retires the current token and all pending tokens except the one presented.
+    if (
+      (await database.canvasRefreshToken.count({ where: { grantId: id } })) >
+      maxRetiredRefreshTokens
+    ) {
+      const oldest = await database.canvasRefreshToken.findFirstOrThrow({
+        where: { grantId: id, retiredAt: { not: null } },
+        orderBy: { retiredAt: "asc" },
+        select: { retiredAt: true },
+      })
+      if (!oldest.retiredAt) throw new Error("Retired canvas refresh token has no retirement time.")
+      return {
+        status: "limited" as const,
+        retryAfter: Math.max(
+          1,
+          Math.ceil(
+            (oldest.retiredAt.getTime() + lifetimes.retiredRetention - now.getTime()) / 1000,
+          ),
+        ),
+      }
+    }
+  }
   if (
     !promoted &&
     (await database.canvasRefreshToken.count({ where: { grantId: id, retiredAt: null } })) >=
@@ -100,17 +130,11 @@ export async function rotateCanvasAccess(
     await database.canvasRefreshToken.create({
       data: { grantId: id, digest: active.refreshDigest, retiredAt: now },
     })
-    await database.canvasRefreshToken.deleteMany({
-      where: {
-        grantId: id,
-        retiredAt: { lt: new Date(now.getTime() - lifetimes.retiredRetention) },
-      },
-    })
   }
   await database.canvasRefreshToken.create({
     data: { grantId: id, digest: credentials.nextRefreshDigest },
   })
-  return updated
+  return { status: "ok" as const, grant: updated }
 }
 
 export async function revokeCanvasGrant(

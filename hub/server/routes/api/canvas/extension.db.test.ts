@@ -6,10 +6,13 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import pg from "pg"
 import { expect, it, vi } from "vitest"
 import { z } from "zod"
 
 import { createHubClient } from "../../../../../.github/extensions/replica-prototype/create-hub-client/index.mjs"
+import { getDatabaseUrl } from "../../../../test/database/get-database-url"
+import { waitForBlockedQuery } from "../../../../test/database/wait-for-blocked-query"
 import type {
   AgentEvaluationAuthority,
   AgentEvaluationResult,
@@ -17,6 +20,7 @@ import type {
 import { createApp } from "../../../create-app"
 import { createLogger } from "../../../integrations/pino/create-logger"
 import { prisma } from "../../../integrations/prisma"
+import { rotateCanvasAccess } from "../../../repositories/canvas/grants"
 import { createAuthenticationRouteDependencies } from "../auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../product/create-product-route-dependencies"
 
@@ -324,6 +328,15 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       .object({ refreshToken: z.string() })
       .parse(JSON.parse(await readFile(credentialPath, "utf8"))).refreshToken
     const original = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
+    const withoutRotation = await canvas(
+      "/api/canvas/connection/renewal",
+      { refresh_token: replacedRefresh },
+      "POST",
+      false,
+    )
+    expect(withoutRotation.status).toBe(401)
+    expect(await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })).toEqual(original)
+    expect(await prisma.canvasRefreshToken.count({ where: { grantId: id } })).toBe(0)
     await prisma.canvasGrant.update({ where: { id }, data: { expiresAt: new Date(0) } })
     expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
     const renewed = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
@@ -335,10 +348,23 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     })
     expect(pending).toBeDefined()
 
+    const oldDigest = createHash("sha256").update("old retired token").digest("hex")
+    const recentDigest = createHash("sha256").update("recent retired token").digest("hex")
+    const retentionBoundary = Date.now() - 30 * 86_400_000
+    await prisma.canvasRefreshToken.createMany({
+      data: [
+        { grantId: id, digest: oldDigest, retiredAt: new Date(retentionBoundary - 60_000) },
+        { grantId: id, digest: recentDigest, retiredAt: new Date(retentionBoundary + 60_000) },
+      ],
+    })
     await prisma.canvasGrant.update({ where: { id }, data: { expiresAt: new Date(0) } })
     expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
     const promoted = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
     expect(promoted.refreshDigest).toBe(pending!.digest)
+    expect(await prisma.canvasRefreshToken.findUnique({ where: { digest: oldDigest } })).toBeNull()
+    expect(
+      await prisma.canvasRefreshToken.findUnique({ where: { digest: recentDigest } }),
+    ).not.toBeNull()
 
     // Rotate twice more so the original refresh token is several generations old.
     for (let rotation = 0; rotation < 2; rotation++) {
@@ -349,7 +375,7 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       where: { grantId: id, retiredAt: { not: null } },
       select: { digest: true },
     })
-    expect(retired).toHaveLength(3)
+    expect(retired).toHaveLength(4)
     expect(retired.map(({ digest }) => digest)).toEqual(
       expect.arrayContaining([original.refreshDigest, promoted.refreshDigest]),
     )
@@ -402,7 +428,50 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     }
     const firstPending = await renewWith(currentRefresh)
     const secondPending = await renewWith(currentRefresh)
+    const capDigests = Array.from({ length: 999 }, (_, index) =>
+      createHash("sha256").update(`retained-${index}`).digest("hex"),
+    )
+    await prisma.canvasRefreshToken.createMany({
+      data: capDigests.map((digest) => ({
+        grantId: reconnected!.id,
+        digest,
+        retiredAt: new Date(),
+      })),
+    })
+    const beforeCap = await prisma.canvasGrant.findUniqueOrThrow({ where: { id: reconnected!.id } })
+    const beforeCapTokens = await prisma.canvasRefreshToken.findMany({
+      where: { grantId: reconnected!.id },
+      orderBy: { digest: "asc" },
+    })
+    const atCap = await canvas("/api/canvas/connection/renewal", {
+      refresh_token: firstPending,
+    })
+    expect(atCap.status).toBe(429)
+    expect(Number(atCap.headers.get("retry-after"))).toBeGreaterThan(0)
+    expect(await prisma.canvasGrant.findUniqueOrThrow({ where: { id: reconnected!.id } })).toEqual(
+      beforeCap,
+    )
+    expect(
+      await prisma.canvasRefreshToken.findMany({
+        where: { grantId: reconnected!.id },
+        orderBy: { digest: "asc" },
+      }),
+    ).toEqual(beforeCapTokens)
+    await prisma.canvasRefreshToken.updateMany({
+      where: { digest: capDigests[0] },
+      data: { retiredAt: new Date(Date.now() - 30 * 86_400_000 - 60_000) },
+    })
     await renewWith(firstPending)
+    expect(
+      await prisma.canvasRefreshToken.count({
+        where: { digest: capDigests[0] },
+      }),
+    ).toBe(0)
+    expect(
+      await prisma.canvasRefreshToken.count({
+        where: { grantId: reconnected!.id, retiredAt: { not: null } },
+      }),
+    ).toBe(1_000)
 
     // Pending tokens are capped, so the current token cannot stage tokens indefinitely.
     for (let renewal = 0; renewal < 9; renewal++) await renewWith(firstPending)
@@ -456,7 +525,52 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     const [latest] = z
       .object({ connections: z.array(z.object({ id: z.number() })) })
       .parse(await (await browser("/api/canvas/connections")).json()).connections
-    expect((await browser(`/api/canvas/connections/${latest!.id}`, "DELETE")).status).toBe(204)
+    const latestRefresh = z
+      .object({ refreshToken: z.string() })
+      .parse(JSON.parse(await readFile(credentialPath, "utf8"))).refreshToken
+    const winningPending = await renewWith(latestRefresh)
+    const losingPending = await renewWith(latestRefresh)
+    const inspector = new pg.Client({ connectionString: getDatabaseUrl() })
+    await inspector.connect()
+    try {
+      let loser!: Promise<Response>
+      await prisma.$transaction(async (transaction) => {
+        const [backend] = await transaction.$queryRaw<{ pid: number }[]>`
+          SELECT pg_backend_pid() AS pid
+        `
+        await transaction.$queryRaw`SELECT id FROM canvas_grants WHERE id = ${latest!.id} FOR UPDATE`
+        loser = canvas("/api/canvas/connection/renewal", { refresh_token: losingPending })
+        await waitForBlockedQuery(inspector, backend!.pid, "canvas_grants")
+        expect(
+          await rotateCanvasAccess(
+            transaction,
+            latest!.id,
+            createHash("sha256").update(winningPending).digest("hex"),
+            {
+              tokenDigest: createHash("sha256").update("race access").digest("hex"),
+              nextRefreshDigest: createHash("sha256").update("race refresh").digest("hex"),
+            },
+            { access: 15 * 60_000, retiredRetention: 30 * 86_400_000 },
+          ),
+        ).not.toBeNull()
+        expect(
+          (await transaction.canvasGrant.findUniqueOrThrow({ where: { id: latest!.id } }))
+            .refreshDigest,
+        ).toBe(createHash("sha256").update(winningPending).digest("hex"))
+      })
+      expect((await loser).status).toBe(401)
+      expect(
+        (await prisma.canvasGrant.findUniqueOrThrow({ where: { id: latest!.id } })).revokedAt,
+      ).not.toBeNull()
+      expect(
+        await prisma.securityAudit.findFirst({
+          where: { action: "canvas_connection.revoke", targetId: String(latest!.id) },
+          select: { context: true },
+        }),
+      ).toMatchObject({ context: { reason: "refresh_token_reused" } })
+    } finally {
+      await inspector.end()
+    }
     expect(await (await browser("/api/canvas/connections")).json()).toEqual({
       viewerId: userId,
       connections: [],
@@ -481,4 +595,4 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     }
     await rm(root, { force: true, recursive: true })
   }
-}, 20_000)
+}, 40_000)
