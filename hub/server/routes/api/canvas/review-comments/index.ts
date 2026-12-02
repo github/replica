@@ -8,7 +8,6 @@ import type { CanvasAuthorization } from "../../../../domains/canvas/authorizati
 import { authorizeCanvasReview } from "../../../../domains/canvas/authorize-canvas-review/index.ts"
 import { parseReviewAnchor } from "../../../../domains/review-comments/parse-review-anchor/index.ts"
 import { serializeReviewCollaboration } from "../../../../domains/review-comments/serialize-review-collaboration/index.ts"
-import { reviewReactionContents } from "../../../../domains/review-comments/types.ts"
 import type {
   ReviewCommentService,
   ReviewMutationScope,
@@ -33,51 +32,21 @@ import type {
   CanvasThreadPage,
 } from "../contracts.ts"
 import { presentCanvasReviewThread } from "../present-canvas-review-thread/index.ts"
-
-const repositoryParameter = z.string().regex(/^[1-9]\d{0,15}$/)
-const recordParameter = z.coerce.number().int().positive().max(2_147_483_647)
-const version = z.number().int().positive().max(2_147_483_647)
-const reaction = z.enum(reviewReactionContents)
-const pageSize = z.coerce.number().int().min(1).max(200).default(200)
-const cursorText = z.string().min(1).max(4096)
-const feedQuery = z.strictObject({
-  improvement_notes: z.literal("exclude").default("exclude"),
-  cursor: cursorText.optional(),
-})
-const threadQuery = z.strictObject({ pageSize, cursor: cursorText.optional() })
-const summaryQuery = z
-  .strictObject({
-    resolution: z.enum(["all", "unresolved", "resolved"]).default("all"),
-    from: z.iso.datetime({ offset: true }).optional(),
-    to: z.iso.datetime({ offset: true }).optional(),
-    pageSize,
-    cursor: cursorText.optional(),
-  })
-  .refine(({ from, to }) => !from || !to || Date.parse(from) < Date.parse(to))
-const candidateQuery = z.strictObject({
-  q: z
-    .string()
-    .regex(/^[A-Za-z0-9_-]{0,39}$/)
-    .default(""),
-})
-const createBody = z.strictObject({
-  review_comment: z.strictObject({
-    build_number: z.number().int().positive().max(2_147_483_647),
-    body: z.unknown(),
-    anchor: z.unknown(),
-  }),
-})
-const messageBody = z.strictObject({ review_comment: z.strictObject({ body: z.unknown() }) })
-const reactionAdd = z.strictObject({
-  review_comment_reaction: z.strictObject({ content: reaction, activity_version: version }),
-})
-const reactionRemove = z.strictObject({
-  review_comment_reaction: z.strictObject({ activity_version: version }),
-})
-const readBody = z.strictObject({
-  review_thread_read: z.strictObject({ activity_version: version }),
-})
-const responseLimit = 60 * 1024
+import {
+  repositoryParameter,
+  recordParameter,
+  reaction,
+  feedQuery,
+  threadQuery,
+  summaryQuery,
+  candidateQuery,
+  createBody,
+  messageBody,
+  reactionAdd,
+  reactionRemove,
+  readBody,
+  responseLimit,
+} from "./constants.ts"
 
 type Scope = Extract<Awaited<ReturnType<typeof authorizeCanvasReview>>, { status: "ok" }>["data"]
 interface Context {

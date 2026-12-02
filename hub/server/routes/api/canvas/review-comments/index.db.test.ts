@@ -100,9 +100,19 @@ async function pairCanvas(root: string) {
     },
   )
   const permission = { value: "admin" as "none" | "read" | "admin" }
-  const product = Object.assign(createProductRouteDependencies(), {
-    getRepositoryPermission: vi.fn(() => Promise.resolve(permission.value)),
-  })
+  /** Runs after a delete request is authorized and before its review transaction starts. */
+  const beforeDelete = { run: () => Promise.resolve() }
+  const product = Object.assign(
+    createProductRouteDependencies({
+      withReviewCommentDeleteLock: async (operation) => {
+        await beforeDelete.run()
+        return operation()
+      },
+    }),
+    {
+      getRepositoryPermission: vi.fn(() => Promise.resolve(permission.value)),
+    },
+  )
   server.on(
     "request",
     createApp({ authentication, product, logger: createLogger({ level: "silent" }) }),
@@ -147,6 +157,7 @@ async function pairCanvas(root: string) {
     server,
     extension,
     permission,
+    beforeDelete,
     repository,
     prototype,
     build,
@@ -486,4 +497,252 @@ it("limits review access to the connection's repository, live permission and own
       expect(await prisma.reviewComment.count({ where: { body: "Hidden" } })).toBe(0)
     },
   )
+}, 30_000)
+
+/** Adds an active local teammate who can be mentioned on local repositories. */
+async function localTeammate(login: string) {
+  const provider = await prisma.authenticationProvider.findUniqueOrThrow({
+    where: { key: "local" },
+  })
+  const user = await prisma.user.create({
+    data: { profile: { create: { provider: "local", login } } },
+  })
+  const identity = await prisma.externalIdentity.create({
+    data: { userId: user.id, provider: "local", issuer: "http://localhost", subject: randomUUID() },
+  })
+  const membership = await prisma.membership.create({ data: { userId: user.id } })
+  await prisma.membershipAssignment.create({
+    data: {
+      membershipId: membership.id,
+      externalIdentityId: identity.id,
+      providerRevisionId: provider.selectedRevisionId,
+      providerAssignmentSubject: identity.subject,
+      source: "AUTHENTICATION_PROVIDER",
+      role: "MEMBER",
+    },
+  })
+  return user
+}
+
+/** Adds a reviewable prototype with one successful Build. */
+async function reviewablePrototype(repositoryId: string, branchName: string, buildNumber = 1) {
+  const prototype = await prisma.prototype.create({
+    data: { repositoryId, branchName, name: branchName, registeredAt: new Date() },
+  })
+  const build = await prisma.build.create({
+    data: {
+      prototypeId: prototype.id,
+      number: buildNumber,
+      commitSha: "b".repeat(40),
+      state: "successful",
+      startedAt: new Date(),
+      finishedAt: new Date(),
+    },
+  })
+  return { prototype, build }
+}
+
+it("refuses a connection revoked before or during a review change without saving it", async () => {
+  await withCanvas(async ({ raw, beforeDelete, prototypeBase }) => {
+    const created = await raw(`${prototypeBase}/review_comments`, {
+      method: "POST",
+      body: JSON.stringify({ review_comment: { build_number: 1, body: "Keep me", anchor } }),
+    })
+    const {
+      comments: [root],
+    } = (await created.json()) as { comments: { id: number }[] }
+
+    beforeDelete.run = async () => {
+      await prisma.canvasGrant.updateMany({ data: { revokedAt: new Date() } })
+    }
+    const deleted = await raw(`${prototypeBase}/review_comments/${root!.id}`, {
+      method: "DELETE",
+    })
+    expect(deleted.status).toBe(401)
+    await expect(
+      prisma.reviewComment.findUniqueOrThrow({ where: { publicId: root!.id } }),
+    ).resolves.toMatchObject({ body: "Keep me", deletedAt: null })
+
+    const later = await raw(`${prototypeBase}/review_comments`, {
+      method: "POST",
+      body: JSON.stringify({ review_comment: { build_number: 1, body: "Too late", anchor } }),
+    })
+    expect(later.status).toBe(401)
+    expect(await prisma.reviewComment.count({ where: { body: "Too late" } })).toBe(0)
+  })
+}, 30_000)
+
+it("keeps review messages of other prototypes and repositories out of this prototype's path", async () => {
+  await withCanvas(async ({ raw, repository, prototypeBase, repositoryBase }) => {
+    const sibling = await reviewablePrototype(repository.id, "prototype/sibling")
+    const siblingBase = `${repositoryBase}/prototypes/${sibling.prototype.canvasId}`
+    const created = await raw(`${siblingBase}/review_comments`, {
+      method: "POST",
+      body: JSON.stringify({ review_comment: { build_number: 1, body: "Sibling", anchor } }),
+    })
+    expect(created.status).toBe(201)
+    const {
+      comments: [siblingRoot],
+    } = (await created.json()) as { comments: { id: number }[] }
+
+    const viewer = await prisma.userProfile.findFirstOrThrow({
+      where: { provider: "local", login: "local-developer" },
+    })
+    const elsewhere = await prisma.repository.create({
+      data: { nameWithOwner: "local/elsewhere", defaultBranch: "main", localPath: "/elsewhere" },
+    })
+    const foreign = await reviewablePrototype(elsewhere.id, "prototype/foreign")
+    const foreignThread = await prisma.reviewThread.create({
+      data: {
+        repositoryId: elsewhere.id,
+        prototypeId: foreign.prototype.id,
+        buildId: foreign.build.id,
+        anchor,
+        comments: {
+          create: { authorId: viewer.userId, authorLogin: "local-developer", body: "Foreign" },
+        },
+      },
+      include: { comments: true },
+    })
+
+    for (const id of [siblingRoot!.id, foreignThread.comments[0]!.publicId]) {
+      const path = `${prototypeBase}/review_comments/${id}`
+      const attempts: [string, string, unknown?][] = [
+        [`${path}/thread`, "GET"],
+        [path, "PATCH", { review_comment: { body: "Moved" } }],
+        [`${path}/replies`, "POST", { review_comment: { body: "Reply" } }],
+        [`${path}/resolution`, "POST"],
+        [`${path}/read`, "POST", { review_thread_read: { activity_version: 1 } }],
+        [
+          `${path}/reactions`,
+          "POST",
+          { review_comment_reaction: { content: "+1", activity_version: 1 } },
+        ],
+        [path, "DELETE"],
+      ]
+      for (const [url, method, body] of attempts) {
+        const response = await raw(url, {
+          method,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        })
+        expect([method, url, response.status]).toEqual([method, url, 404])
+      }
+      await expect(
+        prisma.reviewComment.findUniqueOrThrow({
+          where: { publicId: id },
+          include: { thread: true, reactions: true, replies: true },
+        }),
+      ).resolves.toMatchObject({
+        editedAt: null,
+        deletedAt: null,
+        reactions: [],
+        replies: [],
+        thread: { resolvedAt: null },
+      })
+    }
+  })
+}, 30_000)
+
+it("starts a thread only on a successful Build of the addressed prototype", async () => {
+  await withCanvas(async ({ raw, repository, prototype, prototypeBase }) => {
+    await prisma.build.create({
+      data: {
+        prototypeId: prototype.id,
+        number: 2,
+        commitSha: "c".repeat(40),
+        state: "failed",
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      },
+    })
+    await reviewablePrototype(repository.id, "prototype/sibling", 3)
+
+    for (const buildNumber of [2, 3, 4]) {
+      const response = await raw(`${prototypeBase}/review_comments`, {
+        method: "POST",
+        body: JSON.stringify({
+          review_comment: { build_number: buildNumber, body: "Wrong Build", anchor },
+        }),
+      })
+      expect([buildNumber, response.status]).toEqual([buildNumber, 404])
+    }
+    expect(await prisma.reviewComment.count()).toBe(0)
+  })
+}, 30_000)
+
+it("filters repository summaries by creation time and rejects an empty range", async () => {
+  await withCanvas(async ({ extension, raw, prototypeBase, repositoryBase }) => {
+    const created: Record<string, string> = {
+      Early: "2026-11-01T10:00:00.000Z",
+      Middle: "2026-11-15T10:00:00.000Z",
+      Late: "2026-11-29T10:00:00.000Z",
+    }
+    for (const [body, createdAt] of Object.entries(created)) {
+      const result = (await extension.request(`${prototypeBase}/review_comments`, {
+        method: "POST",
+        body: { review_comment: { build_number: 1, body, anchor } },
+      })) as { comments: { id: number }[] }
+      await prisma.reviewComment.update({
+        where: { publicId: result.comments[0]!.id },
+        data: { createdAt: new Date(createdAt) },
+      })
+    }
+
+    const window = (await extension.request(
+      `${repositoryBase}/review_comment_summaries?from=2026-11-10T00:00:00Z&to=2026-11-20T00:00:00Z`,
+    )) as { comments: { body: string }[]; hasMore: boolean }
+    expect(window.comments.map(({ body }) => body)).toEqual(["Middle"])
+    expect(window.hasMore).toBe(false)
+    const since = (await extension.request(
+      `${repositoryBase}/review_comment_summaries?from=2026-11-10T00:00:00Z`,
+    )) as { comments: { body: string }[] }
+    expect(since.comments.map(({ body }) => body)).toEqual(["Late", "Middle"])
+
+    for (const range of [
+      "from=2026-11-20T00:00:00Z&to=2026-11-10T00:00:00Z",
+      "from=2026-11-20T00:00:00Z&to=2026-11-20T00:00:00Z",
+    ]) {
+      expect((await raw(`${repositoryBase}/review_comment_summaries?${range}`)).status).toBe(400)
+    }
+  })
+}, 30_000)
+
+it("rejects a reaction based on a stale thread version without saving it", async () => {
+  await withCanvas(async ({ extension, raw, prototypeBase }) => {
+    const created = (await extension.request(`${prototypeBase}/review_comments`, {
+      method: "POST",
+      body: { review_comment: { build_number: 1, body: "Ship it?", anchor } },
+    })) as { comments: { id: number }[] }
+    const threadId = created.comments[0]!.id
+    await extension.request(`${prototypeBase}/review_comments/${threadId}/replies`, {
+      method: "POST",
+      body: { review_comment: { body: "Not yet" } },
+    })
+
+    const stale = await raw(`${prototypeBase}/review_comments/${threadId}/reactions`, {
+      method: "POST",
+      body: JSON.stringify({
+        review_comment_reaction: { content: "+1", activity_version: 1 },
+      }),
+    })
+    expect(stale.status).toBe(409)
+    expect(await prisma.reviewReaction.count()).toBe(0)
+  })
+}, 30_000)
+
+it("suggests and notifies a mentioned teammate as Hub's review pages do", async () => {
+  await withCanvas(async ({ extension, prototypeBase }) => {
+    const mona = await localTeammate("mona")
+
+    await expect(extension.request(`${prototypeBase}/mention_candidates?q=mo`)).resolves.toEqual({
+      candidates: [{ login: "mona", avatarUrl: null }],
+    })
+    await extension.request(`${prototypeBase}/review_comments`, {
+      method: "POST",
+      body: { review_comment: { build_number: 1, body: "Can you check this, @mona?", anchor } },
+    })
+    expect(
+      await prisma.reviewNotification.findMany({ select: { recipientKey: true, kind: true } }),
+    ).toEqual([{ recipientKey: `user:${mona.id}`, kind: "mention" }])
+  })
 }, 30_000)
