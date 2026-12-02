@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { reviewReactionContents } from "../../../../domains/review-comments/types.ts"
+import { readIsoMicroseconds } from "../../../../utils/read-iso-microseconds/index.ts"
 
 export const repositoryParameter = z.string().regex(/^[1-9]\d{0,15}$/)
 export const recordParameter = z.coerce.number().int().positive().max(2_147_483_647)
@@ -13,15 +14,17 @@ export const feedQuery = z.strictObject({
   cursor: cursorText.optional(),
 })
 export const threadQuery = z.strictObject({ pageSize, cursor: cursorText.optional() })
+// The extension sends up to six fractional digits; more could not be compared exactly.
+const instant = z.iso.datetime({ offset: true }).regex(/^[^.]+(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/)
 export const summaryQuery = z
   .strictObject({
     resolution: z.enum(["all", "unresolved", "resolved"]).default("all"),
-    from: z.iso.datetime({ offset: true }).optional(),
-    to: z.iso.datetime({ offset: true }).optional(),
+    from: instant.optional(),
+    to: instant.optional(),
     pageSize,
     cursor: cursorText.optional(),
   })
-  .refine(({ from, to }) => !from || !to || Date.parse(from) < Date.parse(to))
+  .refine(({ from, to }) => !from || !to || readIsoMicroseconds(from) < readIsoMicroseconds(to))
 export const candidateQuery = z.strictObject({
   q: z
     .string()

@@ -731,12 +731,42 @@ it("filters repository summaries by creation time and rejects an empty range", a
     )) as { comments: { body: string }[] }
     expect(since.comments.map(({ body }) => body)).toEqual(["Late", "Middle"])
 
+    // Hub stores milliseconds; microsecond bounds must still select exactly as the client asked.
+    const middle = "2026-11-15T10:00:00"
+    for (const [range, expected] of [
+      [`from=${middle}.000500Z`, ["Late"]],
+      [`from=${middle}.000000Z&to=${middle}.000500Z`, ["Middle"]],
+      [`from=${middle}.000400Z&to=${middle}.000500Z`, []],
+    ] as const) {
+      const page = (await extension.request(
+        `${repositoryBase}/review_comment_summaries?${range}`,
+      )) as { comments: { body: string }[] }
+      expect(page.comments.map(({ body }) => body)).toEqual(expected)
+    }
+
     for (const range of [
       "from=2026-11-20T00:00:00Z&to=2026-11-10T00:00:00Z",
       "from=2026-11-20T00:00:00Z&to=2026-11-20T00:00:00Z",
     ]) {
       expect((await raw(`${repositoryBase}/review_comment_summaries?${range}`)).status).toBe(400)
     }
+  })
+}, 30_000)
+
+it("gives a discovered but unregistered branch an empty feed so local drafts stay visible", async () => {
+  await withCanvas(async ({ extension, prototype, prototypeBase }) => {
+    await prisma.prototype.update({ where: { id: prototype.id }, data: { registeredAt: null } })
+    await expect(extension.request(`${prototypeBase}/review_comments`)).resolves.toEqual({
+      comments: [],
+      nextCursor: null,
+      hasMore: false,
+    })
+    await expect(
+      extension.request(`${prototypeBase}/review_comments`, {
+        method: "POST",
+        body: { review_comment: { build_number: 1, body: "Not yet", anchor } },
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 })
   })
 }, 30_000)
 

@@ -16,8 +16,10 @@ import type {
   ReviewThread,
 } from "../../../../domains/review-comments/types.ts"
 import type { PrismaClient } from "../../../../generated/prisma/client.ts"
+import { readIsoMicroseconds } from "../../../../utils/read-iso-microseconds/index.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
 import { reviewPersonKeys } from "../../../../repositories/review-comments/collaboration-queries/index.ts"
+import { verifyCanvasAccess } from "../../../../repositories/canvas/grants/index.ts"
 import { findPrototypeReviewThread } from "../../../../repositories/review-comments/find-prototype-review-thread/index.ts"
 import { listRepositoryReviewThreads } from "../../../../repositories/review-comments/list-repository-review-threads/index.ts"
 import { listReviewThreadSummaries } from "../../../../repositories/review-comments/list-review-thread-summaries/index.ts"
@@ -84,6 +86,14 @@ function flatten(thread: ReviewThread, viewerId: string, avatars: Avatars): Canv
   return [root, ...replies]
 }
 
+/**
+ * Hub stores milliseconds, so rounding an inclusive lower or exclusive upper bound up keeps
+ * exactly the records the client's microsecond bound selects.
+ */
+function roundUpToMillisecond(value: string) {
+  return new Date(Number((readIsoMicroseconds(value) + 999n) / 1000n))
+}
+
 function encodeCursor(parts: (string | number)[]) {
   return Buffer.from(parts.join("|")).toString("base64url")
 }
@@ -127,7 +137,10 @@ export function canvasReviewRoutes(input: {
   applicationOrigin: string
   load: () => Promise<{ prisma: PrismaClient; authority: CanvasAuthorization }>
   limit: (operation: string, maximum: number) => RequestHandler
-  product: Pick<ProductRouteDependencies, "searchReviewMentions" | "isPrototypeReviewable"> & {
+  product: Pick<
+    ProductRouteDependencies,
+    "searchReviewMentions" | "isPrototypeReviewable" | "isRepositoryVisible"
+  > & {
     canvasReviewComments: ReviewCommentService
   }
 }) {
@@ -200,6 +213,21 @@ export function canvasReviewRoutes(input: {
     )
   }
 
+  /**
+   * Rechecks the connection and the stored repository access after a protected read, as Hub's
+   * review pages do, so access withdrawn during the read returns nothing.
+   */
+  async function confirm(response: Response, scope: Scope) {
+    const { prisma } = await input.load()
+    if (
+      (await verifyCanvasAccess(prisma, scope.grantId, scope.tokenDigest, new Date())) &&
+      (await input.product.isRepositoryVisible(scope.viewer, scope.repository.id))
+    )
+      return true
+    fail(response, 401, "Canvas connection is no longer active.")
+    return false
+  }
+
   function repositoryScoped(
     run: (request: Request, response: Response, scope: Scope) => Promise<void>,
   ) {
@@ -241,10 +269,10 @@ export function canvasReviewRoutes(input: {
     repositoryScoped(async (request, response, scope) => {
       if (!feedQuery.safeParse(request.query).success) return invalid(response)
       const { prisma } = await input.load()
-      const threads = await listRepositoryReviewThreads(
-        prisma,
-        scope.repository,
-        scope.viewer.userId,
+      const threads = await prisma.$transaction(
+        (transaction) =>
+          listRepositoryReviewThreads(transaction, scope.repository, scope.viewer.userId),
+        { isolationLevel: "RepeatableRead" },
       )
       const serialized = threads.map((stored) => ({
         prototype: prototypeReference(stored.prototype),
@@ -257,6 +285,7 @@ export function canvasReviewRoutes(input: {
       const comments = serialized.flatMap(({ prototype, thread }): CanvasRepositoryComment[] =>
         flatten(thread, scope.viewer.userId, avatars).map((comment) => ({ ...comment, prototype })),
       )
+      if (!(await confirm(response, scope))) return
       response.json({
         comments,
         nextCursor: null,
@@ -296,8 +325,8 @@ export function canvasReviewRoutes(input: {
       const { prisma } = await input.load()
       const records = await listReviewThreadSummaries(prisma, scope.repository, {
         resolution: query.data.resolution,
-        from: query.data.from ? new Date(query.data.from) : undefined,
-        to: query.data.to ? new Date(query.data.to) : undefined,
+        from: query.data.from ? roundUpToMillisecond(query.data.from) : undefined,
+        to: query.data.to ? roundUpToMillisecond(query.data.to) : undefined,
         after,
         take: query.data.pageSize + 1,
       })
@@ -340,6 +369,7 @@ export function canvasReviewRoutes(input: {
           screenshotReference: null,
         }
       })
+      if (!(await confirm(response, scope))) return
       sendFitted(response, comments.length, (count): CanvasSummaryPage => {
         const last = comments[count - 1]
         const hasMore = last !== undefined && (more || count < comments.length)
@@ -356,12 +386,16 @@ export function canvasReviewRoutes(input: {
     prototypePath,
     prototypeScoped(async (request, response, { scope, prototype }) => {
       if (!feedQuery.safeParse(request.query).success) return invalid(response)
-      const threads = await reviews.listPrototypeThreads(
-        scope.repository.id,
-        prototype.id,
-        scope.viewer.userId,
-      )
+      // A discovered branch that isn't registered yet has no Hub threads; the extension still shows
+      // its local drafts, so it gets an empty feed rather than an error.
+      const unregistered =
+        prototype.registeredAt === null &&
+        ![scope.repository.defaultBranch, "replica/install-workflow"].includes(prototype.branchName)
+      const threads = unregistered
+        ? []
+        : await reviews.listPrototypeThreads(scope.repository.id, prototype.id, scope.viewer.userId)
       const avatars = await avatarsFor(scope, threads)
+      if (!(await confirm(response, scope))) return
       response.json({
         comments: threads.flatMap((thread) => flatten(thread, scope.viewer.userId, avatars)),
         nextCursor: null,
@@ -529,12 +563,16 @@ export function canvasReviewRoutes(input: {
       const query = threadQuery.safeParse(request.query)
       if (!threadId.success || !query.success) return invalid(response)
       const { prisma } = await input.load()
-      const stored = await findPrototypeReviewThread(
-        prisma,
-        scope.repository,
-        prototype.id,
-        threadId.data,
-        scope.viewer.userId,
+      const stored = await prisma.$transaction(
+        (transaction) =>
+          findPrototypeReviewThread(
+            transaction,
+            scope.repository,
+            prototype.id,
+            threadId.data,
+            scope.viewer.userId,
+          ),
+        { isolationLevel: "RepeatableRead" },
       )
       if (!stored) return fail(response, 404, "Review thread not found.")
       const thread = serializeReviewCollaboration(stored, scope.viewer.userId)
@@ -567,6 +605,7 @@ export function canvasReviewRoutes(input: {
         offset = parsed.data
       }
       const remaining = replies.slice(offset, offset + query.data.pageSize)
+      if (!(await confirm(response, scope))) return
       sendFitted(response, remaining.length, (count): CanvasThreadPage => {
         const end = offset + count
         const hasMore = end < replies.length
@@ -600,6 +639,7 @@ export function canvasReviewRoutes(input: {
 
   router.get(
     "/prototypes/:prototypeId/mention_candidates",
+    input.limit("canvas-mention-search", 60),
     prototypeScoped(async (request, response, { scope, prototype }) => {
       const query = candidateQuery.safeParse(request.query)
       const { searchReviewMentions, isPrototypeReviewable } = input.product
@@ -617,6 +657,7 @@ export function canvasReviewRoutes(input: {
         !(await isPrototypeReviewable(scope.repository.id, prototype.id))
       )
         return fail(response, 404, "Reviewable prototype not found.")
+      if (!(await confirm(response, scope))) return
       response.json({ candidates } satisfies CanvasMentionCandidates)
     }),
   )

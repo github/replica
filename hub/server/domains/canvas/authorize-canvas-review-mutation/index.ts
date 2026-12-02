@@ -4,9 +4,12 @@ import { findCanvasGrant, verifyCanvasAccess } from "../../../repositories/canva
 import { lockCanvasGrant } from "../../../repositories/canvas/records/index.ts"
 import type { CanvasAuthorization } from "../authorization/index.ts"
 
+type CanvasViewer = NonNullable<Awaited<ReturnType<CanvasAuthorization["current"]>>>
+
 /**
  * Rechecks a canvas connection inside a review mutation's transaction, as the session check does
- * for Hub pages, so a revoked connection or changed identity cannot save a review change.
+ * for Hub pages, so a revoked connection, changed identity or withdrawn repository access cannot
+ * save a review change.
  */
 export async function authorizeCanvasReviewMutation(
   authority: Pick<CanvasAuthorization, "current">,
@@ -14,6 +17,7 @@ export async function authorizeCanvasReviewMutation(
   tokenDigest: string,
   userId: string,
   repositoryId: string,
+  isRepositoryVisible: (viewer: CanvasViewer) => Promise<boolean>,
 ) {
   const grant = await findCanvasGrant(transaction, tokenDigest)
   if (!grant || grant.repositoryId !== repositoryId || grant.repository.removedAt) return false
@@ -21,5 +25,8 @@ export async function authorizeCanvasReviewMutation(
   const viewer = reference && (await authority.current(transaction, reference, undefined, true))
   if (!viewer || viewer.userId !== userId) return false
   await lockCanvasGrant(transaction, grant.id, false)
-  return verifyCanvasAccess(transaction, grant.id, tokenDigest, new Date())
+  return (
+    (await verifyCanvasAccess(transaction, grant.id, tokenDigest, new Date())) &&
+    isRepositoryVisible(viewer)
+  )
 }

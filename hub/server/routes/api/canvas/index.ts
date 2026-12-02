@@ -282,6 +282,8 @@ export function canvasRoutes(
           canvasReviewComments,
           searchReviewMentions: product.searchReviewMentions,
           isPrototypeReviewable: product.isPrototypeReviewable,
+          isRepositoryVisible: (viewer, repositoryId) =>
+            product.isRepositoryVisible(viewer, repositoryId),
         },
       }),
     )

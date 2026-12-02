@@ -411,6 +411,7 @@ export function createProductRouteDependencies({
           tokenDigest,
           userId,
           repositoryId,
+          (viewer) => repositoryIsVisible(transaction, repositoryId, viewer),
         ),
       reviewOptions,
     ),

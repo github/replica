@@ -8,6 +8,6 @@ export function findCanvasPrototype(
 ) {
   return database.prototype.findFirst({
     where: { repositoryId, canvasId, branchDeletedAt: null, replica: false },
-    select: { id: true, canvasId: true, name: true, branchName: true },
+    select: { id: true, canvasId: true, name: true, branchName: true, registeredAt: true },
   })
 }
