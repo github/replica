@@ -329,7 +329,7 @@ export function createDevServerManager({
             return entry.pending
           }
           entry.startingId = id
-          entry.message = "Checking dev server startup..."
+          entry.message = "Checking dev server startup…"
           entry.output = ""
           const previousChild = entry.child
           entry.pending = store

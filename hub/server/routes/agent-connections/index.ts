@@ -252,7 +252,7 @@ export function agentConnectionRoutes(
         errorMessages: {
           access_denied: "This agent connection no longer has access. Reconnect in Hub.",
           busy: "Another learning operation is still running. Try again.",
-          grant_inactive: `An active repository grant is required. For Pick & Polish notes, ask a repository administrator to enable them in Learning settings at ${learningsUrl}.`,
+          grant_inactive: `An active repository grant is required. For Pick & polish notes, ask a repository administrator to enable them in Learning settings at ${learningsUrl}.`,
           unsupported: "Hub does not support this operation. For usage reports, omit screenshots.",
         },
         onError: (error) =>

@@ -159,7 +159,7 @@ const pickAndPolishNote = z.object({
  *   onError?: (error: unknown) => void
  * }} [options]
  *   submitEachRequest asks the agent to submit after every request rather than when
- *   the session ends. notes-only limits submit_session to Pick & Polish notes.
+ *   the session ends. notes-only limits submit_session to Pick & polish notes.
  *   onError receives the original failure for host-side diagnostics; the agent sees
  *   only a safe summary.
  */
@@ -244,7 +244,7 @@ export function createLearningMcpServer(
       title: "Submit session",
       description:
         submitSessionMode === "notes-only"
-          ? `Stores only Pick & Polish notes for this session. Do not send conversation messages. ${SUBMIT_NOTES_ONLY}`
+          ? `Stores only Pick & polish notes for this session. Do not send conversation messages. ${SUBMIT_NOTES_ONLY}`
           : `Stores this session's user and agent messages and its outcome, so feedback in it can become learnings. ${submitEachRequest ? "Call it after you finish each request, not only when the session ends. " : SUBMIT_AT_END + " "}When available, waitingForReview says how many suggestions are waiting for a person's decision. Messages are matched by position. Send the conversation in order, with each tool call or output as an empty tool message, and keep each earlier message's user and time unchanged. For long conversations send chunks of at most 5,000 messages with the same sessionId, setting messageOffset to the number of earlier messages. Resend a chunk if its messages change.${reviewOffer}`,
       inputSchema:
         submitSessionMode === "notes-only"

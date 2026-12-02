@@ -30,7 +30,7 @@ Analytics and Learnings belong to `/repositories/:repositoryId/analytics` and `/
 
 On Learnings, **Find learnings now** asks a repository administrator to confirm before requesting a run. The confirmation names the repository and explains that permission to import its review comments also applies to future runs. **Learning settings** can stop future imports; requesting a run does not override that choice.
 
-The agent approval page explains that agents can submit Pick & Polish notes only where a repository administrator allows note storage. If you switch accounts before approving or canceling, Hub shows the new account and asks you to choose again.
+The agent approval page explains that agents can submit Pick & polish notes only where a repository administrator allows note storage. If you switch accounts before approving or canceling, Hub shows the new account and asks you to choose again.
 
 Hub does not show the [decision-model control plane](decision-model-control-plane.md) yet; it is available only through its API.
 
@@ -54,49 +54,47 @@ Sign-in, enrollment, no-access recovery, GitHub App setup, Copilot-initiated Can
 
 Routine notices and successful form results appear as dismissible toasts stacked in the bottom-right corner. They do not take focus, expire on a timer, or occupy space in the page layout. Dismissing a toast hides that message until it changes or its owning page or result remounts. Validation failures, access restrictions, action choices and consequential warnings remain inline beside the affected content.
 
-### Rails conversion route map
+### Route map
 
-Use this map to find the frontend destination when converting a Rails page. The Rails reference is [the route file at commit `0e8bdbd9`](https://github.com/github/replica/blob/0e8bdbd952ce0d93c8976876fa59e9f119614ae8/hub/config/routes.rb). Current routes are registered in the [root route configuration](../client/application/hub/routes.ts), [product routes](../client/application/hub/routes/product-routes.ts), and [settings routes](../client/application/hub/routes/settings-routes.ts). Update this map when a canonical page URL changes.
+Use this map to find a page's URL. Routes are registered in the [root route configuration](../client/application/hub/routes.ts), [product routes](../client/application/hub/routes/product-routes.ts), and [settings routes](../client/application/hub/routes/settings-routes.ts). Update this map when a canonical page URL changes.
 
-`:repo` stands for the repository ID; actual parameter names differ between frameworks. Optional `repositoryId` query parameters that only preserve navigation context are omitted. This is a page-URL map, not an API or mutation-endpoint inventory, a promise of identifier compatibility, or evidence of backend feature parity.
+`:repo` stands for the repository ID. Optional `repositoryId` query parameters that only preserve navigation context are omitted. This is a page-URL map, not an API or mutation-endpoint inventory.
 
-| Page                                     | Rails                                                     | React Router                                                                                                                 |
-| ---------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Home                                     | `/`                                                       | `/`                                                                                                                          |
-| Sign-in                                  | Home with authentication actions                          | `/`; `/sign-in` redirects here                                                                                               |
-| Welcome                                  | `/welcome`                                                | `/welcome`                                                                                                                   |
-| Repositories                             | `/repositories`                                           | `/repositories`                                                                                                              |
-| Prototypes                               | `/repositories/:repo`                                     | `/repositories/:repo`                                                                                                        |
-| Create prototype                         | `/repositories/:repo/new`                                 | `/repositories/:repo/new`                                                                                                    |
-| Manage prototypes                        | `/repositories/:repo/prototypes/manage`                   | `/repositories/:repo/prototypes/manage`                                                                                      |
-| Prototype                                | `/repositories/:repo/prototypes/:prototypeId`             | `/repositories/:repo/prototypes/:prototypeId`                                                                                |
-| Build history                            | `/repositories/:repo/prototypes/:prototypeId/builds`      | `/repositories/:repo/prototypes/:prototypeId/builds`                                                                         |
-| Specific Build                           | `/repositories/:repo/prototypes/:prototypeId/builds/:id`  | Not ported; select a successful Build with `/repositories/:repo/prototypes/:prototypeId?build=:number`                       |
-| Prototype share links                    | `/repositories/:repo/prototypes/:prototypeId/share_links` | `/repositories/:repo/prototypes/:prototypeId/share-links`                                                                    |
-| Browse template                          | `/repositories/:repo/templates/:templateId`               | `/repositories/:repo/templates/:templateId`                                                                                  |
-| Analytics                                | `/repositories/:repo/analytics`                           | `/repositories/:repo/analytics`                                                                                              |
-| Learnings                                | `/repositories/:repo/learnings`                           | `/repositories/:repo/learnings`                                                                                              |
-| Inbox                                    | `/notifications`                                          | `/notifications`                                                                                                             |
-| Public shared Build                      | `/share/:public_id`                                       | `/shared/:shareId`                                                                                                           |
-| Hub administrators                       | `/hub_admins`                                             | `/settings/administrators`                                                                                                   |
-| Public sharing                           | `/sharing_settings`                                       | `/settings/sharing`                                                                                                          |
-| End all Hub sessions                     | `/session_revocation`                                     | `/settings/sessions`                                                                                                         |
-| Copilot connection                       | `/copilot`                                                | `/settings/copilot`                                                                                                          |
-| Repository security audit                | `/repositories/:repo/security_audit`                      | `/settings/audit?scope=repository&repositoryId=:repo`                                                                        |
-| Hub security audit                       | `/security_audit`                                         | `/settings/audit?scope=hub`                                                                                                  |
-| Canvas connections                       | `/canvas/connections`                                     | `/canvas/connections`                                                                                                        |
-| Canvas pairing approval                  | `/canvas/pair/:user_code`                                 | `/canvas/pair/:userCode`                                                                                                     |
-| Administrator enrollment                 | `/operator/enrollment`                                    | `/admin-enrollment`                                                                                                          |
-| Fresh authorization                      | `/authorization/:id`                                      | `/settings/administrators/confirm`, `/settings/copilot/confirm`, or `/settings/sessions/confirm`, depending on the operation |
-| GitHub App                               | `/github_app`                                             | `/settings/github/setup` for configuration status and connection checks                                                      |
-| GitHub App setup                         | `/setup`                                                  | `/settings/github/setup`                                                                                                     |
-| Manual GitHub App setup and installation | `/setup/manual`, `/setup/callback`, `/setup/install`      | Use the guided setup. The old registration and installation pages are design references, not Hub routes.                     |
+| Page                                     | URL                                                                                                                          |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Home                                     | `/`                                                                                                                          |
+| Sign-in                                  | `/`; `/sign-in` redirects here                                                                                               |
+| Welcome                                  | `/welcome`                                                                                                                   |
+| Repositories                             | `/repositories`                                                                                                              |
+| Prototypes                               | `/repositories/:repo`                                                                                                        |
+| Create prototype                         | `/repositories/:repo/new`                                                                                                    |
+| Manage prototypes                        | `/repositories/:repo/prototypes/manage`                                                                                      |
+| Prototype                                | `/repositories/:repo/prototypes/:prototypeId`                                                                                |
+| Build history                            | `/repositories/:repo/prototypes/:prototypeId/builds`                                                                         |
+| Selected Build                           | Select a successful Build with `/repositories/:repo/prototypes/:prototypeId?build=:number`                                   |
+| Prototype share links                    | `/repositories/:repo/prototypes/:prototypeId/share-links`                                                                    |
+| Browse template                          | `/repositories/:repo/templates/:templateId`                                                                                  |
+| Analytics                                | `/repositories/:repo/analytics`                                                                                              |
+| Learnings                                | `/repositories/:repo/learnings`                                                                                              |
+| Inbox                                    | `/notifications`                                                                                                             |
+| Public shared Build                      | `/shared/:shareId`                                                                                                           |
+| Hub administrators                       | `/settings/administrators`                                                                                                   |
+| Public sharing                           | `/settings/sharing`                                                                                                          |
+| End all Hub sessions                     | `/settings/sessions`                                                                                                         |
+| Copilot connection                       | `/settings/copilot`                                                                                                          |
+| Repository security audit                | `/settings/audit?scope=repository&repositoryId=:repo`                                                                        |
+| Hub security audit                       | `/settings/audit?scope=hub`                                                                                                  |
+| Canvas connections                       | `/canvas/connections`                                                                                                        |
+| Canvas pairing approval                  | `/canvas/pair/:userCode`                                                                                                     |
+| Administrator enrollment                 | `/admin-enrollment`                                                                                                          |
+| Fresh authorization                      | `/settings/administrators/confirm`, `/settings/copilot/confirm`, or `/settings/sessions/confirm`, depending on the operation |
+| GitHub App setup                         | `/settings/github/setup`                                                                                                     |
 
-The React `/repositories` entry selects the first accessible repository or shows the empty state; it is not a separate repository-list screen. Build record IDs and Build numbers are different identifiers. `/settings/github/setup` guides App creation or reuse. It reads `/api/settings/github/status` and runs `/api/settings/github/test`. It is available to administrators or with the bootstrap secret before the first administrator exists.
+The `/repositories` entry selects the first accessible repository or shows the empty state; it is not a separate repository-list screen. Build record IDs and Build numbers are different identifiers. `/settings/github/setup` guides App creation or reuse. It reads `/api/settings/github/status` and runs `/api/settings/github/test`. It is available to administrators or with the bootstrap secret before the first administrator exists.
 
-Compatibility redirects cover earlier React URLs, not every Rails URL:
+Compatibility redirects cover earlier Hub URLs:
 
-| Previous React URL                             | Canonical destination                               |
+| Previous URL                                   | Canonical destination                               |
 | ---------------------------------------------- | --------------------------------------------------- |
 | `/settings/analytics?repositoryId=:repo`       | `/repositories/:repo/analytics`                     |
 | `/settings/learnings?repositoryId=:repo`       | `/repositories/:repo/learnings`                     |
@@ -172,7 +170,7 @@ The `/` and `/repositories` entry points send signed-out viewers to sign-in and 
 
 Local Create and template details use **Copy prompt** without contacting GitHub. Any signed-in member who can see the repository may start a prototype session or copy its prompt, including GitHub readers and Entra members. Hub administrators still need legitimate repository visibility. `GET /api/repositories/:repositoryId/create/permission` rechecks visibility before opening the continuation dialog. Only **Open Copilot App** opens the GitHub launcher. A handoff from a template starts from the default branch; one from a prototype starts from its branch. Hub never creates a branch or Build in these flows. Pushing or publishing requires the user's separate repository write permission; listing management and other repository mutations retain their own access checks.
 
-**Hide welcome** removes the sidebar link for the signed-in user and leaves `/welcome` available in every session. Express returns the preference as `welcomeHidden` in `GET /api/workspace`; `PATCH /api/workspace/welcome` hides the link for the current user without accepting a user ID. The **Create prototype** card opens the selected repository's Create page when template browsing is available, including in local mode. Welcome embeds the same [introduction video](https://www.youtube.com/watch?v=J2Z28CwIfsA) as Rails through YouTube's privacy-enhanced host. To use a different video file, set `VITE_WELCOME_VIDEO_URL` and optionally `VITE_WELCOME_VIDEO_POSTER_URL` when building the client.
+**Hide welcome** removes the sidebar link for the signed-in user and leaves `/welcome` available in every session. Express returns the preference as `welcomeHidden` in `GET /api/workspace`; `PATCH /api/workspace/welcome` hides the link for the current user without accepting a user ID. The **Create prototype** card opens the selected repository's Create page when template browsing is available, including in local mode. Welcome embeds the Replica [introduction video](https://www.youtube.com/watch?v=J2Z28CwIfsA) through YouTube's privacy-enhanced host. To use a different video file, set `VITE_WELCOME_VIDEO_URL` and optionally `VITE_WELCOME_VIDEO_POSTER_URL` when building the client.
 
 ## Work on a page in isolation
 

@@ -77,7 +77,7 @@ export const SavedDetails: Story = {
   args: {
     variant: "new",
     value: "A simpler way to compare two prototype builds side by side.",
-    placeholder: "Describe the prototype you want to create...",
+    placeholder: "Describe the prototype you want to create…",
     label: "What should we create?",
     submitLabel: "Create prototype",
     addDetails: "Edit details",

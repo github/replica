@@ -114,10 +114,10 @@ export function LearningSettingsPage({
             />
             <EvidenceSetting
               busy={busy}
-              heading="Pick & Polish notes"
+              heading="Pick & polish notes"
               hint="Hub keeps only the feedback notes agents send, not chat messages. It can suggest learnings when the same feedback comes up more than once."
               id="learning-notes"
-              label="Learn from Pick & Polish notes"
+              label="Learn from Pick & polish notes"
               onChange={(allowed) => onChange({ notes: allowed })}
               setting={data.repositorySettings.notes}
             />
