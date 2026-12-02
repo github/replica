@@ -1168,6 +1168,35 @@ describe("decision training orchestration", () => {
   })
 
   it.each(["PROMOTE", "ROLLBACK"] as const)(
+    "does not %s while a Build evaluation holds the repository budget",
+    async (operation) => {
+      const busy = new Error("Another decision-model budget operation is still running.")
+      const getPromotion = vi.fn()
+      const promote = vi.fn()
+      const rollback = vi.fn()
+      const deps = dependencies({
+        withRepositoryBudgetLock: () => Promise.reject(busy),
+        runtime: { ...dependencies().runtime, getPromotion, promote, rollback },
+      })
+      const input = {
+        repositoryId,
+        actorMembershipId: membershipId,
+        actorLogin: "mona",
+        expectedGeneration: 4,
+      }
+
+      await expect(
+        operation === "PROMOTE"
+          ? promoteDecisionCandidate({ ...input, candidateId: "candidate-new" }, deps)
+          : rollbackDecisionCandidate(input, deps),
+      ).rejects.toBe(busy)
+      expect(getPromotion).not.toHaveBeenCalled()
+      expect(promote).not.toHaveBeenCalled()
+      expect(rollback).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["PROMOTE", "ROLLBACK"] as const)(
     "saves a completed %s before denying a session that expired during the runtime call",
     async (operation) => {
       let authorityExpired = false
