@@ -622,6 +622,14 @@ export function createDecisionModelStore(
             "Repository administrator access is required.",
           )
         }
+        // A Build evaluation holds this lock from its revocation checks through dispatch.
+        if (!(await tryLockDecisionModelBudget(transaction, input.repositoryId))) {
+          throw new DecisionModelError(
+            409,
+            "control_busy",
+            "Another decision-model budget operation is still running for this repository.",
+          )
+        }
         return transaction.decisionRuntimeDeletion.upsert({
           where: {
             repositoryId_idempotencyKey: {

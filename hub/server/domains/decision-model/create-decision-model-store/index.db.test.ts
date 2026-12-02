@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 
+import { getDatabaseUrl } from "../../../../test/database/get-database-url"
+import { withDecisionModelBudgetLock } from "../../../integrations/postgres/with-decision-model-budget-lock"
 import { prisma } from "../../../integrations/prisma"
 import { createDecisionModelStore } from "."
 
@@ -250,5 +252,32 @@ describe("createDecisionModelStore()", () => {
         tasksetDigest,
       }),
     ).resolves.toBe(true)
+  })
+
+  it("refuses runtime deletion records while a Build evaluation holds the repository lock", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/evaluating", defaultBranch: "main" },
+    })
+    const store = createDecisionModelStore(prisma)
+    const deletion = {
+      repositoryId: repository.id,
+      requestedByMembershipId: null,
+      idempotencyKey: "withdrawal-during-evaluation",
+      selectors: { grantId: "grant-1" },
+      reason: "Training consent was withdrawn.",
+    }
+
+    await withDecisionModelBudgetLock({
+      databaseUrl: getDatabaseUrl(),
+      repositoryId: repository.id,
+      run: async () => {
+        await expect(store.createOrGetDeletion!(deletion)).rejects.toMatchObject({
+          code: "control_busy",
+        })
+      },
+    })
+
+    await expect(prisma.decisionRuntimeDeletion.count()).resolves.toBe(0)
+    await expect(store.createOrGetDeletion!(deletion)).resolves.toMatchObject({ state: "PENDING" })
   })
 })

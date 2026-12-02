@@ -68,7 +68,7 @@ Promotion, rollback, and rejection share one Hub decision-control lock. Runtime 
 
 Training cancellation uses the same authorized dispatch for its runtime request. If the session ends after the runtime accepts the cancellation, the training worker records the cancelled runtime state when it next polls the job.
 
-Build evaluation, training budget reservation, and settings changes share a separate budget lock for each repository, so they never block other repositories, sign-in, or Hub-wide administration. Build evaluation authorizes the live session before it tries the lock, then holds the lock through preparation and runtime inference. Under the lock, it rechecks:
+Build evaluation, training budget reservation, settings changes, and runtime deletion records share a separate budget lock for each repository, so they never block other repositories, sign-in, or Hub-wide administration. Build evaluation authorizes the live session before it tries the lock, then holds the lock through preparation and runtime inference. Under the lock, it rechecks:
 
 - the requesting session;
 - repository enablement;
@@ -76,7 +76,7 @@ Build evaluation, training budget reservation, and settings changes share a sepa
 - the promoted candidate;
 - runtime deletions.
 
-It repeats those checks immediately before dispatch and stops if the settings generation or promotion changed. After obtaining runtime credentials, it locks and rechecks session and repository authority while starting the HTTP request, then releases those locks during inference. Training reservations and settings changes take the budget lock inside their transactions and return `control_busy` while an evaluation holds it, so a reservation commits only while its transaction owns the lock.
+It repeats those checks immediately before dispatch and stops if the settings generation or promotion changed. After obtaining runtime credentials, it locks and rechecks session and repository authority while starting the HTTP request, then releases those locks during inference. Training reservations, settings changes, and runtime deletion records take the budget lock inside their transactions and return `control_busy` while an evaluation holds it, so a reservation commits only while its transaction owns the lock and no deletion is recorded between an evaluation's revocation checks and its dispatch. Withdrawal reconciliation retries a busy deletion on its next run.
 
 Hub saves a received evaluation and its reported usage even if the requesting session ends, then rechecks access before returning its findings. If the lock connection drops, Hub aborts the request and might not receive its result or usage; the runtime might continue work after cancellation. The runtime evaluation contract has no per-request credit limit, so Hub cannot refuse an evaluation that would exceed the remaining credits. The repository lock limits overspend to one in-flight evaluation while the lock is held. Usage the runtime does not report is not counted.
 
