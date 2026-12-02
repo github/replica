@@ -188,7 +188,7 @@ export function createDecisionModelStore(
             WHERE repository_id = ${input.repositoryId}::uuid
             FOR UPDATE
           `
-          // An evaluation reservation can hold this row, so authority is read again after the wait.
+          // A concurrent training reservation can hold this row, so authority is read again after the wait.
           if (
             !(await authorize(transaction, {
               membershipId: input.requestedByMembershipId,
