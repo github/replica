@@ -1136,6 +1136,119 @@ describe("scoreUsedLearning()", () => {
     assert.deepEqual(score.inputs, ["review_comments"])
   })
 
+  it("leaves out replies made after a newer Build started", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      prototypeId: "11",
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const prompts = []
+    const evaluator = {
+      async evaluate({ prompt, authorizeSend }) {
+        return authorizeSend(async () => {
+          prompts.push(prompt)
+          return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+        })
+      },
+    }
+
+    // The next Build started between the first and second replies to thread 109.
+    await scoreUsedLearning(store, agent(), {
+      evaluator,
+      usedLearningId: report.used[0].id,
+      operationId: "66666666-6666-4666-8666-666666666667",
+      review: { until: "2026-10-04T16:30:00.000Z", threads: [{ id: 109 }] },
+    })
+
+    const evidence = JSON.parse(
+      prompts[0].split("<untrusted_evidence>\n")[1].slice(0, -"\n</untrusted_evidence>".length),
+    )
+    assert.deepEqual(
+      evidence.reviewThreads.threads[0].timeline.map((entry) => entry.text),
+      [
+        "Primary buttons should be full width on mobile.",
+        "I disagree. Full-width buttons crowd the payment card on our layouts.",
+      ],
+    )
+  })
+
+  it("skips a review thread too long to show and keeps the ones that fit", async () => {
+    const store = await createLearningStore({
+      provider: createInMemoryProvider(),
+      clock: () => Date.parse("2026-10-09T12:00:00Z"),
+    })
+    const grant = await store.addGrant(designer(), {
+      purposes: ["review", "instruction", "evaluation"],
+      sources: ["hub_review_comments"],
+      basis: "Test agreement.",
+    })
+    const recall = await acceptedLearning(store, grant)
+    // Comments hold at most 10,000 characters, so the long thread has many long replies.
+    const threads = weekTwoThreads().map((item) =>
+      item.root.id === 109
+        ? {
+            ...item,
+            replies: Array.from({ length: 11 }, (_, index) => ({
+              ...item.replies[0],
+              id: 200 + index,
+              body: "Keep them inline. ".repeat(500),
+            })),
+          }
+        : item,
+    )
+    await store.importHubReviewComments(agent(), weekTwoLog({ threads }), {
+      grantIds: [grant.id],
+    })
+    const commitSha = "a".repeat(40)
+    await store.reportUsage(agent(), {
+      reportId: "change-1",
+      guidanceIds: [recall.guidanceId],
+      commitSha,
+      prototypeId: "11",
+      used: [{ deliveryId: recall.memories[0].deliveryId }],
+    })
+    const [report] = await store.usageForCommit(agent(), { commitSha })
+    const prompts = []
+    const evaluator = {
+      async evaluate({ prompt, authorizeSend }) {
+        return authorizeSend(async () => {
+          prompts.push(prompt)
+          return { result: ANSWER, route: { kind: "fusion", fusionTier: "max" }, usage: [] }
+        })
+      },
+    }
+
+    await scoreUsedLearning(store, agent(), {
+      evaluator,
+      usedLearningId: report.used[0].id,
+      operationId: "66666666-6666-4666-8666-666666666668",
+      review: { threads: [{ id: 109 }, { id: 105 }] },
+    })
+
+    const evidence = JSON.parse(
+      prompts[0].split("<untrusted_evidence>\n")[1].slice(0, -"\n</untrusted_evidence>".length),
+    )
+    assert.deepEqual(
+      evidence.reviewThreads.threads.map((thread) => thread.threadId),
+      [105],
+    )
+    assert.equal(evidence.reviewThreads.cut, true)
+  })
+
   it("hides a score once a review comment it read is removed", async () => {
     const store = await createLearningStore({
       provider: createInMemoryProvider(),

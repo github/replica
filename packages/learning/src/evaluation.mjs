@@ -3,11 +3,11 @@ import { connectCopilot } from "./labelers/copilot.mjs"
 import { assertScreenshot, screenshotDigest } from "./screenshots.mjs"
 import { scrubSecrets } from "./sources/agent-sessions.mjs"
 import { untrustedEvidence, withoutModelInstructions } from "./untrusted.mjs"
-import { isTimestamp } from "./time.mjs"
+import { isTimestamp, normalizeTimestamp } from "./time.mjs"
 
 /** The most Build diff an evaluator reads; a longer diff is cut, and the prompt says so. */
 export const MAX_DIFF_CHARACTERS = 200_000
-/** The most review thread text an evaluator reads; later threads are cut, and it says so. */
+/** The most review thread text an evaluator reads; threads that won't fit are cut. */
 export const MAX_REVIEW_CHARACTERS = 100_000
 const REACTION = /^[a-z0-9+-]{1,16}$/
 const FOLLOWED = ["followed", "not_followed", "unclear"]
@@ -92,7 +92,9 @@ export function createCopilotEvaluator({
  * reviewerVerifiedAt says when a reviewer confirmed this work addressed their feedback, so a
  * re-score after verification can weigh it. review names Hub review threads on the report's
  * prototype, with the reaction counts on their comments, so a re-score after feedback can
- * weigh what people said. It fails as not_found when none of them can be shown.
+ * weigh what people said. Its until, when a newer Build exists, leaves out replies and
+ * resolution changes made after that Build started, since they may be about newer work.
+ * It fails as not_found when none of the threads can be shown.
  *
  * @param {object} store A learning store.
  * @param {object} context The store context, with the evaluator agent as principal.
@@ -105,6 +107,7 @@ export function createCopilotEvaluator({
  *   reviewerVerifiedAt?: string,
  *   review?: {
  *     scoredBuildNumber?: number,
+ *     until?: string,
  *     threads: Array<{ id: number, reactions?: Record<string, Record<string, number>> }>,
  *   },
  *   requireSessionEvaluation?: boolean,
@@ -135,6 +138,7 @@ export async function scoreUsedLearning(
     )
   const requested = review === undefined ? undefined : checkedReview(review)
   const reviewThreadIds = requested?.threads.map((thread) => thread.id) ?? []
+  const reviewUntil = requested?.until
   // A retried attempt that already has a score returns it without asking Copilot again.
   const existing = await store.scoreFor(context, { usedLearningId, operationId })
   if (existing) return { score: existing, stored: false, route: existing.route, usage: [] }
@@ -143,7 +147,7 @@ export async function scoreUsedLearning(
     report,
     screenshots,
     reviewThreads = [],
-  } = await store.evaluationInputs(context, { usedLearningId, reviewThreadIds })
+  } = await store.evaluationInputs(context, { usedLearningId, reviewThreadIds, reviewUntil })
   const attachments = []
   const shown = []
   const selected = []
@@ -179,8 +183,11 @@ export async function scoreUsedLearning(
         }
       }),
     }
-    reviewLength += JSON.stringify(sent).length
-    if (reviewLength > MAX_REVIEW_CHARACTERS) break
+    // A thread too long for the room left is skipped, so one long thread can't crowd out
+    // shorter ones after it.
+    const length = JSON.stringify(sent).length
+    if (reviewLength + length > MAX_REVIEW_CHARACTERS) continue
+    reviewLength += length
     threads.push(sent)
     reviewEvidence.push(...evidence)
   }
@@ -221,6 +228,7 @@ export async function scoreUsedLearning(
         screenshots: selected,
         requireSessionEvaluation,
         reviewThreadIds,
+        reviewUntil,
         reviewEvidence,
       },
       start,
@@ -262,14 +270,16 @@ export async function scoreUsedLearning(
 /**
  * The review threads a host named, checked so only small, well-formed counts reach the
  * prompt. Each thread is { id, reactions? }, where reactions maps a comment ID to counts
- * by reaction, such as { "456": { "+1": 2 } }.
+ * by reaction, such as { "456": { "+1": 2 } }. until is an RFC 3339 time, returned in
+ * the store's form so it compares with comment times.
  */
 function checkedReview(review) {
   function invalid() {
     throw new LearningError(
       "invalid_input",
-      "review is { scoredBuildNumber?, threads: [{ id, reactions? }] }, with positive whole " +
-        'numbers for IDs and counts, such as { "456": { "+1": 2 } } for reactions.',
+      "review is { scoredBuildNumber?, until?, threads: [{ id, reactions? }] }, with an " +
+        "RFC 3339 time for until and positive whole numbers for IDs and counts, such as " +
+        '{ "456": { "+1": 2 } } for reactions.',
     )
   }
   function positive(value) {
@@ -290,7 +300,12 @@ function checkedReview(review) {
         if (!REACTION.test(reaction) || !positive(count)) invalid()
     }
   }
-  return review
+  if (review.until === undefined) return review
+  try {
+    return { ...review, until: normalizeTimestamp(review.until) }
+  } catch {
+    return invalid()
+  }
 }
 
 /**

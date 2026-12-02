@@ -3970,9 +3970,11 @@ class LearningStore {
    * the report it came from, and the screenshots whose consent still allows evaluation. A
    * screenshot's bytes are null when this store does not keep them, as on a host. When the
    * host names Hub review threads on the report's prototype, their comments and resolution
-   * changes come too, so the evaluator can see how people reacted to the work.
+   * changes come too, so the evaluator can see how people reacted to the work. reviewUntil
+   * leaves out replies and resolution changes from that time on, such as once a newer
+   * Build started, so they can't be mistaken for reactions to this work.
    */
-  async evaluationInputs(context, { usedLearningId, reviewThreadIds = [] } = {}) {
+  async evaluationInputs(context, { usedLearningId, reviewThreadIds = [], reviewUntil } = {}) {
     assertContext(context)
     if (typeof usedLearningId !== "string" || !RECORD_ID.test(usedLearningId))
       throw new LearningError("invalid_input", "Name the used learning to evaluate.")
@@ -3984,6 +3986,11 @@ class LearningStore {
       throw new LearningError(
         "invalid_input",
         `Name at most ${MAX_REVIEW_THREADS} review threads by their Hub comment IDs.`,
+      )
+    if (reviewUntil !== undefined && !isTimestamp(reviewUntil))
+      throw new LearningError(
+        "invalid_input",
+        "reviewUntil is UTC with six fractional digits, such as 2026-10-10T12:00:00.000000Z.",
       )
     const { used, report, delivery, version } = await this.#permittedUse(
       context,
@@ -4025,7 +4032,7 @@ class LearningStore {
       },
       screenshots,
       reviewThreads: reviewThreadIds.length
-        ? await this.#reviewThreads(context, report.prototypeId, reviewThreadIds)
+        ? await this.#reviewThreads(context, report.prototypeId, reviewThreadIds, reviewUntil)
         : [],
     }
   }
@@ -4036,10 +4043,11 @@ class LearningStore {
    * out. Only events that allow both evaluation and review are kept, because the score
    * that retells them is kept for review. People are named "person 1", "person 2", and
    * so on, so the model doesn't judge feedback by who gave it. Comment text is shown as
-   * written, so a name someone typed still appears. Each thread cites the events it
-   * shows, so a score can be hidden once one of them is withdrawn.
+   * written, so a name someone typed still appears. Replies and resolution changes from
+   * until on are left out, but a thread's first comment always shows. Each thread cites
+   * the events it shows, so a score can be hidden once one of them is withdrawn.
    */
-  async #reviewThreads(context, prototypeId, threadIds) {
+  async #reviewThreads(context, prototypeId, threadIds, until) {
     const wanted = new Set(threadIds)
     function named(episode) {
       return (
@@ -4063,6 +4071,9 @@ class LearningStore {
         (view) => view.eventsById.has(event.id) && !view.hiddenEdits.has(event.id),
       )
     }
+    function late(at) {
+      return until !== undefined && compare(at, until) >= 0
+    }
     const threads = new Map()
     const threadOf = new Map()
     for (const episode of observations.episodes.filter(named)) {
@@ -4075,6 +4086,7 @@ class LearningStore {
       const thread = threadOf.get(event.episodeId)
       if (!thread || !usable(event)) continue
       if (event.type === "human_comment" && typeof event.payload.body === "string") {
+        if (event.payload.role !== "root" && late(event.payload.createdAt)) continue
         // A comment's versions and its copies in migrated episodes share one comment ID.
         const current = thread.comments.get(event.payload.commentId)
         if (!current || compare(event.at, current.at) > 0) {
@@ -4082,6 +4094,7 @@ class LearningStore {
         }
       } else if (event.type === "status_change") {
         const { status, at, sequence } = event.payload
+        if (late(at)) continue
         thread.statuses.set(canonicalJson([status, at, sequence ?? null]), event)
       }
     }
@@ -4154,6 +4167,7 @@ class LearningStore {
       screenshots,
       requireSessionEvaluation = false,
       reviewThreadIds = [],
+      reviewUntil,
       reviewEvidence = [],
     },
     start,
@@ -4164,7 +4178,11 @@ class LearningStore {
           "unavailable",
           "Chat evaluation consent changed before evaluation or needs an unbounded grant because the commit time is unknown.",
         )
-      const current = await this.evaluationInputs(context, { usedLearningId, reviewThreadIds })
+      const current = await this.evaluationInputs(context, {
+        usedLearningId,
+        reviewThreadIds,
+        reviewUntil,
+      })
       function key({ sha256, role, route, viewport, theme, capturedAt }) {
         return canonicalJson({ sha256, role, route, viewport, theme, capturedAt })
       }

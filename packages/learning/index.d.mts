@@ -1311,10 +1311,12 @@ export interface LearningStore {
    * reviewThreadIds names up to 100 Hub review threads on the report's prototype, by their
    * root comments' Hub IDs. Only comments and resolution changes that allow both evaluation
    * and review come back, and people are named "person 1", "person 2", and so on.
+   * reviewUntil leaves out replies and resolution changes from that time on, such as once
+   * a newer Build started.
    */
   evaluationInputs(
     context: LearningContext,
-    request: { usedLearningId: string; reviewThreadIds?: number[] },
+    request: { usedLearningId: string; reviewThreadIds?: number[]; reviewUntil?: string },
   ): Promise<{
     usedLearning: { id: string; memoryId: string; usageReportId: string }
     learning: { version: number | null; title: string | null; text: string }
@@ -1362,6 +1364,7 @@ export interface LearningStore {
       requireSessionEvaluation?: boolean
       /** The review threads read, and the evidence of each one sent, which must be current. */
       reviewThreadIds?: number[]
+      reviewUntil?: string
       reviewEvidence?: Array<{ episodeId: string; eventIds: string[] }>
       screenshots: Array<{
         sha256: string
