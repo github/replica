@@ -89,6 +89,8 @@ describe("usePreviewSelection()", () => {
     await waitFor(() => expect(loaded).toHaveBeenCalled())
     vi.useFakeTimers()
     const source = frameRef.current!.contentWindow!
+    const onSelect = vi.fn()
+    const onRoute = vi.fn()
     const onCancel = vi.fn()
     const onProblem = vi.fn()
     const view = renderHook(() =>
@@ -98,8 +100,8 @@ describe("usePreviewSelection()", () => {
         notes: [],
         annotating: true,
         composing: false,
-        onSelect: vi.fn(),
-        onRoute: vi.fn(),
+        onSelect,
+        onRoute,
         onCancel,
         onProblem,
       }),
