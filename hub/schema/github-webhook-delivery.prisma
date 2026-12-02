@@ -3,8 +3,9 @@ model GitHubWebhookDelivery {
   id String @id @db.Uuid
 
   // Attribute columns
-  event         String @db.VarChar(50)
-  payloadDigest String @map("payload_digest") @db.Char(64)
+  event              String  @db.VarChar(50)
+  payloadDigest      String  @map("payload_digest") @db.Char(64)
+  processingComplete Boolean @default(true) @map("processing_complete")
 
   // Timestamp columns
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

@@ -2,9 +2,12 @@ import { randomUUID } from "node:crypto"
 
 import { describe, expect, it, vi } from "vitest"
 
+import { deferred } from "../../../../test/ws/deferred"
 import type { GitHubWebhookDeliveryAttempt } from "../../../integrations/github/create-github-webhook-deliveries-client/types.ts"
 import { prisma } from "../../../integrations/prisma/index.ts"
-import type { GitHubWebhookRecoveryDependencies } from "../types.ts"
+import { claimGitHubWebhookRecoveryCheckpoint } from "../../../repositories/github-webhook-recovery-checkpoints/claim-github-webhook-recovery-checkpoint"
+import type { GitHubWebhookRecoveryDependencies, GitHubWebhookRecoveryLease } from "../types.ts"
+import { redeliverGitHubWebhookDeliveries } from "../redeliver-github-webhook-deliveries"
 import { recoverGitHubWebhookDeliveries } from "./index.ts"
 
 const minute = 60 * 1_000
@@ -51,6 +54,17 @@ function dependencies(
 
 async function redelivery(id: string) {
   return await prisma.gitHubWebhookRedelivery.findUnique({ where: { id } })
+}
+
+function lease(renew: GitHubWebhookRecoveryLease["renew"]): GitHubWebhookRecoveryLease {
+  return {
+    renew,
+    runWhileHeld: (run) =>
+      prisma.$transaction(async (transaction) => {
+        if (!(await renew())) return { held: false }
+        return { held: true, value: await run(transaction) }
+      }),
+  }
 }
 
 describe("recoverGitHubWebhookDeliveries", () => {
@@ -236,6 +250,482 @@ describe("recoverGitHubWebhookDeliveries", () => {
 
     await expect(recoverGitHubWebhookDeliveries(recovery)).resolves.toBe(false)
     expect(recovery.listDeliveries).not.toHaveBeenCalled()
+  })
+
+  it("stops multi-batch settlement after losing the lease without claiming due work", async () => {
+    const now = new Date()
+    const attempts = Array.from({ length: 501 }, () => delivery())
+    const lastRetry = attempts[500]!
+    await prisma.gitHubWebhookRedelivery.createMany({
+      data: attempts.map((attempt) => ({
+        id: attempt.guid,
+        githubDeliveryId: BigInt(attempt.id),
+        event: attempt.event,
+        state: "waiting",
+        attempts: attempt === lastRetry ? 11 : 0,
+        retryAt: now,
+        expiresAt: new Date(now.getTime() + day),
+      })),
+    })
+    const recovery = dependencies([], { now: () => now })
+    const readBatch = vi.spyOn(prisma.gitHubWebhookRedelivery, "findMany")
+    const renew = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false)
+
+    await expect(redeliverGitHubWebhookDeliveries(recovery, lease(renew), [])).resolves.toBe(false)
+
+    expect(readBatch).toHaveBeenCalledOnce()
+    expect(recovery.redeliver).not.toHaveBeenCalled()
+    expect(await prisma.gitHubWebhookRedelivery.count({ where: { attempts: { gt: 0 } } })).toBe(1)
+    expect(await redelivery(lastRetry.guid)).toMatchObject({ state: "waiting", attempts: 11 })
+  })
+
+  it("does not claim the last retry after losing the lease at the end of settlement", async () => {
+    const now = new Date()
+    const lastRetry = delivery()
+    await prisma.gitHubWebhookRedelivery.create({
+      data: {
+        id: lastRetry.guid,
+        githubDeliveryId: BigInt(lastRetry.id),
+        event: lastRetry.event,
+        state: "waiting",
+        attempts: 11,
+        retryAt: now,
+        expiresAt: new Date(now.getTime() + day),
+      },
+    })
+    const recovery = dependencies([], { now: () => now })
+    const updates = vi.spyOn(prisma.gitHubWebhookRedelivery, "updateMany")
+    function renew() {
+      return Promise.resolve(
+        !updates.mock.calls.some(([query]) => query.data.failureCode === "attempts_exhausted"),
+      )
+    }
+
+    await expect(redeliverGitHubWebhookDeliveries(recovery, lease(renew), [])).resolves.toBe(false)
+
+    expect(recovery.redeliver).not.toHaveBeenCalled()
+    expect(await redelivery(lastRetry.guid)).toMatchObject({ state: "waiting", attempts: 11 })
+  })
+
+  it("does not claim the last retry when another worker takes over before the claim transaction", async () => {
+    let now = new Date()
+    const lastRetry = delivery()
+    const nextLeaseId = randomUUID()
+    await prisma.gitHubWebhookRedelivery.create({
+      data: {
+        id: lastRetry.guid,
+        githubDeliveryId: BigInt(lastRetry.id),
+        event: lastRetry.event,
+        state: "waiting",
+        attempts: 11,
+        retryAt: now,
+        expiresAt: new Date(now.getTime() + day),
+      },
+    })
+    const firstWorker = dependencies([], { now: () => now })
+    const executeTransaction = prisma.$transaction.bind(prisma)
+    let transferred = false
+    vi.spyOn(prisma, "$transaction").mockImplementation(async (run, options) => {
+      const checkpoint = await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({
+        where: { appId },
+      })
+      expect(checkpoint.leaseId).not.toBeNull()
+      expect(checkpoint.leaseExpiresAt!.getTime()).toBeGreaterThan(now.getTime())
+      now = new Date(checkpoint.leaseExpiresAt!.getTime() + 1)
+      await expect(
+        claimGitHubWebhookRecoveryCheckpoint(prisma, {
+          appId,
+          leaseId: nextLeaseId,
+          leaseExpiresAt: new Date(now.getTime() + minute),
+          now,
+        }),
+      ).resolves.not.toBeNull()
+      transferred = true
+      const result = await executeTransaction(run, options)
+      expect(await redelivery(lastRetry.guid)).toMatchObject({ state: "waiting", attempts: 11 })
+      return result
+    })
+
+    await recoverGitHubWebhookDeliveries(firstWorker)
+
+    expect(transferred).toBe(true)
+    expect(firstWorker.redeliver).not.toHaveBeenCalled()
+    expect(await redelivery(lastRetry.guid)).toMatchObject({ state: "waiting", attempts: 11 })
+    expect(
+      await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({ where: { appId } }),
+    ).toMatchObject({ leaseId: nextLeaseId })
+  })
+
+  it.each([1, 11])(
+    "holds the claim lock and lets a successor recover an unsent reservation with %i previous attempts",
+    async (previousAttempts) => {
+      let now = new Date()
+      const lastRetry = delivery()
+      await prisma.gitHubWebhookRedelivery.create({
+        data: {
+          id: lastRetry.guid,
+          githubDeliveryId: BigInt(lastRetry.id),
+          event: lastRetry.event,
+          state: "waiting",
+          attempts: previousAttempts,
+          retryAt: now,
+          expiresAt: new Date(now.getTime() + day),
+        },
+      })
+      const firstWorker = dependencies([], { now: () => now })
+      const locked = deferred<void>()
+      const finishClaim = deferred<void>()
+      const committed = deferred<void>()
+      const resumeWorker = deferred<void>()
+      const executeTransaction = prisma.$transaction.bind(prisma)
+      const claimTransaction = vi
+        .spyOn(prisma, "$transaction")
+        .mockImplementation(async (run, options) => {
+          const result = await executeTransaction(async (transaction) => {
+            const updateMany = transaction.gitHubWebhookRedelivery.updateMany.bind(
+              transaction.gitHubWebhookRedelivery,
+            )
+            vi.spyOn(transaction.gitHubWebhookRedelivery, "updateMany").mockImplementation(
+              (query) =>
+                updateMany(query).then(async (update) => {
+                  if (query.data.state === "requesting" && update.count === 1) {
+                    locked.resolve()
+                    await finishClaim.promise
+                  }
+                  return update
+                }) as ReturnType<typeof updateMany>,
+            )
+            return run(transaction)
+          }, options)
+          committed.resolve()
+          await resumeWorker.promise
+          return result
+        })
+      const recovery = recoverGitHubWebhookDeliveries(firstWorker)
+
+      try {
+        await Promise.race([
+          locked.promise,
+          recovery.then(() => {
+            throw new Error("Recovery ended before locking the checkpoint")
+          }),
+        ])
+        const checkpoint = await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({
+          where: { appId },
+        })
+        expect(checkpoint.leaseId).not.toBeNull()
+        now = new Date(checkpoint.leaseExpiresAt!.getTime() + 1)
+        const takeover = {
+          appId,
+          leaseId: randomUUID(),
+          leaseExpiresAt: new Date(now.getTime() + minute),
+          now,
+        }
+
+        await expect(
+          executeTransaction(async (transaction) => {
+            await transaction.$executeRaw`SET LOCAL lock_timeout = '250ms'`
+            return claimGitHubWebhookRecoveryCheckpoint(transaction, takeover)
+          }),
+        ).rejects.toThrow(/lock timeout/i)
+        expect(
+          await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({ where: { appId } }),
+        ).toMatchObject({ leaseId: checkpoint.leaseId })
+        expect(await redelivery(lastRetry.guid)).toMatchObject({
+          state: "waiting",
+          attempts: previousAttempts,
+        })
+        expect(firstWorker.redeliver).not.toHaveBeenCalled()
+
+        finishClaim.resolve()
+        await Promise.race([
+          committed.promise,
+          recovery.then(() => {
+            throw new Error("Recovery ended before committing the claim")
+          }),
+        ])
+        claimTransaction.mockRestore()
+        now = new Date(now.getTime() + 30_000)
+        const nextWorker = dependencies([], { now: () => now })
+        await expect(recoverGitHubWebhookDeliveries(nextWorker)).resolves.toBe(true)
+        expect(nextWorker.redeliver).toHaveBeenCalledExactlyOnceWith(lastRetry.id)
+        expect(firstWorker.redeliver).not.toHaveBeenCalled()
+        const successorState = await redelivery(lastRetry.guid)
+        expect(successorState).toMatchObject({
+          state: "waiting",
+          attempts: previousAttempts + 1,
+          failureCode: null,
+        })
+        resumeWorker.resolve()
+        await recovery
+        expect(firstWorker.redeliver).not.toHaveBeenCalled()
+        expect(await redelivery(lastRetry.guid)).toEqual(successorState)
+      } finally {
+        finishClaim.resolve()
+        resumeWorker.resolve()
+        await recovery
+      }
+    },
+  )
+
+  it.each([1, 11])(
+    "releases an unsent claim after lease takeover with %i previous attempts",
+    async (previousAttempts) => {
+      let now = new Date()
+      const missed = delivery()
+      const nextLeaseId = randomUUID()
+      await prisma.gitHubWebhookRedelivery.create({
+        data: {
+          id: missed.guid,
+          githubDeliveryId: BigInt(missed.id),
+          event: missed.event,
+          state: "waiting",
+          attempts: previousAttempts,
+          retryAt: new Date(now.getTime() - minute),
+          expiresAt: new Date(now.getTime() + day),
+        },
+      })
+      const firstWorker = dependencies([], { now: () => now })
+      const executeTransaction = prisma.$transaction.bind(prisma)
+      let transferred = false
+      const claim = vi.spyOn(prisma, "$transaction").mockImplementation(async (run, options) => {
+        const result = await executeTransaction(run, options)
+        if (!transferred) {
+          const checkpoint = await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({
+            where: { appId },
+          })
+          expect(checkpoint.leaseId).not.toBeNull()
+          expect(checkpoint.leaseExpiresAt!.getTime()).toBeGreaterThan(now.getTime())
+          expect(await redelivery(missed.guid)).toMatchObject({
+            state: "requesting",
+            attempts: previousAttempts,
+          })
+          now = new Date(checkpoint.leaseExpiresAt!.getTime() + 1)
+          await expect(
+            claimGitHubWebhookRecoveryCheckpoint(prisma, {
+              appId,
+              leaseId: nextLeaseId,
+              leaseExpiresAt: new Date(now.getTime() + minute),
+              now,
+            }),
+          ).resolves.not.toBeNull()
+          transferred = true
+        }
+        return result
+      })
+
+      await recoverGitHubWebhookDeliveries(firstWorker)
+
+      expect(transferred).toBe(true)
+      expect(firstWorker.redeliver).not.toHaveBeenCalled()
+      const released = await redelivery(missed.guid)
+      expect(released).toMatchObject({
+        state: "waiting",
+        attempts: previousAttempts,
+      })
+      expect(released!.retryAt.getTime()).toBeLessThanOrEqual(now.getTime())
+      expect(
+        await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({ where: { appId } }),
+      ).toMatchObject({ leaseId: nextLeaseId })
+
+      claim.mockRestore()
+      const nextWorker = dependencies([], { now: () => now })
+      const nextLease = lease(
+        async () =>
+          (await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({ where: { appId } }))
+            .leaseId === nextLeaseId,
+      )
+      await expect(redeliverGitHubWebhookDeliveries(nextWorker, nextLease, [])).resolves.toBe(true)
+      expect(nextWorker.redeliver).toHaveBeenCalledExactlyOnceWith(missed.id)
+      expect(await redelivery(missed.guid)).toMatchObject({
+        state: "waiting",
+        attempts: previousAttempts + 1,
+      })
+    },
+  )
+
+  it("does not claim a second delivery after the lease is lost while sending the first", async () => {
+    const now = new Date()
+    const first = delivery()
+    const lastRetry = delivery()
+    await prisma.gitHubWebhookRedelivery.createMany({
+      data: [first, lastRetry].map((attempt, index) => ({
+        id: attempt.guid,
+        githubDeliveryId: BigInt(attempt.id),
+        event: attempt.event,
+        state: "waiting",
+        attempts: index === 1 ? 11 : 0,
+        retryAt: new Date(now.getTime() - (2 - index) * minute),
+        expiresAt: new Date(now.getTime() + day),
+      })),
+    })
+    let hasLease = true
+    const recovery = dependencies([], {
+      now: () => now,
+      redeliver: () => {
+        hasLease = false
+        return Promise.resolve("requested")
+      },
+    })
+
+    await expect(
+      redeliverGitHubWebhookDeliveries(
+        recovery,
+        lease(() => Promise.resolve(hasLease)),
+        [],
+      ),
+    ).resolves.toBe(false)
+
+    expect(recovery.redeliver).toHaveBeenCalledExactlyOnceWith(first.id)
+    expect(await redelivery(first.guid)).toMatchObject({ state: "waiting", attempts: 1 })
+    expect(await redelivery(lastRetry.guid)).toMatchObject({ state: "waiting", attempts: 11 })
+  })
+
+  it("counts a stale in-flight request and does not let its late result replace the successor", async () => {
+    let now = new Date()
+    const missed = delivery()
+    await prisma.gitHubWebhookRedelivery.create({
+      data: {
+        id: missed.guid,
+        githubDeliveryId: BigInt(missed.id),
+        event: missed.event,
+        state: "waiting",
+        attempts: 1,
+        retryAt: now,
+        expiresAt: new Date(now.getTime() + day),
+      },
+    })
+    const started = deferred<void>()
+    const finish = deferred<"requested">()
+    const firstWorker = dependencies([], {
+      now: () => now,
+      redeliver: () => {
+        started.resolve()
+        return finish.promise
+      },
+    })
+    const recovery = recoverGitHubWebhookDeliveries(firstWorker)
+    try {
+      await Promise.race([
+        started.promise,
+        recovery.then(() => {
+          throw new Error("Recovery ended before dispatch")
+        }),
+      ])
+      expect(await redelivery(missed.guid)).toMatchObject({ state: "requesting", attempts: 2 })
+      const checkpoint = await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({
+        where: { appId },
+      })
+      now = new Date(checkpoint.leaseExpiresAt!.getTime() + 30_000)
+      const nextWorker = dependencies([], { now: () => now })
+      await expect(recoverGitHubWebhookDeliveries(nextWorker)).resolves.toBe(true)
+      expect(nextWorker.redeliver).toHaveBeenCalledExactlyOnceWith(missed.id)
+      const successorState = await redelivery(missed.guid)
+      expect(successorState).toMatchObject({ state: "waiting", attempts: 3 })
+      finish.resolve("requested")
+      await recovery
+      expect(firstWorker.redeliver).toHaveBeenCalledExactlyOnceWith(missed.id)
+      expect(await redelivery(missed.guid)).toEqual(successorState)
+    } finally {
+      finish.resolve("requested")
+      await recovery
+    }
+  })
+
+  it("sends a successor's final reservation even if the previous request finishes late", async () => {
+    let now = new Date()
+    const missed = delivery()
+    const expiresAt = new Date(now.getTime() + 30 * minute)
+    await prisma.gitHubWebhookRedelivery.create({
+      data: {
+        id: missed.guid,
+        githubDeliveryId: BigInt(missed.id),
+        event: missed.event,
+        state: "waiting",
+        attempts: 10,
+        retryAt: now,
+        expiresAt,
+      },
+    })
+    const started = deferred<void>()
+    const oldResult = deferred<"requested">()
+    const firstWorker = dependencies([], {
+      now: () => now,
+      redeliver: () => {
+        started.resolve()
+        return oldResult.promise
+      },
+    })
+    const firstRecovery = recoverGitHubWebhookDeliveries(firstWorker)
+    const reserved = deferred<void>()
+    const resume = deferred<void>()
+    let successorRecovery: Promise<boolean> | undefined
+    let restoreTransaction: (() => void) | undefined
+    try {
+      await Promise.race([
+        started.promise,
+        firstRecovery.then(() => {
+          throw new Error("Recovery ended before dispatch")
+        }),
+      ])
+      expect(await redelivery(missed.guid)).toMatchObject({ state: "requesting", attempts: 11 })
+      const checkpoint = await prisma.gitHubWebhookRecoveryCheckpoint.findUniqueOrThrow({
+        where: { appId },
+      })
+      now = new Date(checkpoint.leaseExpiresAt!.getTime() + 30_000)
+      expect(new Date(now.getTime() + 60 * minute).getTime()).toBeGreaterThan(expiresAt.getTime())
+
+      const executeTransaction = prisma.$transaction.bind(prisma)
+      let paused = false
+      const spy = vi.spyOn(prisma, "$transaction").mockImplementation(async (run, options) => {
+        const result = await executeTransaction(run, options)
+        if (!paused) {
+          paused = true
+          reserved.resolve()
+          await resume.promise
+        }
+        return result
+      })
+      restoreTransaction = () => spy.mockRestore()
+      const successor = dependencies([], { now: () => now })
+      successorRecovery = recoverGitHubWebhookDeliveries(successor)
+      await Promise.race([
+        reserved.promise,
+        successorRecovery.then(() => {
+          throw new Error("Successor ended before reserving work")
+        }),
+      ])
+      const reservation = await redelivery(missed.guid)
+      expect(reservation).toMatchObject({
+        state: "requesting",
+        attempts: 11,
+      })
+      expect(typeof reservation?.reservationId).toBe("string")
+      expect(successor.redeliver).not.toHaveBeenCalled()
+
+      oldResult.resolve("requested")
+      await firstRecovery
+      const afterOldResult = await redelivery(missed.guid)
+      restoreTransaction?.()
+      resume.resolve()
+      await successorRecovery
+
+      expect(firstWorker.redeliver).toHaveBeenCalledExactlyOnceWith(missed.id)
+      expect(successor.redeliver).toHaveBeenCalledExactlyOnceWith(missed.id)
+      expect(afterOldResult).toEqual(reservation)
+      expect(await redelivery(missed.guid)).toMatchObject({
+        state: "waiting",
+        attempts: 12,
+        failureCode: null,
+        reservationId: null,
+      })
+    } finally {
+      restoreTransaction?.()
+      oldResult.resolve("requested")
+      resume.resolve()
+      await firstRecovery
+      await successorRecovery
+    }
   })
 
   it("resumes a scan from its cursor and stops at the previous scan", async () => {

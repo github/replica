@@ -1,7 +1,8 @@
 model GitHubWebhookRedelivery {
   // ID columns
-  id               String @id @db.Uuid
-  githubDeliveryId BigInt @map("github_delivery_id")
+  id               String  @id @db.Uuid
+  githubDeliveryId BigInt  @map("github_delivery_id")
+  reservationId    String? @map("reservation_id") @db.Uuid
 
   // Attribute columns
   event       String                       @db.VarChar(50)
