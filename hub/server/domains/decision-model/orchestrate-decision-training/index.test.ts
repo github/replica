@@ -5,6 +5,7 @@ import type { DecisionModelDependencies, DecisionTrainingJobRecord } from "../ty
 import type {
   DecisionRuntimeClient,
   DecisionRuntimeEvaluation,
+  DecisionRuntimePromotion,
 } from "../../../integrations/decision-runtime/create-decision-runtime-client/types"
 import { cancelDecisionTraining } from "../cancel-decision-training"
 import { evaluateBuildWithDecisionModel } from "../evaluate-build-with-decision-model"
@@ -78,7 +79,7 @@ function dependencies(
     now: () => new Date("2026-11-18T12:00:00Z"),
     withControlLock: (operation) => operation(new AbortController().signal),
     withRepositoryBudgetLock: (_repositoryId, operation) => operation(new AbortController().signal),
-    dispatchBuildEvaluation: (_authority, send) => Promise.resolve(send()),
+    dispatchAuthorizedRuntimeRequest: (_authority, send) => Promise.resolve(send()),
     preflightTaskset: vi.fn().mockResolvedValue({
       counts: { prototypes: 0, builds: 0, screenshots: 0, questions: 0, samples: 0 },
       warnings: [],
@@ -1123,17 +1124,20 @@ describe("decision training orchestration", () => {
   )
 
   it.each(["PROMOTE", "ROLLBACK"] as const)(
-    "does not dispatch %s when authority expires while reading runtime state",
+    "does not send %s when authority expires while obtaining runtime credentials",
     async (operation) => {
       let authorityExpired = false
+      let dispatchedAuthority: { membershipId: string; repositoryId: string } | undefined
       const denied = new Error("Repository administrator authority was revoked.")
+      const requireRepositoryAdministrator = vi
+        .fn()
+        .mockImplementation(() => (authorityExpired ? Promise.reject(denied) : Promise.resolve()))
       const deps = dependencies({
-        authorization: {
-          requireRepositoryAdministrator: vi
-            .fn()
-            .mockImplementation(() =>
-              authorityExpired ? Promise.reject(denied) : Promise.resolve(),
-            ),
+        authorization: { requireRepositoryAdministrator },
+        dispatchAuthorizedRuntimeRequest: async (authority, send) => {
+          dispatchedAuthority = authority
+          await requireRepositoryAdministrator()
+          return send()
         },
       })
       const target = operation === "PROMOTE" ? "candidate-new" : "candidate-previous"
@@ -1152,11 +1156,24 @@ describe("decision training orchestration", () => {
         previousRuntimeCandidateId: "runtime-previous",
         runtimeGeneration: 4,
       })
-      vi.spyOn(deps.runtime, "getPromotion").mockImplementation(() => {
-        authorityExpired = true
-        return Promise.resolve({ candidateId: "runtime-current", generation: 4 })
+      vi.spyOn(deps.runtime, "getPromotion").mockResolvedValue({
+        candidateId: "runtime-current",
+        generation: 4,
       })
-      const mutate = vi.spyOn(deps.runtime, operation === "PROMOTE" ? "promote" : "rollback")
+      const send = vi.fn<() => DecisionRuntimePromotion>()
+      function sendThroughDispatch({
+        dispatch,
+      }: {
+        dispatch?: <T>(send: () => T) => Promise<T>
+      }): Promise<DecisionRuntimePromotion> {
+        authorityExpired = true
+        if (!dispatch) return Promise.reject(new Error("Expected an authorized dispatch callback."))
+        return dispatch(send)
+      }
+      const mutate =
+        operation === "PROMOTE"
+          ? vi.spyOn(deps.runtime, "promote").mockImplementation(sendThroughDispatch)
+          : vi.spyOn(deps.runtime, "rollback").mockImplementation(sendThroughDispatch)
       const save = vi.spyOn(deps.store, "savePromotion")
       const input = {
         repositoryId,
@@ -1170,7 +1187,9 @@ describe("decision training orchestration", () => {
           ? promoteDecisionCandidate({ ...input, candidateId: target }, deps)
           : rollbackDecisionCandidate(input, deps)
       await expect(result).rejects.toBe(denied)
-      expect(mutate).not.toHaveBeenCalled()
+      expect(mutate).toHaveBeenCalledOnce()
+      expect(dispatchedAuthority).toEqual({ membershipId, repositoryId })
+      expect(send).not.toHaveBeenCalled()
       expect(save).not.toHaveBeenCalled()
     },
   )
@@ -1483,7 +1502,7 @@ describe("decision training orchestration", () => {
       .mockImplementation(() => (authorityExpired ? Promise.reject(denied) : Promise.resolve()))
     const deps = dependencies({
       authorization: { requireRepositoryAdministrator },
-      dispatchBuildEvaluation: async (authority, send) => {
+      dispatchAuthorizedRuntimeRequest: async (authority, send) => {
         dispatchedAuthority = authority
         await requireRepositoryAdministrator()
         return send()

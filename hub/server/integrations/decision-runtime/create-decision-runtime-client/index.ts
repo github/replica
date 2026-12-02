@@ -611,6 +611,7 @@ export function createDecisionRuntimeClient({
           contentType: "application/json",
           idempotencyKey: validateIdempotencyKey(input.idempotencyKey),
           signal: input.signal,
+          dispatch: input.dispatch,
         }),
       )
       return {
@@ -630,6 +631,7 @@ export function createDecisionRuntimeClient({
           contentType: "application/json",
           idempotencyKey: validateIdempotencyKey(input.idempotencyKey),
           signal: input.signal,
+          dispatch: input.dispatch,
         }),
       )
       return {

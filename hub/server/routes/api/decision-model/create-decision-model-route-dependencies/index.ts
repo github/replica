@@ -204,8 +204,8 @@ export function createDecisionModelRouteDependencies(
       buildId: string
       actorMembershipId: string
     }) => options.prepareBuildEvaluation(input),
-    dispatchBuildEvaluation: () =>
-      Promise.reject(new Error("Build evaluation requires a live session.")),
+    dispatchAuthorizedRuntimeRequest: () =>
+      Promise.reject(new Error("Decision runtime requests require a live session.")),
     runtimeForRepository: (repositoryId: string) => options.runtimeForRepository(repositoryId),
     store,
     withControlLock: async <Result>(operation: (signal: AbortSignal) => Promise<Result>) => {
@@ -263,7 +263,7 @@ export function createDecisionModelRouteDependencies(
     return {
       ...dependencies,
       store: createDecisionModelStore(prisma, { authorizeRepositoryAdministration: authorize }),
-      async dispatchBuildEvaluation<T>(
+      async dispatchAuthorizedRuntimeRequest<T>(
         authority: { membershipId: string; repositoryId: string },
         send: () => T,
       ): Promise<T> {

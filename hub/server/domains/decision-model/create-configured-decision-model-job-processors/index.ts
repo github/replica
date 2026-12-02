@@ -70,7 +70,7 @@ export function createConfiguredDecisionModelJobProcessors(
           ),
         hasTrainingConsent: (input) => source.tasksetSource.hasTrainingConsent(input),
         prepareBuildEvaluation: (input) => source.prepareBuildEvaluation(input),
-        dispatchBuildEvaluation: () =>
+        dispatchAuthorizedRuntimeRequest: () =>
           Promise.reject(new Error("Decision-model workers do not evaluate Builds.")),
         runtime: createDecisionRuntimeClient(runtimeConfiguration),
         store: createDecisionModelStore(prisma),

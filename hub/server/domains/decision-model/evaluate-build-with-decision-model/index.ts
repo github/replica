@@ -105,7 +105,7 @@ export async function evaluateBuildWithDecisionModel(
           idempotencyKey,
           signal,
           dispatch: (send) =>
-            dependencies.dispatchBuildEvaluation(authority, () => {
+            dependencies.dispatchAuthorizedRuntimeRequest(authority, () => {
               signal.throwIfAborted()
               return send()
             }),

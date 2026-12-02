@@ -320,7 +320,7 @@ export interface DecisionModelDependencies {
     buildId: string
     actorMembershipId: string
   }): Promise<PreparedBuildEvaluation>
-  dispatchBuildEvaluation<T>(
+  dispatchAuthorizedRuntimeRequest<T>(
     authority: { membershipId: string; repositoryId: string },
     send: () => T,
   ): Promise<T>

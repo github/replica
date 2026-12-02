@@ -161,12 +161,14 @@ export interface DecisionRuntimeClient {
     expectedGeneration: number
     idempotencyKey: string
     signal?: AbortSignal
+    dispatch?: <T>(send: () => T) => Promise<T>
   }): Promise<DecisionRuntimePromotion>
   rollback(input: {
     rolledBackBy: string
     expectedGeneration: number
     idempotencyKey: string
     signal?: AbortSignal
+    dispatch?: <T>(send: () => T) => Promise<T>
   }): Promise<DecisionRuntimePromotion>
   evaluate(input: {
     state: Record<string, unknown>

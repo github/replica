@@ -69,16 +69,20 @@ export async function rollbackDecisionCandidate(
     const remote = await runtime.getPromotion(signal)
     let promotion = remote
     if (remote.generation === input.expectedGeneration) {
-      await dependencies.authorization.requireRepositoryAdministrator({
-        membershipId: input.actorMembershipId,
-        repositoryId: input.repositoryId,
-      })
       signal.throwIfAborted()
       promotion = await runtime.rollback({
         rolledBackBy: input.actorLogin,
         expectedGeneration: input.expectedGeneration,
         idempotencyKey: randomUUID(),
         signal,
+        dispatch: (send) =>
+          dependencies.dispatchAuthorizedRuntimeRequest(
+            { membershipId: input.actorMembershipId, repositoryId: input.repositoryId },
+            () => {
+              signal.throwIfAborted()
+              return send()
+            },
+          ),
       })
     } else if (
       remote.generation !== input.expectedGeneration + 1 ||
