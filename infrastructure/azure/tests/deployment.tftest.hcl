@@ -199,6 +199,29 @@ run "invalid_deployment_storage_principal_is_rejected" {
   expect_failures = [var.deployment_storage_principal_id]
 }
 
+run "postgresql_18_is_accepted" {
+  command = plan
+
+  variables {
+    postgres_version = "18"
+  }
+
+  assert {
+    condition     = azurerm_postgresql_flexible_server.database.version == "18"
+    error_message = "PostgreSQL 18 must reach the flexible server."
+  }
+}
+
+run "unsupported_postgresql_version_is_rejected" {
+  command = plan
+
+  variables {
+    postgres_version = "16"
+  }
+
+  expect_failures = [var.postgres_version]
+}
+
 run "durable_state_requires_private_authenticated_access" {
   command = plan
 

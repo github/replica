@@ -13,6 +13,7 @@
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
+    "db:drift": "prisma migrate diff --from-migrations schema/migrations --to-schema schema --exit-code",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed:index": "node server/scripts/seed-prototype-index/index.ts",

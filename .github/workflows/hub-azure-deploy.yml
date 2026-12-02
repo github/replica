@@ -181,7 +181,7 @@ jobs:
             typeof installationSettings.postgres_sku !== "string" ||
             !sku.test(installationSettings.postgres_sku) ||
             typeof installationSettings.postgres_version !== "string" ||
-            !/^(?:11|12|13|14|15|16|17)$/.test(installationSettings.postgres_version) ||
+            !/^(?:17|18)$/.test(installationSettings.postgres_version) ||
             !Number.isInteger(installationSettings.backup_retention_days) ||
             installationSettings.backup_retention_days < 7 ||
             installationSettings.backup_retention_days > 35
