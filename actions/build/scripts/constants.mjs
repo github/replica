@@ -13,6 +13,8 @@ export const CONTENT_TYPES = {
 export const MAX_ENTRIES = 2_000
 export const MAX_FILE_BYTES = 100 * 1024 * 1024
 export const MAX_PATH_DEPTH = 20
+// Hub limits package entry names, including the `dist/` prefix, to 2,048 bytes.
+export const MAX_PATH_BYTES = 2_043
 export const MAX_SCREENSHOT_BYTES = 25 * 1024 * 1024
 export const MAX_SCREENSHOT_HEIGHT = 16_384
 export const MAX_TOTAL_BYTES = 100 * 1024 * 1024
