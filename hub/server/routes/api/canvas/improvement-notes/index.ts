@@ -89,8 +89,9 @@ export function canvasImprovementNoteRoutes(input: {
   router.post(
     path,
     input.limit("canvas-improvement-note", 120),
-    // Fits a note's body, target and its largest allowed conversation.
-    express.json({ limit: "256kb", strict: true }),
+    // Rails's limit: an oversized thread gets a 422 for that note rather than a 413, and a
+    // deletion from a client that still resends its whole thread is accepted.
+    express.json({ limit: "1600kb", strict: true }),
     handle(async (request, response, scope) => {
       const body = noteBody.safeParse(request.body)
       if (!body.success) return fail(response, 400, "Invalid Canvas request.")

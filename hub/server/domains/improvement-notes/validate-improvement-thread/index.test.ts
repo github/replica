@@ -123,8 +123,14 @@ describe("validateImprovementThread()", () => {
     )
   })
 
-  it("rejects characters that hide or reorder text, but keeps line breaks and emoji joiners", () => {
-    expect(check([author(randomUUID(), "open", "Tab\tand\r\nlines 👩‍💻")], "open")).not.toThrow()
+  it("rejects characters that hide or reorder text, but keeps ordinary scripts and emoji", () => {
+    for (const text of [
+      "Tab\tand\r\nlines 👩‍💻",
+      "می\u200Cخواهم",
+      "שלום\u200F",
+      "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+    ])
+      expect(check([author(randomUUID(), "open", text)], "open")).not.toThrow()
     for (const hidden of ["\u202E", "\u2066", "\u200B", "\uFEFF", "\u0007", "\u{E0041}"])
       expect(check([author(randomUUID(), "open", `Ship${hidden}it`)], "open")).toThrow(
         "Message body must be nonblank text without hidden control characters.",

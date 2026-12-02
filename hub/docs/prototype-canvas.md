@@ -74,7 +74,7 @@ Hub keeps a backup of each note under `/api/canvas/repositories/:repositoryId/pr
   - Retrying the saved revision is accepted unchanged.
   - A stale or diverging revision returns `409`, and so does a changed anchor or Build, or an attempt to restore a deleted note.
   - The note's request text is read-only once saved; changing it returns `422`.
-- **Thread rules.** A note's thread must keep its saved messages in order, and agent answers must reference earlier requests. The note's status must match its requests, and author snapshots must name the note's owner. Note and message text must be nonblank and well-formed, without bidi, zero-width, tag or control characters other than tabs and line breaks; the emoji joiner is allowed. A thread's JSON is limited to 128 KiB. A thread that breaks these rules returns `422`.
+- **Thread rules.** A note's thread must keep its saved messages in order, and agent answers must reference earlier requests. The note's status must match its requests, and author snapshots must name the note's owner. Note and message text must be nonblank and well-formed. It can't contain bidi embeddings, overrides or isolates, invisible separators, stray tag characters, or control characters other than tabs and line breaks. Joiners, directional marks and subdivision flag emoji are allowed. A thread's JSON is limited to 128 KiB. A thread that breaks these rules returns `422`.
 - **Deletion** keeps a tombstone without the note's text, and its request may omit `thread`.
 - **Comment feeds.** The review-comment feeds add everyone's notes with `improvement_notes=include`, or return only notes with `only`. Each feed includes the 200 newest notes.
 
