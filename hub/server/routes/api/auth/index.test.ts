@@ -1051,6 +1051,50 @@ describe("authenticationRoutes()", () => {
     })
   })
 
+  it("warns when the undelivered session cannot be ended after replacement fails", async () => {
+    const {
+      dependencies,
+      completeProof,
+      admitSession,
+      endUndeliveredSession,
+      replacePreviousSessions,
+    } = routeDependencies()
+    completeProof.mockResolvedValue({
+      purpose: "SIGN_IN",
+      proof: { authorizationAttemptId: "attempt-id", externalIdentityId: "identity-id" },
+    })
+    admitSession.mockResolvedValue({ expiresAt: new Date("2030-01-01T00:00:00Z") })
+    replacePreviousSessions.mockRejectedValueOnce(new SessionTerminationConflictError())
+    endUndeliveredSession.mockRejectedValueOnce(new SessionTerminationConflictError())
+    const records: string[] = []
+    const logger = createLogger({ destination: { write: (line) => records.push(line) } })
+
+    await withServer(
+      dependencies,
+      async (baseUrl) => {
+        const callback = new URL("/api/auth/github/callback", baseUrl)
+        callback.searchParams.set("code", "provider-code")
+        callback.searchParams.set("state", "s".repeat(32))
+        const response = await fetch(callback, {
+          headers: { cookie: `hub_auth_browser=${"b".repeat(32)}` },
+          redirect: "manual",
+        })
+
+        expect(response.status).toBe(503)
+        const [admitted] = admitSession.mock.calls[0] as [{ sessionDigest: string }]
+        const warning = records
+          .map((line) => JSON.parse(line) as { level: number; msg: string; error?: unknown })
+          .find(({ msg }) => msg === "Undelivered Hub session could not be ended")
+        expect(warning).toMatchObject({
+          level: 40,
+          error: { name: "SessionTerminationConflictError" },
+        })
+        expect(JSON.stringify(warning)).not.toContain(admitted.sessionDigest)
+      },
+      { logger },
+    )
+  })
+
   it("continues fresh administrator authorization without issuing a new Hub session", async () => {
     const { admitSession, completeProof, dependencies, verifyAdministratorAuthorization } =
       routeDependencies(httpsApplicationOrigin)

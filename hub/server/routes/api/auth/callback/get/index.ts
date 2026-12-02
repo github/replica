@@ -22,6 +22,7 @@ import { readCookie } from "../../../../../integrations/express/read-cookie/inde
 import { readHubSessionCookie } from "../../../../../integrations/express/read-hub-session-cookie/index.ts"
 import { readSignInReturn } from "../../../../../integrations/express/read-sign-in-return/index.ts"
 import { signInReturnCookieName } from "../../../../../integrations/express/sign-in-return-cookie-name/index.ts"
+import { summarizeError } from "../../../../../utils/logging/summarize-error/index.ts"
 import type { AuthenticationCallbackDependencies } from "../../types.ts"
 
 const querySchema = z
@@ -143,7 +144,14 @@ export function get(
         })
       } catch (error) {
         // The browser never receives the new session's cookie, so it must not stay active.
-        await dependencies.endSession(hashAuthenticationValue(sessionValue)).catch(() => undefined)
+        await dependencies
+          .endSession(hashAuthenticationValue(sessionValue))
+          .catch((cleanupError: unknown) =>
+            request.log.warn(
+              { error: summarizeError(cleanupError) },
+              "Undelivered Hub session could not be ended",
+            ),
+          )
         throw error
       }
       const returnTo =
