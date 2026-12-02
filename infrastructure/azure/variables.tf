@@ -96,6 +96,11 @@ variable "postgres_version" {
   type        = string
   default     = "17"
   description = "PostgreSQL major version supported by Hub and the selected region."
+
+  validation {
+    condition     = contains(["17", "18"], var.postgres_version)
+    error_message = "Hub supports PostgreSQL 17 and 18."
+  }
 }
 
 variable "backup_retention_days" {

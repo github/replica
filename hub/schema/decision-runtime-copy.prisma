@@ -25,7 +25,7 @@ model DecisionRuntimeCopy {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@unique([repositoryId, runtimeCopyId])
+  @@unique([repositoryId, runtimeCopyId], map: "decision_runtime_copy_identity")
   @@index([repositoryId, exportId])
   @@index([repositoryId, tasksetDigest])
   @@map("decision_runtime_copies")

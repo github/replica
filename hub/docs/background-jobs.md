@@ -42,7 +42,7 @@ npm run setup
 
 This runs `prisma migrate deploy`, then BullMQ migrations, then schedule registration. A failed step stops setup. For local work that only needs the job schema, use `npm run jobs:setup`.
 
-Run setup once as a coordinated release step before starting the new application version. Do not run it in every API or worker startup. Setup also moves automatic learning jobs created before priority support behind scheduled maintenance before consumers start. Migrations are not one transaction across Prisma and BullMQ. The repository-access upgrade requires a maintenance window with old API and worker processes stopped; older binaries do not enforce its access fence. BullMQ schema downgrades are not supported.
+Run setup once as a coordinated release step before starting the new application version. Do not run it in every API or worker startup. Setup also moves automatic learning jobs created before priority support behind scheduled maintenance before consumers start. Migrations are not one transaction across Prisma and BullMQ. The repository-access upgrade requires a maintenance window with old API and worker processes stopped; older binaries do not enforce its access fence. The webhook recovery upgrade also requires old API and scheduled worker processes to stop before the new version starts; an old worker cannot distinguish incomplete receipts or unsent reservations. BullMQ schema downgrades are not supported.
 
 After building, the compiled equivalents are:
 
@@ -68,7 +68,7 @@ Use the functions under `server/integrations/bullmq/`:
 | `migrateJobDatabase(databaseUrl)`                      | Explicitly migrate BullMQ's schema and close the migration connection.                                                                   |
 | `createJobQueue(options)`                              | Open a client for one named PostgreSQL queue. The caller must close it.                                                                  |
 | `enqueueJob(queue, definition, payload, options)`      | Validate JSON payload data and enqueue work with job-specific retries and optional delay, priority, or job ID. Failure rejects the call. |
-| `enqueueRecoverableJob(queue, definition, payload, jobId, options)` | Enqueue work under a stable job ID. An unfinished job with that ID is reused, and its priority is updated if it has not started. A completed or failed job is replaced. |
+| `enqueueRecoverableJob(queue, definition, payload, jobId, options)` | Keep queued or active work, or atomically retry finished work with its retained payload and a fresh attempt budget. Use one stable ID for the same work. |
 | `createJobProcessor(definition, process, shouldRetry)` | Bind typed execution to runtime payload validation. Invalid stored payloads fail permanently.                                            |
 | `createJobWorker(options)`                             | Construct a stopped consumer for registered processors. The caller starts and closes it. Duplicate processor names are rejected.         |
 | `upsertJobSchedule(queue, schedule)`                   | Validate and register an interval or timezone-explicit cron schedule on `scheduled`.                                                     |

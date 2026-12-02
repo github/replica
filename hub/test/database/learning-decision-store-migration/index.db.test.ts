@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import pg from "pg"
 import { describe, expect, it } from "vitest"
 
-const baseMigration = "20261220160000_add_decision_review_snapshot"
+const baseMigration = "20261201181500_add_decision_review_snapshot"
 
 describe("learning decision store migration", () => {
   it("preserves pending decisions without guessing the identity of an older Solo checkout", async () => {
@@ -56,7 +56,7 @@ describe("learning decision store migration", () => {
         }
         await database.query(
           await readFile(
-            join(root, "20261220170000_pin_learning_decision_store/migration.sql"),
+            join(root, "20261201182000_pin_learning_decision_store/migration.sql"),
             "utf8",
           ),
         )

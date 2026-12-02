@@ -1,74 +1,28 @@
-import { z } from "zod"
-
 import type { GitHubWorkflowRunJob } from "../../../../../domains/github-builds/get-github-workflow-run-job-definition/index.ts"
 import { revokeGitHubRepositoryAccess } from "../../../../../domains/admission/revoke-github-repository-access/index.ts"
+import { completeGitHubWebhookDelivery } from "../../../../../domains/github-webhooks/complete-github-webhook-delivery/index.ts"
 import { recordGitHubBranchDeletion } from "../../../../../domains/prototypes/record-github-branch-deletion/index.ts"
 import { prisma } from "../../../../../integrations/prisma/index.ts"
 import { claimGitHubWebhookDelivery } from "../../../../../repositories/github-webhook-deliveries/claim-github-webhook-delivery/index.ts"
 import { findConnectedGitHubRepository } from "../../../../../repositories/repository-access/find-connected-github-repository/index.ts"
 import type { GitHubWebhookRouteDependencies } from "../types.ts"
-
-const githubId = z.number().int().positive()
-const webhookAction = z.looseObject({ action: z.string() })
-const installationEvent = z.looseObject({
-  action: z.enum(["deleted", "suspend", "unsuspend"]),
-})
-const installationRepositoriesEvent = z.looseObject({
-  action: z.enum(["added", "removed"]),
-  repositories_removed: z.array(z.looseObject({ id: githubId })).optional(),
-})
-const memberEvent = z.looseObject({
-  action: z.enum(["edited", "removed"]),
-  member: z.looseObject({ id: githubId }),
-  repository: z.looseObject({ id: githubId }),
-})
-const organizationEvent = z.looseObject({
-  action: z.literal("member_removed"),
-  membership: z.looseObject({ user: z.looseObject({ id: githubId }) }),
-})
-const team = z.looseObject({ id: githubId })
-const membershipEvent = z.looseObject({
-  action: z.literal("removed"),
-  scope: z.string(),
-  member: z.looseObject({ id: githubId }).nullable(),
-  team,
-})
-const teamRepositoryEvent = z.looseObject({
-  action: z.literal("removed_from_repository"),
-  repository: z.looseObject({ id: githubId.nullish() }).nullish(),
-  team,
-})
-const workflowRunEvent = z.looseObject({
-  action: z.enum(["requested", "in_progress", "completed"]),
-  repository: z.looseObject({ id: githubId }),
-  workflow_run: z.looseObject({ id: githubId, path: z.string() }),
-})
-const workflowJobEvent = z.looseObject({
-  action: z.literal("completed"),
-  repository: z.looseObject({ id: githubId }),
-  workflow_job: z.looseObject({ run_id: githubId }),
-})
-const teamRepositoryPermissionEvent = z.looseObject({
-  action: z.literal("edited"),
-  changes: z.looseObject({ repository: z.looseObject({}) }),
-  repository: z.looseObject({ id: githubId }),
-  team,
-})
-const teamDeletedEvent = z.looseObject({
-  action: z.literal("deleted"),
-  team,
-})
-const branchDeletionEvent = z.looseObject({
-  ref_type: z.enum(["branch", "tag"]),
-  ref: z.string().min(1).max(255),
-  repository: z.looseObject({ id: githubId }),
-})
-const pushEvent = z.looseObject({
-  deleted: z.boolean(),
-  before: z.unknown().optional(),
-  ref: z.string().min(1).max(266),
-  repository: z.looseObject({ id: githubId }),
-})
+import {
+  branchDeletionEvent,
+  installationEvent,
+  installationRepositoriesEvent,
+  installationTargetEvent,
+  memberEvent,
+  membershipEvent,
+  organizationEvent,
+  pushEvent,
+  repositoryEvent,
+  teamDeletedEvent,
+  teamRepositoryEvent,
+  teamRepositoryPermissionEvent,
+  webhookAction,
+  workflowJobEvent,
+  workflowRunEvent,
+} from "./constants.ts"
 
 /**
  * Repositories are marked disconnected rather than deleted so their Builds and
@@ -79,11 +33,35 @@ export function createGitHubWebhookRouteDependencies(input: {
   installationId: string
   provider: { configurationDigest: string; revision: number }
   syncRepositories: () => Promise<unknown>
-  /** Enqueues idempotently by key, so a redelivered event cannot import twice. */
+  /** Keeps queued or active work; a redelivery can retry finished work. Imports are idempotent. */
   enqueueWorkflowRunImport?: (job: GitHubWorkflowRunJob, key: string) => Promise<unknown>
 }): GitHubWebhookRouteDependencies {
+  let active: Promise<void> | undefined
+  let queued: Promise<void> | undefined
+
+  function startRefresh() {
+    const refresh = Promise.resolve().then(async () => {
+      await input.syncRepositories()
+    })
+    active = refresh
+    function finish() {
+      if (active === refresh && !queued) active = undefined
+    }
+    void refresh.then(finish, finish)
+    return refresh
+  }
+
   async function syncRepositories() {
-    await input.syncRepositories()
+    if (!active) {
+      await startRefresh()
+    } else {
+      function startQueuedRefresh() {
+        queued = undefined
+        return startRefresh()
+      }
+      queued ??= active.then(startQueuedRefresh, startQueuedRefresh)
+      await queued
+    }
     return true
   }
   return {
@@ -152,8 +130,44 @@ export function createGitHubWebhookRouteDependencies(input: {
         if (!(await findConnectedGitHubRepository(prisma, job.githubRepositoryId))) return false
         // The worker reads GitHub and selection; intake must acknowledge without provider calls.
         // Enqueue before recording receipt so a failed enqueue can be redelivered.
+        // Do not skip claimed deliveries: a manual redelivery can retry finished work.
         await input.enqueueWorkflowRunImport(job, delivery.id)
         await claimGitHubWebhookDelivery(prisma, receipt)
+        return true
+      }
+      if (name === "installation_target") {
+        const event = installationTargetEvent.safeParse(payload)
+        if (!event.success) return false
+        // Repository names include the account login; reload them by immutable GitHub ID.
+        await syncRepositories()
+        await completeGitHubWebhookDelivery(prisma, receipt)
+        return true
+      }
+      if (name === "repository") {
+        const event = repositoryEvent.safeParse(payload)
+        if (!event.success) {
+          if (["deleted", "transferred", "publicized", "privatized"].includes(action.data.action)) {
+            throw new Error("Invalid GitHub repository access change event.")
+          }
+          return false
+        }
+        const change = event.data.action
+        if (["deleted", "transferred", "publicized", "privatized"].includes(change)) {
+          await revokeGitHubRepositoryAccess(
+            prisma,
+            {
+              delivery: receipt,
+              disconnect: change === "deleted" || change === "transferred",
+              githubRepositoryIds: [event.data.repository.id],
+              syncAfterRevocation: change !== "deleted",
+            },
+            input.provider,
+          )
+        }
+        if (change === "deleted") return true
+        // A transfer can retain installation access, but cached user grants must be refreshed.
+        await syncRepositories()
+        await completeGitHubWebhookDelivery(prisma, receipt)
         return true
       }
       if (name === "installation") {
