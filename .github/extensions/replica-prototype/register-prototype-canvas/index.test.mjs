@@ -2241,7 +2241,9 @@ esac
 
         const checkingSaved = Promise.withResolvers()
         const savedReadiness = Promise.withResolvers()
-        const finishRestore = () => savedReadiness.resolve(savedStatus)
+        function finishRestore() {
+          savedReadiness.resolve(savedStatus)
+        }
         t.signal.addEventListener("abort", finishRestore, { once: true })
         let discoverSaved = false
         let selectedAvailable = available
@@ -2272,7 +2274,9 @@ esac
           session: { workingDirectory: context.repositoryPath },
         }
         const connect = canvas.actions.find((action) => action.name === "connect_prototype")
-        const select = () => connect.handler({ ...ctx, input: { prototypeUrl: selectedUrl } })
+        function select() {
+          return connect.handler({ ...ctx, input: { prototypeUrl: selectedUrl } })
+        }
         let restoring
         try {
           const opened = await canvas.open(ctx)
@@ -2294,7 +2298,7 @@ esac
               message: unavailableMessage,
             })
           }
-          const assertSelection = async () => {
+          async function assertSelection() {
             const { config } = await readRenderer(opened.url)
             assert.equal(config.prototypeUrl, available ? selectedUrl : null)
             if (available) {
