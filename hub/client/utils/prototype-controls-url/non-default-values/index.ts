@@ -6,7 +6,6 @@ export function nonDefaultValues(scope: ScopeSnapshot): Record<string, unknown> 
       .filter(
         (control) =>
           control.type !== "button" &&
-          !(control.binding?.type === "api" && control.binding.initial === "app") &&
           scope.snapshot.visible[control.id] &&
           JSON.stringify(scope.snapshot.values[control.id]) !== JSON.stringify(control.default),
       )

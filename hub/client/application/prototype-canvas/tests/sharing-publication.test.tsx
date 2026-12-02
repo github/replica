@@ -39,9 +39,12 @@ describe("App()", () => {
     view.unmount()
   })
 
-  it("opens a published share link with an explicit override but no captured app-owned value", async () => {
-    const savedKey = "rc.navigation.tab"
-    const savedQuery = new URLSearchParams({ [savedKey]: JSON.stringify("Summary") })
+  it("shares ordinary settings without including app-owned values from active or unvisited pages", async () => {
+    const sharedSettings = { "rc.navigation.tab": '"Summary"', "rc.unvisited.tab": '"Review"' }
+    const savedQuery = new URLSearchParams({
+      ...sharedSettings,
+      "rc.unvisited.page": '"/legacy"',
+    })
     const { fetch } = sharingFixture(publicationState, {
       ...publicationHub,
       state: "connected",
@@ -76,7 +79,6 @@ describe("App()", () => {
       />,
     )
     const frame = view.container.querySelector("iframe")!.contentWindow!
-    const binding = { type: "api", object: "navigation", pollMs: 250, initial: "app" } as const
     const declaration = {
       version: 1,
       scope: "navigation",
@@ -86,26 +88,31 @@ describe("App()", () => {
           label: "Page",
           type: "text",
           default: "/fallback",
-          binding: { ...binding, read: "readPage", write: "writePage" },
+          binding: {
+            type: "api",
+            object: "navigation",
+            read: "readPage",
+            write: "writePage",
+            pollMs: 250,
+            initial: "app",
+          },
         },
         {
           id: "tab",
           label: "Tab",
           type: "text",
-          default: "Summary",
-          binding: { ...binding, read: "readTab", write: "writeTab" },
+          default: "Details",
+          binding: { type: "query", key: "tab", mode: "in-place" },
         },
       ],
     } as const
     const values = { page: "/linked", tab: "Details" }
-    const overrides: Record<string, unknown> = {}
+    const inactiveDeclaration = { ...declaration, scope: "unvisited", container: "#unvisited" }
     let sequence = 0
     vi.spyOn(frame, "postMessage").mockImplementation((data: unknown) => {
       if (!controlsEnvelope(data) || !["hello", "command"].includes(data.type)) return
-      if (data.command?.operation === "restore") {
-        Object.assign(values, data.command.values)
-        Object.assign(overrides, data.command.values)
-      }
+      if (data.command?.operation === "restore" && typeof data.command.values?.tab === "string")
+        values.tab = data.command.values.tab
       const { protocol, version, epoch, requestId } = data
       const reply: ControlsEnvelope = {
         protocol,
@@ -117,14 +124,11 @@ describe("App()", () => {
         state: {
           status: "ready",
           runtimeAvailable: true,
+          inactiveDeclarations: [inactiveDeclaration],
           scopes: [
             {
               declaration,
               fingerprint: JSON.stringify(declaration),
-              appOwned: {
-                overrides: { ...overrides },
-                resettable: Object.keys(overrides).length > 0,
-              },
               snapshot: {
                 revision: sequence,
                 values: { ...values },
@@ -155,9 +159,7 @@ describe("App()", () => {
       if (typeof body !== "string") throw new Error("Expected a published share link request.")
       return JSON.parse(body) as { controlsQuery?: string }
     })
-    expect(Object.fromEntries(new URLSearchParams(payload.controlsQuery))).toEqual({
-      [savedKey]: '"Summary"',
-    })
+    expect(Object.fromEntries(new URLSearchParams(payload.controlsQuery))).toEqual(sharedSettings)
     view.unmount()
   })
 

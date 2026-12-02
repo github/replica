@@ -7,6 +7,7 @@ export function installControlsUrl(
   onNavigate: (query: string) => void,
   currentValues: () => ControlValues,
   onError: (message: string) => void,
+  removeUnsaved: (params: URLSearchParams) => void = () => {},
 ) {
   const push = window.history.pushState.bind(window.history)
   const replace = window.history.replaceState.bind(window.history)
@@ -19,12 +20,20 @@ export function installControlsUrl(
         typeof entry.domContentLoadedEventStart === "number" &&
         entry.domContentLoadedEventStart > 0,
     )
-  let query = new URLSearchParams(
-    [...new URLSearchParams(window.location.search)].filter(([key]) => key.startsWith("rc.")),
-  ).toString()
+  let query = controlQuery(new URLSearchParams(window.location.search))
+  function controlQuery(params: URLSearchParams) {
+    return new URLSearchParams([...params].filter(([key]) => key.startsWith("rc."))).toString()
+  }
+  function filteredQuery(search: string) {
+    const params = new URLSearchParams(search)
+    removeUnsaved(params)
+    return controlQuery(params)
+  }
   function effectiveQuery() {
     try {
-      const encoded = encodeControlValues({ ...readControlQuery(query).scopes, ...currentValues() })
+      const encoded = filteredQuery(
+        encodeControlValues({ ...readControlQuery(query).scopes, ...currentValues() }),
+      )
       onError("")
       return encoded
     } catch (error) {
@@ -53,9 +62,12 @@ export function installControlsUrl(
   window.history.replaceState = replaceState
   function popped(event: Event) {
     if ("replicaControlsBinding" in event && event.replicaControlsBinding === true) return
-    query = new URLSearchParams(
-      [...new URLSearchParams(window.location.search)].filter(([key]) => key.startsWith("rc.")),
-    ).toString()
+    const address = new URL(window.location.href)
+    const size = address.searchParams.size
+    removeUnsaved(address.searchParams)
+    query = controlQuery(address.searchParams)
+    if (initialized && startupComplete && size !== address.searchParams.size)
+      replace(window.history.state, "", address)
     onNavigate(query)
   }
   function clicked(event: MouseEvent) {
@@ -90,11 +102,12 @@ export function installControlsUrl(
   document.addEventListener("DOMContentLoaded", started, { once: true })
   return {
     set(next: string) {
-      const parsed = readControlQuery(next)
+      const parsed = readControlQuery(filteredQuery(next))
       if (parsed.notice) throw new Error(parsed.notice)
       query = encodeControlValues(parsed.scopes)
       initialized = true
       refresh()
+      return query
     },
     clear() {
       query = ""
@@ -104,9 +117,7 @@ export function installControlsUrl(
     },
     refresh,
     current() {
-      return new URLSearchParams(
-        [...new URLSearchParams(window.location.search)].filter(([key]) => key.startsWith("rc.")),
-      ).toString()
+      return filteredQuery(window.location.search)
     },
     managed() {
       return new URLSearchParams(window.location.search).get("rc") === "1"

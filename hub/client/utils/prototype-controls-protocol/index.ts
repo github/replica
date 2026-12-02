@@ -1,4 +1,3 @@
-import type { AppOwnedState } from "@utils/prototype-controls/bindings.mjs"
 import type { Controls, Declaration, Snapshot } from "@utils/prototype-controls/controls.mjs"
 
 import { validControlsValues } from "./valid-values"
@@ -10,13 +9,13 @@ export type ScopeSnapshot = {
   declaration: Declaration
   fingerprint: string
   snapshot: Snapshot<Declaration>
-  appOwned?: AppOwnedState
 }
 export type ControlsState = {
   runtimeAvailable: boolean
   reconnectRequired?: boolean
   status: "ready" | "no-controls" | "missing-runtime" | "unsupported-runtime" | "invalid-config"
   scopes: ScopeSnapshot[]
+  inactiveDeclarations?: Declaration[]
   scopeErrors?: readonly { scope: string; error: string }[]
   error?: string
 }

@@ -2,7 +2,6 @@ import { validateControls, valueIssue } from "@utils/prototype-controls/controls
 
 import type { ControlsState } from ".."
 import { validControlsScopeErrors } from "../valid-scope-errors"
-import { validControlsValues } from "../valid-values"
 
 export function validControlsState(value: unknown): value is ControlsState {
   if (!value || typeof value !== "object") return false
@@ -25,6 +24,16 @@ export function validControlsState(value: unknown): value is ControlsState {
     return false
   try {
     const scopes = new Set<string>()
+    if (state.inactiveDeclarations !== undefined) {
+      if (!Array.isArray(state.inactiveDeclarations) || state.inactiveDeclarations.length > 100)
+        return false
+      for (const declaration of state.inactiveDeclarations) {
+        validateControls(declaration)
+        if (scopes.has(declaration.scope)) return false
+        scopes.add(declaration.scope)
+      }
+    }
+    if (state.scopes.length + scopes.size > 100) return false
     for (const scope of state.scopes) {
       validateControls(scope.declaration)
       if (scopes.has(scope.declaration.scope)) return false
@@ -96,24 +105,6 @@ export function validControlsState(value: unknown): value is ControlsState {
           if (!action || typeof action.available !== "boolean" || typeof action.busy !== "boolean")
             return false
         } else if (valueIssue(control, snapshot.values[control.id])) return false
-      }
-      if (scope.appOwned !== undefined) {
-        if (
-          !scope.appOwned ||
-          typeof scope.appOwned.resettable !== "boolean" ||
-          !validControlsValues(scope.appOwned.overrides)
-        )
-          return false
-        for (const [id, value] of Object.entries(scope.appOwned.overrides)) {
-          const control = scope.declaration.controls.find((control) => control.id === id)
-          if (
-            control?.binding?.type !== "api" ||
-            control.binding.initial !== "app" ||
-            !snapshot.visible[id] ||
-            valueIssue(control, value)
-          )
-            return false
-        }
       }
     }
     return true

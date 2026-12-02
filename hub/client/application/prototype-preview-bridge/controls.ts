@@ -40,13 +40,19 @@ export function installControlsBridge(parentOrigin: string) {
           .filter((controller) => restoredScopes.has(controller.declaration.scope))
           .map((controller) => [
             controller.declaration.scope,
-            savedValues(projectScope(controller)),
+            savedValues(scopeProjection(controller)),
           ]),
       ),
     (message) => {
       if (urlError === message) return
       urlError = message
       send("snapshot", "event")
+    },
+    (params) => {
+      for (const { declaration } of runtime?.list() ?? [])
+        for (const control of declaration.controls)
+          if (control.binding?.type === "api" && control.binding.initial === "app")
+            params.delete(`rc.${declaration.scope}.${control.id}`)
     },
   )
   async function load() {
@@ -97,11 +103,6 @@ export function installControlsBridge(parentOrigin: string) {
         Object.values(controller.getSnapshot().bindings ?? {}).some((binding) => binding.error),
       )
   }
-  function projectScope(controller: Parameters<typeof scopeProjection>[0]) {
-    const scope = scopeProjection(controller)
-    const appOwned = bindings?.appOwnedState(controller)
-    return appOwned ? { ...scope, appOwned } : scope
-  }
   function runtimeState(): ControlsState {
     const available = Boolean(runtime)
     if (connectionError) return { runtimeAvailable: available, scopes: [], ...connectionError }
@@ -115,7 +116,7 @@ export function installControlsBridge(parentOrigin: string) {
       const scopes = runtime
         .list()
         .filter((controller) => controller.mountedCount > 0)
-        .map(projectScope)
+        .map(scopeProjection)
       if (scopes.length > 100)
         return {
           runtimeAvailable: true,
@@ -138,8 +139,18 @@ export function installControlsBridge(parentOrigin: string) {
     }
   }
   function state(): ControlsState {
+    const inactiveDeclarations = (runtime?.list() ?? [])
+      .filter(
+        (controller) =>
+          controller.mountedCount === 0 &&
+          controller.declaration.controls.some(
+            (control) => control.binding?.type === "api" && control.binding.initial === "app",
+          ),
+      )
+      .map((controller) => controller.declaration)
     return {
       ...runtimeState(),
+      ...(inactiveDeclarations.length ? { inactiveDeclarations } : {}),
       scopeErrors: [],
       reconnectRequired,
       ...(reconnectRequired ? { error: "Reconnect controls before sending more commands." } : {}),
@@ -257,10 +268,13 @@ export function installControlsBridge(parentOrigin: string) {
       seen.clear()
       reconnectRequired = false
       restoredScopes.clear()
-      const fromFrameUrl = data.fromFrameUrl && controlsUrl?.managed()
-      controlsUrl?.set(fromFrameUrl ? controlsUrl.current() : (data.controlQuery ?? ""))
       if (!loaded) await ready
-      send("reply", data.requestId, undefined, fromFrameUrl ? controlsUrl?.current() : undefined)
+      if (disposed || epoch !== data.epoch) return
+      const fromFrameUrl = data.fromFrameUrl && controlsUrl.managed()
+      const query = controlsUrl.set(
+        fromFrameUrl ? controlsUrl.current() : (data.controlQuery ?? ""),
+      )
+      send("reply", data.requestId, undefined, fromFrameUrl ? query : undefined)
       return
     }
     if (data.type !== "command" || data.epoch !== epoch || seen.has(data.requestId)) return

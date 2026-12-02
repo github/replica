@@ -462,13 +462,13 @@ it("reads actual app-owned route state after a settled API write", async (t) => 
   assert.equal(window.location.pathname, "/next")
 })
 
-it("keeps an app-owned startup route, applies a saved override, and resets to the app route", async (t) => {
+it("keeps an app-owned startup route, ignores a saved override, and resets to the declared route", async (t) => {
   const { window, install } = page(t)
-  let writes = 0
+  const writes = []
   window.routing = {
     read: () => window.location.pathname,
     write(path) {
-      writes += 1
+      writes.push(path)
       window.history.pushState({ app: true }, "", path)
     },
   }
@@ -495,15 +495,199 @@ it("keeps an app-owned startup route, applies a saved override, and resets to th
   await adapter.settled()
   const [controller] = adapter.runtime.list()
   assert.equal(controller.getSnapshot().values.page, "/page")
-  assert.equal(writes, 0)
 
-  await adapter.restore(controller, { page: "/saved" })
-  assert.equal(window.location.pathname, "/saved")
-  assert.equal(controller.getSnapshot().values.page, "/saved")
+  await adapter.restore(controller, { page: "/legacy" })
+  assert.equal(controller.getSnapshot().values.page, "/page")
+  assert.deepEqual(writes, [])
+
+  await adapter.update(controller, "page", "/edited")
+  assert.equal(window.location.pathname, "/edited")
 
   await adapter.reset()
-  assert.equal(window.location.pathname, "/page")
-  assert.equal(controller.getSnapshot().values.page, "/page")
+  assert.equal(window.location.pathname, "/fallback")
+  assert.equal(controller.getSnapshot().values.page, "/fallback")
+})
+
+it("reads the newest app-owned value when notified during a pending startup read", async (t) => {
+  const { window, install } = page(t)
+  let title = "Before notification"
+  let notify
+  let readingInitialValue = false
+  const initial = Promise.withResolvers()
+  window.titleState = {
+    read() {
+      if (readingInitialValue) return title
+      readingInitialValue = true
+      return initial.promise
+    },
+    write(value) {
+      title = value
+    },
+    subscribe(listener) {
+      notify = listener
+      return () => (notify = undefined)
+    },
+  }
+  const adapter = install({
+    version: 1,
+    scope: "notification",
+    controls: [
+      {
+        id: "title",
+        label: "Title",
+        type: "text",
+        default: "Declared title",
+        binding: {
+          type: "api",
+          object: "titleState",
+          read: "read",
+          write: "write",
+          subscribe: "subscribe",
+          initial: "app",
+        },
+      },
+    ],
+  })
+  await settled(() => readingInitialValue)
+  const staleTitle = title
+  title = "After notification"
+  notify()
+  initial.resolve(staleTitle)
+
+  const [controller] = adapter.runtime.list()
+  await settled(() => !adapter.pending() && controller.getSnapshot().values.title === title)
+  assert.equal(controller.getSnapshot().values.title, "After notification")
+})
+
+it("uses the app-owned condition rather than its fallback to initialize dependent controls", async (t) => {
+  const { window, install } = page(t)
+  let enabled = true
+  let heading = "App heading"
+  let hint = "App hint"
+  window.conditionalState = {
+    readEnabled: () => new Promise((resolve) => window.setTimeout(() => resolve(enabled), 20)),
+    writeEnabled(value) {
+      enabled = value
+    },
+    readHeading: () => heading,
+    writeHeading(value) {
+      heading = value
+    },
+    readHint: () => hint,
+    writeHint(value) {
+      hint = value
+    },
+  }
+  function binding(read, write) {
+    return { type: "api", object: "conditionalState", read, write, pollMs: 250, initial: "app" }
+  }
+  const adapter = install({
+    version: 1,
+    scope: "conditional",
+    groups: [{ id: "hints", label: "Hints", when: { control: "enabled", equals: false } }],
+    controls: [
+      {
+        id: "heading",
+        label: "Heading",
+        type: "text",
+        default: "Declared heading",
+        when: { control: "enabled", equals: true },
+        binding: binding("readHeading", "writeHeading"),
+      },
+      {
+        id: "hint",
+        label: "Hint",
+        type: "text",
+        group: "hints",
+        default: "Declared hint",
+        binding: binding("readHint", "writeHint"),
+      },
+      {
+        id: "enabled",
+        label: "Enabled",
+        type: "boolean",
+        default: false,
+        binding: binding("readEnabled", "writeEnabled"),
+      },
+    ],
+  })
+  await adapter.settled()
+
+  const [controller] = adapter.runtime.list()
+  const { values, visible } = controller.getSnapshot()
+  assert.equal(values.heading, "App heading")
+  assert.equal(heading, "App heading")
+  assert.equal(visible.hint, false)
+  assert.equal(hint, "Declared hint")
+})
+
+it("defers Reset all for an app-owned set that an earlier reset navigates away from", async (t) => {
+  const { window, install } = page(t, '<main id="details"></main>')
+  let title = "App title"
+  const titleWrites = []
+  window.navigationState = {
+    read: () => window.location.pathname,
+    write(path) {
+      window.history.pushState({}, "", path)
+      window.document.querySelector("#details")?.remove()
+    },
+  }
+  window.detailState = {
+    read: () => title,
+    write(value) {
+      titleWrites.push(value)
+      title = value
+    },
+  }
+  function binding(object) {
+    return { type: "api", object, read: "read", write: "write", pollMs: 250, initial: "app" }
+  }
+  const adapter = install({
+    version: 1,
+    sets: [
+      {
+        version: 1,
+        scope: "navigation",
+        controls: [
+          {
+            id: "route",
+            label: "Route",
+            type: "text",
+            default: "/home",
+            binding: binding("navigationState"),
+          },
+        ],
+      },
+      {
+        version: 1,
+        scope: "details",
+        container: "#details",
+        controls: [
+          {
+            id: "title",
+            label: "Title",
+            type: "text",
+            default: "Declared title",
+            binding: binding("detailState"),
+          },
+        ],
+      },
+    ],
+  })
+  await adapter.settled()
+  const [, details] = adapter.runtime.list()
+  assert.equal(details.getSnapshot().values.title, "App title")
+
+  await adapter.reset()
+  assert.equal(window.location.pathname, "/home")
+  await settled(() => details.mountedCount === 0)
+  assert.deepEqual(titleWrites, [])
+
+  window.history.pushState({}, "", "/page")
+  window.document.body.innerHTML = '<main id="details"></main>'
+  await settled(() => title === "Declared title" && !adapter.pending())
+  assert.equal(details.getSnapshot().values.title, "Declared title")
+  assert.deepEqual(titleWrites, ["Declared title"])
 })
 
 it("rejects legacy documents, executable bindings, path changes and reserved URL settings", () => {

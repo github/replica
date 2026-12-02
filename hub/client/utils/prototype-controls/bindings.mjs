@@ -8,6 +8,7 @@ import { targetIssue } from "./dom-target.mjs"
 import { conditionReferences, controlOrder } from "./controls-validation.mjs"
 
 export const CONTROLS_DOCUMENT_BYTES = 256_000
+const BINDING_TIMEOUT_MS = 5000
 
 function same(left, right) {
   return JSON.stringify(left) === JSON.stringify(right)
@@ -135,7 +136,7 @@ function bindingError(error) {
   )
 }
 
-async function settledCall(invoke, timeout = 5000) {
+async function settledCall(invoke, timeout = BINDING_TIMEOUT_MS) {
   let timer
   try {
     return await Promise.race([
@@ -223,14 +224,12 @@ export function installBindings(input) {
         {
           control,
           appOwned: control.binding.type === "api" && control.binding.initial === "app",
-          baseline: undefined,
-          override: undefined,
           pendingReset: false,
           object: undefined,
           cleanup: undefined,
           initialized: false,
           lastRead: 0,
-          lastVisible: undefined,
+          notificationRevision: 0,
           reading: false,
         },
       ]),
@@ -271,6 +270,7 @@ export function installBindings(input) {
     record.cleanup = undefined
     record.object = undefined
     record.initialized = false
+    record.lastRead = 0
     try {
       cleanup?.()
     } catch (error) {
@@ -278,6 +278,11 @@ export function installBindings(input) {
       set.controller.bindingStatus(record.control.id, failure.message)
       return failure
     }
+  }
+  function unmount(set) {
+    set.release?.()
+    set.release = undefined
+    for (const record of set.records.values()) detach(set, record)
   }
   function boundTarget(control) {
     const binding = control.binding
@@ -313,15 +318,32 @@ export function installBindings(input) {
       throw new Error("The binding target or prototype route changed. The outcome is unknown.")
   }
   async function readback(set, record, object, expectedRoute) {
-    const value = await settledCall(() => read(record.control, object))
-    checkCurrent(set, record, object, expectedRoute)
-    const error = valueIssue(record.control, value)
-    if (error) throw new Error(`The app value ${error}.`)
-    if (record.appOwned && record.baseline === undefined) record.baseline = structuredClone(value)
-    set.controller.restore({ [record.control.id]: value })
-    record.lastRead = Date.now()
-    record.lastVisible = set.controller.getSnapshot().visible[record.control.id]
-    return value
+    let remaining = BINDING_TIMEOUT_MS
+    const deadline = Date.now() + remaining
+    while (remaining > 0) {
+      const revision = record.notificationRevision
+      let value
+      let failure
+      try {
+        value = await settledCall(() => read(record.control, object), remaining)
+      } catch (error) {
+        failure = error
+      }
+      if (revision === record.notificationRevision) {
+        if (failure) throw failure
+        checkCurrent(set, record, object, expectedRoute)
+        const error = valueIssue(record.control, value)
+        if (error) throw new Error(`The app value ${error}.`)
+        set.controller.restore({ [record.control.id]: value })
+        if (revision === record.notificationRevision) record.lastRead = Date.now()
+        return value
+      }
+      // Discard the superseded read and yield so a noisy subscription cannot starve the timeout.
+      checkCurrent(set, record, object, expectedRoute)
+      await new Promise((resolve) => window.setTimeout(resolve, 0))
+      remaining = deadline - Date.now()
+    }
+    throw new Error("The app value kept changing while controls tried to read it.")
   }
   async function apply(set, record, value) {
     const { control } = record
@@ -331,8 +353,6 @@ export function installBindings(input) {
     set.controller.bindingStatus(control.id, "", true)
     try {
       object = boundTarget(control)
-      if (record.appOwned && record.baseline === undefined)
-        await readback(set, record, object, expectedRoute)
       const destination = await write(control, object, value)
       if (destination) {
         const combined = new URL(navigation?.href ?? window.location.href)
@@ -399,6 +419,8 @@ export function installBindings(input) {
         record.object = object
         if (control.binding.type === "api" && control.binding.subscribe) {
           const cleanup = object[control.binding.subscribe](() => {
+            if (disposed || record.object !== object) return
+            record.notificationRevision++
             record.lastRead = 0
             void refresh()
           })
@@ -412,32 +434,30 @@ export function installBindings(input) {
         return
       }
       if (!record.initialized) {
-        if (record.appOwned) {
-          const actual = await readback(set, record, object, route())
-          const visible = set.controller.getSnapshot().visible[control.id]
-          if (!visible) record.override = undefined
-          const desired = record.pendingReset || !visible ? record.baseline : record.override
-          record.pendingReset = false
-          record.initialized = true
-          if (desired !== undefined && !same(actual, desired)) await apply(set, record, desired)
-          else set.controller.bindingStatus(control.id, "", false, true)
+        // A failed value write is not replayed on each polling tick.
+        record.initialized = true
+        if (
+          record.appOwned &&
+          !record.pendingReset &&
+          set.controller.getSnapshot().visible[control.id]
+        ) {
+          await readback(set, record, object, route())
+          set.controller.bindingStatus(control.id, "", false, true)
         } else {
-          // A failed value write is not replayed on each polling tick.
-          record.initialized = true
-          await apply(set, record, set.controller.getSnapshot().values[control.id])
+          const value = record.pendingReset
+            ? control.default
+            : set.controller.getSnapshot().values[control.id]
+          record.pendingReset = false
+          await apply(set, record, value)
         }
       } else {
         const interval = control.binding.type === "api" ? control.binding.pollMs : 250
-        const visible = set.controller.getSnapshot().visible[control.id]
-        if (
-          (record.appOwned && record.lastVisible !== visible) ||
-          record.lastRead === 0 ||
-          (interval && Date.now() - record.lastRead >= interval)
-        ) {
-          const fallback = record.appOwned ? record.baseline : control.default
-          if (!visible && record.appOwned) record.override = undefined
-          if (!visible && !same(await settledCall(() => read(control, object)), fallback))
-            await apply(set, record, fallback)
+        if (record.lastRead === 0 || (interval && Date.now() - record.lastRead >= interval)) {
+          if (
+            !set.controller.getSnapshot().visible[control.id] &&
+            !same(await settledCall(() => read(control, object)), control.default)
+          )
+            await apply(set, record, control.default)
           else {
             const actual = await readback(set, record, object, route())
             if (record.rejection && !same(actual, record.rejectedValue)) record.rejection = ""
@@ -475,9 +495,7 @@ export function installBindings(input) {
                   )
               }
               if (!mounted) {
-                set.release?.()
-                set.release = undefined
-                for (const record of set.records.values()) detach(set, record)
+                unmount(set)
                 return
               }
               if (!set.release) {
@@ -559,35 +577,19 @@ export function installBindings(input) {
     if (!set) throw new Error("Unknown controls set.")
     return set
   }
-  async function values(controller, overrides, guard, operation = "restore") {
+  async function values(controller, overrides, guard) {
     const set = setFor(controller)
     const before = controller.getSnapshot()
     guard?.()
     controller.restore(overrides)
-    if (operation === "reset")
-      for (const record of set.records.values()) record.override = undefined
     const errors = []
     for (const id of controlOrder(controller.declaration)) {
       guard?.()
       const record = set.records.get(id)
       if (record.control.type === "button") continue
-      const current = controller.getSnapshot()
-      const explicit = Object.hasOwn(overrides, id)
-      let desired = current.values[id]
-      if (record.appOwned) {
-        if (operation === "reset" || !current.visible[id]) {
-          record.override = undefined
-          if (record.baseline === undefined || (operation !== "reset" && !before.visible[id]))
-            continue
-          desired = record.baseline
-        } else if (!explicit) {
-          if (operation === "restore") record.override = undefined
-          continue
-        } else {
-          desired = overrides[id]
-        }
-      } else if (
-        !explicit &&
+      const desired = controller.getSnapshot().values[id]
+      if (
+        !Object.hasOwn(overrides, id) &&
         same(desired, before.values[id]) &&
         !(
           ["query", "hash"].includes(record.control.binding.type) &&
@@ -596,9 +598,7 @@ export function installBindings(input) {
       )
         continue
       try {
-        const actual = await apply(set, record, desired)
-        if (record.appOwned && explicit && operation !== "reset" && current.visible[id])
-          record.override = structuredClone(actual)
+        await apply(set, record, desired)
       } catch (error) {
         if (
           controller.getSnapshot().bindings[id]?.available !== true &&
@@ -639,37 +639,26 @@ export function installBindings(input) {
   return {
     runtime: getControlsRuntime(),
     pending: () => operations > 0 || refreshing,
-    appOwnedState(controller) {
-      const records = sets.find((set) => set.controller === controller)?.records
-      if (!records) return
-      const snapshot = controller.getSnapshot()
-      const overrides = {}
-      let found = false
-      let resettable = false
-      for (const { control, appOwned, baseline, override } of records.values()) {
-        if (!appOwned) continue
-        found = true
-        if (!snapshot.visible[control.id]) continue
-        if (override !== undefined) overrides[control.id] = override
-        if (baseline !== undefined && !same(snapshot.values[control.id], baseline))
-          resettable = true
-      }
-      return found ? { overrides, resettable } : undefined
-    },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
     settled: () => refreshQueue,
     restore: (controller, overrides, guard) =>
-      run(() => values(controller, overrides, guard), guard),
+      run(() => {
+        const records = setFor(controller).records
+        const saved = Object.fromEntries(
+          Object.entries(overrides).filter(([id]) => !records.get(id)?.appOwned),
+        )
+        return values(controller, saved, guard)
+      }, guard),
     update: (controller, id, value, guard) =>
       run(() => {
         const control = controller.declaration.controls.find((control) => control.id === id)
         const error = !control ? "Unknown control." : valueIssue(control, value)
         if (error) throw new Error(error)
         if (!controller.getSnapshot().visible[id]) throw new Error("This control is hidden.")
-        return values(controller, { [id]: value }, guard, "update")
+        return values(controller, { [id]: value }, guard)
       }, guard),
     takeNavigation() {
       if (!navigation) return
@@ -690,25 +679,27 @@ export function installBindings(input) {
         const selected = controller ? [setFor(controller)] : sets
         const errors = []
         for (const set of selected) {
-          const defaults = Object.fromEntries(
-            [...set.records.values()]
-              .filter(({ control, appOwned }) => control.type !== "button" && !appOwned)
-              .map(({ control }) => [control.id, control.default]),
-          )
-          if (!set.release) {
-            set.controller.reset()
-            for (const record of set.records.values()) {
-              record.override = undefined
-              record.pendingReset = record.baseline !== undefined
-            }
-            continue
-          }
+          guard?.()
           try {
-            await values(set.controller, defaults, guard, "reset")
+            // An earlier set may have unmounted this one while navigating during reset.
+            if (!set.release || !active(set)) {
+              unmount(set)
+              set.controller.reset()
+              for (const record of set.records.values())
+                if (record.appOwned) record.pendingReset = true
+              continue
+            }
+            const defaults = Object.fromEntries(
+              set.controller.declaration.controls
+                .filter((control) => control.type !== "button")
+                .map((control) => [control.id, control.default]),
+            )
+            await values(set.controller, defaults, guard)
           } catch (error) {
             errors.push(error.message)
           }
         }
+        guard?.()
         if (errors.length) throw new Error(errors.join("\n").slice(0, 1000))
       }, guard),
     dispose() {
@@ -717,10 +708,7 @@ export function installBindings(input) {
       window.clearInterval(timer)
       for (const name of ["input", "change", "popstate", "hashchange"])
         window.removeEventListener(name, appChanged)
-      for (const set of sets) {
-        set.release?.()
-        for (const record of set.records.values()) detach(set, record)
-      }
+      for (const set of sets) unmount(set)
     },
   }
 }
