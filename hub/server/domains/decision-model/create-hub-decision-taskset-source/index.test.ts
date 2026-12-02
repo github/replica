@@ -425,7 +425,7 @@ describe("createHubDecisionTasksetSource()", () => {
         {
           repositoryId,
           actorMembershipId: null,
-          actorLogin: "system:replica-hub",
+          actorLogin: "mona",
           authorization: "recorded_training_withdrawal",
           selectors: {
             exportId: trainingJob.trainingExportId,
@@ -442,7 +442,7 @@ describe("createHubDecisionTasksetSource()", () => {
     expect(listDecisionWithdrawalSources).toHaveBeenCalledOnce()
   })
 
-  it("maps asserted training grant withdrawals to system-attributed deletion selectors", async () => {
+  it("sends the recorded withdrawal actor without mapping it to a member", async () => {
     vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
       {
         id: repositoryId,
@@ -476,7 +476,7 @@ describe("createHubDecisionTasksetSource()", () => {
         {
           repositoryId,
           actorMembershipId: null,
-          actorLogin: "system:replica-hub",
+          actorLogin: "mona",
           authorization: "recorded_training_withdrawal",
           selectors: { grantId: "grant-secondary" },
           reason: "The repository administrator withdrew training consent.",

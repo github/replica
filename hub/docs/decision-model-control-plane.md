@@ -82,7 +82,7 @@ Saved Build evaluations list the persisted page-level findings. Each finding nam
 
 Training withdrawal is selector-based. Hub records the export, grant, evidence, and taskset identifiers, enumerates content-free copy references from the repository's configured runtime, requests deletion, and persists the durable receipt. Pending and completed revocations block taskset upload, training, promotion, rollback, and evaluation for matching inputs. A scheduled recovery pass polls pending receipts after restart. The overview exposes only safe selectors, state, pending and failure counts, and receipt times; PostgreSQL never stores screenshots, learning text, labels, prompts, adapters, or model bytes from the receipt flow.
 
-The learning store records who withdrew consent as an asserted identity that it cannot verify, so Hub attributes recorded withdrawals to the system rather than to a member.
+The learning store records who withdrew consent as an asserted identity that it cannot verify, so Hub never attributes a recorded withdrawal to a member. The runtime deletion request still names the recorded actor, so a retry sends the same payload under its existing idempotency key.
 
 When a repository's learning store cannot be read, including when its GitHub ID is missing, withdrawal discovery remains pending against its saved training jobs. The scheduled job reports failure and retries discovery, while still processing withdrawals and deletion receipts from other repositories. Operators must restore the repository's verified GitHub ID or repair its store before Hub can determine which runtime copies need deletion.
 

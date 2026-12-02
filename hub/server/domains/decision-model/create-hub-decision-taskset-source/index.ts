@@ -933,9 +933,10 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
               (candidate) => candidate.consentGrantId === withdrawal.grantId,
             )
             // The learning store records withdrawal actors as asserted, not verified, so Hub
-            // attributes recorded withdrawals to the system rather than to a member.
+            // never maps them to a member. The runtime request keeps the recorded actor because
+            // retries must resend the same payload under each existing idempotency key.
             const actorMembershipId = null
-            const requestedBy = "system:replica-hub"
+            const requestedBy = withdrawal.withdrawnBy.id.replace(/^(?:github|human):/, "")
             if (!matchingJobs.length) {
               pending.push({
                 repositoryId: repository.id,
