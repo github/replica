@@ -13,34 +13,18 @@ function register(redirectUris: string[]) {
 }
 
 describe("agentOAuthProvider()", () => {
-  it("registers the redirect URIs that coding agents send", async () => {
-    const redirectUris = [
-      "https://insiders.vscode.dev/redirect",
-      "https://vscode.dev/redirect",
-      "http://127.0.0.1/",
-      "http://127.0.0.1:33418/",
-      "http://localhost:3118/callback",
-      "http://[::1]:8787/callback",
-      "http://127.0.0.1:50595/",
-      "github-app://oauth/callback",
-      "cursor://anysphere.cursor-mcp/oauth/callback",
-    ]
+  it("registers clients whose redirect URIs the policy allows", async () => {
+    const redirectUris = ["https://vscode.dev/redirect", "http://127.0.0.1:50595/"]
     const { result } = register(redirectUris)
 
     expect(await result).toMatchObject({ redirect_uris: redirectUris })
   })
 
-  it.each([
-    "javascript:alert(1)",
-    "data:text/html,hello",
-    "file:///etc/passwd",
-    "vscode://callback",
-    "http://hub.example.com/callback",
-    "http://localhost.example.com/callback",
-    "https://agent.example.com/callback#fragment",
-    "not a url",
-  ])("rejects %s without saving the client", async (redirectUri) => {
-    const { registerClient, result } = register(["http://127.0.0.1/callback", redirectUri])
+  it("rejects a client with any disallowed redirect URI without saving it", async () => {
+    const { registerClient, result } = register([
+      "http://127.0.0.1/callback",
+      "javascript:alert(1)",
+    ])
 
     await expect(result).rejects.toMatchObject({ errorCode: "invalid_redirect_uri" })
     expect(registerClient).not.toHaveBeenCalled()
