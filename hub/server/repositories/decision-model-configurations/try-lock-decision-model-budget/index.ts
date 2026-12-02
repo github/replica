@@ -3,9 +3,9 @@ import type { Prisma } from "../../../generated/prisma/client.ts"
 /**
  * Takes the repository's decision budget lock for the current transaction.
  * Prisma cannot express advisory locks. The key matches
- * `withDecisionModelBudgetLock()`, so settings writes, training reservations and
- * runtime deletion records are serialized with a running Build evaluation and
- * fenced by this transaction.
+ * `withDecisionModelBudgetLock()`, so settings writes and training reservations are
+ * serialized with a running Build evaluation and fenced by this transaction. Runtime
+ * deletion records use it only to detect that evaluation and defer their cleanup.
  * The lock never waits, so callers holding row locks cannot join a lock cycle.
  */
 export async function tryLockDecisionModelBudget(

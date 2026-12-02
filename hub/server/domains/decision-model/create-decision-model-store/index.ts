@@ -7,6 +7,7 @@ import { getDecisionCandidate } from "../../../repositories/decision-candidates/
 import { saveDecisionCandidate } from "../../../repositories/decision-candidates/save-decision-candidate/index.ts"
 import { rejectDecisionCandidate } from "../../../repositories/decision-candidates/reject-decision-candidate/index.ts"
 import { getDecisionModelConfiguration } from "../../../repositories/decision-model-configurations/get-decision-model-configuration/index.ts"
+import { lockDecisionModelConfiguration } from "../../../repositories/decision-model-configurations/lock-decision-model-configuration/index.ts"
 import { tryLockDecisionModelBudget } from "../../../repositories/decision-model-configurations/try-lock-decision-model-budget/index.ts"
 import { getDecisionModelPromotion } from "../../../repositories/decision-model-promotions/get-decision-model-promotion/index.ts"
 import { saveDecisionModelPromotion } from "../../../repositories/decision-model-promotions/save-decision-model-promotion/index.ts"
@@ -660,20 +661,26 @@ export function createDecisionModelStore(
       const selectors = input.selectors
       const record = await database.$transaction(async (transaction) => {
         // Browser stores bind this authorizer to a live session; reconciliation uses recorded consent.
-        if (
-          options.authorizeRepositoryAdministration &&
-          (!input.requestedByMembershipId ||
-            !(await authorize(transaction, {
-              membershipId: input.requestedByMembershipId,
-              repositoryId: input.repositoryId,
-            })))
-        ) {
-          throw new DecisionModelError(
-            403,
-            "access_denied",
-            "Repository administrator access is required.",
-          )
+        async function requireRequesterAuthority() {
+          if (!options.authorizeRepositoryAdministration) return
+          if (!input.requestedByMembershipId) {
+            throw new DecisionModelError(
+              403,
+              "access_denied",
+              "Repository administrator access is required.",
+            )
+          }
+          await requireAuthority(transaction, {
+            membershipId: input.requestedByMembershipId,
+            repositoryId: input.repositoryId,
+          })
         }
+        await requireRequesterAuthority()
+        // Authorized dispatch rechecks revocation under the share lock, so an unsent
+        // evaluation either sees this record or sends before it commits.
+        await lockDecisionModelConfiguration(transaction, input.repositoryId, "update")
+        // The configuration lock can outlast the session.
+        await requireRequesterAuthority()
         // The record blocks new evaluations at once. A Build evaluation holds this lock
         // through dispatch, so runtime cleanup waits until the in-flight evaluation ends.
         const cleanupDeferred = !(await tryLockDecisionModelBudget(transaction, input.repositoryId))

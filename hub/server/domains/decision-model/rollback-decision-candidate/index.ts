@@ -82,6 +82,7 @@ export async function rollbackDecisionCandidate(
               signal.throwIfAborted()
               return send()
             },
+            { unrevokedCandidateId: candidate.id },
           ),
       })
     } else if (

@@ -63,6 +63,7 @@ export async function promoteDecisionCandidate(
               signal.throwIfAborted()
               return send()
             },
+            { unrevokedCandidateId: candidate.id },
           ),
       })
     } else if (

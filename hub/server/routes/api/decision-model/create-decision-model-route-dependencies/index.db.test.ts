@@ -270,4 +270,45 @@ describe("createDecisionModelRouteDependencies()", () => {
       },
     ])
   })
+  it("does not send when a matching withdrawal commits while runtime credentials are pending", async () => {
+    const credentialsEntered = deferred<void>()
+    const credentials = deferred<{ token: string; expiresAt: Date }>()
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const { dependencies, input } = await evaluationFixture(fetch, async () => {
+      credentialsEntered.resolve()
+      return credentials.promise
+    })
+    const evaluation = dependencies.evaluateBuild(input)
+    void evaluation.catch(() => {})
+
+    try {
+      await Promise.race([credentialsEntered.promise, evaluation])
+      await prisma.$transaction(
+        async (transaction) => {
+          // Hold the deletion's configuration lock while the evaluation reaches dispatch.
+          await transaction.$queryRaw`
+            SELECT id FROM decision_model_configurations
+            WHERE repository_id = ${input.repositoryId}::uuid
+            FOR UPDATE
+          `
+          await transaction.decisionRuntimeDeletion.create({
+            data: {
+              repositoryId: input.repositoryId,
+              idempotencyKey: "withdrawal-1",
+              grantId: "grant-1",
+              reason: "Training consent was withdrawn.",
+            },
+          })
+          credentials.resolve({ token: "fixture", expiresAt: new Date(Date.now() + 60_000) })
+          await new Promise((resolve) => setTimeout(resolve, 500))
+        },
+        { timeout: 10_000 },
+      )
+    } finally {
+      credentials.resolve({ token: "fixture", expiresAt: new Date(Date.now() + 60_000) })
+    }
+
+    await expect(evaluation).rejects.toMatchObject({ code: "deletion_revoked" })
+    expect(fetch).not.toHaveBeenCalled()
+  })
 })

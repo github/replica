@@ -32,6 +32,7 @@ import { getDecisionModelOverview } from "../../../../repositories/decision-mode
 import { saveDecisionModelConfiguration } from "../../../../repositories/decision-model-configurations/save-decision-model-configuration/index.ts"
 import { tryLockDecisionModelBudget } from "../../../../repositories/decision-model-configurations/try-lock-decision-model-budget/index.ts"
 import { lockRepositoryAdministratorAuthority } from "../../../../repositories/repository-access/lock-repository-administrator-authority/index.ts"
+import { lockDecisionModelConfiguration } from "../../../../repositories/decision-model-configurations/lock-decision-model-configuration/index.ts"
 import { lockRepositoryAdministratorSession } from "../../../../repositories/repository-access/lock-repository-administrator-session/index.ts"
 import type { Prisma } from "../../../../generated/prisma/client.ts"
 import type { CurrentSessionDependencies } from "../../auth/types.ts"
@@ -266,6 +267,7 @@ export function createDecisionModelRouteDependencies(
       async dispatchAuthorizedRuntimeRequest<T>(
         authority: { membershipId: string; repositoryId: string },
         send: () => T,
+        guard?: { unrevokedCandidateId: string },
       ): Promise<T> {
         const result = await prisma.$transaction(async (transaction) => {
           if (!(await authorize(transaction, authority))) {
@@ -274,6 +276,29 @@ export function createDecisionModelRouteDependencies(
               "access_denied",
               "A live repository administrator session is required.",
             )
+          }
+          if (guard) {
+            // Deletion records take the update lock first, so this check sees every
+            // committed deletion and later ones wait until the request is sent.
+            await lockDecisionModelConfiguration(transaction, authority.repositoryId, "share")
+            const revoked = store.isCandidateRevoked
+              ? await store.isCandidateRevoked(authority.repositoryId, guard.unrevokedCandidateId)
+              : true
+            if (revoked) {
+              throw new DecisionModelError(
+                409,
+                "deletion_revoked",
+                "Decision-model use is blocked by a runtime deletion.",
+              )
+            }
+            // The configuration lock can outlast the session.
+            if (!(await authorize(transaction, authority))) {
+              throw new DecisionModelError(
+                403,
+                "access_denied",
+                "A live repository administrator session is required.",
+              )
+            }
           }
           return { value: send() }
         })
