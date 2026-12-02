@@ -114,21 +114,25 @@ export function get(
         return
       }
       const sessionValue = createOpaqueValue()
+      const sessionId = randomUUID()
       const admitted = await dependencies.admit({
         proof: completed.proof,
         providerAssignment: completed.providerAssignment,
         repositoryAccess: completed.repositoryAccess,
         sessionDigest: hashAuthenticationValue(sessionValue),
-        sessionId: randomUUID(),
+        sessionId,
       })
       const previousSessionValues = new Set([
         readCookie(request, hubSessionCookieName),
         dependencies.secureCookie ? readCookie(request, secureHubSessionCookieName) : null,
       ])
       try {
-        for (const value of previousSessionValues) {
-          if (value) await dependencies.endSession(hashAuthenticationValue(value))
-        }
+        await dependencies.replaceSessions({
+          previousDigests: [...previousSessionValues].flatMap((value) =>
+            value ? [hashAuthenticationValue(value)] : [],
+          ),
+          sessionId,
+        })
       } catch (error) {
         // The browser never receives the new session's cookie, so it must not stay active.
         await dependencies.endSession(hashAuthenticationValue(sessionValue)).catch(() => undefined)

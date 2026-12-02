@@ -33,7 +33,8 @@ function routeDependencies(applicationOrigin = "http://127.0.0.1:5173") {
   const completeProof = vi.fn()
   const verifyAdministratorAuthorization = vi.fn().mockResolvedValue("DESIGNATE_ADMINISTRATORS")
   const admitSession = vi.fn()
-  const endPreviousSession = vi.fn().mockResolvedValue(true)
+  const replacePreviousSessions = vi.fn().mockResolvedValue(undefined)
+  const endUndeliveredSession = vi.fn().mockResolvedValue(true)
   const restoreSession = vi.fn()
   const verifyBootstrapSecret = vi.fn().mockReturnValue(false)
   const dependencies: AuthenticationRouteDependencies = {
@@ -60,7 +61,8 @@ function routeDependencies(applicationOrigin = "http://127.0.0.1:5173") {
         secureCookie,
         complete: completeProof,
         verifyAdministratorAuthorization,
-        endSession: endPreviousSession,
+        replaceSessions: replacePreviousSessions,
+        endSession: endUndeliveredSession,
         admit: admitSession,
       },
     },
@@ -80,8 +82,9 @@ function routeDependencies(applicationOrigin = "http://127.0.0.1:5173") {
     admitSession,
     checkRateLimit,
     completeProof,
-    endPreviousSession,
     endSession,
+    endUndeliveredSession,
+    replacePreviousSessions,
     restoreSession,
     startEnrollment,
     startSignIn,
@@ -831,7 +834,7 @@ describe("authenticationRoutes()", () => {
   it.each(["github", "entra"] as const)(
     "issues a fresh host-only session on the HTTPS %s callback without Origin",
     async (provider) => {
-      const { dependencies, completeProof, admitSession, endPreviousSession } =
+      const { dependencies, completeProof, admitSession, replacePreviousSessions } =
         routeDependencies(httpsApplicationOrigin)
       dependencies.entra = dependencies.github
       const browserBinding = "b".repeat(32)
@@ -878,11 +881,15 @@ describe("authenticationRoutes()", () => {
           expect(admitSession).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ sessionDigest }),
           )
-          expect(endPreviousSession.mock.calls).toEqual([
-            [createHash("sha256").update(legacy).digest("hex")],
-            [createHash("sha256").update(previous).digest("hex")],
-          ])
-          expect(endPreviousSession.mock.invocationCallOrder[0]).toBeGreaterThan(
+          const [admitted] = admitSession.mock.calls[0] as [{ sessionId: string }]
+          expect(replacePreviousSessions).toHaveBeenCalledExactlyOnceWith({
+            previousDigests: [
+              createHash("sha256").update(legacy).digest("hex"),
+              createHash("sha256").update(previous).digest("hex"),
+            ],
+            sessionId: admitted.sessionId,
+          })
+          expect(replacePreviousSessions.mock.invocationCallOrder[0]).toBeGreaterThan(
             admitSession.mock.invocationCallOrder[0]!,
           )
         },
@@ -1004,15 +1011,19 @@ describe("authenticationRoutes()", () => {
   })
 
   it("keeps the previous session cookie and ends the undelivered one when ending the previous session is busy", async () => {
-    const { dependencies, completeProof, admitSession, endPreviousSession } = routeDependencies()
+    const {
+      dependencies,
+      completeProof,
+      admitSession,
+      endUndeliveredSession,
+      replacePreviousSessions,
+    } = routeDependencies()
     completeProof.mockResolvedValue({
       purpose: "SIGN_IN",
       proof: { authorizationAttemptId: "attempt-id", externalIdentityId: "identity-id" },
     })
     admitSession.mockResolvedValue({ expiresAt: new Date("2030-01-01T00:00:00Z") })
-    endPreviousSession
-      .mockRejectedValueOnce(new SessionTerminationConflictError())
-      .mockResolvedValue(true)
+    replacePreviousSessions.mockRejectedValueOnce(new SessionTerminationConflictError())
     const previous = randomBytes(32).toString("base64url")
 
     await withServer(dependencies, async (baseUrl) => {
@@ -1032,10 +1043,12 @@ describe("authenticationRoutes()", () => {
       const cookies = response.headers.getSetCookie()
       expect(cookies.some((cookie) => cookie.startsWith("hub_session="))).toBe(false)
       const [admitted] = admitSession.mock.calls[0] as [{ sessionDigest: string }]
-      expect(endPreviousSession.mock.calls).toEqual([
-        [createHash("sha256").update(previous).digest("hex")],
-        [admitted.sessionDigest],
-      ])
+      expect(replacePreviousSessions).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          previousDigests: [createHash("sha256").update(previous).digest("hex")],
+        }),
+      )
+      expect(endUndeliveredSession).toHaveBeenCalledExactlyOnceWith(admitted.sessionDigest)
     })
   })
 
