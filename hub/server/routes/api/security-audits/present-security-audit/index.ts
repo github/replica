@@ -515,6 +515,13 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
           }
         : {}
     }
+    case "canvas_connection.revoke": {
+      const parsed = z
+        .object({ reason: z.literal("refresh_token_reused") })
+        .loose()
+        .safeParse(record.context)
+      return parsed.success ? { reason: parsed.data.reason } : {}
+    }
     default:
       return {}
   }

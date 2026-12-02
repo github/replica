@@ -16,10 +16,19 @@ export function recordCanvasAudit(
     pairingId?: string
     connectionId?: number
     source: "browser" | "canvas"
+    reason?: "refresh_token_reused"
   },
 ) {
-  const { action, outcome, repositoryId, actorMembershipId, pairingId, connectionId, source } =
-    input
+  const {
+    action,
+    outcome,
+    repositoryId,
+    actorMembershipId,
+    pairingId,
+    connectionId,
+    source,
+    reason,
+  } = input
   return database.securityAudit.create({
     data: {
       action,
@@ -29,6 +38,7 @@ export function recordCanvasAudit(
       targetId: pairingId ?? (connectionId === undefined ? null : String(connectionId)),
       context: {
         source,
+        ...(reason ? { reason } : {}),
         ...(actorMembershipId ? { actorMembershipId } : {}),
         ...(pairingId ? { pairingId } : {}),
         ...(connectionId === undefined ? {} : { connectionId }),

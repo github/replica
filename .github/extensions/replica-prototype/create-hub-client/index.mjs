@@ -8,6 +8,7 @@ import { normalizeHubOrigin } from "../normalize-hub-origin/index.mjs"
 import { readHubObject } from "../read-hub-object/index.mjs"
 import { readHubError } from "../read-hub-error/index.mjs"
 import { githubLoginPattern } from "../identity-patterns/index.mjs"
+const refreshPattern = /^rr_[A-Za-z0-9_-]{43}$/
 function connectionViewer(connection) {
   if (connection.viewerId == null) return {}
   if (
@@ -97,6 +98,12 @@ export function createHubClient(context, options = {}) {
       !Number.isFinite(Date.parse(value.expiresAt))
     )
       throw new Error("Hub returned invalid repository credentials.")
+    // Renewal rotates the refresh token, and Hub revokes the connection if the old one returns.
+    if (value.refreshToken != null) {
+      if (typeof value.refreshToken !== "string" || !refreshPattern.test(value.refreshToken))
+        throw new Error("Hub returned an invalid refresh credential.")
+      refreshToken = value.refreshToken
+    }
     await store.write(credentialFile(repository), {
       origin: origin.origin,
       repository,
@@ -123,6 +130,8 @@ export function createHubClient(context, options = {}) {
       headers: {
         Accept: "application/json",
         "X-Replica-Canvas-Version": "1",
+        // Hub issues renewable connections only to clients that store each rotated refresh token.
+        "X-Replica-Canvas-Refresh-Rotation": "1",
         ...(interactive ? { "X-Replica-Canvas-Activity": "interactive" } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -150,6 +159,10 @@ export function createHubClient(context, options = {}) {
         ),
         { statusCode: response.status, code: result?.code },
       )
+      const retryHeader = response.headers.get("Retry-After")
+      if (response.status === 429 && retryHeader && /^[1-9][0-9]{0,7}$/.test(retryHeader)) {
+        error.retryDelaySeconds = Number(retryHeader)
+      }
       if (
         response.status === 429 &&
         error.code === "rate_limited" &&
@@ -234,11 +247,14 @@ export function createHubClient(context, options = {}) {
         return renewed
       } catch (caught) {
         const error = readHubError(caught)
+        const delaySeconds =
+          typeof error.retryDelaySeconds === "number" ? error.retryDelaySeconds : 0
         await store.write(credentialFile(repository), {
           ...credential,
           invalid: error.statusCode === 401,
-          retryStatus: error.statusCode === 403 ? 403 : 503,
-          retryAfter: Date.now() + 30_000,
+          retryStatus:
+            error.statusCode === 403 || error.statusCode === 429 ? error.statusCode : 503,
+          retryAfter: Date.now() + Math.max(30, delaySeconds) * 1000,
         })
         throw error
       }
@@ -519,8 +535,7 @@ export function createHubClient(context, options = {}) {
         })
         if (
           result.refreshToken != null &&
-          (typeof result.refreshToken !== "string" ||
-            !/^rr_[A-Za-z0-9_-]{43}$/.test(result.refreshToken))
+          (typeof result.refreshToken !== "string" || !refreshPattern.test(result.refreshToken))
         )
           throw new Error("Hub returned an invalid refresh credential.")
         if (typeof result.verificationUrl !== "string" || typeof result.userCode !== "string")

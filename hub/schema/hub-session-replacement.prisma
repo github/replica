@@ -1,0 +1,21 @@
+model HubSessionReplacement {
+  // ID columns
+  id                String @id @default(uuid()) @db.Uuid
+  previousSessionId String @map("previous_session_id") @db.Uuid
+  sessionId         String @map("session_id") @db.Uuid
+  rootSessionId     String @map("root_session_id") @db.Uuid
+
+  // Relations
+  previousSession HubSession @relation("ReplacedHubSession", fields: [previousSessionId], references: [id], onDelete: Restrict)
+  session         HubSession @relation("ReplacingHubSession", fields: [sessionId], references: [id], onDelete: Restrict)
+  rootSession     HubSession @relation("RootHubSession", fields: [rootSessionId], references: [id], onDelete: Restrict)
+
+  // Timestamp columns
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([previousSessionId, sessionId])
+  @@index([sessionId])
+  @@index([rootSessionId])
+  @@map("hub_session_replacements")
+}

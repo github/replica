@@ -33,6 +33,8 @@ function routeDependencies(applicationOrigin = "http://127.0.0.1:5173") {
   const completeProof = vi.fn()
   const verifyAdministratorAuthorization = vi.fn().mockResolvedValue("DESIGNATE_ADMINISTRATORS")
   const admitSession = vi.fn()
+  const replacePreviousSessions = vi.fn().mockResolvedValue(undefined)
+  const endUndeliveredSession = vi.fn().mockResolvedValue(true)
   const restoreSession = vi.fn()
   const verifyBootstrapSecret = vi.fn().mockReturnValue(false)
   const dependencies: AuthenticationRouteDependencies = {
@@ -59,6 +61,8 @@ function routeDependencies(applicationOrigin = "http://127.0.0.1:5173") {
         secureCookie,
         complete: completeProof,
         verifyAdministratorAuthorization,
+        replaceSessions: replacePreviousSessions,
+        endSession: endUndeliveredSession,
         admit: admitSession,
       },
     },
@@ -79,6 +83,8 @@ function routeDependencies(applicationOrigin = "http://127.0.0.1:5173") {
     checkRateLimit,
     completeProof,
     endSession,
+    endUndeliveredSession,
+    replacePreviousSessions,
     restoreSession,
     startEnrollment,
     startSignIn,
@@ -828,7 +834,7 @@ describe("authenticationRoutes()", () => {
   it.each(["github", "entra"] as const)(
     "issues a fresh host-only session on the HTTPS %s callback without Origin",
     async (provider) => {
-      const { dependencies, completeProof, admitSession } =
+      const { dependencies, completeProof, admitSession, replacePreviousSessions } =
         routeDependencies(httpsApplicationOrigin)
       dependencies.entra = dependencies.github
       const browserBinding = "b".repeat(32)
@@ -874,6 +880,15 @@ describe("authenticationRoutes()", () => {
           const sessionDigest = createHash("sha256").update(issued!).digest("hex")
           expect(admitSession).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ sessionDigest }),
+          )
+          const [admitted] = admitSession.mock.calls[0] as [{ sessionId: string }]
+          expect(replacePreviousSessions).toHaveBeenCalledExactlyOnceWith({
+            previousDigest: createHash("sha256").update(previous).digest("hex"),
+            sessionId: admitted.sessionId,
+            unchainedDigests: [createHash("sha256").update(legacy).digest("hex")],
+          })
+          expect(replacePreviousSessions.mock.invocationCallOrder[0]).toBeGreaterThan(
+            admitSession.mock.invocationCallOrder[0]!,
           )
         },
         { trustedProxyHops: 1 },
@@ -991,6 +1006,93 @@ describe("authenticationRoutes()", () => {
         "Sign-in is temporarily unavailable. Return to Replica Hub and start sign-in again.",
       )
     })
+  })
+
+  it("keeps the previous session cookie and ends the undelivered one when ending the previous session is busy", async () => {
+    const {
+      dependencies,
+      completeProof,
+      admitSession,
+      endUndeliveredSession,
+      replacePreviousSessions,
+    } = routeDependencies()
+    completeProof.mockResolvedValue({
+      purpose: "SIGN_IN",
+      proof: { authorizationAttemptId: "attempt-id", externalIdentityId: "identity-id" },
+    })
+    admitSession.mockResolvedValue({ expiresAt: new Date("2030-01-01T00:00:00Z") })
+    replacePreviousSessions.mockRejectedValueOnce(new SessionTerminationConflictError())
+    const previous = randomBytes(32).toString("base64url")
+
+    await withServer(dependencies, async (baseUrl) => {
+      const callback = new URL("/api/auth/github/callback", baseUrl)
+      callback.searchParams.set("code", "provider-code")
+      callback.searchParams.set("state", "s".repeat(32))
+      const response = await fetch(callback, {
+        headers: { cookie: `hub_auth_browser=${"b".repeat(32)}; hub_session=${previous}` },
+        redirect: "manual",
+      })
+
+      expect(response.status).toBe(503)
+      expect(response.headers.get("retry-after")).toBe("1")
+      expect(await response.text()).toBe(
+        "Sign-in is temporarily unavailable. Return to Replica Hub and start sign-in again.",
+      )
+      const cookies = response.headers.getSetCookie()
+      expect(cookies.some((cookie) => cookie.startsWith("hub_session="))).toBe(false)
+      const [admitted] = admitSession.mock.calls[0] as [{ sessionDigest: string }]
+      expect(replacePreviousSessions).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          previousDigest: createHash("sha256").update(previous).digest("hex"),
+          unchainedDigests: [],
+        }),
+      )
+      expect(endUndeliveredSession).toHaveBeenCalledExactlyOnceWith(admitted.sessionDigest)
+    })
+  })
+
+  it("warns when the undelivered session cannot be ended after replacement fails", async () => {
+    const {
+      dependencies,
+      completeProof,
+      admitSession,
+      endUndeliveredSession,
+      replacePreviousSessions,
+    } = routeDependencies()
+    completeProof.mockResolvedValue({
+      purpose: "SIGN_IN",
+      proof: { authorizationAttemptId: "attempt-id", externalIdentityId: "identity-id" },
+    })
+    admitSession.mockResolvedValue({ expiresAt: new Date("2030-01-01T00:00:00Z") })
+    replacePreviousSessions.mockRejectedValueOnce(new SessionTerminationConflictError())
+    endUndeliveredSession.mockRejectedValueOnce(new SessionTerminationConflictError())
+    const records: string[] = []
+    const logger = createLogger({ destination: { write: (line) => records.push(line) } })
+
+    await withServer(
+      dependencies,
+      async (baseUrl) => {
+        const callback = new URL("/api/auth/github/callback", baseUrl)
+        callback.searchParams.set("code", "provider-code")
+        callback.searchParams.set("state", "s".repeat(32))
+        const response = await fetch(callback, {
+          headers: { cookie: `hub_auth_browser=${"b".repeat(32)}` },
+          redirect: "manual",
+        })
+
+        expect(response.status).toBe(503)
+        const [admitted] = admitSession.mock.calls[0] as [{ sessionDigest: string }]
+        const warning = records
+          .map((line) => JSON.parse(line) as { level: number; msg: string; error?: unknown })
+          .find(({ msg }) => msg === "Undelivered Hub session could not be ended")
+        expect(warning).toMatchObject({
+          level: 40,
+          error: { name: "SessionTerminationConflictError" },
+        })
+        expect(JSON.stringify(warning)).not.toContain(admitted.sessionDigest)
+      },
+      { logger },
+    )
   })
 
   it("continues fresh administrator authorization without issuing a new Hub session", async () => {
