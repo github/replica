@@ -31,6 +31,7 @@ import {
 export function createCanvasPairings(database: PrismaClient, authority: CanvasAuthorization) {
   return {
     // Starts for any well-formed name, so the response cannot reveal which repositories Hub tracks.
+    // The audit still records a tracked repository so its administrators can see the attempt.
     async start(name: string, renewable: boolean) {
       const deviceCode = canvasSecret()
       const refreshToken = renewable ? canvasSecret("rr_") : null
@@ -40,6 +41,7 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
         try {
           await database.$transaction(async (transaction) => {
             await pruneExpiredCanvasPairings(transaction)
+            const repository = await findCanvasPairingRepository(transaction, name)
             const pairing = await createCanvasPairing(transaction, {
               repositoryName: name,
               userCode,
@@ -51,6 +53,7 @@ export function createCanvasPairings(database: PrismaClient, authority: CanvasAu
               action: "canvas_pairing.create",
               outcome: "SUCCESS",
               source: "canvas",
+              repositoryId: repository?.id,
               pairingId: pairing.id,
             })
           })

@@ -106,7 +106,15 @@ The callback must receive the original Hub session cookie and prove the same ext
 
 ## Browser session
 
-Hub creates a fresh opaque session value only after admission succeeds. If the browser presented an earlier Hub session, the callback then ends it the same way sign-out does, in its own transaction after admission, and only then replaces the cookie. Hub records which new session replaced it, and sessions linked this way form a replacement family. Each sign-in ends every other session in the presented session's family, so callbacks that finish late or out of order leave at most one session active, and the browser may need to sign in again. On HTTPS only the host-only `__Host-hub_session` cookie joins a family; a sibling host could set the legacy `hub_session` cookie, so the callback ends that session without linking it. If ending it is briefly blocked, the callback returns a retryable error, keeps the earlier cookie, and the new session is never delivered. A denied sign-in leaves the earlier session unchanged. The browser receives the new session value in an `HttpOnly`, `SameSite=Lax` cookie with a bounded lifetime. On HTTPS, the sign-in callback must arrive at the configured Hub host over HTTPS. It sets `__Host-hub_session` with `Secure`, `Path=/`, and no `Domain`, so the browser confines the cookie to that host. HTTP loopback development still uses `hub_session`. The database stores only the session value's SHA-256 digest.
+Hub creates a fresh opaque session value only after admission succeeds. The browser receives it in an `HttpOnly`, `SameSite=Lax` cookie with a bounded lifetime. On HTTPS, the sign-in callback must arrive at the configured Hub host over HTTPS. It sets `__Host-hub_session` with `Secure`, `Path=/`, and no `Domain`, so the browser confines the cookie to that host. HTTP loopback development still uses `hub_session`. The database stores only the session value's SHA-256 digest.
+
+When the browser presents an earlier Hub session, the callback ends it the same way sign-out does, in its own transaction after admission, before replacing the cookie:
+
+- Hub records which new session replaced the earlier one. Sessions linked this way form a replacement family.
+- Each sign-in ends every other session in the presented session's family. Callbacks that finish late or out of order leave at most one session active, and the browser may need to sign in again.
+- On HTTPS only the host-only `__Host-hub_session` cookie joins a family. A sibling host could set the legacy `hub_session` cookie, so the callback ends that session without linking it.
+- If ending the earlier session is briefly blocked, the callback returns a retryable error and keeps the earlier cookie. Hub ends the new session, which the browser never receives.
+- A denied sign-in leaves the earlier session unchanged.
 
 If ingress terminates TLS, preserve the public Hub `Host` and configure the [trusted proxy chain](deployment.md#image-and-runtime) so Hub recognizes the original HTTPS connection. Hub refuses to start with HTTPS sign-in enabled and no trusted proxy hops. Verify a fresh provider sign-in after updating Hub; `/api/ready` does not exercise the callback.
 

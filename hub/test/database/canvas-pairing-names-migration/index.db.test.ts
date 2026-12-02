@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import pg from "pg"
 import { describe, expect, it } from "vitest"
 
-const baseMigration = "20261202163000_learning_review_feedback"
+const baseMigration = "20261202182000_webhook_redelivery_reservations"
 
 describe("canvas pairing names migration", () => {
   it("keeps pending pairings bound to their repository name and requires a repository once approved", async () => {

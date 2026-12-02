@@ -189,6 +189,12 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     const untrackedPairing = z
       .object({ userCode: z.string(), deviceCode: z.string() })
       .parse(await untracked.json())
+    const startAudits = await prisma.securityAudit.findMany({
+      where: { action: "canvas_pairing.create" },
+      orderBy: { createdAt: "asc" },
+      select: { repositoryId: true },
+    })
+    expect(startAudits.map(({ repositoryId }) => repositoryId)).toEqual([repository.id, null])
     expect(
       (await browser(`/api/canvas/approvals/${untrackedPairing.userCode}`, "POST")).status,
     ).toBe(404)

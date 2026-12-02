@@ -19,7 +19,6 @@ export async function replaceHubSessionRecords(
     select: { digest: true, id: true },
   })
   const previousId = presented.find((session) => session.digest === input.previousDigest)?.id
-  const familyIds: string[] = []
   let rootSessionId = previousId
   if (previousId) {
     const membership = await database.hubSessionReplacement.findFirst({
@@ -27,16 +26,17 @@ export async function replaceHubSessionRecords(
       select: { rootSessionId: true },
     })
     rootSessionId = membership?.rootSessionId ?? previousId
-    const family = await database.hubSessionReplacement.findMany({
-      where: { rootSessionId },
-      select: { previousSessionId: true, sessionId: true },
-    })
-    familyIds.push(rootSessionId, ...family.map(({ sessionId }) => sessionId))
   }
   const ending = await database.hubSession.findMany({
     where: {
-      id: { in: [...presented.map((session) => session.id), ...familyIds], not: input.sessionId },
+      id: { not: input.sessionId },
       endedAt: null,
+      OR: [
+        { id: { in: presented.map((session) => session.id) } },
+        ...(rootSessionId
+          ? [{ id: rootSessionId }, { replacing: { some: { rootSessionId } } }]
+          : []),
+      ],
     },
     select: { id: true, membershipId: true },
   })

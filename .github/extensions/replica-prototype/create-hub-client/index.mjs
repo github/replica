@@ -159,6 +159,10 @@ export function createHubClient(context, options = {}) {
         ),
         { statusCode: response.status, code: result?.code },
       )
+      const retryHeader = response.headers.get("Retry-After")
+      if (response.status === 429 && retryHeader && /^[1-9][0-9]{0,7}$/.test(retryHeader)) {
+        error.retryDelaySeconds = Number(retryHeader)
+      }
       if (
         response.status === 429 &&
         error.code === "rate_limited" &&
@@ -243,11 +247,14 @@ export function createHubClient(context, options = {}) {
         return renewed
       } catch (caught) {
         const error = readHubError(caught)
+        const delaySeconds =
+          typeof error.retryDelaySeconds === "number" ? error.retryDelaySeconds : 0
         await store.write(credentialFile(repository), {
           ...credential,
           invalid: error.statusCode === 401,
-          retryStatus: error.statusCode === 403 ? 403 : 503,
-          retryAfter: Date.now() + 30_000,
+          retryStatus:
+            error.statusCode === 403 || error.statusCode === 429 ? error.statusCode : 503,
+          retryAfter: Date.now() + Math.max(30, delaySeconds) * 1000,
         })
         throw error
       }
