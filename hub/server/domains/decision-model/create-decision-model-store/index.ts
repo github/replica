@@ -475,19 +475,8 @@ export function createDecisionModelStore(
         : null
     },
     async savePromotion(input) {
+      // Reconcile an authorized runtime promotion even if its requesting session ended.
       return database.$transaction(async (transaction) => {
-        if (
-          !(await authorize(transaction, {
-            membershipId: input.promotedByMembershipId,
-            repositoryId: input.repositoryId,
-          }))
-        ) {
-          throw new DecisionModelError(
-            403,
-            "access_denied",
-            "Repository administrator access is required.",
-          )
-        }
         await transaction.$queryRaw`
           SELECT id
           FROM decision_candidates

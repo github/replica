@@ -49,6 +49,11 @@ export async function promoteDecisionCandidate(
     const remote = await runtime.getPromotion(signal)
     let promotion = remote
     if (remote.generation === input.expectedGeneration) {
+      await dependencies.authorization.requireRepositoryAdministrator({
+        membershipId: input.actorMembershipId,
+        repositoryId: input.repositoryId,
+      })
+      signal.throwIfAborted()
       promotion = await runtime.promote({
         candidateId: candidate.runtimeCandidateId,
         promotedBy: input.actorLogin,
@@ -84,6 +89,10 @@ export async function promoteDecisionCandidate(
       promotedByMembershipId: input.actorMembershipId,
       runtimeGeneration: promotion.generation,
       operation: "PROMOTE",
+    })
+    await dependencies.authorization.requireRepositoryAdministrator({
+      membershipId: input.actorMembershipId,
+      repositoryId: input.repositoryId,
     })
     return saved
   })

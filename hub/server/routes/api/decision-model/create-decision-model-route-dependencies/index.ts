@@ -204,6 +204,8 @@ export function createDecisionModelRouteDependencies(
       buildId: string
       actorMembershipId: string
     }) => options.prepareBuildEvaluation(input),
+    dispatchBuildEvaluation: () =>
+      Promise.reject(new Error("Build evaluation requires a live session.")),
     runtimeForRepository: (repositoryId: string) => options.runtimeForRepository(repositoryId),
     store,
     withControlLock: async <Result>(operation: (signal: AbortSignal) => Promise<Result>) => {
@@ -261,6 +263,22 @@ export function createDecisionModelRouteDependencies(
     return {
       ...dependencies,
       store: createDecisionModelStore(prisma, { authorizeRepositoryAdministration: authorize }),
+      async dispatchBuildEvaluation<T>(
+        authority: { membershipId: string; repositoryId: string },
+        send: () => T,
+      ): Promise<T> {
+        const result = await prisma.$transaction(async (transaction) => {
+          if (!(await authorize(transaction, authority))) {
+            throw new DecisionModelError(
+              403,
+              "access_denied",
+              "A live repository administrator session is required.",
+            )
+          }
+          return { value: send() }
+        })
+        return result.value
+      },
       authorization: {
         async requireRepositoryAdministrator(authority: {
           membershipId: string

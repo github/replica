@@ -91,7 +91,7 @@ export async function evaluateBuildWithDecisionModel(
         const idempotencyKey = `evaluation:${createHash("sha256")
           .update(
             [
-              input.buildId,
+              input.buildId.toLowerCase(),
               promotion.runtimeGeneration,
               prepared.questionDigest,
               prepared.screenshotSetDigest,
@@ -104,6 +104,11 @@ export async function evaluateBuildWithDecisionModel(
           questions: prepared.questions,
           idempotencyKey,
           signal,
+          dispatch: (send) =>
+            dependencies.dispatchBuildEvaluation(authority, () => {
+              signal.throwIfAborted()
+              return send()
+            }),
         })
         if (
           result.candidateId !== promotion.runtimeCandidateId ||
@@ -128,8 +133,7 @@ export async function evaluateBuildWithDecisionModel(
                 : "Across the submitted captured views, the promoted decision model found the Build at least as likely to follow the learning as break it.",
           }
         })
-        // The runtime call was authorized and may have consumed credits, so record it
-        // even if the session ended or the lock connection dropped during inference.
+        // Record a received result even if the requesting session has ended.
         const saved = await dependencies.store.saveBuildEvaluation({
           repositoryId: input.repositoryId,
           buildId: input.buildId,
@@ -143,6 +147,7 @@ export async function evaluateBuildWithDecisionModel(
           summary: { findings },
           usage: result.usage,
         })
+        await dependencies.authorization.requireRepositoryAdministrator(authority)
         return {
           ...result,
           runtimeEvaluationId: result.id ?? null,

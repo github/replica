@@ -4,6 +4,111 @@ import { prisma } from "../../../integrations/prisma"
 import { createDecisionModelStore } from "."
 
 describe("createDecisionModelStore()", () => {
+  it("saves promotion and rollback with success audits after administrator authority ends", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/promotion-audit", defaultBranch: "main" },
+    })
+    const user = await prisma.user.create({
+      data: { membership: { create: {} } },
+      include: { membership: true },
+    })
+    const digest = `sha256:${"a".repeat(64)}`
+    const candidates = []
+    for (const name of ["first", "second"]) {
+      const job = await prisma.decisionTrainingJob.create({
+        data: {
+          repositoryId: repository.id,
+          requestedByMembershipId: user.membership!.id,
+          idempotencyKey: name,
+          configurationGeneration: 1,
+          backend: "fixture",
+          maxUpdates: 8,
+          maxSeconds: 300,
+          budgetCredits: "10",
+          consentGrantId: "grant-1",
+          trainingExportId: "export-1",
+          evidenceDigest: digest,
+          exportDigest: digest,
+          repeatableReviewSnapshotDigest: digest,
+          questionDigest: digest,
+          buildSetDigest: digest,
+          tasksetDigest: digest,
+          state: "SUCCEEDED",
+        },
+      })
+      candidates.push(
+        await prisma.decisionCandidate.create({
+          data: {
+            repositoryId: repository.id,
+            trainingJobId: job.id,
+            runtimeCandidateId: name,
+            tasksetDigest: digest,
+            manifestDigest: digest,
+            evaluationDigest: digest,
+            productionEligible: true,
+          },
+        }),
+      )
+    }
+    const [first, second] = candidates
+    const store = createDecisionModelStore(prisma, {
+      authorizeRepositoryAdministration: () => Promise.resolve(false),
+    })
+    await store.savePromotion({
+      repositoryId: repository.id,
+      candidateId: second!.id,
+      previousCandidateId: first!.id,
+      promotedByMembershipId: user.membership!.id,
+      runtimeGeneration: 2,
+      operation: "PROMOTE",
+    })
+    await store.savePromotion({
+      repositoryId: repository.id,
+      candidateId: first!.id,
+      previousCandidateId: second!.id,
+      promotedByMembershipId: user.membership!.id,
+      runtimeGeneration: 3,
+      operation: "ROLLBACK",
+    })
+
+    await expect(
+      prisma.decisionModelPromotion.findMany({
+        where: { repositoryId: repository.id },
+        orderBy: { runtimeGeneration: "asc" },
+      }),
+    ).resolves.toMatchObject([
+      { candidateId: second!.id, previousCandidateId: first!.id, runtimeGeneration: 2n },
+      { candidateId: first!.id, previousCandidateId: second!.id, runtimeGeneration: 3n },
+    ])
+    await expect(
+      prisma.securityAudit.findMany({
+        where: { targetId: { in: [first!.id, second!.id] } },
+        orderBy: { action: "asc" },
+      }),
+    ).resolves.toMatchObject([
+      {
+        action: "decision.promote.succeeded",
+        outcome: "SUCCESS",
+        targetId: second!.id,
+        context: {
+          actorMembershipId: user.membership!.id,
+          repositoryId: repository.id,
+          generation: 2,
+        },
+      },
+      {
+        action: "decision.rollback.succeeded",
+        outcome: "SUCCESS",
+        targetId: first!.id,
+        context: {
+          actorMembershipId: user.membership!.id,
+          repositoryId: repository.id,
+          generation: 3,
+        },
+      },
+    ])
+  })
+
   it("records Build inference credits after the session ends, once, and only for this month", async () => {
     const repository = await prisma.repository.create({
       data: { nameWithOwner: "team/inference-usage", defaultBranch: "main" },

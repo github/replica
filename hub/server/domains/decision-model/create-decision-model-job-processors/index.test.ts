@@ -40,6 +40,7 @@ function dependencies(state: "RUNNING" | "SUCCEEDED"): DecisionModelDependencies
     now: () => new Date("2026-11-18T12:05:00Z"),
     withControlLock: (operation) => operation(new AbortController().signal),
     withRepositoryBudgetLock: (_repositoryId, operation) => operation(new AbortController().signal),
+    dispatchBuildEvaluation: (_authority, send) => Promise.resolve(send()),
     preflightTaskset: vi.fn(),
     hasTrainingConsent: vi.fn().mockResolvedValue(true),
     prepareTaskset: vi.fn(),

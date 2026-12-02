@@ -174,5 +174,6 @@ export interface DecisionRuntimeClient {
     questions: Record<string, unknown>
     idempotencyKey: string
     signal?: AbortSignal
+    dispatch?: <T>(send: () => T) => Promise<T>
   }): Promise<DecisionRuntimeEvaluation>
 }

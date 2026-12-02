@@ -320,6 +320,10 @@ export interface DecisionModelDependencies {
     buildId: string
     actorMembershipId: string
   }): Promise<PreparedBuildEvaluation>
+  dispatchBuildEvaluation<T>(
+    authority: { membershipId: string; repositoryId: string },
+    send: () => T,
+  ): Promise<T>
   runtime?: DecisionRuntimeClient
   runtimeForRepository?: (repositoryId: string) => DecisionRuntimeClient
   store: DecisionModelStore

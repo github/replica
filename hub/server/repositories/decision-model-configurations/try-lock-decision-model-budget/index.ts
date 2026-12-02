@@ -12,7 +12,7 @@ export async function tryLockDecisionModelBudget(
   repositoryId: string,
 ): Promise<boolean> {
   const [result] = await database.$queryRaw<Array<{ locked: boolean }>>`
-    SELECT pg_try_advisory_xact_lock(1919242349, hashtext(${repositoryId})) AS locked
+    SELECT pg_try_advisory_xact_lock(1919242349, hashtext((${repositoryId}::uuid)::text)) AS locked
   `
   return result?.locked === true
 }

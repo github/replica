@@ -32,7 +32,7 @@ export async function withDecisionModelBudgetLock<T>(input: {
   try {
     await client.connect()
     const result = await client.query<{ locked: boolean }>(
-      "SELECT pg_try_advisory_lock(1919242349, hashtext($1)) AS locked",
+      "SELECT pg_try_advisory_lock(1919242349, hashtext(($1::uuid)::text)) AS locked",
       [input.repositoryId],
     )
     if (!result.rows[0]?.locked) throw new DecisionModelBudgetBusyError()

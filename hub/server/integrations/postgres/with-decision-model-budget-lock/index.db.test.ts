@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest"
 
 import { getDatabaseUrl } from "../../../../test/database/get-database-url"
 import { deferred } from "../../../../test/ws/deferred"
+import { prisma } from "../../prisma"
+import { tryLockDecisionModelBudget } from "../../../repositories/decision-model-configurations/try-lock-decision-model-budget"
 import { withDecisionModelControlLock } from "../with-decision-model-control-lock"
 
 import { withDecisionModelBudgetLock } from "."
@@ -48,6 +50,43 @@ describe("withDecisionModelBudgetLock()", () => {
       await first
     }
   })
+
+  it.each([
+    ["lowercase", "uppercase"],
+    ["uppercase", "lowercase"],
+  ])(
+    "shares one repository lock between %s evaluation and %s reservation IDs",
+    async (evaluationCase, reservationCase) => {
+      const databaseUrl = getDatabaseUrl()
+      const repositoryId = "abcdefab-cdef-4abc-8def-abcdefabcdef"
+      const evaluationId =
+        evaluationCase === "uppercase" ? repositoryId.toUpperCase() : repositoryId
+      const reservationId =
+        reservationCase === "uppercase" ? repositoryId.toUpperCase() : repositoryId
+      const competingOperation = vi.fn(async () => {})
+
+      await withDecisionModelBudgetLock({
+        databaseUrl,
+        repositoryId: evaluationId,
+        run: async () => {
+          await expect(
+            withDecisionModelBudgetLock({
+              databaseUrl,
+              repositoryId: reservationId,
+              run: competingOperation,
+            }),
+          ).rejects.toThrow(/another decision-model budget operation.*running/i)
+          await expect(
+            prisma.$transaction((transaction) =>
+              tryLockDecisionModelBudget(transaction, reservationId),
+            ),
+          ).resolves.toBe(false)
+        },
+      })
+
+      expect(competingOperation).not.toHaveBeenCalled()
+    },
+  )
 
   it("aborts the evaluation when its lock connection is lost", async () => {
     const databaseUrl = getDatabaseUrl()

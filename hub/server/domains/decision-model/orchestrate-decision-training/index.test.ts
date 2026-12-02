@@ -2,7 +2,10 @@ import { createHash } from "node:crypto"
 import { describe, expect, it, vi } from "vitest"
 
 import type { DecisionModelDependencies, DecisionTrainingJobRecord } from "../types"
-import type { DecisionRuntimeClient } from "../../../integrations/decision-runtime/create-decision-runtime-client/types"
+import type {
+  DecisionRuntimeClient,
+  DecisionRuntimeEvaluation,
+} from "../../../integrations/decision-runtime/create-decision-runtime-client/types"
 import { cancelDecisionTraining } from "../cancel-decision-training"
 import { evaluateBuildWithDecisionModel } from "../evaluate-build-with-decision-model"
 import { preflightDecisionTaskset } from "../preflight-decision-taskset"
@@ -75,6 +78,7 @@ function dependencies(
     now: () => new Date("2026-11-18T12:00:00Z"),
     withControlLock: (operation) => operation(new AbortController().signal),
     withRepositoryBudgetLock: (_repositoryId, operation) => operation(new AbortController().signal),
+    dispatchBuildEvaluation: (_authority, send) => Promise.resolve(send()),
     preflightTaskset: vi.fn().mockResolvedValue({
       counts: { prototypes: 0, builds: 0, screenshots: 0, questions: 0, samples: 0 },
       warnings: [],
@@ -1039,6 +1043,138 @@ describe("decision training orchestration", () => {
     )
   })
 
+  it.each(["PROMOTE", "ROLLBACK"] as const)(
+    "saves a completed %s before denying a session that expired during the runtime call",
+    async (operation) => {
+      let authorityExpired = false
+      let saved = false
+      let savedAtRecheck = false
+      const denied = new Error("Repository administrator authority was revoked.")
+      const requireRepositoryAdministrator = vi.fn().mockImplementation(() => {
+        if (authorityExpired) {
+          savedAtRecheck = saved
+          return Promise.reject(denied)
+        }
+        return Promise.resolve()
+      })
+      const deps = dependencies({ authorization: { requireRepositoryAdministrator } })
+      const current = {
+        candidateId: "candidate-current",
+        runtimeCandidateId: "runtime-current",
+        previousCandidateId: "candidate-previous",
+        previousRuntimeCandidateId: "runtime-previous",
+        runtimeGeneration: 4,
+      }
+      const target = operation === "PROMOTE" ? "candidate-new" : "candidate-previous"
+      const runtimeTarget = operation === "PROMOTE" ? "runtime-new" : "runtime-previous"
+      vi.spyOn(deps.store, "getCandidate").mockResolvedValue({
+        id: target,
+        repositoryId,
+        runtimeCandidateId: runtimeTarget,
+        tasksetDigest,
+        rejectedAt: null,
+      })
+      vi.spyOn(deps.store, "getPromotion").mockResolvedValue(current)
+      vi.spyOn(deps.runtime, "getPromotion").mockResolvedValue({
+        candidateId: "runtime-current",
+        generation: 4,
+      })
+      const mutate = vi.spyOn(deps.runtime, operation === "PROMOTE" ? "promote" : "rollback")
+      mutate.mockImplementation(() => {
+        authorityExpired = true
+        return Promise.resolve({ candidateId: runtimeTarget, generation: 5 })
+      })
+      const save = vi.spyOn(deps.store, "savePromotion").mockImplementation(async () => {
+        await Promise.resolve()
+        saved = true
+        return {
+          candidateId: target,
+          runtimeCandidateId: runtimeTarget,
+          previousCandidateId: current.candidateId,
+          previousRuntimeCandidateId: current.runtimeCandidateId,
+          runtimeGeneration: 5,
+        }
+      })
+      const input = {
+        repositoryId,
+        actorMembershipId: membershipId,
+        actorLogin: "mona",
+        expectedGeneration: 4,
+      }
+
+      const result =
+        operation === "PROMOTE"
+          ? promoteDecisionCandidate({ ...input, candidateId: target }, deps)
+          : rollbackDecisionCandidate(input, deps)
+      await expect(result).rejects.toBe(denied)
+      expect(mutate).toHaveBeenCalledOnce()
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repositoryId,
+          candidateId: target,
+          previousCandidateId: current.candidateId,
+          promotedByMembershipId: membershipId,
+          runtimeGeneration: 5,
+          operation,
+        }),
+      )
+      expect(savedAtRecheck).toBe(true)
+    },
+  )
+
+  it.each(["PROMOTE", "ROLLBACK"] as const)(
+    "does not dispatch %s when authority expires while reading runtime state",
+    async (operation) => {
+      let authorityExpired = false
+      const denied = new Error("Repository administrator authority was revoked.")
+      const deps = dependencies({
+        authorization: {
+          requireRepositoryAdministrator: vi
+            .fn()
+            .mockImplementation(() =>
+              authorityExpired ? Promise.reject(denied) : Promise.resolve(),
+            ),
+        },
+      })
+      const target = operation === "PROMOTE" ? "candidate-new" : "candidate-previous"
+      const runtimeTarget = operation === "PROMOTE" ? "runtime-new" : "runtime-previous"
+      vi.spyOn(deps.store, "getCandidate").mockResolvedValue({
+        id: target,
+        repositoryId,
+        runtimeCandidateId: runtimeTarget,
+        tasksetDigest,
+        rejectedAt: null,
+      })
+      vi.spyOn(deps.store, "getPromotion").mockResolvedValue({
+        candidateId: "candidate-current",
+        runtimeCandidateId: "runtime-current",
+        previousCandidateId: "candidate-previous",
+        previousRuntimeCandidateId: "runtime-previous",
+        runtimeGeneration: 4,
+      })
+      vi.spyOn(deps.runtime, "getPromotion").mockImplementation(() => {
+        authorityExpired = true
+        return Promise.resolve({ candidateId: "runtime-current", generation: 4 })
+      })
+      const mutate = vi.spyOn(deps.runtime, operation === "PROMOTE" ? "promote" : "rollback")
+      const save = vi.spyOn(deps.store, "savePromotion")
+      const input = {
+        repositoryId,
+        actorMembershipId: membershipId,
+        actorLogin: "mona",
+        expectedGeneration: 4,
+      }
+
+      const result =
+        operation === "PROMOTE"
+          ? promoteDecisionCandidate({ ...input, candidateId: target }, deps)
+          : rollbackDecisionCandidate(input, deps)
+      await expect(result).rejects.toBe(denied)
+      expect(mutate).not.toHaveBeenCalled()
+      expect(save).not.toHaveBeenCalled()
+    },
+  )
+
   it("does not save a Build evaluation produced by a candidate other than the promoted one", async () => {
     const base = dependencies()
     const saveBuildEvaluation = vi.fn()
@@ -1198,6 +1334,103 @@ describe("decision training orchestration", () => {
     )
   })
 
+  it("uses the same runtime idempotency key for equivalent Build UUID spellings", async () => {
+    const deps = dependencies()
+    const canonicalBuildId = "abcdefab-cdef-4abc-8def-abcdefabcdef"
+    const evaluate = vi.spyOn(deps.runtime, "evaluate").mockResolvedValue({
+      id: "runtime-evaluation-1",
+      candidateId: "runtime-candidate-1",
+      generation: 8,
+      responseDigest: `sha256:${"7".repeat(64)}`,
+      evaluations: [],
+    })
+    vi.spyOn(deps.store, "getPromotion").mockResolvedValue({
+      candidateId: "candidate-1",
+      runtimeCandidateId: "runtime-candidate-1",
+      previousCandidateId: null,
+      previousRuntimeCandidateId: null,
+      runtimeGeneration: 8,
+    })
+    vi.spyOn(deps.store, "saveBuildEvaluation").mockResolvedValue({ id: "evaluation-record-1" })
+
+    for (const id of [
+      canonicalBuildId,
+      canonicalBuildId.toUpperCase(),
+      "abcdefab-cdef-4abc-8def-abcdefabcdee",
+    ]) {
+      await evaluateBuildWithDecisionModel(
+        { repositoryId, buildId: id, actorMembershipId: membershipId },
+        deps,
+      )
+    }
+
+    const keys = evaluate.mock.calls.map(([request]) => request.idempotencyKey)
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+  })
+
+  it("saves runtime usage before denying findings after administrator authority is lost", async () => {
+    let runtimeReturned = false
+    let usageSaved = false
+    let usageSavedAtRecheck = false
+    const denied = new Error("Repository administrator authority was revoked.")
+    const requireRepositoryAdministrator = vi.fn().mockImplementation(() => {
+      if (runtimeReturned) {
+        usageSavedAtRecheck = usageSaved
+        return Promise.reject(denied)
+      }
+      return Promise.resolve()
+    })
+    const deps = dependencies({ authorization: { requireRepositoryAdministrator } })
+    const usage = [
+      {
+        connector: "customer-gpu",
+        kind: "inference",
+        quantity: 2,
+        unit: "credits",
+        cost: null,
+        currency: null,
+        source: "customer-runtime",
+        metadata: {},
+      },
+    ]
+    vi.spyOn(deps.runtime, "evaluate").mockImplementation(() => {
+      runtimeReturned = true
+      return Promise.resolve({
+        id: "runtime-evaluation-1",
+        candidateId: "runtime-candidate-1",
+        generation: 8,
+        responseDigest: `sha256:${"7".repeat(64)}`,
+        evaluations: [
+          { learningId: "learning-1", followsProbability: 0.8, breaksProbability: 0.2 },
+        ],
+        usage,
+      })
+    })
+    vi.spyOn(deps.store, "getPromotion").mockResolvedValue({
+      candidateId: "candidate-1",
+      runtimeCandidateId: "runtime-candidate-1",
+      previousCandidateId: null,
+      previousRuntimeCandidateId: null,
+      runtimeGeneration: 8,
+    })
+    const save = vi.spyOn(deps.store, "saveBuildEvaluation").mockImplementation(async () => {
+      await Promise.resolve()
+      usageSaved = true
+      return { id: "evaluation-record-1" }
+    })
+
+    await expect(
+      evaluateBuildWithDecisionModel(
+        { repositoryId, buildId, actorMembershipId: membershipId },
+        deps,
+      ),
+    ).rejects.toBe(denied)
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ usage }))
+    expect(usageSavedAtRecheck).toBe(true)
+  })
+
   it("refuses a Build evaluation when training has reserved all remaining credits", async () => {
     const deps = dependencies()
     vi.spyOn(deps.store, "getMonthlyCommittedCredits").mockResolvedValue("100")
@@ -1239,6 +1472,47 @@ describe("decision training orchestration", () => {
 
     expect(withRepositoryBudgetLock).not.toHaveBeenCalled()
     expect(withControlLock).not.toHaveBeenCalled()
+  })
+
+  it("does not send Build inference when authority expires while obtaining runtime credentials", async () => {
+    let authorityExpired = false
+    let dispatchedAuthority: { membershipId: string; repositoryId: string } | undefined
+    const denied = new Error("Repository administrator authority was revoked.")
+    const requireRepositoryAdministrator = vi
+      .fn()
+      .mockImplementation(() => (authorityExpired ? Promise.reject(denied) : Promise.resolve()))
+    const deps = dependencies({
+      authorization: { requireRepositoryAdministrator },
+      dispatchBuildEvaluation: async (authority, send) => {
+        dispatchedAuthority = authority
+        await requireRepositoryAdministrator()
+        return send()
+      },
+    })
+    vi.spyOn(deps.store, "getPromotion").mockResolvedValue({
+      candidateId: "candidate-1",
+      runtimeCandidateId: "runtime-candidate-1",
+      previousCandidateId: null,
+      previousRuntimeCandidateId: null,
+      runtimeGeneration: 8,
+    })
+    const send = vi.fn<() => DecisionRuntimeEvaluation>()
+    vi.spyOn(deps.runtime, "evaluate").mockImplementation(({ dispatch }) => {
+      authorityExpired = true
+      if (!dispatch) return Promise.reject(new Error("Expected an authorized dispatch callback."))
+      return dispatch(send)
+    })
+    const save = vi.spyOn(deps.store, "saveBuildEvaluation")
+
+    await expect(
+      evaluateBuildWithDecisionModel(
+        { repositoryId, buildId, actorMembershipId: membershipId },
+        deps,
+      ),
+    ).rejects.toBe(denied)
+    expect(dispatchedAuthority).toEqual({ membershipId, repositoryId })
+    expect(send).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
   })
 
   it("does not prepare or dispatch a Build evaluation without the repository budget lock", async () => {
@@ -1319,7 +1593,7 @@ describe("decision training orchestration", () => {
     expect(prepare).toHaveBeenCalledOnce()
     expect(evaluate).not.toHaveBeenCalled()
   })
-  it("records the result and usage of a dispatched Build evaluation after its lock drops", async () => {
+  it("records usage when the runtime returns despite an aborted lock signal", async () => {
     const controller = new AbortController()
     const base = dependencies({
       withRepositoryBudgetLock: (_repositoryId, operation) => operation(controller.signal),
