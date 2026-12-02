@@ -93,7 +93,7 @@ function hubSource(
   artifactStorage: ArtifactStorage,
   githubRepositoryId: bigint | null = 123n,
   learningDatabaseUrl?: string,
-  membershipLogin: string | null = "mona",
+  membershipLogin: string | null | (() => string) = "mona",
 ) {
   return createHubDecisionTasksetSource({
     applicationRoot: process.cwd(),
@@ -102,7 +102,15 @@ function hubSource(
     database: {
       repository: { findUnique: vi.fn().mockResolvedValue({ githubRepositoryId }) },
       membership: {
-        findUnique: vi.fn().mockResolvedValue({ user: { profile: { login: membershipLogin } } }),
+        findUnique: vi.fn(() =>
+          Promise.resolve({
+            user: {
+              profile: {
+                login: typeof membershipLogin === "function" ? membershipLogin() : membershipLogin,
+              },
+            },
+          }),
+        ),
       },
     } as never,
     databaseUrl: "postgresql://test",
@@ -462,7 +470,7 @@ describe("createHubDecisionTasksetSource()", () => {
             tasksetDigest: `sha256:${"t".repeat(64)}`,
             requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
             requestedByMembership: {
-              user: { profile: { login: "mona" } },
+              user: { profile: { login: "hubot" } },
             },
           },
         ],
@@ -503,6 +511,61 @@ describe("createHubDecisionTasksetSource()", () => {
       ],
       failedRepositoryIds: [],
     })
+  })
+
+  it("attributes a withdrawal to the system when its login matches several members", async () => {
+    vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
+      {
+        id: repositoryId,
+        decisionTrainingJobs: [
+          {
+            consentGrantId: "grant-training",
+            trainingExportId: "export-1",
+            evidenceDigest: `sha256:${"e".repeat(64)}`,
+            tasksetDigest: `sha256:${"t".repeat(64)}`,
+            requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
+            requestedByMembership: { user: { profile: { login: "mona" } } },
+          },
+          {
+            consentGrantId: "grant-training",
+            trainingExportId: "export-2",
+            evidenceDigest: `sha256:${"f".repeat(64)}`,
+            tasksetDigest: `sha256:${"u".repeat(64)}`,
+            requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
+            requestedByMembership: { user: { profile: { login: "mona" } } },
+          },
+        ],
+        accessGrants: [
+          {
+            membershipId: "99999999-9999-4999-8999-999999999999",
+            membership: { user: { profile: { login: "mona" } } },
+          },
+        ],
+      },
+    ] as never)
+    vi.mocked(prepareLearningStore).mockResolvedValue({
+      directory: "/private/learning/repository",
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
+    })
+    vi.mocked(runLearningCommand).mockResolvedValue([
+      {
+        id: "withdrawal-1",
+        grantId: "grant-training",
+        purposes: ["training"],
+        withdrawnBy: { id: "github:mona" },
+      },
+    ])
+
+    const { withdrawals } = await source(storage({})).listTrainingWithdrawals()
+
+    expect(withdrawals).toHaveLength(2)
+    for (const withdrawal of withdrawals) {
+      expect(withdrawal).toMatchObject({
+        actorMembershipId: null,
+        actorLogin: "system:replica-hub",
+      })
+    }
   })
 
   it.each(["human:departed-reviewer", "system:mona"])(
@@ -847,6 +910,7 @@ describe("createHubDecisionTasksetSource()", () => {
           manifest: {
             id: `volatile-${exportNumber}`,
             createdAt: `2026-01-0${exportNumber}T00:00:00.000Z`,
+            createdBy: { kind: "human", id: arguments_[arguments_.indexOf("--by") + 1] },
             digest: `sha256:${"a".repeat(64)}`,
             records: [],
           },
@@ -858,7 +922,10 @@ describe("createHubDecisionTasksetSource()", () => {
       )
       return {}
     })
-    const tasksetSource = source(storage({}))
+    const logins = ["mona", "mona-renamed"]
+    const tasksetSource = hubSource(storage({}), 123n, undefined, () =>
+      logins.shift()!,
+    ).tasksetSource
 
     const first = await tasksetSource.exportTrainingEvidence({
       repositoryId,
@@ -870,6 +937,14 @@ describe("createHubDecisionTasksetSource()", () => {
     })
 
     expect(first).toEqual(second)
+    expect(
+      (JSON.parse(new TextDecoder().decode(first.bytes)) as { manifest: { createdBy: unknown } })
+        .manifest.createdBy,
+    ).toEqual({
+      kind: "human",
+      id: "human:44444444-4444-4444-8444-444444444444",
+      asserted: true,
+    })
     expect(first.consentGrantId).toBe("grant-a")
     expect(first.digest).toBe(digest(first.bytes))
     expect(captureRepositoryReviewSnapshot).toHaveBeenCalledTimes(2)
@@ -902,7 +977,10 @@ describe("createHubDecisionTasksetSource()", () => {
         .mocked(runLearningCommand)
         .mock.calls.map(([arguments_]) => arguments_)
         .filter(([command]) => command === "export"),
-    ).toEqual([expect.arrayContaining(["--preview"]), expect.arrayContaining(["--preview"])])
+    ).toEqual([
+      expect.arrayContaining(["--preview", "--by", "human:mona"]),
+      expect.arrayContaining(["--preview", "--by", "human:mona-renamed"]),
+    ])
   })
 
   it("maps root and template captures to exact routes, viewports, themes, media, and digests", async () => {

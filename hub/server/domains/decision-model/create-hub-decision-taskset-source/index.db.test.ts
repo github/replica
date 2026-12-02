@@ -269,10 +269,16 @@ describe("createHubDecisionTasksetSource() training exports", () => {
     const retry = await source(root, databaseUrl).exportTrainingEvidence(request)
     expect(retry).toEqual(first)
     expect(first.consentGrantId).toBe(grant.id)
-    expect(exported(first.bytes).manifest.createdBy).toMatchObject({
+    expect(exported(first.bytes).manifest.createdBy).toEqual({
       kind: "human",
-      id: "human:reviewer",
+      id: `human:${membership.id}`,
+      asserted: true,
     })
+    await prisma.user.update({
+      where: { id: membership.userId },
+      data: { profile: { update: { login: "renamed-reviewer" } } },
+    })
+    await expect(source(root, databaseUrl).exportTrainingEvidence(request)).resolves.toEqual(first)
     expect(exported(first.bytes).episodes[0]?.timeline[0]?.payload?.body).toBe(
       "Keep the field label visible.",
     )

@@ -350,7 +350,11 @@ async function stabilizeReviewSnapshot(
   return next
 }
 
-function stableExport(bundle: Record<string, unknown>, snapshotDigest: string) {
+function stableExport(
+  bundle: Record<string, unknown>,
+  snapshotDigest: string,
+  actorMembershipId: string,
+) {
   const manifest = exportManifestSchema.parse(bundle.manifest)
   const stableCreatedAt = latestRecordTimestamp(bundle) ?? "1970-01-01T00:00:00.000Z"
   const stableId = `export_${sha256(`${snapshotDigest}\0${canonicalJson(manifest.records)}`).slice(
@@ -361,6 +365,9 @@ function stableExport(bundle: Record<string, unknown>, snapshotDigest: string) {
     ...manifest,
     id: stableId,
     createdAt: stableCreatedAt,
+    // Queued jobs pin this digest, so the creator uses the stable membership ID rather than the
+    // mutable login passed to the learning store. Earlier exports used this exact actor.
+    createdBy: { kind: "human", id: `human:${actorMembershipId}`, asserted: true },
     destination: "private-runtime-transfer",
   }
   delete (unsealed as { digest?: string }).digest
@@ -926,14 +933,19 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             const matchingJobs = repository.decisionTrainingJobs.filter(
               (candidate) => candidate.consentGrantId === withdrawal.grantId,
             )
-            const matchingActorGrant = repository.accessGrants.find(
-              (grant) => grant.membership.user.profile?.login === login,
-            )
-            const matchingActorJob = repository.decisionTrainingJobs.find(
-              (job) => job.requestedByMembership?.user.profile?.login === login,
-            )
+            const matchingMembershipIds = new Set([
+              ...repository.accessGrants
+                .filter((grant) => grant.membership.user.profile?.login === login)
+                .map((grant) => grant.membershipId),
+              ...repository.decisionTrainingJobs
+                .filter((job) => job.requestedByMembership?.user.profile?.login === login)
+                .flatMap((job) =>
+                  job.requestedByMembershipId ? [job.requestedByMembershipId] : [],
+                ),
+            ])
+            // Logins are not unique across memberships, so an ambiguous match is system-attributed.
             const actorMembershipId =
-              matchingActorGrant?.membershipId ?? matchingActorJob?.requestedByMembershipId ?? null
+              matchingMembershipIds.size === 1 ? [...matchingMembershipIds][0]! : null
             const requestedBy = actorMembershipId ? login : "system:replica-hub"
             if (!matchingJobs.length) {
               pending.push({
@@ -1210,7 +1222,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                   string,
                   unknown
                 >
-                const stable = stableExport(bundle, review.digest)
+                const stable = stableExport(bundle, review.digest, actorMembershipId)
                 const bytes = new TextEncoder().encode(canonicalJson(stable))
                 const manifest = exportManifestSchema.parse(stable.manifest)
                 return {
