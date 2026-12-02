@@ -847,7 +847,7 @@ test("rejects aliases of selected archive paths that tar would extract", async t
   ]) {
     await t.test(extraPath, member => {
       const fixture = archiveFixture(member, { extraPath, link })
-      const matching = runBash(["-c", 'tar -tzf "$1" -- "$2"', "replica-test", fixture.archive, selected], fixture.directory)
+      const matching = runBash(["-c", 'tar -tzf "$1" -- "$2"', "replica-test", basename(fixture.archive), selected], fixture.directory)
       assert.equal(matching.status, 0, matching.stderr)
       if (!matching.stdout.split(/\r?\n/).includes(extraPath)) {
         member.skip("This tar does not match the aliased member when extracting the selected path")
