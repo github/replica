@@ -1,3 +1,4 @@
+import { DecisionModelError } from "../errors.ts"
 import { resolveDecisionRuntime } from "../resolve-decision-runtime/index.ts"
 import type { DecisionModelDependencies } from "../types.ts"
 import type { DecisionRuntimeDeletionSelectors } from "../../../integrations/decision-runtime/create-decision-runtime-client/types.ts"
@@ -34,6 +35,13 @@ export async function processDecisionRuntimeDeletion(
     selectors: input.selectors,
     reason: input.reason,
   })
+  if (deletion.cleanupDeferred) {
+    throw new DecisionModelError(
+      409,
+      "control_busy",
+      "Another decision-model budget operation is still running for this repository.",
+    )
+  }
   const runtime = resolveDecisionRuntime(dependencies, input.repositoryId)
   if (
     !runtime.listRuntimeCopies ||

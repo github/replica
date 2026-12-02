@@ -276,7 +276,13 @@ export interface DecisionModelStore {
     idempotencyKey: string
     selectors: DecisionRuntimeDeletionSelectors
     reason: string
-  }): Promise<{ id: string; runtimeDeletionId: string | null; state: string }>
+  }): Promise<{
+    id: string
+    runtimeDeletionId: string | null
+    state: string
+    /** True when a Build evaluation holds the budget lock, so runtime cleanup must wait. */
+    cleanupDeferred?: boolean
+  }>
   saveRuntimeCopies?(repositoryId: string, copies: DecisionRuntimeCopy[]): Promise<void>
   updateDeletionReceipt?(deletionId: string, receipt: DecisionRuntimeDeletionReceipt): Promise<void>
   getDeletion?(id: string): Promise<{

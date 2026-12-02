@@ -635,15 +635,10 @@ export function createDecisionModelStore(
             "Repository administrator access is required.",
           )
         }
-        // A Build evaluation holds this lock from its revocation checks through dispatch.
-        if (!(await tryLockDecisionModelBudget(transaction, input.repositoryId))) {
-          throw new DecisionModelError(
-            409,
-            "control_busy",
-            "Another decision-model budget operation is still running for this repository.",
-          )
-        }
-        return transaction.decisionRuntimeDeletion.upsert({
+        // The record blocks new evaluations at once. A Build evaluation holds this lock
+        // through dispatch, so runtime cleanup waits until the in-flight evaluation ends.
+        const cleanupDeferred = !(await tryLockDecisionModelBudget(transaction, input.repositoryId))
+        const deletion = await transaction.decisionRuntimeDeletion.upsert({
           where: {
             repositoryId_idempotencyKey: {
               repositoryId: input.repositoryId,
@@ -662,11 +657,13 @@ export function createDecisionModelStore(
           },
           update: {},
         })
+        return { deletion, cleanupDeferred }
       })
       return {
-        id: record.id,
-        runtimeDeletionId: record.runtimeDeletionId,
-        state: record.state,
+        id: record.deletion.id,
+        runtimeDeletionId: record.deletion.runtimeDeletionId,
+        state: record.deletion.state,
+        cleanupDeferred: record.cleanupDeferred,
       }
     },
     async saveRuntimeCopies(repositoryId, copies) {

@@ -254,7 +254,7 @@ describe("createDecisionModelStore()", () => {
     ).resolves.toBe(true)
   })
 
-  it("refuses runtime deletion records while a Build evaluation holds the repository lock", async () => {
+  it("records a runtime deletion during a Build evaluation and defers its cleanup", async () => {
     const repository = await prisma.repository.create({
       data: { nameWithOwner: "team/evaluating", defaultBranch: "main" },
     })
@@ -271,14 +271,18 @@ describe("createDecisionModelStore()", () => {
       databaseUrl: getDatabaseUrl(),
       repositoryId: repository.id,
       run: async () => {
-        await expect(store.createOrGetDeletion!(deletion)).rejects.toMatchObject({
-          code: "control_busy",
+        await expect(store.createOrGetDeletion!(deletion)).resolves.toMatchObject({
+          state: "PENDING",
+          cleanupDeferred: true,
         })
       },
     })
 
-    await expect(prisma.decisionRuntimeDeletion.count()).resolves.toBe(0)
-    await expect(store.createOrGetDeletion!(deletion)).resolves.toMatchObject({ state: "PENDING" })
+    await expect(prisma.decisionRuntimeDeletion.count()).resolves.toBe(1)
+    await expect(store.createOrGetDeletion!(deletion)).resolves.toMatchObject({
+      state: "PENDING",
+      cleanupDeferred: false,
+    })
   })
 
   it("releases a revoked job's credits only while no attempt has claimed it", async () => {
