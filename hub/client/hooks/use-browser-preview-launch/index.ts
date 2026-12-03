@@ -48,12 +48,14 @@ export function useBrowserPreviewLaunch({
           signal.addEventListener("abort", abort, { once: true })
         }))
       if (signal.aborted) return
+      const title = current?.state === "connected" ? current.prototype?.name : undefined
+      const name = typeof title === "string" ? title.replace(/\p{Cc}/gu, " ").trim() : ""
       await request("/api/prototype/open", token, {
         method: "POST",
         signal,
         body: JSON.stringify({
           url: address,
-          name: current?.state === "connected" ? current.prototype?.name || undefined : undefined,
+          name: name && !/\p{Cs}/u.test(name) && [...name].length <= 255 ? name : undefined,
         }),
       })
     } catch (cause) {

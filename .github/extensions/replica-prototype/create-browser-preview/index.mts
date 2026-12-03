@@ -22,7 +22,7 @@ export function createBrowserPreview(currentPreview: () => Preview) {
       if (closed) throw error(409, "Connect a prototype before opening its address.")
       const current = currentPreview()
       const target = targetUrl(input.url, current.normalizedUrl)
-      const name = title(input.name) ?? title(current.explicitName) ?? "Replica prototype"
+      const name = title(input.name, current.explicitName)
       const now = Date.now()
       for (const [id, launch] of pending) if (launch.expiresAt <= now) pending.delete(id)
       if (pending.size >= MAX_PENDING_BROWSER_LAUNCHES)
@@ -59,7 +59,7 @@ export function createBrowserPreview(currentPreview: () => Preview) {
       if (search.getAll("url").length !== 1) throw error(422, "Enter a valid prototype URL.")
       if (search.getAll("name").length > 1) throw error(422, "Enter a valid prototype name.")
       const target = targetUrl(search.get("url"), current.normalizedUrl)
-      const name = title(search.get("name")) ?? title(current.explicitName) ?? "Replica prototype"
+      const name = title(search.get("name"), current.explicitName)
       const source = new URL(target.href)
       source.protocol = proxy.protocol
       source.host = proxy.host
@@ -105,15 +105,17 @@ function targetUrl(value: unknown, prototypeUrl: string) {
   return target
 }
 
-function title(value: unknown) {
-  if (value == null) return null
-  if (
-    typeof value !== "string" ||
-    /[\p{Cc}\uD800-\uDFFF]/u.test(value) ||
-    Array.from(value).length > 255
+function title(value: unknown, explicitName?: string) {
+  if (value != null && !validName(value)) throw error(422, "Enter a valid prototype name.")
+  return value?.trim() || (validName(explicitName) && explicitName.trim()) || "Replica prototype"
+}
+
+function validName(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    !/[\p{Cc}\uD800-\uDFFF]/u.test(value) &&
+    Array.from(value).length <= 255
   )
-    throw error(422, "Enter a valid prototype name.")
-  return value.trim() || null
 }
 
 function error(statusCode: number, message: string) {

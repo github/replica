@@ -36,7 +36,7 @@ function previewRequests(hub: Promise<Response>, state = publicationState) {
 
 describe("App()", () => {
   it.each([
-    { outcome: "a title", name: "Saved Hub name" },
+    { outcome: "a title", name: "Saved Hub\tname" },
     { outcome: "a lookup error", name: undefined },
   ])("opens before the deadline when Hub returns $outcome", async ({ name }) => {
     vi.useFakeTimers()
@@ -66,7 +66,9 @@ describe("App()", () => {
       return pending
     })
 
-    expect(opens()).toEqual([{ method: "POST", payload: { url: target, ...(name && { name }) } }])
+    expect(opens()).toEqual([
+      { method: "POST", payload: { url: target, ...(name && { name: "Saved Hub name" }) } },
+    ])
     expect(hubReads()).toBe(1)
     expect(screen.queryByText(/Hub is still loading/i)).not.toBeInTheDocument()
   })

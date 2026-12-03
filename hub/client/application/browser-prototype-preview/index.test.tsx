@@ -38,16 +38,29 @@ function previewFrame() {
   return frame
 }
 
-function attachPrototype(frame: HTMLIFrameElement, controller: ReturnType<typeof titleControls>) {
+function attachPrototype(
+  frame: HTMLIFrameElement,
+  controller: ReturnType<typeof titleControls>,
+  { definitionError, deferEdit = false }: { definitionError?: string; deferEdit?: boolean } = {},
+) {
   const origin = new URL(frame.src).origin
   const source = frame.contentWindow!
   const routeNonces = new Set<string>()
   let epoch = ""
   let sequence = 0
+  let pendingEdit: (() => void) | undefined
   function send(data: unknown) {
     window.dispatchEvent(new MessageEvent("message", { origin, source, data }))
   }
   function state(visible = true) {
+    if (definitionError)
+      return {
+        runtimeAvailable: false,
+        status: "invalid-config",
+        scopes: [],
+        error: definitionError,
+      }
+
     const scope = scopeProjection(controller)
     return {
       runtimeAvailable: true,
@@ -67,9 +80,9 @@ function attachPrototype(frame: HTMLIFrameElement, controller: ReturnType<typeof
     )
       routeNonces.add(data.nonce)
     if (!controlsEnvelope(data)) return
-    epoch = data.epoch
-    queueMicrotask(() => {
-      const command = data.command
+    const { command, epoch: messageEpoch, requestId } = data
+    epoch = messageEpoch
+    function reply() {
       if (command?.operation === "restore" && typeof command.values?.title === "string")
         controller.restore({ title: command.values.title })
       if (command?.operation === "update" && typeof command.value === "string")
@@ -77,16 +90,24 @@ function attachPrototype(frame: HTMLIFrameElement, controller: ReturnType<typeof
       send({
         protocol: "replica:controls",
         version: 1,
-        epoch: data.epoch,
-        requestId: data.requestId,
+        epoch: messageEpoch,
+        requestId,
         type: "reply",
         sequence: ++sequence,
         state: state(),
       })
-    })
+    }
+    if (deferEdit && command?.operation === "update") pendingEdit = reply
+    else queueMicrotask(reply)
   })
 
   return {
+    finishEdit() {
+      if (!pendingEdit) throw new Error("Expected an Options update from the wrapper.")
+      const reply = pendingEdit
+      pendingEdit = undefined
+      reply()
+    },
     reportRoute(route: { pathname: string; search: string; hash: string }) {
       for (const nonce of routeNonces)
         send({ type: "replica:canvas:ready", protocolVersion: 1, nonce, route, replaceRoute: true })
@@ -197,6 +218,43 @@ describe("BrowserPrototypePreview()", () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { order: "route first", routeFirst: true },
+    { order: "Options first", routeFirst: false },
+  ])(
+    "saves the new route and edited Options in the same batch ($order)",
+    async ({ routeFirst }) => {
+      vi.useFakeTimers()
+      const target = new URL("http://localhost:3000/settings?view=compact#details")
+      target.searchParams.set("rc.browserPanel.title", JSON.stringify("Saved"))
+      visitWrapper(target)
+      render(<BrowserPrototypePreview config={previewConfig(target)} />)
+      const frame = previewFrame()
+      const prototype = attachPrototype(frame, titleControls(), { deferEdit: true })
+      fireEvent.load(frame)
+      await act(() => vi.advanceTimersByTimeAsync(0))
+
+      const route = { pathname: "/next", search: "?filter=needs+review", hash: "#selected" }
+      fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+        target: { value: "Edited & saved" },
+      })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      await act(async () => {
+        if (routeFirst) prototype.reportRoute(route)
+        prototype.finishEdit()
+        // Flush the bridge and save while React is still in the same batch.
+        await vi.advanceTimersByTimeAsync(0)
+        if (!routeFirst) prototype.reportRoute(route)
+      })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+
+      const expected = new URL(route.pathname + route.search + route.hash, target)
+      expected.searchParams.set("rc.browserPanel.title", JSON.stringify("Edited & saved"))
+      expect(new URL(window.location.href).searchParams.get("url")).toBe(expected.href)
+      expect(previewFrame()).toBe(frame)
+    },
+  )
+
   it("reconnects Options without replacing the preview after a connection failure", async () => {
     vi.useFakeTimers()
     const target = new URL("http://localhost:3000/settings")
@@ -213,6 +271,40 @@ describe("BrowserPrototypePreview()", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     expect(screen.getByRole("textbox", { name: "Title" })).toBeEnabled()
     expect(previewFrame()).toBe(frame)
+  })
+
+  it("replaces the iframe at the saved route when retrying a failed definitions fetch", async () => {
+    vi.useFakeTimers()
+    const target = new URL("http://localhost:3000/settings?view=compact#details")
+    target.searchParams.set("rc.browserPanel.title", JSON.stringify("Saved"))
+    visitWrapper(target)
+    render(<BrowserPrototypePreview config={previewConfig(target)} />)
+    const frame = previewFrame()
+    const error = "controls.replica.json returned HTTP 503."
+    const prototype = attachPrototype(frame, titleControls(), { definitionError: error })
+    fireEvent.load(frame)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByRole("alert")).toHaveTextContent(error)
+
+    const route = { pathname: "/next", search: "?filter=needs+review", hash: "#selected" }
+    act(() => prototype.reportRoute(route))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const saved = new URL(route.pathname + route.search + route.hash, target)
+    saved.searchParams.set("rc.browserPanel.title", JSON.stringify("Saved"))
+    expect(new URL(window.location.href).searchParams.get("url")).toBe(saved.href)
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /retry|reload/i }))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    const replacement = previewFrame()
+    expect(replacement).not.toBe(frame)
+    expect(replacement).toHaveAttribute("src", previewConfig(saved).previewUrl)
+    attachPrototype(replacement, titleControls())
+    fireEvent.load(replacement)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Saved")
   })
 
   it("keeps unsaved Options usable and retries saving to the same address", async () => {

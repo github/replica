@@ -6,6 +6,7 @@ import type { ControlsConnection, PanelState } from "@utils/prototype-controls-c
 export type BrowserPreviewSurfaceProps = {
   name: string
   source: string
+  frameKey: number
   frameRef: RefObject<HTMLIFrameElement | null>
   shellRef: RefObject<HTMLElement | null>
   appearance: "light" | "dark"

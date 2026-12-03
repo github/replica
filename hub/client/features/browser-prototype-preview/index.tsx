@@ -10,6 +10,7 @@ import "./styles.css"
 export function BrowserPrototypePreviewSurface({
   name,
   source,
+  frameKey,
   frameRef,
   shellRef,
   appearance,
@@ -35,6 +36,7 @@ export function BrowserPrototypePreviewSurface({
     <ThemeProvider colorMode={appearance} className="canvas-base">
       <main ref={shellRef} className="canvas-shell browser-prototype-preview">
         <iframe
+          key={frameKey}
           ref={frameRef}
           src={source}
           title={copy.prototypeFrameTitle(name)}

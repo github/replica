@@ -57,6 +57,7 @@ function BrowserPreviewExample({
     <BrowserPrototypePreviewSurface
       name="Signal room"
       source="/prototype-preview/templates/signal-room.html"
+      frameKey={0}
       frameRef={frameRef}
       shellRef={shellRef}
       onFrameLoad={currentStatus === "ready" ? applyHeadline : undefined}

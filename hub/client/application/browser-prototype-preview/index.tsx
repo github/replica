@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
 
 import type { ControlsPanelLayout } from "@components/prototype-controls-panel/types"
 import { BrowserPrototypePreviewSurface } from "@features/browser-prototype-preview"
@@ -7,19 +7,21 @@ import { useLocalPreviewRoute } from "@hooks/use-local-preview-route"
 import { MAX_BROWSER_PREVIEW_URL_LENGTH } from "@hooks/use-local-preview-route/constants"
 import { useControlsConnection } from "@hooks/use-prototype-controls-connection"
 import { copy } from "@utils/prototype-canvas/en"
+import { resolvePreviewRouteAddress } from "@utils/resolve-preview-route-address"
 
 import type { BrowserPreviewConfig } from "./types"
 
 export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConfig }) {
   const shellRef = useRef<HTMLElement>(null)
   const cancelClick = useRef<(() => void) | null>(null)
+  const currentAddress = useRef(config.prototypeUrl)
   const [layout, setLayout] = useState<ControlsPanelLayout>({
     position: null,
     collapsed: false,
     collapsedGroups: {},
   })
   const [addressError, setAddressError] = useState("")
-  const { frameRef, source, address, replaceAddress, appearance, reportRoute } =
+  const { frameKey, frameRef, source, address, replaceAddress, appearance, reload } =
     usePreviewNavigation({ ...config, shellRef, cancelClick })
 
   const persistAddress = useCallback((destination: string): Error | null => {
@@ -38,6 +40,7 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
     (destination: string) => {
       const error = persistAddress(destination)
       if (error) throw error
+      currentAddress.current = destination
       replaceAddress(destination)
     },
     [persistAddress, replaceAddress],
@@ -46,17 +49,21 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
     ...config,
     frameRef,
     address,
+    readAddress: () => currentAddress.current,
     replaceAddress: replaceBrowserAddress,
   })
-  useLocalPreviewRoute({ frameRef, previewUrl: source, onRouteChange: reportRoute })
+  useLocalPreviewRoute({
+    frameRef,
+    previewUrl: source,
+    onRouteChange: (route) => {
+      const destination = resolvePreviewRouteAddress(currentAddress.current, route)
+      if (destination === currentAddress.current) return
 
-  useEffect(() => {
-    const effect = new AbortController()
-    queueMicrotask(() => {
-      if (!effect.signal.aborted) persistAddress(address)
-    })
-    return () => effect.abort()
-  }, [address, persistAddress])
+      currentAddress.current = destination
+      replaceAddress(destination)
+      persistAddress(destination)
+    },
+  })
   useLayoutEffect(() => {
     document.body.classList.remove("renderer-loading")
   }, [])
@@ -66,6 +73,7 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
     <BrowserPrototypePreviewSurface
       name={config.name}
       source={source}
+      frameKey={frameKey}
       frameRef={frameRef}
       shellRef={shellRef}
       appearance={appearance}
@@ -79,7 +87,12 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
           command: (...args) => connection.command(...args),
           resetAll: () => connection.resetAll(),
           retry: () => {
-            if (addressError) persistAddress(address)
+            if (addressError && persistAddress(currentAddress.current)) return
+            // A new document retries the bridge's one-time definitions request.
+            if (controls.state?.status === "invalid-config") {
+              reload()
+              return
+            }
             connection.retry()
           },
         }

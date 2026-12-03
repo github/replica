@@ -208,19 +208,30 @@ describe("browser prototype preview", () => {
     })
   })
 
-  it("uses the generic browser title when neither the request nor the canvas has a name", async () => {
+  it("uses the generic browser title when the canvas name is absent or invalid for the browser", async () => {
     await withBrowserCanvas(async ({ context, canvas, launched, token }) => {
-      const unnamed = await createCanvasContext({
-        prototypeUrl: context.normalizedUrl,
-        repositoryPath: context.repositoryPath,
-        sessionWorkspacePath: context.sessionWorkspacePath,
-      })
-      await canvas.setContext(unnamed)
-      assert.equal((await openPreview(canvas, token, { url: unnamed.normalizedUrl })).status, 200)
-      const { url } = await followLaunch(launched[0])
-      const page = await fetch(url)
-      assert.equal(page.status, 200)
-      assert.match(await page.text(), /<title>Replica prototype<\/title>/)
+      const prototypeUrl = context.normalizedUrl
+      const invalidTitle = "Design\tReview"
+      for (const name of [undefined, invalidTitle]) {
+        const selected = await createCanvasContext({
+          prototypeUrl,
+          name,
+          repositoryPath: context.repositoryPath,
+          sessionWorkspacePath: context.sessionWorkspacePath,
+        })
+        await canvas.setContext(selected)
+        if (name) {
+          assert.equal(rendererConfig(await (await fetch(canvas.url)).text()).name, name)
+          const launchCount = launched.length
+          assert.equal((await openPreview(canvas, token, { url: prototypeUrl, name })).status, 422)
+          assert.equal(launched.length, launchCount)
+        }
+        assert.equal((await openPreview(canvas, token, { url: prototypeUrl })).status, 200)
+        const { url } = await followLaunch(launched.at(-1))
+        const page = await fetch(url)
+        assert.equal(page.status, 200)
+        assert.match(await page.text(), /<title>Replica prototype<\/title>/)
+      }
     })
   })
 
