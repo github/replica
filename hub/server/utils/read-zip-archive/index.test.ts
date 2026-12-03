@@ -19,7 +19,7 @@ describe("readZipArchive", () => {
     ])
 
     expect(
-      readZipArchive(archive, limits).map(({ name, bytes }) => [name, bytes.toString()]),
+      readZipArchive(archive, limits).map(({ name, read }) => [name, read().toString()]),
     ).toEqual([
       ["dist/index.html", "<h1>Hi</h1>"],
       ["templates.json", "{}"],
@@ -78,7 +78,8 @@ describe("readZipArchive", () => {
 
     const corrupted = createZipArchive([{ name: "dist/a", bytes: "abc", method: 0 }])
     corrupted[30 + "dist/a".length] = "z".charCodeAt(0)
-    expect(() => readZipArchive(corrupted, limits)).toThrow("checksum")
+    const [entry] = readZipArchive(corrupted, limits)
+    expect(() => entry!.read()).toThrow("checksum")
 
     expect(() => readZipArchive(Buffer.from("not a zip archive at all"), limits)).toThrow(
       ZipArchiveError,
@@ -95,7 +96,8 @@ describe("readZipArchive", () => {
     const archive = createZipArchive([{ name: "dist/a", bytes: "x".repeat(500) }])
     const central = archive.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))
     archive.writeUInt32LE(10, central + 24)
-    expect(() => readZipArchive(archive, limits)).toThrow(ZipArchiveError)
+    const [entry] = readZipArchive(archive, limits)
+    expect(() => entry!.read()).toThrow(ZipArchiveError)
   })
 
   it("rejects an entry whose record lies inside another entry's data", () => {

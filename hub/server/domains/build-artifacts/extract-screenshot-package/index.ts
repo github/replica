@@ -1,4 +1,9 @@
-import { distDigestPattern, pngSignature, screenshotPathPattern } from "../constants.ts"
+import {
+  distDigestPattern,
+  maximumScreenshotPackageBytes,
+  pngSignature,
+  screenshotPathPattern,
+} from "../constants.ts"
 import { BuildPackageError } from "../errors.ts"
 import { readZipPackage } from "../read-zip-package/index.ts"
 import type { BuildPackageFile } from "../types.ts"
@@ -27,7 +32,10 @@ function readManifest(bytes: Buffer | undefined) {
 
 /** Validates a replica-screenshots-v1 ZIP and returns the dist digest it depicts. */
 export function extractScreenshotPackage(archive: Buffer) {
-  const entries = readZipPackage(archive)
+  const entries = readZipPackage(archive, maximumScreenshotPackageBytes).map(({ path, read }) => ({
+    path,
+    bytes: read(),
+  }))
   const distDigest = readManifest(entries.find((entry) => entry.path === "screenshots.json")?.bytes)
   const files: BuildPackageFile[] = []
   for (const { path, bytes } of entries) {

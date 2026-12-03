@@ -8,7 +8,7 @@ import { temporaryDirectory } from "../../test/temporary-directory/index.mjs"
 import { writePng } from "../../test/write-png/index.mjs"
 
 import { digestDistPackage } from "../digest-dist-package/index.mjs"
-import { MAX_PACKAGE_BYTES, MAX_SCREENSHOT_BYTES } from "../constants.mjs"
+import { MAX_SCREENSHOT_PACKAGE_BYTES, MAX_SCREENSHOT_BYTES } from "../constants.mjs"
 
 import { createScreenshotPackage } from "./index.mjs"
 
@@ -129,7 +129,7 @@ describe("createScreenshotPackage()", () => {
       }
 
       const result = await createScreenshotPackage(screenshots, dist, output)
-      assert.equal(result.bytes + manifestBytes, MAX_PACKAGE_BYTES)
+      assert.equal(result.bytes + manifestBytes, MAX_SCREENSHOT_PACKAGE_BYTES)
       await writeSizedPng(
         names[0][0],
         names[0][1],
