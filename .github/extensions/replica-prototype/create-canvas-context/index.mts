@@ -200,6 +200,13 @@ export async function resolveRepository(hint: unknown, repositoryPath: string) {
   return repository ?? checkoutRepository
 }
 
+export function verifiedLocalRepositoryHint(hint: unknown, repositoryPath: string) {
+  const repository = parseRepository(hint)
+  return repository && isLocalRepositoryCheckout(repository, path.resolve(repositoryPath))
+    ? repository
+    : undefined
+}
+
 function isLocalRepositoryCheckout(repository: string | null, repositoryPath: string) {
   const localRoot = path.dirname(repositoryPath)
   return (
@@ -210,12 +217,16 @@ function isLocalRepositoryCheckout(repository: string | null, repositoryPath: st
 }
 
 function normalizeRepository(value: unknown) {
-  if (value == null) {
-    return null
-  }
-  if (typeof value !== "string") {
+  if (value == null) return null
+  const repository = parseRepository(value)
+  if (!repository) {
     throw new Error("repository must use GitHub owner/name format.")
   }
+  return repository
+}
+
+function parseRepository(value: unknown) {
+  if (typeof value !== "string") return null
   const parts = value.split("/")
   const [owner, name] = parts
   if (
@@ -229,7 +240,7 @@ function normalizeRepository(value: unknown) {
     !/^[a-z0-9-]+$/i.test(owner) ||
     !/^[a-z0-9_.-]+$/i.test(name)
   ) {
-    throw new Error("repository must use GitHub owner/name format.")
+    return null
   }
 
   return value.toLowerCase()

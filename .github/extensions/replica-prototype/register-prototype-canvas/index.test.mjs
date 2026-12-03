@@ -143,6 +143,35 @@ async function readRenderer(url) {
   return { config, headers: { "X-Replica-Canvas-Token": config.token } }
 }
 
+async function withLocalCheckout(t, run) {
+  await withContext(async (context) => {
+    function fixtureHome() {
+      return context.sessionWorkspacePath
+    }
+    t.mock.method(os, "homedir", fixtureHome)
+    if (process.platform === "win32") {
+      const directory = path.join(fixtureHome(), ".config", "replica", "dev-servers")
+      const stat = fs.stat
+      async function statFixture(file, ...args) {
+        const info = await stat(file, ...args)
+        if (file === directory) info.mode &= ~0o077
+        return info
+      }
+      const mockedStat = t.mock.method(fs, "stat", statFixture)
+      syncBuiltinESMExports()
+      t.after(function restoreStat() {
+        mockedStat.mock.restore()
+        syncBuiltinESMExports()
+      })
+    }
+
+    const repositoryPath = path.join(context.repositoryPath, ".local", "prototypes", "demo")
+    await mkdir(repositoryPath, { recursive: true })
+    execFileSync("git", ["init", "-q", "-b", "prototype"], { cwd: repositoryPath })
+    await run({ ...context, repositoryPath })
+  })
+}
+
 describe("registerPrototypeCanvas()", () => {
   it("retains context for flag-only reopen but drops stale target hints for an explicit URL", async () => {
     await withContext(async (context) => {
@@ -1877,32 +1906,10 @@ esac
   })
 
   it("keeps the renderer and local repository through a server restart", async (t) => {
-    await withContext(async (context) => {
-      function fixtureHome() {
-        return context.sessionWorkspacePath
-      }
-      t.mock.method(os, "homedir", fixtureHome)
-      if (process.platform === "win32") {
-        const directory = path.join(fixtureHome(), ".config", "replica", "dev-servers")
-        const stat = fs.stat
-        async function statFixture(file, ...args) {
-          const info = await stat(file, ...args)
-          if (file === directory) info.mode &= ~0o077
-          return info
-        }
-        const mockedStat = t.mock.method(fs, "stat", statFixture)
-        syncBuiltinESMExports()
-        t.after(function restoreStat() {
-          mockedStat.mock.restore()
-          syncBuiltinESMExports()
-        })
-      }
-
-      const repositoryPath = path.join(context.repositoryPath, ".local", "prototypes", "demo")
+    await withLocalCheckout(t, async (context) => {
+      const { repositoryPath } = context
       const repository = "local/demo"
       const connection = prototypeConnection(context.sessionWorkspacePath, repositoryPath)
-      await mkdir(repositoryPath, { recursive: true })
-      execFileSync("git", ["init", "-q", "-b", "prototype"], { cwd: repositoryPath })
       await writeFile(
         path.join(repositoryPath, "package.json"),
         JSON.stringify({ scripts: { dev: "vite" } }),
@@ -1915,7 +1922,7 @@ esac
       const port = preview.address().port
       const prototypeUrl = `http://127.0.0.1:${port}/#/actions`
       const prompts = []
-      const canvas = await register({ ...context, repositoryPath }, prompts, checkPrototypeServer)
+      const canvas = await register(context, prompts, checkPrototypeServer)
       const openContext = {
         instanceId: "server-lifecycle",
         sessionId: "test-session",
@@ -2193,6 +2200,88 @@ esac
       }
     })
   })
+
+  for (const [label, savedRepository, savedDiscovered, expectedRepository] of [
+    [
+      "keeps the matching local repository when discovery rejects a saved preview",
+      "local/demo",
+      false,
+      "local/demo",
+    ],
+    [
+      "keeps the matching local repository when a verified saved server stops",
+      "local/demo",
+      true,
+      "local/demo",
+    ],
+    [
+      "does not reuse a saved local repository from a different checkout",
+      "local/other",
+      false,
+      null,
+    ],
+  ]) {
+    it(label, async (t) => {
+      await withLocalCheckout(t, async (context) => {
+        const savedUrl = "http://127.0.0.1:5173/saved"
+        const selectedUrl = "http://127.0.0.1:4321/selected?view=preview#ready"
+        const connection = prototypeConnection(context.sessionWorkspacePath, context.repositoryPath)
+        const saved = {
+          prototypeUrl: savedUrl,
+          repository: savedRepository,
+          branch: savedDiscovered ? "prototype" : "previous-branch",
+          commitSha: "a".repeat(40),
+        }
+        await connection.save(saved)
+        const canvas = await register(
+          context,
+          [],
+          async (url) =>
+            url === savedUrl
+              ? { available: false, message: "Prototype server unavailable." }
+              : { available: true },
+          {},
+          () => {},
+          async () => ({
+            servers: [selectedUrl, ...(savedDiscovered ? [savedUrl] : [])].map((url) => ({
+              url,
+              command: "node",
+              pid: 123,
+            })),
+            warnings: [],
+          }),
+        )
+        const ctx = {
+          instanceId: "replacement-preview",
+          sessionId: "test-session",
+          session: { workingDirectory: context.repositoryPath },
+        }
+        try {
+          const opened = await canvas.open(ctx)
+          assert.equal(opened.status, "Ready to connect")
+          const { config, headers } = await readRenderer(opened.url)
+          assert.equal(config.prototypeUrl, null)
+          assert.deepEqual(await connection.read(), saved)
+
+          const response = await fetch(new URL("/api/server/connect", opened.url), {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ url: selectedUrl }),
+          })
+          assert.equal(response.status, 200)
+          assert.equal((await readRenderer(opened.url)).config.prototypeUrl, selectedUrl)
+          const state = await (await fetch(new URL("/api/state", opened.url))).json()
+          assert.equal(state.stats.repository, expectedRepository)
+          assert.deepEqual(await connection.read(), {
+            prototypeUrl: selectedUrl,
+            ...(expectedRepository ? { repository: expectedRepository } : {}),
+          })
+        } finally {
+          await canvas.onClose(ctx)
+        }
+      })
+    })
+  }
 
   it("keeps an explicit connection when an older saved preview check finishes", async () => {
     await withContext(async (context) => {

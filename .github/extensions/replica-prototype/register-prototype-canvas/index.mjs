@@ -2,6 +2,7 @@ import {
   createCanvasContext,
   currentCanvasContext,
   resolveRepository,
+  verifiedLocalRepositoryHint,
 } from "../create-canvas-context/index.mjs"
 import { checkPrototypeServer } from "../check-prototype-server/index.mjs"
 import { discoverPrototypeServers } from "../discover-prototype-servers/index.mjs"
@@ -1009,6 +1010,7 @@ export async function registerPrototypeCanvas(
             contextOptions.repositoryPath,
           )
           let input = suppliedInput
+          let shellInput = suppliedInput
           const restoringConnection = !suppliedInput.prototypeUrl && existing?.kind !== "prototype"
           const previousContext = existing?.context
           const previousIntent = existing?.connectionIntent
@@ -1031,6 +1033,10 @@ export async function registerPrototypeCanvas(
           }
           let rejectedSavedConnection = false
           if (restoringConnection && input.prototypeUrl) {
+            const repository =
+              suppliedInput.repository ??
+              verifiedLocalRepositoryHint(input.repository, repositoryPath)
+            if (repository !== undefined) shellInput = { ...suppliedInput, repository }
             const origin = new URL(input.prototypeUrl).origin
             let matches = false
             try {
@@ -1040,7 +1046,7 @@ export async function registerPrototypeCanvas(
               console.error("Could not verify the saved prototype server.")
             }
             if (!matches) {
-              input = suppliedInput
+              input = shellInput
               rejectedSavedConnection = true
             }
           }
@@ -1121,11 +1127,11 @@ export async function registerPrototypeCanvas(
             }
           }
           try {
+            if (restoringConnection && entry.kind === "missing")
+              entry.input = input.prototypeUrl ? shellInput : input
             if (rejectedSavedConnection) entry.rejectSavedConnection()
             if (input.prototypeUrl) {
               await activatePrototype(entry, input, false, restoringConnection)
-            } else if (entry.kind === "missing") {
-              entry.input = input
             }
             return openResult(entry)
           } catch (error) {
