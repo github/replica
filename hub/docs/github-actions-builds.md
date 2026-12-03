@@ -131,7 +131,7 @@ The API reuses one import queue client until shutdown. The route enqueues before
 One Build exists per prototype identity and commit. Each pass is idempotent:
 
 - Without a dist artifact, an in-progress run marks the Build `running`; a completed run fails it with the run conclusion.
-- With the newest unexpired `replica-build-v1` artifact, Hub downloads at most 160 MiB, validates and extracts up to 150 MiB of package files, writes files to [artifact storage](artifact-storage.md), and commits the successful Build with its `distDigest` and artifact records in one transaction.
+- With the newest unexpired `replica-build-v1` artifact, Hub downloads at most 260 MiB, validates up to 250 MiB of package files, writes files to [artifact storage](artifact-storage.md), and commits the successful Build with its `distDigest` and artifact records in one transaction.
 - Invalid, expired, or oversized packages fail the Build with a summary. Network, storage, and database errors throw so the job retries.
 - A successful Build is never re-imported, replaced, or deleted.
 
@@ -191,19 +191,26 @@ Deletion events are still recorded when received, rather than confirmed synchron
 
 Both packages use the same path, size, and entry-count limits as local Builds:
 
-| Content                        | Limit                       |
-| ------------------------------ | --------------------------- |
-| Each static file               | 100 MiB (104,857,600 bytes) |
-| All uncompressed `dist/` files | 100 MiB                     |
-| Each screenshot                | 25 MiB                      |
-| All extracted package files    | 150 MiB                     |
-| Downloaded ZIP                 | 160 MiB                     |
+| Content                                   | Limit                       |
+| ----------------------------------------- | --------------------------- |
+| Each static file                          | 100 MiB (104,857,600 bytes) |
+| All uncompressed `dist/` files            | 200 MiB                     |
+| Files and directories in `dist/`          | 2,000                       |
+| Each screenshot                           | 25 MiB                      |
+| Extracted `replica-build-v1` files        | 250 MiB                     |
+| Extracted `replica-screenshots-v1` files  | 150 MiB                     |
+| Downloaded `replica-build-v1` ZIP         | 260 MiB                     |
+| Downloaded `replica-screenshots-v1` ZIP   | 160 MiB                     |
+
+The `replica-build-v1` limit leaves room for `templates.json` and for screenshots that inline-screenshot workflows package with `dist/`. The build action enforces the same limits before upload, so output that passes the action fits what Hub imports.
 
 A separate data asset must leave room for `index.html` and the rest of the app within the total `dist/` budget. Package validation also enforces path, entry-count, and archive protections. The build action rejects `dist/` paths that Hub would refuse during import, naming the file: a `.replica-internal` segment, which Hub reserves, or a path longer than 2,043 bytes. Hub limits package entry names, including the `dist/` prefix, to 2,048 bytes.
 
-Hub buffers the downloaded ZIP and extracted files in memory; storage writes also copy the current file to preserve its bytes during the write. Keep the default on-demand worker concurrency of one for the 1 GiB Azure runtime. Additional concurrent imports need memory headroom. The [preview layer](build-previews.md#file-behavior) bounds buffered responses across concurrent HTTP requests independently of worker concurrency.
+When output breaks a limit, the action step fails with one GitHub Actions error annotation instead of a stack trace. A total-size failure shows the total and the limit in MiB, the ten largest files, the largest folders, and what usually helps: turning off source maps, compressing media, or correcting `output-directory`. File-count, single-file, and path failures name the file or the folders with the most files. The size report ends by repeating how much to remove, so shortened logs keep the numbers. Local Builds show the same messages as plain text. Re-run the job with debug logging to also print the internal stack trace.
 
-To publish larger files, run Hub with this limit and update every selected workflow's Replica publish, screenshots, and optional build actions to the same reviewed revision containing it. Older action pins retain their earlier limits. Updating Replica alone neither deploys Hub nor changes downstream workflow references.
+Hub buffers the downloaded ZIP in memory but extracts one file at a time: it checks and hashes every file before storing anything, then extracts each file again as it writes it. Storage writes also copy the current file to preserve its bytes during the write. An import therefore holds the ZIP plus about twice the largest file, rather than the ZIP plus every extracted file. Downloads with a declared length fill one buffer instead of collecting chunks and copying them. Private preview publication and public-share export hold one Build's `dist/` files at a time. Keep the default on-demand worker concurrency of one for the 1 GiB Azure runtime. Additional concurrent imports need memory headroom. The [preview layer](build-previews.md#file-behavior) bounds buffered responses across concurrent HTTP requests independently of worker concurrency.
+
+To use these limits, run a Hub that includes them and update every selected workflow's Replica publish, screenshots, and optional build actions to the same reviewed revision. Older action pins keep their earlier limits. Updating Replica alone neither deploys Hub nor changes downstream workflow references.
 
 ## Screenshots
 

@@ -492,6 +492,7 @@ describe("createApp()", () => {
       applicationOrigin: "https://hub.example.com",
       previewBaseOrigin: "https://preview.example.com",
       maximumDays: 7,
+      isEnabled: vi.fn(),
       getSettings: vi.fn(),
       changeSettings: vi.fn(),
       listLinks: vi.fn(),

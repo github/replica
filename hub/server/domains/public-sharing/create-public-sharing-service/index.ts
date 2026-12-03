@@ -241,16 +241,20 @@ export async function createPublicSharingService(
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       )
     },
-    async listLinks(prototypeId, approval) {
+    async isEnabled() {
+      if (!allowedByDeployment) return false
+      return Boolean((await getSharingSetting(database, key))?.publicSharingEnabled)
+    },
+    async listLinks(prototypeId, approval, page) {
       const records = hosted
         ? await database.$transaction(async (transaction) => {
             if (!allowedByDeployment) {
               throw new PublicSharingError("disabled", "Public sharing is disabled.")
             }
             await lockHostedSharingApproval(transaction, approval, { prototypeId })
-            return listShareLinks(transaction, prototypeId, true)
+            return listShareLinks(transaction, prototypeId, true, page)
           })
-        : await listShareLinks(database, prototypeId)
+        : await listShareLinks(database, prototypeId, false, page)
       return records.map(presentLink)
     },
     async createLink(input) {

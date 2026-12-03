@@ -68,21 +68,59 @@ describe("validateBuildOutput()", () => {
 
     await assert.rejects(
       validateBuildOutput(root),
-      /Build output file must be no larger than 104857600 bytes: index\.html has 104857601 bytes\./,
+      new Error(
+        "Build output file index.html is 100.1 MiB, more than the 100 MiB Hub accepts for one file. Compress or split it, or load it from another host.",
+      ),
     )
   })
 
-  it("retains the 100 MiB aggregate limit for individually allowed files", async () => {
+  it("accepts 200 MiB of output and explains one additional byte", async () => {
     const root = await buildRoot()
     await writeFile(path.join(root, "dist", "index.html"), "hi")
-    const asset = path.join(root, "dist", "data.bin")
-    await writeFile(asset, "")
-    await truncate(asset, 100 * 1024 * 1024 - 1)
+    await writeFile(path.join(root, "dist", "assets", "app.js.map"), "")
+    await truncate(path.join(root, "dist", "assets", "app.js.map"), 100 * 1024 * 1024)
+    await writeFile(path.join(root, "dist", "video.mp4"), "")
+    await truncate(path.join(root, "dist", "video.mp4"), 100 * 1024 * 1024 - 2)
 
+    assert.equal((await validateBuildOutput(root)).bytes, 200 * 1024 * 1024)
+
+    await truncate(path.join(root, "dist", "video.mp4"), 100 * 1024 * 1024 - 1)
     await assert.rejects(
       validateBuildOutput(root),
-      /Build output files must total no more than 104857600 bytes; found 104857601\./,
+      new Error(
+        [
+          'Build output in "dist" is 200.1 MiB, more than the 200 MiB Hub accepts.',
+          "Largest files:",
+          "     100 MiB  assets/app.js.map",
+          "     100 MiB  video.mp4",
+          "     2 bytes  index.html",
+          "Largest folders:",
+          "     100 MiB  assets/",
+          "To reduce it:",
+          "  - Turn off source maps (*.map, 100 MiB) for prototype builds.",
+          "  - Compress or resize large images and video, or load them from another host.",
+          '  - Check that "dist" contains only the built app, not dependencies or source files.',
+          "Remove at least 1 byte to fit the 200 MiB limit; the output is 200.1 MiB.",
+        ].join("\n"),
+      ),
     )
+  })
+
+  it("lists only the ten largest files in a size explanation", async () => {
+    const root = await buildRoot()
+    for (let index = 0; index < 12; index += 1) {
+      await writeFile(
+        path.join(root, "dist", "assets", `chunk-${index}.js`),
+        "x".repeat(index + 100),
+      )
+    }
+
+    const error = await validateBuildOutput(root, { maxTotalBytes: 10 }).catch((value) => value)
+
+    const listed = error.message.split("\n").filter((line) => line.includes("chunk-"))
+    assert.equal(listed.length, 10)
+    assert.match(listed[0], /111 bytes {2}assets\/chunk-11\.js$/)
+    assert.match(listed[9], /102 bytes {2}assets\/chunk-2\.js$/)
   })
 
   it("rejects symbolic links", async () => {
@@ -155,7 +193,7 @@ describe("validateBuildOutput()", () => {
     await writeFile(path.join(entryRoot, "dist", "extra.txt"), "x")
     await assert.rejects(
       validateBuildOutput(entryRoot, { maxEntries: 2 }),
-      new Error("Build output contains more than 2 files and directories."),
+      /Build output in "dist" has more than 2 files and folders\.\nFolders with the most files counted so far:\n.*\(top level\)\nCheck that "dist" contains only the built app/,
     )
 
     const depthRoot = await buildRoot()
@@ -168,14 +206,16 @@ describe("validateBuildOutput()", () => {
     const fileRoot = await buildRoot()
     await assert.rejects(
       validateBuildOutput(fileRoot, { maxFileBytes: 14 }),
-      new Error("Build output file must be no larger than 14 bytes: index.html has 15 bytes."),
+      new Error(
+        "Build output file index.html is 15 bytes, more than the 14 bytes Hub accepts for one file. Compress or split it, or load it from another host.",
+      ),
     )
 
     const totalRoot = await buildRoot()
     await writeFile(path.join(totalRoot, "dist", "extra.txt"), "x")
     await assert.rejects(
       validateBuildOutput(totalRoot, { maxTotalBytes: 15 }),
-      new Error("Build output files must total no more than 15 bytes; found 16."),
+      /Build output in "dist" is 16 bytes, more than the 15 bytes Hub accepts\./,
     )
   })
 

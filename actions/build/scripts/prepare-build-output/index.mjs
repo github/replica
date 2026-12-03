@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
 import { normalizeBasePath } from "../normalize-base-path/index.mjs"
 import { validateBuildOutput } from "../validate-build-output/index.mjs"
+import { runActionScript } from "../run-action-script/index.mjs"
 
 /** Copies a safe workspace-relative website into the package's fixed dist layout. */
 export async function prepareBuildOutput(root, outputDirectory, destination, basePath = "/") {
@@ -82,13 +83,15 @@ export async function prepareBuildOutput(root, outputDirectory, destination, bas
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const result = await prepareBuildOutput(
-    requiredPathArgument("root"),
-    requiredPathArgument("output-directory", { resolve: false }),
-    requiredPathArgument("output"),
-    process.argv.includes("--base-path")
-      ? requiredPathArgument("base-path", { resolve: false })
-      : undefined,
-  )
-  console.log(`Prepared dist/: ${result.files.length} files, ${result.bytes} bytes.`)
+  await runActionScript(async () => {
+    const result = await prepareBuildOutput(
+      requiredPathArgument("root"),
+      requiredPathArgument("output-directory", { resolve: false }),
+      requiredPathArgument("output"),
+      process.argv.includes("--base-path")
+        ? requiredPathArgument("base-path", { resolve: false })
+        : undefined,
+    )
+    console.log(`Prepared dist/: ${result.files.length} files, ${result.bytes} bytes.`)
+  })
 }

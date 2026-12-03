@@ -15,7 +15,8 @@ async function run(
   await new Promise<void>((resolve, reject) => {
     const child = spawn(command, arguments_, {
       stdio: ["ignore", "pipe", "pipe"],
-      env: process.env,
+      // Action scripts print plain-text failures, not workflow commands, outside GitHub Actions.
+      env: { ...process.env, GITHUB_ACTIONS: undefined },
       detached: process.platform !== "win32",
     })
     let output = ""

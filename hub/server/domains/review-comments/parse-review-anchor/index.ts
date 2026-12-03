@@ -1,12 +1,15 @@
 import { z } from "zod"
 
+import { isWellFormedText } from "../../../utils/is-well-formed-text/index.ts"
 import { ReviewCommentError } from "../errors.ts"
 import type { ReviewAnchor } from "../types.ts"
 
 function byteString(maximumBytes: number, required = false, prefix?: string) {
   return z.string().superRefine((value, context) => {
     if (required && !value.trim()) context.addIssue({ code: "custom", message: "cannot be blank" })
-    if (value.includes("\0")) context.addIssue({ code: "custom", message: "cannot contain NUL" })
+    if (!isWellFormedText(value)) {
+      context.addIssue({ code: "custom", message: "must be well-formed text without NUL" })
+    }
     if (Buffer.byteLength(value, "utf8") > maximumBytes) {
       context.addIssue({ code: "custom", message: `must be ${maximumBytes} UTF-8 bytes or fewer` })
     }
