@@ -3,12 +3,13 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import {
   activeDetail,
   activeId,
-  checkoutEvidence,
+  dateErrorEvidence,
   learningsPageData as data,
   learningsPath,
+  pickupEvidence,
   rejectedDetail,
+  roomEvidence,
   showing,
-  signupEvidence,
   suggestionDetail,
 } from "@/storybook/fixtures/learnings"
 import { keepFormsLocal } from "@/storybook/keep-forms-local"
@@ -38,24 +39,24 @@ export const SuggestionWithOpposingEvidence: Story = {
       ...data,
       library: showing({
         ...suggestionDetail,
-        guidance: "Make every form readable and give it a single primary action.",
+        guidance: "When a value is invalid, say which field to fix and why, next to the field.",
         replaces: [
           {
-            id: activeId,
-            content: "Use one primary button per form, labeled with the action it takes.",
+            id: "mem_field_borders",
+            content: "Mark a field with a red border when its value is invalid.",
           },
         ],
-        evidence: [{ ...signupEvidence, body: null }, checkoutEvidence],
+        evidence: [{ ...dateErrorEvidence, body: null }, pickupEvidence],
         contradictions: [
           {
-            eventId: "ev_opposing_labels",
+            eventId: "ev_opposing_border",
             commentId: 142,
-            body: "The existing visible labels already explain these fields.",
+            body: "The red border already shows which date is wrong.",
             authorLogin: "octocat",
             authorAvatarUrl: null,
-            prototypeName: "Signup flow",
+            prototypeName: "Boarding reservation",
             prototypePath: "/repositories/2001/prototypes/13",
-            createdAt: "2026-10-03T10:00:00Z",
+            createdAt: "2026-11-20T10:00:00Z",
           },
         ],
         otherContradictions: "1 more conflicting evidence source that Hub cannot show here",
@@ -94,15 +95,15 @@ const suggestedUpdate: LearningDetail = {
   ...activeDetail,
   updates: [
     {
-      id: "upd_two_equal_actions",
-      issue: "The rule did not say which button wins when a form has two equal actions.",
+      id: "upd_small_screens",
+      issue: "The rule did not cover small screens, so the step names wrapped on a phone.",
       title: null,
       content:
-        "Use one primary button for each form, labeled with the action it takes.\nWhen two actions are equal, make the one that moves the user forward primary.",
-      reasoning: "Builds with two equal actions kept making both buttons primary.",
+        "Show a step indicator at the top of any flow with more than one step.\nOn small screens, show only the current step's number and name.",
+      reasoning: "Builds checked on a phone kept squeezing every step name into one row.",
       support: [
-        { label: "Signup, Build 4", path: "/repositories/2001/prototypes/18?build=4" },
-        { label: "Signup, Build 6", path: "/repositories/2001/prototypes/18?build=6" },
+        { label: "Pickup scheduling, Build 4", path: "/repositories/2001/prototypes/17?build=4" },
+        { label: "Pickup scheduling, Build 6", path: "/repositories/2001/prototypes/17?build=6" },
       ],
     },
   ],
@@ -128,16 +129,16 @@ export const EarlierGuidance: Story = {
         earlierGuidance: [
           {
             version: 2,
-            title: "Use one primary button per form",
-            guidance: "Use one primary button per form.",
+            title: "Show progress when a flow has several steps",
+            guidance: "Show progress when a flow has several steps.",
             outcomes: [
               {
                 id: "score-old",
                 result: "concern",
                 reviewerConfirmed: false,
-                summary: "The button said Submit, so the rule did not help name it.",
-                buildLabel: "Checkout, Build 9",
-                buildPath: "/repositories/2001/prototypes/17?build=9",
+                summary: "The page showed a percentage bar, which did not name the steps.",
+                buildLabel: "Boarding reservation, Build 9",
+                buildPath: "/repositories/2001/prototypes/13?build=9",
                 evaluatedAt: "2026-10-04T10:00:00Z",
                 beforeScreenshotUrl: null,
                 afterScreenshotUrl: null,
@@ -185,13 +186,10 @@ export const Rejected: Story = {
       ...data,
       library: showing({
         ...rejectedDetail,
-        replaces: [{ id: "mem_link_target", content: "Open external links in a new tab." }],
-        contradictions: [
-          {
-            ...checkoutEvidence,
-            body: "After opening the receipt I couldn't use Back to return to checkout.",
-          },
+        replaces: [
+          { id: "mem_last_room", content: "Preselect the room a guest booked last time." },
         ],
+        contradictions: [roomEvidence],
         otherContradictions: "1 more conflicting evidence source that Hub cannot show here",
       }),
     },
@@ -256,7 +254,9 @@ export const SharedFromAnotherRepository: Story = {
       library: showing({
         ...activeDetail,
         id: "mem_shared",
-        source: "github/design-guidelines",
+        title: "Use the brand serif for headings",
+        guidance: "Set every heading in the Clover House serif so pages match the brand.",
+        source: "github/clover-house-brand",
         facts: [
           "Shared by @mona on October 7, 2026",
           "Agents in this repository don't get shared learnings yet.",

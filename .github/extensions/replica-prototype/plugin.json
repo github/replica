@@ -8,5 +8,10 @@
   },
   "repository": "https://github.com/github/replica",
   "license": "MIT",
-  "keywords": ["replica", "prototype", "copilot-canvas", "publishing"]
+  "keywords": ["replica", "prototype", "copilot-canvas", "publishing"],
+  "extensions": {
+    "com.github.copilot": {
+      "logo": "logo.svg"
+    }
+  }
 }
