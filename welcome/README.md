@@ -6,7 +6,7 @@ A small local page that helps people start with Replica. It offers three paths a
 2. **Run Hub locally** follows [Hub development](../hub/docs/development.md) to run Hub with local developer sign-in.
 3. **Deploy Hub to Azure** follows the [Azure installation](../infrastructure/README.md) guide and its install wizard.
 
-Each prompt names absolute paths in this checkout, so the agent can read the real guides and run their commands. The page uses Replica's brand mark and follows your system's light or dark theme.
+Each prompt names this checkout's absolute path and the guides inside it, so the agent can read them and run their commands. The page uses Replica's brand mark and follows your system's light or dark theme.
 
 ## Run it
 
@@ -29,6 +29,18 @@ Pick where prompts go with the **Send prompts to** control. The page remembers y
 | Copilot CLI | Writes the prompt to a private temporary file and opens a terminal script that runs `copilot -i <prompt>` in this checkout. The script deletes the temporary files once it reads the prompt. Copilot CLI starts working on the prompt right away. | Tests run the generated script against a stub `copilot` and confirm it receives the exact prompt in this checkout. Opens Terminal on macOS, and the first available of `x-terminal-emulator`, `gnome-terminal`, `konsole`, or `xterm` on Linux. |
 
 On native Windows, the page can open the Copilot app. For VS Code and Copilot CLI, choose **Other agent** and paste the copied prompt.
+
+## Checkouts and branches
+
+Welcome records the branch checked out when it starts, and each prompt bases new work on that branch. The agent fetches the branch's upstream and starts from it when the local branch is only behind. Prompts never stash, reset, discard, or commit existing changes, and never switch the current checkout's branch.
+
+| Action | Where the agent works |
+| --- | --- |
+| Create a prototype | The current checkout, fast-forwarded, when it's clean and on that branch. Otherwise, a temporary detached worktree that it removes afterward. The starter is copied to a new folder, so nothing is saved in either checkout. |
+| Run Hub locally | A new `hub-local` worktree beside the checkout. It keeps Hub's `.env`, local prototypes, and data, so the agent doesn't remove it. |
+| Deploy Hub to Azure | The current checkout when `infrastructure/.local/` already has saved installations. Otherwise, a new `hub-deploy` worktree. The wizard saves configuration and Terraform working files there, so it must be kept for as long as the installation exists. |
+
+The Copilot app link doesn't name a repository. If it did, the app would create its own worktree, and archiving that session would remove the worktree with Hub's local data or the deployment files.
 
 ## Safety
 
