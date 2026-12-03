@@ -166,10 +166,7 @@ are findings, not reasons to change drivers. If fallback is unavailable, report
 those checks as unverified rather than installing tools or claiming a pass.
 The optional `agent-browser` CLI follows the shared workflow's narrower policy.
 
-Existing automated test suites, CI and build-artifact capture keep their
-configured drivers: they run without the Copilot canvas host. Canvas-first
-applies to interactive agent work and does not replace reproducible headless
-pipelines.
+Existing automated test suites, CI and build-artifact capture keep their configured drivers: they run without the Copilot canvas host. Canvas-first applies to interactive agent work and does not replace reproducible headless pipelines.
 
 ## Setup and prototype work
 

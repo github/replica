@@ -27,15 +27,7 @@ file. Offer `setup-skills` to author or refresh context under the shared
 resolution rules. Do not invoke it automatically.
 Install the complete bundle for shared resolution and centralized templates.
 
-`PRODUCT-DESIGN.md` owns scenario/state behavior and task priorities.
-`RESPONSIVE-DESIGN.md` owns widths and narrow-screen expectations. Link their
-relevant rules rather than duplicating them.
-Read current shared-owner guidance on every review. A link is not a frozen
-dependency or proof that the linked contents were approved together.
-Follow shared-owner links, evidence anchors and local documentation indexes.
-Read complete relevant sections. Preserve limitations and `proposed-default`
-labels, and do not treat approved proposals as verified policy. Report conflicts
-and task-blocking gaps, and continue supported independent checks.
+`PRODUCT-DESIGN.md` owns scenario/state behavior and task priorities. `RESPONSIVE-DESIGN.md` owns widths and narrow-screen expectations. Link their relevant rules rather than duplicating them. Read current shared-owner guidance on every review. A link is not a frozen dependency or proof that the linked contents were approved together. Follow shared-owner links, evidence anchors and local documentation indexes. Read complete relevant sections. Preserve limitations and `proposed-default` labels, and do not treat approved proposals as verified policy. Report conflicts and task-blocking gaps, and continue supported independent checks.
 
 ## Evidence preflight
 

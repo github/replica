@@ -46,11 +46,7 @@ major for confirmed failures under supported conditions, and minor for
 consistency or maintainability problems. A documented stricter consumer policy
 may apply. Missing evidence is manual, not a severity or a confirmed failure.
 
-Count each distinct problem once at its highest applicable severity, even when
-it affects multiple categories. Category status is separate: pass when all
-applicable checks were verified without a finding, fail for confirmed failures,
-and manual when evidence is incomplete. A category can fail and still have
-untested checks; list both.
+Count each distinct problem once at its highest applicable severity, even when it affects multiple categories. Category status is separate: pass when all applicable checks were verified without a finding, fail for confirmed failures, and manual when evidence is incomplete. A category can fail and still have untested checks; list both.
 
 ## Report
 

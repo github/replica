@@ -56,12 +56,7 @@ specific fix and verification step. Mark:
 - **Objective** for directly evidenced implementation or pattern mismatches.
 - **Subjective** for context-backed judgment about clarity or visual emphasis.
 
-Use high confidence for direct evidence, medium for a supported inference and
-needs human review for unresolved judgment. Subjective findings are normally
-warnings. Do not turn taste into failure without demonstrating a task barrier.
-Unresolved policy or missing evidence is untested, not a subjective rule.
-Keep `proposed-default` citations labelled, and never report a proposal
-deviation as a verified product-policy violation.
+Use high confidence for direct evidence, medium for a supported inference and needs human review for unresolved judgment. Subjective findings are normally warnings. Do not turn taste into failure without demonstrating a task barrier. Unresolved policy or missing evidence is untested, not a subjective rule. Keep `proposed-default` citations labelled, and never report a proposal deviation as a verified product-policy violation.
 
 Name context document paths, tested surface/states/viewports and evidence limitations.
 Report category counts separately from distinct findings, counting a repeated

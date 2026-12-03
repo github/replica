@@ -33,10 +33,7 @@ Distinguish tabs, breadcrumbs, side navigation, and action menus. Verify link ve
 
 ## Forms
 
-Find field, label, required, validation and error-summary APIs and patterns.
-Useful answers cover when invalid input is shown, how the error associates with
-the input, and how pending submission is represented. "TextInput exists" is
-insufficient.
+Find field, label, required, validation and error-summary APIs and patterns. Useful answers cover when invalid input is shown, how the error associates with the input, and how pending submission is represented. "TextInput exists" is insufficient.
 
 ## Feedback and messaging
 
