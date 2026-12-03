@@ -174,7 +174,7 @@ describe("createReviewCommentService()", () => {
     const service = createReviewCommentService(
       { $transaction: transaction } as unknown as Pick<PrismaClient, "$transaction" | "repository">,
       () => Promise.resolve(true),
-      { onDeleted, logger },
+      { redaction: { onDeleted, logger } },
     )
 
     await expect(

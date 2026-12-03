@@ -1,7 +1,6 @@
 import type { Logger } from "pino"
 
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client.ts"
-import { logger } from "../../../integrations/pino/index.ts"
 import { LearningExecutionBusyError } from "../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { recordReviewAnalyticsActivity } from "../../analytics/record-event/index.ts"
 import { classifyPrismaTransactionError } from "../../../integrations/prisma/classify-transaction-error/index.ts"
@@ -95,13 +94,16 @@ export function createReviewCommentService(
     repositoryId: string,
   ) => Promise<boolean>,
   options: {
-    logger?: Pick<Logger, "error">
+    redaction?: {
+      onDeleted: (input: {
+        repositoryId: string
+        commentId: number
+        actorLogin: string
+      }) => Promise<void>
+      // Redaction runs after the deletion commits, so its failure is logged rather than thrown.
+      logger: Pick<Logger, "error">
+    }
     deploymentReviewConsent?: boolean
-    onDeleted?: (input: {
-      repositoryId: string
-      commentId: number
-      actorLogin: string
-    }) => Promise<void>
     withDeleteLock?: <T>(operation: () => Promise<T>) => Promise<T>
     resolveMentions?: (
       input: ReviewMutationScope & { commentId?: number },
@@ -109,7 +111,6 @@ export function createReviewCommentService(
     ) => Promise<{ mentions: ReviewMentionRecipient[]; expectedBody?: string }>
   } = {},
 ): ReviewCommentService {
-  const log = options.logger ?? logger
   const repository = createReviewCommentRepository(database)
   function collaborators(input: ReviewMutationScope, mentions?: ReviewMentionRecipient[]) {
     return {
@@ -235,22 +236,25 @@ export function createReviewCommentService(
       }
       if (!result.ok) throw persistenceError(result.reason)
       const thread = serializeReviewCollaboration(result.value, input.actor.userId)
-      try {
-        await options.onDeleted?.({
-          repositoryId: input.repositoryId,
-          commentId: input.commentId,
-          actorLogin: input.actor.login,
-        })
-      } catch (error) {
-        // Scheduled recovery requeues redaction for deleted review comments.
-        log.error(
-          {
+      const { redaction } = options
+      if (redaction) {
+        try {
+          await redaction.onDeleted({
             repositoryId: input.repositoryId,
             commentId: input.commentId,
-            errorType: error instanceof Error ? error.name : "UnknownError",
-          },
-          "Learning redaction failed after the review comment was deleted.",
-        )
+            actorLogin: input.actor.login,
+          })
+        } catch (error) {
+          // Scheduled recovery requeues redaction for deleted review comments.
+          redaction.logger.error(
+            {
+              repositoryId: input.repositoryId,
+              commentId: input.commentId,
+              errorType: error instanceof Error ? error.name : "UnknownError",
+            },
+            "Learning redaction failed after the review comment was deleted.",
+          )
+        }
       }
       return thread
     },
