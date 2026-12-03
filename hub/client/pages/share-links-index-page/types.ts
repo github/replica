@@ -10,6 +10,7 @@ export interface ShareLinksIndexPageData extends PrototypeWorkspaceData {
   copiedLabel: string
   copyLabel: string
   deleteLabel: string
+  cancelLabel: string
   description: string
   externalHeading: string
   externalDescription: string

@@ -35,6 +35,8 @@ export interface ShareLinkItemProps {
   copyErrorLabel: string
   copyLabel: string
   deleteLabel: string
+  /** Dismisses the delete confirmation. */
+  cancelLabel: string
   openLabel: string
   canDelete?: boolean
   openInNewTab?: boolean

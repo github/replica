@@ -25,6 +25,7 @@ const meta = {
     copyErrorLabel: "Copy failed",
     copyLabel: "Copy link",
     deleteLabel: "Delete link",
+    cancelLabel: "Cancel",
     openLabel: "Open",
   },
   decorators: [
@@ -47,6 +48,17 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Expiring: Story = {}
+
+export const DeleteConfirmation: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Delete link" }))
+  },
+}
+
+export const DeleteConfirmationDark: Story = {
+  ...DeleteConfirmation,
+  globals: { colorMode: "night" },
+}
 
 export const Permanent: Story = {
   args: {

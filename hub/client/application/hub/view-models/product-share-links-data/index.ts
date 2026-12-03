@@ -125,6 +125,7 @@ export function productShareLinksData(
     copiedLabel: "Copied",
     copyLabel: "Copy link",
     deleteLabel: "Delete link",
+    cancelLabel: "Cancel",
     openLabel: "Open",
     description: "Share a published Build.",
     internalHeading: "Internal link",

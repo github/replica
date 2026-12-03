@@ -190,6 +190,7 @@ export function ShareLinksIndexPage({
               copyErrorLabel={data.copyErrorLabel}
               copyLabel={data.copyLabel}
               deleteLabel={data.deleteLabel}
+              cancelLabel={data.cancelLabel}
               openLabel={data.openLabel}
               canDelete={data.canManage !== false}
               openInNewTab={data.openInNewTab}

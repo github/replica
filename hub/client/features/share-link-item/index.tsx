@@ -1,6 +1,8 @@
 import { TrashIcon } from "@primer/octicons-react"
 import { Button, Text } from "@primer/react-brand"
+import { useRef, useState } from "react"
 
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { HubIconButton } from "@components/hub-icon-button"
 import { ShareLinkRow } from "@features/share-link-row"
 import { SharePasswordFields } from "@features/share-password-fields"
@@ -15,6 +17,7 @@ export function ShareLinkItem({
   copyErrorLabel,
   copyLabel,
   deleteLabel,
+  cancelLabel,
   openLabel,
   controlQuery = "",
   managementBuildNumber,
@@ -24,6 +27,10 @@ export function ShareLinkItem({
   passwordLabels,
   passwordDraftKey,
 }: ShareLinkItemProps) {
+  const deleteForm = useRef<HTMLFormElement>(null)
+  const deleteButton = useRef<HTMLButtonElement>(null)
+  const deleteConfirmed = useRef(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const hiddenFields = (
     <>
       <input type="hidden" name="control_query" value={controlQuery} />
@@ -55,15 +62,22 @@ export function ShareLinkItem({
 
       {canDelete && shareLink.canDelete !== false ? (
         <form
+          ref={deleteForm}
           action={shareLink.deletePath}
           method="post"
           onSubmit={(event) => {
-            if (!window.confirm(shareLink.deletePrompt)) event.preventDefault()
+            if (deleteConfirmed.current) {
+              deleteConfirmed.current = false
+              return
+            }
+            event.preventDefault()
+            setConfirmingDelete(true)
           }}
         >
           <input type="hidden" name="_method" value="delete" />
           {hiddenFields}
           <HubIconButton
+            ref={deleteButton}
             type="submit"
             icon={TrashIcon}
             aria-label={deleteLabel}
@@ -72,6 +86,20 @@ export function ShareLinkItem({
             disabled={busy}
           />
         </form>
+      ) : null}
+      {confirmingDelete ? (
+        <HubConfirmDialog
+          title={shareLink.deletePrompt}
+          confirmLabel={deleteLabel}
+          cancelLabel={cancelLabel}
+          returnFocusRef={deleteButton}
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            setConfirmingDelete(false)
+            deleteConfirmed.current = true
+            deleteForm.current?.requestSubmit()
+          }}
+        />
       ) : null}
 
       {canDelete && shareLink.password && passwordLabels ? (

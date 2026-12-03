@@ -64,6 +64,8 @@ export const shareCopy = {
   delete: (label: string, number: number) => `Delete ${label}, Build #${number}`,
   deletePrompt: (label: string) =>
     `Delete "${label}"? Anyone with this link will lose access to its Build.`,
+  deleteConfirm: "Delete link",
+  deleteCancel: "Cancel",
   deletedError: "Could not delete the link.",
   failed: "The sharing request failed.",
   unknown:

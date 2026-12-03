@@ -33,6 +33,7 @@ const data: ShareLinksIndexPageData = {
   copiedLabel: "Copied",
   copyLabel: "Copy link",
   deleteLabel: "Delete link",
+  cancelLabel: "Cancel",
   description: "Share a published Build.",
   internalHeading: "Internal link",
   internalDescription:
