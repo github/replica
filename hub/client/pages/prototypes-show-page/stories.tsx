@@ -47,7 +47,6 @@ const data: PrototypesShowPageData = {
   startPageHint: "Enter a local path, including any query or fragment. Leave blank to start at /.",
   saveDetailsLabel: "Save details",
   cancelEditLabel: "Cancel",
-  authenticityToken: "token",
   descriptionLabel: "Description",
   noDescriptionLabel: "No description has been added to this prototype.",
   prototypeInfoLabel: "About this prototype",
@@ -620,7 +619,6 @@ export const DetailsSaveRetry: Story = {
   args: {
     data: {
       ...data,
-      authenticityToken: "",
       detailsEditPath: undefined,
       signOutPath: "/api/auth/session/sign-out",
     },
@@ -667,7 +665,6 @@ export const ReviewUnavailable: Story = {
     data: {
       ...HubToolbarControls.args!.data!,
       accountMenuLabel: `Account menu for @${mona.login}`,
-      authenticityToken: "",
       branchSubmissionMode: "disabled",
       currentUser: mona,
       detailsEditPath: undefined,

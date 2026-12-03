@@ -46,7 +46,6 @@ export function GithubAppPage({ data }: { data: GithubAppPageData }) {
             {form.method !== "post" ? (
               <input type="hidden" name="_method" value={form.method} />
             ) : null}
-            <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
             <input type="hidden" name="configuration_id" value={data.configurationId ?? ""} />
             <input type="hidden" name="expected_version" value={data.version ?? ""} />
             {form.operation ? (

@@ -24,7 +24,6 @@ export interface ShareLinkPasswordLabels {
 export interface ShareLinkItemProps {
   controlQuery?: string
   managementBuildNumber?: number
-  authenticityToken: string
   shareLink: ShareLinkData
   copiedLabel: string
   copyErrorLabel: string

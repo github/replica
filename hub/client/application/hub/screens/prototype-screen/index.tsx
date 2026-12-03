@@ -121,7 +121,6 @@ export function PrototypeScreen({
     [setParams],
   )
   const review = usePrototypeReview({
-    authenticityToken: "",
     iframeRef,
     previewTheme: resolvedColorMode,
     repositoryId: data.repository.id,

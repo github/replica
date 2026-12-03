@@ -30,7 +30,7 @@ export function HubAdministrationPage({
           </Button>
           <form action={data.signOutPath} method="post">
             <input type="hidden" name="_method" value="delete" />
-            <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
+
             <Button type="submit" variant="secondary">
               {data.signOutLabel}
             </Button>

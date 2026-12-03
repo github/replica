@@ -19,7 +19,6 @@ const meta = {
   title: "Hub/Features/Share Links/Item",
   component: ShareLinkItem,
   args: {
-    authenticityToken: "csrf-token",
     shareLink,
     copiedLabel: "Copied",
     copyErrorLabel: "Copy failed",

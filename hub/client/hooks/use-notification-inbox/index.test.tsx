@@ -38,7 +38,6 @@ describe("useNotificationInbox()", () => {
     const { result } = renderHook(() =>
       useNotificationInbox({
         path: "/notifications/inbox",
-        authenticityToken: "token",
         autoLoad: false,
         initialUnreadOnly: true,
         limit: 10,
@@ -80,9 +79,7 @@ describe("useNotificationInbox()", () => {
       .mockReturnValueOnce(refresh)
       .mockReturnValueOnce(new Promise<Response>(() => {}))
     vi.stubGlobal("fetch", fetch)
-    const { result } = renderHook(() =>
-      useNotificationInbox({ path: "/notifications/inbox", authenticityToken: "token" }),
-    )
+    const { result } = renderHook(() => useNotificationInbox({ path: "/notifications/inbox" }))
     await waitFor(() => expect(result.current.notifications).toHaveLength(2))
     act(() => result.current.onFilter(true))
     expect(result.current.notifications).toEqual([notification])
@@ -119,9 +116,7 @@ describe("useNotificationInbox()", () => {
         }),
       )
     vi.stubGlobal("fetch", fetch)
-    const { result } = renderHook(() =>
-      useNotificationInbox({ path: "/notifications/inbox", authenticityToken: "token" }),
-    )
+    const { result } = renderHook(() => useNotificationInbox({ path: "/notifications/inbox" }))
     await waitFor(() => expect(result.current.hasMore).toBe(true))
     act(() => result.current.onLoadMore())
     await waitFor(() => expect(result.current.notifications).toHaveLength(2))
@@ -145,7 +140,6 @@ describe("useNotificationInbox()", () => {
     const { result } = renderHook(() =>
       useNotificationInbox({
         path: "/notifications/inbox",
-        authenticityToken: "token",
         autoLoad: false,
       }),
     )
@@ -177,7 +171,6 @@ describe("useNotificationInbox()", () => {
       const { result } = renderHook(() =>
         useNotificationInbox({
           path: "/api/notifications/inbox",
-          authenticityToken: "",
           autoLoad: false,
           viewerId: "viewer",
         }),
@@ -217,7 +210,6 @@ describe("useNotificationInbox()", () => {
     const { result } = renderHook(() =>
       useNotificationInbox({
         path: "/notifications/inbox",
-        authenticityToken: "token",
         initialUnreadCount: 12,
         autoLoad: false,
         limit: 10,
@@ -238,9 +230,7 @@ describe("useNotificationInbox()", () => {
       "fetch",
       vi.fn().mockResolvedValue(Response.json({ notifications: [], nextBefore: null })),
     )
-    const { result } = renderHook(() =>
-      useNotificationInbox({ path: "/notifications/inbox", authenticityToken: "token" }),
-    )
+    const { result } = renderHook(() => useNotificationInbox({ path: "/notifications/inbox" }))
     await waitFor(() => expect(result.current.failed).toBe(true))
   })
 
@@ -256,9 +246,7 @@ describe("useNotificationInbox()", () => {
         }),
       )
     vi.stubGlobal("fetch", fetch)
-    const { result } = renderHook(() =>
-      useNotificationInbox({ path: "/notifications/inbox", authenticityToken: "token" }),
-    )
+    const { result } = renderHook(() => useNotificationInbox({ path: "/notifications/inbox" }))
     await waitFor(() => expect(result.current.hasMore).toBe(true))
     act(() => result.current.onLoadMore())
     await waitFor(() => expect(result.current.notifications).toHaveLength(2))
@@ -276,7 +264,6 @@ describe("useNotificationInbox()", () => {
       ({ count }) =>
         useNotificationInbox({
           path: "/notifications/inbox",
-          authenticityToken: "token",
           initialUnreadCount: count,
           autoLoad: false,
         }),
@@ -299,9 +286,7 @@ describe("useNotificationInbox()", () => {
       )
       .mockResolvedValueOnce(Response.json({ version: 1, read: true }))
     vi.stubGlobal("fetch", fetch)
-    const { result } = renderHook(() =>
-      useNotificationInbox({ path: "/notifications/inbox", authenticityToken: "token" }),
-    )
+    const { result } = renderHook(() => useNotificationInbox({ path: "/notifications/inbox" }))
     await waitFor(() => expect(result.current.notifications).toHaveLength(1))
     act(() => result.current.onLoadMore())
     await waitFor(() => expect(result.current.notifications).toHaveLength(2))
@@ -337,7 +322,6 @@ describe("useNotificationInbox()", () => {
       const { result } = renderHook(() =>
         useNotificationInbox({
           path: "/api/notifications/inbox",
-          authenticityToken: "token",
           initialUnreadOnly: unreadOnly,
           viewerId: "viewer",
         }),
@@ -374,7 +358,6 @@ describe("useNotificationInbox()", () => {
     const { result } = renderHook(() =>
       useNotificationInbox({
         path: "/api/notifications/inbox",
-        authenticityToken: "token",
         viewerId: "viewer",
       }),
     )
@@ -416,7 +399,6 @@ describe("useNotificationInbox()", () => {
     const { result } = renderHook(() =>
       useNotificationInbox({
         path: "/api/notifications/inbox",
-        authenticityToken: "token",
         initialUnreadOnly: true,
         viewerId: "viewer",
         onReadChange,
@@ -463,7 +445,6 @@ describe("useNotificationInbox()", () => {
     const { result } = renderHook(() =>
       useNotificationInbox({
         path: "/notifications/inbox",
-        authenticityToken: "token",
         onReadChange,
       }),
     )
@@ -503,7 +484,6 @@ describe("useNotificationInbox()", () => {
     const { result } = renderHook(() =>
       useNotificationInbox({
         path: "/api/notifications/inbox",
-        authenticityToken: "token",
         viewerId: "viewer",
       }),
     )
@@ -525,7 +505,6 @@ describe("useNotificationInbox()", () => {
     const { result } = renderHook(() =>
       useNotificationInbox({
         path: "/api/notifications/inbox",
-        authenticityToken: "",
         viewerId: "current-viewer",
       }),
     )
@@ -559,9 +538,7 @@ describe("useNotificationInbox()", () => {
         }),
       )
     vi.stubGlobal("fetch", fetch)
-    const { result } = renderHook(() =>
-      useNotificationInbox({ path: "/notifications/inbox", authenticityToken: "token" }),
-    )
+    const { result } = renderHook(() => useNotificationInbox({ path: "/notifications/inbox" }))
     await waitFor(() => expect(result.current.loading).toBe(false))
     act(() => result.current.onFilter(true))
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
@@ -597,7 +574,6 @@ describe("useNotificationInbox()", () => {
       const { result } = renderHook(() =>
         useNotificationInbox({
           path: "/notifications/inbox",
-          authenticityToken: "token",
           onReadChange,
           onUnreadCountChange,
         }),

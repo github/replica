@@ -117,7 +117,6 @@ export function ShareLinksIndexPage({
               fieldsDisabled={busy}
               hiddenFields={
                 <>
-                  <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
                   <input type="hidden" name="control_query" value={sourceControlQuery} />
                   {data.managementBuildNumber ? (
                     <input
@@ -167,7 +166,6 @@ export function ShareLinksIndexPage({
           (shareLink) => (
             <ShareLinkItem
               key={shareLink.id}
-              authenticityToken={data.authenticityToken}
               shareLink={{
                 ...shareLink,
                 url: withControlQuery(shareLink.url, controlSettings?.query ?? ""),
