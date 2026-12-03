@@ -47,7 +47,11 @@ import * as localLearning from "./local-learning.mjs"
 import { createCopilotDrafter, proposeUpdates } from "./updates.mjs"
 import { normalizeTimestamp, parseTimeOption, timestampFromMilliseconds } from "./time.mjs"
 import decisionModelCatalog from "./decision/models.json" with { type: "json" }
-import { MAX_QUESTION_LEARNINGS, brandCheckQuestions } from "./decision/questions.mjs"
+import {
+  MAX_QUESTION_LEARNINGS,
+  brandCheckQuestions,
+  decisionEligibleUntil,
+} from "./decision/questions.mjs"
 import { planDecisionTasks } from "./decision/tasks.mjs"
 import { writeDecisionTaskset } from "./decision/taskset.mjs"
 
@@ -3110,8 +3114,10 @@ async function decisionQuestions(session) {
     preview,
   })
   const grants = await store.listGrants(context(session, principal))
+  const eligibleUntil = decisionEligibleUntil(memories)
   const result = {
     ...brandCheckQuestions(memories),
+    ...(eligibleUntil ? { eligibleUntil } : {}),
     // Tasks come only from Hub review comments, so only a grant that covers them counts.
     trainingConsent: grants.some(
       ({ grant, activePurposes }) =>

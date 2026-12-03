@@ -75,6 +75,23 @@ export function brandCheckQuestions(learnings) {
   return { questions, rules }
 }
 
+/**
+ * The earliest time a learning that becomes a question stops applying, or undefined when none
+ * ends. A caller holding the questions checks it before sending their text.
+ *
+ * @param {Array<{ content: string, validUntil?: string, expiresAt?: string }>} learnings
+ * @returns {string | undefined}
+ */
+export function decisionEligibleUntil(learnings) {
+  let earliest
+  for (const learning of learnings) {
+    if (!decisionLearningText(learning.content)) continue
+    for (const time of [learning.validUntil, learning.expiresAt])
+      if (time && (!earliest || time < earliest)) earliest = time
+  }
+  return earliest
+}
+
 /** Normalize accepted learning text for decision questions; empty text cannot become a question. */
 export function decisionLearningText(content) {
   return oneLine(content ?? "")

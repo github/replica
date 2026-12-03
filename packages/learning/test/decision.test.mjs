@@ -28,7 +28,7 @@ import {
 import { main } from "../src/cli.mjs"
 import { canonicalJson } from "../src/canonical-json.mjs"
 import { openLearningStore, resolveEnvironment } from "../src/config.mjs"
-import { brandCheckQuestions } from "../src/decision/questions.mjs"
+import { brandCheckQuestions, decisionEligibleUntil } from "../src/decision/questions.mjs"
 import { planDecisionTasks } from "../src/decision/tasks.mjs"
 import { taskImagesNote } from "../src/decision/taskset.mjs"
 import { sealEpisode, sealEvent, sealRecord } from "../src/records.mjs"
@@ -348,6 +348,20 @@ describe("brandCheckQuestions()", () => {
     const learning = { id: "mem_7eb35ba21bbe6c45a9a296b4", content: "Labels sit above fields." }
     assert.throws(() => brandCheckQuestions([learning, learning]), /appears twice/)
     assert.throws(() => brandCheckQuestions([{ id: "x", content: "Text" }]), /needs an ID/)
+  })
+
+  it("reports when the first asked-about learning stops applying", () => {
+    const learning = { id: "mem_7eb35ba21bbe6c45a9a296b4", content: "Labels sit above fields." }
+    assert.equal(decisionEligibleUntil([learning]), undefined)
+    assert.equal(
+      decisionEligibleUntil([
+        { ...learning, expiresAt: "2026-12-05T00:00:00.000000Z" },
+        { ...learning, validUntil: "2026-12-04T00:00:00.000000Z" },
+        // Empty text never becomes a question, so its expiry does not end the set.
+        { ...learning, content: "\u00a0", expiresAt: "2026-12-01T00:00:00.000000Z" },
+      ]),
+      "2026-12-04T00:00:00.000000Z",
+    )
   })
 
   it("skips learning content that normalizes to empty", () => {

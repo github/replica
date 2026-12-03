@@ -139,8 +139,8 @@ async function evaluationFixture(
         views: [],
         questionDigest: digest,
         withCurrentQuestions: <Result>(
-          send: (verify: () => Promise<void>, publication: AbortSignal) => Promise<Result>,
-        ) => send(verify, new AbortController().signal),
+          send: (verify: () => Promise<void>, assertEligible: () => void) => Promise<Result>,
+        ) => send(verify, () => {}),
         screenshotSetDigest: digest,
       }),
   })

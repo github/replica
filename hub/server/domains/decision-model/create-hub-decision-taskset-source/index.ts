@@ -64,7 +64,13 @@ const incompleteEvidenceReasons = new Set([
 const grantListSchema = z.array(
   z
     .object({
-      grant: z.object({ id: z.string().min(1), sources: z.array(z.string()) }).loose(),
+      grant: z
+        .object({
+          id: z.string().min(1),
+          sources: z.array(z.string()),
+          expiresAt: z.string().optional(),
+        })
+        .loose(),
       activePurposes: z.array(z.string()),
       expired: z.boolean(),
     })
@@ -116,6 +122,7 @@ const decisionQuestionsSchema = z
     questions: z
       .record(z.string().min(1).max(64), decisionQuestionSchema)
       .refine((value) => Object.keys(value).length <= 66),
+    eligibleUntil: z.string().optional(),
   })
   .loose()
 const exportManifestSchema = z
@@ -561,7 +568,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     })
   }
 
-  async function hasActiveTrainingGrant(
+  async function activeTrainingGrant(
     store: Awaited<ReturnType<typeof learningStore>>,
     consentGrantId: string,
     signal?: AbortSignal,
@@ -569,7 +576,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     const grants = grantListSchema.parse(
       await command(["grants", "list", ...learningStoreArguments(store)], undefined, signal),
     )
-    return grants.some(
+    return grants.find(
       ({ grant, activePurposes, expired }) =>
         grant.id === consentGrantId &&
         !expired &&
@@ -893,7 +900,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     },
     tasksetSource: (tasksetSource = {
       async hasTrainingConsent({ repositoryId, consentGrantId }) {
-        return hasActiveTrainingGrant(await learningStore(repositoryId), consentGrantId)
+        return Boolean(await activeTrainingGrant(await learningStore(repositoryId), consentGrantId))
       },
       async getAcceptedLearningTexts(repositoryId) {
         const store = await learningStore(repositoryId)
@@ -1391,17 +1398,27 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         return result.data
       }
       async function requirePinnedConsent(signal?: AbortSignal) {
-        if (!(await hasActiveTrainingGrant(store, consentGrantId, signal))) {
+        const active = await activeTrainingGrant(store, consentGrantId, signal)
+        if (!active) {
           throw new DecisionModelError(
             409,
             "learning_ineligible",
             "The promoted decision model's training consent is no longer active.",
           )
         }
+        return active.grant.expiresAt
+      }
+      // A learning or the pinned grant can expire after its last read, so a send checks this time.
+      function eligibilityDeadline(times: (string | undefined)[]) {
+        const deadlines = times.flatMap((time) => (time ? [Date.parse(time)] : []))
+        return deadlines.length ? Math.min(...deadlines) : Number.POSITIVE_INFINITY
       }
       const questionSet = await readQuestions()
       const questionSetDigest = digestJson(questionSet)
-      await requirePinnedConsent()
+      let eligibleUntil = eligibilityDeadline([
+        questionSet.eligibleUntil,
+        await requirePinnedConsent(),
+      ])
       const questions = questionSet.questions
       const build = buildSet.builds.builds[0]!
       const route = build.screenshots.some((screenshot) => screenshot.route === "/")
@@ -1425,7 +1442,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         views: screenshots.map(({ size, theme }) => ({ viewport: size, theme })),
         questionDigest: digestJson(questions),
         async withCurrentQuestions<Result>(
-          send: (verify: () => Promise<void>, publication: AbortSignal) => Promise<Result>,
+          send: (verify: () => Promise<void>, assertEligible: () => void) => Promise<Result>,
         ) {
           try {
             // A shared publication lock keeps retirements and consent changes out until the send ends.
@@ -1433,19 +1450,35 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
               databaseUrl: options.databaseUrl,
               publication: true,
               run: (signal) =>
-                send(async () => {
-                  signal.throwIfAborted()
-                  // Preview mode compares eligibility without recording another delivery.
-                  if (digestJson(await readQuestions(signal, true)) !== questionSetDigest) {
-                    throw new DecisionModelError(
-                      409,
-                      "learning_ineligible",
-                      "The eligible learnings changed during Build evaluation.",
-                    )
-                  }
-                  await requirePinnedConsent(signal)
-                  signal.throwIfAborted()
-                }, signal),
+                send(
+                  async () => {
+                    signal.throwIfAborted()
+                    // Preview mode compares eligibility without recording another delivery.
+                    const current = await readQuestions(signal, true)
+                    if (digestJson(current) !== questionSetDigest) {
+                      throw new DecisionModelError(
+                        409,
+                        "learning_ineligible",
+                        "The eligible learnings changed during Build evaluation.",
+                      )
+                    }
+                    eligibleUntil = eligibilityDeadline([
+                      current.eligibleUntil,
+                      await requirePinnedConsent(signal),
+                    ])
+                    signal.throwIfAborted()
+                  },
+                  () => {
+                    signal.throwIfAborted()
+                    if (Date.now() >= eligibleUntil) {
+                      throw new DecisionModelError(
+                        409,
+                        "learning_ineligible",
+                        "A learning or the training consent expired during Build evaluation.",
+                      )
+                    }
+                  },
+                ),
             })
           } catch (error) {
             if (error instanceof LearningExecutionBusyError) {

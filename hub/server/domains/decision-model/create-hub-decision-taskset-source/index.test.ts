@@ -1138,8 +1138,11 @@ describe("createHubDecisionTasksetSource()", () => {
       consentGrantId: "grant-1",
     })
     const send = vi.fn<() => string>().mockReturnValue("sent")
-    async function verifyThenSend(verify: () => Promise<void>) {
+    const finalCheck: { time?: number } = {}
+    async function verifyThenSend(verify: () => Promise<void>, assertEligible: () => void) {
       await verify()
+      if (finalCheck.time !== undefined) vi.spyOn(Date, "now").mockReturnValue(finalCheck.time)
+      assertEligible()
       return send()
     }
 
@@ -1171,6 +1174,33 @@ describe("createHubDecisionTasksetSource()", () => {
       "The publication lock connection ended.",
     )
     expect(send).toHaveBeenCalledOnce()
+
+    // Expiry between the last read and the send stops it, whether the grant or a learning ends.
+    publication = new AbortController()
+    const expiresAt = "2026-12-03T12:00:00.000000Z"
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse(expiresAt) - 1)
+    finalCheck.time = Date.parse(expiresAt)
+    answerLearningCommands(questionSet, [
+      { ...activeGrant, grant: { ...activeGrant.grant, expiresAt } },
+    ])
+    await expect(prepared.withCurrentQuestions(verifyThenSend)).rejects.toMatchObject({
+      status: 409,
+      code: "learning_ineligible",
+    })
+    answerLearningCommands({ ...questionSet, eligibleUntil: expiresAt })
+    const expiring = await hubSource(storage(captures)).prepareBuildEvaluation({
+      repositoryId,
+      buildId,
+      actorMembershipId: "44444444-4444-4444-8444-444444444444",
+      consentGrantId: "grant-1",
+    })
+    now.mockReturnValue(Date.parse(expiresAt) - 1)
+    await expect(expiring.withCurrentQuestions(verifyThenSend)).rejects.toMatchObject({
+      status: 409,
+      code: "learning_ineligible",
+    })
+    expect(send).toHaveBeenCalledOnce()
+    now.mockRestore()
   })
 
   it("refuses a Build selection that changes while artifacts are being read", async () => {

@@ -119,13 +119,14 @@ export async function evaluateBuildWithDecisionModel(
           idempotencyKey,
           signal,
           dispatch: (send) =>
-            prepared.withCurrentQuestions((verifyQuestions, publication) =>
+            prepared.withCurrentQuestions((verifyQuestions, assertEligible) =>
               dependencies.dispatchAuthorizedRuntimeRequest(
                 authority,
                 () => {
                   signal.throwIfAborted()
-                  // The final authority check is asynchronous, so the publication lock can end during it.
-                  publication.throwIfAborted()
+                  // The final authority check is asynchronous, so the publication lock can end or a
+                  // learning can expire during it.
+                  assertEligible()
                   return send()
                 },
                 // Recheck after waiting for the session and settings locks, before the final

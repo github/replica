@@ -27,9 +27,12 @@ const questionDigest = `sha256:${"b".repeat(64)}`
 const exportDigest = `sha256:${"c".repeat(64)}`
 const buildSetDigest = `sha256:${"d".repeat(64)}`
 function currentQuestions<Result>(
-  send: (verify: () => Promise<void>, publication: AbortSignal) => Promise<Result>,
+  send: (verify: () => Promise<void>, assertEligible: () => void) => Promise<Result>,
 ) {
-  return send(() => Promise.resolve(), new AbortController().signal)
+  return send(
+    () => Promise.resolve(),
+    () => {},
+  )
 }
 const tasksetUpload = {
   schemaVersion: "replica.decision-taskset-upload/v1" as const,
@@ -1765,10 +1768,13 @@ describe("decision training orchestration", () => {
       questionDigest,
       screenshotSetDigest: buildSetDigest,
       withCurrentQuestions: (send) =>
-        send(() => {
-          events.push("learnings verified")
-          return eligible ? Promise.resolve() : Promise.reject(ineligible)
-        }, publication.signal),
+        send(
+          () => {
+            events.push("learnings verified")
+            return eligible ? Promise.resolve() : Promise.reject(ineligible)
+          },
+          () => publication.signal.throwIfAborted(),
+        ),
     })
     const send = vi.fn<() => DecisionRuntimeEvaluation>(() => {
       events.push("sent")
