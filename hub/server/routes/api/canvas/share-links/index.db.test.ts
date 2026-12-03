@@ -38,6 +38,7 @@ it("lets the extension list, create and revoke share links while sharing is on",
         publicSharingEnabled: true,
         canManageShareLinks: true,
         shareLinkExpirationOptions: ["one_day", "seven_days"],
+        publicShareOrigin: null,
       })
 
       const created = await raw(`${prototypeBase}/share_links`, {

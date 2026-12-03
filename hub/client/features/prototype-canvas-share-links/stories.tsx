@@ -273,6 +273,16 @@ export const ControlSettingsWarning: Story = {
   },
   render: (args) => <ControlSettingsPreview {...args} />,
 }
+export const ControlSettingsReaderLink: Story = {
+  args: {
+    state: {
+      ...state,
+      links: [{ ...link, url: `https://shares.example.net/s/${link.id}` }],
+    },
+    controlSettings: { included: true, onChange: () => undefined },
+  },
+  render: (args) => <ControlSettingsPreview {...args} />,
+}
 export const ControlSettingsMatchingBuild: Story = {
   args: {
     state: { ...state, links: [link] },

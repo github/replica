@@ -569,6 +569,8 @@ export function canvasRoutes(
           canManageShareLinks: enabled && canPublish,
           // The extension needs the deployment's options to show its disabled state too.
           shareLinkExpirationOptions: shareLinkExpirations(publicSharing.maximumDays),
+          // The extension opens public reader links only on this origin.
+          publicShareOrigin: publicSharing.publicShareOrigin ?? null,
         },
       })
     }),

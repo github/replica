@@ -86,6 +86,7 @@ export type HubPrototype = {
   canManageShareLinks?: boolean
   publicSharingEnabled?: boolean
   shareLinkExpirationOptions?: string[]
+  publicShareOrigin?: string | null
   canRegister: boolean
   registrationReason?: string | null
   published: boolean

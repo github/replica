@@ -18,6 +18,7 @@ export const shareCopy = {
     "Adds settings for all configured pages to the links you copy or open. Saved share links stay unchanged.",
   controlSettingsWarning:
     "Settings for controls that have not been published will not take effect for shared links.",
+  controlSettingsReader: "Control settings aren't added to public reader links.",
   controlSettingsWarningTitle: "Local changes are not in the shared Build",
   label: "Label",
   labelPlaceholder: "Usability review",

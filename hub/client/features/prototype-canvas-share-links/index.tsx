@@ -91,8 +91,12 @@ export function ShareLinksPage({
   const disabled = state.busy || state.loading || state.stale || !canManage || !sharingEnabled
   const controlsQuery = controlSettings?.included ? (controlSettings.query ?? "") : ""
   const controlsBlocked = Boolean(controlSettings?.blocked)
+  // The public reader redirects without query parameters, so only Hub links carry settings.
+  function hubLink(url: string) {
+    return URL.parse(url)?.origin === state.context?.hubOrigin
+  }
   function sharedUrl(url: string) {
-    return withControlQuery(url, controlsQuery)
+    return hubLink(url) ? withControlQuery(url, controlsQuery) : url
   }
   const recoveryLink =
     sharingEnabled &&
@@ -348,6 +352,10 @@ export function ShareLinksPage({
                     ...link,
                     url: link.url === null ? "" : sharedUrl(link.url),
                     statusLabel: link.status === "updating" ? shareCopy.updating : undefined,
+                    copyHint:
+                      controlsQuery && link.url !== null && !hubLink(link.url)
+                        ? shareCopy.controlSettingsReader
+                        : undefined,
                     buildLabel: details ? (
                       <Tooltip
                         text={shareCopy.buildDetails(
@@ -385,7 +393,9 @@ export function ShareLinksPage({
                     description={shareCopy.open(link.label, link.buildNumber)}
                     disabled={disabled || Boolean(unavailableLabel)}
                     onClick={() =>
-                      controlsQuery ? onOpen(link.id, controlsQuery) : onOpen(link.id)
+                      controlsQuery && link.url !== null && hubLink(link.url)
+                        ? onOpen(link.id, controlsQuery)
+                        : onOpen(link.id)
                     }
                   />
                   <HubIconButton

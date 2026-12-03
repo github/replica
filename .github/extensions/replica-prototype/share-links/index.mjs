@@ -17,7 +17,7 @@ function validDate(value) {
     Number.isFinite(Date.parse(value))
   )
 }
-function projectLink(input, origin, listed = false) {
+function projectLink(input, origin, publicShareOrigin, listed = false) {
   const value = readHubObject(input)
   if (
     !value ||
@@ -44,9 +44,8 @@ function projectLink(input, origin, listed = false) {
       destination.href !== `${destination.origin}${destination.pathname}` ||
       !(
         (destination.origin === origin && destination.pathname === `/shared/${value.id}`) ||
-        // The authenticated Hub supplies the isolated reader origin.
-        (destination.protocol === "https:" &&
-          destination.hostname !== new URL(origin).hostname &&
+        (publicShareOrigin &&
+          destination.origin === publicShareOrigin &&
           destination.pathname === `/s/${value.id}`)
       )
     )
@@ -213,6 +212,20 @@ export function createShareLinks(
         target.base = `/api/canvas/repositories/${prototype.repositoryId}/prototypes/${prototype.id}/share_links`
         target.canManage = prototype.canManageShareLinks === true
         target.publicSharingEnabled = prototype.publicSharingEnabled
+        if (prototype.publicShareOrigin != null) {
+          const reader =
+            typeof prototype.publicShareOrigin === "string"
+              ? URL.parse(prototype.publicShareOrigin)
+              : null
+          if (
+            !reader ||
+            reader.protocol !== "https:" ||
+            reader.origin !== prototype.publicShareOrigin ||
+            reader.hostname === new URL(target.origin).hostname
+          )
+            fail(502, "Hub returned an invalid public share origin.")
+          target.publicShareOrigin = reader.origin
+        }
         if (
           prototype.shareLinkExpirationOptions !== undefined &&
           (!Array.isArray(prototype.shareLinkExpirationOptions) ||
@@ -314,7 +327,9 @@ export function createShareLinks(
           : page.nextCursor !== null)
       )
         fail(502, "Hub returned an invalid share-link list.")
-      const shareLinks = page.shareLinks.map((link) => projectLink(link, target.origin, true))
+      const shareLinks = page.shareLinks.map((link) =>
+        projectLink(link, target.origin, target.publicShareOrigin, true),
+      )
       if (!input.cursor) {
         target.links.clear()
         target.uncertain = false
@@ -337,6 +352,9 @@ export function createShareLinks(
       requirePublicSharing(target, prototype)
       const destination = new URL(link.url)
       if (input.controlsQuery !== undefined) {
+        // The public reader redirects without query parameters.
+        if (destination.origin !== target.origin)
+          fail(422, "Control settings can only be added to Hub share links.")
         if (
           typeof input.controlsQuery !== "string" ||
           Buffer.byteLength(input.controlsQuery) > 8192
@@ -415,7 +433,7 @@ export function createShareLinks(
         target.links.delete(shareToRevoke.id)
         return { status: result.status }
       }
-      const link = projectLink(result, target.origin)
+      const link = projectLink(result, target.origin, target.publicShareOrigin)
       if (link.buildNumber !== target.buildNumber)
         fail(502, "Hub did not confirm the displayed Build.")
       target.links.set(link.id, link)

@@ -653,6 +653,47 @@ describe("ShareLinksPage()", () => {
     expect(screen.getByRole("status")).toHaveTextContent(shareCopy.revokingStatus)
   })
 
+  it.each([
+    ["pending", shareCopy.preparing],
+    ["failed", shareCopy.exportFailed],
+  ] as const)(
+    "keeps a %s reader link revocable without copying or opening it",
+    async (status, label) => {
+      const exported = { ...review, url: `https://share.example.net/s/${review.id}`, status }
+      const f = fixture({ ...state, links: [exported] })
+      expect(screen.getByText(label)).toBeInTheDocument()
+      expect(
+        screen.queryByRole("textbox", { name: "Review, Build #2 URL" }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: "Copy Review, Build #2" }),
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Open Review, Build #2" })).toBeDisabled()
+
+      vi.spyOn(window, "confirm").mockReturnValue(true)
+      fireEvent.click(screen.getByRole("button", { name: "Delete Review, Build #2" }))
+      await waitFor(() => expect(f.props.onDelete).toHaveBeenCalledExactlyOnceWith(exported.id))
+    },
+  )
+
+  it("keeps an updating reader link usable and leaves control settings off it", () => {
+    const url = `https://share.example.net/s/${review.id}`
+    const f = fixture({ ...state, links: [{ ...review, url, status: "updating" }] })
+    f.rerender(
+      <ThemeProvider>
+        <ShareLinksPage
+          {...f.props}
+          controlSettings={{ included: true, query: "rc.page.title=Configured", onChange: vi.fn() }}
+        />
+      </ThemeProvider>,
+    )
+    expect(screen.getByText(shareCopy.updating)).toBeInTheDocument()
+    expect(screen.getByText(shareCopy.controlSettingsReader)).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Review, Build #2 URL" })).toHaveValue(url)
+    fireEvent.click(screen.getByRole("button", { name: "Open Review, Build #2" }))
+    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(review.id)
+  })
+
   it("announces copying and retains a selectable URL on clipboard failure", async () => {
     const writeText = vi
       .fn()

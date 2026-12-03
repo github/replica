@@ -33,6 +33,7 @@ function fixture() {
     canManageShareLinks: true,
     published: true,
     build: { number: 2 },
+    publicShareOrigin: "https://reader.example",
   }
   function defaultResponse(route, options) {
     return route.startsWith("/api/canvas/prototype?")
@@ -719,6 +720,10 @@ describe("createShareLinks()", () => {
       exported,
     )
     assert.deepEqual((await f.sharing("list", { target })).shareLinks, [updating])
+    await assert.rejects(
+      f.sharing("open", { target, id: shareId, controlsQuery: "rc.page.title=Configured" }),
+      { statusCode: 422 },
+    )
     assert.deepEqual(await f.sharing("open", { target, id: shareId }), { opened: true })
     assert.deepEqual(f.opened, [exported.url])
   })
@@ -821,6 +826,7 @@ describe("createShareLinks()", () => {
       `https://user:secret@replica.example/shared/${shareId}`,
       `http://reader.example/s/${shareId}`,
       `https://replica.example:8443/s/${shareId}`,
+      `https://attacker.example/s/${shareId}`,
       "https://replica.example/repositories/2001",
       `${link.url}?view=1`,
       `${link.url}#view`,
@@ -834,6 +840,27 @@ describe("createShareLinks()", () => {
       await assert.rejects(f.sharing("list", { target }), /invalid public share URL/, url)
     }
     assert.deepEqual(f.opened, [])
+  })
+
+  it("accepts reader links only on the public share origin Hub reports", async () => {
+    const f = fixture()
+    for (const publicShareOrigin of [
+      "http://reader.example",
+      "https://reader.example/",
+      "https://replica.example:8443",
+      1,
+    ]) {
+      f.changePrototype({ publicShareOrigin })
+      await assert.rejects(f.sharing("context"), /invalid public share origin/, publicShareOrigin)
+    }
+    f.changePrototype({ publicShareOrigin: null })
+    const { target } = await f.sharing("context")
+    f.respond(() => ({
+      shareLinks: [{ ...listed, url: `https://reader.example/s/${shareId}` }],
+      hasMore: false,
+      nextCursor: null,
+    }))
+    await assert.rejects(f.sharing("list", { target }), /invalid public share URL/)
   })
 
   it("rejects stale checkout and switched Hub targets before creating", async () => {
