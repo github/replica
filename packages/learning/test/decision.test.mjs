@@ -28,7 +28,7 @@ import {
 import { main } from "../src/cli.mjs"
 import { canonicalJson } from "../src/canonical-json.mjs"
 import { openLearningStore, resolveEnvironment } from "../src/config.mjs"
-import { brandCheckQuestions, decisionEligibleUntil } from "../src/decision/questions.mjs"
+import { brandCheckQuestions } from "../src/decision/questions.mjs"
 import { planDecisionTasks } from "../src/decision/tasks.mjs"
 import { taskImagesNote } from "../src/decision/taskset.mjs"
 import { sealEpisode, sealEvent, sealRecord } from "../src/records.mjs"
@@ -350,20 +350,6 @@ describe("brandCheckQuestions()", () => {
     assert.throws(() => brandCheckQuestions([{ id: "x", content: "Text" }]), /needs an ID/)
   })
 
-  it("reports when the first asked-about learning stops applying", () => {
-    const learning = { id: "mem_7eb35ba21bbe6c45a9a296b4", content: "Labels sit above fields." }
-    assert.equal(decisionEligibleUntil([learning]), undefined)
-    assert.equal(
-      decisionEligibleUntil([
-        { ...learning, expiresAt: "2026-12-05T00:00:00.000000Z" },
-        { ...learning, validUntil: "2026-12-04T00:00:00.000000Z" },
-        // Empty text never becomes a question, so its expiry does not end the set.
-        { ...learning, content: "\u00a0", expiresAt: "2026-12-01T00:00:00.000000Z" },
-      ]),
-      "2026-12-04T00:00:00.000000Z",
-    )
-  })
-
   it("skips learning content that normalizes to empty", () => {
     assert.deepEqual(
       brandCheckQuestions([{ id: "mem_7eb35ba21bbe6c45a9a296b4", content: "\u00a0\u200b" }]),
@@ -421,6 +407,20 @@ describe("replica-learning decision", () => {
     assert.match(anonymous.stderr, /--by github:<login>/)
     const before = await consent()
     assert.equal(before.trainingConsent, false)
+    assert.equal(before.eligibleUntil, undefined)
+    // An instruction grant ending later is a time the asked-about learnings may stop applying.
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "instruction",
+      "--basis",
+      "The team agreed to apply its learnings until the review ends.",
+      "--expires",
+      "2099-01-01T00:00:00Z",
+      ...by,
+    ])
+    assert.equal((await consent()).eligibleUntil, "2099-01-01T00:00:00.000000Z")
     assert.deepEqual(Object.keys(before.questions), [learningId, "most_clearly_broken", "severity"])
     const attributed = (await ok(repo, ["decision", "questions", ...by, "--json"])).json()
     assert.deepEqual(attributed.questions, before.questions)

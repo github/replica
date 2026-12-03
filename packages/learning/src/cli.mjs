@@ -47,11 +47,7 @@ import * as localLearning from "./local-learning.mjs"
 import { createCopilotDrafter, proposeUpdates } from "./updates.mjs"
 import { normalizeTimestamp, parseTimeOption, timestampFromMilliseconds } from "./time.mjs"
 import decisionModelCatalog from "./decision/models.json" with { type: "json" }
-import {
-  MAX_QUESTION_LEARNINGS,
-  brandCheckQuestions,
-  decisionEligibleUntil,
-} from "./decision/questions.mjs"
+import { MAX_QUESTION_LEARNINGS, brandCheckQuestions } from "./decision/questions.mjs"
 import { planDecisionTasks } from "./decision/tasks.mjs"
 import { writeDecisionTaskset } from "./decision/taskset.mjs"
 
@@ -3108,13 +3104,14 @@ async function decisionQuestions(session) {
     throw new UsageError(`--limit must be at most ${MAX_QUESTION_LEARNINGS}.`)
   const principal = person(session)
   const { store } = await open(session)
-  const { memories } = await store.recall(context(session, principal), {
+  const { memories, reviewBefore } = await store.recall(context(session, principal), {
     limit,
     budgetChars: QUESTION_BUDGET,
     preview,
   })
   const grants = await store.listGrants(context(session, principal))
-  const eligibleUntil = decisionEligibleUntil(memories)
+  // Only a preview reports when eligibility may change; a recorded use has already sent the text.
+  const eligibleUntil = reviewBefore ?? undefined
   const result = {
     ...brandCheckQuestions(memories),
     ...(eligibleUntil ? { eligibleUntil } : {}),
