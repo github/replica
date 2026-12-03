@@ -57,7 +57,7 @@ describe("LearningsPage()", () => {
     )
     expect(search).toHaveAttribute("action", "/repositories/2001/learnings")
     expect(search.querySelector('[name="status"]')).toHaveValue("suggested")
-    expect(screen.getByRole("link", { name: /Show a visible label/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Say which date to fix/ })).toHaveAttribute(
       "href",
       "/repositories/2001/learnings?status=suggested&learning=mem_7eb35ba21bbe6c45a9a296b4",
     )
@@ -75,14 +75,14 @@ describe("LearningsPage()", () => {
         <LearningsPage data={Suggestion.args!.data!} />
       </ThemeProvider>,
     )
-    expect(screen.getByRole("heading", { level: 1, name: /Show a visible label/ })).toHaveFocus()
+    expect(screen.getByRole("heading", { level: 1, name: /Say which date to fix/ })).toHaveFocus()
 
     rerender(
       <ThemeProvider>
         <LearningsPage data={story.args.data} />
       </ThemeProvider>,
     )
-    expect(screen.getByRole("link", { name: /Show a visible label/ })).toHaveFocus()
+    expect(screen.getByRole("link", { name: /Say which date to fix/ })).toHaveFocus()
   })
 
   it("explains an empty status and an empty repository", () => {
@@ -96,7 +96,7 @@ describe("LearningsPage()", () => {
   it("keeps the return link and review decisions beside the selected learning's title", () => {
     renderPage(Suggestion.args!.data!)
     const header = screen
-      .getByRole("heading", { level: 1, name: /Show a visible label/ })
+      .getByRole("heading", { level: 1, name: /Say which date to fix/ })
       .closest("header")!
 
     expect(header).toHaveClass("repository-page-header")
@@ -140,10 +140,10 @@ describe("LearningsPage()", () => {
     const form = content.closest("form")
 
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(
-      "Use one primary button per form",
+      "Show progress in multi-step flows",
     )
     expect(content).toHaveValue(
-      "Use one primary button per form, labeled with the action it takes.",
+      "Show a step indicator at the top of any flow with more than one step.",
     )
     const fullGuidance = "a".repeat(3999) + "🙂"
     fireEvent.change(content, { target: { value: fullGuidance + "!" } })
@@ -166,7 +166,9 @@ describe("LearningsPage()", () => {
   it("shows why a learning was rejected and accepts it again with a reason", () => {
     renderPage(Rejected.args!.data!)
     expect(
-      screen.getByText(/would break the back button/, { selector: ".learning-library__reason p" }),
+      screen.getByText(/hides what the other rooms offer/, {
+        selector: ".learning-library__reason p",
+      }),
     ).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: "Accept learning" }))
     const reinstate = screen.getByRole("textbox", { name: "Why accept it now?" }).closest("form")
@@ -178,7 +180,7 @@ describe("LearningsPage()", () => {
     const history = screen.getByRole("region", { name: "Decision history" })
 
     expect(within(history).getByText("Edited")).toBeVisible()
-    expect(history).toHaveTextContent("Name the action so the rule is easier to apply.")
+    expect(history).toHaveTextContent("Say which flows need it so the rule is easier to apply.")
     expect(screen.getByText("1 more evidence source that Hub cannot show here")).toBeVisible()
     expect(screen.queryByRole("button", { name: /learning/ })).not.toBeInTheDocument()
   })
@@ -188,11 +190,15 @@ describe("LearningsPage()", () => {
     const outcomes = screen.getByRole("region", { name: "Observed outcomes" })
 
     expect(
-      within(outcomes).getByRole("img", { name: "Before screenshot of Checkout, Build 12" }),
-    ).toHaveAttribute("src", "/prototype-preview/templates/default.png")
+      within(outcomes).getByRole("img", {
+        name: "Before screenshot of Boarding reservation, Build 12",
+      }),
+    ).toHaveAttribute("src", "/prototype-preview/clover-house/reservation-before-steps.png")
     expect(
-      within(outcomes).getByRole("img", { name: "After screenshot of Checkout, Build 12" }),
-    ).toHaveAttribute("src", "/prototype-preview/templates/field-notes.png")
+      within(outcomes).getByRole("img", {
+        name: "After screenshot of Boarding reservation, Build 12",
+      }),
+    ).toHaveAttribute("src", "/prototype-preview/clover-house/reservation-with-steps.png")
     expect(within(outcomes).getAllByRole("img")).toHaveLength(2)
   })
 
@@ -201,14 +207,14 @@ describe("LearningsPage()", () => {
     const support = screen.getByRole("region", { name: "Supporting evidence" })
     const dissent = screen.getByRole("region", { name: "Conflicting evidence" })
 
-    expect(dissent).toHaveTextContent("The existing visible labels already explain these fields.")
+    expect(dissent).toHaveTextContent("The red border already shows which date is wrong.")
     expect(dissent).toHaveTextContent(
       "1 more conflicting evidence source that Hub cannot show here",
     )
-    expect(support).not.toHaveTextContent("The existing visible labels")
+    expect(support).not.toHaveTextContent("The red border already")
     expect(support).toHaveTextContent("The user deleted this comment.")
     expect(screen.getByRole("region", { name: "Accepting this replaces" })).toHaveTextContent(
-      "Use one primary button per form",
+      "Mark a field with a red border",
     )
   })
 
@@ -228,7 +234,7 @@ describe("LearningsPage()", () => {
       screen.getByText(/Copilot refused Hub's Copilot token on October 9, 2026/),
     ).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Find learnings now" })).not.toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /Show a visible label/ })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Say which date to fix/ })).toBeInTheDocument()
   })
 
   it("shows Solo activity even when the checkout has only a few runs", () => {
