@@ -64,7 +64,6 @@ describe("GithubAppPage()", () => {
     expect(form).toHaveAttribute("enctype", "multipart/form-data")
     expect(form?.querySelector('[name="configuration_id"]')).toHaveValue("123")
     expect(form?.querySelector('[name="expected_version"]')).toHaveValue("4")
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("storybook-token")
     expect(form?.querySelector('[name="_method"]')).toHaveValue("patch")
   })
 

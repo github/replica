@@ -10,7 +10,6 @@ import "./styles.css"
 
 /** Shows one active share link and owns its browser actions. */
 export function ShareLinkItem({
-  authenticityToken,
   shareLink,
   copiedLabel,
   copyErrorLabel,
@@ -27,7 +26,6 @@ export function ShareLinkItem({
   const passwordId = useId()
   const hiddenFields = (
     <>
-      <input type="hidden" name="authenticity_token" value={authenticityToken} />
       <input type="hidden" name="control_query" value={controlQuery} />
       {managementBuildNumber ? (
         <input type="hidden" name="management_build" value={managementBuildNumber} />

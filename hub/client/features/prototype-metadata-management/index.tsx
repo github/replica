@@ -14,7 +14,6 @@ import "./styles.css"
 
 /** Opens one branch's details in a dialog without changing Build or gallery state. */
 export function PrototypeMetadataManagement({
-  authenticityToken,
   data,
   loading = false,
   loadFailed = false,
@@ -24,7 +23,6 @@ export function PrototypeMetadataManagement({
   saved = false,
   readOnly = false,
 }: {
-  authenticityToken: string
   data: PrototypeMetadataManagementData
   loading?: boolean
   loadFailed?: boolean
@@ -213,7 +211,6 @@ export function PrototypeMetadataManagement({
               aria-busy={saving}
             >
               <input type="hidden" name="_method" value="patch" />
-              <input type="hidden" name="authenticity_token" value={authenticityToken} />
 
               <FormControl id={`prototype-name-${selected.entry.id}`} fullWidth required>
                 <FormControl.Label>{data.nameLabel}</FormControl.Label>
