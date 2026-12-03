@@ -67,9 +67,12 @@ export function createPrivateStore(directory) {
         } catch (error) {
           if (readErrorCode(error) !== "EEXIST") throw error
         }
-        await recoverLock(lock)
+        const ownerReadError = await recoverLock(lock)
         if (Date.now() >= deadline)
-          throw new Error("Another canvas is updating this connection. Try again shortly.")
+          throw (
+            ownerReadError ??
+            new Error("Another canvas is updating this connection. Try again shortly.")
+          )
         await setTimeout(50)
       }
       try {
@@ -117,7 +120,17 @@ async function recoverLock(lock) {
         }
       }
     } catch (error) {
-      if (readErrorCode(error) !== "ENOENT") throw error
+      const code = readErrorCode(error)
+      // Windows can temporarily deny opening the owner file during lock handoff.
+      if (
+        process.platform === "win32" &&
+        code === "EPERM" &&
+        error instanceof Error &&
+        "syscall" in error &&
+        error.syscall === "open"
+      )
+        return error
+      if (code !== "ENOENT") throw error
       abandoned = Date.now() - (await stat(lock)).mtimeMs > 60_000
     }
     if (!abandoned) return
