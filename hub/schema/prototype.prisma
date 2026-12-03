@@ -16,6 +16,7 @@ model Prototype {
   introductions PrototypeIntroduction[]
   reviewThreads ReviewThread[]
   shareLinks    ShareLink[]
+  improvementNotes ImprovementNote[]
 
   // Attribute columns
   branchName               String    @map("branch_name") @db.VarChar(255)

@@ -1,3 +1,4 @@
+import type { Prisma } from "../../../generated/prisma/client.ts"
 import type { PrototypeMetadataChanges } from "../../../domains/prototypes/edit-prototype-metadata/index.ts"
 import type { readPrototypeWithIntroduction } from "../../../domains/prototypes/read-prototype-with-introduction/index.ts"
 import type {
@@ -65,6 +66,20 @@ export interface ProductRouteDependencies {
     knownGitHubRepositoryId?: bigint,
   ): Promise<RepositoryPermission | null>
   reviewComments?: ReviewCommentService
+  /** The same review service, authorized by a canvas connection instead of a Hub session. */
+  canvasReviewComments?: ReviewCommentService
+  /**
+   * Rechecks a canvas connection and the stored repository access inside a canvas write's
+   * transaction, by the connection's access-token digest, optionally under the GitHub access
+   * revision the request read its permission under.
+   */
+  authorizeCanvasMutation?(
+    transaction: Prisma.TransactionClient,
+    tokenDigest: string,
+    userId: string,
+    repositoryId: string,
+    expectedAccessRevision?: number | null,
+  ): Promise<boolean>
   searchReviewMentions?: ReviewRouteDependencies["searchReviewMentions"]
   isPrototypeReviewable?: ReviewRouteDependencies["isPrototypeReviewable"]
   reviewInbox?: ReturnType<typeof createReviewInbox>
