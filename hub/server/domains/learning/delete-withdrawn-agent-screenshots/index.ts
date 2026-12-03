@@ -14,9 +14,12 @@ export async function deleteWithdrawnAgentScreenshots(dependencies: {
 }) {
   if ((await dependencies.activeGrantId()) === dependencies.grantId) return
   const deletedIds = new Set<string>()
-  for (let batch = 0; batch < 1_000; batch++) {
+  for (let batch = 0; ; batch++) {
     const screenshots = await dependencies.list()
     if (screenshots.length === 0) return
+    if (batch === 1_000) {
+      throw new Error("Hub reached the withdrawn agent screenshot deletion batch limit.")
+    }
     for (const screenshot of screenshots) {
       if (deletedIds.has(screenshot.id)) {
         throw new Error("Hub made no progress deleting withdrawn agent screenshots.")
@@ -29,5 +32,4 @@ export async function deleteWithdrawnAgentScreenshots(dependencies: {
       deletedIds.add(screenshot.id)
     }
   }
-  throw new Error("Hub reached the withdrawn agent screenshot deletion batch limit.")
 }

@@ -75,3 +75,25 @@ it("fails explicitly when deleting records stops making progress", async () => {
   ).rejects.toThrow(/progress/i)
   expect(list.mock.calls.length).toBeLessThanOrEqual(3)
 })
+
+it("finishes when the last allowed batch removes the final screenshot", async () => {
+  let listed = 0
+  const list = vi.fn(() =>
+    Promise.resolve(
+      listed < 1_000
+        ? [{ id: `shot-${++listed}`, storageKey: `agent-screenshots/${listed}.png` }]
+        : [],
+    ),
+  )
+
+  await expect(
+    deleteWithdrawnAgentScreenshots({
+      activeGrantId: () => Promise.resolve(null),
+      deleteRecord: () => Promise.resolve({ count: 1 }),
+      grantId: "grant-1",
+      list,
+      storage: { delete: () => Promise.resolve({ status: "ok" }) },
+    }),
+  ).resolves.toBeUndefined()
+  expect(list).toHaveBeenCalledTimes(1_001)
+})
