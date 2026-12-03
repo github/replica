@@ -111,13 +111,18 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
           command: (...args) => connection.command(...args),
           resetAll: () => connection.resetAll(),
           retry: () => {
-            if (addressError || controls.state?.storageError) {
+            const state = connection.getSnapshot()
+            if (addressError || state.storageError) {
               try {
-                const destination = controls.state?.storageError
-                  ? addressWithOptions(
-                      new URLSearchParams(encodeControlValues(connection.getControlValues())),
-                    )
-                  : currentAddress.current
+                const hasLiveOptions =
+                  state.runtimeAvailable &&
+                  (state.status === "ready" || state.status === "no-controls")
+                const destination =
+                  state.storageError && hasLiveOptions
+                    ? addressWithOptions(
+                        new URLSearchParams(encodeControlValues(connection.getControlValues())),
+                      )
+                    : currentAddress.current
                 replaceBrowserAddress(destination)
               } catch (error) {
                 setAddressError(
@@ -127,7 +132,7 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
               }
             }
             // A new document retries the bridge's one-time definitions request.
-            if (controls.state?.status === "invalid-config") {
+            if (state.status === "invalid-config") {
               reloadAddress(currentAddress.current)
               return
             }

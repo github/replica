@@ -73,6 +73,18 @@ function attachPrototype(
       scopes: [{ ...scope, snapshot: { ...scope.snapshot, visible: { title: visible } } }],
     }
   }
+  function sendSnapshot(visible: boolean, controlQuery?: string) {
+    send({
+      protocol: "replica:controls",
+      version: 1,
+      epoch,
+      requestId: "event",
+      type: "snapshot",
+      sequence: ++sequence,
+      state: state(visible),
+      ...(controlQuery !== undefined ? { controlQuery } : {}),
+    })
+  }
   vi.spyOn(source, "postMessage").mockImplementation((data: unknown, target) => {
     if ((typeof target === "string" ? target : target?.targetOrigin) !== origin) return
     if (
@@ -131,15 +143,10 @@ function attachPrototype(
       send({ type: "replica:canvas:preview-route", protocolVersion, nonce, route }, sender)
     },
     hideFields() {
-      send({
-        protocol: "replica:controls",
-        version: 1,
-        epoch,
-        requestId: "event",
-        type: "snapshot",
-        sequence: ++sequence,
-        state: state(false),
-      })
+      sendSnapshot(false)
+    },
+    reportHistoryOptions(options: URLSearchParams) {
+      sendSnapshot(true, options.toString())
     },
   }
 }
@@ -355,6 +362,51 @@ describe("BrowserPrototypePreview()", () => {
     expect(saved.searchParams.get("view")).toBe("compact")
     expect(saved.hash).toBe("#details")
     expect(previewFrame()).toBe(frame)
+  })
+
+  it("keeps saved Options when retrying after a definition failure", async () => {
+    vi.useFakeTimers()
+    const target = new URL("http://localhost:3000/settings?view=list#before")
+    const titleKey = "rc.browserPanel.title"
+    const savedTitle = "Saved"
+    target.searchParams.set(titleKey, JSON.stringify(savedTitle))
+    visitWrapper(target)
+    render(<BrowserPrototypePreview config={previewConfig(target)} />)
+    const frame = previewFrame()
+    const definitionError = "controls.replica.json returned HTTP 503."
+    const prototype = attachPrototype(frame, titleControls(), { definitionError })
+    fireEvent.load(frame)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByRole("alert")).toHaveTextContent(definitionError)
+
+    const saveError = "History is unavailable."
+    vi.spyOn(window.history, "replaceState").mockImplementationOnce(() => {
+      throw new Error(saveError)
+    })
+    const historyOptions = new URLSearchParams({ [titleKey]: JSON.stringify("History title") })
+    act(() => prototype.reportHistoryOptions(historyOptions))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(savedAddress()).toBe(target.href)
+
+    const route = { pathname: "/next", search: "?view=tiles", hash: "#after" }
+    const saved = new URL(route.pathname + route.search + route.hash, target)
+    saved.searchParams.set(titleKey, JSON.stringify(savedTitle))
+    act(() => prototype.reportRoute(route))
+    expect(savedAddress()).toBe(saved.href)
+    expect(screen.getByText(saveError)).toBeVisible()
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry saving" }))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(savedAddress()).toBe(saved.href)
+    const replacement = previewFrame()
+    expect(replacement).not.toBe(frame)
+    expect(replacement).toHaveAttribute("src", previewConfig(saved).previewUrl)
+
+    attachPrototype(replacement, titleControls())
+    fireEvent.load(replacement)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(savedTitle)
   })
 
   it("retries saving the latest route and shortened Options without rewriting the app query", async () => {
