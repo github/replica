@@ -1,9 +1,28 @@
 import { lstat, opendir } from "node:fs/promises"
 import path from "node:path"
 
+import { formatBytes } from "../format-bytes/index.mjs"
 import { validateOutputPath } from "../validate-output-path/index.mjs"
 
-/** Adds files from one directory to the list after checking count and size limits. */
+function busiestFolders(files) {
+  const counts = new Map()
+  for (const file of files) {
+    const folder = file.path.includes("/") ? `${file.path.split("/")[0]}/` : "(top level)"
+    counts.set(folder, (counts.get(folder) ?? 0) + 1)
+  }
+  return [...counts]
+    .sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1))
+    .slice(0, 5)
+    .map(
+      ([folder, count]) =>
+        `  ${String(count).padStart(6)} ${count === 1 ? "file " : "files"}  ${folder}`,
+    )
+}
+
+/**
+ * Adds files from one directory to the list after checking entry count, paths, and
+ * per-file size. The caller checks the total once every file has been counted.
+ */
 export async function collectBuildFiles(directory, state, parentPath = "") {
   const handle = await opendir(directory)
 
@@ -15,7 +34,12 @@ export async function collectBuildFiles(directory, state, parentPath = "") {
 
     if (state.entries > state.limits.maxEntries) {
       throw new Error(
-        `Build output contains more than ${state.limits.maxEntries} files and directories.`,
+        [
+          `Build output in "${state.outputDirectory}" has more than ${state.limits.maxEntries.toLocaleString("en-US")} files and folders.`,
+          "Folders with the most files counted so far:",
+          ...busiestFolders(state.files),
+          `Check that "${state.outputDirectory}" contains only the built app, not dependencies or source files.`,
+        ].join("\n"),
       )
     }
 
@@ -34,18 +58,11 @@ export async function collectBuildFiles(directory, state, parentPath = "") {
 
     if (details.size > state.limits.maxFileBytes) {
       throw new Error(
-        `Build output file must be no larger than ${state.limits.maxFileBytes} bytes: ${relativePath} has ${details.size} bytes.`,
+        `Build output file ${relativePath} is ${formatBytes(details.size)}, more than the ${formatBytes(state.limits.maxFileBytes)} Hub accepts for one file. Compress or split it, or load it from another host.`,
       )
     }
 
     state.totalBytes += details.size
-
-    if (state.totalBytes > state.limits.maxTotalBytes) {
-      throw new Error(
-        `Build output files must total no more than ${state.limits.maxTotalBytes} bytes; found ${state.totalBytes}.`,
-      )
-    }
-
     state.files.push({ path: relativePath, bytes: details.size })
   }
 }

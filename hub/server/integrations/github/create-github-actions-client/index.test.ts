@@ -636,6 +636,17 @@ describe("createGitHubActionsClient", () => {
     await expect(client.downloadArtifact(10, 100)).resolves.toEqual({ status: "gone" })
   })
 
+  it("treats a download shorter than its declared length as a provider failure", async () => {
+    const fetch = respond((url) =>
+      url.hostname === "api.github.com"
+        ? new Response(null, { status: 302, headers: { location: "https://blob.example/a" } })
+        : new Response("zip", { headers: { "content-length": "9" } }),
+    )
+    const client = createGitHubActionsClient(input, { fetch })
+
+    await expect(client.downloadArtifact(9, 100)).rejects.toThrow(GitHubProviderRequestError)
+  })
+
   it("rejects insecure redirects and returns null for missing runs", async () => {
     const fetch = respond((url) =>
       url.pathname.endsWith("/zip")
