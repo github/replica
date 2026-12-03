@@ -100,6 +100,7 @@ describe("validateBuildOutput()", () => {
           "  - Turn off source maps (*.map, 100 MiB) for prototype builds.",
           "  - Compress or resize large images and video, or load them from another host.",
           '  - Check that "dist" contains only the built app, not dependencies or source files.',
+          "Remove at least 1 byte to fit the 200 MiB limit; the output is 200.1 MiB.",
         ].join("\n"),
       ),
     )

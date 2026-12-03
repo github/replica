@@ -2472,6 +2472,40 @@ describe("importGitHubWorkflowRun", () => {
     })
   })
 
+  it("releases the screenshot package it reads to vouch for an earlier attempt's dist", async () => {
+    const fixture = await createFixture()
+    fixture.run.runAttempt = 2
+    const startedAt = new Date("2026-01-01T00:02:00Z")
+    fixture.run.startedAt = startedAt
+    const dist = distPackage()
+    vi.spyOn(fixture.client, "listRunArtifacts").mockImplementation((_runId, name) =>
+      Promise.resolve([
+        {
+          id: name === distArtifactName ? 999 : 2,
+          name,
+          sizeInBytes: 1,
+          expired: false,
+          createdAt: name === distArtifactName ? new Date(0) : startedAt,
+        },
+      ]),
+    )
+    const download = vi.spyOn(fixture.client, "downloadArtifact").mockImplementation((id) =>
+      Promise.resolve({
+        status: "ok",
+        bytes: Buffer.from(
+          id === 999 ? dist : screenshotPackage(extractDistPackage(dist).distDigest),
+        ),
+      }),
+    )
+
+    await expect(fixture.importRun()).resolves.toEqual({
+      dist: "imported",
+      screenshots: "attached",
+    })
+    // The digest check and the screenshot import each download it, so it is not held meanwhile.
+    expect(download.mock.calls.map(([id]) => id)).toEqual([2, 999, 2])
+  })
+
   it("fails without storing an earlier attempt's dist that this attempt's screenshots do not depict", async () => {
     const fixture = await createFixture()
     fixture.run.runAttempt = 2

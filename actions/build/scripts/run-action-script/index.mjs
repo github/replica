@@ -6,8 +6,9 @@ function escapeData(value) {
 }
 
 /**
- * Runs an action script's command-line entry point. A failed check becomes one GitHub
- * Actions error annotation without an internal stack trace, and the step still fails.
+ * Runs an action script's command-line entry point. A failed check prints its message without
+ * an internal stack trace, and the step still fails. Under GitHub Actions the message becomes
+ * one error annotation; elsewhere, such as Hub's Local Builds, it stays plain text.
  * Set RUNNER_DEBUG (re-run with debug logging) to also print the stack trace.
  */
 export async function runActionScript(main) {
@@ -19,7 +20,11 @@ export async function runActionScript(main) {
       console.error(error)
       return
     }
-    console.log(`::error title=Replica build action::${escapeData(error.message)}`)
+    if (process.env.GITHUB_ACTIONS === "true") {
+      console.log(`::error title=Replica build action::${escapeData(error.message)}`)
+    } else {
+      console.error(error.message)
+    }
     if (process.env.RUNNER_DEBUG === "1") console.error(error)
   }
 }

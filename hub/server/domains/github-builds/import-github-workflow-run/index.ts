@@ -137,6 +137,8 @@ export async function importGitHubWorkflowRun(
     const artifact = (await screenshotArtifacts()).current
     if (!artifact) return null
     const downloaded = await download(artifact, maximumScreenshotArtifactDownloadBytes)
+    // Release it before the dist import; screenshot import downloads it again if needed.
+    downloads.delete(artifact.id)
     if (downloaded.status !== "ok") return null
     try {
       return extractScreenshotPackage(downloaded.bytes).distDigest

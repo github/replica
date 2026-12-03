@@ -38,6 +38,8 @@ export function describeBuildOutputSize({ files, totalBytes, maxTotalBytes, outp
   lines.push(
     "  - Compress or resize large images and video, or load them from another host.",
     `  - Check that "${outputDirectory}" contains only the built app, not dependencies or source files.`,
+    // Repeated last so log views that keep only the end still show the sizes.
+    `Remove at least ${formatBytes(totalBytes - maxTotalBytes)} to fit the ${formatBytes(maxTotalBytes)} limit; the output is ${formatBytes(totalBytes)}.`,
   )
   return lines.join("\n")
 }

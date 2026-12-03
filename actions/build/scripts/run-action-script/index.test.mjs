@@ -14,7 +14,7 @@ const validateScript = path.resolve(import.meta.dirname, "../validate-build-outp
 
 async function runValidation(root, env = {}) {
   return execute(process.execPath, [validateScript, "--root", root], {
-    env: { ...process.env, RUNNER_DEBUG: "", ...env },
+    env: { ...process.env, GITHUB_ACTIONS: "true", RUNNER_DEBUG: "", ...env },
   }).catch((error) => error)
 }
 
@@ -44,10 +44,25 @@ describe("runActionScript()", () => {
     assert.match(result.stderr, /\n\s+at /)
   })
 
+  it("prints plain text without an annotation outside GitHub Actions", async () => {
+    const root = await temporaryDirectory()
+    await mkdir(path.join(root, "dist"))
+
+    const result = await runValidation(root, { GITHUB_ACTIONS: "" })
+
+    assert.equal(result.code, 1)
+    assert.equal(result.stdout, "")
+    assert.equal(result.stderr, "Build must contain dist/index.html.\n")
+  })
+
   it("escapes multi-line messages so the annotation keeps every line", async (context) => {
     const log = context.mock.method(console, "log", () => {})
+    const actions = process.env.GITHUB_ACTIONS
+    process.env.GITHUB_ACTIONS = "true"
     context.after(() => {
       process.exitCode = undefined
+      if (actions === undefined) delete process.env.GITHUB_ACTIONS
+      else process.env.GITHUB_ACTIONS = actions
     })
 
     await runActionScript(async () => {
