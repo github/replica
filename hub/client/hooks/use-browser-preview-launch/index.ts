@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react"
 
-import { copy } from "@utils/prototype-canvas/en"
+import { browserPreviewCopy } from "@utils/prototype-canvas/browser-en"
 import { request } from "@utils/prototype-canvas-request"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 
@@ -32,7 +32,7 @@ export function useBrowserPreviewLaunch({
         status ??
         (await new Promise<HubStatus | null>((resolve) => {
           const timer = window.setTimeout(() => {
-            setNotice(copy.browserTitleTimeout)
+            setNotice(browserPreviewCopy.titleTimeout)
             finish(null)
           }, 3_000)
           function abort() {

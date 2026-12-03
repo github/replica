@@ -6,6 +6,7 @@ import { usePreviewNavigation } from "@hooks/use-canvas-preview-navigation"
 import { useLocalPreviewRoute } from "@hooks/use-local-preview-route"
 import { MAX_BROWSER_PREVIEW_URL_LENGTH } from "@hooks/use-local-preview-route/constants"
 import { useControlsConnection } from "@hooks/use-prototype-controls-connection"
+import { browserPreviewCopy } from "@utils/prototype-canvas/browser-en"
 import { copy } from "@utils/prototype-canvas/en"
 import { resolvePreviewRouteAddress } from "@utils/resolve-preview-route-address"
 
@@ -105,7 +106,7 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
 
 function saveAddress(destination: string) {
   if (destination.length > MAX_BROWSER_PREVIEW_URL_LENGTH)
-    throw new Error(copy.browserAddressTooLong)
+    throw new Error(browserPreviewCopy.addressTooLong)
   const wrapper = new URL(window.location.href)
   if (wrapper.searchParams.get("url") === destination) return
   wrapper.searchParams.set("url", destination)
