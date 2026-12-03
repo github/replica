@@ -47,6 +47,10 @@ function accessToken(request: Request) {
   return header?.startsWith("Bearer ") ? header.slice(7) : ""
 }
 
+function client(request: Request) {
+  return canvasDigest(request.ip ?? "unknown")
+}
+
 function status(response: Response, code: number, error: string) {
   response.status(code).json({ error })
 }
@@ -63,6 +67,7 @@ function scopedResult(
   response: Response,
   result:
     | { status: "ok"; data: unknown }
+    | { status: "rate_limited"; retryAfter: number }
     | { status: "activity" | "unauthorized" | "hidden" | "forbidden" | "excluded" },
 ) {
   switch (result.status) {
@@ -74,6 +79,10 @@ function scopedResult(
       break
     case "unauthorized":
       status(response, 401, "Canvas connection is no longer active.")
+      break
+    case "rate_limited":
+      response.set("Retry-After", String(result.retryAfter))
+      status(response, 429, "Too many Canvas renewals. Try again later or reconnect in Copilot.")
       break
     case "forbidden":
       status(response, 403, "Repository access was denied.")
@@ -152,7 +161,11 @@ export function canvasRoutes(
           "This code is expired or already used. Start a new connection in Copilot.",
         )
       } else if (result.status === "hidden") {
-        status(response, 404, "This repository is not available to your signed-in account.")
+        status(
+          response,
+          404,
+          "This repository is not connected to Hub or is not available to your signed-in account.",
+        )
       } else {
         const { code, repository, expiresAt } = result
         response.json({ code, repository, expiresAt })
@@ -220,15 +233,20 @@ export function canvasRoutes(
     next()
   })
 
+  // Extensions that ignore rotated refresh tokens would keep reusing a retired one, so they pair
+  // without renewal instead.
+  function rotatesRefreshTokens(request: Request) {
+    return request.get("X-Replica-Canvas-Refresh-Rotation") === "1"
+  }
+
   const json = express.json({ limit: "4kb", strict: true })
   function limit(operation: string, maximum: number): RequestHandler {
     return async (request, response, next) => {
       try {
         const { prisma } = await dependencies()
-        const subjectDigest = canvasDigest(request.ip ?? "unknown")
         const result = await reserveAuthenticationRateLimit(prisma, {
           operation,
-          subjectDigest,
+          subjectDigest: client(request),
           auditFirstDenial: false,
           limit: maximum,
           windowSeconds: 60,
@@ -319,11 +337,10 @@ export function canvasRoutes(
     handler(async (request, response, { pairings }) => {
       const parsed = startSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
-      const result = await pairings.start(parsed.data.repository, parsed.data.renewable === true)
-      if (!result) {
-        status(response, 404, "Canvas repository was not found.")
-        return
-      }
+      const result = await pairings.start(
+        parsed.data.repository,
+        parsed.data.renewable === true && rotatesRefreshTokens(request),
+      )
       response.status(201).json({
         ...result,
         verificationUrl: new URL(`/canvas/pair/${result.userCode}`, applicationOrigin).href,
@@ -337,7 +354,7 @@ export function canvasRoutes(
     handler(async (request, response, { pairings }) => {
       const parsed = pollSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
-      response.json(await pairings.consume(parsed.data.device_code))
+      response.json(await pairings.consume(parsed.data.device_code, client(request)))
     }),
   )
   router.post(
@@ -347,7 +364,11 @@ export function canvasRoutes(
     handler(async (request, response, { connections }) => {
       const parsed = renewalSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
-      scopedResult(response, await connections.renew(parsed.data.refresh_token))
+      if (!rotatesRefreshTokens(request)) {
+        status(response, 401, "Update the Replica extension before reconnecting to Hub.")
+        return
+      }
+      scopedResult(response, await connections.renew(parsed.data.refresh_token, client(request)))
     }),
   )
   router.delete(
@@ -357,7 +378,7 @@ export function canvasRoutes(
     handler(async (request, response, { connections }) => {
       const parsed = renewalSchema.safeParse(request.body)
       if (!parsed.success) return badRequest(response)
-      await connections.revokeDevice(parsed.data.refresh_token, true)
+      await connections.revokeDevice(parsed.data.refresh_token, true, client(request))
       response.status(204).end()
     }),
   )
@@ -394,7 +415,7 @@ export function canvasRoutes(
     "/connection",
     limit("canvas-revoke", 60),
     handler(async (request, response, { connections }) => {
-      if (await connections.revokeDevice(accessToken(request), false)) {
+      if (await connections.revokeDevice(accessToken(request), false, client(request))) {
         response.status(204).end()
       } else {
         scopedResult(response, { status: "unauthorized" })

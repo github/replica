@@ -95,12 +95,14 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     losePoll: true,
     redirect: false,
     redirected: 0,
+    refresh: refreshToken,
+    pendingRefresh: null,
   }
   const server = createServer(async (request, response) => {
     response.setHeader("X-Replica-Canvas-Version", "1")
     let text = ""
     for await (const chunk of request) text += chunk
-    assert.ok(!request.url.includes(refreshToken))
+    assert.ok(!request.url.includes("rr_"))
     const body = text ? JSON.parse(text) : {}
     if (request.url === "/redirect-target") state.redirected++
     if (state.redirect) {
@@ -123,6 +125,7 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     if (request.url === "/api/canvas/pairings") {
       state.pairs++
       assert.equal(body.renewable, true)
+      assert.equal(request.headers["x-replica-canvas-refresh-rotation"], "1")
       return json({
         deviceCode: "device",
         userCode: "CODE",
@@ -140,7 +143,8 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
       return json({ status: "expired" })
     }
     if (request.url === "/api/canvas/connection/renewal") {
-      assert.equal(body.refresh_token, refreshToken)
+      assert.ok([state.refresh, state.pendingRefresh].includes(body.refresh_token))
+      assert.equal(request.headers["x-replica-canvas-refresh-rotation"], "1")
       if (request.method === "DELETE") {
         state.revoked = true
         return json({})
@@ -148,11 +152,13 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
       state.renewals++
       if (state.revoked) return json({ error: "Revoked." }, 401)
       state.access = `renewed-${state.renewals}`
+      if (body.refresh_token === state.pendingRefresh) state.refresh = state.pendingRefresh
+      state.pendingRefresh = `rr_${String(state.renewals).padStart(43, "n")}`
       if (state.loseRefresh) {
         state.loseRefresh = false
         return response.destroy()
       }
-      return json(credentials())
+      return json({ ...credentials(), refreshToken: state.pendingRefresh })
     }
     if (state.revoked || request.headers.authorization !== `Bearer ${state.access}`)
       return json({ error: "Expired." }, 401)
@@ -200,7 +206,7 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     assert.equal(state.renewals, 1)
     assert.equal((await stat(file)).mode & 0o077, 0)
     assert.equal((await stat(directory)).mode & 0o077, 0)
-    assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, refreshToken)
+    assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, state.pendingRefresh)
     state.redirect = true
     assert.equal((await first.status()).state, "unavailable")
     assert.equal(state.redirected, 0)
@@ -229,6 +235,7 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     await updateFile(file, { retryAfter: 0 })
     assert.equal((await client().status()).state, "undiscovered")
     assert.equal(state.renewals, 4)
+    assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, state.pendingRefresh)
     assert.equal(state.pairs, 1)
     state.revoked = true
     assert.equal((await first.status()).state, "disconnected")

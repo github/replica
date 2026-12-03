@@ -246,7 +246,8 @@ describe("createGitHubUserAuthenticationAdapter()", () => {
       await expect(adapter.completeAuthenticationProof(proofInput)).rejects.toBeInstanceOf(
         GitHubProviderRequestError,
       )
-      expect(request).toHaveBeenCalledTimes(4)
+      expect(request).toHaveBeenCalledTimes(5)
+      expect(request.mock.calls[4]?.[0]).toBe(revocationEndpoint)
     },
   )
 
@@ -287,7 +288,67 @@ describe("createGitHubUserAuthenticationAdapter()", () => {
       await expect(adapter.completeAuthenticationProof(proofInput)).rejects.toBeInstanceOf(
         GitHubProviderRequestError,
       )
-      expect(request).toHaveBeenCalledTimes(problem === "short page" ? 3 : 4)
+      expect(request).toHaveBeenCalledTimes(problem === "short page" ? 4 : 5)
+    },
+  )
+
+  it("revokes the GitHub user token after reading identity and repository access", async () => {
+    const request = mockSignInResponses(
+      jsonResponse({ total_count: 0, repositories: [] }),
+      new Response(null, { status: 204 }),
+    )
+    const logger = { warn: vi.fn() }
+    const adapter = createGitHubUserAuthenticationAdapter({
+      clientSecret: "client-secret",
+      fetch: request,
+      installationId: 7,
+      logger,
+      publicConfiguration,
+    })
+
+    await adapter.completeAuthenticationProof(proofInput)
+
+    expect(request).toHaveBeenCalledTimes(4)
+    const [url, init] = request.mock.calls[3]!
+    expect(url).toBe(revocationEndpoint)
+    expect(init).toMatchObject({
+      method: "DELETE",
+      redirect: "error",
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Basic ${Buffer.from("client-id:client-secret").toString("base64")}`,
+        "x-github-api-version": "2022-11-28",
+      },
+    })
+    expect(JSON.parse(init!.body as string)).toEqual({ access_token: "provider-token" })
+    expect(logger.warn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { outcome: "an error status", response: new Response(null, { status: 422 }), status: 422 },
+    { outcome: "a network failure", response: null, status: null },
+  ])(
+    "completes sign-in and logs a redacted warning when revocation has $outcome",
+    async ({ response, status }) => {
+      const request = mockSignInResponses()
+      if (response) request.mockResolvedValueOnce(response)
+      else request.mockRejectedValueOnce(new Error("provider-token client-secret"))
+      const logger = { warn: vi.fn() }
+      const adapter = createGitHubUserAuthenticationAdapter({
+        clientSecret: "client-secret",
+        fetch: request,
+        logger,
+        publicConfiguration,
+      })
+
+      await expect(adapter.completeAuthenticationProof(proofInput)).resolves.toMatchObject({
+        identity: { subject: "123456" },
+      })
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        { status },
+        "GitHub user token revocation failed",
+      )
+      expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/provider-token|client-secret/)
     },
   )
 
@@ -390,10 +451,12 @@ describe("createGitHubUserAuthenticationAdapter()", () => {
           nonce: "unused-by-github",
         }),
       ).rejects.toBeInstanceOf(GitHubProviderRequestError)
-      expect(request).toHaveBeenCalledTimes(stage === "token exchange" ? 1 : 2)
+      expect(request).toHaveBeenCalledTimes(stage === "token exchange" ? 1 : 3)
     },
   )
 })
+
+const revocationEndpoint = "https://api.github.com/applications/client-id/token"
 
 const proofInput = {
   callbackUri: publicConfiguration.callbackUri,

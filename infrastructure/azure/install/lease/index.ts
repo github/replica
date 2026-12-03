@@ -8,6 +8,8 @@ import { leaseOwnership } from "./ownership/index.ts"
 import { readBlobLease } from "./read/index.ts"
 import { confirmLeaseResume } from "./resume/index.ts"
 import { staleLeaseError } from "./stale/index.ts"
+import { heartbeatMilliseconds, lockHolder } from "./holder/index.ts"
+import { operatorIdentity } from "../operator/index.ts"
 
 export async function acquireLease(
   context: AzureInstallation,
@@ -15,7 +17,11 @@ export async function acquireLease(
   container: string,
   blob: string,
   create = false,
-  { operation }: { operation?: "private-preview" } = {},
+  {
+    operation,
+    activity = "setup",
+    run = context.runId ?? randomUUID(),
+  }: { operation?: "private-preview"; activity?: string; run?: string } = {},
 ) {
   const { azure, directory, ui } = context
   const args = [
@@ -159,6 +165,38 @@ export async function acquireLease(
     throw new Error("Azure did not return an installation lease.")
   if (lease !== proposed)
     throw new Error("Azure returned a different lease identity. Ownership was not verified.")
+  // Tell other operators who holds this lock; the refresh shows it is still in use.
+  const holder = lockHolder(context, account, container, blob)
+  const identity = {
+    operator: await operatorIdentity(context),
+    activity,
+    run,
+    startedAt: new Date().toISOString(),
+  }
+  try {
+    await holder.record(lease, identity)
+  } catch (error) {
+    if (
+      (error instanceof CommandExecutionError && error.aborted) ||
+      (error instanceof DOMException && error.name === "AbortError")
+    )
+      throw error
+    const message = `Could not record this run as the holder of ${account}/${container}/${blob}. The lock is held; other operators will see its holder as not recorded.`
+    if (ui.notice) ui.notice("warning", message)
+    else ui.status(message)
+  }
+  let refreshing: Promise<void> = Promise.resolve()
+  const heartbeat = setInterval(() => {
+    refreshing = holder.record(lease, identity).catch(() => {
+      // A missed refresh only makes the lock look idle sooner; the lease itself is unaffected.
+    })
+  }, heartbeatMilliseconds)
+  heartbeat.unref()
+  // Stops refreshing and waits for a refresh in flight, so it can't overwrite a later write.
+  const stopHeartbeat = async () => {
+    clearInterval(heartbeat)
+    await refreshing
+  }
   let released = false
   return {
     resumed,
@@ -187,12 +225,25 @@ export async function acquireLease(
         lease,
       ])
       released = true
+      clearInterval(heartbeat)
     },
     async release() {
+      await stopHeartbeat()
+      try {
+        await holder.finish(lease, identity)
+      } catch (error) {
+        if (
+          (error instanceof CommandExecutionError && error.aborted) ||
+          (error instanceof DOMException && error.name === "AbortError")
+        )
+          throw error
+        // A stale holder record only makes recovery wait up to 15 minutes; releasing the lease matters more.
+      }
       await azure("storage", "blob", "lease", "release", ...args, "--lease-id", lease)
       released = true
     },
     reportRetained() {
+      clearInterval(heartbeat)
       if (!released) {
         ui.status(
           `Lock retained at ${account}/${container}/${blob}. Before an operator breaks this lease, verify all installer processes, setup/provisioning executions, and database sessions have stopped. See the recovery guide.`,

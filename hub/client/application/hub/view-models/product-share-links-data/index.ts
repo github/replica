@@ -46,7 +46,10 @@ function exportLinkState(
 
 export function productShareLinksData(
   workspace: WorkspaceResponse,
-  response: ProductSharingResponse,
+  response: ProductSharingResponse & {
+    /** Set when only the internal link could load: sharing is off or the viewer can't manage it. */
+    publicLinksUnavailable?: "disabled" | "forbidden" | "unavailable"
+  },
   search: URLSearchParams,
   origin: string,
 ): ShareLinksIndexPageData {
@@ -89,8 +92,22 @@ export function productShareLinksData(
     copyLabel: "Copy link",
     deleteLabel: "Delete link",
     openLabel: "Open",
-    description:
-      "Anyone with a link can view this Build without signing in. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
+    description: "Share a published Build.",
+    internalHeading: "Internal link",
+    internalDescription:
+      "People who can sign in to this Hub and see this repository can view and comment on the prototype.",
+    internalCopyLabel: "Copy internal prototype link",
+    internalOpenLabel: "Open internal prototype link",
+    internalUnavailableLabel: "Internal prototype link unavailable.",
+    // Hub opens any successful Build, including ones that can't have public links.
+    internalPath:
+      selectedBuild?.state === "successful"
+        ? resourcePath(base, { build: selectedBuild.number })
+        : undefined,
+    fullScreenPreviewLabel: "Full screen preview",
+    externalHeading: "External links",
+    externalDescription:
+      "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
     emptyHeading: "No active share links",
     emptyLabel: "Create a link when someone needs signed-out access.",
     form: {
@@ -136,7 +153,7 @@ export function productShareLinksData(
             "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
         }
       : {}),
-    heading: "Share links",
+    heading: "Share prototype",
     noBuildHeading: "No successful Build",
     noBuildLabel: "A successful Build is required before creating a share link.",
     pageTitle: `${prototype.name} share links`,
@@ -147,11 +164,16 @@ export function productShareLinksData(
     managementBuildNumber: selected?.number,
     publicSharingEnabled: response.enabled,
     disabledLabel:
-      "Public sharing is disabled for this Hub. No public links can be created or opened. A Hub administrator must explicitly enable sharing; previously revoked links never return.",
+      response.publicLinksUnavailable === "forbidden"
+        ? "Public share links can be viewed and created only by people with write access to this repository who signed in with GitHub."
+        : response.publicLinksUnavailable === "unavailable"
+          ? "Public share links aren't available for this prototype on this Hub."
+          : "Public sharing is disabled for this Hub. No public links can be created or opened. A Hub administrator must explicitly enable sharing; previously revoked links never return.",
     canManage: response.canManage,
     openInNewTab: false,
-    readOnlyLabel:
-      "You can view share links, but you do not have permission to create or delete them.",
+    readOnlyLabel: response.publicLinksUnavailable
+      ? undefined
+      : "You can view share links, but you do not have permission to create or delete them.",
     shareLinks: active.map((link) => ({
       id: link.id,
       label: link.label,

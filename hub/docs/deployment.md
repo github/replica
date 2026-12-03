@@ -10,6 +10,8 @@ Host npm configuration is not inherited by the image build. Without `NPM_REGISTR
 
 Publishing is an explicit operator step, not a side effect of CI. From the approved checkout, authenticate to an authorized registry, then run `docker buildx build --file hub/Dockerfile --platform linux/amd64 --tag YOUR_REGISTRY/replica-hub:YOUR_COMMIT --push .`. Resolve the published digest with `docker buildx imagetools inspect YOUR_REGISTRY/replica-hub:YOUR_COMMIT` and give deployment the `registry/repository@sha256:...` reference, never the mutable tag.
 
+The guided Azure setup stores each installation's inputs and deployment history in Azure, so another authorized operator can update it from a clean checkout. See [Deploying someone else's installation](../../infrastructure/README.md#deploying-someone-elses-installation).
+
 | Setting                                                  | Contract                                                                                                                                       |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `RUNTIME_MODE`                                           | `api` for source development; the image defaults to `combined`. `on-demand`, `scheduled`, and `setup` are separate roles using the same image. |

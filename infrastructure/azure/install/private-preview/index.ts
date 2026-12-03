@@ -230,7 +230,7 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
     signal?.throwIfAborted()
     releaseLock = await acquireLease(
       context, installation.storage_account, "releases", "deployment.lock", false,
-      { operation: "private-preview" },
+      { operation: "private-preview", activity: "private-prototype-service" },
     )
     applying = false
     try {

@@ -6,14 +6,23 @@ import { HubActivityTimeline } from "@components/hub-activity-timeline"
 import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { HubEmptyState } from "@components/hub-empty-state"
 import { HubUserAvatar } from "@components/hub-user-avatar"
+import { CopyBuildLinkButton } from "@features/copy-build-link-button"
 import { PrototypeWorkspace } from "@features/prototype-workspace"
+import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 
 import type { BuildsIndexPageData } from "./types"
 
 import "./styles.css"
 
 /** Lists every Build recorded for one prototype branch. */
-export function BuildsIndexPage({ data }: { data: BuildsIndexPageData }) {
+export function BuildsIndexPage({
+  data,
+  fullScreenPreview = true,
+}: {
+  data: BuildsIndexPageData
+  /** Copied Build links open the preview without Hub's interface when set. */
+  fullScreenPreview?: boolean
+}) {
   return (
     <PrototypeWorkspace data={data}>
       <Stack gap="normal">
@@ -42,6 +51,13 @@ export function BuildsIndexPage({ data }: { data: BuildsIndexPageData }) {
                     )}
 
                     <BuildStateLabel state={build.state} label={build.stateLabel} />
+
+                    {build.path ? (
+                      <CopyBuildLinkButton
+                        url={withViewMode(build.path, fullScreenPreview)}
+                        buildNumber={build.number}
+                      />
+                    ) : null}
                   </span>
 
                   <span className="build-history__meta">
