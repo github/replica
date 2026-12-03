@@ -536,6 +536,7 @@ describe("authenticationRoutes()", () => {
 
   it.each([
     ["a verified login", "octocat"],
+    ["a verified managed user login", "mona_octo"],
     ["no verified login", undefined],
   ])("redirects a no-access denial with %s and no new session", async (_label, login) => {
     const { dependencies, completeProof, admitSession } = routeDependencies()

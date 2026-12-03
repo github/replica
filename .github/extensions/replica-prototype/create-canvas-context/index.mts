@@ -226,7 +226,7 @@ function normalizeRepository(value: unknown) {
     name.length > 100 ||
     name === "." ||
     name === ".." ||
-    !/^[a-z0-9-]+$/i.test(owner) ||
+    !/^[a-z0-9_-]+$/i.test(owner) ||
     !/^[a-z0-9_.-]+$/i.test(name)
   ) {
     throw new Error("repository must use GitHub owner/name format.")

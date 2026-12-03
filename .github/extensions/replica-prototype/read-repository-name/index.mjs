@@ -17,7 +17,7 @@ function parseGitHubRepository(remoteUrl) {
     /^(?:https?:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/\s]+)\/([^/\s]+?)(?:\.git)?$/,
   )
   const [, owner, name] = match ?? []
-  return owner && name && /^[a-z0-9-]+$/i.test(owner) && /^[a-z0-9_.-]+$/i.test(name)
+  return owner && name && /^[a-z0-9_-]+$/i.test(owner) && /^[a-z0-9_.-]+$/i.test(name)
     ? `${owner}/${name}`
     : null
 }
