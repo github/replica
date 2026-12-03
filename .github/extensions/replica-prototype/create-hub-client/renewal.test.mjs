@@ -194,7 +194,10 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
   }
   try {
     const [first, second] = [client(), client()]
-    const pairings = await Promise.all([first.pair(), second.pair(), client().pair()])
+    const pendingPairings = [first.pair(), second.pair(), client().pair()]
+    const pairings = await Promise.all(pendingPairings).finally(() =>
+      Promise.allSettled(pendingPairings),
+    )
     assert.equal(state.pairs, 1)
     assert.deepEqual(pairings[0], pairings[1])
     assert.ok(!JSON.stringify(pairings).includes(refreshToken))
@@ -204,9 +207,12 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     assert.equal((await first.status()).state, "undiscovered")
     assert.equal(state.pairs, 1)
     assert.equal(state.renewals, 1)
-    assert.equal((await stat(file)).mode & 0o077, 0)
-    assert.equal((await stat(directory)).mode & 0o077, 0)
+    if (process.platform !== "win32") {
+      assert.equal((await stat(file)).mode & 0o077, 0)
+      assert.equal((await stat(directory)).mode & 0o077, 0)
+    }
     assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, state.pendingRefresh)
+    const firstRotatedRefresh = state.pendingRefresh
     state.redirect = true
     assert.equal((await first.status()).state, "unavailable")
     assert.equal(state.redirected, 0)
@@ -221,6 +227,10 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
       JSON.stringify(statuses),
     )
     assert.equal(state.renewals, 2)
+    assert.ok(
+      state.refresh === firstRotatedRefresh,
+      "Reopened clients must send the rotated refresh token",
+    )
     assert.equal(state.activities, 0)
     await second.activity()
     assert.equal(state.activities, 1)

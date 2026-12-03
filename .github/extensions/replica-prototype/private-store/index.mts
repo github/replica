@@ -1,21 +1,27 @@
 import { randomBytes } from "node:crypto"
-import { mkdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises"
+import { mkdir, open, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { setTimeout } from "node:timers/promises"
 
+import { assertWindowsStoreAcl } from "../assert-windows-store-acl/index.mjs"
 import { readErrorCode } from "../read-error-code/index.mjs"
 
 export function createPrivateStore(directory: string) {
-  async function prepare() {
+  const windows = process.platform === "win32"
+  async function prepare(file?: string) {
     await mkdir(directory, { recursive: true, mode: 0o700 })
+    if (windows) {
+      await assertWindowsStoreAcl(directory, file ? { path: file, allowMissing: true } : undefined)
+      return
+    }
     if (((await stat(directory)).mode & 0o077) !== 0)
       throw new Error("Canvas credential directory is not private.")
   }
   async function read(name: string): Promise<unknown> {
-    await prepare()
+    const file = path.join(directory, name)
+    await prepare(file)
     try {
-      const file = path.join(directory, name)
-      if (((await stat(file)).mode & 0o077) !== 0)
+      if (!windows && ((await stat(file)).mode & 0o077) !== 0)
         throw new Error("Canvas credential file is not private.")
       return JSON.parse(await readFile(file, "utf8"))
     } catch (error) {
@@ -34,14 +40,20 @@ export function createPrivateStore(directory: string) {
     read,
     remove,
     async write(name: string, value: unknown) {
-      await prepare()
+      if (windows) await mkdir(directory, { recursive: true, mode: 0o700 })
+      else await prepare()
       const temporary = `.${randomBytes(16).toString("hex")}.tmp`
+      const file = path.join(directory, temporary)
       try {
-        await writeFile(path.join(directory, temporary), JSON.stringify(value), {
-          mode: 0o600,
-          flag: "wx",
-        })
-        await rename(path.join(directory, temporary), path.join(directory, name))
+        const handle = await open(file, "wx", 0o600)
+        try {
+          // Verify the empty file's inherited ACL before writing any private data.
+          if (windows) await assertWindowsStoreAcl(directory, { path: file })
+          await handle.writeFile(JSON.stringify(value))
+        } finally {
+          await handle.close()
+        }
+        await rename(file, path.join(directory, name))
       } finally {
         await remove(temporary)
       }

@@ -1,12 +1,35 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdir, rm, utimes, writeFile } from "node:fs/promises"
+import { mkdir, readdir, rm, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { promisify } from "node:util"
 import { it } from "node:test"
+import { promisify } from "node:util"
 
 import { createPrivateStore } from "./index.mjs"
+
+const execute = promisify(execFile)
+const windows = process.platform === "win32"
+
+async function setWindowsAcl(target, ...options) {
+  await execute("icacls.exe", [target, ...options], { windowsHide: true })
+}
+
+async function makeWindowsDirectoryPrivate(directory) {
+  const { stdout } = await execute(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
+    ],
+    { windowsHide: true },
+  )
+  const trustedSids = [stdout.trim(), "S-1-5-18", "S-1-5-32-544"]
+  await setWindowsAcl(directory, "/grant:r", ...trustedSids.map((sid) => `*${sid}:(OI)(CI)F`))
+  await setWindowsAcl(directory, "/inheritance:r")
+}
 
 it("serializes separate processes and recovers a process that died holding the lock", async () => {
   const directory = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
@@ -21,14 +44,13 @@ it("serializes separate processes and recovers a process that died holding the l
       await store.write("counter", count + 1);
     });
   `
+  const processes = Array.from({ length: 6 }, () =>
+    execute(process.execPath, ["--input-type=module", "-e", script]),
+  )
   try {
-    await Promise.all(
-      Array.from({ length: 6 }, () =>
-        promisify(execFile)(process.execPath, ["--input-type=module", "-e", script]),
-      ),
-    )
+    await Promise.all(processes)
     assert.equal(await store.read("counter"), 6)
-    await promisify(execFile)(process.execPath, [
+    await execute(process.execPath, [
       "--input-type=module",
       "-e",
       `import { createPrivateStore } from ${JSON.stringify(new URL("./index.mjs", import.meta.url).href)};
@@ -45,9 +67,51 @@ it("serializes separate processes and recovers a process that died holding the l
     await utimes(path.join(directory, "counter.lock/reaper"), old, old)
     await store.lock("counter", () => store.write("counter", 8))
     assert.equal(await store.read("counter"), 8)
-    await writeFile(path.join(directory, "public"), "{}", { mode: 0o644 })
-    await assert.rejects(store.read("public"), /not private/)
   } finally {
+    await Promise.allSettled(processes)
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+it("refuses a credential file readable by other Unix users", { skip: windows }, async (t) => {
+  const directory = path.join("storage", "replica-extension-tests", randomUUID())
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  await writeFile(path.join(directory, "public"), "{}", { mode: 0o644 })
+  await assert.rejects(createPrivateStore(directory).read("public"), /not private/)
+})
+
+it(
+  "reads existing private Windows credentials but refuses a file granting Everyone access",
+  { skip: !windows },
+  async (t) => {
+    const directory = path.join("storage", "replica-extension-tests", randomUUID())
+    const file = path.join(directory, "credential")
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    await mkdir(directory, { recursive: true })
+    await makeWindowsDirectoryPrivate(directory)
+    await writeFile(file, JSON.stringify({ paired: true }))
+
+    assert.deepEqual(await createPrivateStore(directory).read("credential"), { paired: true })
+    await setWindowsAcl(file, "/grant", "*S-1-1-0:R")
+    await assert.rejects(createPrivateStore(directory).read("credential"), /not private/)
+  },
+)
+
+it(
+  "leaves no credential behind after rejecting a write to a Windows directory granting Everyone access",
+  { skip: !windows },
+  async (t) => {
+    const directory = path.join("storage", "replica-extension-tests", randomUUID())
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    await mkdir(directory, { recursive: true })
+    await makeWindowsDirectoryPrivate(directory)
+    await setWindowsAcl(directory, "/grant", "*S-1-1-0:R")
+
+    await assert.rejects(
+      createPrivateStore(directory).write("credential", { paired: true }),
+      /not private/,
+    )
+    assert.deepEqual(await readdir(directory), [])
+  },
+)
