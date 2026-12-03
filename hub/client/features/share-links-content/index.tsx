@@ -10,6 +10,7 @@ export function ShareLinksContent({
   headingRef,
   headingTrailing,
   feedback,
+  externalFeedback,
   form,
   formUnavailable,
   links,
@@ -20,21 +21,18 @@ export function ShareLinksContent({
   beforeLinks,
   afterLinks,
 }: ShareLinksContentProps) {
-  return (
-    <Stack gap="normal">
-      <HubContentPageHeader
-        title={labels.heading}
-        description={labels.description}
-        headingRef={headingRef}
-        trailing={headingTrailing}
-      />
-      {feedback}
+  // External links get their own group only when the page also offers an internal link.
+  const grouped = labels.externalHeading !== undefined
+  const statusHeading = grouped ? "h3" : "h2"
+  const externalLinks = (
+    <>
+      {externalFeedback}
       {form ||
         (formUnavailable !== undefined ? (
           formUnavailable
         ) : (
           <section className="share-links__empty">
-            <Heading as="h2" size="5">
+            <Heading as={statusHeading} size="5">
               {labels.noBuildHeading}
             </Heading>
             <Text as="p" className="share-links__empty-description">
@@ -49,7 +47,7 @@ export function ShareLinksContent({
         </ul>
       ) : showEmpty ? (
         <section className="share-links__empty">
-          <Heading as="h2" size="5">
+          <Heading as={statusHeading} size="5">
             {labels.emptyHeading}
           </Heading>
           <Text as="p" className="share-links__empty-description">
@@ -58,6 +56,34 @@ export function ShareLinksContent({
         </section>
       ) : null}
       {afterLinks}
+    </>
+  )
+  return (
+    <Stack gap="normal">
+      <HubContentPageHeader
+        title={labels.heading}
+        description={labels.description}
+        headingRef={headingRef}
+        trailing={headingTrailing}
+      />
+      {feedback}
+      {grouped ? (
+        <section className="share-links__external" aria-label={labels.externalHeading}>
+          <div>
+            <Heading as="h2" size="5">
+              {labels.externalHeading}
+            </Heading>
+            {labels.externalDescription ? (
+              <Text as="p" className="share-links__group-description">
+                {labels.externalDescription}
+              </Text>
+            ) : null}
+          </div>
+          {externalLinks}
+        </section>
+      ) : (
+        externalLinks
+      )}
     </Stack>
   )
 }
