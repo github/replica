@@ -169,9 +169,20 @@ const activeGrant = {
   expired: false,
 }
 
-function answerLearningCommands(questionSet: unknown, grants: readonly unknown[] = [activeGrant]) {
+function answerLearningCommands(
+  questionSet: object,
+  grants: readonly unknown[] = [activeGrant],
+  previewEligibleUntil?: string,
+) {
   vi.mocked(runLearningCommand).mockImplementation((arguments_) =>
-    Promise.resolve(arguments_[0] === "grants" ? grants : questionSet),
+    Promise.resolve(
+      arguments_[0] === "grants"
+        ? grants
+        : // Like the CLI, only a preview reports when eligibility may change.
+          previewEligibleUntil && arguments_.includes("--preview")
+          ? { ...questionSet, eligibleUntil: previewEligibleUntil }
+          : questionSet,
+    ),
   )
 }
 
@@ -1187,19 +1198,24 @@ describe("createHubDecisionTasksetSource()", () => {
       status: 409,
       code: "learning_ineligible",
     })
-    answerLearningCommands({ ...questionSet, eligibleUntil: expiresAt })
+    answerLearningCommands(questionSet, undefined, expiresAt)
     const expiring = await hubSource(storage(captures)).prepareBuildEvaluation({
       repositoryId,
       buildId,
       actorMembershipId: "44444444-4444-4444-8444-444444444444",
       consentGrantId: "grant-1",
     })
+    delete finalCheck.time
+    now.mockReturnValue(Date.parse(expiresAt) - 1)
+    await expect(expiring.withCurrentQuestions(verifyThenSend)).resolves.toBe("sent")
+    expect(send).toHaveBeenCalledTimes(2)
+    finalCheck.time = Date.parse(expiresAt)
     now.mockReturnValue(Date.parse(expiresAt) - 1)
     await expect(expiring.withCurrentQuestions(verifyThenSend)).rejects.toMatchObject({
       status: 409,
       code: "learning_ineligible",
     })
-    expect(send).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledTimes(2)
     now.mockRestore()
   })
 

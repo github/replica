@@ -1413,8 +1413,12 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         const deadlines = times.flatMap((time) => (time ? [Date.parse(time)] : []))
         return deadlines.length ? Math.min(...deadlines) : Number.POSITIVE_INFINITY
       }
+      // Only a preview reports eligibleUntil, so the comparison leaves the deadline out.
+      function eligibleSetDigest(set: z.infer<typeof decisionQuestionsSchema>) {
+        return digestJson({ ...set, eligibleUntil: undefined })
+      }
       const questionSet = await readQuestions()
-      const questionSetDigest = digestJson(questionSet)
+      const questionSetDigest = eligibleSetDigest(questionSet)
       let eligibleUntil = eligibilityDeadline([
         questionSet.eligibleUntil,
         await requirePinnedConsent(),
@@ -1455,7 +1459,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                     signal.throwIfAborted()
                     // Preview mode compares eligibility without recording another delivery.
                     const current = await readQuestions(signal, true)
-                    if (digestJson(current) !== questionSetDigest) {
+                    if (eligibleSetDigest(current) !== questionSetDigest) {
                       throw new DecisionModelError(
                         409,
                         "learning_ineligible",
