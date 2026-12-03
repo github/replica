@@ -18,6 +18,8 @@ import { post as handleAgentVisualCriticPost } from "./decision-model/evaluation
 import type { AgentVisualCriticRouteDependencies } from "./decision-model/types.ts"
 import type { ProductRouteDependencies } from "../product/types.ts"
 import { canvasReviewRoutes } from "./review-comments/index.ts"
+import { canvasShareLinkRoutes } from "./share-links/index.ts"
+import type { PublicSharingService } from "../../../domains/public-sharing/types.ts"
 
 const startSchema = z
   .object({
@@ -38,6 +40,14 @@ const scope = {
 }
 const connectionQuery = z.object(scope).strict()
 const prototypeQuery = z.object({ ...scope, branch: z.string().trim().min(1).max(255) }).strict()
+
+function shareLinkExpirations(maximumDays: 1 | 7 | 30) {
+  return [
+    "one_day",
+    ...(maximumDays >= 7 ? ["seven_days"] : []),
+    ...(maximumDays >= 30 ? ["thirty_days"] : []),
+  ]
+}
 
 function unavailable(_request: Request, response: Response) {
   response.status(405).json({ error: "This Canvas action is not available." })
@@ -104,6 +114,7 @@ export function canvasRoutes(
   applicationOrigin: string,
   product: ProductRouteDependencies & { getRepositoryPermission?: GetCanvasRepositoryPermission },
   agentVisualCritic?: AgentVisualCriticRouteDependencies,
+  publicSharing?: PublicSharingService,
 ) {
   const router = express.Router()
   const browserMutation = requireOrigin(applicationOrigin)
@@ -289,6 +300,20 @@ export function canvasRoutes(
     )
   }
 
+  if (publicSharing) {
+    router.use(
+      "/repositories/:repositoryId",
+      canvasShareLinkRoutes({
+        applicationOrigin,
+        load: dependencies,
+        limit,
+        sharing: publicSharing,
+        isRepositoryVisible: (viewer, repositoryId) =>
+          product.isRepositoryVisible(viewer, repositoryId),
+      }),
+    )
+  }
+
   if (agentVisualCritic) {
     async function authorizeEvaluationBody(
       request: Request,
@@ -447,14 +472,24 @@ export function canvasRoutes(
     handler(async (request, response, { connections }) => {
       const parsed = prototypeQuery.safeParse(request.query)
       if (!parsed.success) return badRequest(response)
-      scopedResult(
-        response,
-        await connections.read(accessToken(request), {
-          repositoryId: parsed.data.repository_github_id,
-          branch: parsed.data.branch,
-          interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
-        }),
-      )
+      const result = await connections.read(accessToken(request), {
+        repositoryId: parsed.data.repository_github_id,
+        branch: parsed.data.branch,
+        interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
+      })
+      if (result.status !== "ok" || !publicSharing) return scopedResult(response, result)
+      const enabled = await publicSharing.isEnabled()
+      const canPublish = "canPublish" in result.data && result.data.canPublish
+      scopedResult(response, {
+        status: "ok",
+        data: {
+          ...result.data,
+          publicSharingEnabled: enabled,
+          canManageShareLinks: enabled && canPublish,
+          // The extension needs the deployment's options to show its disabled state too.
+          shareLinkExpirationOptions: shareLinkExpirations(publicSharing.maximumDays),
+        },
+      })
     }),
   )
   router.patch("/prototype", unavailable)

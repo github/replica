@@ -132,6 +132,26 @@ export interface CanvasRealtimeTicket {
   channel: string
 }
 
+export interface CanvasShareLink {
+  /** The public share UUID, also the last path segment of `url`. */
+  id: string
+  /** Null for an export link while public share exports are turned off. */
+  url: string | null
+  buildNumber: number
+  label: string
+  expiresAt: IsoTimestamp
+  createdAt: IsoTimestamp
+  createdBy: { login: string; name: string | null }
+  viewerCanRevoke: boolean
+  /** Export links report their copy's state; other links are always active. */
+  status: "active" | "pending" | "updating" | "failed" | "revoking"
+  hasPassword: boolean
+}
+
+export interface CanvasShareLinkPage extends CanvasPage {
+  shareLinks: CanvasShareLink[]
+}
+
 export interface CanvasError {
   error: string
   code?: string

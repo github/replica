@@ -85,6 +85,7 @@ async function withRoute(
     applicationOrigin: "https://hub.example.com",
     previewBaseOrigin: `http://preview.localhost:${port}`,
     maximumDays: 7,
+    isEnabled: vi.fn(),
     getSettings: vi.fn(),
     changeSettings: vi.fn(),
     listLinks: vi.fn(),
