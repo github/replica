@@ -23,6 +23,41 @@ it("retries a read-only command after a transient error and returns the later re
   expect(run).toHaveBeenLastCalledWith("az", ["group", "show", "--name", "sample-rg"], options)
 })
 
+it("retries a Terraform output after its state read hits a blob EOF, logging the retry", async () => {
+  const run = vi
+    .fn<RunCommand>()
+    .mockRejectedValueOnce(
+      failure('Error: Failed to load state: Get "https://state.blob.core.windows.net/terraform/app.tfstate": EOF'),
+    )
+    .mockResolvedValueOnce("{}")
+  const onRetry = vi.fn()
+
+  await expect(
+    retryReadOnly(run, { delays: [0, 0], onRetry })("terraform", ["-chdir=module", "output", "-json", "installation"]),
+  ).resolves.toBe("{}")
+
+  expect(run).toHaveBeenCalledTimes(2)
+  expect(onRetry).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Read Terraform outputs .*retry 1 of 2/))
+})
+
+it.each([
+  ["missing output", 'Error: Output "installation" not found'],
+  ["missing state", "Error: Failed to load state: blob does not exist"],
+  ["denied state read", "Error: Failed to load state: StatusCode=403 AuthorizationPermissionMismatch"],
+  ["schema error", "Error: Unsupported state file format: the state file uses format version 5."],
+  ["truncated state file", "Error: Failed to load state: unexpected EOF"],
+])("does not retry a Terraform output after a %s", async (_case, details) => {
+  const error = failure(details)
+  const run = vi.fn<RunCommand>().mockRejectedValueOnce(error).mockResolvedValueOnce("{}")
+  const onRetry = vi.fn()
+
+  await expect(
+    retryReadOnly(run, { delays: [0], onRetry })("terraform", ["-chdir=module", "output", "-json", "installation"]),
+  ).rejects.toBe(error)
+  expect(run).toHaveBeenCalledOnce()
+  expect(onRetry).not.toHaveBeenCalled()
+})
+
 it("retries a GET Azure REST request", async () => {
   const run = vi
     .fn<RunCommand>()
