@@ -8,12 +8,18 @@ import type { ShareLink, SharingState } from "@hooks/use-canvas-share-links/type
 const createdAt = new Date()
 const expiresAt = new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000)
 
+function shareAddress(index: number) {
+  const id = `12345678-1234-4234-8234-${String(index).padStart(12, "0")}`
+  return { id, url: `https://replica.example/shared/${id}` }
+}
+
 const link: ShareLink = {
-  id: 1,
-  url: "https://replica.example/share/12345678-1234-1234-1234-123456789abc",
+  ...shareAddress(1),
   buildNumber: 1,
   label: "Usability review",
   expiresAt: expiresAt.toISOString(),
+  status: "active",
+  viewerCanRevoke: true,
   createdAt: createdAt.toISOString(),
   createdBy: { login: "octocat", name: "The Octocat" },
 }
@@ -157,6 +163,29 @@ export const AccessChanged: Story = {
   },
 }
 export const Single: Story = { args: { state: { ...state, links: [link] } } }
+export const ExportStates: Story = {
+  args: {
+    state: {
+      ...state,
+      links: [
+        { ...link, label: "Exports turned off", url: null },
+        ...(["pending", "updating", "failed", "revoking"] as const).map((status, index) => {
+          const { id } = shareAddress(index + 2)
+          return {
+            ...link,
+            id,
+            url: `https://shares.example.net/s/${id}`,
+            label: ["Design review", "Partner review", "Content review", "Accessibility review"][
+              index
+            ]!,
+            status,
+            viewerCanRevoke: status !== "revoking",
+          }
+        }),
+      ],
+    },
+  },
+}
 export const TwoBuilds: Story = {
   render: (args) => <ControlSettingsPreview {...args} />,
   args: {
@@ -177,10 +206,9 @@ export const TwoBuilds: Story = {
       links: [
         {
           ...link,
-          id: 2,
+          ...shareAddress(2),
           buildNumber: 2,
           label: "Stakeholder review",
-          url: "https://replica.example/share/12345678-1234-1234-1234-123456789abd",
         },
         link,
       ],
@@ -192,11 +220,11 @@ export const Multiple: Story = {
     state: {
       ...state,
       links: [
-        { ...link, id: 2, buildNumber: 2 },
+        { ...link, ...shareAddress(2), buildNumber: 2 },
         link,
         {
           ...link,
-          id: 3,
+          ...shareAddress(3),
           label: "Long review label for prototype stakeholders and accessibility testing",
         },
       ],
@@ -209,7 +237,7 @@ export const ManyLinks: Story = {
       ...state,
       links: Array.from({ length: 30 }, (_, index) => ({
         ...link,
-        id: index + 1,
+        ...shareAddress(index + 1),
         label: `Usability review ${index + 1}`,
       })),
     },

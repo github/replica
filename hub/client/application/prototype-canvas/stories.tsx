@@ -74,16 +74,21 @@ function PublicationDemo({
           },
         ]
       : []
-    let links: ShareLink[] = ["Usability review", "Design review"].map((label, index) => ({
-      id: index + 1,
+    let nextId = 1
+    function shareAddress() {
+      const id = `12345678-1234-4234-8234-${String(nextId++).padStart(12, "0")}`
+      return { id, url: `https://hub.example.com/shared/${id}` }
+    }
+    let links: ShareLink[] = ["Usability review", "Design review"].map((label) => ({
+      ...shareAddress(),
       label,
       buildNumber: 1,
-      url: `https://hub.example.com/share/12345678-1234-1234-1234-${String(index + 1).padStart(12, "0")}`,
       expiresAt: null,
+      status: "active",
+      viewerCanRevoke: true,
       createdAt: "2026-10-05T07:00:00Z",
       createdBy: { login: "octocat", name: "The Octocat" },
     }))
-    let nextId = links.length + 1
     const originalFetch = window.fetch.bind(window)
     window.fetch = async (input, init) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
@@ -141,12 +146,12 @@ function PublicationDemo({
             throw new Error("Invalid demo share creation.")
           const days =
             body.expiration === "one_day" ? 1 : body.expiration === "thirty_days" ? 30 : 7
-          const id = nextId++
           const link: ShareLink = {
-            id,
+            ...shareAddress(),
             label: body.label.trim(),
             buildNumber: hub.prototype.build.number,
-            url: `https://hub.example.com/share/12345678-1234-1234-1234-${String(id).padStart(12, "0")}`,
+            status: "active",
+            viewerCanRevoke: true,
             createdAt: new Date().toISOString(),
             createdBy: { login: "octocat", name: "The Octocat" },
             expiresAt:
@@ -158,7 +163,7 @@ function PublicationDemo({
           data = link
         } else if (path.endsWith("/delete") && "id" in body) {
           links = links.filter((link) => link.id !== body.id)
-          data = { deleted: true }
+          data = { status: "revoked" }
         } else if (path.endsWith("/open")) {
           data = { opened: true }
         } else throw new Error("Unknown demo sharing action.")

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { shareCopy } from "./en"
-import type { ShareContext, ShareLink, SharePage, SharingState } from "./types"
+import type { ShareContext, ShareLink, SharePage, ShareRevocation, SharingState } from "./types"
 import type { HubStatus, PrototypeState } from "@utils/prototype-canvas/types"
 import { request } from "@utils/prototype-canvas-request"
 
@@ -162,7 +162,7 @@ export function useShareLinks({
       const targetIdentity = liveIdentity.current
       setState((previous) => ({ ...previous, loading: true, stale: true, error: "" }))
       try {
-        const links = new Map<number, ShareLink>()
+        const links = new Map<string, ShareLink>()
         const cursors = new Set<string>()
         let cursor: string | null = null
         do {
@@ -270,14 +270,19 @@ export function useShareLinks({
       const version = generation.current
       setState((previous) => ({ ...previous, busy: true, error: "", notice: "" }))
       try {
-        const result = await send<ShareLink | { deleted: true }>(action, {
+        const result = await send<ShareLink | ShareRevocation>(action, {
           target: snapshot.context.target,
           ...input,
         })
         if (version !== generation.current) return false
         setState((previous) => ({
           ...previous,
-          notice: action === "delete" ? shareCopy.deleted : "",
+          notice:
+            "id" in result
+              ? ""
+              : result.status === "revoking"
+                ? shareCopy.revoking
+                : shareCopy.deleted,
           authorization: undefined,
           created:
             "id" in result
@@ -348,7 +353,7 @@ export function useShareLinks({
   )
 
   const openLink = useCallback(
-    async (id: number, controlsQuery?: string) => {
+    async (id: string, controlsQuery?: string) => {
       const snapshot = current.current
       if (
         !snapshot.context ||
@@ -426,7 +431,7 @@ export function useShareLinks({
         : open(),
     create: (label: string, expiration: string) =>
       mutate("create", { label, expiration, buildNumber: state.context?.prototype.build?.number }),
-    remove: (id: number) => mutate("delete", { id }),
+    remove: (id: string) => mutate("delete", { id }),
     openLink,
     setControlPreference,
     authorize,

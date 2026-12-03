@@ -1,14 +1,8 @@
 import type { HubPrototype } from "@utils/prototype-canvas/types"
 
-export type ShareLink = {
-  id: number
-  url: string
-  buildNumber: number
-  label: string
-  expiresAt: string | null
-  createdAt?: string
-  createdBy?: { login: string; name: string | null }
-}
+import type { ShareLink } from "@replica-extension/share-links/index.mjs"
+
+export type { ShareLink, ShareRevocation } from "@replica-extension/share-links/index.mjs"
 
 export type ShareContext = {
   target: string

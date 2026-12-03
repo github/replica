@@ -53,7 +53,9 @@ export const shareCopy = {
   unavailable: "Hub is unavailable. Restore the connection and reopen Share prototype.",
   branch: "Open a named prototype branch discovered by Hub before sharing.",
   stale: "Hub or checkout changed. Return to preview and reopen Share prototype.",
-  deleted: "Share link deleted. Its public URL no longer works.",
+  deleted: "Share link revoked.",
+  revoking: "Hub is still turning off the public copy and will keep retrying.",
+  revokingStatus: "Turning off the public copy.",
   never: "Never expires",
   expires: (date: string) => `Expires ${date}`,
   createdBy: (login: string, date: string) => `Created by @${login} ${date}`,
@@ -69,4 +71,8 @@ export const shareCopy = {
   unknown:
     "The sharing request may have completed. Refresh active links before trying again. A matching label does not prove which request created a link.",
   expired: "This link has expired. Refresh links.",
+  exportsUnavailable: "Public share exports are turned off for this Hub.",
+  preparing: "Preparing the public copy. The link works when it's ready.",
+  updating: "Updating the public copy. Until then, the link keeps its previous settings.",
+  exportFailed: "This link couldn't be prepared. Delete it and create a new one.",
 } as const

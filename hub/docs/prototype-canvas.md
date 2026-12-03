@@ -59,7 +59,9 @@ When [public sharing](share-links.md) is on, the extension manages a prototype's
 | `POST share_links` | Creates a link from `{ share_link: { build_number, label, expiration, password? } }` |
 | `DELETE share_links/:shareId` | Revokes a link and returns `{ status: "revoked" }`, or `"revoking"` while an export copy is still being turned off |
 
-On a hosted Hub, listing and creating links need GitHub write access. Write access revokes any link, and lesser access revokes only the viewer's own links, through a GitHub-backed connection. The route reuses the live permission it has already checked, so it makes no extra GitHub call. `GET /api/canvas/prototype` reports `publicSharingEnabled`, `canManageShareLinks` and the allowed `shareLinkExpirationOptions`. While sharing is off, the routes return `403` with `code: "public_sharing_disabled"`. Links use the share UUID as their `id`. Their `url` is the public reader address for an export link (or `null` while exports are off) and Hub's `/shared/` address for other links. The extension in this repository still expects the Rails Hub's numeric IDs and `/share/` addresses, so its share-link actions work against this Hub only after the canvas port updates them.
+On a hosted Hub, listing and creating links need GitHub write access. Write access revokes any link, and lesser access revokes only the viewer's own links, through a GitHub-backed connection. The route reuses the live permission it has already checked, so it makes no extra GitHub call. `GET /api/canvas/prototype` reports `publicSharingEnabled`, `canManageShareLinks` and the allowed `shareLinkExpirationOptions`. While sharing is off, the routes return `403` with `code: "public_sharing_disabled"`.
+
+Repository and prototype IDs in these paths are integers. Share links use their public UUID as `id` and as the last path segment of their URL: `/shared/<uuid>` on Hub or `/s/<uuid>` on the configured HTTPS public reader. An export link with `url: null` can still be listed and revoked where allowed, but can't be copied or opened. The canvas also shows when a public copy isn't ready or Hub is still turning it off.
 
 ## Pick & polish
 

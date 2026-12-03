@@ -1048,6 +1048,7 @@ exit 1
     const browserUrls = []
     let sharingPublished = false
     const sharedLinks = []
+    const shareId = "12345678-1234-4234-8234-123456789abc"
     let browserUnavailable = false
     let startPageSet = false
     const hub = createServer(async (request, response) => {
@@ -1084,6 +1085,8 @@ exit 1
           canEdit: true,
           canRegister,
           canManageShareLinks: true,
+          publicSharingEnabled: true,
+          shareLinkExpirationOptions: ["one_day", "seven_days"],
           published: sharingPublished,
           build: sharingPublished
             ? {
@@ -1133,17 +1136,21 @@ exit 1
         if (request.method === "POST") {
           const { share_link: input } = JSON.parse(body)
           result = {
-            id: 1,
-            url: `${process.env.REPLICA_HUB_ORIGIN}/share/12345678-1234-1234-1234-123456789abc`,
+            id: shareId,
+            url: `${process.env.REPLICA_HUB_ORIGIN}/shared/${shareId}`,
             buildNumber: input.build_number,
             label: input.label,
-            expiresAt: null,
-          }
-          sharedLinks.push({
-            ...result,
+            expiresAt: "2099-01-08T07:00:00Z",
             createdAt: "2026-10-05T07:00:00Z",
             createdBy: { login: "octocat", name: null },
-          })
+            status: "active",
+            viewerCanRevoke: true,
+            hasPassword: false,
+          }
+          sharedLinks.push(result)
+          response.writeHead(201, { "Content-Type": "application/json" })
+          response.end(JSON.stringify(result))
+          return
         } else {
           result = {
             shareLinks: sharedLinks,
@@ -1152,13 +1159,11 @@ exit 1
           }
         }
       } else if (
-        request.url === "/api/canvas/repositories/5/prototypes/4/share_links/1" &&
+        request.url === `/api/canvas/repositories/5/prototypes/4/share_links/${shareId}` &&
         request.method === "DELETE"
       ) {
         sharedLinks.length = 0
-        response.writeHead(204)
-        response.end()
-        return
+        result = { status: "revoked" }
       } else if (request.url === "/api/canvas/repositories/5/prototypes/4/mention_candidates") {
         result = {
           candidates: [{ githubId: 1002, login: "mona", avatarUrl: null }],
@@ -1384,35 +1389,41 @@ exit 1
         ...sharingTarget,
         buildNumber: 2,
         label: "Review",
-        expiration: "never",
+        expiration: "seven_days",
       })
       assert.equal(createdShare.status, 201)
+      const expectedUrl = `${process.env.REPLICA_HUB_ORIGIN}/shared/${shareId}`
+      assert.equal(createdShare.body.id, shareId)
+      assert.equal(createdShare.body.url, expectedUrl)
+      assert.equal(createdShare.body.status, "active")
+      assert.equal(createdShare.body.viewerCanRevoke, true)
       assert.equal(calls.at(-1).activity, "interactive")
       assert.deepEqual(JSON.parse(calls.at(-1).body), {
-        share_link: { build_number: 2, label: "Review", expiration: "never" },
+        share_link: { build_number: 2, label: "Review", expiration: "seven_days" },
       })
       const activeShares = await send("/api/hub/share-links/list", "POST", sharingTarget)
-      assert.equal(activeShares.body.shareLinks.length, 1)
+      assert.equal(activeShares.status, 200)
+      assert.deepEqual(
+        activeShares.body.shareLinks.map(({ id, url }) => ({ id, url })),
+        [{ id: shareId, url: expectedUrl }],
+      )
       browserUnavailable = false
       assert.equal(
         (
           await send("/api/hub/share-links/open", "POST", {
             ...sharingTarget,
-            id: 1,
+            id: shareId,
           })
         ).status,
         200,
       )
-      assert.equal(browserUrls.at(-1), createdShare.body.url)
-      assert.equal(
-        (
-          await send("/api/hub/share-links/delete", "POST", {
-            ...sharingTarget,
-            id: 1,
-          })
-        ).body.deleted,
-        true,
-      )
+      assert.equal(browserUrls.at(-1), expectedUrl)
+      const revokedShare = await send("/api/hub/share-links/delete", "POST", {
+        ...sharingTarget,
+        id: shareId,
+      })
+      assert.equal(revokedShare.status, 200)
+      assert.deepEqual(revokedShare.body, { status: "revoked" })
       assert.equal(
         (await send("/api/hub/share-links/list", "POST", sharingTarget)).body.shareLinks.length,
         0,

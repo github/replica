@@ -7,7 +7,7 @@ import {
   publicationHub,
   publicationState,
 } from "@utils/resolve-prototype-publication/fixtures"
-import type { ShareContext } from "./types"
+import type { ShareContext, ShareLink } from "./types"
 import type { HubStatus, PrototypeState } from "@utils/prototype-canvas/types"
 import { useShareLinks } from "."
 
@@ -23,15 +23,21 @@ const context: ShareContext = {
   branch: "prototype/welcome",
   prototype: { ...importedPrototype, canManageShareLinks: true },
 }
-const link = {
-  id: 1,
-  label: "Review",
-  buildNumber: 1,
-  url: "https://hub.example.com/share/12345678-1234-1234-1234-123456789abc",
-  expiresAt: null,
-  createdAt: "2026-10-05T07:00:00Z",
-  createdBy: { login: "octocat", name: null },
+function shareLink(number: number): ShareLink {
+  const id = `12345678-1234-4234-8234-${String(number).padStart(12, "0")}`
+  return {
+    id,
+    label: "Review",
+    buildNumber: 1,
+    url: `https://hub.example.com/shared/${id}`,
+    expiresAt: null,
+    status: "active",
+    viewerCanRevoke: true,
+    createdAt: "2026-10-05T07:00:00Z",
+    createdBy: { login: "octocat", name: null },
+  }
 }
+const link = shareLink(1)
 
 type HookProps = {
   hubStatus: HubStatus
@@ -55,7 +61,7 @@ function fixture() {
               ? { shareLinks: [link], hasMore: false, nextCursor: null }
               : action === "create"
                 ? link
-                : { deleted: true },
+                : { status: "revoked" },
         ),
       ),
     )
@@ -136,7 +142,7 @@ describe("useShareLinks()", () => {
       await act(async () => {
         await f.result.current.refresh()
         expect(await f.result.current.create("Review", "never")).toBe(false)
-        expect(await f.result.current.remove(1)).toBe(false)
+        expect(await f.result.current.remove(link.id)).toBe(false)
       })
       expect(f.calls.filter((call) => call.action !== "context")).toEqual([])
       expect(f.fetchMock).toHaveBeenCalledTimes(1)
@@ -183,7 +189,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.created).toBeNull()
     await act(async () => {
       expect(await f.result.current.create("Review", "seven_days")).toBe(false)
-      expect(await f.result.current.remove(1)).toBe(false)
+      expect(await f.result.current.remove(link.id)).toBe(false)
     })
     expect(f.fetchMock).toHaveBeenCalledTimes(calls)
   })
@@ -558,7 +564,7 @@ describe("useShareLinks()", () => {
                 : phase === "list"
                   ? { shareLinks: [link], hasMore: false, nextCursor: null }
                   : phase === "delete"
-                    ? { deleted: true }
+                    ? { status: "revoked" }
                     : phase === "failed creation"
                       ? { error: "Timed out", code: "share_delivery_unknown" }
                       : link,
@@ -780,7 +786,7 @@ describe("useShareLinks()", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            shareLinks: [{ ...link, id: 2 }],
+            shareLinks: [shareLink(2)],
             hasMore: true,
             nextCursor: "next-page",
           }),
@@ -961,7 +967,7 @@ describe("useShareLinks()", () => {
     expect(f.calls.filter((call) => call.action === "create")).toHaveLength(0)
   })
 
-  it("removes a confirmed deleted URL even when the subsequent list refresh fails", async () => {
+  it("removes a confirmed revoked URL even when the subsequent list refresh fails", async () => {
     const f = fixture()
     await act(async () => {
       await f.result.current.open()
@@ -971,7 +977,7 @@ describe("useShareLinks()", () => {
     })
     expect(f.result.current.state.created).toEqual(link)
     f.fetchMock
-      .mockResolvedValueOnce(new Response(JSON.stringify({ deleted: true })))
+      .mockResolvedValueOnce(Response.json({ status: "revoked" }))
       .mockRejectedValueOnce(new Error("List unavailable"))
     await act(async () => {
       expect(await f.result.current.remove(link.id)).toBe(true)
@@ -980,7 +986,31 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.links).toEqual([])
     expect(f.result.current.state.stale).toBe(true)
     expect(f.result.current.state.error).toBe("List unavailable")
-    expect(f.result.current.state.notice).toMatch(/deleted/)
+    expect(f.result.current.state.notice).toMatch(/revoked/)
+  })
+
+  it("reports ongoing revocation and keeps the readerless share in the refreshed list", async () => {
+    const f = fixture()
+    const readerless = { ...link, url: null }
+    f.fetchMock
+      .mockResolvedValueOnce(Response.json(context))
+      .mockResolvedValueOnce(
+        Response.json({ shareLinks: [readerless], hasMore: false, nextCursor: null }),
+      )
+    await act(async () => f.result.current.open())
+    expect(f.result.current.state.links).toEqual([readerless])
+
+    const revoking = { ...readerless, status: "revoking", viewerCanRevoke: false }
+    f.fetchMock
+      .mockResolvedValueOnce(Response.json({ status: "revoking" }))
+      .mockResolvedValueOnce(
+        Response.json({ shareLinks: [revoking], hasMore: false, nextCursor: null }),
+      )
+    await act(async () => {
+      expect(await f.result.current.remove(readerless.id)).toBe(true)
+    })
+    expect(f.result.current.state.links).toEqual([revoking])
+    expect(f.result.current.state.notice).toMatch(/still turning off/)
   })
 
   it("invalidates the context on branch changes and ignores stale in-flight results", async () => {
@@ -1012,8 +1042,7 @@ describe("useShareLinks()", () => {
   it("loads all 51 links across three pages on opening and focus without recapturing the Build", async () => {
     const f = fixture()
     const links = Array.from({ length: 51 }, (_, index) => ({
-      ...link,
-      id: index + 1,
+      ...shareLink(index + 1),
       buildNumber: Math.floor(index / 25) + 1,
     }))
     f.fetchMock.mockImplementation((path: string, options: RequestInit) => {
@@ -1072,7 +1101,7 @@ describe("useShareLinks()", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            shareLinks: [{ ...link, id: 2 }],
+            shareLinks: [shareLink(2)],
             hasMore: true,
             nextCursor: "cursor",
           }),
