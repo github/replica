@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { githubLoginPattern } from "../../../utils/github-login-pattern/index.ts"
+import { githubLoginPattern } from "../../../utils/github/constants.ts"
 import { decryptAuthenticationValue } from "../decrypt-authentication-value/index.ts"
 
 const noticeSchema = z

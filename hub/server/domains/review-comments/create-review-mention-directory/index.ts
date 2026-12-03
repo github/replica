@@ -5,7 +5,7 @@ import {
   findReviewRepository,
   readMentionSource,
 } from "../../../repositories/review-comments/collaboration-queries/index.ts"
-import { githubLoginPattern } from "../../../utils/github-login-pattern/index.ts"
+import { githubLoginPattern } from "../../../utils/github/constants.ts"
 import { ReviewCommentError } from "../errors.ts"
 import type { ReviewMentionRecipient, ReviewMutationScope } from "../types.ts"
 

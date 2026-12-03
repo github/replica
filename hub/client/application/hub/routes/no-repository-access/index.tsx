@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { z } from "zod"
 
 import { NoRepositoryAccessPage } from "@pages/no-repository-access-page"
-import { githubLoginPattern } from "@utils/github-login-pattern"
+import { githubLoginPattern } from "@utils/github/constants"
 
 export function meta() {
   return [{ title: "No repository access - Replica Hub" }]

@@ -2,7 +2,7 @@ import type { KeyObject } from "node:crypto"
 import { addAbortListener } from "node:events"
 import { z } from "zod"
 
-import { githubLoginPattern } from "../../../utils/github-login-pattern/index.ts"
+import { githubLoginPattern } from "../../../utils/github/constants.ts"
 import { createGitHubAppJwt } from "../create-github-app-jwt/index.ts"
 import { GitHubProviderRequestError } from "../errors.ts"
 import type { GitHubReviewDirectory } from "./types.ts"

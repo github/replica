@@ -1,5 +1,5 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
-import { githubLoginPattern } from "../../../utils/github-login-pattern/index.ts"
+import { githubLoginPattern } from "../../../utils/github/constants.ts"
 
 export interface CanvasAuthorityReference {
   membershipId: string
