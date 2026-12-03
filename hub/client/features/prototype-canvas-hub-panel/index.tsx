@@ -1145,8 +1145,22 @@ export function PrototypeCanvasHubPanel({
         closeRef={closeButtonRef}
         onClose={onClose}
       >
-        {error ? <p role="alert">{error}</p> : null}
-        {disconnectWarning ? <p role="alert">{disconnectWarning}</p> : null}
+        {error ? (
+          <HubAlert
+            className="canvas-hub-alert"
+            variant="critical"
+            layout="compact"
+            title={error}
+          />
+        ) : null}
+        {disconnectWarning ? (
+          <HubAlert
+            className="canvas-hub-alert"
+            variant="warning"
+            layout="compact"
+            title={disconnectWarning}
+          />
+        ) : null}
         {!status ? <p>Checking Hub connection…</p> : null}
         {!needsConnection && !hubStatusFailed && status?.message ? (
           <p role="status">{status.message}</p>

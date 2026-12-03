@@ -506,10 +506,11 @@ it("offers an explicit local switch with a warning when the selected Hub cannot 
     onSelectHub,
   })
   fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
-  expect(await screen.findByText(/The previous connection may still be active/)).toHaveAttribute(
-    "role",
-    "alert",
-  )
+  expect(
+    (await screen.findByText(/The previous connection may still be active/)).closest(
+      '[role="alert"]',
+    ),
+  ).toHaveClass("hub-alert--warning")
   expect(onSelectHub).not.toHaveBeenCalled()
   expect(screen.getByRole("link", { name: "https://hub.example.com" })).toBeInTheDocument()
   fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
@@ -517,10 +518,9 @@ it("offers an explicit local switch with a warning when the selected Hub cannot 
   })
   fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
   await waitFor(() => expect(onSelectHub).toHaveBeenCalledWith("https://other.example.com"))
-  expect(screen.getByText(/The previous connection may still be active/)).toHaveAttribute(
-    "role",
-    "alert",
-  )
+  expect(
+    screen.getByText(/The previous connection may still be active/).closest('[role="alert"]'),
+  ).toBeInTheDocument()
   view.unmount()
 })
 
@@ -1119,6 +1119,7 @@ describe("PrototypeCanvasHubPanel()", () => {
 
       await act(() => vi.advanceTimersByTimeAsync(30_000))
       expect(screen.getByRole("alert")).toHaveTextContent(/load comments.*extension/i)
+      expect(screen.getByRole("alert")).toHaveClass("hub-alert--critical")
     } finally {
       view.unmount()
       vi.useRealTimers()
