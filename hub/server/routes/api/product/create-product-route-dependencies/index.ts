@@ -332,6 +332,23 @@ export function createProductRouteDependencies({
     resolveMentions: (...args: Parameters<typeof mentions.resolve>) => mentions.resolve(...args),
   }
   const canvasAuthority = createCanvasAuthorization(prisma)
+  function authorizeCanvasMutation(
+    transaction: Prisma.TransactionClient,
+    tokenDigest: string,
+    userId: string,
+    repositoryId: string,
+    expectedAccessRevision?: number | null,
+  ) {
+    return authorizeCanvasReviewMutation(
+      canvasAuthority,
+      transaction,
+      tokenDigest,
+      userId,
+      repositoryId,
+      (viewer) => repositoryIsVisible(transaction, repositoryId, viewer),
+      expectedAccessRevision,
+    )
+  }
   return {
     getRepositoryPermission,
     async getVerifiedRepositoryPermission(viewer, repositoryId, knownGitHubRepositoryId) {
@@ -402,17 +419,10 @@ export function createProductRouteDependencies({
           }
         : undefined,
     reviewComments: createReviewCommentService(prisma, authorizeReview, reviewOptions),
+    authorizeCanvasMutation,
     canvasReviewComments: createReviewCommentService(
       prisma,
-      (transaction, tokenDigest, userId, repositoryId) =>
-        authorizeCanvasReviewMutation(
-          canvasAuthority,
-          transaction,
-          tokenDigest,
-          userId,
-          repositoryId,
-          (viewer) => repositoryIsVisible(transaction, repositoryId, viewer),
-        ),
+      authorizeCanvasMutation,
       reviewOptions,
     ),
     searchReviewMentions: (...args) => mentions.search(...args),

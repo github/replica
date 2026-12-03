@@ -67,6 +67,17 @@ Users can select an element or draw a region, save a note, and ask Copilot to wo
 
 Notes are saved privately on the user's device. Sending them to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
 
+Hub keeps a backup of each note under `/api/canvas/repositories/:repositoryId/prototypes/:prototypeId/improvement_notes`:
+
+- **`GET`** returns only the viewer's 200 newest notes, including deleted tombstones, and needs repository read access. Older notes stay on the devices that saved them.
+- **`POST`** saves one complete revision and needs repository write access. The extension sends the revision it last synced as `previous_revision`.
+  - Retrying the saved revision is accepted unchanged.
+  - A stale or diverging revision returns `409`, and so does a changed anchor or Build, or an attempt to restore a deleted note.
+  - The note's request text is read-only once saved; changing it returns `422`.
+- **Thread rules.** A note's thread must keep its saved messages in order, and agent answers must reference earlier requests. The note's status must match its requests, and author snapshots must name the note's owner. Note and message text must be nonblank and well-formed. It can't contain bidi embeddings, overrides or isolates, invisible separators, stray tag characters, or control characters other than tabs and line breaks. Joiners, directional marks and subdivision flag emoji are allowed. A thread's JSON is limited to 128 KiB. A thread that breaks these rules returns `422`.
+- **Deletion** keeps a tombstone without the note's text, and its request may omit `thread`.
+- **Comment feeds.** The review-comment feeds add everyone's notes with `improvement_notes=include`, or return only notes with `only`. Each feed includes the 200 newest notes.
+
 Keep selection, pin placement, draft protection, and the conversation in their existing shared components. Do not make a second prototype app to demonstrate them. See the [Pick & polish skill](../../.github/extensions/replica-prototype/skills/replica-pick-and-polish/SKILL.md) for the explicit Copilot handoff.
 
 ## Local prototype controls
@@ -76,6 +87,12 @@ Prototypes serve `public/controls.replica.json`. The extension injects the share
 Controls must report connection, validation, and binding errors. A healthy connection does not prove that a control changes the intended interface; inspect the result. URL values must not include credentials, private Hub addresses, or another prototype's saved state.
 
 Shared source stays under `client/utils/prototype-controls/`. See [Controls development](prototype-controls.md) for schema generation and generated-file checks.
+
+## Learning recall
+
+Before each prompt, the extension's learnings hook calls `POST /api/canvas/learnings/recall` with its connection token. Hub never receives the prompt. It returns `{ text, memories: [{ id, digest }] }`: the learnings the repository's administrators accepted, and each learning's content digest so the extension can tell when they change. The learning store records each recall as a delivery to `agent:hub-canvas-connection-<connection ID>`.
+
+Recall needs repository read access and is limited to 30 requests a minute. Hub stops waiting for the store after 1.5 seconds and answers `503`, so a prompt is never delayed by more than the extension's own timeout. Repositories without Hub-hosted learnings, including local checkouts and repositories that have never used learnings, answer `404` with `code: "learnings_off"`. Hub logs the failure code, never learning text, when the store fails for a reason other than being busy or slow.
 
 ## Agent visual critic
 

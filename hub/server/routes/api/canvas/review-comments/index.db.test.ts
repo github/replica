@@ -119,7 +119,7 @@ it("lets the unchanged extension start, discuss, resolve and delete a review thr
       branch: "prototype/example",
     })
     await expect(
-      extension.request(`${prototypeBase}/review_comments?improvement_notes=include`),
+      extension.request(`${prototypeBase}/review_comments?improvement_notes=all`),
     ).rejects.toMatchObject({ statusCode: 400 })
     await expect(extension.request(`${prototypeBase}/mention_candidates?q=local`)).resolves.toEqual(
       { candidates: [] },

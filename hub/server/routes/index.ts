@@ -167,6 +167,10 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           product,
           agentVisualCritic,
           publicSharing,
+          agentConnections && {
+            databaseUrl: agentConnections.databaseUrl,
+            learning: agentConnections.learning,
+          },
         ),
       )
       if (agentConnections) {

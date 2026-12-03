@@ -3,6 +3,7 @@ import type { Response } from "express"
 import type { PrismaClient } from "../../../../generated/prisma/client.ts"
 import { verifyCanvasAccess } from "../../../../repositories/canvas/grants/index.ts"
 import type { ProductRouteDependencies } from "../../product/types.ts"
+import type { CanvasScope } from "../authorize-canvas-request/index.ts"
 
 /**
  * Rechecks the connection and the stored repository access after a protected read, as Hub's
@@ -12,12 +13,7 @@ export async function confirmCanvasRead(
   response: Response,
   database: PrismaClient,
   isRepositoryVisible: ProductRouteDependencies["isRepositoryVisible"],
-  scope: {
-    grantId: number
-    tokenDigest: string
-    viewer: Parameters<ProductRouteDependencies["isRepositoryVisible"]>[0]
-    repository: { id: string }
-  },
+  scope: CanvasScope,
 ) {
   if (
     (await verifyCanvasAccess(database, scope.grantId, scope.tokenDigest, new Date())) &&

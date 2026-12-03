@@ -6,8 +6,6 @@ import { z } from "zod"
 
 import type { CanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
 import { createRealtimeTicket } from "../../../../domains/canvas/create-realtime-ticket/index.ts"
-import { authorizeCanvasReview } from "../../../../domains/canvas/authorize-canvas-review/index.ts"
-import { githubReviewId } from "../../../../domains/review-comments/create-review-mention-directory/index.ts"
 import { parseReviewAnchor } from "../../../../domains/review-comments/parse-review-anchor/index.ts"
 import { serializeReviewCollaboration } from "../../../../domains/review-comments/serialize-review-collaboration/index.ts"
 import type {
@@ -18,8 +16,9 @@ import type {
 import type { PrismaClient } from "../../../../generated/prisma/client.ts"
 import { readIsoMicroseconds } from "../../../../utils/read-iso-microseconds/index.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
-import { reviewPersonKeys } from "../../../../repositories/review-comments/collaboration-queries/index.ts"
-import { verifyCanvasAccess } from "../../../../repositories/canvas/grants/index.ts"
+import { noteListMaximum } from "../../../../domains/improvement-notes/constants.ts"
+import { listImprovementNotes } from "../../../../repositories/improvement-notes/list-improvement-notes/index.ts"
+import { eligibleReviewPrototype } from "../../../../repositories/review-comments/collaboration-queries/index.ts"
 import { findPrototypeReviewThread } from "../../../../repositories/review-comments/find-prototype-review-thread/index.ts"
 import { listRepositoryReviewThreads } from "../../../../repositories/review-comments/list-repository-review-threads/index.ts"
 import { listReviewThreadSummaries } from "../../../../repositories/review-comments/list-review-thread-summaries/index.ts"
@@ -30,6 +29,7 @@ import type {
   CanvasCommentChange,
   CanvasCommentCollection,
   CanvasCommentSummary,
+  CanvasImprovementNote,
   CanvasMentionCandidates,
   CanvasPrototypeReference,
   CanvasRealtimeTicket,
@@ -37,9 +37,12 @@ import type {
   CanvasSummaryPage,
   CanvasThreadPage,
 } from "../contracts.ts"
+import { authorizeCanvasRequest, type CanvasScope } from "../authorize-canvas-request/index.ts"
+import { confirmCanvasRead } from "../confirm-canvas-read/index.ts"
+import { findCanvasAvatars } from "../find-canvas-avatars/index.ts"
+import { presentCanvasImprovementNote } from "../present-canvas-improvement-note/index.ts"
 import { presentCanvasReviewThread } from "../present-canvas-review-thread/index.ts"
 import {
-  repositoryParameter,
   recordParameter,
   reaction,
   feedQuery,
@@ -54,7 +57,7 @@ import {
   responseLimit,
 } from "./constants.ts"
 
-type Scope = Extract<Awaited<ReturnType<typeof authorizeCanvasReview>>, { status: "ok" }>["data"]
+type Scope = CanvasScope
 interface Context {
   scope: Scope
   prototype: NonNullable<Scope["prototype"]>
@@ -80,6 +83,25 @@ function prototypeReference(prototype: {
 }
 
 type Avatars = ReadonlyMap<string, string>
+
+function canWrite(scope: CanvasScope) {
+  return ["write", "maintain", "admin"].includes(scope.permission)
+}
+
+function threadAuthors(threads: ReviewThread[]) {
+  return threads.flatMap((thread) => [
+    thread.root.author.userId,
+    ...thread.replies.map((reply) => reply.author.userId),
+    ...(thread.resolvedBy ? [thread.resolvedBy.userId] : []),
+  ])
+}
+
+/** Merges comments and notes newest first, as the Rails feed did. */
+function newestFirst<Item extends { createdAt: string; id: number }>(items: Item[]) {
+  return items.sort(
+    (left, right) => right.createdAt.localeCompare(left.createdAt) || right.id - left.id,
+  )
+}
 
 function flatten(thread: ReviewThread, viewerId: string, avatars: Avatars): CanvasComment[] {
   const { root, replies } = presentCanvasReviewThread(thread, viewerId, avatars)
@@ -149,31 +171,8 @@ export function canvasReviewRoutes(input: {
   const json = express.json({ limit: "32kb", strict: true })
   const mutationLimit = input.limit("canvas-review-mutation", 120)
 
-  async function authorize(request: Request, response: Response, withPrototype: boolean) {
-    response.set("Cache-Control", "private, no-store")
-    const repositoryId = repositoryParameter.safeParse(request.params.repositoryId)
-    const prototypeId = withPrototype
-      ? recordParameter.safeParse(request.params.prototypeId)
-      : undefined
-    if (!repositoryId.success || prototypeId?.success === false) return invalid(response)
-    const header = request.get("Authorization")
-    const { prisma, authority } = await input.load()
-    const result = await authorizeCanvasReview(
-      prisma,
-      authority,
-      header?.startsWith("Bearer ") ? header.slice(7) : "",
-      {
-        repositoryId: repositoryId.data,
-        prototypeId: prototypeId?.data,
-        interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
-      },
-    )
-    if (result.status === "unauthorized")
-      return fail(response, 401, "Canvas connection is no longer active.")
-    if (result.status === "forbidden") return fail(response, 403, "Repository access was denied.")
-    if (result.status === "hidden")
-      return fail(response, 404, "Canvas repository or prototype was not found.")
-    return result.data
+  function authorize(request: Request, response: Response, withPrototype: boolean) {
+    return authorizeCanvasRequest(request, response, input.load, withPrototype)
   }
 
   function respond(run: (request: Request, response: Response) => Promise<void>): RequestHandler {
@@ -190,42 +189,14 @@ export function canvasReviewRoutes(input: {
     }
   }
 
-  /**
-   * Maps authors to avatars by their immutable GitHub user ID, so a renamed login never shows
-   * another person's picture. Local repositories have no GitHub users.
-   */
-  async function avatarsFor(scope: Scope, threads: ReviewThread[]): Promise<Avatars> {
-    const ids = new Set(
-      threads.flatMap((thread) => [
-        thread.root.author.userId,
-        ...thread.replies.map((reply) => reply.author.userId),
-        ...(thread.resolvedBy ? [thread.resolvedBy.userId] : []),
-      ]),
-    )
-    if (scope.repository.local || !ids.size) return new Map()
+  async function avatarsFor(scope: Scope, userIds: Iterable<string>): Promise<Avatars> {
     const { prisma } = await input.load()
-    const keys = await reviewPersonKeys(prisma, [...ids], false)
-    return new Map(
-      [...keys].flatMap(([userId, key]) => {
-        const githubId = githubReviewId(key)
-        return githubId ? [[userId, `https://avatars.githubusercontent.com/u/${githubId}`]] : []
-      }),
-    )
+    return findCanvasAvatars(prisma, scope, userIds)
   }
 
-  /**
-   * Rechecks the connection and the stored repository access after a protected read, as Hub's
-   * review pages do, so access withdrawn during the read returns nothing.
-   */
   async function confirm(response: Response, scope: Scope) {
     const { prisma } = await input.load()
-    if (
-      (await verifyCanvasAccess(prisma, scope.grantId, scope.tokenDigest, new Date())) &&
-      (await input.product.isRepositoryVisible(scope.viewer, scope.repository.id))
-    )
-      return true
-    fail(response, 401, "Canvas connection is no longer active.")
-    return false
+    return confirmCanvasRead(response, prisma, input.product.isRepositoryVisible, scope)
   }
 
   function repositoryScoped(
@@ -247,7 +218,7 @@ export function canvasReviewRoutes(input: {
       await run(request, response, {
         scope,
         prototype: scope.prototype,
-        avatars: (threads) => avatarsFor(scope, threads),
+        avatars: (threads) => avatarsFor(scope, threadAuthors(threads)),
         mutation: {
           sessionDigest: scope.tokenDigest,
           repositoryId: scope.repository.id,
@@ -267,24 +238,48 @@ export function canvasReviewRoutes(input: {
   router.get(
     "/review_comments",
     repositoryScoped(async (request, response, scope) => {
-      if (!feedQuery.safeParse(request.query).success) return invalid(response)
+      const query = feedQuery.safeParse(request.query)
+      if (!query.success) return invalid(response)
+      const filter = query.data.improvement_notes
       const { prisma } = await input.load()
-      const threads = await prisma.$transaction(
-        (transaction) =>
-          listRepositoryReviewThreads(transaction, scope.repository, scope.viewer.userId),
+      const [threads, notes] = await prisma.$transaction(
+        async (transaction) => [
+          filter === "only"
+            ? []
+            : await listRepositoryReviewThreads(transaction, scope.repository, scope.viewer.userId),
+          filter === "exclude"
+            ? []
+            : await listImprovementNotes(
+                transaction,
+                {
+                  prototype: eligibleReviewPrototype(scope.repository),
+                },
+                noteListMaximum,
+              ),
+        ],
         { isolationLevel: "RepeatableRead" },
       )
       const serialized = threads.map((stored) => ({
         prototype: prototypeReference(stored.prototype),
         thread: serializeReviewCollaboration(stored, scope.viewer.userId),
       }))
-      const avatars = await avatarsFor(
-        scope,
-        serialized.map(({ thread }) => thread),
-      )
-      const comments = serialized.flatMap(({ prototype, thread }): CanvasRepositoryComment[] =>
-        flatten(thread, scope.viewer.userId, avatars).map((comment) => ({ ...comment, prototype })),
-      )
+      const avatars = await avatarsFor(scope, [
+        ...threadAuthors(serialized.map(({ thread }) => thread)),
+        ...notes.map(({ authorId }) => authorId),
+      ])
+      const viewer = { userId: scope.viewer.userId, canWrite: canWrite(scope) }
+      const comments = newestFirst<CanvasRepositoryComment>([
+        ...serialized.flatMap(({ prototype, thread }) =>
+          flatten(thread, scope.viewer.userId, avatars).map((comment) => ({
+            ...comment,
+            prototype,
+          })),
+        ),
+        ...notes.map((note) => ({
+          ...presentCanvasImprovementNote(note, viewer, avatars),
+          prototype: prototypeReference(note.prototype),
+        })),
+      ])
       if (!(await confirm(response, scope))) return
       response.json({
         comments,
@@ -385,22 +380,45 @@ export function canvasReviewRoutes(input: {
   router.get(
     prototypePath,
     prototypeScoped(async (request, response, { scope, prototype }) => {
-      if (!feedQuery.safeParse(request.query).success) return invalid(response)
+      const query = feedQuery.safeParse(request.query)
+      if (!query.success) return invalid(response)
+      const filter = query.data.improvement_notes
       // A discovered branch that isn't registered yet has no Hub threads; the extension still shows
       // its local drafts, so it gets an empty feed rather than an error.
       const unregistered =
         prototype.registeredAt === null &&
         ![scope.repository.defaultBranch, "replica/install-workflow"].includes(prototype.branchName)
-      const threads = unregistered
-        ? []
-        : await reviews.listPrototypeThreads(scope.repository.id, prototype.id, scope.viewer.userId)
-      const avatars = await avatarsFor(scope, threads)
+      const threads =
+        unregistered || filter === "only"
+          ? []
+          : await reviews.listPrototypeThreads(
+              scope.repository.id,
+              prototype.id,
+              scope.viewer.userId,
+            )
+      const { prisma } = await input.load()
+      const notes =
+        unregistered || filter === "exclude"
+          ? []
+          : await listImprovementNotes(prisma, { prototype: { id: prototype.id } }, noteListMaximum)
+      const avatars = await avatarsFor(scope, [
+        ...threadAuthors(threads),
+        ...notes.map(({ authorId }) => authorId),
+      ])
+      const viewer = { userId: scope.viewer.userId, canWrite: canWrite(scope) }
+      const comments: (CanvasComment | CanvasImprovementNote)[] = threads.flatMap((thread) =>
+        flatten(thread, scope.viewer.userId, avatars),
+      )
+      if (filter !== "exclude") {
+        comments.push(...notes.map((note) => presentCanvasImprovementNote(note, viewer, avatars)))
+        newestFirst(comments)
+      }
       if (!(await confirm(response, scope))) return
       response.json({
-        comments: threads.flatMap((thread) => flatten(thread, scope.viewer.userId, avatars)),
+        comments,
         nextCursor: null,
         hasMore: false,
-      } satisfies CanvasCommentCollection<CanvasComment>)
+      } satisfies CanvasCommentCollection<CanvasComment | CanvasImprovementNote>)
     }),
   )
 
@@ -579,7 +597,7 @@ export function canvasReviewRoutes(input: {
       const presented = presentCanvasReviewThread(
         thread,
         scope.viewer.userId,
-        await avatarsFor(scope, [thread]),
+        await avatarsFor(scope, threadAuthors([thread])),
       )
       const root = { ...presented.root, prototype: prototypeReference(prototype) }
       const replies = presented.replies.filter(({ deletedAt }) => deletedAt === null)

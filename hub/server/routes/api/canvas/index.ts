@@ -19,6 +19,12 @@ import type { AgentVisualCriticRouteDependencies } from "./decision-model/types.
 import type { ProductRouteDependencies } from "../product/types.ts"
 import { canvasReviewRoutes } from "./review-comments/index.ts"
 import { canvasShareLinkRoutes } from "./share-links/index.ts"
+import { canvasImprovementNoteRoutes } from "./improvement-notes/index.ts"
+import { confirmCanvasRead } from "./confirm-canvas-read/index.ts"
+import { authorizeCanvasRequest } from "./authorize-canvas-request/index.ts"
+import type { CanvasRecall } from "./contracts.ts"
+import { recallCanvasLearnings } from "../../../domains/canvas/recall-canvas-learnings/index.ts"
+import type { AgentConnectionRouteDependencies } from "../../agent-connections/types.ts"
 import type { PublicSharingService } from "../../../domains/public-sharing/types.ts"
 
 const startSchema = z
@@ -110,11 +116,18 @@ function scopedResult(
   }
 }
 
+function learningsOff(response: Response) {
+  response
+    .status(404)
+    .json({ code: "learnings_off", error: "Learnings are off for this repository." })
+}
+
 export function canvasRoutes(
   applicationOrigin: string,
   product: ProductRouteDependencies & { getRepositoryPermission?: GetCanvasRepositoryPermission },
   agentVisualCritic?: AgentVisualCriticRouteDependencies,
   publicSharing?: PublicSharingService,
+  learning?: Pick<AgentConnectionRouteDependencies, "databaseUrl" | "learning">,
 ) {
   const router = express.Router()
   const browserMutation = requireOrigin(applicationOrigin)
@@ -299,6 +312,74 @@ export function canvasRoutes(
       }),
     )
   }
+
+  if (product.authorizeCanvasMutation) {
+    const authorizeCanvasMutation = product.authorizeCanvasMutation.bind(product)
+    router.use(
+      "/repositories/:repositoryId",
+      canvasImprovementNoteRoutes({
+        load: dependencies,
+        limit,
+        product: {
+          authorizeCanvasMutation,
+          isRepositoryVisible: (viewer, repositoryId) =>
+            product.isRepositoryVisible(viewer, repositoryId),
+        },
+      }),
+    )
+  }
+  router.post(
+    "/learnings/recall",
+    handler(async (request, response, { prisma }) => {
+      const scope = await authorizeCanvasRequest(request, response, dependencies, false)
+      if (!scope) return
+      // Recall runs before every prompt, so limit each connection rather than a shared address.
+      const allowed = await reserveAuthenticationRateLimit(prisma, {
+        operation: "canvas-learning-recall",
+        subjectDigest: canvasDigest(`canvas-connection:${scope.grantId}`),
+        auditFirstDenial: false,
+        limit: 30,
+        windowSeconds: 60,
+      })
+      if (!allowed.allowed) {
+        response
+          .set("Retry-After", "60")
+          .status(429)
+          .json({
+            code: "rate_limited",
+            retryAfter: 60,
+            errors: ["Too many Canvas requests. Wait before trying again."],
+          })
+        return
+      }
+      const githubRepositoryId = scope.repository.githubRepositoryId
+      // Hub-hosted learnings need a GitHub repository; a local checkout keeps its own.
+      if (!learning || githubRepositoryId === null) return learningsOff(response)
+      const result = await recallCanvasLearnings({
+        ...learning,
+        repository: { id: scope.repository.id, githubRepositoryId },
+        connectionId: scope.grantId,
+      })
+      if (result.status === "off") return learningsOff(response)
+      if (result.status === "unavailable") {
+        // A busy or slow store is routine; anything else points to a broken deployment.
+        if (!["busy", "timeout"].includes(result.reason))
+          request.log.warn({ reason: result.reason }, "Canvas learning recall failed")
+        status(response, 503, "Hub could not recall learnings. Try again.")
+        return
+      }
+      if (
+        !(await confirmCanvasRead(
+          response,
+          prisma,
+          (viewer, id) => product.isRepositoryVisible(viewer, id),
+          scope,
+        ))
+      )
+        return
+      response.json({ text: result.text, memories: [...result.memories] } satisfies CanvasRecall)
+    }),
+  )
 
   if (publicSharing) {
     router.use(
