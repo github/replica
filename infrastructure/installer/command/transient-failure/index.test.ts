@@ -45,3 +45,11 @@ it.each([
 
   expect(transientFailure(error)).toBe(false)
 })
+
+it.each([
+  ["a request closed by the storage service", 'Error: Failed to load state: Get "https://state.blob.core.windows.net/terraform/app.tfstate": EOF'],
+  ["a response cut short", "Error: reading blob: read tcp 192.0.2.1:50000->198.51.100.2:443: unexpected EOF"],
+  ["an SDK status code", "Error: retrieving blob: StatusCode=503 -- Original Error: autorest/azure: Service returned an error."],
+])("accepts %s", (_kind, details) => {
+  expect(transientFailure(new CommandExecutionError("Command failed.", false, 1, details))).toBe(true)
+})

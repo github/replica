@@ -16,6 +16,8 @@ export function transientFailure(error: unknown): error is CommandExecutionError
     .join("\n")
   const errors = plain.split(/(?:^|\n)Error:/i).filter((part) => part.trim())
   const transient =
-    /\b(?:ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EPIPE)\b|timed out|socket hang up|connection (?:aborted|reset)|temporarily unavailable|TooManyRequests|Too Many Requests|ServiceUnavailable|Service Unavailable|InternalServerError|Internal Server Error|GatewayTimeout|Gateway Timeout|Bad Gateway|status(?: code)?[ :=]+(?:429|50[0234])\b/i
-  return errors.length > 0 && errors.every((part) => transient.test(part))
+    /\b(?:ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EPIPE)\b|timed out|i\/o timeout|TLS handshake timeout|socket hang up|IncompleteRead|connection (?:aborted|reset)|temporarily unavailable|TooManyRequests|Too Many Requests|ServiceUnavailable|Service Unavailable|InternalServerError|Internal Server Error|GatewayTimeout|Gateway Timeout|Bad Gateway|status ?(?:code)?[ :=]+(?:429|50[0234])\b/i
+  // A connection that closed mid-request or mid-response, as Go's HTTP client reports it.
+  const closed = /\b(?:GET|HEAD|PUT|POST|PATCH|DELETE) "https:\/\/[^"\s]+": (?:unexpected )?EOF\b|\bread tcp \S+->\S+: (?:unexpected )?EOF\b/i
+  return errors.length > 0 && errors.every((part) => transient.test(part) || closed.test(part))
 }

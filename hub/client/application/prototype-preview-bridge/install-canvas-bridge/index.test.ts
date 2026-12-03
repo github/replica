@@ -7,12 +7,24 @@ import { controlsEnvelope } from "@utils/prototype-controls-protocol"
 it("keeps a long app query and live Options in the shipped canvas bridge", async () => {
   const origin = "http://127.0.0.1:4321"
   const search = `?filter=${"!".repeat(13_700)}&view=tiles`
+  const titleKey = "rc.canvasPage.title"
+  const appOwnedKey = "rc.canvasPage.panel"
+  const previousState = { cursor: 0 }
+  const previousTitle = "Earlier title"
+  const previousOptions = new URLSearchParams({
+    rc: "1",
+    [titleKey]: JSON.stringify(previousTitle),
+    [appOwnedKey]: JSON.stringify("hidden"),
+  })
+  window.history.replaceState(previousState, "", `/previous${search}&${previousOptions}#saved`)
   const initialState = { cursor: 1 }
-  window.history.replaceState(initialState, "", `/start${search}#before`)
+  window.history.pushState(initialState, "", `/start${search}#before`)
   const input = document.createElement("input")
   input.id = "preview-title"
   document.body.append(input)
   vi.spyOn(input, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 200, 30))
+  const writePanel = vi.fn()
+  vi.stubGlobal("previewPanel", { read: () => "open", write: writePanel })
   const declaration = {
     version: 1,
     scope: "canvasPage",
@@ -23,6 +35,20 @@ it("keeps a long app query and live Options in the shipped canvas bridge", async
         type: "text",
         default: "Default",
         binding: { type: "field", selector: "#preview-title" },
+      },
+      {
+        id: "panel",
+        label: "Panel",
+        type: "text",
+        default: "closed",
+        binding: {
+          type: "api",
+          object: "previewPanel",
+          read: "read",
+          write: "write",
+          pollMs: 250,
+          initial: "app",
+        },
       },
     ],
   }
@@ -62,8 +88,7 @@ it("keeps a long app query and live Options in the shipped canvas bridge", async
   }
 
   const saved = "s".repeat(3_200)
-  const key = "rc.canvasPage.title"
-  const savedQuery = new URLSearchParams({ [key]: JSON.stringify(saved) }).toString()
+  const savedQuery = new URLSearchParams({ [titleKey]: JSON.stringify(saved) }).toString()
   const controls = { protocol: "replica:controls", version: 1, epoch: "canvas-preview" }
   fromParent({ ...controls, type: "hello", requestId: "hello", controlQuery: savedQuery })
   const hello = await waitForReply("hello")
@@ -85,13 +110,7 @@ it("keeps a long app query and live Options in the shipped canvas bridge", async
   expect((await waitForReply("restore")).error).toBeUndefined()
 
   const nonce = "route-observer"
-  function expectRoute(pathname: string, hash: string, state: typeof initialState) {
-    expect(window.location.search.startsWith(`${search}&`)).toBe(true)
-    const params = new URLSearchParams(window.location.search)
-    expect(params.get("rc")).toBe("1")
-    expect(params.get(key)).toBe(JSON.stringify(saved))
-    expect(input.value).toBe(saved)
-    expect(window.history.state).toEqual(state)
+  function expectReportedRoute(pathname: string, hash: string) {
     expect(post).toHaveBeenCalledWith(
       {
         type: "replica:canvas:preview-route",
@@ -101,6 +120,15 @@ it("keeps a long app query and live Options in the shipped canvas bridge", async
       },
       origin,
     )
+  }
+  function expectRoute(pathname: string, hash: string, state: typeof initialState) {
+    expect(window.location.search.startsWith(`${search}&`)).toBe(true)
+    const params = new URLSearchParams(window.location.search)
+    expect(params.get("rc")).toBe("1")
+    expect(params.get(titleKey)).toBe(JSON.stringify(saved))
+    expect(input.value).toBe(saved)
+    expect(window.history.state).toEqual(state)
+    expectReportedRoute(pathname, hash)
   }
 
   // The full iframe URL exceeds the report budget only because of its saved Options.
@@ -113,6 +141,21 @@ it("keeps a long app query and live Options in the shipped canvas bridge", async
   const replacedState = { cursor: 3 }
   window.history.replaceState(replacedState, "", `/next${search}#after`)
   expectRoute("/next", "#after", replacedState)
+
+  window.history.back()
+  await vi.waitFor(() => expect(window.location.pathname).toBe("/start"))
+  window.history.back()
+  await vi.waitFor(() => {
+    expect(new URLSearchParams(window.location.search).has(appOwnedKey)).toBe(false)
+    expectReportedRoute("/previous", "#saved")
+  })
+  expect(window.location.search.startsWith(`${search}&`)).toBe(true)
+  const previousParams = new URLSearchParams(window.location.search)
+  expect(previousParams.get("rc")).toBe("1")
+  expect(previousParams.get(titleKey)).toBe(JSON.stringify(previousTitle))
+  expect(window.location.hash).toBe("#saved")
+  expect(window.history.state).toEqual(previousState)
+  expect(writePanel).not.toHaveBeenCalled()
   expect(post).not.toHaveBeenCalledWith(
     expect.objectContaining({ type: "replica:canvas:preview-route", route: null }),
     origin,
