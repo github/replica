@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdir, readdir, rm, utimes, writeFile } from "node:fs/promises"
+import { mkdir, readdir, rm, stat, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { it } from "node:test"
 import { promisify } from "node:util"
@@ -99,19 +99,24 @@ it(
 )
 
 it(
-  "leaves no credential behind after rejecting a write to a Windows directory granting Everyone access",
+  "rejects a write before creating a file in a Windows directory granting Everyone access",
   { skip: !windows },
   async (t) => {
     const directory = path.join("storage", "replica-extension-tests", randomUUID())
     t.after(() => rm(directory, { recursive: true, force: true }))
     await mkdir(directory, { recursive: true })
     await makeWindowsDirectoryPrivate(directory)
+    const store = createPrivateStore(directory)
+    await store.write("credential", { paired: true })
+    assert.deepEqual(await store.read("credential"), { paired: true })
+    await store.remove("credential")
     await setWindowsAcl(directory, "/grant", "*S-1-1-0:R")
+    const old = new Date(Date.now() - 60_000)
+    await utimes(directory, old, old)
+    const before = (await stat(directory)).mtimeMs
 
-    await assert.rejects(
-      createPrivateStore(directory).write("credential", { paired: true }),
-      /not private/,
-    )
+    await assert.rejects(store.write("credential", { paired: true }), /directory is not private/)
     assert.deepEqual(await readdir(directory), [])
+    assert.equal((await stat(directory)).mtimeMs, before)
   },
 )

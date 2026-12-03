@@ -40,8 +40,7 @@ export function createPrivateStore(directory: string) {
     read,
     remove,
     async write(name: string, value: unknown) {
-      if (windows) await mkdir(directory, { recursive: true, mode: 0o700 })
-      else await prepare()
+      await prepare()
       const temporary = `.${randomBytes(16).toString("hex")}.tmp`
       const file = path.join(directory, temporary)
       try {
