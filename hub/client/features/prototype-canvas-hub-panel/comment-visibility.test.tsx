@@ -3,10 +3,22 @@ import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
+import type * as AnnotationShortcut from "@utils/is-annotation-shortcut"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
 import { importedPrototype, publicationHub } from "@utils/resolve-prototype-publication/fixtures"
 
 import { renderPrototypeCanvasHubPanel } from "./test-support/render-prototype-canvas-hub-panel"
+
+vi.mock("@utils/is-annotation-shortcut", async (importOriginal) => {
+  const actual = await importOriginal<typeof AnnotationShortcut>()
+  const { asTrustedKeyboardEvent } = await import("@/test/as-trusted-keyboard-event")
+  return {
+    ...actual,
+    isAnnotationShortcut(event: KeyboardEvent, shortcut?: "s" | "c" | "o", shift = false) {
+      return actual.isAnnotationShortcut(asTrustedKeyboardEvent(event), shortcut, shift)
+    },
+  }
+})
 
 describe("PrototypeCanvasHubPanel()", () => {
   it("opens an earlier comment Build on the selected Hub rather than the loopback canvas", async () => {
@@ -451,6 +463,109 @@ describe("PrototypeCanvasHubPanel()", () => {
     expect(readPin()).not.toBeInTheDocument()
     view.unmount()
   })
+
+  it.each(["canvas", "preview"] as const)(
+    "keeps comment selection active while Shift+C toggles the sidebar from the %s during and after source preparation",
+    async (surface) => {
+      const nonce = "00000000-0000-4000-8000-000000000013"
+      vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+      const frameRef = createRef<HTMLIFrameElement>()
+      const onFrameLoad = vi.fn()
+      const status = {
+        ...publicationHub,
+        state: "connected" as const,
+        prototype: importedPrototype,
+      }
+      let finishStatus: ((response: Response) => void) | undefined
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>().mockImplementation((input) => {
+          if (input === "/api/hub/events") return Promise.reject(new Error("Offline"))
+          if (input === "/api/hub/status")
+            return new Promise<Response>((resolve) => {
+              finishStatus = resolve
+            })
+          return Promise.resolve(
+            Response.json({ comments: [octocatRootComment], hasMore: false, nextCursor: null }),
+          )
+        }),
+      )
+      const view = renderPrototypeCanvasHubPanel(
+        { frameRef, status, open: false },
+        <iframe ref={frameRef} title="Prototype" src="about:blank" onLoad={onFrameLoad} />,
+      )
+      const comments = await screen.findByRole("button", { name: /^Comments, 1/ })
+      await waitFor(() => expect(onFrameLoad).toHaveBeenCalled())
+      const postMessage = vi.spyOn(frameRef.current!.contentWindow!, "postMessage")
+      fireEvent.load(frameRef.current!)
+      function receive(data: Record<string, unknown>) {
+        act(() => {
+          window.dispatchEvent(
+            new MessageEvent("message", {
+              source: frameRef.current?.contentWindow,
+              origin: "http://localhost:4321",
+              data: { nonce, ...data },
+            }),
+          )
+        })
+      }
+      receive({
+        type: "replica:canvas:ready",
+        protocolVersion: 1,
+        route: { pathname: "/", search: "", hash: "" },
+      })
+      fireEvent.click(comments)
+      fireEvent.keyDown(window, { key: "c" })
+      await screen.findByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel })
+      await waitFor(() => expect(finishStatus).toBeTypeOf("function"))
+      postMessage.mockClear()
+      Object.defineProperty(navigator, "userActivation", {
+        configurable: true,
+        value: { isActive: true },
+      })
+
+      if (surface === "preview") {
+        receive({ type: "replica:canvas:comment-visibility-toggle-requested" })
+        receive({ type: "replica:canvas:comment-cycle-requested" })
+        expect(comments).toHaveAttribute("aria-expanded", "true")
+        expect(
+          screen.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        ).toBeVisible()
+        act(() => frameRef.current!.focus())
+      }
+      function toggle() {
+        if (surface === "canvas") fireEvent.keyDown(window, { key: "C", shiftKey: true })
+        else receive({ type: "replica:canvas:comment-visibility-toggle-requested" })
+      }
+      function toggleClosedAndOpen() {
+        toggle()
+        expect(comments).toHaveAttribute("aria-expanded", "false")
+        expect(
+          screen.queryByRole("complementary", { name: reviewCommentsCopy.heading }),
+        ).not.toBeInTheDocument()
+        toggle()
+        expect(comments).toHaveAttribute("aria-expanded", "true")
+        expect(
+          screen.getByRole("complementary", { name: reviewCommentsCopy.heading }),
+        ).toBeVisible()
+        expect(
+          screen.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        ).toBeVisible()
+      }
+
+      toggleClosedAndOpen()
+      await act(async () => {
+        finishStatus!(Response.json(status))
+        await Promise.resolve()
+      })
+      toggleClosedAndOpen()
+      expect(postMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: "replica:canvas:cancel-selection" }),
+        expect.anything(),
+      )
+      view.unmount()
+    },
+  )
 
   it("opens an existing pin and cancels a pending source capture", async () => {
     const nonce = "00000000-0000-4000-8000-000000000012"
