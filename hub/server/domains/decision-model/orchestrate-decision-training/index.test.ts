@@ -26,8 +26,8 @@ const tasksetDigest = `sha256:${"a".repeat(64)}`
 const questionDigest = `sha256:${"b".repeat(64)}`
 const exportDigest = `sha256:${"c".repeat(64)}`
 const buildSetDigest = `sha256:${"d".repeat(64)}`
-function currentQuestions<Result>(send: () => Result | Promise<Result>) {
-  return Promise.resolve(send())
+function currentQuestions<Result>(send: (verify: () => Promise<void>) => Promise<Result>) {
+  return send(() => Promise.resolve())
 }
 const tasksetUpload = {
   schemaVersion: "replica.decision-taskset-upload/v1" as const,
@@ -140,7 +140,7 @@ function dependencies(
       completeAdministratorCancellation: vi.fn(),
       updateJobState: vi.fn(),
       completeJobWithCandidate: vi.fn(),
-      getCandidate: vi.fn(),
+      getCandidate: vi.fn().mockResolvedValue({ consentGrantId: "consent-1" }),
       rejectCandidate: vi.fn(),
       getPromotion: vi.fn(),
       savePromotion: vi.fn(),
@@ -960,7 +960,11 @@ describe("decision training orchestration", () => {
       rejectedAt,
     })
     const deps = dependencies({
-      store: { ...dependencies().store, rejectCandidate },
+      store: {
+        ...dependencies().store,
+        getCandidate: vi.fn().mockResolvedValue(null),
+        rejectCandidate,
+      },
     })
 
     await expect(
@@ -1719,6 +1723,68 @@ describe("decision training orchestration", () => {
     expect(dispatchedAuthority).toEqual({ membershipId, repositoryId })
     expect(send).not.toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it("rechecks the promoted candidate's learnings after authorized dispatch locks, just before sending", async () => {
+    const events: string[] = []
+    const ineligible = new Error("The eligible learnings changed during Build evaluation.")
+    let eligible = true
+    const deps = dependencies({
+      dispatchAuthorizedRuntimeRequest: async (_authority, send) => {
+        events.push("authority locked")
+        return send()
+      },
+    })
+    vi.spyOn(deps.store, "getPromotion").mockResolvedValue({
+      candidateId: "candidate-1",
+      runtimeCandidateId: "runtime-candidate-1",
+      previousCandidateId: null,
+      previousRuntimeCandidateId: null,
+      runtimeGeneration: 8,
+    })
+    const getCandidate = vi
+      .spyOn(deps.store, "getCandidate")
+      .mockResolvedValue({ consentGrantId: "grant-of-candidate-1" } as never)
+    const prepare = vi.spyOn(deps, "prepareBuildEvaluation").mockResolvedValue({
+      state: {},
+      images: [],
+      questions: {},
+      route: "/",
+      views: [],
+      questionDigest,
+      screenshotSetDigest: buildSetDigest,
+      withCurrentQuestions: (send) =>
+        send(() => {
+          events.push("learnings verified")
+          return eligible ? Promise.resolve() : Promise.reject(ineligible)
+        }),
+    })
+    const send = vi.fn<() => DecisionRuntimeEvaluation>(() => {
+      events.push("sent")
+      throw new Error("Stop after the send starts.")
+    })
+    vi.spyOn(deps.runtime, "evaluate").mockImplementation(({ dispatch }) => dispatch!(send))
+    function evaluate() {
+      return evaluateBuildWithDecisionModel(
+        { repositoryId, buildId, actorMembershipId: membershipId },
+        deps,
+      )
+    }
+
+    await expect(evaluate()).rejects.toThrow("Stop after the send starts.")
+    expect(getCandidate).toHaveBeenCalledWith(repositoryId, "candidate-1")
+    expect(prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ consentGrantId: "grant-of-candidate-1" }),
+    )
+    expect(events).toEqual(["authority locked", "learnings verified", "sent"])
+
+    eligible = false
+    await expect(evaluate()).rejects.toBe(ineligible)
+    expect(send).toHaveBeenCalledOnce()
+
+    getCandidate.mockResolvedValue({} as never)
+    await expect(evaluate()).rejects.toMatchObject({ status: 409, code: "learning_ineligible" })
+    expect(prepare).toHaveBeenCalledTimes(2)
   })
 
   it("does not prepare or dispatch a Build evaluation without the repository budget lock", async () => {

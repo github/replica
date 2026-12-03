@@ -163,6 +163,18 @@ function decodeArchive(bytes: Uint8Array) {
   }
 }
 
+const activeGrant = {
+  grant: { id: "grant-1", sources: ["hub_review_comments"] },
+  activePurposes: ["training"],
+  expired: false,
+}
+
+function answerLearningCommands(questionSet: unknown, grants: readonly unknown[] = [activeGrant]) {
+  vi.mocked(runLearningCommand).mockImplementation((arguments_) =>
+    Promise.resolve(arguments_[0] === "grants" ? grants : questionSet),
+  )
+}
+
 describe("createHubDecisionTasksetSource()", () => {
   it("reads training consent from the configured database", async () => {
     const learningDatabaseUrl = "postgresql://learning.example/replica"
@@ -1031,7 +1043,7 @@ describe("createHubDecisionTasksetSource()", () => {
       repositoryScope: "github.com/repositories/123",
       repositoryId,
     })
-    vi.mocked(runLearningCommand).mockResolvedValue({
+    answerLearningCommands({
       questions: {
         [learningId]: {
           type: "noul",
@@ -1047,6 +1059,7 @@ describe("createHubDecisionTasksetSource()", () => {
       repositoryId,
       buildId,
       actorMembershipId: "44444444-4444-4444-8444-444444444444",
+      consentGrantId: "grant-1",
     })
 
     expect(prepared.route).toBe("/")
@@ -1110,9 +1123,10 @@ describe("createHubDecisionTasksetSource()", () => {
       criteria: { true: "It follows.", false: "It breaks." },
     }
     const questionSet = { questions: { [learningId]: question }, trainingConsent: true }
-    vi.mocked(runLearningCommand).mockResolvedValue(questionSet)
+    answerLearningCommands(questionSet)
+    let publication = new AbortController()
     vi.mocked(withLearningExecutionLock).mockImplementation(({ run }) =>
-      run(new AbortController().signal, {
+      run(publication.signal, {
         client: {} as never,
         runWithoutRepositoryAuthorityLock: (operation) => operation(),
       }),
@@ -1121,23 +1135,41 @@ describe("createHubDecisionTasksetSource()", () => {
       repositoryId,
       buildId,
       actorMembershipId: "44444444-4444-4444-8444-444444444444",
+      consentGrantId: "grant-1",
     })
-    const send = vi.fn().mockReturnValue("sent")
+    const send = vi.fn<() => string>().mockReturnValue("sent")
+    async function verifyThenSend(verify: () => Promise<void>) {
+      await verify()
+      return send()
+    }
 
-    await expect(prepared.withCurrentQuestions(send)).resolves.toBe("sent")
+    vi.mocked(runLearningCommand).mockClear()
+    await expect(prepared.withCurrentQuestions(verifyThenSend)).resolves.toBe("sent")
     expect(withLearningExecutionLock).toHaveBeenLastCalledWith(
       expect.objectContaining({ publication: true }),
     )
-    for (const changed of [
-      { questions: {}, trainingConsent: true },
-      { ...questionSet, trainingConsent: false },
-    ]) {
-      vi.mocked(runLearningCommand).mockResolvedValueOnce(changed)
-      await expect(prepared.withCurrentQuestions(send)).rejects.toMatchObject({
+    expect(runLearningCommand).toHaveBeenCalledWith(
+      expect.arrayContaining(["decision", "questions", "--preview"]),
+      expect.anything(),
+    )
+    for (const [changed, grants] of [
+      [{ questions: {}, trainingConsent: true }, [activeGrant]],
+      // Another grant can keep the aggregate flag true after the candidate's own grant ends.
+      [questionSet, [{ ...activeGrant, grant: { ...activeGrant.grant, id: "grant-2" } }]],
+      [questionSet, [{ ...activeGrant, expired: true }]],
+    ] as const) {
+      answerLearningCommands(changed, grants)
+      await expect(prepared.withCurrentQuestions(verifyThenSend)).rejects.toMatchObject({
         status: 409,
         code: "learning_ineligible",
       })
     }
+    answerLearningCommands(questionSet)
+    publication = new AbortController()
+    publication.abort(new Error("The publication lock connection ended."))
+    await expect(prepared.withCurrentQuestions(verifyThenSend)).rejects.toThrow(
+      "The publication lock connection ended.",
+    )
     expect(send).toHaveBeenCalledOnce()
   })
 

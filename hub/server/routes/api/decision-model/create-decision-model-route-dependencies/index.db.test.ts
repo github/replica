@@ -137,7 +137,8 @@ async function evaluationFixture(
         route: "/",
         views: [],
         questionDigest: digest,
-        withCurrentQuestions: async <Result>(send: () => Result | Promise<Result>) => send(),
+        withCurrentQuestions: <Result>(send: (verify: () => Promise<void>) => Promise<Result>) =>
+          send(() => Promise.resolve()),
         screenshotSetDigest: digest,
       }),
   })

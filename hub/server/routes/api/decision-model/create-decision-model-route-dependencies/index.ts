@@ -164,6 +164,7 @@ interface CreateDecisionModelRouteDependenciesOptions {
     repositoryId: string
     buildId: string
     actorMembershipId: string
+    consentGrantId: string
   }): Promise<PreparedBuildEvaluation>
 }
 
@@ -204,6 +205,7 @@ export function createDecisionModelRouteDependencies(
       repositoryId: string
       buildId: string
       actorMembershipId: string
+      consentGrantId: string
     }) => options.prepareBuildEvaluation(input),
     dispatchAuthorizedRuntimeRequest: () =>
       Promise.reject(new Error("Decision runtime requests require a live session.")),
@@ -266,36 +268,11 @@ export function createDecisionModelRouteDependencies(
       store: createDecisionModelStore(prisma, { authorizeRepositoryAdministration: authorize }),
       async dispatchAuthorizedRuntimeRequest<T>(
         authority: { membershipId: string; repositoryId: string },
-        send: () => T,
+        send: () => T | Promise<T>,
         guard?: { unrevokedCandidateId: string },
       ): Promise<T> {
-        const result = await prisma.$transaction(async (transaction) => {
-          if (!(await authorize(transaction, authority))) {
-            throw new DecisionModelError(
-              403,
-              "access_denied",
-              "A live repository administrator session is required.",
-            )
-          }
-          if (guard) {
-            // Deletion records take the update lock first, so this check sees every
-            // committed deletion and later ones wait until the request is sent.
-            await lockDecisionModelConfiguration(transaction, authority.repositoryId, "share")
-            const revoked = store.isCandidateRevoked
-              ? await store.isCandidateRevoked(
-                  authority.repositoryId,
-                  guard.unrevokedCandidateId,
-                  transaction,
-                )
-              : true
-            if (revoked) {
-              throw new DecisionModelError(
-                409,
-                "deletion_revoked",
-                "Decision-model use is blocked by a runtime deletion.",
-              )
-            }
-            // The configuration lock can outlast the session.
+        const result = await prisma.$transaction(
+          async (transaction) => {
             if (!(await authorize(transaction, authority))) {
               throw new DecisionModelError(
                 403,
@@ -303,9 +280,38 @@ export function createDecisionModelRouteDependencies(
                 "A live repository administrator session is required.",
               )
             }
-          }
-          return { value: send() }
-        })
+            if (guard) {
+              // Deletion records take the update lock first, so this check sees every
+              // committed deletion and later ones wait until the request is sent.
+              await lockDecisionModelConfiguration(transaction, authority.repositoryId, "share")
+              const revoked = store.isCandidateRevoked
+                ? await store.isCandidateRevoked(
+                    authority.repositoryId,
+                    guard.unrevokedCandidateId,
+                    transaction,
+                  )
+                : true
+              if (revoked) {
+                throw new DecisionModelError(
+                  409,
+                  "deletion_revoked",
+                  "Decision-model use is blocked by a runtime deletion.",
+                )
+              }
+              // The configuration lock can outlast the session.
+              if (!(await authorize(transaction, authority))) {
+                throw new DecisionModelError(
+                  403,
+                  "access_denied",
+                  "A live repository administrator session is required.",
+                )
+              }
+            }
+            return { value: await send() }
+          },
+          // A Build evaluation rereads its learnings from the learning store before it sends.
+          { timeout: 30_000 },
+        )
         return result.value
       },
       authorization: {

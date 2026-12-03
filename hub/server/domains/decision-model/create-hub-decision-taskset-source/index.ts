@@ -519,6 +519,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     repositoryId: string
     buildId: string
     actorMembershipId: string
+    consentGrantId: string
   }): Promise<PreparedBuildEvaluation>
 } {
   const applicationRoot = options.applicationRoot ?? process.cwd()
@@ -558,6 +559,23 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
       root: options.learningRoot,
       staticDirectories: options.staticDirectories,
     })
+  }
+
+  async function hasActiveTrainingGrant(
+    store: Awaited<ReturnType<typeof learningStore>>,
+    consentGrantId: string,
+    signal?: AbortSignal,
+  ) {
+    const grants = grantListSchema.parse(
+      await command(["grants", "list", ...learningStoreArguments(store)], undefined, signal),
+    )
+    return grants.some(
+      ({ grant, activePurposes, expired }) =>
+        grant.id === consentGrantId &&
+        !expired &&
+        activePurposes.includes("training") &&
+        grant.sources.includes("hub_review_comments"),
+    )
   }
 
   async function readBuildSet(
@@ -875,17 +893,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     },
     tasksetSource: (tasksetSource = {
       async hasTrainingConsent({ repositoryId, consentGrantId }) {
-        const store = await learningStore(repositoryId)
-        const grants = grantListSchema.parse(
-          await command(["grants", "list", ...learningStoreArguments(store)]),
-        )
-        return grants.some(
-          ({ grant, activePurposes, expired }) =>
-            grant.id === consentGrantId &&
-            !expired &&
-            activePurposes.includes("training") &&
-            grant.sources.includes("hub_review_comments"),
-        )
+        return hasActiveTrainingGrant(await learningStore(repositoryId), consentGrantId)
       },
       async getAcceptedLearningTexts(repositoryId) {
         const store = await learningStore(repositoryId)
@@ -1344,7 +1352,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         }
       },
     }),
-    async prepareBuildEvaluation({ repositoryId, buildId, actorMembershipId }) {
+    async prepareBuildEvaluation({ repositoryId, buildId, actorMembershipId, consentGrantId }) {
       const buildSet = await readBuildSet(repositoryId, buildId)
       if (buildSet.issues.length) {
         throw new DecisionModelError(
@@ -1357,10 +1365,17 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
       }
       const store = await learningStore(repositoryId)
       const by = `human:${await actorLogin(actorMembershipId)}`
-      async function readQuestions(signal?: AbortSignal) {
+      async function readQuestions(signal?: AbortSignal, preview = false) {
         const result = decisionQuestionsSchema.safeParse(
           await command(
-            ["decision", "questions", "--by", by, ...learningStoreArguments(store)],
+            [
+              "decision",
+              "questions",
+              "--by",
+              by,
+              ...(preview ? ["--preview"] : []),
+              ...learningStoreArguments(store),
+            ],
             undefined,
             signal,
           ),
@@ -1375,8 +1390,18 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         }
         return result.data
       }
+      async function requirePinnedConsent(signal?: AbortSignal) {
+        if (!(await hasActiveTrainingGrant(store, consentGrantId, signal))) {
+          throw new DecisionModelError(
+            409,
+            "learning_ineligible",
+            "The promoted decision model's training consent is no longer active.",
+          )
+        }
+      }
       const questionSet = await readQuestions()
       const questionSetDigest = digestJson(questionSet)
+      await requirePinnedConsent()
       const questions = questionSet.questions
       const build = buildSet.builds.builds[0]!
       const route = build.screenshots.some((screenshot) => screenshot.route === "/")
@@ -1399,22 +1424,26 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         route,
         views: screenshots.map(({ size, theme }) => ({ viewport: size, theme })),
         questionDigest: digestJson(questions),
-        async withCurrentQuestions<Result>(send: () => Result | Promise<Result>) {
+        async withCurrentQuestions<Result>(send: (verify: () => Promise<void>) => Promise<Result>) {
           try {
             // A shared publication lock keeps retirements and consent changes out until the send ends.
             return await withLearningExecutionLock({
               databaseUrl: options.databaseUrl,
               publication: true,
-              run: async (signal) => {
-                if (digestJson(await readQuestions(signal)) !== questionSetDigest) {
-                  throw new DecisionModelError(
-                    409,
-                    "learning_ineligible",
-                    "The eligible learnings changed during Build evaluation.",
-                  )
-                }
-                return await send()
-              },
+              run: (signal) =>
+                send(async () => {
+                  signal.throwIfAborted()
+                  // Preview mode compares eligibility without recording another delivery.
+                  if (digestJson(await readQuestions(signal, true)) !== questionSetDigest) {
+                    throw new DecisionModelError(
+                      409,
+                      "learning_ineligible",
+                      "The eligible learnings changed during Build evaluation.",
+                    )
+                  }
+                  await requirePinnedConsent(signal)
+                  signal.throwIfAborted()
+                }),
             })
           } catch (error) {
             if (error instanceof LearningExecutionBusyError) {

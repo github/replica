@@ -70,8 +70,13 @@ export interface PreparedBuildEvaluation {
     theme: string
   }[]
   questionDigest: string
-  /** Runs a send only while the eligible question set still matches this preparation. */
-  withCurrentQuestions<Result>(send: () => Result | Promise<Result>): Promise<Result>
+  /**
+   * Holds the learning publication lock for a send. The send must call `verify` immediately
+   * before the request starts, so expiry and lost locks after the first read are caught.
+   */
+  withCurrentQuestions<Result>(
+    send: (verify: () => Promise<void>) => Promise<Result>,
+  ): Promise<Result>
   screenshotSetDigest: string
 }
 
@@ -339,6 +344,7 @@ export interface DecisionModelDependencies {
     repositoryId: string
     buildId: string
     actorMembershipId: string
+    consentGrantId: string
   }): Promise<PreparedBuildEvaluation>
   /**
    * Sends a runtime request in a transaction that holds live administrator authority.
@@ -346,7 +352,7 @@ export interface DecisionModelDependencies {
    */
   dispatchAuthorizedRuntimeRequest<T>(
     authority: { membershipId: string; repositoryId: string },
-    send: () => T,
+    send: () => T | Promise<T>,
     guard?: { unrevokedCandidateId: string },
   ): Promise<T>
   runtime?: DecisionRuntimeClient

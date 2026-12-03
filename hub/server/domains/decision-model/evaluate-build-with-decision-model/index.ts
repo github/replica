@@ -67,7 +67,21 @@ export async function evaluateBuildWithDecisionModel(
           return { configuration, promotion }
         }
         const { configuration, promotion } = await readEvaluationState()
-        const prepared = await dependencies.prepareBuildEvaluation(input)
+        const candidate = await dependencies.store.getCandidate(
+          input.repositoryId,
+          promotion.candidateId,
+        )
+        if (!candidate?.consentGrantId) {
+          throw new DecisionModelError(
+            409,
+            "learning_ineligible",
+            "The promoted decision model has no recorded training consent.",
+          )
+        }
+        const prepared = await dependencies.prepareBuildEvaluation({
+          ...input,
+          consentGrantId: candidate.consentGrantId,
+        })
         signal.throwIfAborted()
         const current = await readEvaluationState()
         if (current.configuration.generation !== configuration.generation) {
@@ -105,10 +119,12 @@ export async function evaluateBuildWithDecisionModel(
           idempotencyKey,
           signal,
           dispatch: (send) =>
-            prepared.withCurrentQuestions(() =>
+            prepared.withCurrentQuestions((verifyQuestions) =>
               dependencies.dispatchAuthorizedRuntimeRequest(
                 authority,
-                () => {
+                async () => {
+                  // Recheck after waiting for the session and settings locks, just before sending.
+                  await verifyQuestions()
                   signal.throwIfAborted()
                   return send()
                 },
