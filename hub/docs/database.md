@@ -16,7 +16,7 @@ Hub supports PostgreSQL 17 and 18. Hub CI runs database tests on both majors, an
 - Put each model in a kebab-case `.prisma` file and each enum in a kebab-case `.enum.prisma` file.
 - Store migrations in `schema/migrations/` and commit them with their schema changes. Prisma applies migrations in folder-name order, so give each folder a unique UTC timestamp later than every existing migration. Do not reuse or future-date a timestamp.
 
-In December 2026, migration folders with future or duplicate timestamps were renamed without changing their order. A database that applied the old names, such as an existing local development database, cannot apply the renamed history, and `npm run setup` fails. Stop Hub and its workers first. Then point `DATABASE_URL` at a new database, or reset this one from `hub/` with `npx prisma migrate reset` followed by `echo 'DROP SCHEMA IF EXISTS bullmq CASCADE;' | npx prisma db execute --stdin`. `prisma migrate reset` deletes only Prisma's application schema, so dropping `bullmq` also removes queued jobs that would otherwise run against the reset data. Run `npm run setup` again afterwards; it recreates both schemas. Use a new database if you need to keep the old data.
+In December 2026, migration folders with future or duplicate timestamps were renamed. [Reordered migration history](#reordered-migration-history) explains how setup updates databases that applied the old names.
 
 Assign schema and enum values to the earliest accepted stack layer that needs them, including an imminent dependent layer with an agreed contract. Do not add speculative product values without an accepted consumer.
 
@@ -111,6 +111,37 @@ Automatic withdrawal reconciliation always creates its runtime deletion without 
 PostgreSQL `CHECK` expressions accept `NULL` unless the expression explicitly rejects it. Write nullable-branch checks so every invalid `NULL` combination evaluates to false. Design indexes from the real equality, range, ordering, and partial predicates used by lock, restore, and lookup queries.
 
 Validate schema changes on both a fresh database and an upgrade from the exact base. Migration tests should seed representative base records and prove required data, backfills, relationships, and constraints after deployment. Do not enumerate the complete migration, table, column, or index inventory. Split PostgreSQL enum additions from statements that use the new values when transactional enum visibility requires a committed boundary.
+
+## Reordered migration history
+
+In December 2026, 43 migration folders with future or duplicate timestamps were renamed without changing their order or SQL. Databases that applied them earlier record the old names in Prisma's `_prisma_migrations` ledger. Without a rename, `prisma migrate deploy` would treat the new names as pending and fail.
+
+Before Prisma deploys migrations, `npm run setup` renames those ledger records in one transaction. It uses the setup lock connection, so the rename cannot commit after setup loses its lock or stops. The fixed list in `server/scripts/setup/rename-reordered-migrations/` gives each old name, new name, and expected checksum. It accepts the checksum of the SQL with either LF or CRLF line endings.
+
+For each renamed folder, setup does one of the following:
+
+- Renames the old record when it finished successfully, matches an expected checksum, and no applied or failed record uses the new name.
+- Leaves the history unchanged when an applied record with an expected checksum already uses the new name.
+- Stops when the old record failed, was rolled back, has another checksum, or appears more than once, or when the new name has a failed or changed record.
+
+When setup stops, it logs the affected old migration names and states that nothing was renamed and no migrations were applied. Databases without a ledger and databases that already use the new names are unchanged. Do not add new migrations to this list; give new folders correct timestamps instead.
+
+An older Hub release that runs setup after this rename sees the new names as unknown and the old names as pending. Rolling back across this change requires the inverse rename.
+
+### Recover after a failed update
+
+A database that ran an older setup with the renamed folders has a failed `20261201160000_github_scoping_activation` record. Prisma then reports P3018 or P3009, and setup stops on that record. Recover without resetting data, using the migration login from `DATABASE_URL`:
+
+1. Stop Hub and its workers. Take a backup, or confirm that a recent one exists.
+2. Confirm that the failed record's `logs` value reports that the `scoping_activated_at` column already exists. That error comes from the migration's first statement, so Prisma ran nothing else from the file. Prisma does not undo earlier statements when a later one fails, so a different error needs a manual check before step 3.
+3. From `hub/`, run `npx prisma migrate resolve --rolled-back 20261201160000_github_scoping_activation` to mark the failed attempt as not applied.
+4. Run `npm run setup` again. Setup renames the remaining old records, keeps both records for a migration that already ran under its new name, and deploys only later migrations.
+
+If setup reports other migrations, check their old and new ledger records before marking anything rolled back. Restoring the pre-update backup is the alternative when the history cannot be verified.
+
+### Reset a local development database
+
+To discard a local development database's history instead, stop Hub and its workers, then point `DATABASE_URL` at a new database. You can also reset this one from `hub/` with `npx prisma migrate reset` followed by `echo 'DROP SCHEMA IF EXISTS bullmq CASCADE;' | npx prisma db execute --stdin`. `prisma migrate reset` deletes only Prisma's application schema, so dropping `bullmq` also removes queued jobs that would otherwise run against the reset data. Run `npm run setup` again afterwards.
 
 ## Deployment database roles
 
