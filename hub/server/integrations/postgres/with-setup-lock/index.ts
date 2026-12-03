@@ -6,7 +6,8 @@ export async function withSetupLock({
   signal,
 }: {
   databaseUrl: string
-  run: (signal: AbortSignal) => Promise<void>
+  // The client holds the lock; work that must not outlive the lock runs on it.
+  run: (signal: AbortSignal, client: Client) => Promise<void>
   signal?: AbortSignal
 }) {
   const client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5_000 })
@@ -35,7 +36,7 @@ export async function withSetupLock({
     )
     if (!result.rows[0]?.locked) throw new Error("Another Hub setup is already running.")
     controller.signal.throwIfAborted()
-    running = run(controller.signal)
+    running = run(controller.signal, client)
     await Promise.race([running, connectionFailed])
   } finally {
     controller.abort()
