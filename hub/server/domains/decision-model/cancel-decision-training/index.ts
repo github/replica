@@ -20,6 +20,18 @@ export async function cancelDecisionTraining(
   if (!job) throw new DecisionModelError(404, "job_not_found", "Training job not found.")
   if (["SUCCEEDED", "FAILED", "CANCELLED"].includes(job.state)) return job
   const runtime = resolveDecisionRuntime(dependencies, input.repositoryId)
+  async function reconcile() {
+    const { job } = await processDecisionTrainingJob(
+      { repositoryId: input.repositoryId, jobId: input.jobId },
+      dependencies,
+    )
+    // Reconciliation waits on the runtime, so authority is read again before returning the job.
+    await dependencies.authorization.requireRepositoryAdministrator({
+      membershipId: input.actorMembershipId,
+      repositoryId: input.repositoryId,
+    })
+    return job
+  }
   if (!job.runtimeJobId) {
     return (
       await dependencies.store.requestCancellation({
@@ -36,25 +48,20 @@ export async function cancelDecisionTraining(
       runtimeJob = await runtime.cancelTrainingJob({
         id: job.runtimeJobId,
         idempotencyKey: `cancel:${job.id}`,
+        dispatch: (send) =>
+          dependencies.dispatchAuthorizedRuntimeRequest(
+            { membershipId: input.actorMembershipId, repositoryId: input.repositoryId },
+            send,
+          ),
       })
     } catch (error) {
       if (error instanceof DecisionRuntimeError && error.code === "conflict") {
-        return (
-          await processDecisionTrainingJob(
-            { repositoryId: input.repositoryId, jobId: input.jobId },
-            dependencies,
-          )
-        ).job
+        return reconcile()
       }
       throw error
     }
     if (runtimeJob.state === "succeeded") {
-      return (
-        await processDecisionTrainingJob(
-          { repositoryId: input.repositoryId, jobId: input.jobId },
-          dependencies,
-        )
-      ).job
+      return reconcile()
     }
     if (runtimeJob.state === "failed") {
       return dependencies.store.completeAdministratorCancellation({

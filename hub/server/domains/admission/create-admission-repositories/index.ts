@@ -2,7 +2,7 @@ import type { Prisma } from "../../../generated/prisma/client.ts"
 
 import { lockSelectedAuthenticationProvider } from "../../../repositories/authentication-providers/lock-selected-authentication-provider/index.ts"
 import { lockConsumedAuthorizationAttempt } from "../../../repositories/authorization-attempts/lock-consumed-authorization-attempt/index.ts"
-import { disconnectCopilotConnectionForMembership } from "../../../repositories/copilot-connection-state/disconnect-copilot-connection-for-membership/index.ts"
+import { disconnectCopilotConnectionForMemberships } from "../../../repositories/copilot-connection-states/disconnect-copilot-connection-for-memberships/index.ts"
 import { getExternalIdentity } from "../../../repositories/external-identities/get-external-identity/index.ts"
 import { lockGitHubRepositoryAccessState } from "../../../repositories/github-repository-access-states/lock-github-repository-access-state/index.ts"
 import { createHubSession } from "../../../repositories/hub-sessions/create-hub-session/index.ts"
@@ -35,7 +35,7 @@ export function createAdmissionRepositories(
     createOrRestoreMembership: (input) => createOrRestoreMembership(transaction, input),
     createSecurityAudit: (input) => createSecurityAudit(transaction, input),
     disconnectCopilotConnection: (membershipId) =>
-      disconnectCopilotConnectionForMembership(transaction, membershipId),
+      disconnectCopilotConnectionForMemberships(transaction, [membershipId]),
     recordRepositoryAccess: async (input) => {
       const repositoryIds = await upsertConnectedRepositories(transaction, input.repositories, {
         allowReconnect: false,

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import type { Prisma } from "../../../generated/prisma/client.ts"
-import { disconnectCopilotConnectionForMemberships } from "../../../repositories/copilot-connection-state/disconnect-copilot-connection-for-memberships/index.ts"
+import { disconnectCopilotConnectionForMemberships } from "../../../repositories/copilot-connection-states/disconnect-copilot-connection-for-memberships/index.ts"
 import { endOpenHubSessionsForMemberships } from "../../../repositories/hub-sessions/end-open-hub-sessions-for-memberships/index.ts"
 import { lockEffectiveAdministratorAssignments } from "../../../repositories/membership-assignments/lock-effective-administrator-assignments/index.ts"
 import { revokeActiveProviderAssignments } from "../../../repositories/membership-assignments/revoke-active-provider-assignments/index.ts"

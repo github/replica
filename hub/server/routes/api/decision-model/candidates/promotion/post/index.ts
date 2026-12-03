@@ -17,6 +17,7 @@ export function post(dependencies: DecisionModelRouteDependencies): RequestHandl
       if (!session) return
       response.json(
         await dependencies.promote({
+          sessionDigest: session.sessionDigest,
           repositoryId,
           actorMembershipId: session.membershipId,
           actorLogin: session.login,

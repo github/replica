@@ -2,10 +2,13 @@ import { randomUUID } from "node:crypto"
 import { Prisma, type PrismaClient } from "../../../generated/prisma/client.ts"
 
 import { saveDecisionBuildEvaluation } from "../../../repositories/decision-build-evaluations/save-decision-build-evaluation/index.ts"
+import { sumDecisionBuildEvaluationCredits } from "../../../repositories/decision-build-evaluations/sum-decision-build-evaluation-credits/index.ts"
 import { getDecisionCandidate } from "../../../repositories/decision-candidates/get-decision-candidate/index.ts"
 import { saveDecisionCandidate } from "../../../repositories/decision-candidates/save-decision-candidate/index.ts"
 import { rejectDecisionCandidate } from "../../../repositories/decision-candidates/reject-decision-candidate/index.ts"
 import { getDecisionModelConfiguration } from "../../../repositories/decision-model-configurations/get-decision-model-configuration/index.ts"
+import { lockDecisionModelConfiguration } from "../../../repositories/decision-model-configurations/lock-decision-model-configuration/index.ts"
+import { tryLockDecisionModelBudget } from "../../../repositories/decision-model-configurations/try-lock-decision-model-budget/index.ts"
 import { getDecisionModelPromotion } from "../../../repositories/decision-model-promotions/get-decision-model-promotion/index.ts"
 import { saveDecisionModelPromotion } from "../../../repositories/decision-model-promotions/save-decision-model-promotion/index.ts"
 import { createOrGetDecisionTrainingJob } from "../../../repositories/decision-training-jobs/create-or-get-decision-training-job/index.ts"
@@ -76,12 +79,69 @@ export function createDecisionModelStore(
 ): DecisionModelStore {
   const authorize =
     options.authorizeRepositoryAdministration ?? lockRepositoryAdministratorAuthority
+  async function requireAuthority(
+    transaction: Prisma.TransactionClient,
+    authority: { membershipId: string; repositoryId: string },
+  ) {
+    if (!(await authorize(transaction, authority))) {
+      throw new DecisionModelError(
+        403,
+        "access_denied",
+        "Repository administrator access is required.",
+      )
+    }
+  }
+  async function monthlyCommittedCredits(
+    transaction: Pick<Prisma.TransactionClient, "decisionTrainingJob" | "$queryRaw">,
+    repositoryId: string,
+    since: Date,
+  ) {
+    const [groups, evaluationCredits] = await Promise.all([
+      transaction.decisionTrainingJob.groupBy({
+        by: ["state", "usageUnit"],
+        // Jobs from earlier months count while active and in the month they finish.
+        where: {
+          repositoryId,
+          OR: [
+            { createdAt: { gte: since } },
+            { finishedAt: { gte: since } },
+            { state: { in: [...activeStates] } },
+          ],
+        },
+        _sum: { budgetCredits: true, usageQuantity: true },
+      }),
+      sumDecisionBuildEvaluationCredits(transaction, repositoryId, since),
+    ])
+    let committed = new Prisma.Decimal(evaluationCredits)
+    for (const group of groups) {
+      if (activeStates.some((state) => state === group.state) || group.usageUnit === null) {
+        committed = committed.plus(group._sum.budgetCredits ?? 0)
+      } else if (group.usageUnit === "credits") {
+        committed = committed.plus(group._sum.usageQuantity ?? 0)
+      }
+    }
+    return committed.toString()
+  }
+  // Runtime-copy discovery precedes the deletion request, and its receipt sets the
+  // runtime deletion ID. Until then, a withdrawn grant's copies may be unlinked, so
+  // candidate use stays blocked for the whole repository.
+  async function hasUndiscoveredDeletion(
+    client: Prisma.TransactionClient,
+    repositoryId: string,
+  ): Promise<boolean> {
+    const deletion = await client.decisionRuntimeDeletion.findFirst({
+      where: { repositoryId, state: "PENDING", runtimeDeletionId: null },
+      select: { id: true },
+    })
+    return Boolean(deletion)
+  }
   async function revokedByRuntimeGrant(
+    client: Prisma.TransactionClient,
     repositoryId: string,
     tasksetDigest: string,
   ): Promise<boolean> {
     const [deletions, copies] = await Promise.all([
-      database.decisionRuntimeDeletion.findMany({
+      client.decisionRuntimeDeletion.findMany({
         where: {
           repositoryId,
           state: { in: ["PENDING", "COMPLETED", "FAILED"] },
@@ -89,7 +149,7 @@ export function createDecisionModelStore(
         },
         select: { grantId: true },
       }),
-      database.decisionRuntimeCopy.findMany({
+      client.decisionRuntimeCopy.findMany({
         where: { repositoryId },
         select: { grantIds: true, tasksetDigest: true },
       }),
@@ -117,17 +177,45 @@ export function createDecisionModelStore(
           }
         : null
     },
-    getMonthlyUsageCredits: (repositoryId, since) =>
-      sumDecisionTrainingUsage(database, repositoryId, since),
+    async getMonthlyUsageCredits(repositoryId, since) {
+      const [training, evaluation] = await Promise.all([
+        sumDecisionTrainingUsage(database, repositoryId, since),
+        sumDecisionBuildEvaluationCredits(database, repositoryId, since),
+      ])
+      return new Prisma.Decimal(training).plus(evaluation).toString()
+    },
+    getMonthlyCommittedCredits: (repositoryId, since) =>
+      monthlyCommittedCredits(database, repositoryId, since),
     async createOrGetJob(input) {
       return database.$transaction(
         async (transaction) => {
+          // Lock order is session authority, repository budget, then configuration row.
+          if (
+            !(await authorize(transaction, {
+              membershipId: input.requestedByMembershipId,
+              repositoryId: input.repositoryId,
+            }))
+          ) {
+            throw new DecisionModelError(
+              403,
+              "access_denied",
+              "Repository administrator access is required.",
+            )
+          }
+          if (!(await tryLockDecisionModelBudget(transaction, input.repositoryId))) {
+            throw new DecisionModelError(
+              409,
+              "control_busy",
+              "Another decision-model budget operation is still running for this repository.",
+            )
+          }
           await transaction.$queryRaw`
             SELECT id
             FROM decision_model_configurations
             WHERE repository_id = ${input.repositoryId}::uuid
             FOR UPDATE
           `
+          // A concurrent training reservation can hold this row, so authority is read again after the wait.
           if (
             !(await authorize(transaction, {
               membershipId: input.requestedByMembershipId,
@@ -160,39 +248,10 @@ export function createDecisionModelStore(
           const since = new Date()
           since.setUTCDate(1)
           since.setUTCHours(0, 0, 0, 0)
-          const [active, used, unknownTerminal] = await Promise.all([
-            transaction.decisionTrainingJob.aggregate({
-              where: {
-                repositoryId: input.repositoryId,
-                createdAt: { gte: since },
-                state: { in: [...activeStates] },
-              },
-              _sum: { budgetCredits: true },
-            }),
-            transaction.decisionTrainingJob.aggregate({
-              where: {
-                repositoryId: input.repositoryId,
-                createdAt: { gte: since },
-                usageUnit: "credits",
-                state: { in: ["SUCCEEDED", "FAILED", "CANCELLED"] },
-              },
-              _sum: { usageQuantity: true },
-            }),
-            transaction.decisionTrainingJob.aggregate({
-              where: {
-                repositoryId: input.repositoryId,
-                createdAt: { gte: since },
-                state: { in: ["SUCCEEDED", "FAILED", "CANCELLED"] },
-                usageQuantity: null,
-              },
-              _sum: { budgetCredits: true },
-            }),
-          ])
+          const committed = await monthlyCommittedCredits(transaction, input.repositoryId, since)
           const remaining =
             decimalUnits(configuration.monthlyBudgetCredits.toFixed(9)) -
-            decimalUnits(active._sum.budgetCredits?.toFixed(9) ?? "0.000000000") -
-            decimalUnits(unknownTerminal._sum.budgetCredits?.toFixed(9) ?? "0.000000000") -
-            decimalUnits(used._sum.usageQuantity?.toFixed(9) ?? "0.000000000")
+            decimalUnits(new Prisma.Decimal(committed).toFixed(9))
           if (remaining < 1_000_000_000n) {
             throw new DecisionModelError(
               409,
@@ -272,6 +331,11 @@ export function createDecisionModelStore(
           )
         }
         const result = await requestDecisionTrainingCancellation(transaction, input.jobId)
+        // The job update can wait on another row lock, so the session can expire meanwhile.
+        await requireAuthority(transaction, {
+          membershipId: input.actorMembershipId,
+          repositoryId: input.repositoryId,
+        })
         if (result.terminal) {
           await createSecurityAudit(transaction, {
             id: randomUUID(),
@@ -306,6 +370,11 @@ export function createDecisionModelStore(
           failureCode: input.failureCode,
           usage: input.usage,
         })
+        // The job update can wait on another row lock, so the session can expire meanwhile.
+        await requireAuthority(transaction, {
+          membershipId: input.actorMembershipId,
+          repositoryId: input.repositoryId,
+        })
         if (result.changed) {
           await createSecurityAudit(transaction, {
             id: randomUUID(),
@@ -325,10 +394,11 @@ export function createDecisionModelStore(
         const result = await updateDecisionTrainingJob(transaction, {
           id: input.jobId,
           state: input.state,
-          expectedStates: [...activeStates],
+          expectedStates: input.expectedStates ?? [...activeStates],
           candidateRuntimeId: input.candidateRuntimeId,
           failureCode: input.failureCode,
           usage: input.usage,
+          zeroUsage: input.zeroUsage,
         })
         if (result.changed && input.audit) {
           await createSecurityAudit(transaction, {
@@ -419,6 +489,11 @@ export function createDecisionModelStore(
             AND repository_id = ${input.repositoryId}::uuid
           FOR UPDATE
         `
+        // The candidate row lock can outlast the session.
+        await requireAuthority(transaction, {
+          membershipId: input.rejectedByMembershipId,
+          repositoryId: input.repositoryId,
+        })
         const result = await rejectDecisionCandidate(transaction, {
           ...input,
           rejectedAt: new Date(),
@@ -463,20 +538,9 @@ export function createDecisionModelStore(
           }
         : null
     },
-    async savePromotion(input) {
+    async savePromotion({ requireLiveAuthority, ...input }) {
+      // Reconcile a promotion this request dispatched even if its requesting session ended.
       return database.$transaction(async (transaction) => {
-        if (
-          !(await authorize(transaction, {
-            membershipId: input.promotedByMembershipId,
-            repositoryId: input.repositoryId,
-          }))
-        ) {
-          throw new DecisionModelError(
-            403,
-            "access_denied",
-            "Repository administrator access is required.",
-          )
-        }
         await transaction.$queryRaw`
           SELECT id
           FROM decision_candidates
@@ -497,6 +561,12 @@ export function createDecisionModelStore(
             "candidate_rejected",
             "A rejected decision candidate cannot be promoted.",
           )
+        }
+        if (requireLiveAuthority) {
+          await requireAuthority(transaction, {
+            membershipId: input.promotedByMembershipId,
+            repositoryId: input.repositoryId,
+          })
         }
         const promotion = await saveDecisionModelPromotion(transaction, {
           ...input,
@@ -522,19 +592,9 @@ export function createDecisionModelStore(
       })
     },
     async saveBuildEvaluation(input) {
+      // Evaluation authorizes before runtime dispatch. Saving reconciles the result and
+      // its usage, so it must not depend on the requesting session still being live.
       return database.$transaction(async (transaction) => {
-        if (
-          !(await authorize(transaction, {
-            membershipId: input.actorMembershipId,
-            repositoryId: input.repositoryId,
-          }))
-        ) {
-          throw new DecisionModelError(
-            403,
-            "access_denied",
-            "Repository administrator access is required.",
-          )
-        }
         const summary: Prisma.InputJsonObject = {
           findings: input.summary.findings.map((finding) => ({
             learning: {
@@ -571,10 +631,13 @@ export function createDecisionModelStore(
         },
         select: { id: true },
       })
-      return Boolean(direct) || revokedByRuntimeGrant(input.repositoryId, input.tasksetDigest)
+      return (
+        Boolean(direct) || revokedByRuntimeGrant(database, input.repositoryId, input.tasksetDigest)
+      )
     },
-    async isCandidateRevoked(repositoryId, candidateId) {
-      const candidate = await database.decisionCandidate.findFirst({
+    async isCandidateRevoked(repositoryId, candidateId, transaction) {
+      const client = transaction ?? database
+      const candidate = await client.decisionCandidate.findFirst({
         where: { id: candidateId, repositoryId },
         select: {
           trainingJob: {
@@ -588,7 +651,7 @@ export function createDecisionModelStore(
         },
       })
       if (!candidate) return false
-      const direct = await database.decisionRuntimeDeletion.findFirst({
+      const direct = await client.decisionRuntimeDeletion.findFirst({
         where: {
           repositoryId,
           state: { in: ["PENDING", "COMPLETED", "FAILED"] },
@@ -602,34 +665,64 @@ export function createDecisionModelStore(
         select: { id: true },
       })
       return (
-        Boolean(direct) || revokedByRuntimeGrant(repositoryId, candidate.trainingJob.tasksetDigest)
+        Boolean(direct) ||
+        (await hasUndiscoveredDeletion(client, repositoryId)) ||
+        revokedByRuntimeGrant(client, repositoryId, candidate.trainingJob.tasksetDigest)
       )
     },
     async createOrGetDeletion(input) {
       const selectors = input.selectors
-      const record = await database.decisionRuntimeDeletion.upsert({
-        where: {
-          repositoryId_idempotencyKey: {
+      const record = await database.$transaction(async (transaction) => {
+        // Browser stores bind this authorizer to a live session; reconciliation uses recorded consent.
+        async function requireRequesterAuthority() {
+          if (!options.authorizeRepositoryAdministration) return
+          if (!input.requestedByMembershipId) {
+            throw new DecisionModelError(
+              403,
+              "access_denied",
+              "Repository administrator access is required.",
+            )
+          }
+          await requireAuthority(transaction, {
+            membershipId: input.requestedByMembershipId,
             repositoryId: input.repositoryId,
-            idempotencyKey: input.idempotencyKey,
+          })
+        }
+        await requireRequesterAuthority()
+        // Authorized dispatch rechecks revocation under the share lock, so an unsent
+        // evaluation either sees this record or sends before it commits.
+        await lockDecisionModelConfiguration(transaction, input.repositoryId, "update")
+        // The configuration lock can outlast the session.
+        await requireRequesterAuthority()
+        // The record blocks new evaluations at once. A Build evaluation holds this lock
+        // through dispatch, so runtime cleanup waits until the in-flight evaluation ends.
+        const cleanupDeferred = !(await tryLockDecisionModelBudget(transaction, input.repositoryId))
+        const deletion = await transaction.decisionRuntimeDeletion.upsert({
+          where: {
+            repositoryId_idempotencyKey: {
+              repositoryId: input.repositoryId,
+              idempotencyKey: input.idempotencyKey,
+            },
           },
-        },
-        create: {
-          repositoryId: input.repositoryId,
-          requestedByMembershipId: input.requestedByMembershipId,
-          idempotencyKey: input.idempotencyKey,
-          exportId: selectors.exportId,
-          grantId: selectors.grantId,
-          evidenceDigest: selectors.evidenceDigest,
-          tasksetDigest: selectors.tasksetDigest,
-          reason: input.reason,
-        },
-        update: {},
+          create: {
+            repositoryId: input.repositoryId,
+            requestedByMembershipId: input.requestedByMembershipId,
+            idempotencyKey: input.idempotencyKey,
+            exportId: selectors.exportId,
+            grantId: selectors.grantId,
+            evidenceDigest: selectors.evidenceDigest,
+            tasksetDigest: selectors.tasksetDigest,
+            reason: input.reason,
+          },
+          update: {},
+        })
+        return { deletion, cleanupDeferred }
       })
       return {
-        id: record.id,
-        runtimeDeletionId: record.runtimeDeletionId,
-        state: record.state,
+        id: record.deletion.id,
+        runtimeDeletionId: record.deletion.runtimeDeletionId,
+        state: record.deletion.state,
+        cleanupDeferred: record.cleanupDeferred,
       }
     },
     async saveRuntimeCopies(repositoryId, copies) {

@@ -15,6 +15,7 @@ export function post(dependencies: DecisionModelRouteDependencies): RequestHandl
       if (!session) return
       response.json(
         await dependencies.evaluateBuild({
+          sessionDigest: session.sessionDigest,
           repositoryId,
           actorMembershipId: session.membershipId,
           buildId,

@@ -31,7 +31,9 @@ import { findDecisionEvaluationBuild } from "../../../repositories/decision-trai
 import { getDecisionReviewSnapshot } from "../../../repositories/decision-review-snapshots/get-decision-review-snapshot/index.ts"
 import { saveDecisionReviewSnapshot } from "../../../repositories/decision-review-snapshots/save-decision-review-snapshot/index.ts"
 import { listDecisionWithdrawalSources } from "../../../repositories/decision-training-jobs/list-decision-withdrawal-sources/index.ts"
+import { findMembershipLogin } from "../../../repositories/memberships/find-membership-login/index.ts"
 import { withLearningExecutionLock } from "../../../integrations/postgres/with-learning-execution-lock/index.ts"
+import { LearningExecutionBusyError } from "../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { DecisionModelError } from "../errors.ts"
 import { digestDecisionTasksetUpload } from "../digest-decision-taskset-upload/index.ts"
 import type { DecisionTasksetPreparationSource } from "../prepare-decision-taskset/index.ts"
@@ -62,7 +64,13 @@ const incompleteEvidenceReasons = new Set([
 const grantListSchema = z.array(
   z
     .object({
-      grant: z.object({ id: z.string().min(1), sources: z.array(z.string()) }).loose(),
+      grant: z
+        .object({
+          id: z.string().min(1),
+          sources: z.array(z.string()),
+          expiresAt: z.string().optional(),
+        })
+        .loose(),
       activePurposes: z.array(z.string()),
       expired: z.boolean(),
     })
@@ -114,6 +122,7 @@ const decisionQuestionsSchema = z
     questions: z
       .record(z.string().min(1).max(64), decisionQuestionSchema)
       .refine((value) => Object.keys(value).length <= 66),
+    eligibleUntil: z.string().optional(),
   })
   .loose()
 const exportManifestSchema = z
@@ -348,7 +357,11 @@ async function stabilizeReviewSnapshot(
   return next
 }
 
-function stableExport(bundle: Record<string, unknown>, snapshotDigest: string) {
+function stableExport(
+  bundle: Record<string, unknown>,
+  snapshotDigest: string,
+  actorMembershipId: string,
+) {
   const manifest = exportManifestSchema.parse(bundle.manifest)
   const stableCreatedAt = latestRecordTimestamp(bundle) ?? "1970-01-01T00:00:00.000Z"
   const stableId = `export_${sha256(`${snapshotDigest}\0${canonicalJson(manifest.records)}`).slice(
@@ -359,6 +372,9 @@ function stableExport(bundle: Record<string, unknown>, snapshotDigest: string) {
     ...manifest,
     id: stableId,
     createdAt: stableCreatedAt,
+    // Queued jobs pin this digest, so the creator uses the stable membership ID rather than the
+    // mutable login passed to the learning store. Earlier exports used this exact actor.
+    createdBy: { kind: "human", id: `human:${actorMembershipId}`, asserted: true },
     destination: "private-runtime-transfer",
   }
   delete (unsealed as { digest?: string }).digest
@@ -510,6 +526,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     repositoryId: string
     buildId: string
     actorMembershipId: string
+    consentGrantId: string
   }): Promise<PreparedBuildEvaluation>
 } {
   const applicationRoot = options.applicationRoot ?? process.cwd()
@@ -549,6 +566,23 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
       root: options.learningRoot,
       staticDirectories: options.staticDirectories,
     })
+  }
+
+  async function activeTrainingGrant(
+    store: Awaited<ReturnType<typeof learningStore>>,
+    consentGrantId: string,
+    signal?: AbortSignal,
+  ) {
+    const grants = grantListSchema.parse(
+      await command(["grants", "list", ...learningStoreArguments(store)], undefined, signal),
+    )
+    return grants.find(
+      ({ grant, activePurposes, expired }) =>
+        grant.id === consentGrantId &&
+        !expired &&
+        activePurposes.includes("training") &&
+        grant.sources.includes("hub_review_comments"),
+    )
   }
 
   async function readBuildSet(
@@ -815,6 +849,18 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     return { manifest, questions: firstTask?.questions ?? {} }
   }
 
+  async function actorLogin(membershipId: string) {
+    const login = await findMembershipLogin(options.database, membershipId)
+    if (!login) {
+      throw new DecisionModelError(
+        403,
+        "access_denied",
+        "The decision-model operation requires a current user login.",
+      )
+    }
+    return login
+  }
+
   let tasksetSource: DecisionTasksetPreparationSource
   return {
     async readAgentLearningAuthority({ repositoryId, actorMembershipId, consentGrantId }) {
@@ -827,7 +873,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
           "decision",
           "questions",
           "--by",
-          `human:${actorMembershipId}`,
+          `human:${await actorLogin(actorMembershipId)}`,
           ...learningStoreArguments(store),
         ]),
       )
@@ -854,17 +900,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
     },
     tasksetSource: (tasksetSource = {
       async hasTrainingConsent({ repositoryId, consentGrantId }) {
-        const store = await learningStore(repositoryId)
-        const grants = grantListSchema.parse(
-          await command(["grants", "list", ...learningStoreArguments(store)]),
-        )
-        return grants.some(
-          ({ grant, activePurposes, expired }) =>
-            grant.id === consentGrantId &&
-            !expired &&
-            activePurposes.includes("training") &&
-            grant.sources.includes("hub_review_comments"),
-        )
+        return Boolean(await activeTrainingGrant(await learningStore(repositoryId), consentGrantId))
       },
       async getAcceptedLearningTexts(repositoryId) {
         const store = await learningStore(repositoryId)
@@ -908,32 +944,19 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
           }
           for (const withdrawal of withdrawals) {
             if (!withdrawal.purposes.includes("training")) continue
-            const login = withdrawal.withdrawnBy.id.replace(/^(?:github|human):/, "")
             const matchingJobs = repository.decisionTrainingJobs.filter(
               (candidate) => candidate.consentGrantId === withdrawal.grantId,
             )
-            const fallbackJob = matchingJobs[0] ?? repository.decisionTrainingJobs[0]
-            const matchingActorGrant = repository.accessGrants.find(
-              (grant) => grant.membership.user.profile?.login === login,
-            )
-            const actorMembershipId =
-              matchingActorGrant?.membershipId ??
-              repository.accessGrants[0]?.membershipId ??
-              fallbackJob?.requestedByMembershipId
-            if (!actorMembershipId) {
-              if (!failedRepositoryIds.includes(repository.id))
-                failedRepositoryIds.push(repository.id)
-              options.logger?.warn(
-                { repositoryId: repository.id },
-                "Decision training withdrawal has no saved job actor for its deletion record",
-              )
-              continue
-            }
+            // The learning store records withdrawal actors as asserted, not verified, so Hub
+            // never maps them to a member. The runtime request keeps the recorded actor because
+            // retries must resend the same payload under each existing idempotency key.
+            const actorMembershipId = null
+            const requestedBy = withdrawal.withdrawnBy.id.replace(/^(?:github|human):/, "")
             if (!matchingJobs.length) {
               pending.push({
                 repositoryId: repository.id,
                 actorMembershipId,
-                actorLogin: login,
+                actorLogin: requestedBy,
                 authorization: "recorded_training_withdrawal" as const,
                 selectors: { grantId: withdrawal.grantId },
                 reason: withdrawal.reason ?? "Training consent was withdrawn.",
@@ -945,7 +968,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
               pending.push({
                 repositoryId: repository.id,
                 actorMembershipId,
-                actorLogin: login,
+                actorLogin: requestedBy,
                 authorization: "recorded_training_withdrawal" as const,
                 selectors: {
                   exportId: job.trainingExportId,
@@ -1191,7 +1214,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                     "--purpose",
                     "training",
                     "--by",
-                    `human:${actorMembershipId}`,
+                    `human:${await actorLogin(actorMembershipId)}`,
                     "--preview",
                     "--out",
                     exportPath,
@@ -1204,7 +1227,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                   string,
                   unknown
                 >
-                const stable = stableExport(bundle, review.digest)
+                const stable = stableExport(bundle, review.digest, actorMembershipId)
                 const bytes = new TextEncoder().encode(canonicalJson(stable))
                 const manifest = exportManifestSchema.parse(stable.manifest)
                 return {
@@ -1231,10 +1254,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
             },
           })
         } catch (error) {
-          if (
-            error instanceof Error &&
-            error.message === "Another learning operation is still running."
-          ) {
+          if (error instanceof LearningExecutionBusyError) {
             throw new DecisionModelError(
               409,
               "control_busy",
@@ -1339,7 +1359,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         }
       },
     }),
-    async prepareBuildEvaluation({ repositoryId, buildId, actorMembershipId }) {
+    async prepareBuildEvaluation({ repositoryId, buildId, actorMembershipId, consentGrantId }) {
       const buildSet = await readBuildSet(repositoryId, buildId)
       if (buildSet.issues.length) {
         throw new DecisionModelError(
@@ -1351,24 +1371,59 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         )
       }
       const store = await learningStore(repositoryId)
-      const questionResult = decisionQuestionsSchema.safeParse(
-        await command([
-          "decision",
-          "questions",
-          "--by",
-          `human:${actorMembershipId}`,
-          ...learningStoreArguments(store),
-        ]),
-      )
-      if (!questionResult.success) {
-        throw new DecisionModelError(
-          422,
-          "invalid_questions_payload",
-          "The learning store returned an invalid decision question set.",
-          { cause: questionResult.error },
+      const by = `human:${await actorLogin(actorMembershipId)}`
+      async function readQuestions(signal?: AbortSignal, preview = false) {
+        const result = decisionQuestionsSchema.safeParse(
+          await command(
+            [
+              "decision",
+              "questions",
+              "--by",
+              by,
+              ...(preview ? ["--preview"] : []),
+              ...learningStoreArguments(store),
+            ],
+            undefined,
+            signal,
+          ),
         )
+        if (!result.success) {
+          throw new DecisionModelError(
+            422,
+            "invalid_questions_payload",
+            "The learning store returned an invalid decision question set.",
+            { cause: result.error },
+          )
+        }
+        return result.data
       }
-      const questions = questionResult.data.questions
+      async function requirePinnedConsent(signal?: AbortSignal) {
+        const active = await activeTrainingGrant(store, consentGrantId, signal)
+        if (!active) {
+          throw new DecisionModelError(
+            409,
+            "learning_ineligible",
+            "The promoted decision model's training consent is no longer active.",
+          )
+        }
+        return active.grant.expiresAt
+      }
+      // A learning or the pinned grant can expire after its last read, so a send checks this time.
+      function eligibilityDeadline(times: (string | undefined)[]) {
+        const deadlines = times.flatMap((time) => (time ? [Date.parse(time)] : []))
+        return deadlines.length ? Math.min(...deadlines) : Number.POSITIVE_INFINITY
+      }
+      // Only a preview reports eligibleUntil, so the comparison leaves the deadline out.
+      function eligibleSetDigest(set: z.infer<typeof decisionQuestionsSchema>) {
+        return digestJson({ ...set, eligibleUntil: undefined })
+      }
+      const questionSet = await readQuestions()
+      const questionSetDigest = eligibleSetDigest(questionSet)
+      let eligibleUntil = eligibilityDeadline([
+        questionSet.eligibleUntil,
+        await requirePinnedConsent(),
+      ])
+      const questions = questionSet.questions
       const build = buildSet.builds.builds[0]!
       const route = build.screenshots.some((screenshot) => screenshot.route === "/")
         ? "/"
@@ -1390,6 +1445,57 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         route,
         views: screenshots.map(({ size, theme }) => ({ viewport: size, theme })),
         questionDigest: digestJson(questions),
+        async withCurrentQuestions<Result>(
+          send: (verify: () => Promise<void>, assertEligible: () => void) => Promise<Result>,
+        ) {
+          try {
+            // A shared publication lock keeps retirements and consent changes out until the send ends.
+            return await withLearningExecutionLock({
+              databaseUrl: options.databaseUrl,
+              publication: true,
+              run: (signal) =>
+                send(
+                  async () => {
+                    signal.throwIfAborted()
+                    // Preview mode compares eligibility without recording another delivery.
+                    const current = await readQuestions(signal, true)
+                    if (eligibleSetDigest(current) !== questionSetDigest) {
+                      throw new DecisionModelError(
+                        409,
+                        "learning_ineligible",
+                        "The eligible learnings changed during Build evaluation.",
+                      )
+                    }
+                    eligibleUntil = eligibilityDeadline([
+                      current.eligibleUntil,
+                      await requirePinnedConsent(signal),
+                    ])
+                    signal.throwIfAborted()
+                  },
+                  () => {
+                    signal.throwIfAborted()
+                    if (Date.now() >= eligibleUntil) {
+                      throw new DecisionModelError(
+                        409,
+                        "learning_ineligible",
+                        "A learning or the training consent expired during Build evaluation.",
+                      )
+                    }
+                  },
+                ),
+            })
+          } catch (error) {
+            if (error instanceof LearningExecutionBusyError) {
+              throw new DecisionModelError(
+                409,
+                "control_busy",
+                "Another learning operation is still running.",
+                { cause: error },
+              )
+            }
+            throw error
+          }
+        },
         screenshotSetDigest: digestJson({
           build: { ...build, screenshots },
           files: orderedFiles.map(({ path, digest, mediaType }) => ({

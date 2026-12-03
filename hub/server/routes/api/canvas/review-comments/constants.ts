@@ -44,6 +44,9 @@ export const reactionAdd = z.strictObject({
 export const reactionRemove = z.strictObject({
   review_comment_reaction: z.strictObject({ activity_version: version }),
 })
+export const reactionRemoveQuery = z
+  .strictObject({ activity_version: z.coerce.number().pipe(version) })
+  .transform((value) => ({ review_comment_reaction: value }))
 export const readBody = z.strictObject({
   review_thread_read: z.strictObject({ activity_version: version }),
 })
