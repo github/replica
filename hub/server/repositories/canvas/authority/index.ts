@@ -1,4 +1,5 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import { githubLoginPattern } from "../../../utils/github-login-pattern/index.ts"
 
 export interface CanvasAuthorityReference {
   membershipId: string
@@ -55,7 +56,7 @@ export async function readCanvasAuthority(
     return null
   }
   const login = identity.user.profile?.login
-  if (!login || !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(login)) return null
+  if (!login || !githubLoginPattern.test(login)) return null
   const accessState =
     identity.provider === "github"
       ? await database.gitHubRepositoryAccessState.findUnique({

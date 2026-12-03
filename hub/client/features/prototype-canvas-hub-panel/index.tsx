@@ -31,6 +31,7 @@ import {
 import type { ReviewComment, ReviewReactionContent } from "@utils/review-comment/types"
 import type { ReviewCommentMutation } from "@hooks/use-review-comments/types"
 import { reviewThreadMatchesFilters } from "@utils/review-thread-matches-filters"
+import { githubLoginPattern } from "@utils/github-login-pattern"
 import { MENTION_CANDIDATES_SCHEMA } from "@utils/mention-candidate/schemas"
 import { request } from "@utils/prototype-canvas-request"
 import { copy } from "@utils/prototype-canvas/en"
@@ -283,8 +284,7 @@ export function PrototypeCanvasHubPanel({
     status?.state === "unconfigured"
   const buildAuthorLogin = prototype?.build?.author.login
   const buildAuthorProfileUrl =
-    buildAuthorLogin &&
-    /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}(?:\[bot\])?$/i.test(buildAuthorLogin)
+    buildAuthorLogin && githubLoginPattern.test(buildAuthorLogin.replace(/\[bot\]$/, ""))
       ? `https://github.com/${encodeURIComponent(buildAuthorLogin)}`
       : null
   const buildAuthorLabel =

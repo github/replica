@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { githubLoginPattern } from "../../../utils/github-login-pattern/index.ts"
 import { createGitHubAppJwt } from "../create-github-app-jwt/index.ts"
 import { GitHubProviderRequestError } from "../errors.ts"
 import type { RepositoryPermission, RepositoryPermissionInput } from "./types.ts"
@@ -23,7 +24,7 @@ const repositorySchema = z.object({
   id: z.number().int().positive(),
   full_name: z
     .string()
-    .regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/)
+    .regex(/^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/)
     .max(255),
 })
 const permissionSchema = z.object({
@@ -43,7 +44,7 @@ export async function readRepositoryPermission(
     !Number.isSafeInteger(numericId) ||
     numericId <= 0 ||
     !/^[1-9]\d{0,15}$/.test(subject) ||
-    !/^[A-Za-z0-9_-]{1,39}$/.test(login)
+    !githubLoginPattern.test(login)
   ) {
     return null
   }

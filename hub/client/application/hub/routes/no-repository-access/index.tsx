@@ -2,16 +2,14 @@ import { useEffect, useState } from "react"
 import { z } from "zod"
 
 import { NoRepositoryAccessPage } from "@pages/no-repository-access-page"
+import { githubLoginPattern } from "@utils/github-login-pattern"
 
 export function meta() {
   return [{ title: "No repository access - Replica Hub" }]
 }
 
 const denialSchema = z.object({
-  login: z
-    .string()
-    .regex(/^[a-z0-9-]{1,39}$/i)
-    .nullable(),
+  login: z.string().regex(githubLoginPattern).nullable(),
   reason: z.literal("no_repository_access"),
 })
 

@@ -2,13 +2,14 @@ import type { KeyObject } from "node:crypto"
 import { addAbortListener } from "node:events"
 import { z } from "zod"
 
+import { githubLoginPattern } from "../../../utils/github-login-pattern/index.ts"
 import { createGitHubAppJwt } from "../create-github-app-jwt/index.ts"
 import { GitHubProviderRequestError } from "../errors.ts"
 import type { GitHubReviewDirectory } from "./types.ts"
 
 const profileSchema = z.object({
   id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  login: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/),
+  login: z.string().regex(githubLoginPattern),
   avatar_url: z
     .url({ protocol: /^https$/ })
     .nullable()
