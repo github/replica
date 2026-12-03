@@ -13,10 +13,20 @@ export function AgentScreenshotPair({ before, after, label }: AgentScreenshotPai
   return (
     <div className="agent-screenshot-pair">
       {before ? (
-        <AgentScreenshot caption="Before" src={before} alt={`Before screenshot of ${label}`} />
+        <AgentScreenshot
+          key={before}
+          caption="Before"
+          src={before}
+          alt={`Before screenshot of ${label}`}
+        />
       ) : null}
       {after ? (
-        <AgentScreenshot caption="After" src={after} alt={`After screenshot of ${label}`} />
+        <AgentScreenshot
+          key={after}
+          caption="After"
+          src={after}
+          alt={`After screenshot of ${label}`}
+        />
       ) : null}
     </div>
   )

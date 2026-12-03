@@ -29,4 +29,19 @@ describe("AgentScreenshotPair()", () => {
     expect(screen.queryByRole("img", { name: /^Before screenshot/ })).not.toBeInTheDocument()
     expect(screen.getByRole("img", { name: /^After screenshot/ })).toBeVisible()
   })
+
+  it("tries a replacement image after the first one failed", () => {
+    const { rerender } = render(
+      <AgentScreenshotPair before="/old.png" after={null} label="Checkout, Build 12" />,
+    )
+    fireEvent.error(screen.getByRole("img", { name: /^Before screenshot/ }))
+
+    rerender(<AgentScreenshotPair before="/new.png" after={null} label="Checkout, Build 12" />)
+
+    expect(screen.getByRole("img", { name: /^Before screenshot/ })).toHaveAttribute(
+      "src",
+      "/new.png",
+    )
+    expect(screen.queryByText("This screenshot is no longer available.")).not.toBeInTheDocument()
+  })
 })
