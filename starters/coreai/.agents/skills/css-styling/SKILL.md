@@ -3,9 +3,9 @@ name: css-styling
 description: 'CSS Modules conventions, design tokens, container queries, and CSS-vs-component boundaries. USE WHEN: editing any `*.css` / `*.module.css` file in this repo, or writing styles for a new component.'
 ---
 
-# CSS Editing Instructions
+# CSS editing instructions
 
-## CRITICAL: Before Editing Any CSS File
+## CRITICAL: Before editing any CSS file
 
 **REQUIRED STEP**: Before making any changes to a `.css` file, you MUST read the corresponding `.tsx` file(s) that use it:
 
@@ -15,27 +15,27 @@ description: 'CSS Modules conventions, design tokens, container queries, and CSS
 
 You may also need to edit the matching `.tsx` file and its structure to properly edit CSS.
 
-## CSS Architecture
+## CSS architecture
 
 This project uses **CSS Modules**. Component CSS files should be named `*.module.css` and placed alongside their corresponding `.tsx` component files. App-level stylesheets in `app/styles/` provide foundational styles such as resets and font registration; do not put component styles there.
 
 Do not write inline css in the style attribute (unless there is a javascript value being attached).
 
-### Custom Fluent Components
+### Custom Fluent components
 
 Do not use CSS to recreate components that already exist in CoreAI or Fluent. Before editing components, invoke the `react-components` skill for proper component usage guidelines. Most appearance and interaction styles are already handled by documented CoreAI components and props. If an appropriate prop is available, use it instead of writing CSS.
 
 ### CSS @layers
 
-There are 3 named CSS `@layer`s in this app, ordered `base`, `griffel`, and `common`, plus unlayered CSS (which is not a named layer). The `base` layer contains the foundational box-sizing reset in `app/styles/globals.css`. The `griffel` layer encapsulates Fluent's styles through the app-owned layered renderer - NEVER write CSS into the `griffel` layer. The `common` layer is for common components inside the `app/components/common` folder and app-level resets; all components in this folder should use this layer, and component styles outside it should not. All other component styles should be written outside of these layers.
+There are 3 named CSS `@layer`s in this app, ordered `base`, `griffel`, and `common`, plus unlayered CSS (which is not a named layer). The `base` layer contains the foundational box-sizing reset in `app/styles/globals.css`. The `griffel` layer encapsulates Fluent's styles through the app-owned layered renderer. NEVER write CSS into the `griffel` layer. The `common` layer is for common components inside the `app/components/common` folder and app-level resets; all components in this folder should use this layer, and component styles outside it should not. All other component styles should be written outside of these layers.
 
-## General Guidelines
+## General guidelines
 
-**No Global CSS**: Do not write global CSS selectors (e.g., `body`, `h1`) outside of a scoped CSS class for component styling. All component styles must be scoped using CSS Modules. App-level stylesheets in `app/styles/` provide foundational resets, font registration, and app-wide variable defaults, not component styling.
-**Use Nested Classes**: Scope styles to specific elements within the component using nested class selectors.
-**Avoid `!important`**: Do not use `!important` in CSS rules. Instead, refactor the CSS or component structure to achieve the desired specificity.
+- **No global CSS**: Do not write global CSS selectors (e.g., `body`, `h1`) outside of a scoped CSS class for component styling. All component styles must be scoped using CSS Modules. App-level stylesheets in `app/styles/` provide foundational resets, font registration, and app-wide variable defaults, not component styling.
+- **Use nested classes**: Scope styles to specific elements within the component using nested class selectors.
+- **Avoid `!important`**: Do not use `!important` in CSS rules. Instead, refactor the CSS or component structure to achieve the desired specificity.
 
-## Responsive Breakpoints — Container Queries
+## Responsive breakpoints: container queries
 
 **CRITICAL**: Do NOT use `@media (width ...)` for responsive width breakpoints. Use `@container app (width ...)` instead.
 
@@ -43,7 +43,7 @@ This app uses **CSS container queries** so that responsive behavior responds to 
 
 The `ContainerQueryProvider` component (wrapping the app children with `styles.fullscreenContainer` in `app/components/shell/AppContent.tsx`) establishes `container-type: inline-size` with `container-name: app`.
 
-### Correct — Container Query
+### Correct: container query
 
 ```css
 @container app (width <= 768px) {
@@ -53,7 +53,7 @@ The `ContainerQueryProvider` component (wrapping the app children with `styles.f
 }
 ```
 
-### Wrong — Viewport Media Query
+### Wrong: viewport media query
 
 ```css
 /* ❌ DO NOT use @media for width breakpoints */
@@ -66,7 +66,7 @@ The `ContainerQueryProvider` component (wrapping the app children with `styles.f
 
 ### When to still use `@media`
 
-- **Height queries**: `@media (height <= 480px)` — container queries only support inline-size
+- **Height queries**: `@media (height <= 480px)`, because container queries only support inline-size
 - **User preferences**: `@media (prefers-color-scheme: dark)`, `@media (prefers-reduced-motion: reduce)`
 - **Accessibility**: `@media (forced-colors: active)`
 - **Elements in portals/top-layer**: Dialogs, popovers, and other portal-rendered elements that exist outside the container tree (these still need viewport `@media` queries)
@@ -75,11 +75,11 @@ The `ContainerQueryProvider` component (wrapping the app children with `styles.f
 
 CSS should primarily be used for layout, spacing, borders, and backgrounds. Avoid using CSS for text styles, component styles, or interaction styles. Most of these are handled by React components and props. Prefer using flexbox with gap for most layouts instead of block with margin. Grid is acceptable for more complex layouts.
 
-Reduce nesting of HTML elements where possible - prefer a flatter structure.
+Reduce nesting of HTML elements where possible and prefer a flatter structure.
 
 ## Text Styling
 
-**Text Properties**: Avoid writing these CSS properties directly in CSS files. The components handle most of these by default.
+**Text properties**: Avoid writing these CSS properties directly in CSS files. The components handle most of these by default.
 
 - `font-size`
 - `font-weight`
@@ -87,7 +87,7 @@ Reduce nesting of HTML elements where possible - prefer a flatter structure.
 - `line-height`
 - `color` (for text color)
 
-**EXCEPTION**: Text properties inside `@container` queries for responsive typography (e.g., scaling a heading on mobile) should be kept in CSS — the `Text` component doesn't handle container-based sizing.
+**EXCEPTION**: Text properties inside `@container` queries for responsive typography (e.g., scaling a heading on mobile) should be kept in CSS because the `Text` component doesn't handle container-based sizing.
 
 **INSTEAD**: Where these properties are applied to a `Text`, `span`, or other text element, refactor to use the documented `Text` component from `@coreai-ds/react-components` and replace any text CSS properties with `preset` and `foreground` props.
 
@@ -99,7 +99,7 @@ import { Text } from '@coreai-ds/react-components';
 </Text>;
 ```
 
-### Text Component Presets & Foreground
+### Text component presets and foreground
 
 **Presets** (size from smallest to largest):
 
@@ -130,7 +130,7 @@ Don't use Fluent's fixed typography components (like `<Body1>` or `<Title2>`) di
 
 **When you encounter these properties in existing CSS**: Refactor the code to remove them from CSS and use the `Text` component in the `.tsx` file instead.
 
-## Combining CSS Classes
+## Combining CSS classes
 
 When applying multiple CSS classes, use the `clsx` utility:
 
@@ -147,7 +147,7 @@ import styles from './Component.module.css';
 />;
 ```
 
-## CSS Variables
+## CSS variables
 
 Use Fluent semantic color tokens directly.
 
@@ -181,7 +181,7 @@ Prefer using the `Text` component's `foreground` prop instead of setting text co
 Components own their hover, pressed, and selected states. Use the component API instead of
 introducing application-level interaction-color aliases.
 
-### Spacing - REQUIRED
+### Spacing (REQUIRED)
 
 **NEVER use hardcoded pixel values or rem values for spacing values less than 32px**. Always use these CSS variables:
 
@@ -202,7 +202,7 @@ introducing application-level interaction-color aliases.
 
 For pixel values 32px and above, you may use hardcoded values if necessary, but prefer using spacing variables where possible for consistency.
 
-### Border Radius
+### Border radius
 
 - `--borderRadiusNone` (0)
 - `--borderRadiusSmall` (2px)
@@ -216,9 +216,9 @@ For pixel values 32px and above, you may use hardcoded values if necessary, but 
 - `--borderRadius6XLarge` (40px)
 - `--borderRadiusCircular` (9999px)
 
-## Example CSS Patterns
+## Example CSS patterns
 
-### Good - Uses Variables
+### Good: uses variables
 
 ```css
 .container {
@@ -229,7 +229,7 @@ For pixel values 32px and above, you may use hardcoded values if necessary, but 
 }
 ```
 
-### Bad - Hardcoded Values
+### Bad: hardcoded values
 
 ```css
 .container {
@@ -240,7 +240,7 @@ For pixel values 32px and above, you may use hardcoded values if necessary, but 
 }
 ```
 
-## Summary Checklist
+## Summary checklist
 
 Before submitting CSS edits, verify:
 
