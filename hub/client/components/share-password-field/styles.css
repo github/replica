@@ -1,0 +1,15 @@
+.share-password-field__control {
+  display: flex;
+  align-items: center;
+  gap: var(--hub-space-4);
+  min-width: 0;
+}
+
+.share-password-field__input {
+  min-width: 0;
+  font-family: var(--brand-fontStack-monospace);
+}
+
+.share-password-field__error {
+  color: var(--hub-fg-danger);
+}

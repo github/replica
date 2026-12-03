@@ -3,6 +3,7 @@ import { Button, FormControl, Heading, Select, TextInput } from "@primer/react-b
 import { useId } from "react"
 
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
+import { SharePasswordFields } from "@features/share-password-fields"
 import type { ShareLinksFormProps } from "./types"
 
 import "./styles.css"
@@ -25,7 +26,13 @@ export function ShareLinksForm({
 }: ShareLinksFormProps) {
   const labelId = useId()
   const expirationId = useId()
-  const passwordId = useId()
+  const actions = (
+    <div className="share-links__form-actions">
+      <Button type="submit" variant="primary" leadingVisual={LinkIcon} disabled={disabled}>
+        {data.submitLabel}
+      </Button>
+    </div>
+  )
 
   return (
     <div className="share-links-form">
@@ -45,9 +52,7 @@ export function ShareLinksForm({
       >
         {hiddenFields}
 
-        <div
-          className={`share-links__form-row${data.passwordLabel ? " share-links__form-row--password" : ""}`}
-        >
+        <div className="share-links__form-row">
           <FormControl id={labelId} required fullWidth className="share-links__field">
             <FormControl.Label>{data.labelLabel}</FormControl.Label>
             <TextInput
@@ -93,27 +98,13 @@ export function ShareLinksForm({
             </Select>
           </FormControl>
 
-          {data.passwordLabel ? (
-            <FormControl id={passwordId} fullWidth className="share-links__field">
-              <FormControl.Label>{data.passwordLabel}</FormControl.Label>
-              <TextInput
-                type="password"
-                name="share_link[password]"
-                autoComplete="new-password"
-                minLength={8}
-                disabled={fieldsDisabled}
-                fullWidth
-              />
-              {data.passwordHint ? <FormControl.Hint>{data.passwordHint}</FormControl.Hint> : null}
-            </FormControl>
-          ) : null}
-
-          <div className="share-links__form-actions">
-            <Button type="submit" variant="primary" leadingVisual={LinkIcon} disabled={disabled}>
-              {data.submitLabel}
-            </Button>
-          </div>
+          {data.password ? null : actions}
         </div>
+        {data.password ? (
+          <SharePasswordFields password={data.password} disabled={fieldsDisabled}>
+            {actions}
+          </SharePasswordFields>
+        ) : null}
         {afterFields ? <div className="share-links__form-options">{afterFields}</div> : null}
       </form>
     </div>

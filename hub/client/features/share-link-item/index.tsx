@@ -1,9 +1,9 @@
 import { TrashIcon } from "@primer/octicons-react"
-import { Button, FormControl, TextInput } from "@primer/react-brand"
-import { useId } from "react"
+import { Button } from "@primer/react-brand"
 
 import { HubIconButton } from "@components/hub-icon-button"
 import { ShareLinkRow } from "@features/share-link-row"
+import { SharePasswordFields } from "@features/share-password-fields"
 import type { ShareLinkItemProps } from "./types"
 
 import "./styles.css"
@@ -23,7 +23,6 @@ export function ShareLinkItem({
   busy = false,
   passwordLabels,
 }: ShareLinkItemProps) {
-  const passwordId = useId()
   const hiddenFields = (
     <>
       <input type="hidden" name="control_query" value={controlQuery} />
@@ -75,8 +74,14 @@ export function ShareLinkItem({
       ) : null}
 
       {canDelete && shareLink.password && passwordLabels ? (
-        <details className="share-link-item__password">
-          <summary>{passwordLabels.summary}</summary>
+        // A link that needs a password opens its control, so the owner sees how to fix it.
+        <details
+          className="share-link-item__password"
+          open={!shareLink.password.hasPassword && passwordLabels.fields.required}
+        >
+          <summary>
+            {shareLink.password.hasPassword ? passwordLabels.change : passwordLabels.add}
+          </summary>
           <form
             action={shareLink.password.path}
             method="post"
@@ -84,41 +89,34 @@ export function ShareLinkItem({
           >
             <input type="hidden" name="_method" value="patch" />
             {hiddenFields}
-            <FormControl id={passwordId} fullWidth>
-              <FormControl.Label>{passwordLabels.field}</FormControl.Label>
-              <TextInput
-                type="password"
-                name="share_link[password]"
-                autoComplete="new-password"
-                minLength={8}
-                disabled={busy}
-                fullWidth
-              />
-              <FormControl.Hint>{passwordLabels.hint}</FormControl.Hint>
-            </FormControl>
-            <div className="share-link-item__password-actions">
-              <Button
-                type="submit"
-                variant="secondary"
-                name="share_link[password_action]"
-                value="set"
-                disabled={busy}
-              >
-                {passwordLabels.save}
-              </Button>
-              {shareLink.password.hasPassword ? (
+            <SharePasswordFields
+              password={{ ...passwordLabels.fields, required: true }}
+              disabled={busy}
+            >
+              <div className="share-link-item__password-actions">
                 <Button
                   type="submit"
-                  variant="subtle"
+                  variant="secondary"
                   name="share_link[password_action]"
-                  value="remove"
-                  formNoValidate
+                  value="set"
                   disabled={busy}
                 >
-                  {passwordLabels.remove}
+                  {passwordLabels.save}
                 </Button>
-              ) : null}
-            </div>
+                {shareLink.password.hasPassword && !passwordLabels.fields.required ? (
+                  <Button
+                    type="submit"
+                    variant="subtle"
+                    name="share_link[password_action]"
+                    value="remove"
+                    formNoValidate
+                    disabled={busy}
+                  >
+                    {passwordLabels.remove}
+                  </Button>
+                ) : null}
+              </div>
+            </SharePasswordFields>
           </form>
         </details>
       ) : null}

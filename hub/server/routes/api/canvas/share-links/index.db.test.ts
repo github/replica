@@ -90,11 +90,13 @@ it("forwards the password and reports a missing or short one with a stable code"
   // Export links need hosted GitHub sharing; this stands in for its password checks.
   const publicSharing = {
     ...sharing,
-    async createLink(input: Parameters<typeof sharing.createLink>[0]) {
+    createLink(input: Parameters<typeof sharing.createLink>[0]) {
       passwords.push(input.password)
-      throw input.password
-        ? new PublicSharingError("invalid_password", "Use a longer password.")
-        : new PublicSharingError("password_required", "Public links need a password.")
+      return Promise.reject(
+        input.password
+          ? new PublicSharingError("invalid_password", "Use a longer password.")
+          : new PublicSharingError("password_required", "Public links need a password."),
+      )
     },
   }
   await withCanvas(

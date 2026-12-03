@@ -1,0 +1,5 @@
+.share-password-fields {
+  display: grid;
+  gap: var(--hub-space-12);
+  max-width: 36rem;
+}

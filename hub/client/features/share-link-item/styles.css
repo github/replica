@@ -9,9 +9,6 @@
 }
 
 .share-link-item__password-form {
-  display: grid;
-  gap: var(--hub-space-8);
-  max-width: 24rem;
   padding-top: var(--hub-space-8);
 }
 

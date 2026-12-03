@@ -2,6 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { fn } from "storybook/test"
 
 import { prototypeWorkspaceData } from "@/storybook/fixtures/prototype-workspace"
+import {
+  sharePasswordFormData,
+  shareLinkPasswordLabels,
+} from "@/storybook/fixtures/share-passwords"
 
 import { ShareLinksIndexPage } from "."
 import type { ShareLinksIndexPageData } from "./types"
@@ -264,18 +268,8 @@ export const Creating: Story = {
 
 const exportData: ShareLinksIndexPageData = {
   ...data,
-  form: {
-    ...data.form,
-    passwordLabel: "Password (optional)",
-    passwordHint: "At least 8 characters. Leave blank for a link without a password.",
-  },
-  passwordLabels: {
-    summary: "Password",
-    field: "New password",
-    hint: "At least 8 characters. Changing it signs out viewers who used the old password.",
-    save: "Save password",
-    remove: "Remove password",
-  },
+  form: { ...data.form, password: sharePasswordFormData() },
+  passwordLabels: shareLinkPasswordLabels(),
 }
 const exportPath =
   "/repositories/2001/prototypes/1/share-links/12345678-1234-4234-8234-123456789abc"
@@ -307,10 +301,17 @@ export const PublicExports: Story = {
         },
         {
           ...exportLink,
+          id: 6,
+          label: "Older partner review",
+          statusLabel: "Needs a password. This link doesn't open until you add one.",
+          unavailable: true,
+        },
+        {
+          ...exportLink,
           id: 3,
           label: "Leadership demo",
           statusLabel:
-            "Updating the public link. Until Hub finishes, the link keeps its previous password setting, which may be no password.",
+            "Updating the public link. Until Hub finishes, the link keeps its previous password setting.",
           password: undefined,
         },
         {
@@ -329,6 +330,26 @@ export const PublicExports: Story = {
           unavailable: true,
           canDelete: false,
           password: undefined,
+        },
+      ],
+    },
+  },
+}
+
+export const PublicExportsWithOptionalPasswords: Story = {
+  args: {
+    data: {
+      ...exportData,
+      form: { ...data.form, password: sharePasswordFormData(false) },
+      passwordLabels: shareLinkPasswordLabels(false),
+      shareLinks: [
+        { ...exportLink, id: 1, label: "Open review", protectedLabel: "No password" },
+        {
+          ...exportLink,
+          id: 2,
+          label: "Partner review",
+          protectedLabel: "Password protected",
+          password: { hasPassword: true, path: exportPath },
         },
       ],
     },

@@ -189,10 +189,14 @@ describe("public share export links", () => {
         revoke: (await hub.request(linkPath, "reader", "DELETE")).status,
       }).toEqual({ list: 403, create: 403, password: 403, revoke: 404 })
 
-      // A public link's password can be replaced but never removed.
-      expect(
-        (await hub.request(linkPath, "administrator", "PATCH", { password: null })).status,
-      ).toBe(422)
+      // While passwords are required, a link's password can be replaced but not removed.
+      expect(await hub.request(linkPath, "administrator", "PATCH", { password: null })).toEqual({
+        status: 422,
+        body: {
+          code: "share_link_password_required",
+          error: "Public links need a password of at least 16 characters.",
+        },
+      })
       expect(
         await hub.request(linkPath, "administrator", "PATCH", {
           password: "a replaced long password",
@@ -250,6 +254,17 @@ describe("public share export links", () => {
       expect((await hub.request(target.links, "administrator")).body).toMatchObject({
         passwordRequired: false,
       })
+      const created = await hub.request(target.links, "member", "POST", {
+        ...linkForm,
+        password: "an optional long password",
+      })
+      expect(created.status).toBe(201)
+      const { shareId } = created.body.link as { shareId: string }
+      const removed = await hub.request(`${target.links}/${shareId}`, "member", "PATCH", {
+        password: null,
+      })
+      expect(removed.status).toBe(200)
+      expect(removed.body.notice).toMatch(/^Password removed\./)
       expect((await hub.request(target.links, "member", "POST", linkForm)).status).toBe(201)
     } finally {
       await hub.close()

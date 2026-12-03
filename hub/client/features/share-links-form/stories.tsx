@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
+import { sharePasswordFormData } from "@/storybook/fixtures/share-passwords"
 import { ShareLinksForm } from "."
 
 const meta = {
@@ -37,10 +38,12 @@ export const Invalid: Story = {
 export const WithPassword: Story = {
   args: (({ data, ...args }) => ({
     ...args,
-    data: {
-      ...data,
-      passwordLabel: "Password (optional)",
-      passwordHint: "At least 8 characters. Leave blank for a link without a password.",
-    },
+    data: { ...data, password: sharePasswordFormData() },
+  }))(meta.args),
+}
+export const WithOptionalPassword: Story = {
+  args: (({ data, ...args }) => ({
+    ...args,
+    data: { ...data, password: sharePasswordFormData(false) },
   }))(meta.args),
 }

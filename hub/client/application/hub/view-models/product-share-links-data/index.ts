@@ -1,6 +1,8 @@
 import type { ShareLinksIndexPageData } from "@pages/share-links-index-page/types"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import type { ProductSharingResponse } from "@application/hub/product-contracts/types"
+import { minimumSharePasswordCharacters } from "@application/hub/product-contracts"
+import type { SharePasswordFormData } from "@features/share-password-fields/types"
 
 import { formatBuildTime } from "../format-build-time"
 import { prototypeWorkspace } from "../prototype-workspace"
@@ -10,9 +12,35 @@ const exportStatusLabels = {
   pending: "Preparing the public copy. The link works when it's ready.",
   ready: null,
   updating:
-    "Updating the public link. Until Hub finishes, the link keeps its previous password setting, which may be no password.",
+    "Updating the public link. Until Hub finishes, the link keeps its previous password setting.",
   failed: "This link couldn't be prepared. Delete it and create a new one.",
   revoking: "Revoked. Hub is still turning off the public copy and will keep retrying.",
+}
+
+const passwordWarning = {
+  title:
+    "Public sharing makes this prototype accessible to anyone with the link and password, including people outside your company.",
+  description:
+    "Make sure it complies with your company's guidance and data policies before sharing it externally.",
+}
+
+function passwordFields(required: boolean, hint: string): SharePasswordFormData {
+  return {
+    labels: {
+      label: "Password",
+      hint,
+      copy: "Copy password",
+      copied: "Password copied",
+      copyError: "Copy failed",
+      regenerate: "Generate a new password",
+      show: "Show password",
+      hide: "Hide password",
+    },
+    required,
+    minLength: minimumSharePasswordCharacters,
+    warning: passwordWarning,
+    ...(required ? {} : { blankNote: "Without a password, anyone with the link can open it." }),
+  }
 }
 
 function exportLinkState(
@@ -20,27 +48,33 @@ function exportLinkState(
   hasPassword: boolean,
   passwordPath: string,
   hasUrl: boolean,
+  passwordRequired: boolean,
 ) {
+  const settled = status === "ready" || status === "pending"
+  // The reader refuses a link without a password while passwords are required.
+  const needsPassword = hasUrl && settled && passwordRequired && !hasPassword
   // Without a public origin, this Hub has turned exports off and cannot give out the link.
-  const statusLabel = hasUrl
-    ? status
-      ? exportStatusLabels[status]
-      : null
-    : "Public share exports are turned off for this Hub."
-  const live = hasUrl && (status === "ready" || status === "updating")
+  const statusLabel = !hasUrl
+    ? "Public share exports are turned off for this Hub."
+    : needsPassword
+      ? "Needs a password. This link doesn't open until you add one."
+      : status
+        ? exportStatusLabels[status]
+        : null
+  const live = hasUrl && (status === "ready" || status === "updating") && !needsPassword
   return {
     ...(statusLabel ? { statusLabel } : {}),
     ...(live ? {} : { unavailable: true }),
     canDelete: status !== "revoking",
     copyHint: "Share this link, not the address shown after opening it.",
-    ...(hasUrl && (status === "ready" || status === "pending")
-      ? { password: { hasPassword, path: passwordPath } }
-      : {}),
+    ...(hasUrl && settled ? { password: { hasPassword, path: passwordPath } } : {}),
     // While an update is unconfirmed, the live link may still use its previous password setting.
     protectedLabel:
-      hasPassword && (status === "ready" || status === "pending")
+      settled && hasPassword
         ? "Password protected"
-        : undefined,
+        : settled && !passwordRequired
+          ? "No password"
+          : undefined,
   }
 }
 
@@ -57,6 +91,7 @@ export function productShareLinksData(
   const { repository, prototype, selectedBuild } = resource
   const base = `/repositories/${repository.id}/prototypes/${prototype.id}`
   const exports = response.backend === "export"
+  const passwordRequired = response.passwordRequired !== false
   // Export links copy stored Build files, so they do not need the legacy preview address.
   function hasPreview(build: { state: string; previewUrl?: string | null }) {
     return build.state === "successful" && (exports || Boolean(build.previewUrl))
@@ -130,19 +165,26 @@ export function productShareLinksData(
       submitLabel: "Create share link",
       ...(exports
         ? {
-            passwordLabel: "Password (optional)",
-            passwordHint: "At least 8 characters. Leave blank for a link without a password.",
+            password: passwordFields(
+              passwordRequired,
+              passwordRequired
+                ? `Generated for you. Copy it now and send it separately from the link; Hub can't show it again. Use at least ${minimumSharePasswordCharacters} characters.`
+                : `Generated for you. Copy it now and send it separately from the link; Hub can't show it again. Use at least ${minimumSharePasswordCharacters} characters, or clear it for a link without a password.`,
+            ),
           }
         : {}),
     },
     ...(exports
       ? {
           passwordLabels: {
-            summary: "Password",
-            field: "New password",
-            hint: "At least 8 characters. Changing it signs out viewers who used the old password.",
+            change: "Change password",
+            add: "Add password",
             save: "Save password",
             remove: "Remove password",
+            fields: passwordFields(
+              passwordRequired,
+              "Generated for you. Copy it now; Hub can't show it again. Saving it signs out viewers who used the old password.",
+            ),
           },
         }
       : {}),
@@ -183,6 +225,7 @@ export function productShareLinksData(
             link.hasPassword === true,
             `${base}/share-links/${link.shareId}`,
             Boolean(link.url),
+            passwordRequired,
           )
         : {}),
       buildLabel: `Build ${link.buildNumber}`,

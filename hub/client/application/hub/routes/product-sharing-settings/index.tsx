@@ -60,7 +60,7 @@ export async function clientAction({ request }: Pick<ActionFunctionArgs, "reques
           .map((issue) =>
             issue.path[0] === "confirmed"
               ? "Confirm the sharing change before submitting."
-              : "Choose whether to enable or disable public sharing.",
+              : "Choose a public sharing change.",
           )
           .join(" "),
       },

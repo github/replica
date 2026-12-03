@@ -190,13 +190,14 @@ describe("public share exports", () => {
         },
       },
     })
-    expect(hub.exports.json(`${prefix}policy.json`)).toEqual({
+    const firstPolicy = publicSharePolicySchema.parse(hub.exports.json(`${prefix}policy.json`))
+    expect(firstPolicy).toMatchObject({
       version: 1,
       shareId: first.publicId,
       state: "active",
       expiresAt: first.expiresAt.toISOString(),
-      password: expect.objectContaining({ algorithm: "scrypt" }),
     })
+    expect(firstPolicy.password?.algorithm).toBe("scrypt")
     const protectedPolicy = publicSharePolicySchema.parse(
       hub.exports.json(`shares/${second.publicId}/policy.json`),
     )
@@ -394,9 +395,7 @@ describe("public share exports", () => {
 
     await hub.synchronize(link.id)
     const replaced = publicSharePolicySchema.parse(hub.exports.json(key))
-    expect(await verifyPublicSharePassword("another long password", replaced.password!)).toBe(
-      true,
-    )
+    expect(await verifyPublicSharePassword("another long password", replaced.password!)).toBe(true)
     expect((await hub.list())[0]).toMatchObject({ exportStatus: "ready", hasPassword: true })
 
     await hub.revoke(link.publicId)
@@ -409,7 +408,9 @@ describe("public share exports", () => {
     const target = await createExportTarget()
     const hub = await startSharing(target)
     const actorMembershipId = randomUUID()
-    const settings = async () => (await hub.sharing.getSettings()).passwordRequirement
+    async function settings() {
+      return (await hub.sharing.getSettings()).passwordRequirement
+    }
     expect(await settings()).toBe("required")
 
     await hub.sharing.changePasswordRequirement({ requirement: "optional", actorMembershipId })
@@ -437,9 +438,7 @@ describe("public share exports", () => {
       "updating",
     ])
     await hub.synchronize(open.id)
-    expect(hub.exports.json(openKey)).toEqual(
-      expect.not.objectContaining({ passwordOptional: expect.anything() }),
-    )
+    expect(hub.exports.json(openKey)).not.toHaveProperty("passwordOptional")
     expect(hub.exports.json(openKey)).toMatchObject({ state: "active", password: null })
     await expect(hub.changePassword(protectedLink.publicId, null)).rejects.toMatchObject({
       code: "password_required",

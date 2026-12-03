@@ -9,9 +9,10 @@ import { authorizeHostedShareLinkRequest } from "../../authorize-hosted-share-li
 import { respondPublicSharingError } from "../../respond-public-sharing-error/index.ts"
 import type { PublicSharingRouteDependencies } from "../../types.ts"
 
-const bodySchema = z.object({ password: z.string().max(1024) }).strict()
+// Null removes the password, which the service allows only while passwords are optional.
+const bodySchema = z.object({ password: z.string().max(1024).nullable() }).strict()
 
-/** Replaces or adds an export link's password. */
+/** Replaces, adds or, while passwords are optional, removes an export link's password. */
 export function patch(
   session: CurrentSessionDependencies,
   sharing: PublicSharingRouteDependencies,
@@ -60,7 +61,7 @@ export function patch(
         actorMembershipId: current.membershipId,
         approval: hosted.approval,
       })
-      const notice = "Password saved."
+      const notice = body.data.password === null ? "Password removed." : "Password saved."
       response.json(
         result === "pending"
           ? { notice: `${notice} The public link changes when Hub finishes updating it.` }

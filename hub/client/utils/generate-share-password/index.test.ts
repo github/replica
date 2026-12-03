@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  generateSharePassword,
-  generatedSharePasswordLength,
-  sharePasswordAlphabet,
-} from "."
+import { generateSharePassword, generatedSharePasswordLength, sharePasswordAlphabet } from "."
 
 describe("generateSharePassword()", () => {
   it("returns 20 characters from the alphabet without look-alike characters", () => {

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
+import { shareLinkPasswordLabels } from "@/storybook/fixtures/share-passwords"
 import { ShareLinkItem } from "."
 
 const shareLink = {
@@ -62,13 +63,8 @@ export const ReadOnly: Story = {
   args: { canDelete: false },
 }
 
-const passwordLabels = {
-  summary: "Password",
-  field: "New password",
-  hint: "At least 8 characters. Changing it signs out viewers who used the old password.",
-  save: "Save password",
-  remove: "Remove password",
-}
+const passwordLabels = shareLinkPasswordLabels()
+const passwordPath = "/repositories/2001/prototypes/1/share-links/1"
 
 export const PublicCopyPreparing: Story = {
   args: {
@@ -77,7 +73,20 @@ export const PublicCopyPreparing: Story = {
       url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
       statusLabel: "Preparing the public copy. The link works when it's ready.",
       unavailable: true,
-      password: { hasPassword: false, path: "/repositories/2001/prototypes/1/share-links/1" },
+      password: { hasPassword: true, path: passwordPath },
+    },
+    passwordLabels,
+  },
+}
+
+export const NeedsPassword: Story = {
+  args: {
+    shareLink: {
+      ...shareLink,
+      url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
+      statusLabel: "Needs a password. This link doesn't open until you add one.",
+      unavailable: true,
+      password: { hasPassword: false, path: passwordPath },
     },
     passwordLabels,
   },
@@ -90,12 +99,28 @@ export const PasswordProtected: Story = {
       url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
       protectedLabel: "Password protected",
       copyHint: "Share this link, not the address shown after opening it.",
-      password: { hasPassword: true, path: "/repositories/2001/prototypes/1/share-links/1" },
+      password: { hasPassword: true, path: passwordPath },
     },
     passwordLabels,
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByText("Password"))
+    await userEvent.click(canvas.getByText("Change password"))
+  },
+}
+
+export const OptionalPassword: Story = {
+  args: {
+    shareLink: {
+      ...shareLink,
+      url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
+      protectedLabel: "Password protected",
+      copyHint: "Share this link, not the address shown after opening it.",
+      password: { hasPassword: true, path: passwordPath },
+    },
+    passwordLabels: shareLinkPasswordLabels(false),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Change password"))
   },
 }
 
