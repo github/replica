@@ -1,6 +1,10 @@
-import { Heading, Text } from "@primer/react-brand"
+import { LinkExternalIcon } from "@primer/octicons-react"
+import { Checkbox, FormControl, Heading, Text } from "@primer/react-brand"
+import { useId } from "react"
 
+import { CopyableTextInput } from "@components/copyable-text-input"
 import { HubAlert } from "@components/hub-alert"
+import { HubIconButton } from "@components/hub-icon-button"
 import { HubToast } from "@components/hub-toast"
 import { PrototypeWorkspace } from "@features/prototype-workspace"
 import { ShareLinkItem } from "@features/share-link-item"
@@ -9,25 +13,84 @@ import { ShareLinksContent } from "@features/share-links-content"
 import type { ShareLinksIndexPageData } from "./types"
 import { ShareControlSettings } from "@features/prototype-canvas-share-links/share-control-settings"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
+import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 import type { useShareControlSettings } from "@hooks/use-prototype-share-control-settings"
+import type { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 
-/** Creates and lists the active public links for one Prototype. */
+/** Offers the internal link to the selected Build and manages its public links. */
 export function ShareLinksIndexPage({
   data,
   sourceControlQuery = "",
   controlSettings,
+  previewPreference,
   busy = false,
 }: {
   data: ShareLinksIndexPageData
   sourceControlQuery?: string
   controlSettings?: ReturnType<typeof useShareControlSettings>
+  /** Remembers whether internal links open the preview without Hub's interface. */
+  previewPreference?: ReturnType<typeof useShareFullScreenPreview>
   busy?: boolean
 }) {
+  const fullScreenPreviewId = useId()
+  const internalUrl =
+    data.internalPath && !controlSettings?.blocked
+      ? withViewMode(
+          withControlQuery(data.internalPath, controlSettings?.query ?? ""),
+          previewPreference?.fullScreenPreview ?? true,
+        )
+      : null
   return (
     <PrototypeWorkspace data={data}>
       <ShareLinksContent
         labels={data}
         feedback={
+          <section className="share-links__internal" aria-label={data.internalHeading}>
+            <div>
+              <Heading as="h2" size="5">
+                {data.internalHeading}
+              </Heading>
+              <Text as="p" className="share-links__group-description">
+                {data.internalDescription}
+              </Text>
+            </div>
+            {internalUrl ? (
+              <>
+                <div className="share-link-item__actions">
+                  <CopyableTextInput
+                    value={internalUrl}
+                    label={data.internalHeading}
+                    copyLabel={data.internalCopyLabel}
+                    copiedLabel={data.copiedLabel}
+                    copyErrorLabel={data.copyErrorLabel}
+                  />
+                  <HubIconButton
+                    as="a"
+                    href={internalUrl}
+                    target="_blank"
+                    rel="noopener"
+                    icon={LinkExternalIcon}
+                    aria-label={data.internalOpenLabel}
+                    description={data.internalOpenLabel}
+                  />
+                </div>
+                {previewPreference ? (
+                  <FormControl id={fullScreenPreviewId}>
+                    <Checkbox
+                      checked={previewPreference.fullScreenPreview}
+                      onChange={(event) => previewPreference.onChange(event.target.checked)}
+                    />
+                    <FormControl.Label>{data.fullScreenPreviewLabel}</FormControl.Label>
+                  </FormControl>
+                ) : null}
+                {previewPreference?.error ? <p role="alert">{previewPreference.error}</p> : null}
+              </>
+            ) : (
+              <p role="status">{data.internalUnavailableLabel}</p>
+            )}
+          </section>
+        }
+        externalFeedback={
           <>
             {data.alert ? (
               <HubAlert title={data.alert} variant="critical" layout="compact" />
@@ -85,7 +148,7 @@ export function ShareLinksIndexPage({
           data.publicSharingEnabled && data.canManage !== false ? (
             data.unshareableHeading ? (
               <section className="share-links__empty">
-                <Heading as="h2" size="5">
+                <Heading as="h3" size="5">
                   {data.unshareableHeading}
                 </Heading>
                 <Text as="p" className="share-links__empty-description">

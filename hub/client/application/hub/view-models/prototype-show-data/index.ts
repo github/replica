@@ -26,16 +26,8 @@ export function prototypeShowData(
     search,
     surface: "preview",
   })
-  const repositoryCapabilities = workspace.repositories.find(
-    ({ id }) => id === data.repository.id,
-  )?.capabilities
-
   return {
     ...workspaceData,
-    shareLinksPath:
-      (data.prototype.canManageShareLinks ?? repositoryCapabilities?.manageSharing)
-        ? workspaceData.shareLinksPath
-        : undefined,
     buildPinned: search.has("build"),
     controlsIdentity: data.controlsIdentity,
     prototypeName: data.prototype.name,
@@ -85,7 +77,8 @@ export function prototypeShowData(
     maximizeHubLabel: "Maximize Hub UI",
     dragControlsLabel: "Move preview controls. Drag or use arrow keys.",
     // The restore control lives on the preview, so stay expanded without one.
-    minimizedPreview: Boolean(previewBuild?.previewUrl) && search.get("view") === "minimized",
+    minimizedPreview:
+      Boolean(previewBuild || inlinePreviewUrl) && search.get("view") === "minimized",
     privatePreviewUrl: selectedBuild?.privatePreviewUrl,
     inlinePreviewUrl,
     privatePreviewBuildId: selectedBuild?.privatePreviewBuildId,

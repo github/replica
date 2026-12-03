@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { LearningsPage } from "@pages/learnings-page"
-import learningsStory from "@pages/learnings-page/stories"
+import { RepositoryWorkspace } from "@features/repository-workspace"
+import { AnalyticsPage } from "@pages/analytics-page"
+import analyticsStory from "@pages/analytics-page/stories"
 
 import { SettingsFormBoundary } from "."
 
@@ -12,8 +13,13 @@ const meta = {
   args: {
     busy: false,
     onSubmit: () => {},
-    children: <LearningsPage data={learningsStory.args.data} />,
+    children: <AnalyticsPage data={analyticsStory.args.data} />,
   },
+  render: (args) => (
+    <RepositoryWorkspace data={analyticsStory.args.data}>
+      <SettingsFormBoundary {...args} />
+    </RepositoryWorkspace>
+  ),
 } satisfies Meta<typeof SettingsFormBoundary>
 
 export default meta

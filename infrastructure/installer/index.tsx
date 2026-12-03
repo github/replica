@@ -1,4 +1,4 @@
-import { resolve, dirname } from "node:path"
+import { resolve, dirname, join } from "node:path"
 import { parseArgs, styleText } from "node:util"
 
 import { installAzure } from "../azure/install/index.ts"
@@ -17,6 +17,21 @@ import { openSession, type WizardSession } from "./session/index.ts"
 import { startInstallerTelemetry } from "./telemetry/index.ts"
 import { formatDeploymentSummary } from "./deployment-summary/index.ts"
 import { selectInstallerEntry, validateInstallerEntry, type InstallerEntry } from "./entry/index.ts"
+import { parseAzureId, configurationFields } from "./config/fields/index.ts"
+import { consoleUI } from "./console-ui/index.ts"
+import { pullSharedInputs } from "../azure/install/shared-inputs/pull/index.ts"
+import { publishLocalInputs } from "../azure/install/shared-inputs/publish/index.ts"
+import { chooseSharedInstallation } from "../azure/install/shared-inputs/discover/index.ts"
+import { describeInstallation } from "../azure/install/status/index.ts"
+import { sharePostSetupInputs } from "../azure/post/share/index.ts"
+import { sharedInputs } from "../azure/install/shared-inputs/index.ts"
+import type { SharedRecord } from "../azure/install/types.ts"
+
+// Azure CLI calls scoped to one subscription, matching the installer's own command form.
+const azureFor =
+  (run: RunCommand, subscriptionId: string) =>
+  (...args: string[]) =>
+    run("az", [...args, "--subscription", subscriptionId, "--only-show-errors", "--output", "json"])
 
 const { values } = parseArgs({
   options: {
@@ -25,6 +40,10 @@ const { values } = parseArgs({
     "configure-only": { type: "boolean" },
     "non-interactive": { type: "boolean" },
     "approve-deployment": { type: "boolean" },
+    subscription: { type: "string" },
+    installation: { type: "string" },
+    status: { type: "boolean" },
+    "publish-inputs": { type: "boolean" },
     "no-fullscreen": { type: "boolean" },
     help: { type: "boolean" },
   },
@@ -33,7 +52,7 @@ if (values.help) {
   console.log(
     values.post
       ? "Usage: npm run setup:post -- [--config FILE] [--no-fullscreen]\nConfigure sign-in/setup access, configure GitHub App, or restart an existing saved Hub.\nInteractive only. Reuses the deployed image; never builds, bootstraps infrastructure, or runs database setup.\nSecret input uses private files, never command-line values. Configuration actions review a scoped Terraform plan; restart targets only the active serving revision."
-      : "Usage: npm run setup:server -- [--config FILE] [--configure-only] [--no-fullscreen]\nStart by choosing Create, Update, Resume (when available), or Exit before local writes or Azure calls.\nConfig paths are relative to infrastructure/ when using the root shortcut.\nCreate keeps previous files and uses a fresh path; --config FILE uses that path only when unused.\nUpdate/Resume can select local configurations or explicit config-file paths.\nInteractive setup progress is saved in a private companion draft; restart to resume setup.\nCreate and Update ask for private prototype service settings, and Update asks for public sharing; they stay off unless you turn them on.\nAutomation: --config FILE --non-interactive --approve-deployment\nApproval includes billable resources, role assignments, image publication, temporary provisioning cleanup, and a maintenance-window release.\nAutomation requires a clean source checkout and does not authorize removing state network restrictions; rerun interactively for separate consent.",
+      : "Usage: npm run setup:server -- [--config FILE] [--configure-only] [--no-fullscreen]\nStart by choosing Create, Update, Resume (when available), or Exit before local writes or Azure calls.\nConfig paths are relative to infrastructure/ when using the root shortcut.\nCreate keeps previous files and uses a fresh path; --config FILE uses that path only when unused.\nUpdate/Resume can select local configurations or explicit config-file paths.\nInteractive setup progress is saved in a private companion draft; restart to resume setup.\nCreate and Update ask for private prototype service settings, and Update asks for public sharing; they stay off unless you turn them on.\nAutomation: --config FILE --non-interactive --approve-deployment\nApproval includes billable resources, role assignments, image publication, temporary provisioning cleanup, and a maintenance-window release.\nAutomation requires a clean source checkout and does not authorize removing state network restrictions; rerun interactively for separate consent.\nShared inputs: Update loads each installation's inputs from Azure. --subscription ID --installation NAME loads them into a missing --config file for automation.\n--status [--config FILE | --subscription ID --installation NAME] shows the last deployment, locks, and your access. Read-only.\n--config FILE --publish-inputs shares this machine's saved inputs once, after checking them against the running Hub.",
   )
 } else {
   const abort = new AbortController()
@@ -51,19 +70,60 @@ if (values.help) {
   try {
     let existing: DeploymentConfig | undefined
     let entry: InstallerEntry | undefined
+    let shared: { record: SharedRecord; etag: string } | undefined
+    const target =
+      values.subscription === undefined && values.installation === undefined
+        ? undefined
+        : {
+            subscriptionId: parseAzureId(values.subscription),
+            name: configurationFields.name.parse(values.installation),
+          }
+    const special = [values.status, values["publish-inputs"]].filter(Boolean).length
     if (
+      special > 1 ||
+      (special &&
+        (values.post || values["non-interactive"] || values["configure-only"] || values["approve-deployment"])) ||
+      (values["publish-inputs"] && (!values.config || target)) ||
+      (values.status && !!values.config === !!target) ||
+      (target && !values.status && !values["non-interactive"])
+    )
+      throw new Error(
+        "Use --status with either --config or --subscription and --installation; --publish-inputs with --config only; and --subscription with --installation only for --status or --non-interactive deployment.",
+      )
+    if (values.status) {
+      const subject = target ?? (await loadConfig(path))
+      const subscriptionId = "subscriptionId" in subject ? subject.subscriptionId : subject.azure.subscriptionId
+      message = await describeInstallation(
+        { azure: azureFor(retryReadOnly(execute), subscriptionId) },
+        { name: subject.name, subscriptionId },
+      )
+    } else if (values["publish-inputs"]) {
+      const config = await loadConfig(path)
+      message = await publishLocalInputs(
+        {
+          azure: azureFor(retryReadOnly(execute), config.azure.subscriptionId),
+          run: execute,
+          env: {},
+          ui: consoleUI(Boolean(process.stdin.isTTY && process.stdout.isTTY)),
+        },
+        path,
+      )
+    } else if (
       values.post &&
       (values["non-interactive"] || values["configure-only"] || values["approve-deployment"])
     )
       throw new Error(
         "Post-setup is interactive only and cannot be combined with deployment or configuration-only flags.",
       )
-    if (values["non-interactive"]) {
+    if (special) {
+      // Status and publishing finished above, without the wizard.
+    } else if (values["non-interactive"]) {
       if (!values.config || !values["approve-deployment"] || values["configure-only"])
         throw new Error(
           "Non-interactive deployment requires --config, --approve-deployment, and an existing complete configuration.",
         )
-      existing = await loadConfig(path)
+      // A missing configuration is loaded from the installation's shared inputs below.
+      if (!target) existing = await loadConfig(path)
     } else {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
         throw new Error(
@@ -75,10 +135,24 @@ if (values.help) {
         configureOnly: values["configure-only"],
         postSetup: values.post,
       })
+      const directory = resolve(import.meta.dirname, "../.local")
       entry = await selectInstallerEntry(terminal, {
-        directory: resolve(import.meta.dirname, "../.local"),
+        directory,
         configPath: values.config,
         postSetup: values.post,
+        async fromCloud(ui, configurations) {
+          const chosen = await chooseSharedInstallation(execute, ui)
+          if (!chosen) return undefined
+          const known = configurations.find(
+            ({ existing }) =>
+              existing?.name === chosen.name && existing.azure.subscriptionId === chosen.subscriptionId,
+          )
+          // A known configuration may have a draft or another writer; Update checks those, then loads the shared inputs.
+          if (known) return known.path
+          const file = join(directory, `installation-${chosen.name}-${chosen.subscriptionId.slice(0, 8)}.json`)
+          await pullSharedInputs({ azure: azureFor(execute, chosen.subscriptionId), ui }, { path: file, target: chosen })
+          return file
+        },
       })
       if (entry) {
         path = entry.path
@@ -102,7 +176,7 @@ if (values.help) {
         }
       }
       if (values["non-interactive"]) {
-        if (!existing) throw new Error("An existing complete configuration is required.")
+        if (!existing && !target) throw new Error("An existing complete configuration is required.")
         const ui: InstallerUI = telemetry.observe({
           status: (value) => console.log(value),
           confirm: async () => true,
@@ -112,6 +186,12 @@ if (values.help) {
         })
         await ui.phase?.("checks")
         await azurePreflight(run, ui)
+        existing = (
+          await pullSharedInputs(
+            { azure: azureFor(run, existing?.azure.subscriptionId ?? target!.subscriptionId), ui },
+            { path, target },
+          )
+        ).config
         message = formatDeploymentSummary(
           await installAzure(existing, {
             directory: dirname(path),
@@ -124,12 +204,57 @@ if (values.help) {
       } else {
         if (!terminal || !entry) throw new Error("Select a setup action before continuing.")
         const ui = telemetry.observe(terminal)
+        if ((entry.action === "update" || entry.action === "resume") && existing) {
+          // Another operator may have deployed since this machine last ran, including while a draft waited to resume; load their inputs first.
+          const pulled = await pullSharedInputs(
+            { azure: azureFor(run, existing.azure.subscriptionId), ui },
+            { path },
+          )
+          existing = pulled.config
+          shared = pulled.shared
+        }
         if (entry.postAction) {
           if (!existing) throw new Error("Post-setup requires an existing saved installation.")
+          let unshared: unknown
           message = await postSetupAzure(
             { path, config: existing },
-            { action: entry.postAction, run, ui, signal: abort.signal },
+            {
+              action: entry.postAction,
+              run,
+              ui,
+              signal: abort.signal,
+              async verifyShared() {
+                const current = await sharedInputs(
+                  { azure: azureFor(run, existing!.azure.subscriptionId) },
+                  { name: existing!.name, subscriptionId: existing!.azure.subscriptionId },
+                ).etag()
+                if (current !== shared?.etag)
+                  throw new Error(
+                    "The shared inputs changed after post-setup loaded them; another operator may have deployed. No further changes were started. Restart post-setup to load the current inputs.",
+                  )
+              },
+              // Restart applies no saved inputs, so only configuration changes are shared.
+              ...(entry.postAction !== "restart" && {
+                async share() {
+                  try {
+                    return await sharePostSetupInputs(
+                      { azure: azureFor(run, existing!.azure.subscriptionId) },
+                      { path, config: existing!, loaded: shared },
+                    )
+                  } catch (error) {
+                    if (abort.signal.aborted) throw error
+                    unshared = error
+                    return "Shared inputs were not updated."
+                  }
+                },
+              }),
+            },
           )
+          if (unshared)
+            throw new Error(
+              `Post-setup completed, but the shared inputs were not updated, so other operators would load the previous settings. ${unshared instanceof Error ? unshared.message : ""} Publish this machine's inputs with --publish-inputs after reviewing the difference.`,
+              { cause: unshared },
+            )
         } else {
           message = await runWizard({
             ui,

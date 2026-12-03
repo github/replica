@@ -1306,7 +1306,7 @@ describe("PrototypesShowPage()", () => {
     expect(writeText).toHaveBeenNthCalledWith(2, privateReviewLink)
   })
 
-  it("plays an eligible private Build inline and keeps the exact-Build new-tab fallback", () => {
+  it("expands an inline private Build without losing review or the exact-Build new-tab action", () => {
     const build = PROTOTYPES_SHOW_PAGE_DATA.selectedBuild!
     const privatePreviewBuildId = "00000000-0000-4000-8000-000000000003"
     const privatePreviewUrl = new URL(
@@ -1349,14 +1349,30 @@ describe("PrototypesShowPage()", () => {
       frame.closest(".review-shell__inline-preview")?.querySelector(".review-comment-markers"),
     ).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Add a comment" })).toBeEnabled()
-    fireEvent.click(screen.getByRole("button", { name: "Comments, 3" }))
-    expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
     expect(frame).toHaveAttribute(
       "sandbox",
       "allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts",
     )
     expect(screen.queryByTitle(build.frameTitle)).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Minimize Hub UI" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Open private preview in new tab" })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Minimize Hub UI" }))
+
+    const toolbar = screen.getByRole("toolbar", {
+      name: PROTOTYPES_SHOW_PAGE_DATA.reviewComments.copy.heading,
+    })
+    expect(screen.getByTitle(frame.title)).toBe(frame)
+    expect(frame).toHaveAttribute("src", inlinePreviewUrl)
+    expect(within(toolbar).getByRole("button", { name: "Add a comment" })).toBeEnabled()
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Comments, 3" }))
+    expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
+
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Maximize Hub UI" }))
+
+    expect(toolbar).not.toBeInTheDocument()
+    expect(screen.getByTitle(frame.title)).toBe(frame)
+    expect(frame).toHaveAttribute("src", inlinePreviewUrl)
+    expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
     const form = screen
       .getByRole("button", { name: "Open private preview in new tab" })
       .closest("form")!
@@ -1386,6 +1402,7 @@ describe("PrototypesShowPage()", () => {
     expect(
       screen.getByRole("button", { name: "Open private preview in new tab" }),
     ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Minimize Hub UI" })).not.toBeInTheDocument()
   })
 
   it("copies the current route inside a Hub link without reloading the preview", () => {

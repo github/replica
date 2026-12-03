@@ -203,7 +203,11 @@ try {
         try {
           await registerLocalRepositoriesForHub?.()
           if (authenticationConfiguration.providerConfigured) {
-            authentication = await createAuthenticationRouteDependencies(authenticationEnvironment)
+            authentication = await createAuthenticationRouteDependencies(
+              authenticationEnvironment,
+              globalThis.fetch,
+              logger,
+            )
             const previewConfigured = storage && authenticationEnvironment.HUB_PREVIEW_ORIGIN
             if (previewConfigured) {
               const { createBuildPreviewRouteDependencies } =
