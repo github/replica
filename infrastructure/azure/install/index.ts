@@ -40,9 +40,14 @@ import { sharedBase } from "./shared-inputs/base/index.ts"
 import { findMissingAccess } from "./operator-access/index.ts"
 import { operatorIdentity } from "./operator/index.ts"
 import { startDeploymentRecord } from "./deployment-record/index.ts"
-import { findDeployment } from "./deployment-record/find/index.ts"
 
-const reason = (error: unknown) => (error instanceof Error ? error.message : "")
+// Malformed command output can appear in a SyntaxError's message, so it is never repeated.
+const reason = (error: unknown) =>
+  error instanceof SyntaxError
+    ? "Terraform returned invalid output; it was not printed."
+    : error instanceof Error
+      ? error.message
+      : ""
 
 export async function installAzure(
   input: DeploymentConfig,
@@ -215,18 +220,9 @@ async function install(
       // Without Hub, there's no running release to compare.
       if (!(error instanceof CommandExecutionError) || error.aborted) throw error
     }
-  let lastDeployment = loaded?.record.lastDeployment
-  if (liveImage && lastDeployment?.image && liveImage !== lastDeployment.image)
-    try {
-      // A run that released but stopped before sharing its inputs still recorded what it deployed.
-      lastDeployment = (await findDeployment(context, liveImage)) ?? lastDeployment
-    } catch (error) {
-      // Without that record, the review keeps the shared one and reports the difference.
-      if (!(error instanceof CommandExecutionError) || error.aborted) throw error
-    }
   context.approval = await approveDeployment(context, postgres, {
     liveImage,
-    lastDeployment,
+    lastDeployment: loaded?.record.lastDeployment,
     localChanges: loaded && localChanges.length ? { revision: loaded.record.revision, names: localChanges } : undefined,
   })
   signal?.throwIfAborted()
@@ -510,11 +506,13 @@ async function install(
     const publication = unpublished
       ? `its shared inputs were not published. ${reason(unpublished)} Other operators would load older inputs: publish these with --publish-inputs after reviewing the difference.`
       : "its shared inputs were published."
-    if (!result)
-      throw new Error(
-        `Hub was released with image ${image}. The deployment was recorded, the installation lock was released, and ${publication} Verifying the release afterwards failed, so Hub's address and resources were not confirmed. ${reason(unverified)} Check them with --status, or run Update again; it accepts this release as the last deployment.`,
-        { cause: unverified },
-      )
+    if (!result) {
+      const message = `Hub was released with image ${image}. ${record.saved ? "The deployment was recorded" : "The deployment record could not be saved"}, the installation lock was released, and ${publication} Verifying the release afterwards failed, so Hub's address and resources were not confirmed. ${reason(unverified)} Check them with --status${unpublished ? "" : ", or run Update again; it accepts this release as the last deployment"}.`
+      // Keep a failed command's private diagnostics, which setup prints below the error.
+      if (unverified instanceof CommandExecutionError)
+        throw new CommandExecutionError(message, false, unverified.exitCode, unverified.details())
+      throw new Error(message, { cause: unverified })
+    }
     if (unpublished)
       throw new Error(`Hub was deployed and is ready at ${result.url}, but ${publication}`, { cause: unpublished })
     return result

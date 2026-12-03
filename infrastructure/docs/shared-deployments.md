@@ -79,7 +79,7 @@ A run checks that it still holds its installation lease before the maintenance r
 
 - The version check under the lease stops a run from deploying after someone else has deployed.
 - The deployment review compares the checkout with `lastDeployment.sourceCommit`. If that commit is present but not an ancestor of `HEAD`, the review warns that the run rolls back the deployment, and unattended runs refuse. If the commit isn't in the local history, the review says ancestry couldn't be checked, and unattended runs refuse.
-- Ancestry proves nothing when the record doesn't describe what runs now. The review warns, and unattended runs refuse, when the last recorded deployment included uncommitted changes, or when Hub runs a different image from that deployment, for example after a release by another path. When Hub runs a different image, the review first looks for a succeeded deployment record of that image, which covers a run that released but stopped before publishing. Otherwise, one interactive Update from a pushed commit records a known baseline again.
+- Ancestry proves nothing when the record doesn't describe what runs now. The review warns, and unattended runs refuse, when the last recorded deployment included uncommitted changes, or when Hub runs a different image from that deployment, for example after a release by another path. One interactive Update from a pushed commit records a known baseline again. If a run released and recorded its image but couldn't publish, `--publish-inputs` from that machine shares its inputs with that record instead.
 
 ## Required access
 

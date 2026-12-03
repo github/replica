@@ -2409,9 +2409,12 @@ it("records, shares and unlocks a successful release when reading its outputs ke
   })
   s.events.length = 0
 
-  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(
+  const failure = installAzure(s.config, { ...s, run })
+  await expect(failure).rejects.toThrow(
     /released with image .*b{64}\. The deployment was recorded, the installation lock was released, and its shared inputs were published\. Verifying the release afterwards failed/,
   )
+  // The CLI prints a failed command's private diagnostics below its error.
+  expect(((await failure.catch((error: unknown) => error)) as CommandExecutionError).details()).toContain(": EOF")
 
   expect(s.deploymentRecords()).toContainEqual(expect.objectContaining({ result: "succeeded", image }))
   expect(s.shared()).toMatchObject({ revision: 2, terraformInputs: { image }, lastDeployment: { image } })
@@ -2419,19 +2422,18 @@ it("records, shares and unlocks a successful release when reading its outputs ke
   await expect(installAzure(s.config, { ...s, run: releasingImage(s, image) })).resolves.toMatchObject({ image })
 })
 
-it("accepts a recorded release whose shared inputs were not published on the next unattended run", async () => {
-  const s = await scenario()
-  await installAzure(s.config, s)
-  const image = `registry.azurecr.io/replica-hub@sha256:${"b".repeat(64)}`
-  const run = releasingImage(s, image, async (executable, args, options) => {
-    if (args.slice(0, 3).join(" ") === "storage blob upload" && args.some((part) => part.endsWith("/installation.json")))
-      throw new CommandExecutionError("Write an installation state blob failed (exit code 1).", false, 1)
-    return s.run(executable, args, options)
-  })
+it("does not repeat malformed Terraform output when verification after a release fails", async () => {
+  const s = await scenario({ existing: true })
+  const run: RunCommand = async (executable, args, options) => {
+    const result = await s.run(executable, args, options)
+    if (s.released() && executable === "terraform" && args[0]!.endsWith("/azure") && args[1] === "output")
+      return '{"url": private-fragment}'
+    return result
+  }
 
-  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/shared inputs were not published/)
-  expect(s.shared()!.lastDeployment.image).toBe(s.image)
+  const failure = (await installAzure(s.config, { ...s, run }).catch((error: unknown) => error)) as Error
 
-  await expect(installAzure(s.config, { ...s, run: releasingImage(s, image) })).resolves.toMatchObject({ image })
-  expect(s.shared()!.lastDeployment.image).toBe(image)
+  expect(failure.message).toMatch(/Terraform returned invalid output; it was not printed/)
+  expect(failure.message).not.toContain("private-fr")
+  expect(installerLockReleases(s.events)).toHaveLength(1)
 })
