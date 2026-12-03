@@ -13,6 +13,8 @@ export interface AzureInstallation {
   ui: InstallerUI
   env: NodeJS.ProcessEnv
   approval?: DeploymentApproval
+  // Identifies this run in lock metadata and deployment records.
+  runId?: string
   signal?: AbortSignal
   azure(...args: string[]): Promise<string>
   saveNpmRegistry?(registry: string): Promise<void>
@@ -62,4 +64,29 @@ export interface DeploymentResult {
     vault: string
     stateStorage: string
   }
+}
+
+// One Create or Update run, as recorded beside the shared inputs.
+export interface DeploymentSummary {
+  id: string
+  operation: "deployment"
+  result: "started" | "succeeded" | "failed"
+  startedAt: string
+  finishedAt?: string
+  operator: string
+  run?: string
+  sourceCommit: string
+  sourceDirty: boolean
+  image?: string
+}
+
+// The canonical, secret-free inputs for an installation, stored with its Terraform state.
+export interface SharedRecord {
+  version: 1
+  revision: number
+  updatedAt: string
+  updatedBy: string
+  config: DeploymentConfig
+  terraformInputs: Record<string, unknown>
+  lastDeployment?: DeploymentSummary
 }
