@@ -122,13 +122,13 @@ export async function evaluateBuildWithDecisionModel(
             prepared.withCurrentQuestions((verifyQuestions) =>
               dependencies.dispatchAuthorizedRuntimeRequest(
                 authority,
-                async () => {
-                  // Recheck after waiting for the session and settings locks, just before sending.
-                  await verifyQuestions()
+                () => {
                   signal.throwIfAborted()
                   return send()
                 },
-                { unrevokedCandidateId: promotion.candidateId },
+                // Recheck after waiting for the session and settings locks, before the final
+                // authority check that immediately precedes the send.
+                { unrevokedCandidateId: promotion.candidateId, verify: verifyQuestions },
               ),
             ),
         })

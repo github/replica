@@ -269,7 +269,7 @@ export function createDecisionModelRouteDependencies(
       async dispatchAuthorizedRuntimeRequest<T>(
         authority: { membershipId: string; repositoryId: string },
         send: () => T | Promise<T>,
-        guard?: { unrevokedCandidateId: string },
+        guard?: { unrevokedCandidateId: string; verify?: () => Promise<void> },
       ): Promise<T> {
         const result = await prisma.$transaction(
           async (transaction) => {
@@ -298,7 +298,9 @@ export function createDecisionModelRouteDependencies(
                   "Decision-model use is blocked by a runtime deletion.",
                 )
               }
-              // The configuration lock can outlast the session.
+              await guard.verify?.()
+              // The configuration lock and verification can outlast the session. If verification
+              // outlasts the transaction, this query fails and nothing is sent.
               if (!(await authorize(transaction, authority))) {
                 throw new DecisionModelError(
                   403,

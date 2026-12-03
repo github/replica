@@ -83,7 +83,10 @@ function dependencies(
     now: () => new Date("2026-11-18T12:00:00Z"),
     withControlLock: (operation) => operation(new AbortController().signal),
     withRepositoryBudgetLock: (_repositoryId, operation) => operation(new AbortController().signal),
-    dispatchAuthorizedRuntimeRequest: (_authority, send) => Promise.resolve(send()),
+    dispatchAuthorizedRuntimeRequest: async (_authority, send, guard) => {
+      await guard?.verify?.()
+      return send()
+    },
     preflightTaskset: vi.fn().mockResolvedValue({
       counts: { prototypes: 0, builds: 0, screenshots: 0, questions: 0, samples: 0 },
       warnings: [],
@@ -1725,13 +1728,15 @@ describe("decision training orchestration", () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it("rechecks the promoted candidate's learnings after authorized dispatch locks, just before sending", async () => {
+  it("rechecks the promoted candidate's learnings after authorized dispatch locks, before the final authority check", async () => {
     const events: string[] = []
     const ineligible = new Error("The eligible learnings changed during Build evaluation.")
     let eligible = true
     const deps = dependencies({
-      dispatchAuthorizedRuntimeRequest: async (_authority, send) => {
+      dispatchAuthorizedRuntimeRequest: async (_authority, send, guard) => {
         events.push("authority locked")
+        await guard?.verify?.()
+        events.push("authority rechecked")
         return send()
       },
     })
@@ -1776,7 +1781,12 @@ describe("decision training orchestration", () => {
     expect(prepare).toHaveBeenCalledWith(
       expect.objectContaining({ consentGrantId: "grant-of-candidate-1" }),
     )
-    expect(events).toEqual(["authority locked", "learnings verified", "sent"])
+    expect(events).toEqual([
+      "authority locked",
+      "learnings verified",
+      "authority rechecked",
+      "sent",
+    ])
 
     eligible = false
     await expect(evaluate()).rejects.toBe(ineligible)

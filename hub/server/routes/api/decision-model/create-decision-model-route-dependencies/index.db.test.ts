@@ -15,6 +15,7 @@ async function evaluationFixture(
     expiresAt: Date
   }>,
   sessionExpiresAt = new Date(Date.now() + 60_000),
+  verify = () => Promise.resolve(),
 ) {
   const provider = await prisma.authenticationProvider.create({
     data: { key: "github", enabled: false },
@@ -138,7 +139,7 @@ async function evaluationFixture(
         views: [],
         questionDigest: digest,
         withCurrentQuestions: <Result>(send: (verify: () => Promise<void>) => Promise<Result>) =>
-          send(() => Promise.resolve()),
+          send(verify),
         screenshotSetDigest: digest,
       }),
   })
@@ -216,6 +217,23 @@ describe("createDecisionModelRouteDependencies()", () => {
     expect(fetch).not.toHaveBeenCalled()
     await expect(prisma.decisionBuildEvaluation.count()).resolves.toBe(0)
   })
+
+  it("does not send when the session expires while learnings are being verified", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const verify = vi.fn(() => new Promise<void>((resolve) => setTimeout(resolve, 1_500)))
+    const { dependencies, input } = await evaluationFixture(
+      fetch,
+      () => Promise.resolve({ token: "fixture", expiresAt: new Date(Date.now() + 60_000) }),
+      new Date(Date.now() + 1_000),
+      verify,
+    )
+
+    await expect(dependencies.evaluateBuild(input)).rejects.toMatchObject({
+      code: "access_denied",
+    })
+    expect(verify).toHaveBeenCalledOnce()
+    expect(fetch).not.toHaveBeenCalled()
+  }, 15_000)
 
   it("allows sign-out during inference, saves usage, and denies the resulting findings", async () => {
     const sent = deferred<void>()

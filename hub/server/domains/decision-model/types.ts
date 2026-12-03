@@ -348,12 +348,14 @@ export interface DecisionModelDependencies {
   }): Promise<PreparedBuildEvaluation>
   /**
    * Sends a runtime request in a transaction that holds live administrator authority.
-   * With a guard, it also rechecks candidate revocation serialized with deletion records.
+   * With a guard, it also rechecks candidate revocation serialized with deletion records,
+   * runs the guard's `verify` step, and then rechecks authority on that same transaction
+   * immediately before `send` starts the request.
    */
   dispatchAuthorizedRuntimeRequest<T>(
     authority: { membershipId: string; repositoryId: string },
     send: () => T | Promise<T>,
-    guard?: { unrevokedCandidateId: string },
+    guard?: { unrevokedCandidateId: string; verify?: () => Promise<void> },
   ): Promise<T>
   runtime?: DecisionRuntimeClient
   runtimeForRepository?: (repositoryId: string) => DecisionRuntimeClient
