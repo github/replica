@@ -6,6 +6,8 @@ import type { AnalyticsSettings } from "../../../../domains/analytics/types.ts"
 import type { ArtifactStorage } from "../../../../domains/artifacts/create-artifact-storage/types.ts"
 import { restoreHubSession } from "../../../../domains/admission/restore-hub-session/index.ts"
 import { runSessionRestoreTransaction } from "../../../../domains/admission/run-session-restore-transaction/index.ts"
+import { createCanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
+import { authorizeCanvasReviewMutation } from "../../../../domains/canvas/authorize-canvas-review-mutation/index.ts"
 import { createBuildPreviewOrigin } from "../../../../domains/build-preview/create-build-preview-origin/index.ts"
 import { editPrototypeMetadata } from "../../../../domains/prototypes/edit-prototype-metadata/index.ts"
 import { PrototypeMetadataError } from "../../../../domains/prototypes/errors.ts"
@@ -323,6 +325,13 @@ export function createProductRouteDependencies({
         }
       : undefined
   const mentions = createReviewMentionDirectory(prisma, githubReviewDirectory)
+  const reviewOptions = {
+    deploymentReviewConsent,
+    onDeleted: onReviewCommentDeleted,
+    withDeleteLock: withReviewCommentDeleteLock,
+    resolveMentions: (...args: Parameters<typeof mentions.resolve>) => mentions.resolve(...args),
+  }
+  const canvasAuthority = createCanvasAuthorization(prisma)
   return {
     getRepositoryPermission,
     async getVerifiedRepositoryPermission(viewer, repositoryId, knownGitHubRepositoryId) {
@@ -392,12 +401,20 @@ export function createProductRouteDependencies({
               }),
           }
         : undefined,
-    reviewComments: createReviewCommentService(prisma, authorizeReview, {
-      deploymentReviewConsent,
-      onDeleted: onReviewCommentDeleted,
-      withDeleteLock: withReviewCommentDeleteLock,
-      resolveMentions: (input, logins) => mentions.resolve(input, logins),
-    }),
+    reviewComments: createReviewCommentService(prisma, authorizeReview, reviewOptions),
+    canvasReviewComments: createReviewCommentService(
+      prisma,
+      (transaction, tokenDigest, userId, repositoryId) =>
+        authorizeCanvasReviewMutation(
+          canvasAuthority,
+          transaction,
+          tokenDigest,
+          userId,
+          repositoryId,
+          (viewer) => repositoryIsVisible(transaction, repositoryId, viewer),
+        ),
+      reviewOptions,
+    ),
     searchReviewMentions: (...args) => mentions.search(...args),
     isPrototypeReviewable: async (repositoryId, prototypeId) =>
       Boolean(await findReviewRepository(prisma, repositoryId, prototypeId)),

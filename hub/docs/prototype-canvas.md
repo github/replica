@@ -26,6 +26,29 @@ Refresh tokens rotate on every renewal:
 - A connection can retain at most 1,000 replaced token digests. Hub temporarily limits renewals that would exceed this bound, and the extension waits for the returned `Retry-After` delay. Wait or reconnect in Copilot if this limit is reached.
 - Hub issues renewable connections only to extensions that send `X-Replica-Canvas-Refresh-Rotation: 1`, which declares that they store each new refresh token. Renewal without that header fails; update the extension before reconnecting.
 
+## Review comments
+
+The extension reads and saves review conversations with its connection token, under `/api/canvas/repositories/:repositoryId/`. Paths use the integer repository and prototype IDs from `GET /api/canvas/prototype`, and comment IDs are the public message IDs.
+
+| Route | Purpose |
+| --- | --- |
+| `GET`, `POST prototypes/:prototypeId/review_comments` | Lists every thread on the prototype, or starts one on a successful Build |
+| `PATCH`, `DELETE prototypes/:prototypeId/review_comments/:commentId` | Edits or soft-deletes the viewer's own message |
+| `POST prototypes/:prototypeId/review_comments/:threadId/replies` | Replies to an open thread |
+| `POST`, `DELETE …/review_comments/:threadId/resolution` and `…/read` | Resolves or reopens a thread, and marks it read or unread |
+| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content` | Adds or removes the viewer's reaction |
+| `GET prototypes/:prototypeId/review_comments/:threadId/thread` | One thread with replies paged by `pageSize` (up to 200) and an opaque `cursor` |
+| `GET prototypes/:prototypeId/mention_candidates` | People who can be mentioned, filtered by an optional `q` login prefix |
+| `GET review_comments` | Every thread in the repository, each record with its prototype |
+| `GET review_comment_summaries` | Root comments newest first, filtered by `resolution`, `from` and `to`, and paged by `pageSize` and `cursor` |
+| `POST prototypes/:prototypeId/realtime_ticket` | A 30-second ticket for [live review invalidations](websockets.md#canvas-connections) of that prototype |
+
+Each request checks the connection, its repository and the viewer's live repository permission. Read access is enough, as on Hub's review pages. Saving a change rechecks the connection inside the same database transaction, so a revoked connection can't save. The routes call the same review service as Hub pages, so notifications, learning feedback and [live review invalidations](websockets.md#review-delivery) behave the same. Error responses are `{ error }` with the status codes in [review collaboration](review-collaboration.md#product-api). Thread and summary pages return as many complete records as fit in 60 KiB, with a cursor for the rest; only a single record that can't fit returns `413`. Thread pages leave out deleted replies. Cursors are bound to their thread or filters, and a thread cursor from before a change to the thread returns `409`.
+
+Comment authors on GitHub repositories carry their GitHub avatar address, derived from their immutable GitHub user ID so a reused login never shows another person. Local repositories have no GitHub users, so their authors have no avatar.
+
+[`server/routes/api/canvas/contracts.ts`](../server/routes/api/canvas/contracts.ts) defines the response shapes. Canvas code can import them as types only.
+
 ## Pick & polish
 
 Users can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
