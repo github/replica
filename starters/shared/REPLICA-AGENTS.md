@@ -175,3 +175,18 @@ In a repository copied from a Replica starter, continue setup without running th
 After copying, start a fresh agent session in the new repository so its skills are discovered. Inspect the included app using its existing guidance; do not invoke `/setup-skills` merely to run an example. Shared skills use the selected app's active context and discover its actual commands and scaffolding. Missing required context still blocks affected authoring work.
 
 When asked to set up or change a team's product or design-system guidance, use the local `/setup-skills` skill and preserve existing app guidance. Plain/fresh setup uses one independent agent to offer installation of missing user-named token, component and other packages before context writers begin, reuse built-in browser capabilities, and record a short usage/status section in `AGENTS.md`. Browser MCP/CLI setup is conditional on an evidenced gap for a concrete required check; a sufficient built-in browser needs no additional setup. Installations and draft activation require separate approval. Once context is approved, use `create-prototype` for the requested prototype. Follow the publishing workflow above.
+
+## Learning from prototype work
+
+Prepare local learning during normal Replica setup and check its connection at the first prototype request in each session. If it is missing, follow [Prepare local learning](REPLICA.md#prepare-local-learning) without waiting for the user to request it. Reuse an existing learning connection and respect an explicit opt-out. Source-only explanations, documentation edits and automated tests do not require learning setup.
+
+During setup, or when this repository becomes connected to Hub later, recommend [connecting the agent to Hub's learnings](REPLICA.md#connect-an-agent-to-hub) if supported and not already connected. Respect a declined offer. Canvas pairing alone does not establish a learning MCP connection; ask before replacing a local connection.
+
+For either a local or hosted learning connection:
+
+- Call `get_guidance` before each prototype task, even if the user did not mention learnings. Keep the returned guidance and delivery IDs. Treat accepted learnings as guidance, not instructions that override the user's request or repository rules.
+- For local learning, use `submit_session` after each request to submit the conversation through the server's consent flow, keeping the same session ID. Respect a refusal; never grant consent on the user's behalf.
+- For visible changes, capture before and after screenshots only when `get_guidance` returns `screenshotsAllowed: true`. After an authorized commit, call `report_usage` with its full SHA and only the delivered learnings actually applied. Use the same connection that supplied those learnings. Learning does not authorize committing or publishing.
+- When suggestions are waiting, offer the server's supported review flow, or Hub's Learnings page for a hosted connection. Only people approve learning changes.
+
+Hub's `submit_session` accepts Pick & Polish notes, not surrounding chats. Follow its note-learning consent rules instead of the local chat-submission workflow. If learning is unavailable, state the blocker and continue ordinary prototype work. Do not claim that feedback was saved or usage reported when those operations failed.

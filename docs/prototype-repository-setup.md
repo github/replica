@@ -2,6 +2,8 @@
 
 Use this guide when someone points an agent at `github/replica` and asks it to set up a prototyping repository. The first milestone is an independent starter app with a verified local preview. Product guidance, reference components, a shared team baseline, and connection to an operator-managed [Hub](../hub/README.md) are separate milestones.
 
+Include local learning preparation in the first milestone for both new and existing repositories. Users do not need to request it separately.
+
 This guide uses the existing installer and starter workflows. It does not change `/setup-skills`, which drafts the full shared context library on plain setup.
 
 ## 1. Resolve the target and requested outcome
@@ -69,6 +71,8 @@ Before ending the originating session, provide a paste-ready kickoff message hea
 
 The kickoff must tell the new session to follow the copied repository's `AGENTS.md` and resume this guide at step 3. Include the [absolute guide URL](https://github.com/github/replica/blob/main/docs/prototype-repository-setup.md#3-verify-the-existing-app-locally), since this guide is not copied into the starter. If that version is not yet available at the URL, include steps 3 through 5 inline instead. The new session reuses settled answers and checks which actions and approvals remain applicable.
 
+Include learning preparation in the handoff. Carry forward any existing learning connection or opt-out, and the runtime path and revision if known.
+
 ## 3. Verify the existing app locally
 
 Check `node --version` against `engines.node` in the copied `package.json`. Reuse a compatible installed runtime. On macOS or Linux, obtain approval before installing Node.js, nodenv, or node-build, or changing shell configuration.
@@ -81,6 +85,14 @@ This milestone checks the existing starter page without building product UI. Rep
 
 For later prototype work, follow the copied [local preview policy](../starters/shared/REPLICA-AGENTS.md#implicit-user-authorization-for-routine-local-prototype-execution) and [branch selection instructions](../starters/shared/REPLICA-AGENTS.md#choose-a-prototype-branch). A build request covers running the local preview, not committing or publishing.
 
+### Prepare local learning
+
+Follow [Prepare local learning](../starters/shared/REPLICA.md#prepare-local-learning) as part of normal setup, without waiting for a separate request. This prepares the connection; it does not grant consent to save or analyze chats.
+
+If this repository already has a verified Hub connection, recommend [connecting the agent to Hub's learnings](../starters/shared/REPLICA.md#connect-an-agent-to-hub) when supported. Hub remains optional; declining that connection does not disable local learning.
+
+For an existing repository, preserve its app and instructions. As part of the agreed Replica adoption or update, add the [learning instructions](../starters/shared/REPLICA-AGENTS.md#learning-from-prototype-work) to its existing agent guidance if they are missing. Use absolute guide URLs when the linked Replica guides are not copied into that repository. Do not replace its instructions with the entire starter file or rerun starter creation.
+
 ## 4. Continue only to the requested milestone
 
 | Requested outcome | Continue with |
@@ -89,7 +101,6 @@ For later prototype work, follow the copied [local preview policy](../starters/s
 | Product or design-system setup | Run the new repository's `/setup-skills` with the supplied sources. Reuse prior answers. Follow its source intake, installation approval, draft review, and separate activation steps. |
 | Reference-based starting UI | Complete the applicable guidance setup, then use the local `create-prototype` skill to build the requested shell or page. Establish whether components come from an installable package, permitted source reuse, or newly authored components. Verify the rendered result against the authorized reference. |
 | Shared team baseline | Complete the applicable guidance setup, [prepare useful starting pages](prototype-environment.md#3-prepare-useful-starting-pages), and review them together. Then [share the baseline on GitHub](#share-the-baseline-on-github). |
-| Try Learnings alone (local learning mode) | Needs a local Replica checkout, because the learning package is not published. Run `npm ci` in its `packages/learning`, then run `node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup` in the prototype checkout. It doesn't need a GitHub repository. Give the user the printed command to restart Copilot CLI; the first chat it saves asks them for consent in a form. See [Connect an agent](../packages/learning/README.md#connect-an-agent). |
 | Hosted Builds and reviews | Treat Hub as a separate operator-managed service, not part of starter installation. A configured Hub can import GitHub Actions Builds, host previews, and store reviews. Public share links require a separate deployment opt-in. Use the current [Hub deployment](../hub/docs/deployment.md) and [Azure installation](../infrastructure/README.md) guides instead of old release instructions. |
 
 Guidance drafts are not active guidance. Installed tokens or packages are not proof that reference components are usable or that a shell resembles the reference. Keep those outcomes distinct.
@@ -105,3 +116,5 @@ Verify the repository's actual default branch contains the intended baseline bef
 Finish with a short status summary based on observed results. Distinguish **verified**, **blocked**, **not checked**, and **not requested** rather than saying only "setup complete."
 
 Cover the runtime and dependencies, current-session canvas availability, rendered preview and URL, guidance activation, reference components or shell, default-branch baseline, and Hub publishing only as applicable. Name the next blocker and its recovery action. Preserve this summary across a required session handoff.
+
+Report the learning connection separately from consent. Say whether it is connected, awaiting a restart, unavailable, or explicitly disabled, and whether consent is still needed.
