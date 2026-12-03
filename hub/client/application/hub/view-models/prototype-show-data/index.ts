@@ -149,12 +149,9 @@ function agentReportedUse(
   buildNumber: number,
   learnings: AppliedLearningResponse[],
 ): NonNullable<PrototypesShowPageData["agentReportedUse"]> {
-  function screenshot(name: string, kind: string, value?: { sha256: string }) {
+  function screenshotUrl(value?: { sha256: string }) {
     return value
-      ? {
-          url: `/api/repositories/${repositoryId}/learnings/screenshots/${value.sha256}`,
-          label: `View ${kind} screenshot for ${name}`,
-        }
+      ? `/api/repositories/${repositoryId}/learnings/screenshots/${value.sha256}`
       : undefined
   }
   return {
@@ -162,21 +159,17 @@ function agentReportedUse(
     copy: {
       heading: `Applied learnings for Build ${buildNumber}`,
       caption: "Reported by the agent; not independently verified.",
-      learningLabel: "Learning",
-      beforeLabel: "Before",
-      afterLabel: "After",
-      viewLabel: "View",
-      notAttachedLabel: "Not attached",
+      noScreenshotsLabel: "No screenshots attached",
     },
     learnings: learnings.map((learning) => {
       const name = learning.title ?? "Untitled learning"
-      const beforeScreenshot = screenshot(name, "before", learning.before)
-      const afterScreenshot = screenshot(name, "after", learning.after)
+      const beforeScreenshotUrl = screenshotUrl(learning.before)
+      const afterScreenshotUrl = screenshotUrl(learning.after)
       return {
         id: learning.id,
         label: learning.version === null ? name : `${name} · v${learning.version}`,
-        ...(beforeScreenshot ? { beforeScreenshot } : {}),
-        ...(afterScreenshot ? { afterScreenshot } : {}),
+        ...(beforeScreenshotUrl ? { beforeScreenshotUrl } : {}),
+        ...(afterScreenshotUrl ? { afterScreenshotUrl } : {}),
       }
     }),
   }

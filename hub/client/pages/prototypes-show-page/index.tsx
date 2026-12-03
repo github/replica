@@ -1,8 +1,9 @@
 import { HistoryIcon, LinkExternalIcon, ScreenFullIcon } from "@primer/octicons-react"
-import { Link, Stack } from "@primer/react-brand"
-import { useEffect, useRef, useState } from "react"
+import { Stack } from "@primer/react-brand"
+import { useEffect, useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
+import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
 import type { CopilotAppSubmission } from "@components/copilot-app-continuation/types"
 import { CopilotAppContinuationDialog } from "@components/copilot-app-continuation-dialog"
@@ -56,6 +57,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   const canEditDetails = Boolean(data.detailsEditPath || onSaveDetails)
   const [localMinimized, setLocalMinimized] = useState(initialMinimized)
   const [agentReportedUseOpen, setAgentReportedUseOpen] = useState(false)
+  const appliedLearningsCaptionId = useId()
   const [controlsToolbar, setControlsToolbar] = useState<HTMLSpanElement | null>(null)
   const [workspaceControlsToolbar, setWorkspaceControlsToolbar] = useState<HTMLSpanElement | null>(
     null,
@@ -529,43 +531,28 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         <CanvasDialog
           title={matchingAgentReport.copy.heading}
           closeLabel={data.closeLabel}
+          descriptionId={appliedLearningsCaptionId}
           onClose={() => setAgentReportedUseOpen(false)}
         >
-          <table className="review-page__applied-learnings">
-            <caption>{matchingAgentReport.copy.caption}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{matchingAgentReport.copy.learningLabel}</th>
-                <th scope="col">{matchingAgentReport.copy.beforeLabel}</th>
-                <th scope="col">{matchingAgentReport.copy.afterLabel}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {matchingAgentReport.learnings.map((learning) => (
-                <tr key={learning.id}>
-                  <th scope="row">{learning.label}</th>
-                  {[learning.beforeScreenshot, learning.afterScreenshot].map(
-                    (screenshot, index) => (
-                      <td key={index}>
-                        {screenshot ? (
-                          <Link
-                            href={screenshot.url}
-                            aria-label={screenshot.label}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {matchingAgentReport.copy.viewLabel}
-                          </Link>
-                        ) : (
-                          matchingAgentReport.copy.notAttachedLabel
-                        )}
-                      </td>
-                    ),
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <p className="review-page__applied-learnings-caption" id={appliedLearningsCaptionId}>
+            {matchingAgentReport.copy.caption}
+          </p>
+          <ul className="review-page__applied-learnings">
+            {matchingAgentReport.learnings.map((learning) => (
+              <li key={learning.id}>
+                <h3>{learning.label}</h3>
+                {learning.beforeScreenshotUrl || learning.afterScreenshotUrl ? (
+                  <AgentScreenshotPair
+                    before={learning.beforeScreenshotUrl ?? null}
+                    after={learning.afterScreenshotUrl ?? null}
+                    label={learning.label}
+                  />
+                ) : (
+                  <p>{matchingAgentReport.copy.noScreenshotsLabel}</p>
+                )}
+              </li>
+            ))}
+          </ul>
         </CanvasDialog>
       ) : null}
       {submission && canBranch ? (
