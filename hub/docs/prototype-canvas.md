@@ -63,7 +63,7 @@ On a hosted Hub, listing and creating links need GitHub write access. Write acce
 
 The canvas uses Hub's permissions for link management and creates links only for the published Build shown when **Share prototype** opens. It uses the link UUID for actions and copies or opens only an active link with a URL from Hub. A link can use Hub's `/shared/` address or the public export reader's `/s/` address. If Hub returns no URL, the canvas keeps the link visible but does not make up an address.
 
-The open share page refreshes every five seconds while an export is pending, updating, or revoking. The canvas stops offering the link when Hub reports that revocation has started, but keeps its status visible until Hub stops listing it. Older Rails share-link responses with numeric IDs are not supported by this client.
+The open share page refreshes every five seconds while an export is pending, updating, or revoking. The canvas stops offering the link when Hub reports that revocation has started, but keeps its status visible until Hub stops listing it. It clears the public links if Hub denies access to the repository or prototype. Older Rails share-link responses with numeric IDs are not supported by this client.
 
 ## Pick & polish
 

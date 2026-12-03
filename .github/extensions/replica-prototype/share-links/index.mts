@@ -168,6 +168,7 @@ export function createShareLinks(
           error.code === "public_sharing_changed" ||
           error.code === "creator_access_changed" ||
           error.statusCode === 401 ||
+          (error.statusCode === 404 && (options.method ?? "GET") === "GET") ||
           (error.statusCode === 403 && error.code !== "fresh_authorization_required")
         ) {
           forgetAuthorization(target)

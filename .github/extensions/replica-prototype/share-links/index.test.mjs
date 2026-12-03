@@ -223,6 +223,34 @@ describe("createShareLinks()", () => {
     assert.deepEqual(f.opened, [])
   })
 
+  it("clears cached links and rejects a late page after a share-list 404", async () => {
+    const f = fixture()
+    const { target } = await f.sharing("context")
+    const page = await f.sharing("list", { target })
+    assert.deepEqual(page.shareLinks, [link])
+
+    let finish
+    const delayed = new Promise((resolve) => {
+      finish = resolve
+    })
+    f.respond(() => delayed)
+    const reading = f.sharing("list", { target })
+    await new Promise((resolve) => setImmediate(resolve))
+    f.respond(() => {
+      throw Object.assign(new Error("Canvas repository or prototype was not found."), {
+        statusCode: 404,
+      })
+    })
+    await assert.rejects(f.sharing("list", { target }), { statusCode: 404 })
+
+    const rejected = assert.rejects(reading, { code: "stale_share_target" })
+    finish(page)
+    await rejected
+    f.respond()
+    await assert.rejects(f.sharing("open", { target, id: link.id }), { statusCode: 404 })
+    assert.deepEqual(f.opened, [])
+  })
+
   for (const denial of [
     "disabled prototype",
     "public_sharing_disabled",

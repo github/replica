@@ -126,15 +126,18 @@ export function useShareLinks({
   )
 
   /** Invalidates pending reads as well as remembered URLs and challenges. */
-  const recordAccessDenial = useCallback((error: unknown) => {
+  const recordAccessDenial = useCallback((error: unknown, readingTarget = false) => {
     if (!(error instanceof Error)) return
     const code = "code" in error ? error.code : undefined
     const status = "statusCode" in error ? error.statusCode : undefined
+    // Hub hides an inaccessible target with a 404, but a missing link isn't a scope denial.
+    const targetHidden = readingTarget && status === 404
     if (
       code !== "public_sharing_disabled" &&
       code !== "public_sharing_changed" &&
       code !== "creator_access_changed" &&
       status !== 401 &&
+      !targetHidden &&
       (status !== 403 || code === "fresh_authorization_required")
     )
       return
@@ -197,7 +200,7 @@ export function useShareLinks({
             stale: true,
             error: error instanceof Error ? error.message : shareCopy.failed,
           }))
-          recordAccessDenial(error)
+          recordAccessDenial(error, true)
         }
       } finally {
         reading.current = false
@@ -377,7 +380,7 @@ export function useShareLinks({
             ...previous,
             error: error instanceof Error ? error.message : shareCopy.failed,
           }))
-          recordAccessDenial(error)
+          recordAccessDenial(error, true)
         }
       }
     },

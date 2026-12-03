@@ -820,6 +820,35 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.stale).toBe(false)
   })
 
+  it("clears listed and recovery URLs after a share-list 404", async () => {
+    const f = fixture()
+    await act(async () => f.result.current.open())
+    f.fetchMock
+      .mockResolvedValueOnce(Response.json(otherLink))
+      .mockRejectedValueOnce(new Error("List unavailable"))
+    await act(async () => {
+      await f.result.current.create(otherLink.label, "seven_days")
+    })
+    expect(f.result.current.state.links).toEqual([link])
+    expect(f.result.current.state.created).toEqual(otherLink)
+
+    const error = "Canvas repository or prototype was not found."
+    f.fetchMock.mockResolvedValueOnce(Response.json({ error }, { status: 404 }))
+    await act(async () => f.result.current.refresh())
+    expect(f.result.current.state).toMatchObject({
+      links: [],
+      created: null,
+      stale: true,
+      error,
+    })
+    const calls = f.fetchMock.mock.calls.length
+    await act(async () => {
+      await f.result.current.openLink(link.id)
+      expect(await f.result.current.create("Blocked", "seven_days")).toBe(false)
+    })
+    expect(f.fetchMock).toHaveBeenCalledTimes(calls)
+  })
+
   it("forgets a created URL absent from a complete list so a later failure cannot revive it", async () => {
     const f = fixture()
     await act(async () => {
