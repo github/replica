@@ -2,6 +2,7 @@ import { data, useFetcher, useLocation, useOutletContext } from "react-router"
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 
 import { ShareLinksIndexPage } from "@pages/share-links-index-page"
+import { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import {
   productLinkCreatedResponseSchema,
@@ -16,6 +17,8 @@ import type {
   ProductSharingResponse,
 } from "@application/hub/product-contracts/types"
 import { readRecordIdentifier } from "@application/hub/read-record-identifier"
+import { ApiRequestError } from "@application/hub/requests/api-request-error"
+import { getPrototype } from "@application/hub/requests/get-prototype"
 import { readRouteQuery } from "@application/hub/read-route-query"
 import { FormBoundary } from "@application/hub/form-boundary"
 import { useRevalidateWhile } from "@application/hub/use-revalidate-while"
@@ -30,15 +33,44 @@ export const handle = { workspaceSection: "prototypes" } satisfies WorkspaceRout
 
 const exportStatusRefreshInterval = 5_000
 
-export function clientLoader({ request, params }: Pick<LoaderFunctionArgs, "request" | "params">) {
+type ShareLinksLoaderData = ProductSharingResponse & {
+  publicLinksUnavailable?: "disabled" | "forbidden" | "unavailable"
+}
+
+export async function clientLoader({
+  request,
+  params,
+}: Pick<LoaderFunctionArgs, "request" | "params">): Promise<ShareLinksLoaderData> {
   const repositoryId = readRecordIdentifier(params.repositoryId, "repository")
   const prototypeId = readRecordIdentifier(params.prototypeId, "prototype")
   const build = readRouteQuery(request).build
-  return requestProductJson(
-    request,
-    `/api/repositories/${repositoryId}/prototypes/${prototypeId}/share-links${build ? `?build=${build}` : ""}`,
-    productSharingResponseSchema,
-  )
+  try {
+    return await requestProductJson(
+      request,
+      `/api/repositories/${repositoryId}/prototypes/${prototypeId}/share-links${build ? `?build=${build}` : ""}`,
+      productSharingResponseSchema,
+    )
+  } catch (error) {
+    if (!(error instanceof ApiRequestError) || ![403, 404].includes(error.status)) throw error
+    // Public links need write access and enabled sharing; the internal link only needs to view.
+    return {
+      resource: await getPrototype(request, repositoryId, prototypeId),
+      links: [],
+      enabled: false,
+      canManage: false,
+      expirationOptions: [],
+      // A 404 also covers Hubs that don't offer public links at all.
+      publicLinksUnavailable:
+        error.status === 404
+          ? "unavailable"
+          : typeof error.body === "object" &&
+              error.body !== null &&
+              "code" in error.body &&
+              error.body.code === "public_sharing_disabled"
+            ? "disabled"
+            : "forbidden",
+    }
+  }
 }
 
 export async function clientAction({
@@ -125,7 +157,7 @@ export async function clientAction({
   }
 }
 
-export function meta({ loaderData }: { loaderData?: ProductSharingResponse }) {
+export function meta({ loaderData }: { loaderData?: ShareLinksLoaderData }) {
   return [
     {
       title: loaderData
@@ -135,10 +167,11 @@ export function meta({ loaderData }: { loaderData?: ProductSharingResponse }) {
   ]
 }
 
-export default function ProductShareLinks({ loaderData }: { loaderData: ProductSharingResponse }) {
+export default function ProductShareLinks({ loaderData }: { loaderData: ShareLinksLoaderData }) {
   const workspace = useOutletContext<WorkspaceResponse>()
   const location = useLocation()
   const fetcher = useFetcher<ProductActionResult>()
+  const previewPreference = useShareFullScreenPreview()
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
   // Export links settle in a worker, so reload while any is still changing.
@@ -160,6 +193,7 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ProductS
     >
       <ShareLinksIndexPage
         busy={busy}
+        previewPreference={previewPreference}
         data={productShareLinksData(
           workspace,
           loaderData,
