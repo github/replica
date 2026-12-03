@@ -1,6 +1,7 @@
 import { XIcon } from "@primer/octicons-react"
 import { Button, Heading } from "@primer/react-brand"
 
+import { HubAlert } from "@components/hub-alert"
 import { HubCounter } from "@components/hub-counter"
 import { HubIconButton } from "@components/hub-icon-button"
 import { HubSpinner } from "@components/hub-spinner"
@@ -56,12 +57,17 @@ export function ReviewCommentsSidebar({
 
       <div className="review-comments-sidebar__body" aria-live="polite">
         {loadFailed ? (
-          <div className="review-comments-sidebar__state" role="alert">
-            <span>{copy.loadErrorLabel}</span>
-
-            <Button size="small" onClick={onRetry}>
-              {copy.retryLabel}
-            </Button>
+          <div className="review-comments-sidebar__error">
+            <HubAlert
+              variant="critical"
+              layout="compact"
+              title={copy.loadErrorLabel}
+              action={
+                <Button size="small" onClick={onRetry}>
+                  {copy.retryLabel}
+                </Button>
+              }
+            />
           </div>
         ) : threads.length === 0 && !loading ? (
           <div className="review-comments-sidebar__state">{emptyLabel}</div>
