@@ -5,12 +5,19 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 
 import { setup } from "."
+import { renameReorderedMigrations } from "./rename-reordered-migrations"
 
 const lock = vi.hoisted(() => ({ active: false }))
 
 vi.mock("dotenv/config", () => ({}))
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }))
 vi.mock("../../integrations/pino", () => ({ logger: { info: vi.fn() } }))
+vi.mock("./rename-reordered-migrations", () => ({
+  renameReorderedMigrations: vi.fn(() => {
+    expect(lock.active).toBe(true)
+    return Promise.resolve({ renamed: 0, current: 0 })
+  }),
+}))
 vi.mock("../../integrations/postgres/with-setup-lock", () => ({
   withSetupLock: async ({
     run,
@@ -29,7 +36,7 @@ vi.mock("../../integrations/postgres/with-setup-lock", () => ({
 }))
 
 describe("setup()", () => {
-  it("passes native job and runtime-grant script paths to Node", async () => {
+  it("renames reordered migration history before Prisma and runs the native setup scripts", async () => {
     vi.stubEnv("DATABASE_URL", "postgresql://replica_migration@localhost/replica")
     vi.stubEnv("DATABASE_RUNTIME_ROLE", "replica_runtime")
     vi.stubEnv("REPLICA_LEARNING_MIGRATION_DATABASE_URL", undefined)
@@ -43,6 +50,18 @@ describe("setup()", () => {
 
     await setup()
 
+    expect(renameReorderedMigrations).toHaveBeenCalledExactlyOnceWith(
+      "postgresql://replica_migration@localhost/replica",
+    )
+    expect(vi.mocked(renameReorderedMigrations).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(spawn).mock.invocationCallOrder[0]!,
+    )
+    expect(spawn).toHaveBeenNthCalledWith(
+      1,
+      process.execPath,
+      [resolve("node_modules/prisma/build/index.js"), "migrate", "deploy"],
+      { stdio: "ignore" },
+    )
     expect(spawn).toHaveBeenCalledTimes(3)
     expect(spawn).toHaveBeenNthCalledWith(
       2,
@@ -56,6 +75,19 @@ describe("setup()", () => {
       [fileURLToPath(new URL("../grant-runtime-database-access/index.ts", import.meta.url))],
       { stdio: "ignore" },
     )
+  })
+
+  it("stops before Prisma when migration history cannot be renamed", async () => {
+    vi.stubEnv("DATABASE_URL", "postgresql://replica_migration@localhost/replica")
+    vi.stubEnv("DATABASE_RUNTIME_ROLE", undefined)
+    vi.stubEnv("REPLICA_LEARNING_MIGRATION_DATABASE_URL", undefined)
+    vi.stubEnv("REPLICA_LEARNING_RUNTIME_ROLE", undefined)
+    const error = new Error("Migration history has records that cannot be renamed safely.")
+    vi.mocked(renameReorderedMigrations).mockRejectedValueOnce(error)
+
+    await expect(setup()).rejects.toBe(error)
+
+    expect(spawn).not.toHaveBeenCalled()
   })
 
   it("migrates and grants the learning database under the setup lock", async () => {

@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { logger } from "../../integrations/pino/index.ts"
 import { withSetupLock } from "../../integrations/postgres/with-setup-lock/index.ts"
+import { renameReorderedMigrations } from "./rename-reordered-migrations/index.ts"
 
 export async function setup() {
   const databaseUrl = process.env.DATABASE_URL
@@ -35,6 +36,10 @@ export async function setup() {
       databaseUrl,
       signal: controller.signal,
       run: async (signal) => {
+        logger.info({ step: "migration-history" }, "Hub setup step started")
+        const history = await renameReorderedMigrations(databaseUrl)
+        logger.info(history, "Migration history checked")
+        signal.throwIfAborted()
         const extension = import.meta.url.endsWith(".js") ? "js" : "ts"
         const jobScript = new URL(`../setup-jobs/index.${extension}`, import.meta.url)
         const grantScript = new URL(
