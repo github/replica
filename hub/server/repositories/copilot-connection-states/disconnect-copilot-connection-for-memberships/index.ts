@@ -1,6 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 
-/** Removes the global Copilot connection if one of the memberships connected it. */
+/** Prisma cannot atomically delete, return the connection, and advance its generation. */
 export async function disconnectCopilotConnectionForMemberships(
   database: Pick<Prisma.TransactionClient, "$queryRaw">,
   membershipIds: string[],

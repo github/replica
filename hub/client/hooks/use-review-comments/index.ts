@@ -132,14 +132,13 @@ export function useReviewComments(
     if (activityVersion === null) return null
 
     return saveComment(
-      `${path}/${commentId}/reactions/${content}`,
+      `${path}/${commentId}/reactions/${content}?activity_version=${activityVersion}`,
       "DELETE",
       {
         kind: "remove-reaction",
         commentId,
         content,
       },
-      { review_comment_reaction: { activity_version: activityVersion } },
     )
   }
 

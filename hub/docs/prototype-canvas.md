@@ -8,7 +8,7 @@ See the [extension guide](../../.github/extensions/replica-prototype/README.md) 
 
 ## Connect and revoke
 
-Select **Connect to the Hub** in the Replica canvas. Sign in if Hub asks, then confirm that the repository and ten-character code match the canvas. The link returns to the same approval after sign-in; sign-in alone never approves it. The code expires after ten minutes and can be consumed only once.
+Select **Connect to the Hub** in the Replica canvas. Sign in if Hub asks, then confirm that the repository and ten-character code match the canvas. The link returns to the same approval after sign-in; sign-in alone never approves it. The code expires after ten minutes and can be consumed only once. GitHub accounts can approve with any valid login, including Enterprise Managed User logins with an underscore and enterprise shortcode.
 
 Starting a pairing always succeeds, so it cannot reveal which repositories Hub tracks. Its audit event still belongs to a tracked repository's audit history. Hub resolves the repository when the signed-in user opens the approval, shows the same not-available page whether the repository is untracked or unreadable, and checks access again when the extension claims, uses, or renews the connection. In local development, sign in as the fixed local developer and start the canvas from its matching checkout under `.local/prototypes/`. Hub pairs the checkout as `local/<directory-name>`. A paired repository need not have a discovered branch.
 
@@ -36,7 +36,7 @@ The extension reads and saves review conversations with its connection token, un
 | `PATCH`, `DELETE prototypes/:prototypeId/review_comments/:commentId` | Edits or soft-deletes the viewer's own message |
 | `POST prototypes/:prototypeId/review_comments/:threadId/replies` | Replies to an open thread |
 | `POST`, `DELETE …/review_comments/:threadId/resolution` and `…/read` | Resolves or reopens a thread, and marks it read or unread |
-| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content` | Adds or removes the viewer's reaction |
+| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content?activity_version=N` | Adds or removes the viewer's reaction; removal also accepts the version in a `review_comment_reaction` body |
 | `GET prototypes/:prototypeId/review_comments/:threadId/thread` | One thread with replies paged by `pageSize` (up to 200) and an opaque `cursor` |
 | `GET prototypes/:prototypeId/mention_candidates` | People who can be mentioned, filtered by an optional `q` login prefix |
 | `GET review_comments` | Every thread in the repository, each record with its prototype |

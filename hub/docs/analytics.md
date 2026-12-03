@@ -6,7 +6,7 @@ Hub keeps repository activity for 90 days whether or not a destination is config
 
 Hosted reads and changes require current GitHub repository `admin` permission, checked independently of Hub administration and Entra roles. An unavailable GitHub permission check does not grant access.
 
-To change a hosted destination, submit the change, then select **Verify with GitHub**. Hub reuses its GitHub account verification callback, without signing you in again or changing your Hub role. Verify the same GitHub account on the same Hub session. GitHub may reuse its browser session; this is not a guaranteed password or MFA prompt.
+To change a hosted destination, submit the change, then select **Verify with GitHub**. Hub reuses its GitHub account verification callback, without signing you in again or changing your Hub role. Verify the same GitHub account on the same Hub session. GitHub may reuse its browser session, so it might not ask for a password or MFA.
 
 After verification, select **Continue** to apply that one saved change. Hub rechecks repository administration and the browser session before saving. Verification is usable for less than five minutes and never beyond the original 10-minute attempt. A destination changed by someone else during verification must be reviewed and submitted again. **Cancel change** discards the saved change. The pending fields are bounded and encrypted; they never enter OAuth URLs, callback forms, or the returned authorization details.
 

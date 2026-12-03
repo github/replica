@@ -21,6 +21,7 @@ import {
 } from "../../../../domains/review-comments/create-review-mention-directory/index.ts"
 import { ReviewCommentError } from "../../../../domains/review-comments/errors.ts"
 import type { GitHubReviewDirectory } from "../../../../integrations/github/create-review-directory/types.ts"
+import { logger } from "../../../../integrations/pino/index.ts"
 import { prisma } from "../../../../integrations/prisma/index.ts"
 import { readRepositoryPermission } from "../../../../integrations/github/read-repository-permission/index.ts"
 import type {
@@ -327,7 +328,7 @@ export function createProductRouteDependencies({
   const mentions = createReviewMentionDirectory(prisma, githubReviewDirectory)
   const reviewOptions = {
     deploymentReviewConsent,
-    onDeleted: onReviewCommentDeleted,
+    redaction: onReviewCommentDeleted ? { onDeleted: onReviewCommentDeleted, logger } : undefined,
     withDeleteLock: withReviewCommentDeleteLock,
     resolveMentions: (...args: Parameters<typeof mentions.resolve>) => mentions.resolve(...args),
   }

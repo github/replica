@@ -93,6 +93,7 @@ function hubSource(
   artifactStorage: ArtifactStorage,
   githubRepositoryId: bigint | null = 123n,
   learningDatabaseUrl?: string,
+  membershipLogin: string | null | (() => string) = "mona",
 ) {
   return createHubDecisionTasksetSource({
     applicationRoot: process.cwd(),
@@ -100,6 +101,17 @@ function hubSource(
     cliPath: "/replica-learning.mjs",
     database: {
       repository: { findUnique: vi.fn().mockResolvedValue({ githubRepositoryId }) },
+      membership: {
+        findUnique: vi.fn(() =>
+          Promise.resolve({
+            user: {
+              profile: {
+                login: typeof membershipLogin === "function" ? membershipLogin() : membershipLogin,
+              },
+            },
+          }),
+        ),
+      },
     } as never,
     databaseUrl: "postgresql://test",
     hubOrigin: "https://hub.example.test",
@@ -149,6 +161,29 @@ function decodeArchive(bytes: Uint8Array) {
     files: Array<Record<string, unknown>>
     issues: { code: string }[]
   }
+}
+
+const activeGrant = {
+  grant: { id: "grant-1", sources: ["hub_review_comments"] },
+  activePurposes: ["training"],
+  expired: false,
+}
+
+function answerLearningCommands(
+  questionSet: object,
+  grants: readonly unknown[] = [activeGrant],
+  previewEligibleUntil?: string,
+) {
+  vi.mocked(runLearningCommand).mockImplementation((arguments_) =>
+    Promise.resolve(
+      arguments_[0] === "grants"
+        ? grants
+        : // Like the CLI, only a preview reports when eligibility may change.
+          previewEligibleUntil && arguments_.includes("--preview")
+          ? { ...questionSet, eligibleUntil: previewEligibleUntil }
+          : questionSet,
+    ),
+  )
 }
 
 describe("createHubDecisionTasksetSource()", () => {
@@ -285,19 +320,14 @@ describe("createHubDecisionTasksetSource()", () => {
       }),
     ).resolves.toMatchObject({ consentGranted: false })
     expect(runLearningCommand).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        "decision",
-        "questions",
-        "--by",
-        "human:44444444-4444-4444-8444-444444444444",
-      ]),
+      expect.arrayContaining(["decision", "questions", "--by", "human:mona"]),
       expect.anything(),
     )
   })
 
   it("continues withdrawal discovery after one repository store fails", async () => {
     vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
-      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", decisionTrainingJobs: [], accessGrants: [] },
+      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", decisionTrainingJobs: [] },
       {
         id: repositoryId,
         decisionTrainingJobs: [
@@ -306,16 +336,6 @@ describe("createHubDecisionTasksetSource()", () => {
             trainingExportId: "export-1",
             evidenceDigest: `sha256:${"e".repeat(64)}`,
             tasksetDigest: `sha256:${"t".repeat(64)}`,
-            requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-            requestedByMembership: {
-              user: { profile: { login: "mona" } },
-            },
-          },
-        ],
-        accessGrants: [
-          {
-            membershipId: "99999999-9999-4999-8999-999999999999",
-            membership: { user: { profile: { login: "active-admin" } } },
           },
         ],
       },
@@ -342,6 +362,26 @@ describe("createHubDecisionTasksetSource()", () => {
     })
   })
 
+  it("does not substitute a membership ID when a requesting member has no login", async () => {
+    vi.mocked(prepareLearningStore).mockResolvedValue({
+      directory: "/private/learning/repository",
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
+    })
+    vi.mocked(runLearningCommand).mockResolvedValue([])
+
+    await expect(
+      hubSource(storage({}), 123n, undefined, null).readAgentLearningAuthority({
+        repositoryId,
+        actorMembershipId: "44444444-4444-4444-8444-444444444444",
+        consentGrantId: "grant-training",
+      }),
+    ).rejects.toMatchObject({ status: 403, code: "access_denied" })
+    expect(
+      vi.mocked(runLearningCommand).mock.calls.some(([arguments_]) => arguments_[0] === "decision"),
+    ).toBe(false)
+  })
+
   it("keeps withdrawal discovery pending for a repository without a GitHub ID", async () => {
     vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
       {
@@ -354,7 +394,6 @@ describe("createHubDecisionTasksetSource()", () => {
             tasksetDigest: `sha256:${"t".repeat(64)}`,
           },
         ],
-        accessGrants: [],
       },
     ] as never)
 
@@ -374,10 +413,6 @@ describe("createHubDecisionTasksetSource()", () => {
       trainingExportId: "export-1",
       evidenceDigest: `sha256:${"e".repeat(64)}`,
       tasksetDigest: `sha256:${"d".repeat(64)}`,
-      requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-      requestedByMembership: {
-        user: { profile: { login: "mona" } },
-      },
     }
     vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
       {
@@ -391,7 +426,6 @@ describe("createHubDecisionTasksetSource()", () => {
             tasksetDigest: `sha256:${"v".repeat(64)}`,
           },
         ],
-        accessGrants: [],
       },
     ] as never)
     vi.mocked(prepareLearningStore).mockResolvedValue({
@@ -413,7 +447,7 @@ describe("createHubDecisionTasksetSource()", () => {
       withdrawals: [
         {
           repositoryId,
-          actorMembershipId: trainingJob.requestedByMembershipId,
+          actorMembershipId: null,
           actorLogin: "mona",
           authorization: "recorded_training_withdrawal",
           selectors: {
@@ -431,7 +465,7 @@ describe("createHubDecisionTasksetSource()", () => {
     expect(listDecisionWithdrawalSources).toHaveBeenCalledOnce()
   })
 
-  it("maps training grant withdrawals to idempotent runtime deletion selectors", async () => {
+  it("sends the recorded withdrawal actor without mapping it to a member", async () => {
     vi.mocked(listDecisionWithdrawalSources).mockResolvedValue([
       {
         id: repositoryId,
@@ -441,16 +475,6 @@ describe("createHubDecisionTasksetSource()", () => {
             trainingExportId: "export-1",
             evidenceDigest: `sha256:${"e".repeat(64)}`,
             tasksetDigest: `sha256:${"t".repeat(64)}`,
-            requestedByMembershipId: "44444444-4444-4444-8444-444444444444",
-            requestedByMembership: {
-              user: { profile: { login: "mona" } },
-            },
-          },
-        ],
-        accessGrants: [
-          {
-            membershipId: "99999999-9999-4999-8999-999999999999",
-            membership: { user: { profile: { login: "other-admin" } } },
           },
         ],
       },
@@ -474,7 +498,7 @@ describe("createHubDecisionTasksetSource()", () => {
       withdrawals: [
         {
           repositoryId,
-          actorMembershipId: "99999999-9999-4999-8999-999999999999",
+          actorMembershipId: null,
           actorLogin: "mona",
           authorization: "recorded_training_withdrawal",
           selectors: { grantId: "grant-secondary" },
@@ -776,6 +800,7 @@ describe("createHubDecisionTasksetSource()", () => {
           manifest: {
             id: `volatile-${exportNumber}`,
             createdAt: `2026-01-0${exportNumber}T00:00:00.000Z`,
+            createdBy: { kind: "human", id: arguments_[arguments_.indexOf("--by") + 1] },
             digest: `sha256:${"a".repeat(64)}`,
             records: [],
           },
@@ -787,7 +812,10 @@ describe("createHubDecisionTasksetSource()", () => {
       )
       return {}
     })
-    const tasksetSource = source(storage({}))
+    const logins = ["mona", "mona-renamed"]
+    const tasksetSource = hubSource(storage({}), 123n, undefined, () =>
+      logins.shift()!,
+    ).tasksetSource
 
     const first = await tasksetSource.exportTrainingEvidence({
       repositoryId,
@@ -799,6 +827,14 @@ describe("createHubDecisionTasksetSource()", () => {
     })
 
     expect(first).toEqual(second)
+    expect(
+      (JSON.parse(new TextDecoder().decode(first.bytes)) as { manifest: { createdBy: unknown } })
+        .manifest.createdBy,
+    ).toEqual({
+      kind: "human",
+      id: "human:44444444-4444-4444-8444-444444444444",
+      asserted: true,
+    })
     expect(first.consentGrantId).toBe("grant-a")
     expect(first.digest).toBe(digest(first.bytes))
     expect(captureRepositoryReviewSnapshot).toHaveBeenCalledTimes(2)
@@ -831,7 +867,10 @@ describe("createHubDecisionTasksetSource()", () => {
         .mocked(runLearningCommand)
         .mock.calls.map(([arguments_]) => arguments_)
         .filter(([command]) => command === "export"),
-    ).toEqual([expect.arrayContaining(["--preview"]), expect.arrayContaining(["--preview"])])
+    ).toEqual([
+      expect.arrayContaining(["--preview", "--by", "human:mona"]),
+      expect.arrayContaining(["--preview", "--by", "human:mona-renamed"]),
+    ])
   })
 
   it("maps root and template captures to exact routes, viewports, themes, media, and digests", async () => {
@@ -1015,7 +1054,7 @@ describe("createHubDecisionTasksetSource()", () => {
       repositoryScope: "github.com/repositories/123",
       repositoryId,
     })
-    vi.mocked(runLearningCommand).mockResolvedValue({
+    answerLearningCommands({
       questions: {
         [learningId]: {
           type: "noul",
@@ -1031,6 +1070,7 @@ describe("createHubDecisionTasksetSource()", () => {
       repositoryId,
       buildId,
       actorMembershipId: "44444444-4444-4444-8444-444444444444",
+      consentGrantId: "grant-1",
     })
 
     expect(prepared.route).toBe("/")
@@ -1045,12 +1085,7 @@ describe("createHubDecisionTasksetSource()", () => {
     expect(prepared.questionDigest).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(prepared.screenshotSetDigest).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(runLearningCommand).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        "decision",
-        "questions",
-        "--by",
-        "human:44444444-4444-4444-8444-444444444444",
-      ]),
+      expect.arrayContaining(["decision", "questions", "--by", "human:mona"]),
       expect.anything(),
     )
     expect(
@@ -1058,6 +1093,130 @@ describe("createHubDecisionTasksetSource()", () => {
         .mocked(runLearningCommand)
         .mock.calls.some(([arguments_]) => arguments_.includes("--preview")),
     ).toBe(false)
+  })
+
+  it("sends a Build evaluation only while its eligible learnings are unchanged", async () => {
+    const learningId = "mem_111111111111111111111111"
+    const captures = {
+      "root-desktop": createPng(),
+      "root-desktop-dark": createPng(),
+      "root-narrow": createPng(390, 844),
+      "root-narrow-dark": createPng(390, 844),
+    }
+    vi.mocked(findDecisionEvaluationBuild).mockResolvedValue({
+      ...repository([
+        artifact("screenshot", "screenshots/desktop.png", "root-desktop", captures["root-desktop"]),
+        artifact(
+          "screenshot",
+          "screenshots/desktop-dark.png",
+          "root-desktop-dark",
+          captures["root-desktop-dark"],
+        ),
+        artifact("screenshot", "screenshots/narrow.png", "root-narrow", captures["root-narrow"]),
+        artifact(
+          "screenshot",
+          "screenshots/narrow-dark.png",
+          "root-narrow-dark",
+          captures["root-narrow-dark"],
+        ),
+      ]).prototypes[0]!.builds[0]!,
+      prototypeId,
+    })
+    vi.mocked(prepareLearningStore).mockResolvedValue({
+      directory: "/private/learning/repository",
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
+    })
+    const question = {
+      type: "noul",
+      instructions: "Does the candidate follow this learning?",
+      learning_text: "Use the approved account heading.",
+      criteria: { true: "It follows.", false: "It breaks." },
+    }
+    const questionSet = { questions: { [learningId]: question }, trainingConsent: true }
+    answerLearningCommands(questionSet)
+    let publication = new AbortController()
+    vi.mocked(withLearningExecutionLock).mockImplementation(({ run }) =>
+      run(publication.signal, {
+        client: {} as never,
+        runWithoutRepositoryAuthorityLock: (operation) => operation(),
+      }),
+    )
+    const prepared = await hubSource(storage(captures)).prepareBuildEvaluation({
+      repositoryId,
+      buildId,
+      actorMembershipId: "44444444-4444-4444-8444-444444444444",
+      consentGrantId: "grant-1",
+    })
+    const send = vi.fn<() => string>().mockReturnValue("sent")
+    const finalCheck: { time?: number } = {}
+    async function verifyThenSend(verify: () => Promise<void>, assertEligible: () => void) {
+      await verify()
+      if (finalCheck.time !== undefined) vi.spyOn(Date, "now").mockReturnValue(finalCheck.time)
+      assertEligible()
+      return send()
+    }
+
+    vi.mocked(runLearningCommand).mockClear()
+    await expect(prepared.withCurrentQuestions(verifyThenSend)).resolves.toBe("sent")
+    expect(withLearningExecutionLock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ publication: true }),
+    )
+    expect(runLearningCommand).toHaveBeenCalledWith(
+      expect.arrayContaining(["decision", "questions", "--preview"]),
+      expect.anything(),
+    )
+    for (const [changed, grants] of [
+      [{ questions: {}, trainingConsent: true }, [activeGrant]],
+      // Another grant can keep the aggregate flag true after the candidate's own grant ends.
+      [questionSet, [{ ...activeGrant, grant: { ...activeGrant.grant, id: "grant-2" } }]],
+      [questionSet, [{ ...activeGrant, expired: true }]],
+    ] as const) {
+      answerLearningCommands(changed, grants)
+      await expect(prepared.withCurrentQuestions(verifyThenSend)).rejects.toMatchObject({
+        status: 409,
+        code: "learning_ineligible",
+      })
+    }
+    answerLearningCommands(questionSet)
+    publication = new AbortController()
+    publication.abort(new Error("The publication lock connection ended."))
+    await expect(prepared.withCurrentQuestions(verifyThenSend)).rejects.toThrow(
+      "The publication lock connection ended.",
+    )
+    expect(send).toHaveBeenCalledOnce()
+
+    // Expiry between the last read and the send stops it, whether the grant or a learning ends.
+    publication = new AbortController()
+    const expiresAt = "2026-12-03T12:00:00.000000Z"
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse(expiresAt) - 1)
+    finalCheck.time = Date.parse(expiresAt)
+    answerLearningCommands(questionSet, [
+      { ...activeGrant, grant: { ...activeGrant.grant, expiresAt } },
+    ])
+    await expect(prepared.withCurrentQuestions(verifyThenSend)).rejects.toMatchObject({
+      status: 409,
+      code: "learning_ineligible",
+    })
+    answerLearningCommands(questionSet, undefined, expiresAt)
+    const expiring = await hubSource(storage(captures)).prepareBuildEvaluation({
+      repositoryId,
+      buildId,
+      actorMembershipId: "44444444-4444-4444-8444-444444444444",
+      consentGrantId: "grant-1",
+    })
+    delete finalCheck.time
+    now.mockReturnValue(Date.parse(expiresAt) - 1)
+    await expect(expiring.withCurrentQuestions(verifyThenSend)).resolves.toBe("sent")
+    expect(send).toHaveBeenCalledTimes(2)
+    finalCheck.time = Date.parse(expiresAt)
+    now.mockReturnValue(Date.parse(expiresAt) - 1)
+    await expect(expiring.withCurrentQuestions(verifyThenSend)).rejects.toMatchObject({
+      status: 409,
+      code: "learning_ineligible",
+    })
+    expect(send).toHaveBeenCalledTimes(2)
+    now.mockRestore()
   })
 
   it("refuses a Build selection that changes while artifacts are being read", async () => {

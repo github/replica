@@ -224,6 +224,13 @@ it.each([
     href: "https://github.com/octocat",
   },
   {
+    scenario: "a managed user account",
+    name: null,
+    login: "mona_octo",
+    label: "mona_octo",
+    href: "https://github.com/mona_octo",
+  },
+  {
     scenario: "a bot account",
     name: null,
     login: "dependabot[bot]",

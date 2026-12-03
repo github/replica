@@ -15,6 +15,7 @@ export function patch(dependencies: DecisionModelRouteDependencies): RequestHand
       if (!session) return
       response.json(
         await dependencies.saveSettings({
+          sessionDigest: session.sessionDigest,
           repositoryId,
           actorMembershipId: session.membershipId,
           settings: parseDecisionModelRequest(

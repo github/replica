@@ -8,7 +8,7 @@ import { getDatabaseUrl } from "../../../../test/database/get-database-url"
 import { waitForBlockedQuery } from "../../../../test/database/wait-for-blocked-query"
 import { lockRepositoryAdministratorSession } from "."
 
-async function createSessionAuthority() {
+async function createSessionAuthority(expiresAt = new Date(Date.now() + 60_000)) {
   const provider = await prisma.authenticationProvider.create({
     data: { key: "github", enabled: false },
   })
@@ -55,7 +55,7 @@ async function createSessionAuthority() {
   const session = await prisma.hubSession.create({
     data: {
       digest: sessionDigest,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt,
       externalIdentityId: identity.id,
       membershipId: membership.id,
       providerRevisionId: revision.id,
@@ -302,6 +302,44 @@ describe("lockRepositoryAdministratorSession()", () => {
       if (holderOpen) await repositoryHolder.query("ROLLBACK")
       if (authorization) await Promise.allSettled([authorization])
       await Promise.all([repositoryHolder.end(), contender.end(), inspector.end()])
+    }
+  })
+
+  it("denies authority when the session expires while it waits for repository locks", async () => {
+    const expiresAt = new Date(Date.now() + 1_000)
+    const { membership, repository, sessionDigest } = await createSessionAuthority(expiresAt)
+    const repositoryHolder = new pg.Client({ connectionString: getDatabaseUrl() })
+    const inspector = new pg.Client({ connectionString: getDatabaseUrl() })
+    await Promise.all([repositoryHolder.connect(), inspector.connect()])
+    let holderOpen = false
+    let authorization: ReturnType<typeof authorize> | null = null
+    try {
+      await repositoryHolder.query("BEGIN")
+      holderOpen = true
+      await repositoryHolder.query("SELECT id FROM repositories WHERE id = $1 FOR UPDATE", [
+        repository.id,
+      ])
+      const { pid } = (
+        await repositoryHolder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
+      ).rows[0]!
+      authorization = authorize({
+        membershipId: membership.id,
+        repositoryId: repository.id,
+        sessionDigest,
+      })
+      void authorization.catch(() => {})
+      await waitForBlockedQuery(inspector, pid, 'FROM "repositories"')
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.max(0, expiresAt.getTime() - Date.now()) + 200),
+      )
+
+      await repositoryHolder.query("COMMIT")
+      holderOpen = false
+      await expect(authorization).resolves.toBe(false)
+    } finally {
+      if (holderOpen) await repositoryHolder.query("ROLLBACK")
+      if (authorization) await Promise.allSettled([authorization])
+      await Promise.all([repositoryHolder.end(), inspector.end()])
     }
   })
 

@@ -1497,7 +1497,7 @@ describe("real product index", () => {
       })
       const membership = await prisma.membership.create({ data: { userId: user.id } })
       const secret = "Private legacy content"
-      const review = createReviewCommentService(prisma)
+      const review = createReviewCommentService(prisma, () => Promise.resolve(true))
       await review.createThread({
         sessionDigest: "a".repeat(64),
         repositoryId: repository.id,
@@ -1695,7 +1695,7 @@ describe("real product index", () => {
     const user = await prisma.user.create({
       data: { profile: { create: { provider: "github", login: "mona", name: "Mona" } } },
     })
-    const review = createReviewCommentService(prisma)
+    const review = createReviewCommentService(prisma, () => Promise.resolve(true))
     const actor = { userId: user.id, login: "mona", name: "Mona" }
     const reviewInput = {
       sessionDigest: "a".repeat(64),
