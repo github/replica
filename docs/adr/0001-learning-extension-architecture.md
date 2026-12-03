@@ -2,7 +2,7 @@
 
 Status: proposed on October 6, 2026, and revised on October 10, 2026 to follow the requirements the Replica maintainers agreed on. Needs review by the Replica maintainers.
 
-The learning package, providers, CLI, and demos implement the host-neutral parts of this architecture. The [new Hub](../../hub/README.md) runs that package through a bounded TypeScript process boundary for review imports, labeling, consolidation, decisions, recall, and redaction. Decision-model integration remains a later layer.
+The learning package, providers, CLI, and demos implement the host-neutral parts of this architecture. The [new Hub](../../hub/README.md) runs that package through a bounded TypeScript process boundary for review imports, labeling, consolidation, decisions, recall, and redaction. The [decision-model control plane](../../hub/docs/decision-model-control-plane.md) prepares private tasksets and coordinates training, promotion, and inference on customer-operated infrastructure.
 
 ## Context
 
@@ -135,6 +135,4 @@ Learning happens first in explicit, inspectable memory. A training-purpose expor
 2. Complete the security review of the operator-provided Copilot token and subprocess boundary, and verify the deployed connection with a least-privileged token.
 3. Add scenario contracts, a scenario runner, and capture adapters. The event types for tool calls, voice turns, UI states, and agent-to-agent messages are already reserved.
 4. Add an experience approval record and a read-only conformance checker for shipped work.
-5. Add the TypeScript Hub decision-model integration as an explicit layer over these contracts.
-6. Add serving and promotion interfaces for the decision-model environment proposed by [ADR 0002](0002-decision-model-and-rl-environment.md).
-7. Decide distribution: publish the package, or keep it as private repository source.
+5. Decide distribution: publish the package, or keep it as private repository source.

@@ -296,7 +296,7 @@ export interface DecisionCandidateRejectionAudit extends SecurityAuditEvent {
 
 export interface DecisionRuntimeDeletionAudit extends SecurityAuditEvent {
   type: "decision_runtime_deletion"
-  actorMembershipId: string
+  actorMembershipId: string | null
   repositoryId: string
   deletionId: string
   outcome: "completed" | "failed"

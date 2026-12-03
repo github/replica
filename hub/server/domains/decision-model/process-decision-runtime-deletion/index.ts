@@ -1,3 +1,4 @@
+import { DecisionModelError } from "../errors.ts"
 import { resolveDecisionRuntime } from "../resolve-decision-runtime/index.ts"
 import type { DecisionModelDependencies } from "../types.ts"
 import type { DecisionRuntimeDeletionSelectors } from "../../../integrations/decision-runtime/create-decision-runtime-client/types.ts"
@@ -5,7 +6,7 @@ import type { DecisionRuntimeDeletionSelectors } from "../../../integrations/dec
 export async function processDecisionRuntimeDeletion(
   input: {
     repositoryId: string
-    actorMembershipId: string
+    actorMembershipId: string | null
     actorLogin: string
     selectors: DecisionRuntimeDeletionSelectors
     reason: string
@@ -16,6 +17,9 @@ export async function processDecisionRuntimeDeletion(
 ) {
   // Only the reconciliation worker supplies authority from a persisted withdrawal.
   if (authority !== "recorded_training_withdrawal") {
+    if (!input.actorMembershipId) {
+      throw new Error("A repository administrator is required for runtime deletion.")
+    }
     await dependencies.authorization.requireRepositoryAdministrator({
       membershipId: input.actorMembershipId,
       repositoryId: input.repositoryId,
@@ -31,6 +35,13 @@ export async function processDecisionRuntimeDeletion(
     selectors: input.selectors,
     reason: input.reason,
   })
+  if (deletion.cleanupDeferred) {
+    throw new DecisionModelError(
+      409,
+      "control_busy",
+      "Another decision-model budget operation is still running for this repository.",
+    )
+  }
   const runtime = resolveDecisionRuntime(dependencies, input.repositoryId)
   if (
     !runtime.listRuntimeCopies ||

@@ -39,6 +39,8 @@ function dependencies(state: "RUNNING" | "SUCCEEDED"): DecisionModelDependencies
     authorization: { requireRepositoryAdministrator: vi.fn() },
     now: () => new Date("2026-11-18T12:05:00Z"),
     withControlLock: (operation) => operation(new AbortController().signal),
+    withRepositoryBudgetLock: (_repositoryId, operation) => operation(new AbortController().signal),
+    dispatchAuthorizedRuntimeRequest: (_authority, send) => Promise.resolve(send()),
     preflightTaskset: vi.fn(),
     hasTrainingConsent: vi.fn().mockResolvedValue(true),
     prepareTaskset: vi.fn(),
@@ -84,6 +86,7 @@ function dependencies(state: "RUNNING" | "SUCCEEDED"): DecisionModelDependencies
         monthlyBudgetCredits: "10",
       }),
       getMonthlyUsageCredits: vi.fn(),
+      getMonthlyCommittedCredits: vi.fn(),
       createOrGetJob: vi.fn(),
       getJob: vi.fn().mockResolvedValue(trainingJob),
       markJobSubmitted: vi.fn(),
@@ -147,13 +150,14 @@ describe("createDecisionModelJobProcessors()", () => {
     await expect(processors.run.process({ repositoryId, jobId })).resolves.toBeUndefined()
   })
 
-  it("finishes pre-submission work when the runtime reports deletion revocation", async () => {
+  it("keeps the reservation when a retried submission is revoked without a runtime reference", async () => {
     const input = dependencies("RUNNING")
     const job = await input.store.getJob(repositoryId, jobId)
     if (!job) throw new Error("Expected the training job fixture.")
     const getJob = vi.fn().mockResolvedValue({
       ...job,
       state: "SUBMITTING",
+      runtimeJobId: null,
     })
     const prepareTaskset = vi
       .fn()
@@ -186,6 +190,7 @@ describe("createDecisionModelJobProcessors()", () => {
         failureCode: "deletion_revoked",
       }),
     )
+    expect(updateJobState).not.toHaveBeenCalledWith(expect.objectContaining({ zeroUsage: true }))
   })
 
   it("continues reconciling withdrawals after one deletion fails", async () => {

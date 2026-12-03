@@ -26,9 +26,15 @@ import {
   DecisionModelControlBusyError,
   withDecisionModelControlLock,
 } from "../../../../integrations/postgres/with-decision-model-control-lock/index.ts"
+import { withDecisionModelBudgetLock } from "../../../../integrations/postgres/with-decision-model-budget-lock/index.ts"
+import { DecisionModelBudgetBusyError } from "../../../../integrations/postgres/with-decision-model-budget-lock/errors.ts"
 import { getDecisionModelOverview } from "../../../../repositories/decision-model-configurations/get-decision-model-overview/index.ts"
 import { saveDecisionModelConfiguration } from "../../../../repositories/decision-model-configurations/save-decision-model-configuration/index.ts"
+import { tryLockDecisionModelBudget } from "../../../../repositories/decision-model-configurations/try-lock-decision-model-budget/index.ts"
 import { lockRepositoryAdministratorAuthority } from "../../../../repositories/repository-access/lock-repository-administrator-authority/index.ts"
+import { lockDecisionModelConfiguration } from "../../../../repositories/decision-model-configurations/lock-decision-model-configuration/index.ts"
+import { lockRepositoryAdministratorSession } from "../../../../repositories/repository-access/lock-repository-administrator-session/index.ts"
+import type { Prisma } from "../../../../generated/prisma/client.ts"
 import type { CurrentSessionDependencies } from "../../auth/types.ts"
 import type { DecisionModelRouteDependencies } from "../types.ts"
 
@@ -158,6 +164,7 @@ interface CreateDecisionModelRouteDependenciesOptions {
     repositoryId: string
     buildId: string
     actorMembershipId: string
+    consentGrantId: string
   }): Promise<PreparedBuildEvaluation>
 }
 
@@ -198,7 +205,10 @@ export function createDecisionModelRouteDependencies(
       repositoryId: string
       buildId: string
       actorMembershipId: string
+      consentGrantId: string
     }) => options.prepareBuildEvaluation(input),
+    dispatchAuthorizedRuntimeRequest: () =>
+      Promise.reject(new Error("Decision runtime requests require a live session.")),
     runtimeForRepository: (repositoryId: string) => options.runtimeForRepository(repositoryId),
     store,
     withControlLock: async <Result>(operation: (signal: AbortSignal) => Promise<Result>) => {
@@ -219,7 +229,108 @@ export function createDecisionModelRouteDependencies(
         throw error
       }
     },
+    withRepositoryBudgetLock: async <Result>(
+      repositoryId: string,
+      operation: (signal: AbortSignal) => Promise<Result>,
+    ) => {
+      try {
+        return await withDecisionModelBudgetLock({
+          databaseUrl: options.databaseUrl,
+          repositoryId,
+          run: operation,
+        })
+      } catch (error) {
+        if (error instanceof DecisionModelBudgetBusyError) {
+          throw new DecisionModelError(
+            409,
+            "control_busy",
+            "Another decision-model budget operation is still running for this repository.",
+            { cause: error },
+          )
+        }
+        throw error
+      }
+    },
     listTrainingWithdrawals: () => options.tasksetSource.listTrainingWithdrawals(),
+  }
+  function mutationDependencies(input: { sessionDigest: string }) {
+    function authorize(
+      transaction: Prisma.TransactionClient,
+      authority: { membershipId: string; repositoryId: string },
+    ) {
+      return lockRepositoryAdministratorSession(transaction, {
+        ...authority,
+        sessionDigest: input.sessionDigest,
+      })
+    }
+    return {
+      ...dependencies,
+      store: createDecisionModelStore(prisma, { authorizeRepositoryAdministration: authorize }),
+      async dispatchAuthorizedRuntimeRequest<T>(
+        authority: { membershipId: string; repositoryId: string },
+        send: () => T | Promise<T>,
+        guard?: { unrevokedCandidateId: string; verify?: () => Promise<void> },
+      ): Promise<T> {
+        const result = await prisma.$transaction(
+          async (transaction) => {
+            if (!(await authorize(transaction, authority))) {
+              throw new DecisionModelError(
+                403,
+                "access_denied",
+                "A live repository administrator session is required.",
+              )
+            }
+            if (guard) {
+              // Deletion records take the update lock first, so this check sees every
+              // committed deletion and later ones wait until the request is sent.
+              await lockDecisionModelConfiguration(transaction, authority.repositoryId, "share")
+              const revoked = store.isCandidateRevoked
+                ? await store.isCandidateRevoked(
+                    authority.repositoryId,
+                    guard.unrevokedCandidateId,
+                    transaction,
+                  )
+                : true
+              if (revoked) {
+                throw new DecisionModelError(
+                  409,
+                  "deletion_revoked",
+                  "Decision-model use is blocked by a runtime deletion.",
+                )
+              }
+              await guard.verify?.()
+              // The configuration lock and verification can outlast the session. If verification
+              // outlasts the transaction, this query fails and nothing is sent.
+              if (!(await authorize(transaction, authority))) {
+                throw new DecisionModelError(
+                  403,
+                  "access_denied",
+                  "A live repository administrator session is required.",
+                )
+              }
+            }
+            return { value: await send() }
+          },
+          // A Build evaluation rereads its learnings from the learning store before it sends.
+          { timeout: 30_000 },
+        )
+        return result.value
+      },
+      authorization: {
+        async requireRepositoryAdministrator(authority: {
+          membershipId: string
+          repositoryId: string
+        }) {
+          if (!(await prisma.$transaction((transaction) => authorize(transaction, authority)))) {
+            throw new DecisionModelError(
+              403,
+              "access_denied",
+              "A live repository administrator session is required.",
+            )
+          }
+        },
+      },
+    }
   }
   return {
     applicationOrigin: options.applicationOrigin,
@@ -389,9 +500,10 @@ export function createDecisionModelRouteDependencies(
     async saveSettings(input) {
       const saved = await prisma.$transaction(async (transaction) => {
         if (
-          !(await lockRepositoryAdministratorAuthority(transaction, {
+          !(await lockRepositoryAdministratorSession(transaction, {
             membershipId: input.actorMembershipId,
             repositoryId: input.repositoryId,
+            sessionDigest: input.sessionDigest,
           }))
         ) {
           throw new DecisionModelError(
@@ -400,10 +512,33 @@ export function createDecisionModelRouteDependencies(
             "Repository administrator access is required.",
           )
         }
-        return saveDecisionModelConfiguration(transaction, {
+        // Settings changes refuse to run while a Build evaluation or training reservation holds the budget.
+        if (!(await tryLockDecisionModelBudget(transaction, input.repositoryId))) {
+          throw new DecisionModelError(
+            409,
+            "control_busy",
+            "Another decision-model budget operation is still running for this repository.",
+          )
+        }
+        const configuration = await saveDecisionModelConfiguration(transaction, {
           repositoryId: input.repositoryId,
           ...input.settings,
         })
+        // The settings write can wait on a training reservation's row lock, so the session can expire meanwhile.
+        if (
+          !(await lockRepositoryAdministratorSession(transaction, {
+            membershipId: input.actorMembershipId,
+            repositoryId: input.repositoryId,
+            sessionDigest: input.sessionDigest,
+          }))
+        ) {
+          throw new DecisionModelError(
+            403,
+            "access_denied",
+            "Repository administrator access is required.",
+          )
+        }
+        return configuration
       })
       return {
         enabled: saved.enabled,
@@ -415,7 +550,7 @@ export function createDecisionModelRouteDependencies(
       }
     },
     async requestTraining(input) {
-      const result = await requestDecisionTraining(input, dependencies)
+      const result = await requestDecisionTraining(input, mutationDependencies(input))
       if (result.created) {
         const queue = createJobQueue({
           name: "on-demand",
@@ -447,9 +582,10 @@ export function createDecisionModelRouteDependencies(
       if (!job) throw new DecisionModelError(404, "job_not_found", "Training job not found.")
       return presentJob(job)
     },
-    cancelTraining: async (input) => presentJob(await cancelDecisionTraining(input, dependencies)),
+    cancelTraining: async (input) =>
+      presentJob(await cancelDecisionTraining(input, mutationDependencies(input))),
     rejectCandidate: async (input) => {
-      const candidate = await rejectDecisionCandidate(input, dependencies)
+      const candidate = await rejectDecisionCandidate(input, mutationDependencies(input))
       if (!candidate.rejectedAt) {
         throw new Error("The rejected candidate has no rejection timestamp.")
       }
@@ -458,16 +594,14 @@ export function createDecisionModelRouteDependencies(
         rejectedAt: candidate.rejectedAt.toISOString(),
       }
     },
-    promote: async (input) => presentPromotion(await promoteDecisionCandidate(input, dependencies)),
+    promote: async (input) =>
+      presentPromotion(await promoteDecisionCandidate(input, mutationDependencies(input))),
     rollback: async (input) =>
-      presentPromotion(await rollbackDecisionCandidate(input, dependencies)),
+      presentPromotion(await rollbackDecisionCandidate(input, mutationDependencies(input))),
     async evaluateBuild(input) {
-      await authorization.requireRepositoryAdministrator({
-        membershipId: input.actorMembershipId,
-        repositoryId: input.repositoryId,
-      })
-      return evaluateBuildWithDecisionModel(input, dependencies)
+      return evaluateBuildWithDecisionModel(input, mutationDependencies(input))
     },
-    withdrawTrainingData: (input) => processDecisionRuntimeDeletion(input, dependencies),
+    withdrawTrainingData: (input) =>
+      processDecisionRuntimeDeletion(input, mutationDependencies(input)),
   }
 }

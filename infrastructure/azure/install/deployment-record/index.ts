@@ -56,12 +56,16 @@ export async function startDeploymentRecord(
     blob: `${config.name}/deployments/${summary.startedAt.replace(/[:.]/g, "-")}-${summary.id}.json`,
   })
   let written = false
+  // Whether the latest summary is stored, so callers don't claim a record they couldn't save.
+  let saved = false
   async function save(next: DeploymentSummary) {
     summary = next
+    saved = false
     try {
       // The run's own record is unique; later writes only finish it.
       await store.write(summary, written ? await store.etag() : undefined)
       written = true
+      saved = true
     } catch (error) {
       if (
         (error instanceof CommandExecutionError && error.aborted) ||
@@ -77,6 +81,9 @@ export async function startDeploymentRecord(
   return {
     get summary() {
       return summary
+    },
+    get saved() {
+      return saved
     },
     async succeed(image: string) {
       await save({ ...summary, result: "succeeded", finishedAt: new Date().toISOString(), image })

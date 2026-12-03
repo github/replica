@@ -70,6 +70,15 @@ it("lets the unchanged extension start, discuss, resolve and delete a review thr
       method: "DELETE",
       body: { review_comment_reaction: { activity_version: 3 } },
     })
+    await extension.request(`${prototypeBase}/review_comments/${replyId}/reactions`, {
+      method: "POST",
+      body: { review_comment_reaction: { content: "+1", activity_version: 4 } },
+    })
+    const removed = (await extension.request(
+      `${prototypeBase}/review_comments/${replyId}/reactions/%2B1?activity_version=5`,
+      { method: "DELETE" },
+    )) as { comments: { id: number; reactions: unknown[] }[] }
+    expect(removed.comments.find(({ id }) => id === replyId)?.reactions).toEqual([])
     await expect(
       extension.request(`${prototypeBase}/review_comments/${threadId}/read`, { method: "DELETE" }),
     ).resolves.toMatchObject({ comments: [{ viewerLastSeenActivityVersion: null }] })

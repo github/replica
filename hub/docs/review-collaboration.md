@@ -18,22 +18,28 @@ Every query also binds prototype, Build, thread, and comment identifiers back to
 
 The product review surface uses these authenticated JSON routes:
 
-| HTTP interface | Result |
-| --- | --- |
-| `GET /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments` | Complete threads for one prototype, newest first |
-| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments` | Starts a thread with `{ review_comment: { build_number, body, anchor } }` on a successful Build |
-| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/replies` | Adds `{ review_comment: { body } }` to an open thread |
-| `PATCH /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId` | Edits the author's message with `{ review_comment: { body } }` |
-| `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId` | Soft-deletes the author's message |
-| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution` | Resolves a thread |
-| `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution` | Reopens a thread |
-| `POST …/review-comments/:commentId/reactions` | Adds a reaction using `{ review_comment_reaction: { content, activity_version } }` |
-| `DELETE …/review-comments/:commentId/reactions/:content` | Removes a reaction using `{ review_comment_reaction: { activity_version } }` |
-| `POST …/review-comments/:threadId/read` | Marks the displayed activity read using `{ review_thread_read: { activity_version } }` |
-| `DELETE …/review-comments/:threadId/read` | Marks the conversation unread for the signed-in member |
-| `GET …/review-comments/mention-candidates` | Lists eligible collaborators; accepts an optional `q` login filter |
+| HTTP interface                                                                                        | Result                                                                                          |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments`                         | Complete threads for one prototype, newest first                                                |
+| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments`                        | Starts a thread with `{ review_comment: { build_number, body, anchor } }` on a successful Build |
+| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/replies`      | Adds `{ review_comment: { body } }` to an open thread                                           |
+| `PATCH /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId`            | Edits the author's message with `{ review_comment: { body } }`                                  |
+| `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId`           | Soft-deletes the author's message                                                               |
+| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution`   | Resolves a thread                                                                               |
+| `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution` | Reopens a thread                                                                                |
+| `POST …/review-comments/:commentId/reactions`                                                         | Adds a reaction using `{ review_comment_reaction: { content, activity_version } }`              |
+| `DELETE …/review-comments/:commentId/reactions/:content?activity_version=N`                           | Removes a reaction at the displayed activity version without a request body                     |
+| `POST …/review-comments/:threadId/read`                                                               | Marks the displayed activity read using `{ review_thread_read: { activity_version } }`          |
+| `DELETE …/review-comments/:threadId/read`                                                             | Marks the conversation unread for the signed-in member                                          |
+| `GET …/review-comments/mention-candidates`                                                            | Lists eligible collaborators; accepts an optional `q` login filter                              |
 
 Reads and mutations retain the existing flat `comments` response contract used by the review client. Root records also carry ordered resolution history for backend consumers; the retained client ignores fields it does not present. Expected failures use `401` for no live session, `403` for another user's message, `404` for inaccessible or cross-scope records, `409` for concurrent changes, and `422` for invalid content or a thread state that rejects the requested change.
+
+The collection read refuses prototypes with more than 5,000 comments, including replies and deleted messages, with `422`. It never returns a truncated collection as complete. Deleted messages count because the read still returns them as placeholders.
+
+Starting a thread or adding a reply is rejected with `422` once the prototype already holds 5,000 comments, so a prototype cannot grow past the readable limit. Hub queues additions per prototype and recounts inside the saving transaction. Deleting a message does not free capacity. A prototype that exceeded the limit before this check existed stays unreadable through this API; there is no paginated read or recovery path yet.
+
+The read also loads every resolution change and reaction, so a prototype holds at most 20,000 of them combined. Resolving, reopening, or adding a reaction is rejected with `422` at that limit, and the collection read refuses a prototype above it. Removing a reaction does not need capacity.
 
 The retained prototype screen loads this API directly. A conversation starts from an element or area anchor supplied by the preview bridge and records the selected successful Build number. The bridge runs in legacy Build previews and in [inline private playback](build-previews.md#inline-review). Opening a thread saved on another page of the same Build navigates the preview to that page and focuses the anchor. Replies, edits, deletion, resolution, and reopening update the saved thread without changing Build artifacts. Ordinary failed writes keep the loaded conversation and draft available for retry. A refreshed `401`, `403`, `404`, or `503` clears comments that are no longer authorized.
 

@@ -27,13 +27,7 @@ For loading, empty, degraded and failure presentation, read
 the feedback and messaging guidance in `DESIGN-SYSTEM.md` or its directly linked
 applicable topic. Review-only context is not a build dependency.
 
-Missing required context stops implementation. Name the selected root and missing
-document. Offer `setup-skills` to author or refresh it, reusing complete saved
-intake. Do not invoke it
-automatically or use clarification as a replacement context setup. Missing
-installed files, including this reference or
-[product-design](../../product-design/SKILL.md), stop affected work with the
-exact path. Do not install dependencies or invent fallback policy.
+Missing required context stops implementation. Name the selected root and missing document. Offer `setup-skills` to author or refresh it, reusing complete saved intake. Do not invoke it automatically or use clarification as a replacement context setup. Missing installed files, including this reference or [product-design](../../product-design/SKILL.md), stop affected work with the exact path. Do not install dependencies or invent fallback policy.
 
 Use product-design's workflow for relevant UI decisions and convert its context-backed behavior into implementation checks. Reuse unchanged decisions already established for the task rather than repeating a design pass. Select additional audit or review skills only when the user requests them or their applicable skill/repository instructions require them. Loading a skill is not evidence that its review was completed; preserve required accessibility checks and visual-approval boundaries, and report incomplete reviews as incomplete. Unrelated known gaps do not block supported work. Consequential contradictions or missing rules remain unresolved and return to the selected workflow's conditional clarification.
 
