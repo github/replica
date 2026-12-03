@@ -16,12 +16,6 @@ export function sharePasswordFormData(required = true): SharePasswordFormData {
     },
     required,
     minLength: 16,
-    warning: {
-      title:
-        "Public sharing makes this prototype accessible to anyone with the link and password, including people outside your company.",
-      description:
-        "Make sure it complies with your company's guidance and data policies before sharing it externally.",
-    },
     ...(required ? {} : { blankNote: "Without a password, anyone with the link can open it." }),
   }
 }

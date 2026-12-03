@@ -10,6 +10,7 @@ export function ShareLinksContent({
   headingRef,
   headingTrailing,
   feedback,
+  externalWarning,
   externalFeedback,
   form,
   formUnavailable,
@@ -69,6 +70,7 @@ export function ShareLinksContent({
       {feedback}
       {grouped ? (
         <section className="share-links__external" aria-label={labels.externalHeading}>
+          {externalWarning}
           <div>
             <Heading as="h2" size="5">
               {labels.externalHeading}

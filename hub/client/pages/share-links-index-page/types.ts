@@ -13,6 +13,8 @@ export interface ShareLinksIndexPageData extends PrototypeWorkspaceData {
   description: string
   externalHeading: string
   externalDescription: string
+  /** Explains who can open a public link; shown while public links can be created or changed. */
+  publicLinkWarning?: { title: string; description: string }
   internalHeading: string
   internalDescription: string
   internalCopyLabel: string

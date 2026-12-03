@@ -268,6 +268,12 @@ const exportData: ShareLinksIndexPageData = {
   ...data,
   form: { ...data.form, password: sharePasswordFormData() },
   passwordLabels: shareLinkPasswordLabels(),
+  publicLinkWarning: {
+    title:
+      "Public sharing makes this prototype accessible to anyone with the link and password, including people outside your company.",
+    description:
+      "Make sure it complies with your company's guidance and data policies before sharing it externally.",
+  },
 }
 const exportPath =
   "/repositories/2001/prototypes/1/share-links/12345678-1234-4234-8234-123456789abc"

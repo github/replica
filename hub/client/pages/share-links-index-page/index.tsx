@@ -93,6 +93,16 @@ export function ShareLinksIndexPage({
             )}
           </section>
         }
+        externalWarning={
+          data.publicLinkWarning && data.publicSharingEnabled && data.canManage !== false ? (
+            <HubAlert
+              title={data.publicLinkWarning.title}
+              description={data.publicLinkWarning.description}
+              variant="warning"
+              className="share-links__external-warning"
+            />
+          ) : null
+        }
         externalFeedback={
           <>
             {data.alert ? (

@@ -17,7 +17,7 @@ const exportStatusLabels = {
   revoking: "Revoked. Hub is still turning off the public copy and will keep retrying.",
 }
 
-const passwordWarning = {
+const publicLinkWarning = {
   title:
     "Public sharing makes this prototype accessible to anyone with the link and password, including people outside your company.",
   description:
@@ -38,7 +38,6 @@ function passwordFields(required: boolean, hint: string): SharePasswordFormData 
     },
     required,
     minLength: minimumSharePasswordCharacters,
-    warning: passwordWarning,
     ...(required ? {} : { blankNote: "Without a password, anyone with the link can open it." }),
   }
 }
@@ -141,6 +140,7 @@ export function productShareLinksData(
         : undefined,
     fullScreenPreviewLabel: "Full screen preview",
     externalHeading: "External links",
+    ...(exports ? { publicLinkWarning } : {}),
     externalDescription:
       "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
     emptyHeading: "No active share links",
