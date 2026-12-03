@@ -55,6 +55,7 @@ export function ImprovementThreads({
   onDelete,
   onFix,
   onSelect,
+  onLeave,
   onRetry,
   identity,
   busy = false,
@@ -136,12 +137,13 @@ export function ImprovementThreads({
     setOpenedThread(null)
     setDraft("")
     setDiscarding(false)
+    onLeave?.()
     if (closingSidebar.current) {
       onClose()
       fallbackFocus.current?.focus()
       closingSidebar.current = false
     }
-  }, [selected, onClose, fallbackFocus])
+  }, [selected, onClose, onLeave, fallbackFocus])
 
   const requestClose = useCallback(() => {
     if (draft.trim()) setDiscarding(true)

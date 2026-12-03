@@ -2,7 +2,6 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { useRevalidator } from "react-router"
 
 import type { RepositoryRecord, WorkspaceResponse } from "@application/hub/contracts/types"
-import { ApiContractError } from "@application/hub/requests/api-contract-error"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
 import { getWorkspace } from "@application/hub/requests/get-workspace"
 import { selectWorkspaceRepository } from "@application/hub/view-models/select-workspace-repository"
@@ -90,10 +89,7 @@ export function useWorkspaceRepositoryPermissions(
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
-        if (
-          (error instanceof ApiRequestError || error instanceof ApiContractError) &&
-          error.status === 401
-        ) {
+        if (error instanceof ApiRequestError && error.status === 401) {
           receive(scope, attempt, { kind: "workspace-changed" })
         } else {
           receive(scope, attempt, { kind: "unavailable" })

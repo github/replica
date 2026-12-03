@@ -1,14 +1,9 @@
 import { useEffect, useRef } from "react"
 import { data, useFetcher, useLocation, useOutletContext, useRevalidator } from "react-router"
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
-import { z } from "zod"
 
 import { LearningsPage } from "@pages/learnings-page"
-import {
-  apiErrorSchema,
-  recordIdentifierSchema,
-  workspaceResponseSchema,
-} from "@application/hub/contracts"
+import { recordIdentifierSchema, workspaceResponseSchema } from "@application/hub/contracts"
 import type {
   LearningHistoryResponse,
   LearningsResponse,
@@ -27,6 +22,7 @@ import { settingsLearnings } from "@application/hub/view-models/settings-learnin
 
 import { productActionError } from "../product-action-error"
 import { requestProductJson } from "../request-product-json"
+import { missingLearningSchema } from "./constants"
 import type { WorkspaceRouteHandle } from "../workspace/types"
 
 export const handle = { workspaceSection: "learnings" } satisfies WorkspaceRouteHandle
@@ -76,10 +72,6 @@ async function learningHistory(
     throw error
   }
 }
-
-const missingLearningSchema = apiErrorSchema.extend({
-  code: z.enum(["not_found", "memory_not_found"]),
-})
 
 function learningNotFound(error: unknown) {
   return (

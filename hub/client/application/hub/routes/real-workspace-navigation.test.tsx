@@ -1379,6 +1379,30 @@ describe("real workspace navigation", () => {
     expect(templateReads).toHaveBeenCalledTimes(2)
   })
 
+  it.each([401, 403])(
+    "keeps a page's unrecognized HTTP %i visible as an API error instead of a Hub decision",
+    async (status) => {
+      const repository = {
+        id: "11111111-1111-4111-8111-111111111111",
+        nameWithOwner: "team/alpha",
+        defaultBranch: "main",
+        capabilities: { reviewPrototypes: true, manageSharing: false, browseTemplates: true },
+      }
+      await renderApplication(`/repositories/${repository.id}/new`, [
+        ...workspaceApi([repository]),
+        http.get(
+          `${window.location.origin}/api/repositories/${repository.id}/templates`,
+          () => new Response("<html>Proxy error</html>", { status }),
+        ),
+      ])
+
+      expect(await screen.findByRole("heading", { name: "Unexpected API response" })).toBeVisible()
+      expect(screen.queryByRole("heading", { name: "Sign-in needed" })).not.toBeInTheDocument()
+      expect(screen.queryByRole("heading", { name: "Access denied" })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).not.toBeInTheDocument()
+    },
+  )
+
   it("opens the requested page when another tab signed in before sign-in loaded", async () => {
     const path = "/repositories/2001/new?template=default"
     let signedIn = false

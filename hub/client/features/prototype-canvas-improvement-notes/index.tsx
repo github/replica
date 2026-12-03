@@ -41,7 +41,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [discarding, setDiscarding] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [message, setMessage] = useState("")
-  const [routeError, setRouteError] = useState("")
+  const [routeProblem, setRouteProblem] = useState<{ id: number; identity?: string } | null>(null)
   const captureGeneration = useRef(0)
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
@@ -49,6 +49,12 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const selectionChanged = selection !== null && selection.identity !== saved.state?.identity
   const composerOpen = selection !== null && !discarding && saved.state !== null
   const notesCount = notes.filter((note) => note.status !== "resolved").length
+  const routeError =
+    routeProblem &&
+    routeProblem.identity === saved.state?.identity &&
+    notes.some((note) => note.id === routeProblem.id)
+      ? copy.routeUnavailable
+      : ""
   const syncError =
     saved.state?.syncErrorKind === "branch-undiscovered" ? null : saved.state?.syncError
 
@@ -185,6 +191,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         busy={saved.busy || !saved.state}
         activeBatch={Boolean(saved.state?.activeBatch)}
         routeError={routeError}
+        onLeave={() => setRouteProblem(null)}
         error={
           saved.error ||
           syncError ||
@@ -194,16 +201,17 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         onSelect={(id) => {
           const note = notes.find((item) => item.id === id)
           if (!note) return
-          setRouteError("")
+          setRouteProblem(null)
           if (note.route === route) return
+          const problem = { id, identity: saved.state?.identity }
           const base = new URL(canvas.prototypeUrl)
           if (!URL.canParse(note.route, base)) {
-            setRouteError(copy.routeUnavailable)
+            setRouteProblem(problem)
             return
           }
           const destination = new URL(note.route, base)
           if (destination.origin !== base.origin || destination.username || destination.password) {
-            setRouteError(copy.routeUnavailable)
+            setRouteProblem(problem)
             return
           }
           canvas.onNavigate(destination.href)

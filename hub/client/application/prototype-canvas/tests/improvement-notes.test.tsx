@@ -527,6 +527,67 @@ describe("App()", () => {
     },
   )
 
+  it("clears an unavailable saved route when its conversation closes or the branch changes", async () => {
+    vi.useFakeTimers()
+    const { saved } = savedNotesFixture()
+    saved.notes.push({
+      id: 1,
+      localId: "original",
+      kind: "improvement_note",
+      author: "local",
+      body: "Make the save action clearer.",
+      route: "https://untrusted.example/settings",
+      target: "Save",
+      selector: "#save",
+      rect: anchor.rect,
+      thread: { originalStatus: "open", messages: [] },
+      anchor: REVIEW_ANCHOR_SCHEMA.parse(anchor),
+      status: "open",
+      sync: "local",
+      revision: 1,
+    })
+    function routeAlert() {
+      return screen
+        .queryAllByRole("alert")
+        .some((element) => /route|address/i.test(element.textContent ?? ""))
+    }
+    function open() {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Open improvement: Make the save action clearer." }),
+      )
+    }
+    const view = render(
+      <ImprovementNotesPrototype
+        canvas={{
+          token: "local",
+          frameRef: { current: null },
+          toolbarTarget: null,
+          prototypeUrl: `${origin}/projects`,
+          hubOpen: false,
+          onOpenNotes: vi.fn(),
+          onNavigate: vi.fn(),
+        }}
+      />,
+    )
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      open()
+      expect(routeAlert()).toBe(true)
+      fireEvent.click(screen.getByRole("button", { name: threadCopy.back }))
+      expect(routeAlert()).toBe(false)
+
+      open()
+      expect(routeAlert()).toBe(true)
+      saved.identity = "other-branch"
+      saved.revision++
+      await act(() => vi.advanceTimersByTimeAsync(3000))
+      expect(routeAlert()).toBe(false)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("mounts sample threads instead of accessing real improvement notes only with explicit opt-in", async () => {
     const { fetch } = savedNotesFixture()
     const view = render(

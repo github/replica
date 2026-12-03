@@ -42,6 +42,17 @@ describe("Learning settings", () => {
     expect(screen.getByRole("switch", { name: "Learn from Pick & polish notes" })).toBeChecked()
   })
 
+  it("shows the agent connection command for a repository whose identifier is written in uppercase", async () => {
+    const uuid = { ...repository, id: "0f8fad5b-d9cb-469f-a165-70867728950e" }
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([uuid]),
+      http.get("/api/agent-connections", () => Response.json({ connections: [] })),
+    )
+    await renderHubFlow(api, `/repositories/${uuid.id.toUpperCase()}/learnings/agents`)
+
+    expect(await screen.findByText(new RegExp(`/mcp/repositories/${uuid.id}"`))).toBeVisible()
+  })
+
   it("saves each consent choice separately and shows the refreshed settings", async () => {
     let notesAllowed = false
     let commentsAllowed = true
