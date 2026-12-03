@@ -1424,7 +1424,9 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         route,
         views: screenshots.map(({ size, theme }) => ({ viewport: size, theme })),
         questionDigest: digestJson(questions),
-        async withCurrentQuestions<Result>(send: (verify: () => Promise<void>) => Promise<Result>) {
+        async withCurrentQuestions<Result>(
+          send: (verify: () => Promise<void>, publication: AbortSignal) => Promise<Result>,
+        ) {
           try {
             // A shared publication lock keeps retirements and consent changes out until the send ends.
             return await withLearningExecutionLock({
@@ -1443,7 +1445,7 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
                   }
                   await requirePinnedConsent(signal)
                   signal.throwIfAborted()
-                }),
+                }, signal),
             })
           } catch (error) {
             if (error instanceof LearningExecutionBusyError) {

@@ -71,11 +71,12 @@ export interface PreparedBuildEvaluation {
   }[]
   questionDigest: string
   /**
-   * Holds the learning publication lock for a send. The send must call `verify` immediately
-   * before the request starts, so expiry and lost locks after the first read are caught.
+   * Holds the learning publication lock for a send. The send must call `verify` before its final
+   * authority check and then check `publication` synchronously immediately before the request
+   * starts, so expiry and lost locks after the first read are caught.
    */
   withCurrentQuestions<Result>(
-    send: (verify: () => Promise<void>) => Promise<Result>,
+    send: (verify: () => Promise<void>, publication: AbortSignal) => Promise<Result>,
   ): Promise<Result>
   screenshotSetDigest: string
 }

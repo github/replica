@@ -26,8 +26,10 @@ const tasksetDigest = `sha256:${"a".repeat(64)}`
 const questionDigest = `sha256:${"b".repeat(64)}`
 const exportDigest = `sha256:${"c".repeat(64)}`
 const buildSetDigest = `sha256:${"d".repeat(64)}`
-function currentQuestions<Result>(send: (verify: () => Promise<void>) => Promise<Result>) {
-  return send(() => Promise.resolve())
+function currentQuestions<Result>(
+  send: (verify: () => Promise<void>, publication: AbortSignal) => Promise<Result>,
+) {
+  return send(() => Promise.resolve(), new AbortController().signal)
 }
 const tasksetUpload = {
   schemaVersion: "replica.decision-taskset-upload/v1" as const,
@@ -1731,11 +1733,15 @@ describe("decision training orchestration", () => {
   it("rechecks the promoted candidate's learnings after authorized dispatch locks, before the final authority check", async () => {
     const events: string[] = []
     const ineligible = new Error("The eligible learnings changed during Build evaluation.")
+    const lockLost = new Error("The publication lock connection ended.")
     let eligible = true
+    let publication = new AbortController()
+    let loseLockDuringAuthority = false
     const deps = dependencies({
       dispatchAuthorizedRuntimeRequest: async (_authority, send, guard) => {
         events.push("authority locked")
         await guard?.verify?.()
+        if (loseLockDuringAuthority) publication.abort(lockLost)
         events.push("authority rechecked")
         return send()
       },
@@ -1762,7 +1768,7 @@ describe("decision training orchestration", () => {
         send(() => {
           events.push("learnings verified")
           return eligible ? Promise.resolve() : Promise.reject(ineligible)
-        }),
+        }, publication.signal),
     })
     const send = vi.fn<() => DecisionRuntimeEvaluation>(() => {
       events.push("sent")
@@ -1792,9 +1798,15 @@ describe("decision training orchestration", () => {
     await expect(evaluate()).rejects.toBe(ineligible)
     expect(send).toHaveBeenCalledOnce()
 
+    eligible = true
+    publication = new AbortController()
+    loseLockDuringAuthority = true
+    await expect(evaluate()).rejects.toBe(lockLost)
+    expect(send).toHaveBeenCalledOnce()
+
     getCandidate.mockResolvedValue({} as never)
     await expect(evaluate()).rejects.toMatchObject({ status: 409, code: "learning_ineligible" })
-    expect(prepare).toHaveBeenCalledTimes(2)
+    expect(prepare).toHaveBeenCalledTimes(3)
   })
 
   it("does not prepare or dispatch a Build evaluation without the repository budget lock", async () => {
