@@ -1,9 +1,17 @@
 import { fireEvent, render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { AgentScreenshotPair } from "."
 
 describe("AgentScreenshotPair()", () => {
+  it("shows both screenshots when Hub stores them as the same image", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    render(<AgentScreenshotPair before="/same.png" after="/same.png" label="Checkout, Build 12" />)
+
+    expect(screen.getAllByRole("img")).toHaveLength(2)
+    expect(consoleError).not.toHaveBeenCalled()
+  })
   it("lazy loads each screenshot and links it to the full image", () => {
     render(
       <AgentScreenshotPair before="/before.png" after="/after.png" label="Checkout, Build 12" />,
