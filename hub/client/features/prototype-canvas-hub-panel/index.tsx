@@ -445,14 +445,15 @@ export function PrototypeCanvasHubPanel({
             "statusCode" in cause &&
             (cause.statusCode === 401 || cause.statusCode === 403)
           commentRefreshFailuresRef.current += 1
-          if (!background || accessDenied || !commentsLoadedRef.current) setCommentsLoadFailed(true)
           if (
             !background ||
             accessDenied ||
             !commentsLoadedRef.current ||
             commentRefreshFailuresRef.current >= 2
-          )
+          ) {
+            setCommentsLoadFailed(true)
             setError(cause instanceof Error ? cause.message : String(cause))
+          }
         }
       } finally {
         if (

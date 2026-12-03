@@ -332,6 +332,37 @@ describe("useSavedNotes()", () => {
     }
   })
 
+  it("reports a persisted transient sync failure when the notes identity changes", async () => {
+    vi.useFakeTimers()
+    let identity = "branch-a"
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({
+            identity,
+            revision: 1,
+            notes: [],
+            syncError: identity === "branch-b" ? "Hub sync failed: Offline." : null,
+            syncErrorTransient: identity === "branch-b",
+            activeBatch: null,
+          }),
+        ),
+      ),
+    )
+    const view = renderHook(() => useSavedNotes("local"))
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(view.result.current.state?.identity).toBe("branch-a")
+      identity = "branch-b"
+      await act(() => vi.advanceTimersByTimeAsync(3000))
+      expect(view.result.current.state?.syncError).toBe("Hub sync failed: Offline.")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it.each(["Access revoked.", "Copilot dispatch failed or its outcome is unknown."])(
     "reports a non-transient sync result immediately: %s",
     async (message) => {

@@ -30,11 +30,14 @@ export function useSavedNotes(token: string | undefined) {
 
   function accept(value: SavedNotes, background = false) {
     if (!mounted.current) return
+    const sameIdentity = current.current?.identity === value.identity
+    if (current.current && !sameIdentity) syncFailures.current = 0
     if (
       background &&
       value.syncErrorTransient &&
       value.syncError &&
       current.current &&
+      sameIdentity &&
       !current.current.syncError &&
       syncFailures.current < 2
     )

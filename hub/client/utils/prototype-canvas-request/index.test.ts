@@ -42,11 +42,17 @@ describe("request()", () => {
   })
 
   it("rejects an unreadable success response instead of returning an error as data", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>Unavailable</html>")))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("<html>Unavailable</html>"))),
+    )
 
     await expect(request("/api/hub/status", "local")).rejects.toThrow(
       /check the Hub connection.*invalid response/i,
     )
+    await expect(
+      request("/api/hub/share-links/create", "local", { method: "POST" }),
+    ).rejects.not.toHaveProperty("statusCode")
   })
 
   it("identifies an HTTP failure without server details", async () => {

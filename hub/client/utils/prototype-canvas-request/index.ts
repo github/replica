@@ -43,12 +43,13 @@ export async function request<T>(path: string, token: string, options: RequestIn
   try {
     result = await response.json()
   } catch (cause) {
+    // A successful write may have completed, so omit the status to mark the outcome as unknown.
     throw Object.assign(
       new Error(
         `${action} ${response.ok ? requestCopy.invalidResponse : requestCopy.http(response.status)}`,
         { cause },
       ),
-      { statusCode: response.status },
+      response.ok ? {} : { statusCode: response.status },
     )
   }
 

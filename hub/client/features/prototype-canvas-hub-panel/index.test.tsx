@@ -1154,6 +1154,71 @@ describe("PrototypeCanvasHubPanel()", () => {
     }
   })
 
+  it("shows the Comments sidebar retry after two consecutive background failures", async () => {
+    vi.useFakeTimers()
+    let failedReads = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (path === "/api/hub/events")
+          return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+        if (path.startsWith("/api/hub/comments") && failedReads > 0) {
+          failedReads--
+          return Promise.reject(new Error("Offline"))
+        }
+        return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+      }),
+    )
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: /^Comments, 0/ }))
+      const sidebar = screen.getByRole("complementary", { name: reviewCommentsCopy.heading })
+      failedReads = 2
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(
+        within(sidebar).queryByRole("button", { name: reviewCommentsCopy.retryLabel }),
+      ).not.toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(
+        within(sidebar).getByRole("button", { name: reviewCommentsCopy.retryLabel }),
+      ).toBeVisible()
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("reports lost live update access on the first attempt", async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) =>
+        Promise.resolve(
+          path === "/api/hub/events"
+            ? Response.json({ error: "Access revoked." }, { status: 403 })
+            : Response.json({ comments: [], hasMore: false, nextCursor: null }),
+        ),
+      ),
+    )
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: /^Comments, 0/ }))
+      const sidebar = screen.getByRole("complementary", { name: reviewCommentsCopy.heading })
+      expect(within(sidebar).getByText(/live updates paused/i)).toBeVisible()
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it.each(["closure", "error event"])(
     "reports repeated live connection %s and clears the warning when comments arrive",
     async (failure) => {
