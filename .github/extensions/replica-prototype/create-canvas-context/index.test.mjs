@@ -22,11 +22,16 @@ describe("createCanvasContext()", () => {
     await withContext(async (fixture) => {
       const input = { ...base, ...paths(fixture) }
       const ordinary = await createCanvasContext(input)
-      const sample = await createCanvasContext({ ...input, improvementThreadsSample: true })
+      const sample = await createCanvasContext({
+        ...input,
+        improvementThreadsSample: true,
+      })
       assert.equal(ordinary.improvementThreadsSample, undefined)
       assert.equal(sample.improvementThreadsSample, true)
       assert.equal(sample.stateId, ordinary.stateId)
-      execFileSync("git", ["checkout", "-qb", "thread-sample"], { cwd: fixture.repositoryPath })
+      execFileSync("git", ["checkout", "-qb", "thread-sample"], {
+        cwd: fixture.repositoryPath,
+      })
       assert.equal((await currentCanvasContext(sample)).improvementThreadsSample, true)
       await assert.rejects(
         createCanvasContext({ ...input, improvementThreadsSample: "true" }),
@@ -236,6 +241,24 @@ describe("createCanvasContext()", () => {
       await assert.rejects(
         createCanvasContext({ ...input, repository: undefined }),
         /owner\/name format/,
+      )
+    })
+  })
+
+  it("accepts a repository owned by a managed user account", async () => {
+    await withContext(async (fixture) => {
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/Mona_Octo/Example.git"], {
+        cwd: fixture.repositoryPath,
+      })
+      const input = {
+        ...base,
+        ...paths(fixture),
+        repository: "mona_octo/example",
+      }
+      assert.equal((await createCanvasContext(input)).target.repository, "mona_octo/example")
+      assert.equal(
+        (await createCanvasContext({ ...input, repository: undefined })).target.repository,
+        "mona_octo/example",
       )
     })
   })
