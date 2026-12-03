@@ -1,12 +1,31 @@
 import { constants } from "node:fs"
-import { open } from "node:fs/promises"
+import { lstat, open } from "node:fs/promises"
+import { isAbsolute, sep } from "node:path"
+
+function isLocalDevelopment() {
+  const localMode = process.env.HUB_LOCAL_MODE
+  return (localMode === "true" || localMode === "1") && process.env.NODE_ENV === "development"
+}
 
 export async function withArtifactDirectory<T>(
   directory: string,
   operation: (path: string) => Promise<T>,
 ): Promise<T> {
+  if (process.platform !== "linux") {
+    // Without /proc/self/fd, local development trusts the configured directory instead.
+    if (
+      !isLocalDevelopment() ||
+      !isAbsolute(directory) ||
+      directory.includes("\0") ||
+      directory.split(/[\\/]/).some((part) => part === "." || part === "..")
+    ) {
+      throw new Error("Artifact directory is unavailable.")
+    }
+    const stats = await lstat(directory).catch(() => undefined)
+    if (!stats?.isDirectory()) throw new Error("Artifact directory is unavailable.")
+    return await operation(directory.endsWith(sep) ? directory.slice(0, -1) : directory)
+  }
   if (
-    process.platform !== "linux" ||
     !directory.startsWith("/") ||
     directory.includes("\0") ||
     directory.split("/").some((part) => part === "." || part === "..")

@@ -3,6 +3,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { createConfiguredArtifactStorage } from "../../domains/artifacts/create-configured-artifact-storage/index.ts"
+import { applyLocalArtifactStorageDefaults } from "../../domains/local-development/apply-local-artifact-storage-defaults/index.ts"
 import { LocalBuildPreconditionError } from "../../domains/local-builds/errors.ts"
 import { synchronizeLocalBuilds } from "../../domains/local-builds/synchronize-local-builds/index.ts"
 import { prepareLocalDevelopment } from "../../domains/local-development/prepare-local-development/index.ts"
@@ -45,6 +46,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   try {
     process.env.NODE_ENV ??= "development"
     process.env.HUB_LOCAL_MODE = "true"
+    await applyLocalArtifactStorageDefaults(process.env)
     await runLocalBuilds(process.env, { disconnect: true })
   } catch (error) {
     logger.fatal(
