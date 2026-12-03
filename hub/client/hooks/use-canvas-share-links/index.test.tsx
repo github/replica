@@ -849,6 +849,32 @@ describe("useShareLinks()", () => {
     expect(f.fetchMock).toHaveBeenCalledTimes(calls)
   })
 
+  it("clears public URLs but keeps the internal Build after an ambiguous delete 404", async () => {
+    const f = fixture()
+    await act(async () => f.result.current.open())
+    f.fetchMock
+      .mockResolvedValueOnce(Response.json(link))
+      .mockResolvedValueOnce(sharePageResponse([link, otherLink]))
+    await act(async () => {
+      await f.result.current.create(link.label, "seven_days")
+    })
+    expect(f.result.current.state.links).toEqual([link, otherLink])
+    expect(f.result.current.state.created).toEqual(link)
+
+    const error = "Active share link not found."
+    f.fetchMock.mockResolvedValueOnce(Response.json({ error }, { status: 404 }))
+    await act(async () => {
+      expect(await f.result.current.remove(otherLink.id)).toBe(false)
+    })
+    expect(f.result.current.state).toMatchObject({ links: [], created: null, stale: true, error })
+    expect(f.result.current.state.context?.prototype.build).toEqual(context.prototype.build)
+
+    await act(async () => f.result.current.refresh())
+    expect(f.result.current.state.links).toEqual([link])
+    expect(f.result.current.state.created).toBeNull()
+    expect(f.fetchMock.mock.calls.filter(([path]) => path.endsWith("/delete"))).toHaveLength(1)
+  })
+
   it("forgets a created URL absent from a complete list so a later failure cannot revive it", async () => {
     const f = fixture()
     await act(async () => {

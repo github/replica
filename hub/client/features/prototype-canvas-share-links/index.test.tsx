@@ -396,6 +396,46 @@ describe("ShareLinksPage()", () => {
     expect(screen.getByRole("textbox", { name: "Review" })).toHaveValue(`${link.url}?${query}`)
   })
 
+  it("copies and opens a hosted reader URL without control settings, including recovery", async () => {
+    const link = { ...state.links[0]!, url: `https://reader.example/s/${shareId}` }
+    const display = { ...state, links: [link] }
+    const f = fixture(display)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal("navigator", { clipboard: { writeText } })
+    const controlSettings = {
+      included: true,
+      query: "rc.page.title=%22Configured%22",
+      onChange: vi.fn(),
+    }
+    const note = /(?:export|reader).*settings|settings.*(?:export|reader)/i
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    f.rerender(
+      <ThemeProvider>
+        <ShareLinksPage {...f.props} controlSettings={controlSettings} />
+      </ThemeProvider>,
+    )
+    expect(screen.getByText(note)).toBeVisible()
+    expect(screen.getByRole("textbox", { name: "Review, Build #2 URL" })).toHaveValue(link.url)
+    fireEvent.click(screen.getByRole("button", { name: "Copy Review, Build #2" }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(link.url))
+    fireEvent.click(screen.getByRole("button", { name: "Open Review, Build #2" }))
+    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(link.id)
+
+    f.rerender(
+      <ThemeProvider>
+        <ShareLinksPage
+          {...f.props}
+          state={{ ...display, links: [], created: link, stale: true, error: "Hub unavailable." }}
+          controlSettings={controlSettings}
+        />
+      </ThemeProvider>,
+    )
+    expect(screen.getByText(note)).toBeVisible()
+    expect(screen.getByRole("textbox", { name: link.label })).toHaveValue(link.url)
+    fireEvent.click(screen.getByRole("button", { name: "Copy Review, Build #2" }))
+    await waitFor(() => expect(writeText).toHaveBeenNthCalledWith(2, link.url))
+  })
+
   it("does not expose a plain link as a successful configured share when encoding fails", () => {
     const f = fixture()
     f.rerender(

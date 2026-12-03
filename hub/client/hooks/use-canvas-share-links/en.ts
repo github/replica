@@ -16,6 +16,7 @@ export const shareCopy = {
   includeControlSettings: "Include current control settings",
   controlSettingsDescription:
     "Adds settings for all configured pages to the links you copy or open. Saved share links stay unchanged.",
+  exportControlSettingsUnavailable: "Public export links do not include your current settings.",
   controlSettingsWarning:
     "Settings for controls that have not been published will not take effect for shared links.",
   controlSettingsWarningTitle: "Local changes are not in the shared Build",

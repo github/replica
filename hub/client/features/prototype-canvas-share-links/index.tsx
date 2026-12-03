@@ -94,6 +94,9 @@ export function ShareLinksPage({
   function sharedUrl(url: string) {
     return withControlQuery(url, controlsQuery)
   }
+  function isExportUrl(url: string) {
+    return new URL(url).origin !== state.context?.hubOrigin
+  }
   const recoveryLink =
     sharingEnabled &&
     state.stale &&
@@ -298,13 +301,20 @@ export function ShareLinksPage({
             <>
               {state.notice ? <p role="status">{state.notice}</p> : null}
               {recoveryLink?.url && !controlsBlocked ? (
-                <CopyableTextInput
-                  value={sharedUrl(recoveryLink.url)}
-                  label={recoveryLink.label}
-                  copyLabel={shareCopy.copy(recoveryLink.label, recoveryLink.buildNumber)}
-                  copiedLabel={shareCopy.copied}
-                  copyErrorLabel={shareCopy.copyError}
-                />
+                <>
+                  <CopyableTextInput
+                    value={
+                      isExportUrl(recoveryLink.url) ? recoveryLink.url : sharedUrl(recoveryLink.url)
+                    }
+                    label={recoveryLink.label}
+                    copyLabel={shareCopy.copy(recoveryLink.label, recoveryLink.buildNumber)}
+                    copiedLabel={shareCopy.copied}
+                    copyErrorLabel={shareCopy.copyError}
+                  />
+                  {controlSettings?.included && isExportUrl(recoveryLink.url) ? (
+                    <p>{shareCopy.exportControlSettingsUnavailable}</p>
+                  ) : null}
+                </>
               ) : null}
               {state.loading ? <p role="status">{shareCopy.loading}</p> : null}
             </>
@@ -318,6 +328,7 @@ export function ShareLinksPage({
           links={(!canManage || !sharingEnabled || controlsBlocked ? [] : state.links).map(
             (link) => {
               const expired = Date.parse(link.expiresAt) <= now
+              const isExport = link.url !== null && isExportUrl(link.url)
               const unavailableLabel =
                 link.status !== "active"
                   ? shareCopy.status[link.status]
@@ -337,7 +348,16 @@ export function ShareLinksPage({
                   }
                   shareLink={{
                     ...link,
-                    url: !unavailableLabel && link.url ? sharedUrl(link.url) : null,
+                    url:
+                      !unavailableLabel && link.url
+                        ? isExport
+                          ? link.url
+                          : sharedUrl(link.url)
+                        : null,
+                    copyHint:
+                      isExport && controlSettings?.included
+                        ? shareCopy.exportControlSettingsUnavailable
+                        : undefined,
                     buildLabel: details ? (
                       <Tooltip
                         text={shareCopy.buildDetails(
@@ -370,7 +390,7 @@ export function ShareLinksPage({
                     description={shareCopy.open(link.label, link.buildNumber)}
                     disabled={disabled || unavailableLabel !== undefined}
                     onClick={() =>
-                      controlsQuery ? onOpen(link.id, controlsQuery) : onOpen(link.id)
+                      controlsQuery && !isExport ? onOpen(link.id, controlsQuery) : onOpen(link.id)
                     }
                   />
                   <HubIconButton

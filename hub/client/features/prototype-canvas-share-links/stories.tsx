@@ -371,6 +371,16 @@ export const PublicExportStatuses: Story = {
     },
   },
 }
+export const PublicExportWithControlSettings: Story = {
+  args: {
+    state: {
+      ...state,
+      links: [{ ...link, url: `https://public.example/s/${link.id}` }],
+    },
+    controlSettings: { included: true, onChange: () => undefined },
+  },
+  render: (args) => <ControlSettingsPreview {...args} />,
+}
 export const CreatedLinkRecovery: Story = {
   args: {
     state: {

@@ -168,7 +168,7 @@ export function createShareLinks(
           error.code === "public_sharing_changed" ||
           error.code === "creator_access_changed" ||
           error.statusCode === 401 ||
-          (error.statusCode === 404 && (options.method ?? "GET") === "GET") ||
+          error.statusCode === 404 ||
           (error.statusCode === 403 && error.code !== "fresh_authorization_required")
         ) {
           forgetAuthorization(target)
@@ -375,10 +375,19 @@ export function createShareLinks(
         forgetAuthorization(target)
         fail(403, "Sharing permission changed. Return to preview and reopen Share prototype.")
       }
-      if (target.links.get(link.id) !== link)
+      const latest = target.links.get(link.id)
+      if (
+        !latest ||
+        latest.url !== link.url ||
+        latest.status !== "active" ||
+        latest.expiresAt !== link.expiresAt ||
+        Date.parse(latest.expiresAt) <= Date.now()
+      )
         fail(409, "The share link changed. Refresh links before opening it.")
       const destination = new URL(link.url)
       if (input.controlsQuery !== undefined) {
+        if (destination.origin !== target.origin)
+          fail(422, "Public export links do not include control settings.")
         if (
           typeof input.controlsQuery !== "string" ||
           Buffer.byteLength(input.controlsQuery) > 8192
