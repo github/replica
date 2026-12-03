@@ -13,6 +13,7 @@ import { normalizeBasePath } from "../normalize-base-path/index.mjs"
 import { readTemplates } from "../read-templates/index.mjs"
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
 import { validateBuildOutput } from "../validate-build-output/index.mjs"
+import { runActionScript } from "../run-action-script/index.mjs"
 
 /** Captures the root and declared templates in both color schemes at each width. */
 export async function captureScreenshots(
@@ -146,18 +147,20 @@ export async function captureScreenshots(
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await captureScreenshots(
-    requiredPathArgument("root"),
-    requiredPathArgument("screenshots"),
-    process.argv.includes("--config-root") ? requiredPathArgument("config-root") : undefined,
-    process.argv.includes("--config-file")
-      ? requiredPathArgument("config-file", { resolve: false })
-      : undefined,
-    process.argv.includes("--base-path")
-      ? requiredPathArgument("base-path", { resolve: false })
-      : undefined,
-  )
-  console.log(
-    "Captured light and dark desktop and narrow screenshots for the root page and declared templates.",
-  )
+  await runActionScript(async () => {
+    await captureScreenshots(
+      requiredPathArgument("root"),
+      requiredPathArgument("screenshots"),
+      process.argv.includes("--config-root") ? requiredPathArgument("config-root") : undefined,
+      process.argv.includes("--config-file")
+        ? requiredPathArgument("config-file", { resolve: false })
+        : undefined,
+      process.argv.includes("--base-path")
+        ? requiredPathArgument("base-path", { resolve: false })
+        : undefined,
+    )
+    console.log(
+      "Captured light and dark desktop and narrow screenshots for the root page and declared templates.",
+    )
+  })
 }
