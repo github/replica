@@ -277,7 +277,8 @@ const exportLink = {
   ...shareLink,
   url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
   copyHint: "Share this link, not the address shown after opening it.",
-  password: { hasPassword: false, path: exportPath },
+  protectedLabel: "Password protected",
+  password: { hasPassword: true, path: exportPath },
 }
 
 export const PublicExports: Story = {
@@ -305,11 +306,14 @@ export const PublicExports: Story = {
           label: "Older partner review",
           statusLabel: "Needs a password. This link doesn't open until you add one.",
           unavailable: true,
+          protectedLabel: undefined,
+          password: { hasPassword: false, path: exportPath },
         },
         {
           ...exportLink,
           id: 3,
           label: "Leadership demo",
+          protectedLabel: undefined,
           statusLabel:
             "Updating the public link. Until Hub finishes, the link keeps its previous password setting.",
           password: undefined,
@@ -318,6 +322,7 @@ export const PublicExports: Story = {
           ...exportLink,
           id: 4,
           label: "Earlier review",
+          protectedLabel: undefined,
           statusLabel: "This link couldn't be prepared. Delete it and create a new one.",
           unavailable: true,
           password: undefined,
@@ -326,6 +331,7 @@ export const PublicExports: Story = {
           ...exportLink,
           id: 5,
           label: "Retired review",
+          protectedLabel: undefined,
           statusLabel: "Revoked. Hub is still turning off the public copy and will keep retrying.",
           unavailable: true,
           canDelete: false,
@@ -343,7 +349,13 @@ export const PublicExportsWithOptionalPasswords: Story = {
       form: { ...data.form, password: sharePasswordFormData(false) },
       passwordLabels: shareLinkPasswordLabels(false),
       shareLinks: [
-        { ...exportLink, id: 1, label: "Open review", protectedLabel: "No password" },
+        {
+          ...exportLink,
+          id: 1,
+          label: "Open review",
+          protectedLabel: "No password",
+          password: { hasPassword: false, path: exportPath },
+        },
         {
           ...exportLink,
           id: 2,
