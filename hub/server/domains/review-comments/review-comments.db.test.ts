@@ -189,6 +189,40 @@ describe("bounded review collections", () => {
     await expect(prisma.reviewComment.count({ where: { rootId: root.id } })).resolves.toBe(0)
   })
 
+  it("lets Builds be added while a review addition holds the prototype lock", async () => {
+    const repository = await createRepository()
+    const { prototype, build } = await createReviewablePrototype(repository.id, "locked-review")
+    const actor = await createUser("locked-reviewer", null)
+    const root = await seedReviewThread(repository.id, prototype, build, actor, 0)
+    let authorizations = 0
+    const service = createReviewCommentService(prisma, async () => {
+      // The second authorization runs under the prototype lock.
+      if (++authorizations === 1) return true
+      // A foreign-key check that conflicts with the lock would wait here until the timeout.
+      await prisma.$transaction(async (transaction) => {
+        await transaction.$executeRaw`SET LOCAL lock_timeout = '2s'`
+        await transaction.build.create({
+          data: { prototypeId: prototype.id, number: 2, state: "successful" },
+        })
+      })
+      return true
+    })
+
+    // The serializable reply may then conflict with the new Build; only the insert matters here.
+    await service
+      .createReply({
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        threadId: root.publicId,
+        body: "Written while a Build arrives.",
+        actor,
+        sessionDigest,
+      })
+      .catch((error: unknown) => expect(error).toMatchObject({ code: "conflict" }))
+
+    await expect(prisma.build.count({ where: { prototypeId: prototype.id } })).resolves.toBe(2)
+  })
+
   it("refuses an oversized collection before loading message bodies", async () => {
     const repository = await createRepository()
     const { prototype, build } = await createReviewablePrototype(repository.id, "large-review")

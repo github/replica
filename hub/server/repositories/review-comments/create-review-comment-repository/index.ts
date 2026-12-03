@@ -111,8 +111,9 @@ async function countPrototypeActivity(
 
 async function lockPrototype(transaction: Transaction, prototypeId: string) {
   // The row lock queues additions per prototype; serializable retries recount after a stale snapshot.
+  // NO KEY UPDATE still lets Build and share-link inserts check their prototype foreign key.
   await transaction.$queryRaw`
-    SELECT "id" FROM "prototypes" WHERE "id" = ${prototypeId}::uuid FOR UPDATE
+    SELECT "id" FROM "prototypes" WHERE "id" = ${prototypeId}::uuid FOR NO KEY UPDATE
   `
 }
 
