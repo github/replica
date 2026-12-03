@@ -7,6 +7,7 @@ import { reviewCommentsCopy } from "@utils/review-comment/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 import { publicationCopy } from "@utils/resolve-prototype-publication/en"
 import { importedPrototype, publicationHub } from "@utils/resolve-prototype-publication/fixtures"
+import { CanvasReviewFeedback } from "@components/canvas-review-feedback"
 
 import { PrototypeCanvasHubPanel } from "."
 
@@ -158,6 +159,13 @@ function ConnectedDemo({
 const meta = {
   title: "Prototype canvas/Hub panel",
   component: PrototypeCanvasHubPanel,
+  decorators: [
+    (Story) => (
+      <CanvasReviewFeedback>
+        <Story />
+      </CanvasReviewFeedback>
+    ),
+  ],
   args: {
     config: {
       prototypeUrl: "http://localhost:4321/",
@@ -572,6 +580,28 @@ export const PinWithCommentsClosed: Story = {
   },
 }
 
+export const PinDuringCommentSelection: Story = {
+  ...PinWithCommentsClosed,
+  parameters: {
+    ...PinWithCommentsClosed.parameters,
+    docs: {
+      description: {
+        story:
+          "Comment selection is active. Click the pin to cancel selection and open the conversation.",
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("button", { name: "Unread thread started by @octocat" })
+    await userEvent.click(canvas.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
+    await userEvent.click(
+      await canvas.findByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel }),
+    )
+    await canvas.findByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel })
+    await canvas.findByRole("button", { name: "Unread thread started by @octocat" })
+  },
+}
+
 export const RateLimited: Story = {
   ...PinWithCommentsClosed,
   render: (args) => <ConnectedDemo {...args} preview rateLimited />,
@@ -630,8 +660,7 @@ export const LocalCommentUploadFailed: Story = {
     ...LocalDraftComments.args,
     status: {
       ...LocalDraftComments.args!.status!,
-      localCommentsError:
-        "Local comments not synced: Hub is unavailable. Your drafts are kept on this device.",
+      localCommentsError: "Local comments not synced: Hub is unavailable.",
     },
   },
 }

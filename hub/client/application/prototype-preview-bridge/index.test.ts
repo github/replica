@@ -1,9 +1,21 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
+import type * as AnnotationShortcut from "@utils/is-annotation-shortcut"
 import { REVIEW_ANCHOR_SCHEMA } from "@utils/review-anchor/schemas"
 
 import { installBridge } from "."
+
+vi.mock("@utils/is-annotation-shortcut", async (importOriginal) => {
+  const actual = await importOriginal<typeof AnnotationShortcut>()
+  const { asTrustedKeyboardEvent } = await import("@/test/as-trusted-keyboard-event")
+  return {
+    ...actual,
+    isAnnotationShortcut(event: KeyboardEvent, shortcut?: "s" | "c" | "o", shift = false) {
+      return actual.isAnnotationShortcut(asTrustedKeyboardEvent(event), shortcut, shift)
+    },
+  }
+})
 
 beforeEach(() => {
   onTestFinished(() => {
@@ -191,6 +203,69 @@ it.each(["element", "area"])(
     send("replica:canvas:cancel-selection")
   },
 )
+
+it("forwards only the review and Options shortcuts the parent enabled for its current request", () => {
+  const post = vi.spyOn(window, "postMessage")
+  function send(nonce: string, payload: object = {}) {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: window,
+        origin: "http://127.0.0.1:1234",
+        data: { type: "replica:canvas:request-ready", nonce, ...payload },
+      }),
+    )
+  }
+  function press(key: string, shiftKey = false, target: EventTarget = window) {
+    post.mockClear()
+    const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })
+    target.dispatchEvent(event)
+    return event
+  }
+  function forwarded() {
+    return post.mock.calls
+      .map(([data]) => data as { type: string; nonce: string })
+      .filter((data) => data.type !== "replica:canvas:ready")
+  }
+
+  expect(press("c").defaultPrevented).toBe(false)
+  expect(forwarded()).toEqual([])
+
+  send("hub", { commentShortcut: true, pinsShortcut: true })
+  send("canvas", { optionsShortcut: true })
+  expect(press("c").defaultPrevented).toBe(true)
+  expect(forwarded()).toEqual([{ type: "replica:canvas:comment-cycle-requested", nonce: "hub" }])
+  press("C", true)
+  expect(forwarded()).toEqual([
+    { type: "replica:canvas:comment-visibility-toggle-requested", nonce: "hub" },
+  ])
+  press("o")
+  expect(forwarded()).toEqual([{ type: "replica:canvas:options-shortcut", nonce: "canvas" }])
+
+  document.body.innerHTML = '<input aria-label="Name" />'
+  expect(press("c", false, document.querySelector("input")!).defaultPrevented).toBe(false)
+  expect(forwarded()).toEqual([])
+  document.body.innerHTML = ""
+
+  send("canvas")
+  send("other", { commentShortcut: false })
+  press("o")
+  expect(forwarded()).toEqual([{ type: "replica:canvas:options-shortcut", nonce: "canvas" }])
+  press("c")
+  expect(forwarded()).toEqual([{ type: "replica:canvas:comment-cycle-requested", nonce: "hub" }])
+  send("hub", { commentShortcut: false })
+  send("canvas", { optionsShortcut: false })
+  press("c")
+  press("o")
+  expect(forwarded()).toEqual([])
+  press("C", true)
+  expect(forwarded()).toEqual([
+    { type: "replica:canvas:comment-visibility-toggle-requested", nonce: "hub" },
+  ])
+
+  ;(window as Window & { [installed]?: () => void })[installed]?.()
+  press("C", true)
+  expect(forwarded()).toEqual([])
+})
 
 it("binds messages to the registered parent and ignores malformed anchor entries", () => {
   const post = vi.spyOn(window, "postMessage")

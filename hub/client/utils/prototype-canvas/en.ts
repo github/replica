@@ -2,11 +2,13 @@ export const browserDisconnected = "No prototype connected"
 
 export const copy = {
   improvementNotesLoading: "Loading improvement notes…",
-  localCommentsSaved:
-    "Comments stay on this device until a Build with matching content is published and the canvas syncs them to Hub.",
   commentPreparationFailed: "Hub could not prepare this comment.",
   commentRefreshFailed: (detail: string) =>
     `The comment was saved, but Hub could not be refreshed: ${detail}`,
+  commentNotifications: "Comment notifications",
+  dismissCommentNotification: "Dismiss notification",
+  showComments: "Show comments",
+  hideComments: "Hide comments",
   commentLiveUpdatesPaused: "Live updates paused; checking every 30 seconds.",
   mentionSuggestions: "Mention suggestions",
   mentionSuggestionsError: "Mention suggestions are unavailable. Try again.",
