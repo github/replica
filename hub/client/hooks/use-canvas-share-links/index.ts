@@ -176,11 +176,20 @@ export function useShareLinks({
             ...(cursor ? { cursor } : {}),
           })
           if (version !== generation.current || targetIdentity !== liveIdentity.current) return
-          for (const link of page.shareLinks) links.set(link.id, link)
+          const observed = new Map(page.shareLinks.map((link) => [link.id, link]))
+          for (const [id, link] of observed) links.set(id, link)
           cursor = page.nextCursor
           if (cursor) {
             if (cursors.has(cursor)) throw new Error(shareCopy.paginationFailed)
             cursors.add(cursor)
+            // Apply changes to known links without replacing the last complete list.
+            setState((previous) => ({
+              ...previous,
+              links: previous.links.map((link) => observed.get(link.id) ?? link),
+              created: previous.created
+                ? (observed.get(previous.created.id) ?? previous.created)
+                : null,
+            }))
           }
         } while (cursor)
         setState((previous) => ({

@@ -1258,6 +1258,61 @@ describe("useShareLinks()", () => {
     expect(f.fetchMock).toHaveBeenCalledTimes(count)
   })
 
+  it("keeps unavailable link updates from a first page when the next page fails", async () => {
+    const f = fixture()
+    const listed = { ...link, url: `https://reader.example/s/${link.id}` }
+    const recoveryId = "12345678-1234-4234-8234-123456789fed"
+    const recovery = { ...link, id: recoveryId, url: `https://reader.example/s/${recoveryId}` }
+    const cached = [otherLink, listed]
+    f.fetchMock
+      .mockResolvedValueOnce(Response.json(context))
+      .mockResolvedValueOnce(sharePageResponse(cached))
+    await act(async () => f.result.current.open())
+    f.fetchMock
+      .mockResolvedValueOnce(Response.json(recovery))
+      .mockResolvedValueOnce(Response.json({ error: "List unavailable" }, { status: 503 }))
+    await act(async () => {
+      await f.result.current.create(recovery.label, "seven_days")
+    })
+    expect(f.result.current.state).toMatchObject({ links: cached, created: recovery, stale: true })
+
+    const revoking: ShareLink = { ...listed, status: "revoking", viewerCanRevoke: false, url: null }
+    const addressless = { ...recovery, url: null }
+    const nextPage = pendingResponse()
+    const beforeRefresh = f.fetchMock.mock.calls.length
+    f.fetchMock
+      .mockResolvedValueOnce(
+        Response.json({
+          shareLinks: [addressless, revoking],
+          hasMore: true,
+          nextCursor: "next-page",
+        }),
+      )
+      .mockReturnValueOnce(nextPage.promise)
+    let refresh: Promise<void> | undefined
+    await act(async () => {
+      refresh = f.result.current.refresh()
+    })
+    await waitFor(() =>
+      expect(f.fetchMock.mock.calls.at(-1)?.[1].body).toBe(
+        JSON.stringify({ target: context.target, cursor: "next-page" }),
+      ),
+    )
+    const updated = { links: [otherLink, revoking], created: addressless }
+    expect(f.result.current.state).toMatchObject({ ...updated, loading: true })
+
+    const error = "Next page unavailable"
+    await act(async () => {
+      nextPage.finish(Response.json({ error }, { status: 503 }))
+      await refresh
+    })
+    expect(f.result.current.state).toMatchObject({ ...updated, loading: false, stale: true, error })
+    expect(f.fetchMock.mock.calls.slice(beforeRefresh).map(([path]) => path)).toEqual([
+      "/api/hub/share-links/list",
+      "/api/hub/share-links/list",
+    ])
+  })
+
   it("rejects repeated cursors rather than looping or showing a partial list", async () => {
     const f = fixture()
     const page = {
