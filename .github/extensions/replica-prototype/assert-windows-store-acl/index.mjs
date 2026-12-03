@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises"
 import path from "node:path"
 import { runCommand } from "../run-command/index.mjs"
 const checkAcl = Buffer.from(
@@ -5,11 +6,13 @@ const checkAcl = Buffer.from(
 $ErrorActionPreference = 'Stop'
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $trusted = @($user, 'S-1-5-18', 'S-1-5-32-544')
+$creatorOwner = 'S-1-3-0'
 $trustedInstaller = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 # Public ancestors may be traversable, but other users must not be able to replace a store path.
 $unsafeAncestorRights = 0x50000000 -bor [int][Security.AccessControl.FileSystemRights](
   'DeleteSubdirectoriesAndFiles, Delete, ChangePermissions, TakeOwnership, WriteAttributes, WriteExtendedAttributes')
 $childInheritance = [int][Security.AccessControl.AceFlags]'ObjectInherit, ContainerInherit'
+$inheritOnly = [int][Security.AccessControl.AceFlags]::InheritOnly
 function Assert-Acl($item, $private, $code) {
   if ([int]$item.Attributes -band [int][IO.FileAttributes]::ReparsePoint) { exit $code }
   $security = $item.GetAccessControl()
@@ -17,21 +20,23 @@ function Assert-Acl($item, $private, $code) {
   $owner = $descriptor.Owner.Value
   if ($null -eq $descriptor.DiscretionaryAcl -or
       ($owner -notin $trusted -and ($private -or $owner -ne $trustedInstaller))) { exit $code }
-  $inheritsPrivateRules = $false
+  $trustedInheritance = 0
   foreach ($ace in $descriptor.DiscretionaryAcl) {
     if ($ace.AceType -eq [Security.AccessControl.AceType]::AccessDenied) { continue }
     if ($ace.AceType -ne [Security.AccessControl.AceType]::AccessAllowed) { exit $code }
-    if ($ace.SecurityIdentifier.Value -in $trusted) {
-      if (([int]$ace.AceFlags -band $childInheritance) -eq $childInheritance -and $ace.SecurityIdentifier.Value -eq $user) {
-        $inheritsPrivateRules = $true
-      }
+    $principal = $ace.SecurityIdentifier.Value
+    $flags = [int]$ace.AceFlags
+    # CREATOR OWNER applies only to children, whose resolved owner and ACL are checked separately.
+    if ($principal -in $trusted -or
+        ($item.PSIsContainer -and $principal -eq $creatorOwner -and ($flags -band $inheritOnly))) {
+      $trustedInheritance = $trustedInheritance -bor ($flags -band $childInheritance)
       continue
     }
-    if (-not $private -and $ace.SecurityIdentifier.Value -eq $trustedInstaller) { continue }
-    if ($private -or (-not ([int]$ace.AceFlags -band [int][Security.AccessControl.AceFlags]::InheritOnly) -and
+    if (-not $private -and $principal -eq $trustedInstaller) { continue }
+    if ($private -or (-not ($flags -band $inheritOnly) -and
                       ($ace.AccessMask -band $unsafeAncestorRights))) { exit $code }
   }
-  if ($private -and $item.PSIsContainer -and -not $inheritsPrivateRules) { exit $code }
+  if ($private -and $item.PSIsContainer -and $trustedInheritance -ne $childInheritance) { exit $code }
 }
 $directory = Get-Item -LiteralPath $env:REPLICA_CANVAS_ACL_DIRECTORY -Force
 if (-not $directory.PSIsContainer) { exit 3 }
@@ -55,16 +60,18 @@ if ($env:REPLICA_CANVAS_ACL_FILE) {
   "utf16le",
 ).toString("base64")
 export async function assertWindowsStoreAcl(directory, file) {
-  const systemRoot = process.env.SystemRoot
-  if (!systemRoot || !path.isAbsolute(systemRoot))
-    throw new Error("Could not locate Windows PowerShell to verify the canvas credential store.")
+  // Resolve the system installation without trusting environment paths or assuming a boot drive.
+  const systemRoot = await realpath(String.raw`\\?\GLOBALROOT\SystemRoot`)
+  const powershell = path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0")
   const result = await runCommand(
-    path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+    path.join(powershell, "powershell.exe"),
     ["-NoProfile", "-NonInteractive", "-EncodedCommand", checkAcl],
     undefined,
     {
       env: {
-        ...process.env,
+        SystemRoot: systemRoot,
+        WINDIR: systemRoot,
+        PSModulePath: path.join(powershell, "Modules"),
         REPLICA_CANVAS_ACL_DIRECTORY: path.resolve(directory),
         REPLICA_CANVAS_ACL_FILE: file ? path.resolve(file.path) : "",
         REPLICA_CANVAS_ACL_ALLOW_MISSING: file?.allowMissing ? "1" : "0",

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdir, readdir, rm, stat, utimes, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import path from "node:path"
 import { it } from "node:test"
 import { promisify } from "node:util"
@@ -15,7 +16,16 @@ async function setWindowsAcl(target, ...options) {
   await execute("icacls.exe", [target, ...options], { windowsHide: true })
 }
 
-async function makeWindowsDirectoryPrivate(directory) {
+async function createWindowsTestDirectory(t) {
+  const directory = await mkdtemp(path.join(homedir(), "replica-private-store-test-"))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  return directory
+}
+
+async function makeWindowsDirectoryPrivate(
+  directory,
+  grants = (user) => [user, "*S-1-5-18", "*S-1-5-32-544"].map((sid) => `${sid}:(OI)(CI)F`),
+) {
   const { stdout } = await execute(
     "powershell.exe",
     [
@@ -26,9 +36,10 @@ async function makeWindowsDirectoryPrivate(directory) {
     ],
     { windowsHide: true },
   )
-  const trustedSids = [stdout.trim(), "S-1-5-18", "S-1-5-32-544"]
-  await setWindowsAcl(directory, "/grant:r", ...trustedSids.map((sid) => `*${sid}:(OI)(CI)F`))
+  const user = `*${stdout.trim()}`
+  await setWindowsAcl(directory, "/grant", ...grants(user))
   await setWindowsAcl(directory, "/inheritance:r")
+  return user
 }
 
 it("serializes separate processes and recovers a process that died holding the lock", async () => {
@@ -85,10 +96,8 @@ it(
   "reads existing private Windows credentials but refuses a file granting Everyone access",
   { skip: !windows },
   async (t) => {
-    const directory = path.join("storage", "replica-extension-tests", randomUUID())
+    const directory = await createWindowsTestDirectory(t)
     const file = path.join(directory, "credential")
-    t.after(() => rm(directory, { recursive: true, force: true }))
-    await mkdir(directory, { recursive: true })
     await makeWindowsDirectoryPrivate(directory)
     await writeFile(file, JSON.stringify({ paired: true }))
 
@@ -98,25 +107,130 @@ it(
   },
 )
 
+for (const [access, grant] of [
+  ["read access", "R"],
+  ["inherited file access", "(OI)(IO)R"],
+]) {
+  it(
+    `rejects a write before creating a file in a Windows directory granting Everyone ${access}`,
+    { skip: !windows },
+    async (t) => {
+      const directory = await createWindowsTestDirectory(t)
+      await makeWindowsDirectoryPrivate(directory)
+      const store = createPrivateStore(directory)
+      await store.write("credential", { paired: true })
+      assert.deepEqual(await store.read("credential"), { paired: true })
+      await store.remove("credential")
+      await setWindowsAcl(directory, "/grant", `*S-1-1-0:${grant}`)
+      const old = new Date(Date.now() - 60_000)
+      await utimes(directory, old, old)
+      const before = (await stat(directory)).mtimeMs
+
+      await assert.rejects(store.write("credential", { paired: true }), /directory is not private/)
+      assert.deepEqual(await readdir(directory), [])
+      assert.equal((await stat(directory)).mtimeMs, before)
+    },
+  )
+}
+
 it(
-  "rejects a write before creating a file in a Windows directory granting Everyone access",
+  "reads a private Windows credential when only SYSTEM and Administrators inherit access",
   { skip: !windows },
   async (t) => {
-    const directory = path.join("storage", "replica-extension-tests", randomUUID())
-    t.after(() => rm(directory, { recursive: true, force: true }))
-    await mkdir(directory, { recursive: true })
+    const directory = await createWindowsTestDirectory(t)
+    const file = path.join(directory, "credential")
+    await writeFile(file, JSON.stringify({ paired: true }))
+    const user = await makeWindowsDirectoryPrivate(directory, (sid) => [
+      `${sid}:F`,
+      "*S-1-5-18:(OI)(CI)F",
+      "*S-1-5-32-544:(OI)(CI)F",
+    ])
+    // The test user can read this existing file without administrator rights.
+    await setWindowsAcl(file, "/grant", `${user}:F`)
+    await setWindowsAcl(file, "/inheritance:r")
+
+    assert.deepEqual(await createPrivateStore(directory).read("credential"), { paired: true })
+  },
+)
+
+for (const [layout, grants] of [
+  [
+    "separate file and directory inheritance for the current user",
+    (user) => [`${user}:F`, `${user}:(OI)(IO)M`, `${user}:(CI)(IO)F`],
+  ],
+  ["access inherited by the child's owner", (user) => [`${user}:F`, "*S-1-3-0:(OI)(CI)(IO)F"]],
+]) {
+  it(`writes private Windows credentials with ${layout}`, { skip: !windows }, async (t) => {
+    const directory = await createWindowsTestDirectory(t)
+    await makeWindowsDirectoryPrivate(directory, grants)
+    const store = createPrivateStore(directory)
+
+    await store.lock("credential", () => store.write("credential", { paired: true }))
+    assert.deepEqual(await store.read("credential"), { paired: true })
+  })
+}
+
+it(
+  "persists private Windows credentials even with a nonexistent SystemRoot",
+  { skip: !windows },
+  async (t) => {
+    const directory = await createWindowsTestDirectory(t)
     await makeWindowsDirectoryPrivate(directory)
+
+    await execute(process.execPath, [
+      "--input-type=module",
+      "-e",
+      `import assert from "node:assert/strict";
+       import { randomBytes } from "node:crypto";
+       // Node's Windows entropy provider needs the real system path at initialization.
+       randomBytes(16);
+       process.env.SystemRoot = ${JSON.stringify(path.join(directory, "missing-windows-root"))};
+       const { createPrivateStore } = await import(${JSON.stringify(new URL("./index.mjs", import.meta.url).href)});
+       const store = createPrivateStore(${JSON.stringify(directory)});
+       await store.write("credential", { paired: true });
+       assert.deepEqual(await store.read("credential"), { paired: true });`,
+    ])
+  },
+)
+
+it(
+  "writes under a readable Windows ancestor but not one allowing Everyone to delete children",
+  { skip: !windows },
+  async (t) => {
+    const ancestor = await createWindowsTestDirectory(t)
+    await makeWindowsDirectoryPrivate(ancestor)
+    const directory = path.join(ancestor, "store")
     const store = createPrivateStore(directory)
     await store.write("credential", { paired: true })
     assert.deepEqual(await store.read("credential"), { paired: true })
-    await store.remove("credential")
-    await setWindowsAcl(directory, "/grant", "*S-1-1-0:R")
-    const old = new Date(Date.now() - 60_000)
-    await utimes(directory, old, old)
-    const before = (await stat(directory)).mtimeMs
 
+    await setWindowsAcl(ancestor, "/grant", "*S-1-1-0:RX")
+    await store.write("credential", { paired: false })
+    assert.deepEqual(await store.read("credential"), { paired: false })
+    await store.remove("credential")
+
+    await setWindowsAcl(ancestor, "/grant", "*S-1-1-0:(DC)")
     await assert.rejects(store.write("credential", { paired: true }), /directory is not private/)
     assert.deepEqual(await readdir(directory), [])
-    assert.equal((await stat(directory)).mtimeMs, before)
+  },
+)
+
+it(
+  "refuses a credential store reached through a Windows junction",
+  { skip: !windows },
+  async (t) => {
+    const fixture = await createWindowsTestDirectory(t)
+    await makeWindowsDirectoryPrivate(fixture)
+    const parent = path.join(fixture, "parent")
+    const directory = path.join(parent, "store")
+    const record = { paired: true }
+    await createPrivateStore(directory).write("credential", record)
+    const junction = path.join(fixture, "junction")
+    await symlink(parent, junction, "junction")
+
+    const redirected = createPrivateStore(path.join(junction, "store"))
+    await assert.rejects(redirected.read("credential"), /directory is not private/)
+    await assert.rejects(redirected.write("other", record), /directory is not private/)
+    assert.deepEqual(await readdir(directory), ["credential"])
   },
 )
