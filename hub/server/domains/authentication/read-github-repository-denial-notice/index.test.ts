@@ -13,6 +13,12 @@ describe("readGitHubRepositoryDenialNotice()", () => {
     expect(readGitHubRepositoryDenialNotice(notice.value, key)).toEqual({ login: "octocat" })
   })
 
+  it("reads a managed user login with an underscore", () => {
+    const notice = createGitHubRepositoryDenialNotice("mona_octo", key)
+
+    expect(readGitHubRepositoryDenialNotice(notice.value, key)).toEqual({ login: "mona_octo" })
+  })
+
   it("rejects forged, expired, and unrelated notices", () => {
     const valid = createGitHubRepositoryDenialNotice("octocat", key)
     const expired = encryptAuthenticationValue(

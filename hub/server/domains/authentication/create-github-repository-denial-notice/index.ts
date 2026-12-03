@@ -1,8 +1,9 @@
 import { z } from "zod"
 
+import { githubLoginPattern } from "../../../utils/github/constants.ts"
 import { encryptAuthenticationValue } from "../encrypt-authentication-value/index.ts"
 
-const loginSchema = z.string().regex(/^[a-z0-9-]{1,39}$/i)
+const loginSchema = z.string().regex(githubLoginPattern)
 
 export function createGitHubRepositoryDenialNotice(login: string, key: Buffer) {
   const expiresAt = new Date(Date.now() + 10 * 60 * 1_000)
