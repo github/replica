@@ -931,6 +931,7 @@ async function setup(session) {
       ...result.steps.map((step) => `- ${step}`),
       "Next, quit Copilot CLI and start it again in that folder with:",
       `  ${result.command}`,
+      "Its last flag lets every MCP server in that session instruct the agent, so use it only with servers you trust.",
     ].join("\n"),
   )
 }
@@ -3104,14 +3105,17 @@ async function decisionQuestions(session) {
     throw new UsageError(`--limit must be at most ${MAX_QUESTION_LEARNINGS}.`)
   const principal = person(session)
   const { store } = await open(session)
-  const { memories } = await store.recall(context(session, principal), {
+  const { memories, reviewBefore } = await store.recall(context(session, principal), {
     limit,
     budgetChars: QUESTION_BUDGET,
     preview,
   })
   const grants = await store.listGrants(context(session, principal))
+  // Only a preview reports when eligibility may change; a recorded use has already sent the text.
+  const eligibleUntil = reviewBefore ?? undefined
   const result = {
     ...brandCheckQuestions(memories),
+    ...(eligibleUntil ? { eligibleUntil } : {}),
     // Tasks come only from Hub review comments, so only a grant that covers them counts.
     trainingConsent: grants.some(
       ({ grant, activePurposes }) =>

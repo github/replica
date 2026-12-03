@@ -1,23 +1,22 @@
 # DataGridWithFilters
 
-The `DataGridWithFilters` component is a versatile and customizable table component designed to display and manage tabular data efficiently. It supports features such as sorting, filtering, pagination, and selection, making it suitable for a wide range of applications.
+`DataGridWithFilters` is a customizable table component for tabular data. It supports sorting, filtering, pagination, and selection.
 
 ## Features
 
-- **Customizable Columns**: Define the structure and appearance of each column.
-- **Pagination**: Built-in support for paginating large datasets.
-- **Sorting**: Enable sorting on one or multiple columns.
-- **Search**: Quickly find data using the built-in search functionality.
-- **Column filtering**: Apply filters to narrow down the displayed data.
-- **Pagination**: Manage large datasets with built-in pagination controls.
-- **Row Selection**: Support for single or multiple row selections.
-- **Loading State**: Display a loading indicator when data is being fetched or processed.
-- **Empty States**: Customizable messages for empty data scenarios.
-- **Accessibility**: Built with accessibility best practices in mind.
+- Customizable columns: define the structure and appearance of each column.
+- Pagination: built-in pagination controls for large datasets.
+- Sorting: sort on one or multiple columns.
+- Search: find data with the built-in search.
+- Column filtering: apply filters to narrow the displayed data.
+- Row selection: select single or multiple rows.
+- Loading state: show a loading indicator while data is fetched or processed.
+- Empty states: customize messages for empty data.
+- Accessibility: built following accessibility best practices.
 
-## Controlled vs Uncontrolled
+## Controlled and uncontrolled modes
 
-DataGridWithFilters features can be used in both controlled and uncontrolled modes. In controlled mode, the parent component manages the state of features like sorting, filtering, and pagination. In uncontrolled mode, the DataGridWithFilters component manages its own state internally.
+DataGridWithFilters features support both controlled and uncontrolled modes. In controlled mode, the parent component manages the state of features like sorting, filtering, and pagination. In uncontrolled mode, the DataGridWithFilters component manages its own state internally.
 
 ### Pagination
 
@@ -37,7 +36,7 @@ Column filtering can be controlled independently of pagination, though this is n
 
 ## Loading, empty, and no results states
 
-The DataGridWithFilters component provides customizable empty and loading states to enhance the user experience.
+DataGridWithFilters has customizable loading, empty, and no results states.
 
 ### Loading state
 
@@ -51,4 +50,4 @@ When the items array is empty and there are no active search or filters, DataGri
 
 When the items array is empty due to active search or filters, DataGridWithFilters displays a no results state. This can be customized using the `noResultsState` prop, which also accepts an object with `title` and `description` properties.
 
-**If you are prefiltering your data before passing it to DataGridWithFilters, the `emptyState` will be shown whenever the prefiltered data is empty. The `noResultsState` will be shown whenever the prefiltered data is not empty, but the applied filters or search query result in no matching items.**
+**If you prefilter data before passing it to DataGridWithFilters, the grid shows `emptyState` whenever the prefiltered data is empty. It shows `noResultsState` whenever the prefiltered data is not empty but the applied filters or search query match no items.**

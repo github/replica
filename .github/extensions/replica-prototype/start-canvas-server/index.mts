@@ -46,6 +46,7 @@ import type { PreviewProxy } from "../start-preview-proxy/index.mjs"
 import type { AgentCommands } from "../agent-commands/index.mjs"
 import type { PrototypeServerStatus } from "../check-prototype-server/index.mjs"
 import type { ImprovementNotes } from "../improvement-notes/index.mjs"
+import type { MissingPrototypeServer } from "../start-missing-prototype-server/index.mjs"
 import { uuidInputPattern } from "../identity-patterns/index.mjs"
 
 export type CanvasServerOptions = {
@@ -55,7 +56,7 @@ export type CanvasServerOptions = {
   hubOptions?: HubConnectionOptions
   openBrowser?: ShareBrowser
   agentCommands?: AgentCommands
-  setupUrl?: string
+  serverConnection?: MissingPrototypeServer
   controlsDiagnosisDirectory?: string
   commentingDirectory?: string
   prototypeStatus?: () => Promise<PrototypeServerStatus>
@@ -127,7 +128,7 @@ export async function startCanvasServer(
   options: CanvasServerOptions = {},
 ) {
   let context = initialContext
-  let preview: PreviewProxy
+  let preview: PreviewProxy | undefined
   const publishPreferences = createPublishPreferences(options.publishPreferencesDirectory)
   const comments = createCommentStore(initialContext.sessionWorkspacePath)
   const source = await readFile(new URL("../assets/canvas-bridge.js", import.meta.url), "utf8")
@@ -207,7 +208,7 @@ export async function startCanvasServer(
       } catch {
         throw httpError(422, "Start page must be a valid prototype URL or route.")
       }
-      if (url.origin === new URL(context.normalizedUrl).origin) {
+      if (context.normalizedUrl && url.origin === new URL(context.normalizedUrl).origin) {
         if (
           url.username ||
           url.password ||
@@ -258,6 +259,7 @@ export async function startCanvasServer(
     const branchName = status.branch.split("/").at(-1)?.replaceAll(/[-_]+/g, " ").trim()
     const canvasName =
       context.target.branch === publishContext.target.branch &&
+      publishContext.normalizedUrl &&
       publishContext.name !== new URL(publishContext.normalizedUrl).hostname
         ? publishContext.name
         : null
@@ -390,7 +392,7 @@ export async function startCanvasServer(
       await routeRequest(
         request,
         response,
-        { ...context, previewUrl: preview.url },
+        { ...context, previewUrl: preview?.url },
         session,
         token,
         documentToken,
@@ -447,40 +449,56 @@ export async function startCanvasServer(
   }
 
   const url = `http://127.0.0.1:${address.port}/?document=${documentToken}`
-  function connectPreview(current: CanvasContext) {
+  function connectPreview(prototypeUrl: string) {
     return startPreviewProxy({
-      prototypeUrl: current.normalizedUrl,
+      prototypeUrl,
       parentOrigin: new URL(url).origin,
       source,
     })
   }
-  let previewUpdate = Promise.resolve()
+  let previewUpdate = Promise.resolve(true)
   try {
-    preview = await connectPreview(context)
+    if (context.normalizedUrl) preview = await connectPreview(context.normalizedUrl)
   } catch (error) {
     await closeServer(server)
     throw error
   }
   return {
     url,
-    setContext(nextContext: CanvasContext) {
+    setContext(
+      nextContext: CanvasContext,
+      transition?: { save?: () => Promise<void>; commit: () => boolean },
+    ) {
       // Each caller receives its own failure; a failed transition must not block later retries.
       previewUpdate = previewUpdate
         .catch(() => {})
         .then(async () => {
-          const upstream = new URL(nextContext.normalizedUrl)
-          if (upstream.username || upstream.password)
+          const upstream = nextContext.normalizedUrl ? new URL(nextContext.normalizedUrl) : null
+          if (upstream && (upstream.username || upstream.password))
             throw new Error("Replica preview requires an unauthenticated loopback prototype URL.")
-          let previous
-          if (upstream.origin !== new URL(context.normalizedUrl).origin) {
-            const nextPreview = await connectPreview(nextContext)
-            previous = preview
-            preview = nextPreview
+          const previous = preview
+          const origin = context.normalizedUrl ? new URL(context.normalizedUrl).origin : undefined
+          const nextPreview =
+            upstream?.origin === origin
+              ? previous
+              : upstream
+                ? await connectPreview(upstream.href)
+                : undefined
+          let committed = false
+          try {
+            // Validate the replacement proxy before changing the saved connection.
+            await transition?.save?.()
+            committed = transition?.commit() ?? true
+          } finally {
+            if (!committed && nextPreview !== previous) await nextPreview?.close()
           }
+          if (!committed) return false
           options.agentCommands?.close()
           context = nextContext
+          preview = nextPreview
           hubConnection.invalidate()
-          await previous?.close()
+          if (previous !== nextPreview) await previous?.close()
+          return true
         })
       return previewUpdate
     },
@@ -500,10 +518,10 @@ export async function startCanvasServer(
     close: async () => {
       options.agentCommands?.close()
       try {
-        await previewUpdate
+        await previewUpdate.catch(() => {})
       } finally {
         try {
-          await preview.close()
+          await preview?.close()
         } finally {
           await closeServer(server)
         }
@@ -515,7 +533,7 @@ export async function startCanvasServer(
 async function routeRequest(
   request: IncomingMessage,
   response: ServerResponse,
-  context: CanvasContext & { previewUrl: string },
+  context: CanvasContext & { previewUrl?: string },
   session: PublishSession,
   token: string,
   documentToken: string,
@@ -543,7 +561,10 @@ async function routeRequest(
     ) {
       throw httpError(403, "Invalid canvas document token.")
     }
-    sendHtml(response, renderCanvasHtml(context, token, options.setupUrl))
+    sendHtml(
+      response,
+      renderCanvasHtml({ ...context, monitorPrototype: Boolean(options.prototypeStatus) }, token),
+    )
     return
   }
   if (request.method === "GET" && ASSET_PATHS.has(requestUrl.pathname)) {
@@ -551,12 +572,50 @@ async function routeRequest(
     if (asset) await sendAsset(response, asset)
     return
   }
-  if (request.method === "GET" && requestUrl.pathname === "/api/state") {
+  if (request.method === "GET" && requestUrl.pathname === "/api/state" && context.normalizedUrl) {
     sendJson(response, 200, await getPrototypeState(await currentCanvasContext(context)))
     return
   }
 
   requireToken(request, token)
+  if (
+    request.method === "GET" &&
+    requestUrl.pathname === "/api/prototype/status" &&
+    options.prototypeStatus
+  ) {
+    sendJson(response, 200, await options.prototypeStatus())
+    return
+  }
+  const serverConnection = options.serverConnection
+  if (serverConnection && request.method === "GET") {
+    if (requestUrl.pathname === "/api/server/status") {
+      sendJson(response, 200, serverConnection.status())
+      return
+    }
+    if (requestUrl.pathname === "/api/servers") {
+      sendJson(response, 200, await serverConnection.request("/servers"))
+      return
+    }
+  }
+  if (
+    serverConnection &&
+    request.method === "POST" &&
+    ["/api/server/start", "/api/server/connect"].includes(requestUrl.pathname)
+  ) {
+    if (context.normalizedUrl) throw httpError(409, "This canvas already has a connected server.")
+    const body = await readJson(request)
+    if (requestUrl.pathname === "/api/server/start") {
+      if (typeof body.script !== "string") throw httpError(422, "Choose a dev server script.")
+      await serverConnection.request(`/start?script=${encodeURIComponent(body.script)}`, "POST")
+    } else {
+      if (typeof body.url !== "string") throw httpError(422, "Choose a running server.")
+      await serverConnection.request(`/connect?url=${encodeURIComponent(body.url)}`, "POST")
+    }
+    sendJson(response, 200, { connected: true })
+    return
+  }
+  if (!context.normalizedUrl) throw httpError(409, "Connect to a prototype server first.")
+
   if (requestUrl.pathname === "/api/hub/events" && request.method === "GET") {
     throw httpError(501, "Live review updates have not been built for the new Hub.")
   }
@@ -662,14 +721,6 @@ async function routeRequest(
         directory: options.commentingDirectory,
       }),
     )
-    return
-  }
-  if (
-    request.method === "GET" &&
-    requestUrl.pathname === "/api/prototype/status" &&
-    options.prototypeStatus
-  ) {
-    sendJson(response, 200, await options.prototypeStatus())
     return
   }
   if (
@@ -894,13 +945,25 @@ async function routeRequest(
         sendJson(response, 200, { comments: [comment] })
         return
       }
-      const suffix = operation ? `/${operation}${content ? `/${content}` : ""}` : ""
+      let suffix = operation ? `/${operation}${content ? `/${content}` : ""}` : ""
+      let hubBody = body
+      if (operation === "reactions" && method === "DELETE") {
+        const activityVersion = readHubObject(body?.review_comment_reaction)?.activity_version
+        if (
+          typeof activityVersion !== "number" ||
+          !Number.isSafeInteger(activityVersion) ||
+          activityVersion < 1
+        )
+          throw httpError(400, "Reaction removal needs the thread's activity version.")
+        suffix += `?activity_version=${activityVersion}`
+        hubBody = undefined
+      }
       sendJson(
         response,
         200,
         await hub.request(`${await reviewPath(hub)}/${id}${suffix}`, {
           method,
-          body,
+          body: hubBody,
           interactive: operation !== "read" || method === "DELETE",
         }),
       )

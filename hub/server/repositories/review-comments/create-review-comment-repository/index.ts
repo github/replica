@@ -6,6 +6,7 @@ import {
 } from "../collaboration-queries/index.ts"
 import type { CollaborationThread } from "../collaboration-queries/index.ts"
 import type { ReviewPersistenceFailure, ReviewPersistenceResult } from "../types.ts"
+import { maximumPrototypeReviewActivity, maximumPrototypeReviewComments } from "../constants.ts"
 
 type Database = Pick<PrismaClient, "$transaction" | "repository">
 type Transaction = Prisma.TransactionClient
@@ -89,6 +90,59 @@ async function advanceThread(
   return updated.count === 1
 }
 
+function countPrototypeComments(
+  transaction: Transaction,
+  repositoryId: string,
+  prototypeId: string,
+) {
+  return transaction.reviewComment.count({ where: { thread: { repositoryId, prototypeId } } })
+}
+
+async function countPrototypeActivity(
+  transaction: Transaction,
+  repositoryId: string,
+  prototypeId: string,
+) {
+  const where = { thread: { repositoryId, prototypeId } }
+  const resolutions = await transaction.reviewThreadResolutionEvent.count({ where })
+  const reactions = await transaction.reviewReaction.count({ where: { comment: where } })
+  return resolutions + reactions
+}
+
+async function lockPrototype(transaction: Transaction, prototypeId: string) {
+  // The row lock queues additions per prototype; serializable retries recount after a stale snapshot.
+  // NO KEY UPDATE still lets Build and share-link inserts check their prototype foreign key.
+  await transaction.$queryRaw`
+    SELECT "id" FROM "prototypes" WHERE "id" = ${prototypeId}::uuid FOR NO KEY UPDATE
+  `
+}
+
+async function lockPrototypeForMutation(transaction: Transaction, input: Mutation) {
+  await lockPrototype(transaction, input.prototypeId)
+  // The session can expire while this lock waits, so authority is read again before writing.
+  return input.authorize(transaction)
+}
+
+async function checkCommentCapacity(
+  transaction: Transaction,
+  input: Mutation,
+  repository: Repository,
+) {
+  if (!(await lockPrototypeForMutation(transaction, input))) return "session_invalid" as const
+  const count = await countPrototypeComments(transaction, repository.id, input.prototypeId)
+  return count < maximumPrototypeReviewComments ? null : ("collection_full" as const)
+}
+
+async function checkActivityCapacity(
+  transaction: Transaction,
+  input: Mutation,
+  repository: Repository,
+) {
+  if (!(await lockPrototypeForMutation(transaction, input))) return "session_invalid" as const
+  const count = await countPrototypeActivity(transaction, repository.id, input.prototypeId)
+  return count < maximumPrototypeReviewActivity ? null : ("activity_full" as const)
+}
+
 export function createReviewCommentRepository(database: Database) {
   function mutate(
     input: Mutation,
@@ -135,10 +189,15 @@ export function createReviewCommentRepository(database: Database) {
             select: { id: true },
           })
           if (!prototype) return failure("prototype_not_found")
+          const count = await countPrototypeComments(transaction, repositoryId, prototypeId)
+          if (count > maximumPrototypeReviewComments) return failure("collection_too_large")
+          const activity = await countPrototypeActivity(transaction, repositoryId, prototypeId)
+          if (activity > maximumPrototypeReviewActivity) return failure("activity_too_large")
           const threads = await transaction.reviewThread.findMany({
             where: { repositoryId, prototypeId },
             include: collaborationInclude(viewerId),
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            take: maximumPrototypeReviewComments,
           })
           return success({ repository, threads })
         },
@@ -171,6 +230,8 @@ export function createReviewCommentRepository(database: Database) {
           select: { id: true },
         })
         if (!build) return failure("build_not_found")
+        const unavailable = await checkCommentCapacity(transaction, input, repository)
+        if (unavailable) return failure(unavailable)
         const thread = await transaction.reviewThread.create({
           data: {
             repositoryId: repository.id,
@@ -198,6 +259,8 @@ export function createReviewCommentRepository(database: Database) {
         if (!root) return failure("thread_not_found")
         if (root.deletedAt) return failure("thread_deleted")
         if (root.thread.resolvedAt) return failure("thread_closed")
+        const unavailable = await checkCommentCapacity(transaction, input, repository)
+        if (unavailable) return failure(unavailable)
         if (!(await advanceThread(transaction, root.thread))) return failure("conflict")
         const comment = await transaction.reviewComment.create({
           data: {
@@ -280,6 +343,8 @@ export function createReviewCommentRepository(database: Database) {
         if (root.deletedAt) return failure("thread_deleted")
         let version = root.thread.collaborationVersion
         if (input.resolved !== Boolean(root.thread.resolvedAt)) {
+          const unavailable = await checkActivityCapacity(transaction, input, repository)
+          if (unavailable) return failure(unavailable)
           const occurredAt = new Date()
           const changed = await advanceThread(transaction, root.thread, {
             resolvedAt: input.resolved ? occurredAt : null,
@@ -328,6 +393,10 @@ export function createReviewCommentRepository(database: Database) {
         })
         let version = comment.thread.collaborationVersion
         if (input.add === Boolean(existing)) return success({ id: comment.threadId, version })
+        if (input.add) {
+          const unavailable = await checkActivityCapacity(transaction, input, repository)
+          if (unavailable) return failure(unavailable)
+        }
         // Reactions change review activity without changing the source snapshot.
         if (
           version !== input.activityVersion ||

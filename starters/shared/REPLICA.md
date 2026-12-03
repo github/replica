@@ -4,7 +4,9 @@ Use the app's README for its run commands, framework and examples. Follow [agent
 
 ## Connect the Replica canvas
 
-Open the actual running prototype URL in the Replica canvas. Its installed extension connects ordinary Vite dev/preview and static HTML servers through a separate local preview origin. Multiple previews get independent proxies; closing one does not stop any prototype server or another preview.
+Run `npm run dev` in this checkout, then choose its running server in the Replica canvas. Minimal and CoreAI dev servers register for discovery on Windows, macOS, and Linux. If your server is not listed, open its printed URL explicitly.
+
+The installed extension connects ordinary Vite dev/preview and static HTML servers through a separate local preview origin. Multiple previews get independent proxies; closing one does not stop any prototype server or another preview.
 
 Options use public JSON definitions. The Copilot plugin supplies local integration, while Hub supplies retained Build integration and authorization.
 
@@ -38,6 +40,23 @@ If the canvas is still missing after enabling both, ask the user to start a fres
 
 If the host lacks canvas support or Copilot plugin management, report the limitation and use the supported local preview workflow. If an available Replica canvas fails to open after the documented connection checks, disclose the runtime blocker and use a browser preview. Browser fallback does not bypass plugin setup, pending approval or a required fresh session. This preflight does not authorize plugin installation, updates, source migration, Hub approval or publication. Skills that exclude setup, such as `review-hub-feedback`, keep their own rules and report a missing canvas as a blocker instead.
 
+## Prepare local learning
+
+Include local learning in normal setup for new and existing prototype repositories. Preserve existing stores and consent. Reuse an existing local or hosted learning connection; do not silently replace a configured provider or re-enable learning the user disabled.
+
+Before preparing a new local connection, offer [Hub's learning connection](#connect-an-agent-to-hub) if this repository already has a verified Hub connection. Continue with local learning when Hub is absent, unsupported, or declined.
+
+The startup script above prepares the canvas and app dependencies, not the learning runtime. The learning package is not published yet and needs a separate Replica checkout. The agent carries out these steps as part of setup:
+
+1. Reuse a compatible Replica checkout when available. Otherwise, obtain approval to fetch a pinned Replica revision into a user-controlled folder and install its learning dependencies. Record the runtime path and full commit SHA in the setup handoff. Do not assume the canvas plugin includes the runtime.
+2. Follow [Connect an agent](https://github.com/github/replica/blob/main/packages/learning/README.md#connect-an-agent) from that revision. Run `node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup` in the prototype checkout when no learning connection is configured. Keep the machine-specific config and learning data in the Git-ignored `.replica/` directory.
+3. Connect the server through the agent host's supported setup. For Copilot CLI, use the printed start command, including `--allow-all-mcp-server-instructions`. That flag applies to every MCP server in the session. If a fresh session is required, include the command and remaining work in the normal setup handoff.
+4. Verify that `get_guidance` succeeds in the actual agent session; an empty learning list is valid. Writing a config file or installing dependencies does not prove that the connection is active.
+
+Let the server request the person's consent before saving or analyzing chats. Explain that the default store is local, but labeling and scoring use GitHub Copilot and its usage allowance. People still decide which suggestions to accept. Do not grant consent or accept suggestions for them.
+
+If the runtime, sign-in or host connection is unavailable, explain the specific blocker and recovery step without blocking ordinary prototyping. Report setup and connection separately from consent. An explicit opt-out is not a setup failure.
+
 ## Connect to Hub
 
 Repository maintainers can merge this `.github/replica.json` into the repository's default branch, replacing the example with their Hub origin:
@@ -54,6 +73,18 @@ Repository maintainers can merge this `.github/replica.json` into the repository
 Keep `.github/github-app.yml` for Copilot app behavior; it needs no Hub keys or connection scripts. The canvas reads Replica configuration from the origin repository's default branch through authenticated `gh`, not from local prototype edits. The repository must already be installed in Hub.
 
 Authors open a running local prototype in the canvas and approve the displayed repository and code in their browser; no Hub URL entry, prototype commit, push or registration is required for pairing. The machine-local connection is then reused across branches and sessions, renewing until revoked or inactive for 30 days.
+
+### Connect an agent to Hub
+
+Canvas pairing does not connect the agent to Hub's learning MCP server. When this repository already has a verified Hub connection, recommend connecting the agent so it can use the repository's accepted learnings and report which ones it applied. Do not repeat the offer when already connected or declined.
+
+1. Open the repository's **Learnings** page in the connected Hub and choose **Connect an agent**. Hosted MCP is available only for GitHub-backed repositories. For local-only repositories, keep using local learning.
+2. With the user's agreement, add the exact MCP configuration shown on that page through the agent host's supported setup. Do not infer the endpoint from a Hub URL or reuse canvas credentials. Let the person complete the separate browser sign-in and approval.
+3. Verify that `get_guidance` succeeds for the intended repository. Confirm which connection to use before switching from local learning, and preserve the local store. Connecting to Hub does not migrate local history or consent.
+
+Hub accepts Pick & Polish notes through `submit_session`, not surrounding conversations. A repository administrator must enable note learning in **Learning settings** first; connection approval alone does not enable it. Follow the [Hub agent-connection guide](https://github.com/github/replica/blob/main/hub/docs/learning-foundation.md#agent-connections) for the hosted flow.
+
+If connection is declined or unavailable, leave the current learning setup intact and continue prototyping. Do not create or configure a Hub just to enable local learning.
 
 ## Publish the prototype
 

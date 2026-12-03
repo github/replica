@@ -183,6 +183,19 @@ describe("LearningsPage()", () => {
     expect(screen.queryByRole("button", { name: /learning/ })).not.toBeInTheDocument()
   })
 
+  it("shows an outcome's before and after screenshots beside its result", () => {
+    renderPage(Active.args!.data!)
+    const outcomes = screen.getByRole("region", { name: "Observed outcomes" })
+
+    expect(
+      within(outcomes).getByRole("img", { name: "Before screenshot of Checkout, Build 12" }),
+    ).toHaveAttribute("src", "/prototype-preview/templates/default.png")
+    expect(
+      within(outcomes).getByRole("img", { name: "After screenshot of Checkout, Build 12" }),
+    ).toHaveAttribute("src", "/prototype-preview/templates/field-notes.png")
+    expect(within(outcomes).getAllByRole("img")).toHaveLength(2)
+  })
+
   it("separates conflicting evidence and lists the guidance a suggestion replaces", () => {
     renderPage(SuggestionWithOpposingEvidence.args!.data!)
     const support = screen.getByRole("region", { name: "Supporting evidence" })

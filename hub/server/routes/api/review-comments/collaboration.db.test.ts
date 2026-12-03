@@ -279,9 +279,13 @@ describe("saved review collaboration", () => {
     const reactions = await inboxPage(await request(base, author.token, inbox))
     expect(reactions.notifications).toHaveLength(1)
     expect(reactions.notifications[0]).toMatchObject({ kind: "reaction", reactionContent: "heart" })
-    await request(base, owner.token, `${path}/${root.id}/reactions/heart`, "DELETE", {
-      review_comment_reaction: { activity_version: added.activityVersion },
-    })
+    const removed = await request(
+      base,
+      owner.token,
+      `${path}/${root.id}/reactions/heart?activity_version=${added.activityVersion}`,
+      "DELETE",
+    )
+    expect(removed.status).toBe(200)
     expect((await inboxPage(await request(base, author.token, inbox))).unreadCount).toBe(0)
     const markedUnread = await request(base, owner.token, `${path}/${root.id}/read`, "DELETE")
     expect(first(await reviewComments(markedUnread)).viewerLastSeenActivityVersion).toBeNull()

@@ -92,6 +92,39 @@ export async function processDecisionTrainingJob(
         })
         return { terminal: true, job: failed }
       }
+      if (
+        job.state === "QUEUED" &&
+        (await dependencies.store.isTasksetRevoked?.({
+          repositoryId: job.repositoryId,
+          exportId: job.trainingExportId,
+          grantId: job.consentGrantId,
+          evidenceDigest: job.evidenceDigest,
+          tasksetDigest: job.tasksetDigest,
+        }))
+      ) {
+        // Credits are released only while the job is still unclaimed, so no attempt can submit it.
+        const cancelled = await dependencies.store.updateJobState({
+          jobId: job.id,
+          state: "CANCELLED",
+          expectedStates: ["QUEUED"],
+          failureCode: "deletion_revoked",
+          zeroUsage: true,
+          ...(job.requestedByMembershipId
+            ? {
+                audit: {
+                  actorMembershipId: job.requestedByMembershipId,
+                  outcome: "cancelled" as const,
+                  reason: "deletion_revoked",
+                  repositoryId: job.repositoryId,
+                },
+              }
+            : {}),
+        })
+        return {
+          terminal: ["SUCCEEDED", "FAILED", "CANCELLED"].includes(cancelled.state),
+          job: cancelled,
+        }
+      }
       try {
         let current = job
         if (job.state === "QUEUED") {

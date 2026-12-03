@@ -8,7 +8,7 @@ See the [extension guide](../../.github/extensions/replica-prototype/README.md) 
 
 ## Connect and revoke
 
-Select **Connect to the Hub** in the Replica canvas. Sign in if Hub asks, then confirm that the repository and ten-character code match the canvas. The link returns to the same approval after sign-in; sign-in alone never approves it. The code expires after ten minutes and can be consumed only once.
+Select **Connect to the Hub** in the Replica canvas. Sign in if Hub asks, then confirm that the repository and ten-character code match the canvas. The link returns to the same approval after sign-in; sign-in alone never approves it. The code expires after ten minutes and can be consumed only once. GitHub accounts can approve with any valid login, including Enterprise Managed User logins with an underscore and enterprise shortcode.
 
 Starting a pairing always succeeds, so it cannot reveal which repositories Hub tracks. Its audit event still belongs to a tracked repository's audit history. Hub resolves the repository when the signed-in user opens the approval, shows the same not-available page whether the repository is untracked or unreadable, and checks access again when the extension claims, uses, or renews the connection. In local development, sign in as the fixed local developer and start the canvas from its matching checkout under `.local/prototypes/`. Hub pairs the checkout as `local/<directory-name>`. A paired repository need not have a discovered branch.
 
@@ -36,7 +36,7 @@ The extension reads and saves review conversations with its connection token, un
 | `PATCH`, `DELETE prototypes/:prototypeId/review_comments/:commentId` | Edits or soft-deletes the viewer's own message |
 | `POST prototypes/:prototypeId/review_comments/:threadId/replies` | Replies to an open thread |
 | `POST`, `DELETE …/review_comments/:threadId/resolution` and `…/read` | Resolves or reopens a thread, and marks it read or unread |
-| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content` | Adds or removes the viewer's reaction |
+| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content?activity_version=N` | Adds or removes the viewer's reaction; removal also accepts the version in a `review_comment_reaction` body |
 | `GET prototypes/:prototypeId/review_comments/:threadId/thread` | One thread with replies paged by `pageSize` (up to 200) and an opaque `cursor` |
 | `GET prototypes/:prototypeId/mention_candidates` | People who can be mentioned, filtered by an optional `q` login prefix |
 | `GET review_comments` | Every thread in the repository, each record with its prototype |
@@ -86,6 +86,8 @@ Prototypes serve `public/controls.replica.json`. The extension injects the share
 
 Controls must report connection, validation, and binding errors. A healthy connection does not prove that a control changes the intended interface; inspect the result. URL values must not include credentials, private Hub addresses, or another prototype's saved state.
 
+The canvas saves ordinary Options overrides in the prototype URL, not in the private preview address. It excludes `initial: "app"` values from URLs and share links, even if an old URL contains them. Wait for Options to load before sharing settings, and reconnect if saved settings cannot be read. **Reset all options** removes URL overrides before the app can navigate during a reset.
+
 Shared source stays under `client/utils/prototype-controls/`. See [Controls development](prototype-controls.md) for schema generation and generated-file checks.
 
 ## Learning recall
@@ -124,6 +126,10 @@ The old Canvas live-update connection has been removed. The sidebar keeps its ex
 
 ## Self-contained local preview
 
+The canvas opens its preview shell even when there is no dev server. It lists servers discovered in the current checkout, offers **Scan again** when discovery fails, and offers **Start dev server** only when a supported script is available. The user must select **Start dev server** before the extension can run repository code. The same panel shows the preview once connected and returns to server selection if the server stops.
+
+Saved preview URLs are scoped to a Copilot session workspace and checkout. A new panel restores a saved URL only when discovery finds the same origin in that checkout. An unverified saved URL is not opened and does not replace the saved connection. An explicit URL bypasses discovery, takes precedence over a saved URL, and can open a running preview from another worktree. See the [extension guide](../../.github/extensions/replica-prototype/README.md#open) for discovery limits and recovery steps.
+
 Open only an authorized, unauthenticated local prototype. Each panel uses its own local proxy to inject the preview bridge. Closing a panel stops only resources that panel owns; it must not stop a server the user started.
 
 The iframe has a separate origin from the canvas. Do not forward cookies, authorization headers, Hub credentials, or canvas tokens to the prototype. Do not copy browser storage, relax framing restrictions, bypass TLS checks, or accept messages from an unverified origin.
@@ -132,7 +138,7 @@ Use the existing browser workflow for rendered checks. Source and jsdom tests do
 
 ## Contributor workflow
 
-Frontend source stays under `client/application/prototype-canvas/`, with its startup code in `application/start-prototype-canvas/` and preview bridge in `application/prototype-preview-bridge/`. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
+Frontend source stays under `client/application/prototype-canvas/`, with startup code in `application/start-prototype-canvas/` and the preview bridge in `application/prototype-preview-bridge/`. The **Prototype canvas / Server connection** stories use the real preview shell with isolated fixtures for discovery, startup, and unverified saved previews. The **Prototype canvas / Preview frame** story shows the health-check alert while the preview stays open. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
 
 Extension commands and local servers live under `.github/extensions/replica-prototype/`. Edit their TypeScript `.mts` files, then regenerate the committed `.mjs` files. Installed users run those generated files without installing Hub's dependencies.
 

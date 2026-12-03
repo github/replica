@@ -42,10 +42,10 @@ Hub also refuses to start while its own hostname is a generated `azurecontainera
 
 While exports are on, every new hosted link is an export. The **Share links** page, permissions and audit records are the same as for other hosted links.
 
-- **Eligible Builds.** Only a successful Build that Hub's [private prototype service](build-previews.md#private-prototype-service) already serves can be exported, because its files were built for, and verified against, that service's mount. Every other Build shows "This Build can't be shared publicly". The worker checks this again before it copies anything.
-- **Passwords.** A link can have an optional password of at least 8 characters, set at creation and later replaced or removed from the link's **Password** control. Hub saves only a scrypt hash and writes that hash to the export. It never stores, logs or exports the plaintext. Changing or removing a password ends existing password sessions.
-- **Expiry.** The deadline is fixed at creation and can never be extended. Create a new link instead.
-- **Sharing the address.** After the link opens, the address bar shows the Build's mount, which works only in that browser. The page reminds users to share the `/s/` link instead, and the reader asks anyone who opens a copied mount address elsewhere to use the share link.
+- Only a successful Build that Hub's [private prototype service](build-previews.md#private-prototype-service) already serves can be exported, because its files were built for, and verified against, that service's mount. Every other Build shows "This Build can't be shared publicly". The worker checks this again before it copies anything.
+- A link can have an optional password of at least 8 characters, set at creation and later replaced or removed from the link's **Password** control. Hub saves only a scrypt hash and writes that hash to the export. It never stores, logs or exports the plaintext. Changing or removing a password ends existing password sessions.
+- The expiry deadline is fixed at creation and can never be extended. To give more time, create a new link.
+- After the link opens, the address bar shows the Build's mount, which works only in that browser. The page reminds users to share the `/s/` link instead, and the reader asks anyone who opens a copied mount address elsewhere to use the share link.
 
 ### Export states
 

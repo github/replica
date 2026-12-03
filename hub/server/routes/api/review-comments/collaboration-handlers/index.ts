@@ -1,24 +1,20 @@
-import type { Request, RequestHandler } from "express"
+import type { Request } from "express"
 import { z } from "zod"
 
 import { reviewReactionContents } from "../../../../domains/review-comments/types.ts"
 import type { ReviewMutationScope } from "../../../../domains/review-comments/types.ts"
 import type { CurrentSessionDependencies } from "../../auth/types.ts"
 import type { ReviewRouteDependencies } from "../../product/types.ts"
+import { handleReviewRequest } from "../handle-review-request/index.ts"
 import { presentReviewThreadComments } from "../present-review-thread-comments/index.ts"
 import { readReviewIdentifiers } from "../read-review-identifiers/index.ts"
-import { readReviewSession } from "../read-review-session/index.ts"
-import { requireReviewAccess } from "../require-review-access/index.ts"
-import { respondReviewError } from "../respond-review-error/index.ts"
 
 const version = z.number().int().positive().max(2_147_483_647)
 const content = z.enum(reviewReactionContents)
 const reactionAdd = z.strictObject({
   review_comment_reaction: z.strictObject({ content, activity_version: version }),
 })
-const reactionRemove = z.strictObject({
-  review_comment_reaction: z.strictObject({ activity_version: version }),
-})
+const reactionRemove = z.strictObject({ activity_version: z.coerce.number().pipe(version) })
 const readVersion = z.strictObject({
   review_thread_read: z.strictObject({ activity_version: version }),
 })
@@ -36,59 +32,8 @@ export function createCollaborationHandlers(
   function handle<Result>(
     permission: "view" | "change",
     run: (input: ReviewMutationScope, request: Request) => Promise<Result | null>,
-  ): RequestHandler {
-    return async (request, response, next) => {
-      try {
-        const actor = await readReviewSession(request, session)
-        if (!actor) {
-          response.status(401).json({ error: "Sign in to continue." })
-          return
-        }
-        const identifiers = readReviewIdentifiers(request, ["repositoryId", "prototypeId"])
-        if (!identifiers) {
-          response.status(400).json({ error: "Enter a valid review address." })
-          return
-        }
-        if (
-          !(await requireReviewAccess(
-            response,
-            review,
-            identifiers.repositoryId,
-            actor,
-            permission,
-          ))
-        )
-          return
-        const result = await run(
-          { ...identifiers, sessionDigest: actor.sessionDigest, actor },
-          request,
-        )
-        if (result === null) {
-          response.status(400).json({ error: "The review request is invalid." })
-          return
-        }
-        if (permission === "view") {
-          const current = await readReviewSession(request, session)
-          if (!current || current.userId !== actor.userId) {
-            response.status(401).json({ error: "Sign in to continue." })
-            return
-          }
-          if (
-            !(await requireReviewAccess(
-              response,
-              review,
-              identifiers.repositoryId,
-              current,
-              "view",
-            ))
-          )
-            return
-        }
-        response.json(result)
-      } catch (error) {
-        if (!respondReviewError(error, response)) next(error)
-      }
-    }
+  ) {
+    return handleReviewRequest(session, review, permission, run)
   }
 
   function react(add: boolean) {
@@ -96,9 +41,10 @@ export function createCollaborationHandlers(
       const identifiers = readReviewIdentifiers(request, ["commentId"])
       const parsed = add
         ? reactionAdd.safeParse(request.body)
-        : reactionRemove.safeParse(request.body)
+        : reactionRemove.safeParse(request.query)
       if (!identifiers || !parsed.success) return null
-      const reaction = parsed.data.review_comment_reaction
+      const reaction =
+        "review_comment_reaction" in parsed.data ? parsed.data.review_comment_reaction : parsed.data
       const choice = content.safeParse(
         "content" in reaction ? reaction.content : request.params.content,
       )

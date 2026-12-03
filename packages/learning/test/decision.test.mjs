@@ -407,6 +407,20 @@ describe("replica-learning decision", () => {
     assert.match(anonymous.stderr, /--by github:<login>/)
     const before = await consent()
     assert.equal(before.trainingConsent, false)
+    assert.equal(before.eligibleUntil, undefined)
+    // An instruction grant ending later is a time the asked-about learnings may stop applying.
+    await ok(repo, [
+      "grants",
+      "add",
+      "--purpose",
+      "instruction",
+      "--basis",
+      "The team agreed to apply its learnings until the review ends.",
+      "--expires",
+      "2099-01-01T00:00:00Z",
+      ...by,
+    ])
+    assert.equal((await consent()).eligibleUntil, "2099-01-01T00:00:00.000000Z")
     assert.deepEqual(Object.keys(before.questions), [learningId, "most_clearly_broken", "severity"])
     const attributed = (await ok(repo, ["decision", "questions", ...by, "--json"])).json()
     assert.deepEqual(attributed.questions, before.questions)
