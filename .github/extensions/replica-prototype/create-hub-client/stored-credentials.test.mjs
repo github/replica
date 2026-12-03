@@ -38,6 +38,8 @@ it("rejects malformed stored credentials before using a repository connection", 
       await store.write(file, value)
       await assert.rejects(client.connectionKey(repository), /Invalid stored canvas credentials/)
     }
+    // Keep the valid fixture current after the Windows ACL checks above.
+    credential.expiresAt = new Date(Date.now() + 60_000).toISOString()
     await store.write(file, credential)
     assert.equal(
       await client.connectionKey(repository),
