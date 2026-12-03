@@ -254,9 +254,9 @@ export const SharedFromAnotherRepository: Story = {
       library: showing({
         ...activeDetail,
         id: "mem_shared",
-        title: "Use serif fonts consistently for headings",
-        guidance: "Use serif fonts consistently for headings.",
-        source: "github/design-guidelines",
+        title: "Use the brand serif for headings",
+        guidance: "Set every heading in the Clover House serif so pages match the brand.",
+        source: "github/clover-house-brand",
         facts: [
           "Shared by @mona on October 7, 2026",
           "Agents in this repository don't get shared learnings yet.",
