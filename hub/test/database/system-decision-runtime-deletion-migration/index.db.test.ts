@@ -8,8 +8,8 @@ import pg from "pg"
 import { describe, expect, it } from "vitest"
 
 const timeoutMs = 180_000
-// Last migration at the exact base, 8035537149affd7a50a6c069e6e6b66329211da0.
-const baseMigration = "20261202190000_hub_session_replacement"
+// Last migration at the exact base, cb1d129eaeff0ef7cf5e855dc1070e8043f623c6.
+const baseMigration = "20261202233000_canvas_improvement_notes"
 
 describe("system decision runtime deletion migration", () => {
   it(
