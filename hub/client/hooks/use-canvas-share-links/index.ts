@@ -17,6 +17,10 @@ const initial: SharingState = {
   created: null,
 }
 
+function readerOriginChanged(error: unknown) {
+  return error instanceof Error && "code" in error && error.code === "share_reader_origin_changed"
+}
+
 export function useShareLinks({
   token,
   hubStatus,
@@ -125,33 +129,39 @@ export function useShareLinks({
     [token],
   )
 
-  /** Invalidates pending reads as well as remembered URLs and challenges. */
-  const recordAccessDenial = useCallback((error: unknown) => {
-    if (!(error instanceof Error)) return
-    const code = "code" in error ? error.code : undefined
-    const status = "statusCode" in error ? error.statusCode : undefined
-    // Hub can use a 404 to hide the target, so recheck the list before exposing old URLs.
-    if (
-      code !== "public_sharing_disabled" &&
-      code !== "public_sharing_changed" &&
-      code !== "creator_access_changed" &&
-      status !== 401 &&
-      status !== 404 &&
-      (status !== 403 || code === "fresh_authorization_required")
-    )
-      return
+  const invalidatePublicLinks = useCallback((sharingDisabled = false) => {
     generation.current += 1
     setState((previous) => ({
       ...previous,
       busy: false,
       loading: false,
       stale: true,
-      sharingDisabled: code === "public_sharing_disabled",
+      sharingDisabled,
       links: [],
       created: null,
       authorization: undefined,
     }))
   }, [])
+
+  const recordAccessDenial = useCallback(
+    (error: unknown) => {
+      if (!(error instanceof Error)) return
+      const code = "code" in error ? error.code : undefined
+      const status = "statusCode" in error ? error.statusCode : undefined
+      // Hub can use a 404 to hide the target, so recheck the list before exposing old URLs.
+      if (
+        code !== "public_sharing_disabled" &&
+        code !== "public_sharing_changed" &&
+        code !== "creator_access_changed" &&
+        status !== 401 &&
+        status !== 404 &&
+        (status !== 403 || code === "fresh_authorization_required")
+      )
+        return
+      invalidatePublicLinks(code === "public_sharing_disabled")
+    },
+    [invalidatePublicLinks],
+  )
 
   const refresh = useCallback(
     async (captured = current.current.context) => {
@@ -163,59 +173,70 @@ export function useShareLinks({
       )
         return
       reading.current = true
-      const version = generation.current
       const targetIdentity = liveIdentity.current
       setState((previous) => ({ ...previous, loading: true, stale: true, error: "" }))
       try {
-        const links = new Map<string, ShareLink>()
-        const cursors = new Set<string>()
-        let cursor: string | null = null
-        do {
-          const page: SharePage = await send<SharePage>("list", {
-            target: captured.target,
-            ...(cursor ? { cursor } : {}),
-          })
-          if (version !== generation.current || targetIdentity !== liveIdentity.current) return
-          const observed = new Map(page.shareLinks.map((link) => [link.id, link]))
-          for (const [id, link] of observed) links.set(id, link)
-          cursor = page.nextCursor
-          if (cursor) {
-            if (cursors.has(cursor)) throw new Error(shareCopy.paginationFailed)
-            cursors.add(cursor)
-            // Apply changes to known links without replacing the last complete list.
+        for (const mayRestart of [true, false]) {
+          const version = generation.current
+          try {
+            const links = new Map<string, ShareLink>()
+            const cursors = new Set<string>()
+            let cursor: string | null = null
+            do {
+              const page: SharePage = await send<SharePage>("list", {
+                target: captured.target,
+                ...(cursor ? { cursor } : {}),
+              })
+              if (version !== generation.current || targetIdentity !== liveIdentity.current) return
+              const observed = new Map(page.shareLinks.map((link) => [link.id, link]))
+              for (const [id, link] of observed) links.set(id, link)
+              cursor = page.nextCursor
+              if (cursor) {
+                if (cursors.has(cursor)) throw new Error(shareCopy.paginationFailed)
+                cursors.add(cursor)
+                // Apply changes to known links without replacing the last complete list.
+                setState((previous) => ({
+                  ...previous,
+                  links: previous.links.map((link) => observed.get(link.id) ?? link),
+                  created: previous.created
+                    ? (observed.get(previous.created.id) ?? previous.created)
+                    : null,
+                }))
+              }
+            } while (cursor)
             setState((previous) => ({
               ...previous,
-              links: previous.links.map((link) => observed.get(link.id) ?? link),
-              created: previous.created
-                ? (observed.get(previous.created.id) ?? previous.created)
-                : null,
+              links: [...links.values()],
+              created: previous.created ? (links.get(previous.created.id) ?? null) : null,
+              loading: reopenRequested.current,
+              stale: reopenRequested.current,
+              sharingDisabled: false,
             }))
+            return
+          } catch (error) {
+            if (version !== generation.current || targetIdentity !== liveIdentity.current) return
+            if (readerOriginChanged(error)) {
+              invalidatePublicLinks()
+              if (mayRestart && !reopenRequested.current) {
+                setState((previous) => ({ ...previous, loading: true }))
+                continue
+              }
+            } else recordAccessDenial(error)
+            setState((previous) => ({
+              ...previous,
+              loading: false,
+              stale: true,
+              error: error instanceof Error ? error.message : shareCopy.failed,
+            }))
+            return
           }
-        } while (cursor)
-        setState((previous) => ({
-          ...previous,
-          links: [...links.values()],
-          created: previous.created ? (links.get(previous.created.id) ?? null) : null,
-          loading: reopenRequested.current,
-          stale: reopenRequested.current,
-          sharingDisabled: false,
-        }))
-      } catch (error) {
-        if (version === generation.current && targetIdentity === liveIdentity.current) {
-          setState((previous) => ({
-            ...previous,
-            loading: false,
-            stale: true,
-            error: error instanceof Error ? error.message : shareCopy.failed,
-          }))
-          recordAccessDenial(error)
         }
       } finally {
         reading.current = false
         reopenWhenIdle()
       }
     },
-    [send, reopenWhenIdle, recordAccessDenial],
+    [send, reopenWhenIdle, recordAccessDenial, invalidatePublicLinks],
   )
 
   const open = useCallback(async () => {
@@ -311,6 +332,12 @@ export function useShareLinks({
         return true
       } catch (error) {
         if (version !== generation.current) return false
+        if (readerOriginChanged(error)) {
+          invalidatePublicLinks()
+          setState((previous) => ({ ...previous, notice: shareCopy.unknownAfterReaderChange }))
+          await refresh(snapshot.context)
+          return false
+        }
         const authorization =
           error instanceof Error &&
           "code" in error &&
@@ -345,7 +372,7 @@ export function useShareLinks({
         reopenWhenIdle()
       }
     },
-    [refresh, send, reopenWhenIdle, recordAccessDenial],
+    [refresh, send, reopenWhenIdle, recordAccessDenial, invalidatePublicLinks],
   )
 
   const setControlPreference = useCallback(
@@ -384,6 +411,12 @@ export function useShareLinks({
         })
       } catch (error) {
         if (version === generation.current) {
+          if (readerOriginChanged(error)) {
+            invalidatePublicLinks()
+            setState((previous) => ({ ...previous, notice: shareCopy.openAfterReaderChange }))
+            if (!inFlight.current) await refresh(snapshot.context)
+            return
+          }
           setState((previous) => ({
             ...previous,
             error: error instanceof Error ? error.message : shareCopy.failed,
@@ -392,7 +425,7 @@ export function useShareLinks({
         }
       }
     },
-    [send, recordAccessDenial],
+    [send, recordAccessDenial, invalidatePublicLinks, refresh],
   )
 
   /** Opens only the saved scope-bound check; never replays the original mutation. */

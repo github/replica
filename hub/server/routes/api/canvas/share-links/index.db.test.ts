@@ -4,6 +4,7 @@ import { expect, it } from "vitest"
 import { withCanvas } from "../../../../../test/canvas/with-canvas"
 import { prisma } from "../../../../integrations/prisma"
 import { createPublicSharingRouteDependencies } from "../../public-sharing/create-public-sharing-route-dependencies"
+import type { CanvasShareLink, CanvasShareLinkPage } from "../contracts"
 
 async function localSharing(enabled: boolean) {
   const sharing = await createPublicSharingRouteDependencies({
@@ -48,7 +49,9 @@ it("lets the extension list, create and revoke share links while sharing is on",
         }),
       })
       expect(created.status).toBe(201)
-      const link = (await created.json()) as { id: string; url: string }
+      const { publicShareOrigin, ...link } = (await created.json()) as CanvasShareLink &
+        Pick<CanvasShareLinkPage, "publicShareOrigin">
+      expect(publicShareOrigin).toBeNull()
       expect(link).toMatchObject({
         buildNumber: 1,
         label: "Partner review",
@@ -57,9 +60,10 @@ it("lets the extension list, create and revoke share links while sharing is on",
         status: "active",
         hasPassword: false,
       })
-      expect(new URL(link.url).pathname).toBe(`/shared/${link.id}`)
+      expect(link.url).toBe(`${extension.origin}/shared/${link.id}`)
 
       await expect(extension.request(`${prototypeBase}/share_links`)).resolves.toEqual({
+        publicShareOrigin: null,
         shareLinks: [link],
         hasMore: false,
         nextCursor: null,
@@ -84,14 +88,28 @@ it("lets the extension list, create and revoke share links while sharing is on",
   )
 }, 30_000)
 
-it("reports the configured reader origin to the connected prototype", async () => {
+it("reports the current reader origin in connected sharing responses", async () => {
   const publicShareOrigin = "https://reader.example"
   const publicSharing = { ...(await localSharing(true)), publicShareOrigin }
   await withCanvas(
-    async ({ extension }) => {
+    async ({ extension, build, prototypeBase }) => {
       await expect(
         extension.request("/api/canvas/prototype?branch=prototype%2Fexample"),
       ).resolves.toMatchObject({ publicShareOrigin })
+      await shareableBuild(build.id)
+      const route = `${prototypeBase}/share_links`
+      await expect(
+        extension.request(route, {
+          method: "POST",
+          body: { share_link: { build_number: 1, label: "Review", expiration: "one_day" } },
+        }),
+      ).resolves.toMatchObject({ publicShareOrigin })
+
+      publicSharing.publicShareOrigin = "https://custom-reader.example"
+      await expect(extension.request(route)).resolves.toMatchObject({
+        publicShareOrigin: publicSharing.publicShareOrigin,
+        shareLinks: [{ label: "Review" }],
+      })
     },
     { publicSharing },
   )

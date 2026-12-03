@@ -185,6 +185,129 @@ describe("App()", () => {
     view.unmount()
   })
 
+  it("removes old reader Copy actions even if restarting the list fails", async () => {
+    const readerOrigin = "https://reader.example"
+    const { fetch } = sharingFixture(publicationState, {
+      ...publicationHub,
+      state: "connected",
+      prototype: {
+        ...importedPrototype,
+        canManageShareLinks: true,
+        publicShareOrigin: readerOrigin,
+      },
+    })
+    const id = "12345678-1234-4234-8234-000000000001"
+    const listed = {
+      id,
+      url: `${readerOrigin}/s/${id}`,
+      label: "Review",
+      buildNumber: 1,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      createdAt: new Date().toISOString(),
+      createdBy: { login: "fixture-author", name: null },
+      status: "active",
+      viewerCanRevoke: true,
+      hasPassword: false,
+    } satisfies ShareLink
+    const recoveryId = "12345678-1234-4234-8234-000000000002"
+    const recovery = {
+      ...listed,
+      id: recoveryId,
+      url: `${readerOrigin}/s/${recoveryId}`,
+      label: "New review",
+    }
+    const moved = { ...listed, url: `https://new-reader.example/s/${id}` }
+    const cursor = "old-reader-page"
+    const completePage = (row: ShareLink) =>
+      Response.json({ shareLinks: [row], hasMore: false, nextCursor: null })
+    let finishRestart!: (response: Response) => void
+    const restarting = new Promise<Response>((resolve) => {
+      finishRestart = resolve
+    })
+    const list = vi
+      .fn<(input: unknown) => Promise<Response>>()
+      .mockResolvedValueOnce(completePage(listed))
+      .mockResolvedValueOnce(Response.json({ error: "List unavailable" }, { status: 503 }))
+      .mockResolvedValueOnce(
+        Response.json({ shareLinks: [listed], hasMore: true, nextCursor: cursor }),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { code: "share_reader_origin_changed", error: "The public share reader changed." },
+          { status: 409 },
+        ),
+      )
+      .mockReturnValueOnce(restarting)
+      .mockResolvedValueOnce(completePage(moved))
+    const respond = fetch.getMockImplementation()!
+    fetch.mockImplementation((path, options) => {
+      if (path === "/api/hub/share-links/create") return Promise.resolve(Response.json(recovery))
+      if (path === "/api/hub/share-links/list") {
+        if (typeof options?.body !== "string") throw new Error("Expected a JSON body.")
+        const input: unknown = JSON.parse(options.body)
+        return list(input)
+      }
+      return respond(path, options)
+    })
+
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    await screen.findByRole("button", { name: "Published" })
+    fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
+    const page = within(await screen.findByRole("main", { name: "Share prototype" }))
+    const listedCopy = { name: "Copy Review, Build #1" }
+    const recoveryCopy = { name: "Copy New review, Build #1" }
+    expect(await page.findByRole("button", listedCopy)).toBeEnabled()
+    fireEvent.change(page.getByRole("textbox", { name: "Label" }), {
+      target: { value: recovery.label },
+    })
+    fireEvent.click(page.getByRole("button", { name: "Create share link" }))
+    expect(await page.findByRole("button", recoveryCopy)).toBeEnabled()
+    expect(page.getByRole("button", listedCopy)).toBeEnabled()
+
+    const refresh = page.getByRole("button", { name: "Refresh links" })
+    await waitFor(() => expect(refresh).toBeEnabled())
+    fireEvent.click(refresh)
+    const expectOldCopyAbsent = () => {
+      expect(page.queryByRole("button", listedCopy)).not.toBeInTheDocument()
+      expect(page.queryByRole("button", recoveryCopy)).not.toBeInTheDocument()
+      expect(page.queryByDisplayValue(listed.url)).not.toBeInTheDocument()
+      expect(page.queryByDisplayValue(recovery.url)).not.toBeInTheDocument()
+    }
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledTimes(5)
+      expectOldCopyAbsent()
+    })
+
+    await act(async () => {
+      finishRestart(Response.json({ error: "List still unavailable" }, { status: 503 }))
+      await restarting
+    })
+    await waitFor(() => expect(refresh).toBeEnabled())
+    expectOldCopyAbsent()
+    expect(list).toHaveBeenCalledTimes(5)
+
+    fireEvent.click(refresh)
+    expect(await page.findByRole("button", listedCopy)).toBeEnabled()
+    expect(page.getByRole("textbox", { name: "Review, Build #1 URL" })).toHaveValue(moved.url)
+    expect(page.queryByRole("button", recoveryCopy)).not.toBeInTheDocument()
+    const firstPage = { target: "fixture" }
+    expect(list.mock.calls.slice(2).map(([input]) => input)).toEqual([
+      firstPage,
+      { ...firstPage, cursor },
+      firstPage,
+      firstPage,
+    ])
+    expect(
+      fetch.mock.calls.filter(([path]) => path === "/api/hub/share-links/context"),
+    ).toHaveLength(1)
+    expect(
+      fetch.mock.calls.filter(([path]) => path === "/api/hub/share-links/create"),
+    ).toHaveLength(1)
+    view.unmount()
+  })
+
   it.each([false, true])(
     "dispatches only explicit Publish, blocks duplicates and waits for Manage share links without navigating (older Hub: %s)",
     async (olderHub) => {

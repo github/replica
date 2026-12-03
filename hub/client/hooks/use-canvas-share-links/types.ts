@@ -17,7 +17,7 @@ export type ShareContext = {
   controlSettingsError?: string
 }
 
-export type SharePage = CanvasShareLinkPage
+export type SharePage = Omit<CanvasShareLinkPage, "publicShareOrigin">
 
 export type ShareRevocation = { status: "revoked" | "revoking" }
 

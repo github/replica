@@ -41,6 +41,8 @@ export const shareCopy = {
   authorizationRetry:
     "Complete authorization in your browser, then refresh links and submit the action again. No action is replayed automatically.",
   paginationFailed: "Hub returned a repeated share-link page. Refresh links to try again.",
+  openAfterReaderChange:
+    "Hub changed its public reader address. Review the links and open it again.",
   noBuild: "A successful published Build is required before creating a share link.",
   noBuildHeading: "No successful Build",
   build: (number: number) => `Build ${number}`,
@@ -75,5 +77,7 @@ export const shareCopy = {
   failed: "The sharing request failed.",
   unknown:
     "The sharing request may have completed. Refresh active links before trying again. A matching label does not prove which request created a link.",
+  unknownAfterReaderChange:
+    "The sharing request may have completed. Review the current links before trying again. A matching label does not prove which request created a link.",
   expired: "This link has expired. Refresh links.",
 } as const
