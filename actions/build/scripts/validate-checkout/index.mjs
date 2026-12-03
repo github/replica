@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
+import { runActionScript } from "../run-action-script/index.mjs"
 
 const run = promisify(execFile)
 const unsafeCheckout =
@@ -122,6 +123,8 @@ export async function validateCheckout(root) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await validateCheckout(requiredPathArgument("root"))
-  console.log("Checkout contains no persisted Git authentication settings.")
+  await runActionScript(async () => {
+    await validateCheckout(requiredPathArgument("root"))
+    console.log("Checkout contains no persisted Git authentication settings.")
+  })
 }

@@ -66,6 +66,14 @@ export interface AuthenticationCallbackDependencies extends RateLimitDependencie
     | "REVOKE_ADMINISTRATOR"
     | null
   >
+  /** Ends the sessions the browser presented, and the trusted session's replacement family. */
+  replaceSessions(input: {
+    previousDigest: string | null
+    sessionId: string
+    unchainedDigests: string[]
+  }): Promise<void>
+  /** Ends this sign-in's own session when its cookie cannot be delivered. */
+  endSession(sessionDigest: string): Promise<boolean>
   admit(input: {
     proof: AuthenticationProofResult
     providerAssignment?: {

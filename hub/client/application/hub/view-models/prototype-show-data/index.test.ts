@@ -55,7 +55,7 @@ it("offers the pinned private Hub link when the Build has no embed", () => {
   })
 })
 
-it("uses the per-prototype sharing decision rather than repository or edit access in hosted mode", () => {
+it("offers the Share page to every viewer so they can copy the internal link", () => {
   const repository = { id: "2001", nameWithOwner: "example/repository", defaultBranch: "main" }
   const workspace: WorkspaceResponse = {
     viewer: { id: "123", login: "octocat", name: null, provider: "github", avatarUrl: null },
@@ -83,9 +83,9 @@ it("uses the per-prototype sharing decision rather than repository or edit acces
   expect(prototypeShowData(workspace, data("1", true), new URLSearchParams()).shareLinksPath).toBe(
     "/repositories/2001/prototypes/1/share-links",
   )
-  expect(
-    prototypeShowData(workspace, data("2", false), new URLSearchParams()).shareLinksPath,
-  ).toBeUndefined()
+  expect(prototypeShowData(workspace, data("2", false), new URLSearchParams()).shareLinksPath).toBe(
+    "/repositories/2001/prototypes/2/share-links",
+  )
 })
 
 it("plays a private Build inline only when it has no legacy review viewer", () => {

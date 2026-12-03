@@ -534,7 +534,7 @@ describe("Hub admission and session flow", () => {
 
       expect(fresh.headers.get("location")).toBe("/?authentication=success")
       expect(cookieValue(fresh, "hub_session")).toBeTruthy()
-      expect(reenabled.providerRequest).toHaveBeenCalledTimes(3)
+      expect(reenabled.providerRequest).toHaveBeenCalledTimes(4)
       expect(await prisma.membershipAssignment.count()).toBe(1)
       expect(await prisma.hubSession.count()).toBe(1)
     } finally {
@@ -626,7 +626,7 @@ describe("Hub admission and session flow", () => {
 
       expect(response.headers.get("location")).toBe("/?authentication=denied")
       expect(cookieValue(response, "hub_session")).toBeNull()
-      expect(providerRequest).toHaveBeenCalledTimes(3)
+      expect(providerRequest).toHaveBeenCalledTimes(4)
       expect(await prisma.user.count()).toBe(0)
       expect(await prisma.externalIdentity.count()).toBe(0)
       expect(await prisma.membership.count()).toBe(0)

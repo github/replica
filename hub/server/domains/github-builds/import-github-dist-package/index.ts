@@ -66,8 +66,8 @@ export async function importGitHubDistPackage(
       privatePreviewPending: Boolean(
         address &&
         marker &&
-        marker.bytes.byteLength <= maximumPrivatePreviewManifestBytes &&
-        declaresPreviewMount(marker.bytes, address.mount),
+        marker.byteLength <= maximumPrivatePreviewManifestBytes &&
+        declaresPreviewMount(marker.read(), address.mount),
       ),
     },
     recordSuccessfulBuildAnalytics,

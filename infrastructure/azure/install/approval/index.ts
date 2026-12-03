@@ -1,7 +1,8 @@
 import { resolve } from "node:path"
 
 import { installationNames } from "../settings.ts"
-import type { AzureInstallation, DeploymentApproval } from "../types.ts"
+import type { AzureInstallation, DeploymentApproval, DeploymentSummary } from "../types.ts"
+import { sourceAncestry } from "../source-ancestry/index.ts"
 import { guidedPostgresProfile, type PostgresProfile } from "../profile.ts"
 import { createBuildSnapshot } from "../build-context/index.ts"
 
@@ -33,6 +34,16 @@ export async function approveDeployment(
     "config" | "directory" | "run" | "ui" | "signal"
   >,
   postgres: PostgresProfile = guidedPostgresProfile,
+  {
+    lastDeployment,
+    localChanges,
+    liveImage,
+  }: {
+    lastDeployment?: DeploymentSummary
+    localChanges?: { revision: number; names: string[] }
+    // The image Hub runs now, when it could be read.
+    liveImage?: string
+  } = {},
 ): Promise<DeploymentApproval> {
   const repository = resolve(import.meta.dirname, "../../../..")
   const sourceRevision = await run("git", ["rev-parse", "HEAD"], { cwd: repository })
@@ -43,6 +54,36 @@ export async function approveDeployment(
     throw new Error(
       "Unattended deployment requires a clean source checkout. Commit the intended changes, or rerun interactively to review publication of the working tree. No cloud changes were started.",
     )
+  const deployed = lastDeployment && `${lastDeployment.sourceCommit} by ${lastDeployment.operator} at ${lastDeployment.finishedAt ?? lastDeployment.startedAt}`
+  const ancestry = lastDeployment ? await sourceAncestry(run, lastDeployment.sourceCommit) : undefined
+  if (ancestry === "older" && !ui.select)
+    throw new Error(
+      `This checkout does not contain the last deployed commit ${deployed}. Unattended deployment refuses to roll back. Update the checkout, or run setup interactively to review a deliberate rollback. No cloud changes were started.`,
+    )
+  if (ancestry === "unknown" && !ui.select)
+    throw new Error(
+      `The last deployed commit ${deployed} is not in this checkout's history, so a rollback cannot be ruled out. Unattended deployment needs that history: fetch it, for example with a full clone. If the commit was never pushed, run one interactive Update from a pushed commit. No cloud changes were started.`,
+    )
+  // Commit ancestry proves nothing when the record doesn't describe what runs now.
+  const provenance = !lastDeployment
+    ? undefined
+    : lastDeployment.sourceDirty
+      ? `The last recorded deployment ${deployed} included uncommitted changes, which this checkout may not contain.`
+      : liveImage && lastDeployment.image && liveImage !== lastDeployment.image
+        ? `Hub runs ${liveImage}, not the image of the last recorded deployment ${deployed}. It was released another way, so the source it runs is unknown.`
+        : undefined
+  if (provenance && !ui.select)
+    throw new Error(
+      `${provenance} Unattended deployment can't rule out a rollback. Run one interactive Update from a pushed commit to record a known baseline. No cloud changes were started.`,
+    )
+  const lineage =
+    ancestry === "older"
+      ? `WARNING: this checkout does not contain the last deployed commit ${deployed}. Continuing deploys older or divergent code and may roll back someone else's changes.`
+      : ancestry === "unknown"
+        ? `The last deployed commit ${deployed} is not in this checkout's history, so the wizard could not check for a rollback. Fetch it to check.`
+        : ancestry === "contains"
+          ? `This checkout contains the last deployed commit ${deployed}.`
+          : undefined
   const snapshot = await createBuildSnapshot(repository, directory, signal)
   const sourceFingerprint = snapshot.fingerprint
   await snapshot.cleanup()
@@ -67,6 +108,13 @@ export async function approveDeployment(
     `- First-installation provisioning: temporary job and identity ${config.name}-provision and their scoped grants; these temporary resources are removed after success.`,
     "",
     `Source: ${sourceRevision}${sourceStatus ? " with uncommitted changes" : " (clean checkout)"}.`,
+    ...(lineage ? [lineage] : []),
+    ...(provenance ? [`WARNING: ${provenance} Continuing may remove changes that are running now.`] : []),
+    ...(localChanges
+      ? [
+          `This machine changed these shared settings on top of shared revision ${localChanges.revision}: ${localChanges.names.join(", ")}. They are deployed and published for other operators after success.`,
+        ]
+      : []),
     `Hub build context fingerprint: ${sourceFingerprint}.`,
     `Build and publish this local working tree to ${names.registry}.azurecr.io, including its uncommitted Hub and learning runtime changes when present.`,
     `Container npm registry: ${config.npmRegistry ?? "npm default; public npm access is required"}.`,

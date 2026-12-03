@@ -299,6 +299,42 @@ describe("Hub Build share links", () => {
     expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
   })
 
+  it.each([
+    [
+      "hosted public sharing is off",
+      { code: "public_sharing_disabled", error: "Public sharing is disabled." },
+      /public sharing is disabled for this Hub/i,
+    ],
+    [
+      "the viewer can't manage public links",
+      { error: "Sign in with GitHub to manage public share links." },
+      /only by people with write access/i,
+    ],
+    ["the Hub doesn't offer public links", { error: "Not found" }, /aren't available/i],
+  ])("still offers the internal link when %s", async (_description, body, explanation) => {
+    const { path, repository, prototype, latest } = previewRecords({ canManageSharing: false })
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([repository]),
+      http.get(`/api${path}/share-links`, () =>
+        Response.json(body, { status: body.error === "Not found" ? 404 : 403 }),
+      ),
+      http.get(`/api${path}`, () =>
+        Response.json({ repository, prototype, selectedBuild: latest }),
+      ),
+    )
+    await renderHubFlow(api, `${path}/share-links?build=3`)
+
+    const internal = screen.getByRole("region", { name: "Internal link" })
+    expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(
+      new URL(`${path}?build=3&view=minimized`, window.location.href).href,
+    )
+    expect(
+      within(screen.getByRole("region", { name: "External links" })).getByText(explanation),
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
+    expect(screen.queryByText(/You can view share links/)).not.toBeInTheDocument()
+  })
+
   it("hides creation controls and previously created URLs when deployment sharing is disabled", async () => {
     const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
     const api = stubHubFetch(

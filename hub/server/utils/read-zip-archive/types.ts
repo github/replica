@@ -6,5 +6,7 @@ export interface ZipArchiveLimits {
 
 export interface ZipArchiveEntry {
   name: string
-  bytes: Buffer
+  /** Size recorded in the central directory; `read()` rejects data of any other size. */
+  size: number
+  read: () => Buffer
 }

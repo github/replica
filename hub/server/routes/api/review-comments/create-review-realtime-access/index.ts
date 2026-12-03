@@ -1,6 +1,13 @@
 import { z } from "zod"
 
 import { hashAuthenticationValue } from "../../../../domains/authentication/hash-authentication-value/index.ts"
+import {
+  authenticateRealtimeTicket,
+  type CanvasRealtimeIdentity,
+} from "../../../../domains/canvas/authenticate-realtime-ticket/index.ts"
+import { realtimeProtocol } from "../../../../domains/canvas/constants.ts"
+import { createCanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
+import { authorizeRealtimeSubscription } from "../../../../domains/canvas/authorize-realtime-subscription/index.ts"
 import { readHubSessionCookie } from "../../../../integrations/express/read-hub-session-cookie/index.ts"
 import type { RealtimeOptions } from "../../../../integrations/ws/types.ts"
 import type { AuthenticationRouteDependencies } from "../../auth/types.ts"
@@ -22,15 +29,31 @@ export function readReviewChannel(channel: string) {
   return { repositoryId, prototypeId }
 }
 
+/** A Hub session digest for browsers, or a canvas connection admitted by its ticket. */
+export type ReviewRealtimeIdentity = string | CanvasRealtimeIdentity
+
 export function createReviewRealtimeAccess(
   authentication: AuthenticationRouteDependencies,
   product: ProductRouteDependencies,
 ): Pick<
-  RealtimeOptions<string>,
+  RealtimeOptions<ReviewRealtimeIdentity>,
   "authenticate" | "authorizeSubscription" | "revalidateSubscriptions"
 > {
+  async function canvas() {
+    const { prisma } = await import("../../../../integrations/prisma/index.ts")
+    return {
+      prisma,
+      authority: createCanvasAuthorization(prisma, product.getRepositoryPermission?.bind(product)),
+    }
+  }
   return {
     async authenticate(request, signal) {
+      // A canvas has no Hub cookie; its subprotocol ticket is the credential, not ambient authority.
+      const protocols = request.headers["sec-websocket-protocol"]
+      if (protocols?.includes(realtimeProtocol)) {
+        const identity = await authenticateRealtimeTicket((await canvas()).prisma, protocols)
+        return signal.aborted ? null : identity
+      }
       if (request.headers.origin !== authentication.signOut.applicationOrigin) return null
       const cookie = readHubSessionCookie(request, authentication.signOut.secureCookie)
       if (!cookie || signal.aborted) return null
@@ -38,7 +61,12 @@ export function createReviewRealtimeAccess(
       const current = await authentication.currentSession.restore(digest)
       return current && !signal.aborted ? digest : null
     },
-    async authorizeSubscription(digest, channel, signal) {
+    async authorizeSubscription(identity, channel, signal) {
+      if (typeof identity !== "string") {
+        const { prisma, authority } = await canvas()
+        return authorizeRealtimeSubscription(prisma, authority, identity, channel, signal)
+      }
+      const digest = identity
       const scope = readReviewChannel(channel)
       if (
         !scope ||

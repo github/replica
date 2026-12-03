@@ -142,7 +142,9 @@ export async function completeAuthenticationProof(
   } catch (error) {
     if (!(error instanceof AuthenticationProofError)) throw error
     await recordAuthenticationDenial(error, () =>
-      dependencies.writeDenialAudit("configuration_changed"),
+      dependencies.writeDenialAudit(
+        error.code === "attempt_invalid" ? "invalid_or_expired" : error.code,
+      ),
     )
     throw error
   }

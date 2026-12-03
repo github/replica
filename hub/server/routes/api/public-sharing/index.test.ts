@@ -37,6 +37,7 @@ function sharingDependencies(): SharingMocks {
     applicationOrigin: "https://hub.example.com",
     previewBaseOrigin: "https://preview.example.com",
     maximumDays: 7,
+    isEnabled: vi.fn(),
     getSettings: vi.fn().mockResolvedValue({
       enabled: false,
       revision: 0,

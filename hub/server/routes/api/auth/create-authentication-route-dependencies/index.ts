@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto"
+import type { Logger } from "pino"
 
 import { admitAuthenticationProof } from "../../../../domains/admission/admit-authentication-proof/index.ts"
 import { checkAuthenticationRateLimit } from "../../../../domains/admission/check-authentication-rate-limit/index.ts"
 import { endHubSession } from "../../../../domains/admission/end-hub-session/index.ts"
+import { replaceHubSessions } from "../../../../domains/admission/replace-hub-sessions/index.ts"
 import { restoreHubSession } from "../../../../domains/admission/restore-hub-session/index.ts"
 import { runAdmissionTransaction } from "../../../../domains/admission/run-admission-transaction/index.ts"
 import { runSessionRestoreTransaction } from "../../../../domains/admission/run-session-restore-transaction/index.ts"
@@ -90,11 +92,12 @@ export async function disableAuthenticationProviders(): Promise<void> {
 export async function createAuthenticationRouteDependencies(
   environment: NodeJS.ProcessEnv,
   request: typeof globalThis.fetch = globalThis.fetch,
+  logger?: Pick<Logger, "warn">,
 ): Promise<AuthenticationRouteDependencies> {
   const sharedContext = createSharedAuthenticationContext(environment)
   const configuration = readAuthenticationConfigurationState(environment)
   const githubContext = configuration.githubConfigured
-    ? createGitHubAuthenticationContext(environment, request)
+    ? createGitHubAuthenticationContext(environment, request, logger)
     : undefined
   const entraContext = configuration.entraConfigured
     ? createEntraAuthenticationContext(environment, request)
@@ -421,6 +424,10 @@ export async function createAuthenticationRouteDependencies(
           )
           return authorization?.operation ?? null
         },
+        replaceSessions: (input) =>
+          replaceHubSessions(input, { createId: randomUUID, database: prisma }),
+        endSession: (sessionDigest) =>
+          endHubSession(sessionDigest, { createId: randomUUID, database: prisma }),
         admit: (input) =>
           admitAuthenticationProof(
             {
