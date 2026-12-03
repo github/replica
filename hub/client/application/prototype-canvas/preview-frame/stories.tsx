@@ -34,6 +34,7 @@ function ConnectedPreview({ healthError }: { healthError: string }) {
             appearance={appearance}
             onAppearanceChange={setAppearance}
             onNavigate={setPrototypeUrl}
+            onOpenTab={async () => {}}
             onReload={() => setFrameKey((current) => current + 1)}
           />
           <Toolbar
