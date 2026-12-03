@@ -23,6 +23,7 @@ type ShareTarget = {
   base?: string
   canManage?: boolean
   publicSharingEnabled?: unknown
+  publicShareOrigin: string | null
   expirations: Set<unknown>
   buildNumber?: unknown
   preferenceIdentity?: string
@@ -53,20 +54,24 @@ function validDate(value: unknown): value is string {
   )
 }
 
-function publicShareUrl(value: unknown, id: string, origin: string) {
+function publicShareUrl(
+  value: unknown,
+  id: string,
+  origin: string,
+  publicShareOrigin: string | null,
+) {
   if (value === null) return null
   if (typeof value !== "string" || !URL.canParse(value))
     fail(502, "Hub returned an invalid public share URL.")
   const url = new URL(value)
   const hubShare = url.origin === origin && url.pathname === `/shared/${id}`
-  const publicExport =
-    url.protocol === "https:" && url.origin !== origin && url.pathname === `/s/${id}`
+  const publicExport = url.origin === publicShareOrigin && url.pathname === `/s/${id}`
   if (url.href !== `${url.origin}${url.pathname}` || (!hubShare && !publicExport))
     fail(502, "Hub returned an invalid public share URL.")
   return url.href
 }
 
-function projectLink(input: unknown, origin: string) {
+function projectLink(input: unknown, target: Pick<ShareTarget, "origin" | "publicShareOrigin">) {
   const value = readHubObject(input)
   const createdBy = readHubObject(value?.createdBy)
   if (
@@ -93,7 +98,7 @@ function projectLink(input: unknown, origin: string) {
     fail(502, "Hub returned an invalid share link.")
   return {
     id: value.id,
-    url: publicShareUrl(value.url, value.id, origin),
+    url: publicShareUrl(value.url, value.id, target.origin, target.publicShareOrigin),
     buildNumber: value.buildNumber,
     label: value.label,
     expiresAt: value.expiresAt,
@@ -230,6 +235,7 @@ export function createShareLinks(
           connectionScope: {},
           links: new Map(),
           generation: 0,
+          publicShareOrigin: null,
           expirations: new Set(),
         }
         current = target
@@ -252,6 +258,18 @@ export function createShareLinks(
         target.base = `/api/canvas/repositories/${prototype.repositoryId}/prototypes/${prototype.id}/share_links`
         target.canManage = prototype.canManageShareLinks === true
         target.publicSharingEnabled = prototype.publicSharingEnabled
+        const publicShareOrigin = prototype.publicShareOrigin
+        if (publicShareOrigin != null) {
+          const reader = typeof publicShareOrigin === "string" ? URL.parse(publicShareOrigin) : null
+          if (
+            !reader ||
+            reader.protocol !== "https:" ||
+            reader.origin !== publicShareOrigin ||
+            reader.hostname === new URL(target.origin).hostname
+          )
+            fail(502, "Hub returned an invalid public share origin.")
+          target.publicShareOrigin = reader.origin
+        }
         if (
           prototype.shareLinkExpirationOptions !== undefined &&
           (!Array.isArray(prototype.shareLinkExpirationOptions) ||
@@ -359,7 +377,7 @@ export function createShareLinks(
           : page.nextCursor !== null)
       )
         fail(502, "Hub returned an invalid share-link list.")
-      const shareLinks = page.shareLinks.map((link) => projectLink(link, target.origin))
+      const shareLinks = page.shareLinks.map((link) => projectLink(link, target))
       const ids = listing?.ids ?? new Set<string>()
       for (const link of shareLinks) {
         target.links.set(link.id, link)
@@ -488,7 +506,7 @@ export function createShareLinks(
           target.links.set(toRevoke.id, { ...toRevoke, status: "revoking", viewerCanRevoke: false })
         return { status: result.status }
       }
-      const link = projectLink(result, target.origin)
+      const link = projectLink(result, target)
       if (link.buildNumber !== target.buildNumber)
         fail(502, "Hub did not confirm the displayed Build.")
       target.generation += 1

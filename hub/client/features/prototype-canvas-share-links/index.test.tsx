@@ -10,6 +10,7 @@ import { importedPrototype } from "@utils/resolve-prototype-publication/fixtures
 import { ShareLinksPage } from "."
 
 const hubOrigin = "https://hub.example.com"
+const readerOrigin = "https://reader.example"
 const shareId = "12345678-1234-4234-8234-123456789abc"
 const state: SharingState = {
   open: true,
@@ -40,6 +41,11 @@ const state: SharingState = {
   error: "",
   notice: "",
   created: null,
+}
+
+const readerContext = {
+  ...state.context!,
+  prototype: { ...state.context!.prototype, publicShareOrigin: readerOrigin },
 }
 
 function fixture(display = state) {
@@ -282,10 +288,14 @@ describe("ShareLinksPage()", () => {
       const link = {
         ...source,
         status,
-        url: status === "active" ? null : source.url,
+        url: status === "active" ? null : `${readerOrigin}/s/${source.id}`,
         viewerCanRevoke: status !== "revoking",
       }
-      fixture({ ...state, links: [link] })
+      fixture({
+        ...state,
+        context: status === "active" ? state.context : readerContext,
+        links: [link],
+      })
       const row = within(screen.getByRole("heading", { name: link.label }).closest("li")!)
       expect(row.getByRole("status")).toHaveTextContent(message)
       expect(row.queryByRole("textbox")).not.toBeInTheDocument()
@@ -397,8 +407,8 @@ describe("ShareLinksPage()", () => {
   })
 
   it("copies and opens a hosted reader URL without control settings, including recovery", async () => {
-    const link = { ...state.links[0]!, url: `https://reader.example/s/${shareId}` }
-    const display = { ...state, links: [link] }
+    const link = { ...state.links[0]!, url: `${readerOrigin}/s/${shareId}` }
+    const display = { ...state, context: readerContext, links: [link] }
     const f = fixture(display)
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("navigator", { clipboard: { writeText } })
@@ -414,6 +424,7 @@ describe("ShareLinksPage()", () => {
         <ShareLinksPage {...f.props} controlSettings={controlSettings} />
       </ThemeProvider>,
     )
+    expect(screen.getByRole("checkbox", { name: shareCopy.includeControlSettings })).toBeChecked()
     expect(screen.getByText(note)).toBeVisible()
     expect(screen.getByRole("textbox", { name: "Review, Build #2 URL" })).toHaveValue(link.url)
     fireEvent.click(screen.getByRole("button", { name: "Copy Review, Build #2" }))

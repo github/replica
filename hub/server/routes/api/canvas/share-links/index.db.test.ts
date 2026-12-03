@@ -37,6 +37,7 @@ it("lets the extension list, create and revoke share links while sharing is on",
       ).resolves.toMatchObject({
         publicSharingEnabled: true,
         canManageShareLinks: true,
+        publicShareOrigin: null,
         shareLinkExpirationOptions: ["one_day", "seven_days"],
       })
 
@@ -78,6 +79,19 @@ it("lets the extension list, create and revoke share links while sharing is on",
           body: { share_link: { build_number: 1, label: "Too long", expiration: "thirty_days" } },
         }),
       ).rejects.toMatchObject({ statusCode: 422 })
+    },
+    { publicSharing },
+  )
+}, 30_000)
+
+it("reports the configured reader origin to the connected prototype", async () => {
+  const publicShareOrigin = "https://reader.example"
+  const publicSharing = { ...(await localSharing(true)), publicShareOrigin }
+  await withCanvas(
+    async ({ extension }) => {
+      await expect(
+        extension.request("/api/canvas/prototype?branch=prototype%2Fexample"),
+      ).resolves.toMatchObject({ publicShareOrigin })
     },
     { publicSharing },
   )
