@@ -198,10 +198,19 @@ Object(async (page) => {
     if (await admin.getByRole("dialog", { name: "Welcome", exact: true }).isVisible()) {
       throw new Error("Opening a prototype from the list must not show an introduction dialog.")
     }
-    await privatePreview
-      .contentFrame()
-      .getByRole("heading", { name: "Welcome prototype", exact: true })
-      .waitFor()
+    const welcomeFrame = privatePreview.contentFrame()
+    await welcomeFrame.getByRole("heading", { name: "Welcome prototype", exact: true }).waitFor()
+    const options = admin.getByRole("button", { name: "Options", exact: true })
+    await options.click()
+    const greeting = admin.getByRole("textbox", { name: "Greeting", exact: true })
+    await greeting.waitFor()
+    if ((await greeting.inputValue()) !== "From the app") {
+      throw new Error("Hosted Options did not read the app-owned value.")
+    }
+    await welcomeFrame.getByText("From the app (writes: 0)", { exact: true }).waitFor()
+    await admin.getByRole("button", { name: "Reset all options", exact: true }).click()
+    await welcomeFrame.getByText("Declared greeting (writes: 1)", { exact: true }).waitFor()
+    await options.click()
     await collapsedNavigation.waitFor()
     await admin.getByRole("button", { name: "Minimize Hub UI", exact: true }).click()
     await navigation.waitFor({ state: "hidden" })

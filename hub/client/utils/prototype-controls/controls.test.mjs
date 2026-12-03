@@ -120,6 +120,53 @@ it("validates shared/page sets, independent IDs and strictly bounded pixel width
   )
 })
 
+it("accepts app initialization only on readable API value bindings in version 1", () => {
+  const binding = {
+    type: "api",
+    object: "routing",
+    read: "read",
+    write: "write",
+    pollMs: 250,
+    initial: "app",
+  }
+  const control = { id: "page", label: "Page", type: "text", default: "/", binding }
+  const document = { version: 1, scope: "routing", controls: [control] }
+  assert.equal(validateControlsDocument(document), document)
+
+  for (const invalidBinding of [
+    { ...binding, read: undefined },
+    { ...binding, initial: "default" },
+    { type: "field", selector: "#page", initial: "app" },
+    { type: "style", selector: "#page", property: "--page", initial: "app" },
+    { type: "query", key: "page", mode: "in-place", initial: "app" },
+    { type: "hash", mode: "in-place", initial: "app" },
+  ]) {
+    assert.throws(
+      () =>
+        validateControlsDocument({
+          ...document,
+          controls: [{ ...control, binding: invalidBinding }],
+        }),
+      ControlsValidationError,
+    )
+  }
+  assert.throws(
+    () =>
+      validateControlsDocument({
+        ...document,
+        controls: [
+          {
+            id: "navigate",
+            label: "Navigate",
+            type: "button",
+            binding: { type: "api", object: "routing", action: "navigate", initial: "app" },
+          },
+        ],
+      }),
+    ControlsValidationError,
+  )
+})
+
 function clone() {
   return structuredClone(fixture)
 }
