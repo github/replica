@@ -1,5 +1,6 @@
 import { useState } from "react"
 
+import type { AgentScreenshotPairProps, AgentScreenshotProps } from "./types"
 import "./styles.css"
 
 /**
@@ -8,16 +9,7 @@ import "./styles.css"
  * when they scroll near. Hub stops serving an image once screenshot consent is
  * withdrawn, so a failed load says that instead of leaving a broken image.
  */
-export function AgentScreenshotPair({
-  before,
-  after,
-  label,
-}: {
-  before: string | null
-  after: string | null
-  /** Names the Build in each image's description, such as "Checkout, Build 12". */
-  label: string
-}) {
+export function AgentScreenshotPair({ before, after, label }: AgentScreenshotPairProps) {
   return (
     <div className="agent-screenshot-pair">
       {before ? (
@@ -30,7 +22,7 @@ export function AgentScreenshotPair({
   )
 }
 
-function AgentScreenshot({ alt, caption, src }: { alt: string; caption: string; src: string }) {
+function AgentScreenshot({ alt, caption, src }: AgentScreenshotProps) {
   const [failed, setFailed] = useState(false)
   return (
     <figure className="agent-screenshot-pair__figure">
