@@ -3,7 +3,7 @@ import pino from "pino"
 import { describe, expect, it, vi } from "vitest"
 
 import { createMemoryPublicShareExportStorage } from "../../../test/public-share-export-storage"
-import type { Prisma } from "../../generated/prisma/client"
+import { Prisma } from "../../generated/prisma/client"
 import { prisma } from "../../integrations/prisma"
 import type { ArtifactStorage } from "../artifacts/create-artifact-storage/types"
 import { digestDistFiles } from "../build-artifacts/digest-dist-files"
@@ -12,7 +12,7 @@ import { publicSharePolicySchema } from "../public-share-export/types"
 import { configureHostedSharingPolicy } from "./configure-hosted-sharing-policy"
 import { createPublicSharingService } from "./create-public-sharing-service"
 import { deletePublicShareExportFiles } from "./delete-public-share-export-files"
-import { PublicShareExportError, PublicSharingError } from "./errors"
+import { PublicShareExportError } from "./errors"
 import { recoverPublicShareExports } from "./recover-public-share-exports"
 import { synchronizePublicShareExport } from "./synchronize-public-share-export"
 
@@ -107,7 +107,8 @@ async function startSharing(target: Awaited<ReturnType<typeof createExportTarget
     dependencies,
     synchronize: (id: string) => synchronizePublicShareExport(dependencies, id),
     deleteFiles: (now?: Date) => deletePublicShareExportFiles(dependencies, now),
-    async create(password?: string) {
+    /** Pass null to omit the password that every export link requires. */
+    async create(password: string | null = defaultPassword) {
       return sharing.createLink({
         repositoryId: target.repository.id,
         prototypeId: target.prototype.id,
@@ -117,7 +118,7 @@ async function startSharing(target: Awaited<ReturnType<typeof createExportTarget
         label: "Checkout review",
         expiration: "seven_days",
         approval: await approve(),
-        ...(password === undefined ? {} : { password }),
+        ...(password === null ? {} : { password }),
       })
     },
     async revoke(publicId: string) {
@@ -143,6 +144,8 @@ async function startSharing(target: Awaited<ReturnType<typeof createExportTarget
   }
 }
 
+const defaultPassword = "a default test password"
+
 function sha256(text: string) {
   return createHash("sha256").update(text).digest("hex")
 }
@@ -153,7 +156,7 @@ describe("public share exports", () => {
     const hub = await startSharing(target)
 
     const first = await hub.create()
-    const second = await hub.create("correct horse battery")
+    const second = await hub.create("correct horse battery staple")
     expect(hub.enqueue).toHaveBeenCalledWith([first.id])
     expect((await hub.list()).map(({ exportStatus }) => exportStatus)).toEqual([
       "pending",
@@ -192,24 +195,24 @@ describe("public share exports", () => {
       shareId: first.publicId,
       state: "active",
       expiresAt: first.expiresAt.toISOString(),
-      password: null,
+      password: expect.objectContaining({ algorithm: "scrypt" }),
     })
     const protectedPolicy = publicSharePolicySchema.parse(
       hub.exports.json(`shares/${second.publicId}/policy.json`),
     )
     expect(
-      await verifyPublicSharePassword("correct horse battery", protectedPolicy.password!),
+      await verifyPublicSharePassword("correct horse battery staple", protectedPolicy.password!),
     ).toBe(true)
     expect(hub.exports.objects.has(`shares/${second.publicId}/manifest.json`)).toBe(true)
     const saved = await prisma.shareLink.findMany({ select: { passwordHash: true } })
     expect(JSON.stringify([saved, [...hub.exports.objects.values()].join("")])).not.toContain(
-      "correct horse battery",
+      "correct horse battery staple",
     )
     expect(
       (await hub.list()).map(({ exportStatus, hasPassword }) => ({ exportStatus, hasPassword })),
     ).toEqual([
       { exportStatus: "ready", hasPassword: true },
-      { exportStatus: "ready", hasPassword: false },
+      { exportStatus: "ready", hasPassword: true },
     ])
   })
 
@@ -356,34 +359,125 @@ describe("public share exports", () => {
     expect(await hub.revoke(retried.publicId)).toBe(false)
   })
 
-  it("replaces and removes passwords, rewriting the policy each time", async () => {
+  it("refuses export links without a password or with one shorter than 16 characters", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+
+    await expect(hub.create(null)).rejects.toMatchObject({ code: "password_required" })
+    await expect(hub.create("")).rejects.toMatchObject({ code: "password_required" })
+    await expect(hub.create("fifteen-chars15")).rejects.toMatchObject({
+      code: "invalid_password",
+    })
+    expect(await prisma.shareLink.count()).toBe(0)
+    const link = await hub.create("sixteen-chars-16")
+    await expect(hub.changePassword(link.publicId, "fifteen-chars15")).rejects.toMatchObject({
+      code: "invalid_password",
+    })
+  })
+
+  it("replaces passwords, rewriting the policy each time", async () => {
     const target = await createExportTarget()
     const hub = await startSharing(target)
     const link = await hub.create()
-    await expect(hub.create("short")).rejects.toBeInstanceOf(PublicSharingError)
     await hub.synchronize(link.id)
     const key = `shares/${link.publicId}/policy.json`
 
-    await expect(hub.changePassword(link.publicId, "seven77")).rejects.toMatchObject({
-      code: "invalid_password",
-    })
     expect(await hub.changePassword(link.publicId, "a new long password")).toBe("written")
     const policy = publicSharePolicySchema.parse(hub.exports.json(key))
     expect(await verifyPublicSharePassword("a new long password", policy.password!)).toBe(true)
 
     hub.exports.failNext("replace", /policy\.json$/)
-    expect(await hub.changePassword(link.publicId, null)).toBe("pending")
-    expect((await hub.list())[0]).toMatchObject({ exportStatus: "updating", hasPassword: false })
-    expect(hub.exports.json(key)?.password).not.toBeNull()
+    expect(await hub.changePassword(link.publicId, "another long password")).toBe("pending")
+    expect((await hub.list())[0]).toMatchObject({ exportStatus: "updating", hasPassword: true })
+    const unchanged = publicSharePolicySchema.parse(hub.exports.json(key))
+    expect(await verifyPublicSharePassword("a new long password", unchanged.password!)).toBe(true)
 
     await hub.synchronize(link.id)
-    expect(hub.exports.json(key)).toMatchObject({ password: null })
-    expect((await hub.list())[0]).toMatchObject({ exportStatus: "ready", hasPassword: false })
+    const replaced = publicSharePolicySchema.parse(hub.exports.json(key))
+    expect(await verifyPublicSharePassword("another long password", replaced.password!)).toBe(
+      true,
+    )
+    expect((await hub.list())[0]).toMatchObject({ exportStatus: "ready", hasPassword: true })
 
     await hub.revoke(link.publicId)
-    await expect(hub.changePassword(link.publicId, "another password")).rejects.toMatchObject({
+    await expect(hub.changePassword(link.publicId, "another password!")).rejects.toMatchObject({
       code: "not_found",
     })
+  })
+
+  it("keeps links without a password only while an administrator allows that", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const actorMembershipId = randomUUID()
+    const settings = async () => (await hub.sharing.getSettings()).passwordRequirement
+    expect(await settings()).toBe("required")
+
+    await hub.sharing.changePasswordRequirement({ requirement: "optional", actorMembershipId })
+    expect(await settings()).toBe("optional")
+    const open = await hub.create(null)
+    const protectedLink = await hub.create()
+    await hub.synchronize(open.id)
+    await hub.synchronize(protectedLink.id)
+    const openKey = `shares/${open.publicId}/policy.json`
+    const protectedKey = `shares/${protectedLink.publicId}/policy.json`
+    expect(hub.exports.json(openKey)).toMatchObject({ password: null, passwordOptional: true })
+    expect(await hub.changePassword(protectedLink.publicId, null)).toBe("written")
+    expect(hub.exports.json(protectedKey)).toMatchObject({
+      password: null,
+      passwordOptional: true,
+    })
+
+    hub.enqueue.mockClear()
+    await hub.sharing.changePasswordRequirement({ requirement: "required", actorMembershipId })
+    expect(hub.enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.arrayContaining([open.id, protectedLink.id]),
+    )
+    expect((await hub.list()).map(({ exportStatus }) => exportStatus)).toEqual([
+      "updating",
+      "updating",
+    ])
+    await hub.synchronize(open.id)
+    expect(hub.exports.json(openKey)).toEqual(
+      expect.not.objectContaining({ passwordOptional: expect.anything() }),
+    )
+    expect(hub.exports.json(openKey)).toMatchObject({ state: "active", password: null })
+    await expect(hub.changePassword(protectedLink.publicId, null)).rejects.toMatchObject({
+      code: "password_required",
+    })
+    await expect(
+      hub.sharing.changePasswordRequirement({ requirement: "required", actorMembershipId }),
+    ).rejects.toMatchObject({ code: "state_changed" })
+
+    await hub.sharing.changePasswordRequirement({ requirement: "optional", actorMembershipId })
+    await hub.synchronize(open.id)
+    expect(hub.exports.json(openKey)).toMatchObject({ password: null, passwordOptional: true })
+    expect(
+      await prisma.securityAudit.findMany({
+        where: { action: "public_sharing.password_requirement.changed" },
+        orderBy: { createdAt: "asc" },
+        select: { context: true },
+      }),
+    ).toEqual(
+      ["optional", "required", "optional"].map((requirement) => ({
+        context: { actorMembershipId, requirement },
+      })),
+    )
+  })
+
+  it("adds a password to an export link created before passwords were required", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const link = await hub.create()
+    await prisma.shareLink.update({ where: { id: link.id }, data: { passwordHash: Prisma.DbNull } })
+    await hub.synchronize(link.id)
+    const key = `shares/${link.publicId}/policy.json`
+    expect(hub.exports.json(key)).toMatchObject({ state: "active", password: null })
+    expect((await hub.list())[0]).toMatchObject({ exportStatus: "ready", hasPassword: false })
+
+    expect(await hub.changePassword(link.publicId, "an added long password")).toBe("written")
+    const policy = publicSharePolicySchema.parse(hub.exports.json(key))
+    expect(await verifyPublicSharePassword("an added long password", policy.password!)).toBe(true)
+    expect((await hub.list())[0]).toMatchObject({ exportStatus: "ready", hasPassword: true })
   })
 
   it("rewrites a policy that a newer change overtook while it was being written", async () => {

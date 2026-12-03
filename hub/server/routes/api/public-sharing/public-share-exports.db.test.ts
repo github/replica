@@ -141,14 +141,24 @@ describe("public share export links", () => {
         selectedBuildShareable: true,
         links: [],
       })
+      expect(await hub.request(target.links, "administrator", "POST", linkForm)).toEqual({
+        status: 422,
+        body: {
+          code: "share_link_password_required",
+          error: "Public links need a password of at least 16 characters.",
+        },
+      })
       expect(
         await hub.request(target.links, "administrator", "POST", {
           ...linkForm,
-          password: "short",
+          password: "fifteen-chars15",
         }),
       ).toEqual({
         status: 422,
-        body: { error: "Use a password with at least 8 characters and at most 256 bytes." },
+        body: {
+          code: "share_link_password_invalid",
+          error: "Use a password with at least 16 characters and at most 256 bytes.",
+        },
       })
 
       const created = await hub.request(target.links, "administrator", "POST", {
@@ -172,15 +182,25 @@ describe("public share export links", () => {
       expect({
         list: (await hub.request(target.links, "reader")).status,
         create: (await hub.request(target.links, "reader", "POST", linkForm)).status,
-        password: (await hub.request(linkPath, "reader", "PATCH", { password: null })).status,
+        password: (
+          await hub.request(linkPath, "reader", "PATCH", { password: "a replaced long password" })
+        ).status,
         // Read access can revoke only the reader's own links, so another user's link isn't found.
         revoke: (await hub.request(linkPath, "reader", "DELETE")).status,
       }).toEqual({ list: 403, create: 403, password: 403, revoke: 404 })
 
-      expect(await hub.request(linkPath, "administrator", "PATCH", { password: null })).toEqual({
+      // A public link's password can be replaced but never removed.
+      expect(
+        (await hub.request(linkPath, "administrator", "PATCH", { password: null })).status,
+      ).toBe(422)
+      expect(
+        await hub.request(linkPath, "administrator", "PATCH", {
+          password: "a replaced long password",
+        }),
+      ).toEqual({
         status: 200,
         body: {
-          notice: "Password removed. The public link changes when Hub finishes updating it.",
+          notice: "Password saved. The public link changes when Hub finishes updating it.",
         },
       })
       expect(await hub.request(linkPath, "administrator", "DELETE")).toMatchObject({
@@ -190,6 +210,47 @@ describe("public share export links", () => {
       expect(hub.exports.json(`shares/${link.shareId}/policy.json`)).toMatchObject({
         state: "revoked",
       })
+    } finally {
+      await hub.close()
+    }
+  })
+
+  it("lets only Hub administrators choose whether public links need a password", async () => {
+    const target = await createTarget("ready")
+    const administrator = { ...(await createActor("51")), role: "ADMINISTRATOR" as const }
+    const member = await createActor("52")
+    const hub = await startHub({ administrator, member }, () => Promise.resolve("admin"))
+    const settings = "/api/product/sharing-settings"
+    const allow = { operation: "allow_optional_passwords", confirmed: true }
+    try {
+      expect((await hub.request("/api/workspace", "administrator")).body).toMatchObject({
+        publicSharingSettingsAvailable: true,
+      })
+      expect((await hub.request(settings, "administrator")).body).toMatchObject({
+        passwordRequirement: "required",
+        deploymentControlled: true,
+      })
+      // The deployment, not an administrator, turns hosted public sharing on or off.
+      expect(
+        (await hub.request(settings, "administrator", "PATCH", { ...allow, operation: "disable" }))
+          .status,
+      ).toBe(403)
+      expect((await hub.request(target.links, "administrator")).body).toMatchObject({
+        passwordRequired: true,
+      })
+      expect((await hub.request(settings, "member", "PATCH", allow)).status).toBe(403)
+
+      expect(await hub.request(settings, "administrator", "PATCH", allow)).toEqual({
+        status: 200,
+        body: { notice: "Public links can now be created and kept without a password." },
+      })
+      expect((await hub.request(settings, "administrator")).body).toMatchObject({
+        passwordRequirement: "optional",
+      })
+      expect((await hub.request(target.links, "administrator")).body).toMatchObject({
+        passwordRequired: false,
+      })
+      expect((await hub.request(target.links, "member", "POST", linkForm)).status).toBe(201)
     } finally {
       await hub.close()
     }

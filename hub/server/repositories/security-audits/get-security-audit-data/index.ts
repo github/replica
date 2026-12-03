@@ -296,6 +296,15 @@ export function getSecurityAuditData(
           failedChecks: event.failedChecks,
         },
       }
+    case "share_password_requirement_changed":
+      return {
+        id: event.id,
+        action: "public_sharing.password_requirement.changed",
+        outcome: SecurityAuditOutcome.SUCCESS,
+        targetType: "sharing_setting",
+        // Avoid a context key containing "password", which audit readers redact.
+        context: { actorMembershipId: event.actorMembershipId, requirement: event.requirement },
+      }
     case "copilot_connection":
       return {
         id: event.id,

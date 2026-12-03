@@ -25,6 +25,9 @@ export function get(
         enabled: settings.enabled,
         canAdminister: true,
         activeLinkCount: settings.activeLinkCount,
+        passwordRequirement: settings.passwordRequirement,
+        // A hosted Hub's deployment, not an administrator, turns public sharing on or off.
+        ...(sharing.hosted ? { deploymentControlled: true } : {}),
       })
     } catch (error) {
       next(error)

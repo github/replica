@@ -214,6 +214,12 @@ export interface GitHubAppConnectionTestedAudit extends SecurityAuditEvent {
   failedChecks: string[]
 }
 
+export interface SharePasswordRequirementChangedAudit extends SecurityAuditEvent {
+  type: "share_password_requirement_changed"
+  actorMembershipId: string
+  requirement: "required" | "optional"
+}
+
 export interface CopilotConnectionAudit extends SecurityAuditEvent {
   type: "copilot_connection"
   actorMembershipId: string | null
@@ -317,6 +323,7 @@ export type CreateSecurityAuditEvent =
   | AdministratorManagementFailedAudit
   | AdministratorAuthorizationAudit
   | CopilotConnectionAudit
+  | SharePasswordRequirementChangedAudit
   | AllHubSessionsEndedAudit
   | AllHubSessionsEndFailedAudit
   | AdmissionDeniedAudit

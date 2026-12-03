@@ -9,10 +9,18 @@ import type { PublicSharingRouteDependencies } from "../../types.ts"
 
 const bodySchema = z
   .object({
-    operation: z.enum(["enable", "disable"]),
+    operation: z.enum(["enable", "disable", "require_passwords", "allow_optional_passwords"]),
     confirmed: z.literal(true),
   })
   .strict()
+
+const notices = {
+  enable: "Public sharing is enabled.",
+  disable: "Public sharing is disabled and existing links were revoked.",
+  require_passwords:
+    "Public links now need a password. Links without one stop opening until a password is added.",
+  allow_optional_passwords: "Public links can now be created and kept without a password.",
+}
 
 export function patch(
   session: CurrentSessionDependencies,
@@ -32,7 +40,7 @@ export function patch(
       }
       const body = bodySchema.safeParse(request.body)
       if (!body.success) {
-        response.status(422).json({ error: "Confirm whether to enable or disable public sharing." })
+        response.status(422).json({ error: "Confirm the public sharing change." })
         return
       }
       const current = await readProductSession(cookie, session)
@@ -44,13 +52,16 @@ export function patch(
         response.status(403).json({ error: "Only Hub administrators can change public sharing." })
         return
       }
-      await sharing.changeSettings(body.data.operation)
-      response.json({
-        notice:
-          body.data.operation === "enable"
-            ? "Public sharing is enabled."
-            : "Public sharing is disabled and existing links were revoked.",
-      })
+      const { operation } = body.data
+      if (operation === "enable" || operation === "disable") {
+        await sharing.changeSettings(operation)
+      } else {
+        await sharing.changePasswordRequirement({
+          requirement: operation === "require_passwords" ? "required" : "optional",
+          actorMembershipId: current.membershipId,
+        })
+      }
+      response.json({ notice: notices[operation] })
     } catch (error) {
       if (!respondPublicSharingError(response, error)) next(error)
     }

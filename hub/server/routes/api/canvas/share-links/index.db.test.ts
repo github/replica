@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 
 import { withCanvas } from "../../../../../test/canvas/with-canvas"
+import { PublicSharingError } from "../../../../domains/public-sharing/errors"
 import { prisma } from "../../../../integrations/prisma"
 import { createPublicSharingRouteDependencies } from "../../public-sharing/create-public-sharing-route-dependencies"
 
@@ -78,6 +79,40 @@ it("lets the extension list, create and revoke share links while sharing is on",
           body: { share_link: { build_number: 1, label: "Too long", expiration: "thirty_days" } },
         }),
       ).rejects.toMatchObject({ statusCode: 422 })
+    },
+    { publicSharing },
+  )
+}, 30_000)
+
+it("forwards the password and reports a missing or short one with a stable code", async () => {
+  const sharing = await localSharing(true)
+  const passwords: (string | undefined)[] = []
+  // Export links need hosted GitHub sharing; this stands in for its password checks.
+  const publicSharing = {
+    ...sharing,
+    async createLink(input: Parameters<typeof sharing.createLink>[0]) {
+      passwords.push(input.password)
+      throw input.password
+        ? new PublicSharingError("invalid_password", "Use a longer password.")
+        : new PublicSharingError("password_required", "Public links need a password.")
+    },
+  }
+  await withCanvas(
+    async ({ raw, build, prototypeBase }) => {
+      await shareableBuild(build.id)
+      const shareLink = { build_number: 1, label: "Partner review", expiration: "seven_days" }
+      for (const [password, code] of [
+        [undefined, "share_link_password_required"],
+        ["fifteen-chars15", "share_link_password_invalid"],
+      ] as const) {
+        const response = await raw(`${prototypeBase}/share_links`, {
+          method: "POST",
+          body: JSON.stringify({ share_link: { ...shareLink, password } }),
+        })
+        expect(response.status).toBe(422)
+        expect(await response.json()).toMatchObject({ code })
+      }
+      expect(passwords).toEqual([undefined, "fifteen-chars15"])
     },
     { publicSharing },
   )
