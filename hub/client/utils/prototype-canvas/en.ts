@@ -1,3 +1,5 @@
+export const browserDisconnected = "No prototype connected"
+
 export const copy = {
   improvementNotesLoading: "Loading improvement notes…",
   localCommentsSaved:

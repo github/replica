@@ -87,7 +87,7 @@ The repository header stays visible while you scroll. On an individual learning 
 
 The address holds the whole Learnings view state, for example `/repositories/2001/learnings?status=active&q=label&page=2&learning=mem_1`, so the back button and shared links reopen the same view. The page opens on Suggested while any suggestion waits and on Active otherwise. Only an open learning loads its history.
 
-An active learning shows how later Builds did with its wording. Earlier versions keep their own outcomes. Hub links scores only to Builds people can open. It hides score text and suggested wording derived from screenshots it can no longer show. When there is a suggested update, compare the highlighted title and guidance, then apply it (with edits if needed) or dismiss it with a reason. The decision timeline follows the evidence. In local learning mode, the detail counts the distinct agent sessions named in its supporting and conflicting evidence; it does not display session IDs or chat text.
+An active learning shows how later Builds did with its wording. Each outcome shows the agent's before and after screenshots next to its result when the repository still allows them. Images load as they scroll into view, and selecting one opens the full image. Earlier versions keep their own outcomes. Hub links scores only to Builds people can open. It hides score text and suggested wording derived from screenshots it can no longer show. When there is a suggested update, compare the highlighted title and guidance, then apply it (with edits if needed) or dismiss it with a reason. The decision timeline follows the evidence. In local learning mode, the detail counts the distinct agent sessions named in its supporting and conflicting evidence; it does not display session IDs or chat text.
 
 ## Sharing a learning
 
@@ -183,9 +183,9 @@ The MCP endpoint accepts `POST` only and needs `HUB_APPLICATION_ORIGIN` and the 
 
 ## Applied learnings on a Build
 
-For example, an agent reports applying “Label every form field” in a checkout prototype. Open the successful Build for that commit and choose **More actions → Applied learnings** to see the reported version and any permitted screenshots. This is the agent’s report, not independent verification. A slow or unavailable report never blocks the Build.
+For example, an agent reports applying “Label every form field” in a checkout prototype. Open the successful Build for that commit and choose **More actions → Applied learnings** to see the reported version and any permitted before and after screenshots. Each image loads as it scrolls into view, and selecting one opens the full image. This is the agent’s report, not independent verification. A slow or unavailable report never blocks the Build.
 
-Hub matches the full commit SHA. A report that names a prototype appears only there; a report without a prototype can appear on other Builds of the same commit in the repository. Hub serves screenshot links only to current repository readers while the original screenshot grant remains active.
+Hub matches the full commit SHA. A report that names a prototype appears only there; a report without a prototype can appear on other Builds of the same commit in the repository. Hub serves screenshots only to current repository readers while the original screenshot grant remains active. An image that Hub stops serving while the dialog is open shows that it is no longer available.
 
 The browser reads `GET /api/repositories/:repositoryId/learnings/applied?prototype=<id>&commit=<sha>` and, for authorized images, `GET /api/repositories/:repositoryId/learnings/screenshots/:sha256`.
 

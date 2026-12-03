@@ -194,12 +194,9 @@ it("lists the learnings agents applied in the selected Build", () => {
       {
         id: "mem_1",
         label: "Label every field · v2",
-        afterScreenshot: {
-          url: `/api/repositories/2001/learnings/screenshots/${sha256}`,
-          label: "View after screenshot for Label every field",
-        },
+        afterScreenshotUrl: `/api/repositories/2001/learnings/screenshots/${sha256}`,
       },
     ],
   })
-  expect(result.agentReportedUse?.learnings[0]?.beforeScreenshot).toBeUndefined()
+  expect(result.agentReportedUse?.learnings[0]?.beforeScreenshotUrl).toBeUndefined()
 })

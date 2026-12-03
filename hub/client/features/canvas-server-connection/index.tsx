@@ -1,0 +1,203 @@
+import { Button, Heading } from "@primer/react-brand"
+import { useEffect, useState } from "react"
+
+import { HubAlert } from "@components/hub-alert"
+
+import { copy } from "./en"
+import type { ServerConnection, ServerDiscovery, ServerStatus } from "./types"
+import "./styles.css"
+
+type Props = {
+  connection: ServerConnection
+  onConnected: () => void
+}
+type Discovery =
+  | { kind: "scanning" }
+  | { kind: "ready"; data: ServerDiscovery }
+  | { kind: "failed"; message: string }
+type Operation = { kind: "connect"; url: string } | { kind: "start"; script: string }
+
+export function CanvasServerConnection({ connection, onConnected }: Props) {
+  const [discovery, setDiscovery] = useState<Discovery>({ kind: "scanning" })
+  const [scanRevision, setScanRevision] = useState(0)
+  const [selectedScript, setSelectedScript] = useState("")
+  const [operation, setOperation] = useState<Operation | null>(null)
+  const [operationError, setOperationError] = useState("")
+  const [status, setStatus] = useState<ServerStatus | null>(null)
+  const [statusError, setStatusError] = useState("")
+  const data = discovery.kind === "ready" ? discovery.data : null
+  const development = data?.servers.length === 0 ? data.development : undefined
+  const scripts = development?.scripts ?? []
+  const script = scripts.find(({ id }) => id === selectedScript) ?? scripts[0]
+  const busy = operation !== null || discovery.kind === "scanning"
+  const output = status?.startup?.output
+  const warnings = new Set([status?.message ?? "", ...(data?.warnings ?? [])])
+  warnings.delete("")
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function scan() {
+      try {
+        const result = await connection.scan(controller.signal)
+        if (!controller.signal.aborted) setDiscovery({ kind: "ready", data: result })
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setDiscovery({ kind: "failed", message: errorMessage(error) })
+      }
+    }
+
+    void scan()
+    return () => controller.abort()
+  }, [connection, scanRevision])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: number | undefined
+    async function readStatus() {
+      try {
+        const result = await connection.status(controller.signal)
+        if (!controller.signal.aborted) {
+          setStatus(result)
+          setStatusError("")
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setStatusError(errorMessage(error))
+      }
+      if (!controller.signal.aborted && operation?.kind === "start")
+        timer = window.setTimeout(() => void readStatus(), 1_000)
+    }
+
+    void readStatus()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [connection, operation, scanRevision])
+
+  function rescan() {
+    setDiscovery({ kind: "scanning" })
+    setSelectedScript("")
+    setOperationError("")
+    setScanRevision((current) => current + 1)
+  }
+
+  async function connect(next: Operation) {
+    if (busy) return
+    setOperation(next)
+    setOperationError("")
+    try {
+      if (next.kind === "start") await connection.start(next.script)
+      else await connection.connect(next.url)
+      onConnected()
+    } catch (error) {
+      setOperationError(errorMessage(error))
+    } finally {
+      setOperation(null)
+    }
+  }
+
+  let message = ""
+  if (operation?.kind === "start")
+    message = (status?.startup?.starting && status.startup.message) || copy.starting
+  else if (operation?.kind === "connect") message = copy.connecting
+  else if (discovery.kind === "scanning") message = copy.scanning
+  else if (data?.servers.length) message = copy.choose
+  else if (data) message = script ? copy.ready : copy.empty
+
+  return (
+    <section className="canvas-server-connection" aria-labelledby="canvas-server-heading">
+      <Heading as="h1" size="subhead-medium" id="canvas-server-heading">
+        {copy.heading}
+      </Heading>
+      <p role="status">{message}</p>
+
+      {discovery.kind === "failed" ? (
+        <HubAlert
+          variant="critical"
+          layout="compact"
+          title={discovery.message}
+          description={copy.explicitUrl}
+        />
+      ) : null}
+      {[...warnings].map((warning) => (
+        <HubAlert key={warning} variant="warning" layout="compact" title={warning} />
+      ))}
+      {statusError ? <HubAlert variant="critical" layout="compact" title={statusError} /> : null}
+      {operationError ? (
+        <HubAlert variant="critical" layout="compact" title={operationError} />
+      ) : null}
+
+      {data?.servers.length ? (
+        <ul className="canvas-server-connection__servers" aria-label={copy.servers}>
+          {data.servers.map(({ url, command, pid }) => {
+            const displayUrl = new URL(url)
+            if (displayUrl.hostname === "127.0.0.1" || displayUrl.hostname === "[::1]")
+              displayUrl.hostname = "localhost"
+            return (
+              <li key={url}>
+                <span title={url}>
+                  {displayUrl.href} — {command} (PID {pid})
+                </span>
+                <Button
+                  type="button"
+                  size="small"
+                  variant="secondary"
+                  aria-label={copy.connectTo(displayUrl.href)}
+                  disabled={busy}
+                  onClick={() => void connect({ kind: "connect", url })}
+                >
+                  {copy.connect}
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+
+      {development?.message ? <p>{development.message}</p> : null}
+      <div className="canvas-server-connection__actions">
+        {script ? (
+          <>
+            {scripts.length > 1 ? (
+              <select
+                aria-label={copy.script}
+                value={script.id}
+                disabled={busy}
+                onChange={(event) => setSelectedScript(event.target.value)}
+              >
+                {scripts.map(({ id, invocation }) => (
+                  <option key={id} value={id}>
+                    {invocation}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <code>{script.invocation}</code>
+            )}
+            <Button
+              type="button"
+              size="small"
+              variant="primary"
+              disabled={busy}
+              onClick={() => void connect({ kind: "start", script: script.id })}
+            >
+              {copy.start}
+            </Button>
+          </>
+        ) : null}
+        <Button type="button" size="small" variant="secondary" disabled={busy} onClick={rescan}>
+          {copy.scan}
+        </Button>
+      </div>
+      {output ? (
+        <pre className="canvas-server-connection__output" aria-label={copy.output}>
+          <code>{output}</code>
+        </pre>
+      ) : null}
+    </section>
+  )
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error)
+}

@@ -1,84 +1,60 @@
-import { render, screen, waitFor } from "@testing-library/react"
-import { JSDOM } from "jsdom"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { HubThemeProvider } from "@components/hub-theme-provider"
 import meta from "./stories"
 
+function renderScenario(scenario: string) {
+  const unexpectedFetch = vi.fn(() => Promise.reject(new Error("Unexpected network request.")))
+  vi.stubGlobal("fetch", unexpectedFetch)
+  render(<meta.component scenario={scenario} />, { wrapper: HubThemeProvider })
+  return unexpectedFetch
+}
+
 describe("ServerConnection stories", () => {
   it.each([
-    ["empty", "No running servers", 0, 0],
-    ["single", "Choose a server", 1, 0],
-    ["multiple", "Choose a server", 2, 0],
-    ["script", "Start your prototype here", 0, 1],
-    ["scripts", "Start your prototype here", 0, 2],
-    ["scan-failed", "Could not scan", 0, 0],
-    ["warnings", "Choose a server", 1, 0],
-    ["startup-unavailable", "No running servers", 0, 0],
+    ["empty", /^No running servers/, 0, 0],
+    ["single", /^Choose a server/, 1, 0],
+    ["multiple", /^Choose a server/, 2, 0],
+    ["script", /Start your prototype here/, 0, 1],
+    ["scripts", /Start your prototype here/, 0, 2],
+    ["scan-failed", /^Could not scan/, 0, 0],
+    ["status-failed", /^The connection status is unavailable/, 0, 0],
+    ["warnings", /^Choose a server/, 1, 0],
+    ["startup-unavailable", /^No running servers/, 0, 0],
+    ["saved-preview-server", /^Choose a server/, 1, 0],
+    ["saved-preview-start", /Start your prototype here/, 0, 1],
   ] as const)(
-    "renders %s from the real extension document without network access",
+    "renders %s in the canvas without network access",
     async (scenario, message, servers, scripts) => {
-      const unexpectedFetch = vi.fn(() => Promise.reject(new Error("Unexpected network request.")))
-      render(<meta.component scenario={scenario} />, { wrapper: HubThemeProvider })
-      const html = screen.getByTitle("Connect a prototype server").getAttribute("srcdoc")!
-      const dom = new JSDOM(html, {
-        runScripts: "dangerously",
-        url: "http://fixture.example",
-        beforeParse(window) {
-          Object.defineProperty(window, "Response", { value: Response })
-          window.fetch = unexpectedFetch
-        },
-      })
-      try {
-        await waitFor(() =>
-          expect(dom.window.document.getElementById("status")?.textContent).toContain(message),
-        )
-        expect(dom.window.document.querySelectorAll("#servers button")).toHaveLength(servers)
-        expect(dom.window.document.querySelectorAll("#scripts option")).toHaveLength(scripts)
-        if (scenario === "warnings")
-          expect(dom.window.document.getElementById("warnings")?.textContent).toContain("HTTP 503")
-        if (scenario === "startup-unavailable")
-          expect(dom.window.document.getElementById("consent")?.textContent).toContain(
-            "Start the server manually",
-          )
-        expect(unexpectedFetch).not.toHaveBeenCalled()
-      } finally {
-        dom.window.close()
+      const unexpectedFetch = renderScenario(scenario)
+      expect(await screen.findByText(message)).toBeVisible()
+      expect(screen.queryAllByRole("button", { name: /^Connect to http/ })).toHaveLength(servers)
+      const start = screen.queryByRole("button", { name: "Start dev server" })
+      if (scripts) expect(start).toBeEnabled()
+      else expect(start).not.toBeInTheDocument()
+      if (scripts > 1) {
+        const select = screen.getByRole("combobox", { name: "Dev server script" })
+        expect(within(select).getAllByRole("option")).toHaveLength(scripts)
       }
+      if (scenario === "warnings") expect(screen.getByText(/HTTP 503/)).toBeVisible()
+      if (scenario === "startup-unavailable")
+        expect(screen.getByText(/Start the server manually/)).toBeVisible()
+      if (scenario.startsWith("saved-preview-"))
+        expect(await screen.findByText(/saved preview.*checkout/i)).toBeVisible()
+      expect(unexpectedFetch).not.toHaveBeenCalled()
     },
   )
 
   it.each([
-    ["starting", "start", "Starting"],
-    ["start-failed", "start", "Could not start"],
-    ["connecting", "servers button", "Connecting"],
-    ["connect-failed", "servers button", "Could not connect"],
-  ] as const)("keeps %s entirely inside the fixture", async (scenario, selector, message) => {
-    const unexpectedFetch = vi.fn(() => Promise.reject(new Error("Unexpected network request.")))
-    render(<meta.component scenario={scenario} />, { wrapper: HubThemeProvider })
-    const dom = new JSDOM(screen.getByTitle("Connect a prototype server").getAttribute("srcdoc")!, {
-      runScripts: "dangerously",
-      url: "http://fixture.example",
-      beforeParse(window) {
-        Object.defineProperty(window, "Response", { value: Response })
-        window.fetch = unexpectedFetch
-      },
-    })
-    try {
-      await waitFor(() => {
-        const button = dom.window.document.querySelector<HTMLButtonElement>(`#${selector}`)
-        expect(button).not.toBeNull()
-        expect(button?.hidden).toBe(false)
-        expect(button?.disabled).toBe(false)
-      })
-      dom.window.document.querySelector<HTMLButtonElement>(`#${selector}`)!.click()
-      await waitFor(() =>
-        expect(dom.window.document.getElementById("status")?.textContent).toContain(message),
-      )
-      expect(dom.window.location.href).toBe("http://fixture.example/")
-      expect(unexpectedFetch).not.toHaveBeenCalled()
-    } finally {
-      dom.window.close()
-    }
+    ["starting", "Start dev server", /^Starting npm run dev/],
+    ["start-failed", "Start dev server", /^Could not start/],
+    ["connecting", "Connect to http://localhost:5173/", /^Connecting/],
+    ["connect-failed", "Connect to http://localhost:5173/", /^Could not connect/],
+  ] as const)("keeps %s entirely inside the fixture", async (scenario, action, message) => {
+    const unexpectedFetch = renderScenario(scenario)
+    fireEvent.click(await screen.findByRole("button", { name: action }))
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(unexpectedFetch).not.toHaveBeenCalled()
   })
 })

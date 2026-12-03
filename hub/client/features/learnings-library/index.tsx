@@ -22,6 +22,7 @@ import {
   Tooltip,
 } from "@primer/react-brand"
 
+import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
 import { HubCounter } from "@components/hub-counter"
 import { HubEmptyState } from "@components/hub-empty-state"
@@ -825,18 +826,11 @@ function OutcomeList({ outcomes }: { outcomes: LearningOutcome[] }) {
               </Text>
             ) : null}
             {outcome.beforeScreenshotUrl || outcome.afterScreenshotUrl ? (
-              <div className="learning-library__evidence-meta">
-                {outcome.beforeScreenshotUrl ? (
-                  <a href={outcome.beforeScreenshotUrl} target="_blank" rel="noreferrer">
-                    Before screenshot
-                  </a>
-                ) : null}
-                {outcome.afterScreenshotUrl ? (
-                  <a href={outcome.afterScreenshotUrl} target="_blank" rel="noreferrer">
-                    After screenshot
-                  </a>
-                ) : null}
-              </div>
+              <AgentScreenshotPair
+                before={outcome.beforeScreenshotUrl}
+                after={outcome.afterScreenshotUrl}
+                label={outcome.buildLabel}
+              />
             ) : null}
           </li>
         )
