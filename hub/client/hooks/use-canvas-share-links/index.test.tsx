@@ -7,9 +7,11 @@ import {
   publicationHub,
   publicationState,
 } from "@utils/resolve-prototype-publication/fixtures"
-import type { ShareContext } from "./types"
 import type { HubStatus, PrototypeState } from "@utils/prototype-canvas/types"
+
 import { useShareLinks } from "."
+import { shareCopy } from "./en"
+import type { ShareContext, ShareLink } from "./types"
 
 const status: HubStatus = {
   ...publicationHub,
@@ -23,15 +25,21 @@ const context: ShareContext = {
   branch: "prototype/welcome",
   prototype: { ...importedPrototype, canManageShareLinks: true },
 }
-const link = {
-  id: 1,
+const shareId = "12345678-1234-4234-8234-123456789abc"
+const otherId = "12345678-1234-4234-8234-123456789def"
+const link: ShareLink = {
+  id: shareId,
   label: "Review",
   buildNumber: 1,
-  url: "https://hub.example.com/share/12345678-1234-1234-1234-123456789abc",
-  expiresAt: null,
+  url: `${context.hubOrigin}/shared/${shareId}`,
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   createdAt: "2026-10-05T07:00:00Z",
   createdBy: { login: "octocat", name: null },
+  hasPassword: false,
+  viewerCanRevoke: true,
+  status: "active",
 }
+const otherLink: ShareLink = { ...link, id: otherId, url: `${context.hubOrigin}/shared/${otherId}` }
 
 type HookProps = {
   hubStatus: HubStatus
@@ -55,7 +63,7 @@ function fixture() {
               ? { shareLinks: [link], hasMore: false, nextCursor: null }
               : action === "create"
                 ? link
-                : { deleted: true },
+                : { status: "revoked" },
         ),
       ),
     )
@@ -79,6 +87,10 @@ function pendingResponse() {
     finish = resolve
   })
   return { promise, finish }
+}
+
+function sharePageResponse(shareLinks: ShareLink[]) {
+  return Response.json({ shareLinks, hasMore: false, nextCursor: null })
 }
 
 describe("useShareLinks()", () => {
@@ -136,7 +148,7 @@ describe("useShareLinks()", () => {
       await act(async () => {
         await f.result.current.refresh()
         expect(await f.result.current.create("Review", "never")).toBe(false)
-        expect(await f.result.current.remove(1)).toBe(false)
+        expect(await f.result.current.remove(link.id)).toBe(false)
       })
       expect(f.calls.filter((call) => call.action !== "context")).toEqual([])
       expect(f.fetchMock).toHaveBeenCalledTimes(1)
@@ -183,7 +195,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.created).toBeNull()
     await act(async () => {
       expect(await f.result.current.create("Review", "seven_days")).toBe(false)
-      expect(await f.result.current.remove(1)).toBe(false)
+      expect(await f.result.current.remove(link.id)).toBe(false)
     })
     expect(f.fetchMock).toHaveBeenCalledTimes(calls)
   })
@@ -558,7 +570,7 @@ describe("useShareLinks()", () => {
                 : phase === "list"
                   ? { shareLinks: [link], hasMore: false, nextCursor: null }
                   : phase === "delete"
-                    ? { deleted: true }
+                    ? { status: "revoked" }
                     : phase === "failed creation"
                       ? { error: "Timed out", code: "share_delivery_unknown" }
                       : link,
@@ -780,7 +792,7 @@ describe("useShareLinks()", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            shareLinks: [{ ...link, id: 2 }],
+            shareLinks: [otherLink],
             hasMore: true,
             nextCursor: "next-page",
           }),
@@ -971,7 +983,7 @@ describe("useShareLinks()", () => {
     })
     expect(f.result.current.state.created).toEqual(link)
     f.fetchMock
-      .mockResolvedValueOnce(new Response(JSON.stringify({ deleted: true })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: "revoked" })))
       .mockRejectedValueOnce(new Error("List unavailable"))
     await act(async () => {
       expect(await f.result.current.remove(link.id)).toBe(true)
@@ -981,6 +993,100 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.stale).toBe(true)
     expect(f.result.current.state.error).toBe("List unavailable")
     expect(f.result.current.state.notice).toMatch(/deleted/)
+  })
+
+  it("checks a pending creation promptly without overlapping reads, then resumes steady polling", async () => {
+    vi.useFakeTimers()
+    const f = fixture()
+    const pending: ShareLink = { ...link, status: "pending" }
+    f.fetchMock
+      .mockResolvedValueOnce(Response.json(context))
+      .mockResolvedValueOnce(sharePageResponse([]))
+    await act(async () => f.result.current.open())
+    f.fetchMock
+      .mockResolvedValueOnce(Response.json(pending))
+      .mockResolvedValueOnce(sharePageResponse([pending]))
+    await act(async () => {
+      await f.result.current.create("Review", "seven_days")
+    })
+    expect(f.result.current.state.links).toEqual([pending])
+    expect(f.result.current.state.notice).toBe("")
+
+    const beforePoll = f.fetchMock.mock.calls.length
+    const poll = pendingResponse()
+    f.fetchMock.mockImplementationOnce(() => poll.promise)
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(f.fetchMock).toHaveBeenCalledTimes(beforePoll + 1)
+    expect(f.fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/hub/share-links/list")
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(f.fetchMock).toHaveBeenCalledTimes(beforePoll + 1)
+    await act(async () => {
+      poll.finish(sharePageResponse([link]))
+      await poll.promise
+    })
+    expect(f.result.current.state.links).toEqual([link])
+
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(f.fetchMock).toHaveBeenCalledTimes(beforePoll + 1)
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(f.fetchMock).toHaveBeenCalledTimes(beforePoll + 2)
+    expect(f.fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/hub/share-links/list")
+    expect(f.fetchMock.mock.calls.filter(([path]) => path.endsWith("/create"))).toHaveLength(1)
+  })
+
+  it("keeps a revocation pending until an open panel's poll sees the link is gone", async () => {
+    vi.useFakeTimers()
+    const f = fixture()
+    const updating: ShareLink = { ...link, status: "updating" }
+    const revoking: ShareLink = { ...link, status: "revoking", viewerCanRevoke: false }
+    const acknowledgement = pendingResponse()
+    const afterAckList = pendingResponse()
+    let serverLinks = [updating]
+    let delayedList: Promise<Response> | undefined
+    f.fetchMock.mockImplementation((path) =>
+      path.endsWith("/context")
+        ? Promise.resolve(Response.json(context))
+        : path.endsWith("/delete")
+          ? acknowledgement.promise
+          : (delayedList ?? Promise.resolve(sharePageResponse(serverLinks))),
+    )
+    await act(async () => f.result.current.open())
+    let removal = Promise.resolve(false)
+    act(() => {
+      removal = f.result.current.remove(link.id)
+    })
+    expect(f.fetchMock.mock.calls.at(-1)).toEqual([
+      "/api/hub/share-links/delete",
+      expect.objectContaining({ body: JSON.stringify({ target: context.target, id: link.id }) }),
+    ])
+    const duringDelete = f.fetchMock.mock.calls.length
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(f.fetchMock).toHaveBeenCalledTimes(duringDelete)
+
+    serverLinks = [revoking]
+    delayedList = afterAckList.promise
+    await act(async () => {
+      acknowledgement.finish(Response.json({ status: "revoking" }))
+      await acknowledgement.promise
+    })
+    expect(f.result.current.state.links).toEqual([revoking])
+    expect(f.result.current.state.notice).not.toBe(shareCopy.deleted)
+    await act(async () => {
+      delayedList = undefined
+      afterAckList.finish(sharePageResponse(serverLinks))
+      await removal
+    })
+
+    act(() => f.result.current.close())
+    const afterClose = f.fetchMock.mock.calls.length
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(f.fetchMock).toHaveBeenCalledTimes(afterClose)
+    await act(async () => f.result.current.open())
+    expect(f.result.current.state.links).toEqual([revoking])
+    serverLinks = []
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(f.result.current.state.links).toEqual([])
+    expect(f.fetchMock.mock.calls.filter(([path]) => path.endsWith("/delete"))).toHaveLength(1)
   })
 
   it("invalidates the context on branch changes and ignores stale in-flight results", async () => {
@@ -1011,11 +1117,15 @@ describe("useShareLinks()", () => {
 
   it("loads all 51 links across three pages on opening and focus without recapturing the Build", async () => {
     const f = fixture()
-    const links = Array.from({ length: 51 }, (_, index) => ({
-      ...link,
-      id: index + 1,
-      buildNumber: Math.floor(index / 25) + 1,
-    }))
+    const links = Array.from({ length: 51 }, (_, index) => {
+      const id = `23456789-1234-4234-8234-${String(index).padStart(12, "0")}`
+      return {
+        ...link,
+        id,
+        url: `${context.hubOrigin}/shared/${id}`,
+        buildNumber: Math.floor(index / 25) + 1,
+      }
+    })
     f.fetchMock.mockImplementation((path: string, options: RequestInit) => {
       if (typeof options.body !== "string") throw new Error("Expected a JSON body.")
       const input = JSON.parse(options.body) as Record<string, unknown>
@@ -1072,7 +1182,7 @@ describe("useShareLinks()", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            shareLinks: [{ ...link, id: 2 }],
+            shareLinks: [otherLink],
             hasMore: true,
             nextCursor: "cursor",
           }),

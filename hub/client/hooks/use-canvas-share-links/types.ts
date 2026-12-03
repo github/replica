@@ -1,14 +1,11 @@
+import type {
+  CanvasShareLink,
+  CanvasShareLinkPage,
+} from "../../../server/routes/api/canvas/contracts"
+
 import type { HubPrototype } from "@utils/prototype-canvas/types"
 
-export type ShareLink = {
-  id: number
-  url: string
-  buildNumber: number
-  label: string
-  expiresAt: string | null
-  createdAt?: string
-  createdBy?: { login: string; name: string | null }
-}
+export type ShareLink = CanvasShareLink
 
 export type ShareContext = {
   target: string
@@ -20,11 +17,9 @@ export type ShareContext = {
   controlSettingsError?: string
 }
 
-export type SharePage = {
-  shareLinks: ShareLink[]
-  hasMore: boolean
-  nextCursor: string | null
-}
+export type SharePage = CanvasShareLinkPage
+
+export type ShareRevocation = { status: "revoked" | "revoking" }
 
 export type SharingState = {
   open: boolean

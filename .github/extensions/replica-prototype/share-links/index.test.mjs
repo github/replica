@@ -3,17 +3,19 @@ import { describe, it } from "node:test"
 
 import { createShareLinks } from "./index.mjs"
 
+const shareId = "12345678-1234-4234-8234-123456789abc"
+const otherId = "12345678-1234-4234-8234-123456789def"
 const link = {
-  id: 1,
-  url: "https://replica.example/share/12345678-1234-1234-1234-123456789abc",
+  id: shareId,
+  url: `https://replica.example/shared/${shareId}`,
   buildNumber: 2,
   label: "Review",
-  expiresAt: null,
-}
-const listed = {
-  ...link,
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   createdAt: "2026-10-05T07:00:00Z",
   createdBy: { login: "octocat", name: null },
+  viewerCanRevoke: true,
+  status: "active",
+  hasPassword: false,
 }
 
 function fixture() {
@@ -37,8 +39,8 @@ function fixture() {
       : options.method === "POST"
         ? link
         : options.method === "DELETE"
-          ? {}
-          : { shareLinks: [listed], hasMore: false, nextCursor: null }
+          ? { status: "revoked" }
+          : { shareLinks: [link], hasMore: false, nextCursor: null }
   }
   let respond = defaultResponse
   const savedPreferences = new Map()
@@ -83,7 +85,7 @@ function fixture() {
     changePrototype: (value) => {
       prototype = { ...prototype, ...value }
     },
-    respond: (value) => {
+    respond: (value = defaultResponse) => {
       respond = value
     },
   }
@@ -170,7 +172,7 @@ describe("createShareLinks()", () => {
       }),
       { code: "creator_access_changed" },
     )
-    await assert.rejects(f.sharing("open", { target, id: listed.id }), {
+    await assert.rejects(f.sharing("open", { target, id: link.id }), {
       statusCode: 404,
     })
     await assert.rejects(f.sharing("authorize", { target }), {
@@ -178,11 +180,11 @@ describe("createShareLinks()", () => {
     })
     assert.deepEqual(f.opened, [])
     f.respond(() => ({
-      shareLinks: [listed],
+      shareLinks: [link],
       hasMore: false,
       nextCursor: null,
     }))
-    assert.deepEqual((await f.sharing("list", { target })).shareLinks, [listed])
+    assert.deepEqual((await f.sharing("list", { target })).shareLinks, [link])
   })
 
   it("projects deployment-disabled policy without dispatching creation or opening a browser", async () => {
@@ -215,7 +217,7 @@ describe("createShareLinks()", () => {
     await assert.rejects(f.sharing("list", { target }), {
       code: "public_sharing_disabled",
     })
-    await assert.rejects(f.sharing("open", { target, id: listed.id }), {
+    await assert.rejects(f.sharing("open", { target, id: link.id }), {
       code: "public_sharing_disabled",
     })
     assert.deepEqual(f.opened, [])
@@ -270,13 +272,13 @@ describe("createShareLinks()", () => {
       const reading = f.sharing("list", { target })
       const rejected = assert.rejects(reading, { code: "stale_share_target" })
       await new Promise((resolve) => setImmediate(resolve))
-      await assert.rejects(f.sharing("open", { target, id: listed.id }), {
+      await assert.rejects(f.sharing("open", { target, id: link.id }), {
         code: denial === "disabled prototype" ? "public_sharing_disabled" : denial,
       })
-      finish({ shareLinks: [listed], hasMore: false, nextCursor: null })
+      finish({ shareLinks: [link], hasMore: false, nextCursor: null })
       await rejected
       const disabled = ["disabled prototype", "public_sharing_disabled"].includes(denial)
-      await assert.rejects(f.sharing("open", { target, id: listed.id }), {
+      await assert.rejects(f.sharing("open", { target, id: link.id }), {
         statusCode: disabled ? 403 : 404,
       })
       await assert.rejects(f.sharing("authorize", { target }), {
@@ -450,7 +452,7 @@ describe("createShareLinks()", () => {
           }),
           { code: "fresh_authorization_required" },
         )
-      await assert.rejects(f.sharing(action, { target, id: listed.id }), {
+      await assert.rejects(f.sharing(action, { target, id: link.id }), {
         code: "public_sharing_disabled",
       })
       const count = f.calls.length
@@ -564,7 +566,7 @@ describe("createShareLinks()", () => {
     const context = await f.sharing("context")
     assert.equal(context.controlSettingsIncluded, false)
     assert.match(context.controlSettingsError, /could not be read/)
-    assert.deepEqual((await f.sharing("list", { target: context.target })).shareLinks, [listed])
+    assert.deepEqual((await f.sharing("list", { target: context.target })).shareLinks, [link])
     await assert.rejects(
       f.sharing("controls-preference", {
         target: context.target,
@@ -581,13 +583,13 @@ describe("createShareLinks()", () => {
     const query = new URLSearchParams({
       "rc.page.title": JSON.stringify("Configured"),
     }).toString()
-    await f.sharing("open", { target, id: 1, controlsQuery: query })
+    await f.sharing("open", { target, id: shareId, controlsQuery: query })
     assert.equal(f.opened[0], `${link.url}?${query}`)
-    await f.sharing("open", { target, id: 1 })
+    await f.sharing("open", { target, id: shareId })
     assert.equal(f.opened[1], link.url)
     assert.equal(f.calls.filter((call) => call.method === "POST").length, 0)
     f.changePrototype({ canManageShareLinks: false })
-    await assert.rejects(f.sharing("open", { target, id: 1, controlsQuery: query }), {
+    await assert.rejects(f.sharing("open", { target, id: shareId, controlsQuery: query }), {
       statusCode: 403,
     })
     assert.equal(f.opened.length, 2)
@@ -605,7 +607,9 @@ describe("createShareLinks()", () => {
       `rc.page.title=${"x".repeat(8192)}`,
       {},
     ])
-      await assert.rejects(f.sharing("open", { target, id: 1, controlsQuery }), { statusCode: 422 })
+      await assert.rejects(f.sharing("open", { target, id: shareId, controlsQuery }), {
+        statusCode: 422,
+      })
     assert.deepEqual(f.opened, [])
   })
 
@@ -680,21 +684,80 @@ describe("createShareLinks()", () => {
     assert.equal(create.connectionScope.identity, "test-connection")
   })
 
-  it("lists all Builds, opens a validated public URL, and deletes only retrieved links", async () => {
+  it("forwards opaque cursors and opens and revokes retrieved UUIDs on the scoped routes", async () => {
     const f = fixture()
-    const context = await f.sharing("context")
-    const page = await f.sharing("list", { target: context.target })
-    assert.deepEqual(page.shareLinks, [listed])
-    assert.deepEqual(await f.sharing("open", { target: context.target, id: 1 }), { opened: true })
+    const { target } = await f.sharing("context")
+    const base = "/api/canvas/repositories/2001/prototypes/1/share_links"
+    const cursor = "opaque:/next+=&"
+    const older = {
+      ...link,
+      id: otherId,
+      url: `https://replica.example/shared/${otherId}`,
+      buildNumber: 1,
+    }
+    const first = { shareLinks: [link], hasMore: true, nextCursor: cursor }
+    const second = { shareLinks: [older], hasMore: false, nextCursor: null }
+    f.respond((route) => (route === base ? first : second))
+    assert.deepEqual(await f.sharing("list", { target }), first)
+    assert.deepEqual(await f.sharing("list", { target, cursor }), second)
+    const pageRoute = new URL(f.calls.at(-1).route, f.hub.origin)
+    assert.equal(pageRoute.pathname, base)
+    assert.deepEqual([...pageRoute.searchParams], [["cursor", cursor]])
+
+    f.respond()
+    assert.deepEqual(await f.sharing("open", { target, id: shareId }), { opened: true })
     assert.deepEqual(f.opened, [link.url])
-    assert.deepEqual(await f.sharing("delete", { target: context.target, id: 1 }), {
-      deleted: true,
+    assert.deepEqual(await f.sharing("delete", { target, id: otherId }), {
+      status: "revoked",
     })
     assert.equal(f.calls.at(-1).method, "DELETE")
-    assert.ok(f.calls.at(-1).route.endsWith("/share_links/1"))
-    await assert.rejects(f.sharing("delete", { target: context.target, id: 1 }), {
+    assert.equal(f.calls.at(-1).route, `${base}/${otherId}`)
+    await assert.rejects(f.sharing("delete", { target, id: otherId }), {
       statusCode: 404,
     })
+  })
+
+  it("opens only available links and revokes only links Hub permits", async () => {
+    const f = fixture()
+    f.changePrototype({ viewerLogin: "octocat" })
+    const { target } = await f.sharing("context")
+    const hosted = { ...link, url: `https://reader.example/s/${shareId}`, hasPassword: true }
+    const unavailable = { ...link, id: otherId, url: null, viewerCanRevoke: false }
+    const pendingId = "12345678-1234-4234-8234-123456789fed"
+    const pending = {
+      ...link,
+      id: pendingId,
+      url: `https://reader.example/s/${pendingId}`,
+      status: "pending",
+    }
+    const page = {
+      shareLinks: [hosted, unavailable, pending],
+      hasMore: false,
+      nextCursor: null,
+    }
+    f.respond(() => page)
+    assert.deepEqual(await f.sharing("list", { target }), page)
+
+    f.respond()
+    await f.sharing("open", { target, id: hosted.id })
+    await assert.rejects(f.sharing("open", { target, id: unavailable.id }))
+    await assert.rejects(f.sharing("open", { target, id: pending.id }))
+    await assert.rejects(f.sharing("delete", { target, id: unavailable.id }))
+
+    for (const id of [hosted.id, pending.id]) {
+      f.respond(() => ({ status: "revoking" }))
+      assert.deepEqual(await f.sharing("delete", { target, id }), { status: "revoking" })
+      f.respond()
+      await assert.rejects(f.sharing("open", { target, id }))
+      await assert.rejects(f.sharing("delete", { target, id }))
+    }
+    assert.deepEqual(f.opened, [hosted.url])
+    assert.deepEqual(
+      f.calls
+        .filter(({ method }) => method === "DELETE")
+        .map(({ route }) => route.split("/").at(-1)),
+      [hosted.id, pending.id],
+    )
   })
 
   it("does not infer share permission from write access or a latest author", async () => {
@@ -732,27 +795,32 @@ describe("createShareLinks()", () => {
       await assert.rejects(f.sharing("create", { target, ...input }), {
         statusCode: 422,
       })
-    await assert.rejects(f.sharing("delete", { target, id: "../1" }), {
-      statusCode: 404,
-    })
+    for (const id of [1, "../1"])
+      await assert.rejects(f.sharing("delete", { target, id }), { statusCode: 404 })
+    f.respond(() => ({ shareLinks: [{ ...link, id: 1 }], hasMore: false, nextCursor: null }))
+    await assert.rejects(f.sharing("list", { target }), { statusCode: 502 })
     f.respond(() => ({ shareLinks: [], hasMore: true, nextCursor: null }))
     await assert.rejects(f.sharing("list", { target }), /invalid share-link list/)
   })
 
-  it("rejects foreign or credential-bearing URLs before launching a browser", async () => {
+  it("rejects mismatched, unsafe or legacy public share URLs", async () => {
     const f = fixture()
     const { target } = await f.sharing("context")
     for (const url of [
-      "https://elsewhere.example/share/123",
-      "https://user:secret@replica.example/share/123",
-      "https://replica.example/repositories/2001",
+      `https://elsewhere.example/shared/${shareId}`,
+      `https://replica.example/s/${shareId}`,
+      `http://reader.example/s/${shareId}`,
+      `https://replica.example/shared/${otherId}`,
+      `https://reader.example/s/${otherId}`,
+      `https://replica.example/share/${shareId}`,
+      `https://user:example@replica.example/shared/${shareId}`,
     ]) {
       f.respond(() => ({
-        shareLinks: [{ ...listed, url }],
+        shareLinks: [{ ...link, url }],
         hasMore: false,
         nextCursor: null,
       }))
-      await assert.rejects(f.sharing("list", { target }), /invalid public share URL/)
+      await assert.rejects(f.sharing("list", { target }), { statusCode: 502 }, url)
     }
     assert.deepEqual(f.opened, [])
   })
@@ -819,7 +887,7 @@ describe("createShareLinks()", () => {
     })
     assert.equal(f.calls.filter((call) => call.method === "POST").length, 1)
     f.respond(() => ({
-      shareLinks: [listed],
+      shareLinks: [link],
       hasMore: false,
       nextCursor: null,
     }))
@@ -840,5 +908,15 @@ describe("createShareLinks()", () => {
       }),
       { code: "share_delivery_unknown" },
     )
+  })
+
+  it("does not claim revocation when Hub omits the outcome", async () => {
+    const f = fixture()
+    const { target } = await f.sharing("context")
+    await f.sharing("list", { target })
+    f.respond(() => ({ deleted: true }))
+    await assert.rejects(f.sharing("delete", { target, id: shareId }), {
+      code: "share_delivery_unknown",
+    })
   })
 })

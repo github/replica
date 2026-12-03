@@ -26,8 +26,8 @@ type Props = {
   onConnect?: () => void
   onRefresh: () => void
   onCreate: (label: string, expiration: string) => Promise<boolean>
-  onDelete: (id: number) => Promise<boolean>
-  onOpen: (id: number, controlsQuery?: string) => void
+  onDelete: (id: string) => Promise<boolean>
+  onOpen: (id: string, controlsQuery?: string) => void
   onAuthorize?: () => void
   controlSettings?: {
     included: boolean
@@ -60,7 +60,7 @@ export function ShareLinksPage({
   const [now, setNow] = useState(Date.now)
   const listRef = useRef<HTMLUListElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const focusAfterDelete = useRef<number[] | null>(null)
+  const focusAfterDelete = useRef<string[] | null>(null)
   const prototype = state.context?.prototype
   const expirationOptions = shareCopy.expirations.filter(
     (option) =>
@@ -98,7 +98,8 @@ export function ShareLinksPage({
     sharingEnabled &&
     state.stale &&
     !state.loading &&
-    state.created &&
+    state.created?.status === "active" &&
+    Date.parse(state.created.expiresAt) > now &&
     !state.links.some((link) => link.id === state.created?.id)
       ? state.created
       : null
@@ -125,7 +126,7 @@ export function ShareLinksPage({
     ;(next || headingRef.current)?.focus()
   }, [state.busy, state.links])
 
-  async function remove(id: number, rowLabel: string) {
+  async function remove(id: string, rowLabel: string) {
     if (!window.confirm(shareCopy.deletePrompt(rowLabel))) return
     const index = state.links.findIndex((link) => link.id === id)
     const neighbors = [
@@ -135,8 +136,8 @@ export function ShareLinksPage({
     if (await onDelete(id)) {
       focusAfterDelete.current = neighbors
       const next = neighbors
-        .map((number) =>
-          listRef.current?.querySelector<HTMLButtonElement>(`[data-share-id="${number}"] button`),
+        .map((id) =>
+          listRef.current?.querySelector<HTMLButtonElement>(`[data-share-id="${id}"] button`),
         )
         .find((button) => button && !button.disabled)
       ;(next || headingRef.current)?.focus()
@@ -296,7 +297,7 @@ export function ShareLinksPage({
           beforeLinks={
             <>
               {state.notice ? <p role="status">{state.notice}</p> : null}
-              {recoveryLink && !controlsBlocked ? (
+              {recoveryLink?.url && !controlsBlocked ? (
                 <CopyableTextInput
                   value={sharedUrl(recoveryLink.url)}
                   label={recoveryLink.label}
@@ -316,7 +317,15 @@ export function ShareLinksPage({
           listBusy={state.loading}
           links={(!canManage || !sharingEnabled || controlsBlocked ? [] : state.links).map(
             (link) => {
-              const expired = link.expiresAt !== null && Date.parse(link.expiresAt) <= now
+              const expired = Date.parse(link.expiresAt) <= now
+              const unavailableLabel =
+                link.status !== "active"
+                  ? shareCopy.status[link.status]
+                  : expired
+                    ? shareCopy.expired
+                    : link.url === null
+                      ? shareCopy.urlUnavailable
+                      : undefined
               const details = buildDetails?.[link.buildNumber]
               return (
                 <ShareLinkRow
@@ -328,7 +337,7 @@ export function ShareLinksPage({
                   }
                   shareLink={{
                     ...link,
-                    url: sharedUrl(link.url),
+                    url: !unavailableLabel && link.url ? sharedUrl(link.url) : null,
                     buildLabel: details ? (
                       <Tooltip
                         text={shareCopy.buildDetails(
@@ -346,25 +355,20 @@ export function ShareLinksPage({
                     ) : (
                       <strong>{shareCopy.build(link.buildNumber)}</strong>
                     ),
-                    createdLabel:
-                      link.createdBy && link.createdAt
-                        ? shareCopy.createdBy(link.createdBy.login, date(link.createdAt))
-                        : undefined,
-                    expiresLabel: link.expiresAt
-                      ? shareCopy.expires(date(link.expiresAt))
-                      : shareCopy.never,
+                    createdLabel: shareCopy.createdBy(link.createdBy.login, date(link.createdAt)),
+                    expiresLabel: shareCopy.expires(date(link.expiresAt)),
                   }}
                   copyLabel={shareCopy.copy(link.label, link.buildNumber)}
                   copiedLabel={shareCopy.copied}
                   copyErrorLabel={shareCopy.copyError}
                   urlLabel={`${link.label}, Build #${link.buildNumber} URL`}
-                  unavailableLabel={expired ? shareCopy.expired : undefined}
+                  unavailableLabel={unavailableLabel}
                 >
                   <HubIconButton
                     icon={LinkExternalIcon}
                     aria-label={shareCopy.open(link.label, link.buildNumber)}
                     description={shareCopy.open(link.label, link.buildNumber)}
-                    disabled={disabled || expired}
+                    disabled={disabled || unavailableLabel !== undefined}
                     onClick={() =>
                       controlsQuery ? onOpen(link.id, controlsQuery) : onOpen(link.id)
                     }
@@ -374,7 +378,9 @@ export function ShareLinksPage({
                     variant="danger"
                     aria-label={shareCopy.delete(link.label, link.buildNumber)}
                     description={shareCopy.delete(link.label, link.buildNumber)}
-                    disabled={disabled || expired}
+                    disabled={
+                      disabled || expired || !link.viewerCanRevoke || link.status === "revoking"
+                    }
                     onClick={() => void remove(link.id, link.label)}
                   />
                 </ShareLinkRow>

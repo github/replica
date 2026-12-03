@@ -59,7 +59,11 @@ When [public sharing](share-links.md) is on, the extension manages a prototype's
 | `POST share_links` | Creates a link from `{ share_link: { build_number, label, expiration, password? } }` |
 | `DELETE share_links/:shareId` | Revokes a link and returns `{ status: "revoked" }`, or `"revoking"` while an export copy is still being turned off |
 
-On a hosted Hub, listing and creating links need GitHub write access. Write access revokes any link, and lesser access revokes only the viewer's own links, through a GitHub-backed connection. The route reuses the live permission it has already checked, so it makes no extra GitHub call. `GET /api/canvas/prototype` reports `publicSharingEnabled`, `canManageShareLinks` and the allowed `shareLinkExpirationOptions`. While sharing is off, the routes return `403` with `code: "public_sharing_disabled"`. Links use the share UUID as their `id`. Their `url` is the public reader address for an export link (or `null` while exports are off) and Hub's `/shared/` address for other links. The extension in this repository still expects the Rails Hub's numeric IDs and `/share/` addresses, so its share-link actions work against this Hub only after the canvas port updates them.
+On a hosted Hub, listing and creating links need GitHub write access. Write access revokes any link, and lesser access revokes only the viewer's own links, through a GitHub-backed connection. The route reuses the live permission it has already checked, so it makes no extra GitHub call. `GET /api/canvas/prototype` reports `publicSharingEnabled`, `canManageShareLinks` and the allowed `shareLinkExpirationOptions`. While sharing is off, the routes return `403` with `code: "public_sharing_disabled"`.
+
+The canvas uses Hub's permissions for link management and creates links only for the published Build shown when **Share prototype** opens. It uses the link UUID for actions and copies or opens only an active link with a URL from Hub. A link can use Hub's `/shared/` address or the public export reader's `/s/` address. If Hub returns no URL, the canvas keeps the link visible but does not make up an address.
+
+The open share page refreshes every five seconds while an export is pending, updating, or revoking. The canvas stops offering the link when Hub reports that revocation has started, but keeps its status visible until Hub stops listing it. Older Rails share-link responses with numeric IDs are not supported by this client.
 
 ## Pick & polish
 

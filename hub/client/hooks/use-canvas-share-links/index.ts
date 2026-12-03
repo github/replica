@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { shareCopy } from "./en"
-import type { ShareContext, ShareLink, SharePage, SharingState } from "./types"
+import type { ShareContext, ShareLink, SharePage, ShareRevocation, SharingState } from "./types"
 import type { HubStatus, PrototypeState } from "@utils/prototype-canvas/types"
 import { request } from "@utils/prototype-canvas-request"
 
@@ -126,13 +126,16 @@ export function useShareLinks({
   )
 
   /** Invalidates pending reads as well as remembered URLs and challenges. */
-  const recordPolicyDenial = useCallback((error: unknown) => {
+  const recordAccessDenial = useCallback((error: unknown) => {
+    if (!(error instanceof Error)) return
+    const code = "code" in error ? error.code : undefined
+    const status = "statusCode" in error ? error.statusCode : undefined
     if (
-      !(error instanceof Error) ||
-      !("code" in error) ||
-      (error.code !== "public_sharing_disabled" &&
-        error.code !== "public_sharing_changed" &&
-        error.code !== "creator_access_changed")
+      code !== "public_sharing_disabled" &&
+      code !== "public_sharing_changed" &&
+      code !== "creator_access_changed" &&
+      status !== 401 &&
+      (status !== 403 || code === "fresh_authorization_required")
     )
       return
     generation.current += 1
@@ -141,7 +144,7 @@ export function useShareLinks({
       busy: false,
       loading: false,
       stale: true,
-      sharingDisabled: error.code === "public_sharing_disabled",
+      sharingDisabled: code === "public_sharing_disabled",
       links: [],
       created: null,
       authorization: undefined,
@@ -162,7 +165,7 @@ export function useShareLinks({
       const targetIdentity = liveIdentity.current
       setState((previous) => ({ ...previous, loading: true, stale: true, error: "" }))
       try {
-        const links = new Map<number, ShareLink>()
+        const links = new Map<string, ShareLink>()
         const cursors = new Set<string>()
         let cursor: string | null = null
         do {
@@ -194,14 +197,14 @@ export function useShareLinks({
             stale: true,
             error: error instanceof Error ? error.message : shareCopy.failed,
           }))
-          recordPolicyDenial(error)
+          recordAccessDenial(error)
         }
       } finally {
         reading.current = false
         reopenWhenIdle()
       }
     },
-    [send, reopenWhenIdle, recordPolicyDenial],
+    [send, reopenWhenIdle, recordAccessDenial],
   )
 
   const open = useCallback(async () => {
@@ -252,7 +255,7 @@ export function useShareLinks({
   latestOpen.current = open
 
   const mutate = useCallback(
-    async (action: "create" | "delete", input: object) => {
+    async (input: { label: string; expiration: string; buildNumber?: number } | { id: string }) => {
       const snapshot = current.current
       if (
         inFlight.current ||
@@ -270,26 +273,29 @@ export function useShareLinks({
       const version = generation.current
       setState((previous) => ({ ...previous, busy: true, error: "", notice: "" }))
       try {
-        const result = await send<ShareLink | { deleted: true }>(action, {
-          target: snapshot.context.target,
-          ...input,
-        })
-        if (version !== generation.current) return false
-        setState((previous) => ({
-          ...previous,
-          notice: action === "delete" ? shareCopy.deleted : "",
-          authorization: undefined,
-          created:
-            "id" in result
-              ? result
-              : action === "delete" && "id" in input && previous.created?.id === input.id
-                ? null
-                : previous.created,
-          links:
-            action === "delete" && "id" in input
-              ? previous.links.filter((link) => link.id !== input.id)
-              : previous.links,
-        }))
+        const target = snapshot.context.target
+        if ("id" in input) {
+          const { id } = input
+          const { status } = await send<ShareRevocation>("delete", { target, id })
+          if (version !== generation.current) return false
+          function afterRevocation(link: ShareLink): ShareLink | null {
+            if (link.id !== id) return link
+            return status === "revoked"
+              ? null
+              : { ...link, status: "revoking", viewerCanRevoke: false }
+          }
+          setState((previous) => ({
+            ...previous,
+            notice: status === "revoked" ? shareCopy.deleted : "",
+            authorization: undefined,
+            created: previous.created && afterRevocation(previous.created),
+            links: previous.links.map(afterRevocation).filter((link) => link !== null),
+          }))
+        } else {
+          const created = await send<ShareLink>("create", { target, ...input })
+          if (version !== generation.current) return false
+          setState((previous) => ({ ...previous, authorization: undefined, created }))
+        }
         await refresh(snapshot.context)
         return true
       } catch (error) {
@@ -320,7 +326,7 @@ export function useShareLinks({
               ? error.message
               : shareCopy.failed,
         }))
-        recordPolicyDenial(error)
+        recordAccessDenial(error)
         return false
       } finally {
         inFlight.current = false
@@ -328,7 +334,7 @@ export function useShareLinks({
         reopenWhenIdle()
       }
     },
-    [refresh, send, reopenWhenIdle, recordPolicyDenial],
+    [refresh, send, reopenWhenIdle, recordAccessDenial],
   )
 
   const setControlPreference = useCallback(
@@ -348,7 +354,7 @@ export function useShareLinks({
   )
 
   const openLink = useCallback(
-    async (id: number, controlsQuery?: string) => {
+    async (id: string, controlsQuery?: string) => {
       const snapshot = current.current
       if (
         !snapshot.context ||
@@ -371,11 +377,11 @@ export function useShareLinks({
             ...previous,
             error: error instanceof Error ? error.message : shareCopy.failed,
           }))
-          recordPolicyDenial(error)
+          recordAccessDenial(error)
         }
       }
     },
-    [send, recordPolicyDenial],
+    [send, recordAccessDenial],
   )
 
   /** Opens only the saved scope-bound check; never replays the original mutation. */
@@ -393,23 +399,36 @@ export function useShareLinks({
           ...previous,
           error: error instanceof Error ? error.message : shareCopy.failed,
         }))
-        recordPolicyDenial(error)
+        recordAccessDenial(error)
       }
     }
-  }, [send, recordPolicyDenial])
+  }, [send, recordAccessDenial])
+
+  function waitingForExport(link: ShareLink) {
+    return link.status === "pending" || link.status === "updating" || link.status === "revoking"
+  }
+  const exportPending =
+    state.links.some(waitingForExport) ||
+    (state.created !== null && waitingForExport(state.created))
 
   useEffect(() => {
-    if (!state.open || !state.context) return
+    if (
+      !state.open ||
+      state.context?.prototype.canManageShareLinks !== true ||
+      state.context.prototype.publicSharingEnabled === false ||
+      state.sharingDisabled
+    )
+      return
     function focus() {
-      if (!inFlight.current) void refresh()
+      if (current.current.open && !inFlight.current && !opening.current) void refresh()
     }
-    const timer = window.setInterval(focus, 30_000)
+    const timer = window.setInterval(focus, exportPending ? 5_000 : 30_000)
     window.addEventListener("focus", focus)
     return () => {
       window.clearInterval(timer)
       window.removeEventListener("focus", focus)
     }
-  }, [state.open, state.context, refresh])
+  }, [state.open, state.context, state.sharingDisabled, exportPending, refresh])
 
   return {
     state,
@@ -425,8 +444,8 @@ export function useShareLinks({
         ? refresh()
         : open(),
     create: (label: string, expiration: string) =>
-      mutate("create", { label, expiration, buildNumber: state.context?.prototype.build?.number }),
-    remove: (id: number) => mutate("delete", { id }),
+      mutate({ label, expiration, buildNumber: state.context?.prototype.build?.number }),
+    remove: (id: string) => mutate({ id }),
     openLink,
     setControlPreference,
     authorize,
