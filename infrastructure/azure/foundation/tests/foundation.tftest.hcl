@@ -40,3 +40,26 @@ run "foundation_protects_secrets_and_registry" {
     error_message = "The foundation requires identity-based registry and vault access with recoverable secrets."
   }
 }
+
+run "first_operator_creates_the_deployment_grants" {
+  command = apply
+}
+
+run "another_operator_keeps_the_original_deployment_grants" {
+  command = plan
+
+  override_data {
+    target = data.azurerm_client_config.deployment
+    values = {
+      object_id = "00000000-0000-0000-0000-000000000002"
+    }
+  }
+
+  assert {
+    condition = (
+      azurerm_role_assignment.secrets.principal_id == "00000000-0000-0000-0000-000000000001" &&
+      azurerm_role_assignment.image_push.principal_id == "00000000-0000-0000-0000-000000000001"
+    )
+    error_message = "A different signed-in operator must not replace the foundation's deployment grants."
+  }
+}

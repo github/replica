@@ -17,6 +17,15 @@ import { reserveAuthenticationRateLimit } from "../../../repositories/authentica
 import { post as handleAgentVisualCriticPost } from "./decision-model/evaluations/post/index.ts"
 import type { AgentVisualCriticRouteDependencies } from "./decision-model/types.ts"
 import type { ProductRouteDependencies } from "../product/types.ts"
+import { canvasReviewRoutes } from "./review-comments/index.ts"
+import { canvasShareLinkRoutes } from "./share-links/index.ts"
+import { canvasImprovementNoteRoutes } from "./improvement-notes/index.ts"
+import { confirmCanvasRead } from "./confirm-canvas-read/index.ts"
+import { authorizeCanvasRequest } from "./authorize-canvas-request/index.ts"
+import type { CanvasRecall } from "./contracts.ts"
+import { recallCanvasLearnings } from "../../../domains/canvas/recall-canvas-learnings/index.ts"
+import type { AgentConnectionRouteDependencies } from "../../agent-connections/types.ts"
+import type { PublicSharingService } from "../../../domains/public-sharing/types.ts"
 
 const startSchema = z
   .object({
@@ -37,6 +46,14 @@ const scope = {
 }
 const connectionQuery = z.object(scope).strict()
 const prototypeQuery = z.object({ ...scope, branch: z.string().trim().min(1).max(255) }).strict()
+
+function shareLinkExpirations(maximumDays: 1 | 7 | 30) {
+  return [
+    "one_day",
+    ...(maximumDays >= 7 ? ["seven_days"] : []),
+    ...(maximumDays >= 30 ? ["thirty_days"] : []),
+  ]
+}
 
 function unavailable(_request: Request, response: Response) {
   response.status(405).json({ error: "This Canvas action is not available." })
@@ -99,10 +116,18 @@ function scopedResult(
   }
 }
 
+function learningsOff(response: Response) {
+  response
+    .status(404)
+    .json({ code: "learnings_off", error: "Learnings are off for this repository." })
+}
+
 export function canvasRoutes(
   applicationOrigin: string,
   product: ProductRouteDependencies & { getRepositoryPermission?: GetCanvasRepositoryPermission },
   agentVisualCritic?: AgentVisualCriticRouteDependencies,
+  publicSharing?: PublicSharingService,
+  learning?: Pick<AgentConnectionRouteDependencies, "databaseUrl" | "learning">,
 ) {
   const router = express.Router()
   const browserMutation = requireOrigin(applicationOrigin)
@@ -269,6 +294,107 @@ export function canvasRoutes(
     }
   }
 
+  const { canvasReviewComments } = product
+  if (canvasReviewComments) {
+    router.use(
+      "/repositories/:repositoryId",
+      canvasReviewRoutes({
+        applicationOrigin,
+        load: dependencies,
+        limit,
+        product: {
+          canvasReviewComments,
+          searchReviewMentions: product.searchReviewMentions,
+          isPrototypeReviewable: product.isPrototypeReviewable,
+          isRepositoryVisible: (viewer, repositoryId) =>
+            product.isRepositoryVisible(viewer, repositoryId),
+        },
+      }),
+    )
+  }
+
+  if (product.authorizeCanvasMutation) {
+    const authorizeCanvasMutation = product.authorizeCanvasMutation.bind(product)
+    router.use(
+      "/repositories/:repositoryId",
+      canvasImprovementNoteRoutes({
+        load: dependencies,
+        limit,
+        product: {
+          authorizeCanvasMutation,
+          isRepositoryVisible: (viewer, repositoryId) =>
+            product.isRepositoryVisible(viewer, repositoryId),
+        },
+      }),
+    )
+  }
+  router.post(
+    "/learnings/recall",
+    handler(async (request, response, { prisma }) => {
+      const scope = await authorizeCanvasRequest(request, response, dependencies, false)
+      if (!scope) return
+      // Recall runs before every prompt, so limit each connection rather than a shared address.
+      const allowed = await reserveAuthenticationRateLimit(prisma, {
+        operation: "canvas-learning-recall",
+        subjectDigest: canvasDigest(`canvas-connection:${scope.grantId}`),
+        auditFirstDenial: false,
+        limit: 30,
+        windowSeconds: 60,
+      })
+      if (!allowed.allowed) {
+        response
+          .set("Retry-After", "60")
+          .status(429)
+          .json({
+            code: "rate_limited",
+            retryAfter: 60,
+            errors: ["Too many Canvas requests. Wait before trying again."],
+          })
+        return
+      }
+      const githubRepositoryId = scope.repository.githubRepositoryId
+      // Hub-hosted learnings need a GitHub repository; a local checkout keeps its own.
+      if (!learning || githubRepositoryId === null) return learningsOff(response)
+      const result = await recallCanvasLearnings({
+        ...learning,
+        repository: { id: scope.repository.id, githubRepositoryId },
+        connectionId: scope.grantId,
+      })
+      if (result.status === "off") return learningsOff(response)
+      if (result.status === "unavailable") {
+        // A busy or slow store is routine; anything else points to a broken deployment.
+        if (!["busy", "timeout"].includes(result.reason))
+          request.log.warn({ reason: result.reason }, "Canvas learning recall failed")
+        status(response, 503, "Hub could not recall learnings. Try again.")
+        return
+      }
+      if (
+        !(await confirmCanvasRead(
+          response,
+          prisma,
+          (viewer, id) => product.isRepositoryVisible(viewer, id),
+          scope,
+        ))
+      )
+        return
+      response.json({ text: result.text, memories: [...result.memories] } satisfies CanvasRecall)
+    }),
+  )
+
+  if (publicSharing) {
+    router.use(
+      "/repositories/:repositoryId",
+      canvasShareLinkRoutes({
+        applicationOrigin,
+        load: dependencies,
+        limit,
+        sharing: publicSharing,
+        isRepositoryVisible: (viewer, repositoryId) =>
+          product.isRepositoryVisible(viewer, repositoryId),
+      }),
+    )
+  }
+
   if (agentVisualCritic) {
     async function authorizeEvaluationBody(
       request: Request,
@@ -427,14 +553,24 @@ export function canvasRoutes(
     handler(async (request, response, { connections }) => {
       const parsed = prototypeQuery.safeParse(request.query)
       if (!parsed.success) return badRequest(response)
-      scopedResult(
-        response,
-        await connections.read(accessToken(request), {
-          repositoryId: parsed.data.repository_github_id,
-          branch: parsed.data.branch,
-          interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
-        }),
-      )
+      const result = await connections.read(accessToken(request), {
+        repositoryId: parsed.data.repository_github_id,
+        branch: parsed.data.branch,
+        interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
+      })
+      if (result.status !== "ok" || !publicSharing) return scopedResult(response, result)
+      const enabled = await publicSharing.isEnabled()
+      const canPublish = "canPublish" in result.data && result.data.canPublish
+      scopedResult(response, {
+        status: "ok",
+        data: {
+          ...result.data,
+          publicSharingEnabled: enabled,
+          canManageShareLinks: enabled && canPublish,
+          // The extension needs the deployment's options to show its disabled state too.
+          shareLinkExpirationOptions: shareLinkExpirations(publicSharing.maximumDays),
+        },
+      })
     }),
   )
   router.patch("/prototype", unavailable)

@@ -30,7 +30,7 @@ export async function readCanvasAuthority(
       issuer: true,
       subject: true,
       userId: true,
-      user: { select: { canvasId: true, profile: { select: { login: true } } } },
+      user: { select: { canvasId: true, profile: { select: { login: true, name: true } } } },
     },
   })
   if (!identity || identity.provider !== provider.key) return null
@@ -71,6 +71,7 @@ export async function readCanvasAuthority(
     userId: identity.userId,
     viewerId: identity.user.canvasId,
     login,
+    name: identity.user.profile?.name ?? null,
     githubAccessRevision: accessState?.revision ?? null,
     role: membership.assignments.some((assignment) => assignment.role === "ADMINISTRATOR")
       ? ("ADMINISTRATOR" as const)

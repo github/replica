@@ -162,7 +162,16 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
     if (product) {
       app.use(
         "/api/canvas",
-        canvasRoutes(authentication.signOut.applicationOrigin, product, agentVisualCritic),
+        canvasRoutes(
+          authentication.signOut.applicationOrigin,
+          product,
+          agentVisualCritic,
+          publicSharing,
+          agentConnections && {
+            databaseUrl: agentConnections.databaseUrl,
+            learning: agentConnections.learning,
+          },
+        ),
       )
       if (agentConnections) {
         app.use(

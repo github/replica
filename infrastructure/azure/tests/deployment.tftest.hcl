@@ -1751,3 +1751,43 @@ run "copilot_github_app_key_with_a_webhook_requires_all_identifiers" {
 
   expect_failures = [var.runtime_environment_variables]
 }
+
+run "release_record_tags_only_the_hub_app" {
+  command = plan
+
+  variables {
+    deploy_hub = true
+    release_record = {
+      source_commit = "0123456789abcdef0123456789abcdef01234567"
+      deployed_by   = "operator@example.com"
+      deployed_at   = "2026-11-29T18:02:11.000Z"
+    }
+  }
+
+  assert {
+    condition = (
+      azurerm_container_app.hub[0].tags.replica_source_commit == "0123456789abcdef0123456789abcdef01234567" &&
+      azurerm_container_app.hub[0].tags.replica_deployed_by == "operator@example.com" &&
+      azurerm_container_app.hub[0].tags.replica_deployed_at == "2026-11-29T18:02:11.000Z" &&
+      azurerm_container_app.hub[0].tags.installation == "test-hub" &&
+      azurerm_container_app.hub[0].tags.managed_by == "terraform" &&
+      !contains(keys(azurerm_resource_group.hub.tags), "replica_source_commit") &&
+      !contains(keys(azurerm_container_app_job.setup.tags), "replica_source_commit")
+    )
+    error_message = "The release record must tag only the Hub app and keep the ownership tags."
+  }
+}
+
+run "release_record_rejects_a_short_commit" {
+  command = plan
+
+  variables {
+    release_record = {
+      source_commit = "0123456"
+      deployed_by   = "operator@example.com"
+      deployed_at   = "2026-11-29T18:02:11Z"
+    }
+  }
+
+  expect_failures = [var.release_record]
+}

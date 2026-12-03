@@ -17,6 +17,7 @@ model User {
   reviewThreadReads      ReviewThreadRead[]
   reviewNotifications    ReviewNotification[]
   shareLinks             ShareLink[]
+  improvementNotes       ImprovementNote[]
 
   // Attribute columns
   welcomeHiddenAt DateTime? @map("welcome_hidden_at") @db.Timestamptz(3)

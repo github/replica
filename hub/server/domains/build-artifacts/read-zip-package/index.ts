@@ -3,7 +3,6 @@ import { ZipArchiveError } from "../../../utils/read-zip-archive/errors.ts"
 import {
   maximumBuildPackageEntries,
   maximumDistFileBytes,
-  maximumExtractedBytes,
   maximumScreenshotBytes,
   maximumTemplateManifestBytes,
 } from "../constants.ts"
@@ -16,22 +15,36 @@ function maximumEntryBytes(name: string) {
   return name.startsWith("screenshots/") ? maximumScreenshotBytes : maximumDistFileBytes
 }
 
-/** Reads a downloaded Build artifact ZIP into normalized, bounded files. */
-export function readZipPackage(archive: Buffer) {
+/**
+ * Lists a downloaded Build artifact ZIP as normalized, bounded files. Each file's `read()`
+ * extracts it on demand, so callers need not hold the whole package at once.
+ */
+export function readZipPackage(archive: Buffer, maximumTotalBytes: number) {
   let entries
   try {
     entries = readZipArchive(archive, {
       maximumEntries: maximumBuildPackageEntries,
       maximumEntryBytes,
-      maximumTotalBytes: maximumExtractedBytes,
+      maximumTotalBytes,
     })
   } catch (error) {
     if (error instanceof ZipArchiveError) throw new BuildPackageError(error.message)
     throw error
   }
-  return entries.map(({ name, bytes }) => {
+  return entries.map(({ name, size, read }) => {
     const path = normalizeBuildArtifactPath(name)
     if (!path) throw new BuildPackageError("The package contains an unsafe file path.")
-    return { path, bytes }
+    return {
+      path,
+      size,
+      read: () => {
+        try {
+          return read()
+        } catch (error) {
+          if (error instanceof ZipArchiveError) throw new BuildPackageError(error.message)
+          throw error
+        }
+      },
+    }
   })
 }

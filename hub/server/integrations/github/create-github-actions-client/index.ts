@@ -116,23 +116,38 @@ function mapRun(run: z.infer<typeof runSchema>): GitHubWorkflowRun {
 }
 
 async function readBounded(response: Response, maximumBytes: number) {
-  const declared = Number(response.headers.get("content-length"))
+  const length = response.headers.get("content-length")
+  const declared = length === null || length.trim() === "" ? Number.NaN : Number(length)
   if (Number.isFinite(declared) && declared > maximumBytes) {
     await response.body?.cancel()
     return undefined
   }
   if (!response.body) return Buffer.alloc(0)
+  // An unencoded declared length lets the body fill one buffer instead of chunks and a copy.
+  const encoded = (response.headers.get("content-encoding") ?? "identity") !== "identity"
+  const exact =
+    !encoded && Number.isSafeInteger(declared) && declared >= 0 ? Buffer.alloc(declared) : null
   const chunks: Uint8Array[] = []
   let total = 0
   for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-    total += chunk.byteLength
-    if (total > maximumBytes) {
+    if (total + chunk.byteLength > maximumBytes) {
       await response.body.cancel().catch(() => undefined)
       return undefined
     }
-    chunks.push(chunk)
+    if (exact) {
+      if (total + chunk.byteLength > exact.length) {
+        await response.body.cancel().catch(() => undefined)
+        throw new Error("The artifact download was longer than its declared length.")
+      }
+      exact.set(chunk, total)
+    } else {
+      chunks.push(chunk)
+    }
+    total += chunk.byteLength
   }
-  return Buffer.concat(chunks)
+  if (!exact) return Buffer.concat(chunks, total)
+  if (total !== exact.length) throw new Error("The artifact download ended early.")
+  return exact
 }
 
 /**

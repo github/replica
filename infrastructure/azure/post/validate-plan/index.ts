@@ -39,6 +39,14 @@ export function validatePostPlan(
       "custom_domain_verification_id",
     ])
       delete copy[key]
+    // Release record tags describe the last full release; post-setup may restore or keep them.
+    if (copy.tags && typeof copy.tags === "object") {
+      const tags = Object.entries(copy.tags as Record<string, unknown>).filter(
+        ([key]) => !["replica_source_commit", "replica_deployed_by", "replica_deployed_at"].includes(key),
+      )
+      if (tags.length) copy.tags = Object.fromEntries(tags)
+      else delete copy.tags
+    }
     if (!Array.isArray(copy.template) || copy.template.length !== 1) invalid()
     const template = record(copy.template[0])
     delete template.revision_suffix

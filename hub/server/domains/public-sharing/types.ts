@@ -1,5 +1,6 @@
 import type { Logger } from "pino"
 
+import type { ShareLinkPage } from "../../repositories/public-sharing/list-share-links/index.ts"
 import type { PublicShareExportStorage } from "../../integrations/azure-blob/create-public-share-export-storage/types.ts"
 
 export type ShareLinkExpiration = "one_day" | "seven_days" | "thirty_days"
@@ -82,7 +83,14 @@ export interface PublicSharingService {
     enabled: boolean
     revision: number
   }>
-  listLinks(prototypeId: string, approval?: HostedSharingApproval): Promise<ShareLinkSummary[]>
+  /** Whether new links may be created, without counting existing links. */
+  isEnabled(): Promise<boolean>
+  /** With a page, lists only active links after its cursor, newest first. */
+  listLinks(
+    prototypeId: string,
+    approval?: HostedSharingApproval,
+    page?: ShareLinkPage,
+  ): Promise<ShareLinkSummary[]>
   createLink(input: {
     repositoryId: string
     prototypeId: string
