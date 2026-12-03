@@ -52,7 +52,7 @@
     padding-top: var(--hub-space-8);
   }
 
-  .share-links__form-actions {
+  .share-links__form-row > .share-links__form-actions {
     grid-column: -2;
     grid-row: 2;
     align-self: start;

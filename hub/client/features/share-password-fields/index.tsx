@@ -20,15 +20,6 @@ export function SharePasswordFields({
   const [blank, setBlank] = useState(false)
   return (
     <div className="share-password-fields">
-      <SharePasswordField
-        labels={password.labels}
-        name="share_link[password]"
-        required={password.required}
-        minLength={password.minLength}
-        disabled={disabled}
-        generate={generateSharePassword}
-        onValueChange={(value) => setBlank(value === "")}
-      />
       <HubAlert
         title={password.warning.title}
         description={
@@ -38,6 +29,15 @@ export function SharePasswordFields({
         }
         variant="warning"
         layout="compact"
+      />
+      <SharePasswordField
+        labels={password.labels}
+        name="share_link[password]"
+        required={password.required}
+        minLength={password.minLength}
+        disabled={disabled}
+        generate={generateSharePassword}
+        onValueChange={(value) => setBlank(value === "")}
       />
       {children}
     </div>
