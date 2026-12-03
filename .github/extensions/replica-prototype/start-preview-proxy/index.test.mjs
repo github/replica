@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { createServer, request } from "node:http"
 import { gzipSync } from "node:zlib"
 import { it } from "node:test"
@@ -139,6 +139,40 @@ it("forwards app requests and local redirects without sending cookies or canvas 
   assert.equal(redirect.headers.get("location"), `${origin}/next?q=1#section`)
 })
 
+it("keeps full referrers unless they would overflow the upstream request", async (t) => {
+  const received = []
+  const { proxy, prototypeUrl } = await fixture(t, (request, response) => {
+    received.push({ url: request.url, referer: request.headers.referer })
+    response.setHeader("Content-Type", "text/html; charset=utf-8")
+    response.end("<h1>Prototype document</h1>")
+  })
+  const origin = new URL(prototypeUrl).origin
+  const referrer = new URL(`/browse?view=grid&state=${"s".repeat(3_800)}`, proxy.url)
+  const upstreamReferrer = new URL(referrer.pathname + referrer.search, origin)
+  const target = new URL("/document?view=tiles&payload=", proxy.url)
+  target.search += "x".repeat(14_000 - target.href.length)
+  const path = target.pathname + target.search
+
+  const stockNode = await fetch(new URL(path, origin), {
+    headers: { Referer: upstreamReferrer.href },
+  })
+  assert.equal(stockNode.status, 431)
+  assert.equal(received.length, 0)
+
+  const page = await fetch(target, { headers: { Referer: referrer.href } })
+  assert.equal(page.status, 200)
+  assert.match(await page.text(), /<h1>Prototype document<\/h1>/)
+  assert.equal(received[0].url, path)
+  assert.equal(new URL(received[0].referer).href, `${origin}/`)
+
+  const ordinary = await fetch(new URL("/document?view=list", proxy.url), {
+    headers: { Referer: referrer.href },
+  })
+  assert.equal(ordinary.status, 200)
+  await ordinary.text()
+  assert.equal(received[1].referer, upstreamReferrer.href)
+})
+
 it("rejects remote targets, wrong origins, credentials and redirects outside the prototype", async (t) => {
   let count = 0
   const { proxy } = await fixture(t, (request, response) => {
@@ -266,6 +300,7 @@ it("relays origin-checked WebSockets and closes its tunnels without stopping the
   const { proxy, upstream, prototypeUrl } = await fixture(t, (_request, response) => {
     response.end("still running")
   })
+  const key = randomBytes(16).toString("base64")
   let upgradeHeaders
   upstream.on("upgrade", (request, socket) => {
     upgradeHeaders = request.headers
@@ -285,7 +320,7 @@ it("relays origin-checked WebSockets and closes its tunnels without stopping the
         Connection: "Upgrade",
         Upgrade: "websocket",
         "Sec-WebSocket-Version": "13",
-        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "Sec-WebSocket-Key": key,
       },
     })
     target.on("upgrade", (_response, socket) => resolve(socket))
@@ -293,6 +328,7 @@ it("relays origin-checked WebSockets and closes its tunnels without stopping the
     target.end()
   })
   assert.equal(upgradeHeaders.origin, new URL(prototypeUrl).origin)
+  assert.equal(upgradeHeaders["sec-websocket-key"], key)
   const closed = new Promise((resolve) => socket.once("close", resolve))
   socket.resume()
   await proxy.close()
@@ -313,7 +349,7 @@ it(
         Connection: "Upgrade",
         Upgrade: "websocket",
         "Sec-WebSocket-Version": "13",
-        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
       },
     })
     t.after(() => client.destroy())
