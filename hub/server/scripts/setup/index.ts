@@ -35,9 +35,9 @@ export async function setup() {
     await withSetupLock({
       databaseUrl,
       signal: controller.signal,
-      run: async (signal) => {
+      run: async (signal, client) => {
         logger.info({ step: "migration-history" }, "Hub setup step started")
-        const history = await renameReorderedMigrations(databaseUrl)
+        const history = await renameReorderedMigrations({ client, signal })
         logger.info(history, "Migration history checked")
         signal.throwIfAborted()
         const extension = import.meta.url.endsWith(".js") ? "js" : "ts"

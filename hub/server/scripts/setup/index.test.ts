@@ -7,7 +7,11 @@ import { describe, expect, it, vi } from "vitest"
 import { setup } from "."
 import { renameReorderedMigrations } from "./rename-reordered-migrations"
 
-const lock = vi.hoisted(() => ({ active: false }))
+const lock = vi.hoisted(() => ({
+  active: false,
+  client: { lockConnection: true },
+  signal: undefined as AbortSignal | undefined,
+}))
 
 vi.mock("dotenv/config", () => ({}))
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }))
@@ -23,12 +27,13 @@ vi.mock("../../integrations/postgres/with-setup-lock", () => ({
     run,
     signal,
   }: {
-    run: (signal: AbortSignal) => Promise<void>
+    run: (signal: AbortSignal, client: unknown) => Promise<void>
     signal: AbortSignal
   }) => {
     lock.active = true
+    lock.signal = signal
     try {
-      await run(signal)
+      await run(signal, lock.client)
     } finally {
       lock.active = false
     }
@@ -36,7 +41,7 @@ vi.mock("../../integrations/postgres/with-setup-lock", () => ({
 }))
 
 describe("setup()", () => {
-  it("renames reordered migration history before Prisma and runs the native setup scripts", async () => {
+  it("renames reordered migration history on the lock connection before Prisma and runs the native setup scripts", async () => {
     vi.stubEnv("DATABASE_URL", "postgresql://replica_migration@localhost/replica")
     vi.stubEnv("DATABASE_RUNTIME_ROLE", "replica_runtime")
     vi.stubEnv("REPLICA_LEARNING_MIGRATION_DATABASE_URL", undefined)
@@ -50,9 +55,10 @@ describe("setup()", () => {
 
     await setup()
 
-    expect(renameReorderedMigrations).toHaveBeenCalledExactlyOnceWith(
-      "postgresql://replica_migration@localhost/replica",
-    )
+    expect(renameReorderedMigrations).toHaveBeenCalledExactlyOnceWith({
+      client: lock.client,
+      signal: lock.signal,
+    })
     expect(vi.mocked(renameReorderedMigrations).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(spawn).mock.invocationCallOrder[0]!,
     )

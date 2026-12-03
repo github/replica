@@ -1,14 +1,24 @@
-import pg from "pg"
+import type pg from "pg"
 
 import { logger } from "../../../integrations/pino/index.ts"
 import { reorderedMigrations } from "./constants.ts"
 
-// Databases that applied migrations before #466 record them under their old folder names.
-export async function renameReorderedMigrations(databaseUrl: string) {
-  const client = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5_000 })
+const recoveryMessage =
+  "Hub setup stopped before changing migration history; nothing was renamed and no migrations were applied. Follow the migration history recovery steps in hub/docs/database.md"
+
+// Databases that applied migrations before #466 record them under their old folder names. Run
+// this on the setup lock connection so the rename cannot commit after the lock is lost.
+export async function renameReorderedMigrations({
+  client,
+  signal,
+}: {
+  client: pg.Client
+  signal: AbortSignal
+}) {
+  await client.query("BEGIN")
   try {
-    await client.connect()
-    await client.query("BEGIN")
+    // Bound row-lock waits so an aborted setup cannot stay blocked inside this transaction.
+    await client.query("SET LOCAL lock_timeout = '5s'")
     const ledger = await client.query<{ exists: boolean }>(
       "SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS exists",
     )
@@ -19,40 +29,44 @@ export async function renameReorderedMigrations(databaseUrl: string) {
     const { rows } = await client.query<{
       migration_name: string
       checksum: string
-      applied: boolean
+      finished: boolean
+      rolled_back: boolean
     }>(
-      `SELECT migration_name, checksum,
-              finished_at IS NOT NULL AND rolled_back_at IS NULL AS applied
+      `SELECT migration_name, checksum, finished_at IS NOT NULL AS finished,
+              rolled_back_at IS NOT NULL AS rolled_back
          FROM public._prisma_migrations
         WHERE migration_name = ANY($1)
           FOR UPDATE`,
       [reorderedMigrations.flatMap(({ from, to }) => [from, to])],
     )
+    signal.throwIfAborted()
     const renames: { from: string; to: string }[] = []
     const conflicts: string[] = []
     let current = 0
-    for (const { from, to, checksum } of reorderedMigrations) {
+    for (const { from, to, checksum, crlfChecksum } of reorderedMigrations) {
+      function applied(record: (typeof rows)[number]) {
+        return (
+          record.finished &&
+          !record.rolled_back &&
+          (record.checksum === checksum || record.checksum === crlfChecksum)
+        )
+      }
       const previous = rows.filter(({ migration_name }) => migration_name === from)
-      const renamed = rows.some(({ migration_name }) => migration_name === to)
-      if (!previous.length) {
-        if (renamed) current++
-      } else if (
-        !renamed &&
-        previous.length === 1 &&
-        previous[0]!.applied &&
-        previous[0]!.checksum === checksum
-      ) {
-        renames.push({ from, to })
-      } else {
+      // `prisma migrate resolve --rolled-back` marks a failed attempt as not applied.
+      const renamed = rows.filter(
+        ({ migration_name, rolled_back }) => migration_name === to && !rolled_back,
+      )
+      if (previous.length > 1 || !previous.every(applied) || !renamed.every(applied)) {
         conflicts.push(from)
+      } else if (renamed.length) {
+        current++
+      } else if (previous.length) {
+        renames.push({ from, to })
       }
     }
     if (conflicts.length) {
-      logger.error(
-        { migrations: conflicts },
-        "Hub setup stopped before renaming migration history; these records are failed, rolled back, changed, or duplicated",
-      )
-      throw new Error("Migration history has records that cannot be renamed safely.")
+      logger.error({ migrations: conflicts }, recoveryMessage)
+      throw new Error(recoveryMessage)
     }
     for (const { from, to } of renames) {
       await client.query(
@@ -60,9 +74,11 @@ export async function renameReorderedMigrations(databaseUrl: string) {
         [from, to],
       )
     }
+    signal.throwIfAborted()
     await client.query("COMMIT")
     return { renamed: renames.length, current }
-  } finally {
-    await client.end()
+  } catch (error) {
+    await client.query("ROLLBACK")
+    throw error
   }
 }
