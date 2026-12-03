@@ -10,8 +10,8 @@ export function createBrowserPreview(currentPreview) {
   const pending = new Map()
   return {
     prepare(input) {
-      if (closed) throw error(409, "Connect a prototype before opening its address.")
-      const current = currentPreview()
+      const current = closed ? undefined : currentPreview()
+      if (!current) throw error(409, "Connect a prototype before opening its address.")
       const target = targetUrl(input.url, current.normalizedUrl)
       const name = title(input.name, current.explicitName)
       const now = Date.now()
@@ -27,8 +27,8 @@ export function createBrowserPreview(currentPreview) {
       return { path: `/browser?launch=${id}`, cancel: () => pending.delete(id) }
     },
     read(search) {
-      if (closed) throw error(403, "Invalid browser preview token.")
-      const current = currentPreview()
+      const current = closed ? undefined : currentPreview()
+      if (!current) throw error(403, "Invalid browser preview token.")
       const proxy = new URL(current.previewUrl)
       if (search.has("launch")) {
         const [id, ...duplicates] = search.getAll("launch")

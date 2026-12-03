@@ -3,11 +3,11 @@ import { createRoot } from "react-dom/client"
 import { BrowserPrototypePreview } from "../browser-prototype-preview"
 import type { BrowserPreviewConfig } from "../browser-prototype-preview/types"
 import { App } from "../prototype-canvas"
-import type { CanvasConfig } from "@utils/prototype-canvas/types"
+import type { CanvasBootstrap } from "@utils/prototype-canvas/types"
 
 declare global {
   interface Window {
-    __REPLICA_CANVAS__: CanvasConfig | BrowserPreviewConfig
+    __REPLICA_CANVAS__: CanvasBootstrap | BrowserPreviewConfig
   }
 }
 

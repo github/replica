@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
 import { createCanvasContext } from "../create-canvas-context/index.mjs"
+import { startMissingPrototypeServer } from "../start-missing-prototype-server/index.mjs"
 import { withContext } from "../test-support/with-context/index.mjs"
 import { startCanvasServer } from "./index.mjs"
 
@@ -60,6 +61,84 @@ async function withBrowserCanvas(run, launch = () => ({ ok: true })) {
 }
 
 describe("browser prototype preview", () => {
+  it("opens a preview-only browser after a server is selected", async () => {
+    await withContext(async (context) => {
+      const missingContext = await createCanvasContext({
+        repositoryPath: context.repositoryPath,
+        sessionWorkspacePath: context.sessionWorkspacePath,
+      })
+      const candidate = { url: context.normalizedUrl, command: "node", pid: 123 }
+      const launched = []
+      let canvas
+      const serverConnection = await startMissingPrototypeServer({
+        discover: async () => ({ servers: [candidate], warnings: [] }),
+        connect: async (url) => {
+          assert.equal(url, candidate.url)
+          await canvas.setContext(context)
+          serverConnection.connect(canvas.url)
+        },
+      })
+      try {
+        canvas = await startCanvasServer(
+          missingContext,
+          { send: assert.fail },
+          {
+            serverConnection,
+            openBrowser: async (url) => {
+              launched.push(url)
+              return { ok: true }
+            },
+          },
+        )
+        const shell = await fetch(canvas.url)
+        assert.equal(shell.status, 200)
+        const { token, prototypeUrl } = rendererConfig(await shell.text())
+        assert.ok(token)
+        assert.equal(prototypeUrl, null)
+
+        const target = new URL("/next?view=tiles#selected", candidate.url)
+        const body = { url: target.href }
+        assert.equal((await openPreview(canvas, token, body)).status, 409)
+        assert.equal(launched.length, 0)
+
+        const connect = await fetch(new URL("/api/server/connect", canvas.url), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Replica-Canvas-Token": token },
+          body: JSON.stringify({ url: candidate.url }),
+        })
+        assert.equal(connect.status, 200)
+        assert.equal((await connect.json()).connected, true)
+        const { previewUrl } = rendererConfig(await (await fetch(canvas.url)).text())
+        assert.equal((await openPreview(canvas, token, body)).status, 200)
+        assert.equal(launched.length, 1)
+
+        const { url, html: handoff } = await followLaunch(launched[0])
+        const canvasDocument = new URL(canvas.url).searchParams.get("document")
+        const browserDocument = url.searchParams.get("document")
+        assert.ok(browserDocument)
+        assert.notEqual(browserDocument, canvasDocument)
+        const page = await fetch(url)
+        assert.equal(page.status, 200)
+        const html = await page.text()
+        const browser = rendererConfig(html)
+        assert.equal(browser.surface, "browser")
+        assert.equal(browser.prototypeUrl, target.href)
+        assert.equal(new URL(browser.previewUrl).origin, new URL(previewUrl).origin)
+        assert.ok(!Object.hasOwn(browser, "token"))
+        for (const credential of [token, canvasDocument]) {
+          assert.ok(!handoff.includes(credential))
+          assert.ok(!html.includes(credential))
+        }
+        const state = await fetch(new URL("/api/state", url), {
+          headers: { "X-Replica-Canvas-Token": browserDocument },
+        })
+        assert.equal(state.status, 403)
+      } finally {
+        await Promise.all([canvas?.close(), serverConnection.close()])
+      }
+    })
+  })
+
   it("uses a short browser launch even when an escaped route and Unicode title reach their limits", async () => {
     await withBrowserCanvas(async ({ context, canvas, launched, token, previewUrl }) => {
       const target = new URL("/settings?layout=compact#details", context.normalizedUrl)

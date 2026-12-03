@@ -1,5 +1,6 @@
 import { createRef, useCallback, useEffect, useRef, useState, type RefObject } from "react"
 
+import { useCanvasAppearance } from "@hooks/use-canvas-appearance"
 import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 import { resolvePreviewRouteAddress } from "@utils/resolve-preview-route-address"
@@ -24,9 +25,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     entries: [prototypeUrl],
     index: 0,
   })
-  const [appearance, setAppearance] = useState<"light" | "dark">(() =>
-    window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light",
-  )
+  const { appearance, setAppearance } = useCanvasAppearance()
   const [liveRoute, setLiveRoute] = useState<PreviewRoute | null>(null)
   const initialized = useRef<string | null>(null)
   const currentNavigation =
