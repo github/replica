@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { reactRouter } from '@react-router/dev/vite';
 import { defineConfig } from 'vite';
 
+import { replicaPreviewRegistration } from './scripts/register-preview-server';
+
 export default defineConfig(({ isPreview }) => ({
-  plugins: isPreview ? [] : [reactRouter()],
+  plugins: isPreview ? [] : [replicaPreviewRegistration(), reactRouter()],
   resolve: {
     dedupe: ['react', 'react-dom'],
     alias: {

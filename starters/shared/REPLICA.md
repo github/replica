@@ -4,7 +4,9 @@ Use the app's README for its run commands, framework and examples. Follow [agent
 
 ## Connect the Replica canvas
 
-Open the actual running prototype URL in the Replica canvas. Its installed extension connects ordinary Vite dev/preview and static HTML servers through a separate local preview origin. Multiple previews get independent proxies; closing one does not stop any prototype server or another preview.
+Run `npm run dev` in this checkout, then choose its running server in the Replica canvas. Minimal and CoreAI dev servers register for discovery on Windows, macOS, and Linux. If your server is not listed, open its printed URL explicitly.
+
+The installed extension connects ordinary Vite dev/preview and static HTML servers through a separate local preview origin. Multiple previews get independent proxies; closing one does not stop any prototype server or another preview.
 
 Options use public JSON definitions. The Copilot plugin supplies local integration, while Hub supplies retained Build integration and authorization.
 

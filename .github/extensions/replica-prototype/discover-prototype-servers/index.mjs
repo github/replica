@@ -1,75 +1,27 @@
 import { realpath } from "node:fs/promises"
 import path from "node:path"
+import { discoverRegisteredPrototypeServers } from "../discover-registered-prototype-servers/index.mjs"
 import { runCommand } from "../run-command/index.mjs"
 export async function discoverPrototypeServers(repositoryPath, options = {}) {
-  const command = options.runCommand || runCommand
   const request = options.fetch || globalThis.fetch
   const root = await realpath(repositoryPath)
-  const listeners = await command("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"], root)
-  if (!hasLsofOutput(listeners))
-    throw new Error(
-      `Could not inspect running servers: ${!listeners.ok ? listeners.error : "Invalid lsof output."}`,
-    )
-  const processes = new Map()
-  let current
-  for (const line of listeners.stdout.split("\n")) {
-    if (/^p\d+$/.test(line)) {
-      current = { pid: Number(line.slice(1)), command: "", addresses: [] }
-      processes.set(current.pid, current)
-    } else if (current && line.startsWith("c")) {
-      current.command = line.slice(1)
-    } else if (current && line.startsWith("n")) {
-      current.addresses.push(line.slice(1))
-    }
-  }
-  // Copilot providers serve their own HTML panels, not prototype applications.
-  for (const [pid, processInfo] of processes) {
-    if (pid === process.pid || /^(copilot|github)$/.test(processInfo.command)) processes.delete(pid)
-  }
-  if (!processes.size) return { servers: [], warnings: [] }
-  const directories = await command(
-    "lsof",
-    ["-a", "-p", [...processes.keys()].join(","), "-d", "cwd", "-Fn"],
-    root,
-  )
-  if (!hasLsofOutput(directories))
-    throw new Error(
-      `Could not inspect server working directories: ${!directories.ok ? directories.error : "Invalid lsof output."}`,
-    )
-  let pid
-  for (const line of directories.stdout.split("\n")) {
-    if (/^p\d+$/.test(line)) pid = Number(line.slice(1))
-    else if (line.startsWith("n") && pid !== undefined) {
-      const processInfo = processes.get(pid)
-      if (processInfo) processInfo.directory = line.slice(1)
-    }
-  }
-  const candidates = new Map()
-  for (const processInfo of processes.values()) {
-    if (!processInfo.directory) continue
-    const relative = path.relative(root, processInfo.directory)
-    if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
-      continue
-    for (const address of processInfo.addresses) {
-      const match = /^(\*|0\.0\.0\.0|127(?:\.\d+){3}|\[::\]|\[::1\]):(\d+)$/.exec(address)
-      if (!match?.[1]) continue
-      const host =
-        match[1] === "[::1]" || match[1] === "[::]"
-          ? "[::1]"
-          : match[1].startsWith("127.")
-            ? match[1]
-            : "127.0.0.1"
-      const url = `http://${host}:${match[2]}/`
-      candidates.set(url, {
-        url,
-        pid: processInfo.pid,
-        command: processInfo.command,
-        directory: processInfo.directory,
-      })
+  const registered = await discoverRegisteredPrototypeServers(root, request)
+  const candidates = new Map(registered.servers.map((server) => [server.url, server]))
+  const warnings = registered.warnings
+  if ((options.platform ?? process.platform) !== "win32") {
+    const unix = await discoverUnixListeners(root, options.runCommand || runCommand)
+    if ("error" in unix) {
+      if (!candidates.size) throw new Error(unix.error)
+      warnings.push("Could not check for unregistered servers. Check that lsof is available.")
+    } else {
+      const registeredOrigins = new Set(registered.servers.map(({ url }) => new URL(url).origin))
+      for (const server of unix.servers) {
+        const origin = URL.parse(server.url)?.origin
+        if (!origin || !registeredOrigins.has(origin)) candidates.set(server.url, server)
+      }
     }
   }
   const servers = []
-  const warnings = []
   await Promise.all(
     [...candidates.values()].map(async (candidate) => {
       try {
@@ -94,6 +46,72 @@ export async function discoverPrototypeServers(repositoryPath, options = {}) {
   servers.sort((a, b) => a.url.localeCompare(b.url))
   warnings.sort()
   return { servers, warnings }
+}
+async function discoverUnixListeners(root, command) {
+  const listeners = await command("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"], root)
+  if (!hasLsofOutput(listeners))
+    return {
+      error: `Could not inspect running servers: ${!listeners.ok ? listeners.error : "Invalid lsof output."}`,
+    }
+  const processes = new Map()
+  let current
+  for (const line of listeners.stdout.split("\n")) {
+    if (/^p\d+$/.test(line)) {
+      current = { pid: Number(line.slice(1)), command: "", addresses: [] }
+      processes.set(current.pid, current)
+    } else if (current && line.startsWith("c")) {
+      current.command = line.slice(1)
+    } else if (current && line.startsWith("n")) {
+      current.addresses.push(line.slice(1))
+    }
+  }
+  // Copilot providers serve their own HTML panels, not prototype applications.
+  for (const [pid, processInfo] of processes) {
+    if (pid === process.pid || /^(copilot|github)$/.test(processInfo.command)) processes.delete(pid)
+  }
+  if (!processes.size) return { servers: [] }
+  const directories = await command(
+    "lsof",
+    ["-a", "-p", [...processes.keys()].join(","), "-d", "cwd", "-Fn"],
+    root,
+  )
+  if (!hasLsofOutput(directories))
+    return {
+      error: `Could not inspect server working directories: ${!directories.ok ? directories.error : "Invalid lsof output."}`,
+    }
+  let pid
+  for (const line of directories.stdout.split("\n")) {
+    if (/^p\d+$/.test(line)) pid = Number(line.slice(1))
+    else if (line.startsWith("n") && pid !== undefined) {
+      const processInfo = processes.get(pid)
+      if (processInfo) processInfo.directory = line.slice(1)
+    }
+  }
+  const servers = []
+  for (const processInfo of processes.values()) {
+    if (!processInfo.directory) continue
+    const relative = path.relative(root, processInfo.directory)
+    if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
+      continue
+    for (const address of processInfo.addresses) {
+      const match = /^(\*|0\.0\.0\.0|127(?:\.\d+){3}|\[::\]|\[::1\]):(\d+)$/.exec(address)
+      if (!match?.[1]) continue
+      const host =
+        match[1] === "[::1]" || match[1] === "[::]"
+          ? "[::1]"
+          : match[1].startsWith("127.")
+            ? match[1]
+            : "127.0.0.1"
+      const url = `http://${host}:${match[2]}/`
+      servers.push({
+        url,
+        pid: processInfo.pid,
+        command: processInfo.command,
+        directory: processInfo.directory,
+      })
+    }
+  }
+  return { servers }
 }
 function hasLsofOutput(result) {
   // lsof uses exit 1 for no matches, including processes that exited between reads.
