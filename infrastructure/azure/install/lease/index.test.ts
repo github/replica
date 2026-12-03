@@ -57,6 +57,8 @@ function scenario({ existing = false, release = false, canonical = false } = {})
     appTags: { ...ownedTags } as Record<string, unknown> | undefined,
     accountTags: { ...ownedTags } as Record<string, unknown>,
     appExists: existing,
+    // Lock holder metadata by blob name, with Azure's Last-Modified time.
+    holders: {} as Record<string, { metadata: Record<string, string>; lastModified: string }>,
     stateBlobs: [
       {
         name: `${config.name}/foundation.tfstate`,
@@ -136,6 +138,19 @@ function scenario({ existing = false, release = false, canonical = false } = {})
     commands.push([...args])
     onCommand?.(args)
     const operation = args.slice(0, 3).join(" ")
+    if (operation === "storage blob show" && option(args, "--query")?.startsWith("{metadata")) {
+      const holder = evidence.holders[option(args, "--name")!]
+      return JSON.stringify(holder ?? { metadata: null, lastModified: new Date(0).toISOString() })
+    }
+    if (operation === "storage blob metadata" && args[3] === "update") {
+      const metadata = Object.fromEntries(
+        args.slice(args.indexOf("--metadata") + 1).map((pair) => pair.split("=", 2) as [string, string]),
+      )
+      evidence.holders[option(args, "--name")!] = { metadata, lastModified: new Date().toISOString() }
+      return "{}"
+    }
+    if (args.slice(0, 2).join(" ") === "account show")
+      return JSON.stringify({ user: { name: "operator@example.com", type: "user" } })
     if (operation === "storage blob show") {
       expect(option(args, "--query")).toBe("properties.lease")
       const name = option(args, "--name")
@@ -469,6 +484,7 @@ it("routes a recorded lease that Azure reports another owner holds to guarded re
       throw new CommandExecutionError("Failed", false, 1, "(LeaseIdMismatchWithLeaseOperation)")
     return azure(...args)
   }
+  s.evidence.holders[s.target.blob]!.lastModified = new Date(Date.now() - 20 * 60 * 1000).toISOString()
   s.choices.push("recover")
 
   await s.acquire()
@@ -1435,4 +1451,111 @@ it("does not coerce a non-string lease state into an unlocked operational lock",
   expect(s.menus.flat()).not.toContain("recover")
   expect(s.breaks()).toHaveLength(0)
   expect(s.ui.confirm).not.toHaveBeenCalled()
+})
+
+it("records who holds an acquired lock so another operator can see it", async () => {
+  const s = scenario()
+  s.unlock()
+  await acquireLease(s.context, s.target.account, s.target.container, s.target.blob, false, {
+    activity: "deployment",
+    run: "run-1",
+  })
+
+  expect(s.evidence.holders[s.target.blob]?.metadata).toMatchObject({
+    replica_operator: "operator@example.com",
+    replica_activity: "deployment",
+    replica_run: "run-1",
+  })
+})
+
+it("refuses to clear a lock whose holder reported activity recently, and names the holder", async () => {
+  const s = scenario()
+  s.evidence.holders[s.target.blob] = {
+    metadata: {
+      replica_operator: "first@example.com",
+      replica_activity: "deployment",
+      replica_run: "other-run",
+      replica_started: "2026-11-29T10:00:00.000Z",
+    },
+    lastModified: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
+  }
+  s.choices.push("recover", "exit")
+
+  await expect(s.acquire()).rejects.toThrow(/reported activity in the last 15 minutes/)
+
+  expect(s.messages.join("\n")).toMatch(/Holder: first@example\.com; activity: deployment; run other-run/)
+  expect(s.breaks()).toHaveLength(0)
+})
+
+it("clears a lock after its holder has been quiet for 15 minutes and the other checks pass", async () => {
+  const s = scenario()
+  s.evidence.holders[s.target.blob] = {
+    metadata: { replica_operator: "first@example.com", replica_run: "other-run" },
+    lastModified: new Date(Date.now() - 16 * 60 * 1000).toISOString(),
+  }
+  s.choices.push("recover")
+
+  await s.acquire()
+
+  expect(s.breaks()).toHaveLength(1)
+  expect(s.evidence.holders[s.target.blob]?.metadata.replica_operator).toBe("operator@example.com")
+})
+
+it("refreshes the holder record while the lock is held and stops after release", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  try {
+    const s = scenario()
+    s.unlock()
+    const lock = await acquireLease(s.context, s.target.account, s.target.container, s.target.blob)
+    const updates = () => s.commands.filter((args) => args.slice(0, 4).join(" ") === "storage blob metadata update")
+    expect(updates()).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(updates()).toHaveLength(3)
+
+    await lock.release()
+    const finished = updates().length
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(updates()).toHaveLength(finished)
+    // The final write marks the record released, so a later holder that records nothing isn't shown as this run.
+    expect(updates().at(-1)).toContain("replica_state=released")
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("keeps the lease held when a holder refresh fails", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  try {
+    const s = scenario()
+    s.unlock()
+    const lock = await acquireLease(s.context, s.target.account, s.target.container, s.target.blob)
+    s.onCommand((args) => {
+      if (args.slice(0, 4).join(" ") === "storage blob metadata update" && !args.includes("replica_state=released"))
+        throw new CommandExecutionError("Refresh failed", false, 1)
+    })
+
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+
+    expect(lock.held).toBe(true)
+    await lock.release()
+    expect(lock.held).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("shows no holder for a lock taken after a finished run released it", async () => {
+  const s = scenario()
+  // A run finished a minute ago; a holder that records nothing, such as the release command, took the lock next.
+  s.evidence.holders[s.target.blob] = {
+    metadata: { replica_operator: "first@example.com", replica_run: "finished-run", replica_state: "released" },
+    lastModified: new Date(Date.now() - 60 * 1000).toISOString(),
+  }
+  s.choices.push("recover")
+
+  await s.acquire()
+
+  expect(s.messages.join("\n")).toMatch(/Holder: not recorded/)
+  expect(s.breaks()).toHaveLength(1)
 })

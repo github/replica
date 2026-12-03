@@ -4,6 +4,7 @@ import { installationNames } from "../../settings.ts"
 import { inspectRecovery } from "../inspect/index.ts"
 import { stopHub } from "../../../stop-hub/index.ts"
 import { readBlobLease } from "../read/index.ts"
+import { describeHolder, lockHolder, type LockHolder } from "../holder/index.ts"
 
 const unlocked = (lease: Record<string, unknown>) =>
   lease.status === "unlocked" &&
@@ -76,6 +77,16 @@ export async function recoverLease(
       continue
     }
     if (unlocked(lease)) return
+    let holder: LockHolder | undefined
+    try {
+      holder = await lockHolder(context, account, container, blob).read()
+    } catch (error) {
+      if (
+        (error instanceof CommandExecutionError && error.aborted) ||
+        (error instanceof DOMException && error.name === "AbortError")
+      )
+        throw error
+    }
     const explanation =
       (hubStopped
         ? "Hub shutdown completed earlier in this recovery attempt. Hub can remain offline after recovery; recovery does not restart it.\n\n"
@@ -86,7 +97,7 @@ export async function recoverLease(
           : "This lease is finite, changing, or unknown. Recovery is not available; wait for its owner to finish or review its state before rechecking."))
     notice(
       feedback?.level ?? "warning",
-      `Deployment lock: ${coordinates}\nSubscription: ${config.azure.subscriptionId}${reviewing ? "" : `\n${explanation}`}`,
+      `Deployment lock: ${coordinates}\nSubscription: ${config.azure.subscriptionId}\n${describeHolder(holder)}${reviewing ? "" : `\n${explanation}`}`,
     )
     feedback = undefined
     const choice = await select.call(

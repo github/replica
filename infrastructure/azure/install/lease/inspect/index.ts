@@ -4,6 +4,7 @@ import { verifyInstallationGroup } from "../../group/index.ts"
 import { installationNames } from "../../settings.ts"
 import type { AzureInstallation, RecoveryInspection } from "../../types.ts"
 import { readBlobLease } from "../read/index.ts"
+import { activeHolderMilliseconds, describeHolder, holderIsActive, lockHolder } from "../holder/index.ts"
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -11,6 +12,8 @@ const record = (value: unknown): value is Record<string, unknown> =>
 export async function inspectRecovery(
   context: AzureInstallation,
   releaseAccount?: string,
+  // Resuming this machine's own proven lease skips the holder check: its last heartbeat is its own.
+  { holders = true }: { holders?: boolean } = {},
 ): Promise<RecoveryInspection> {
   const { azure, config, ui } = context
   const names = installationNames(config)
@@ -86,6 +89,21 @@ export async function inspectRecovery(
       blockers.push(
         `Terraform state ${state.name} is locked or its status is unknown. Wait for Terraform to finish, or review its recovery separately. The wizard never force-unlocks Terraform state.`,
       )
+  }
+  if (holders) {
+    // Azure cannot see a run that is building an image or waiting at a prompt; its heartbeat can.
+    const locks: [string, string, string][] = [
+      [names.stateAccount, "terraform", `${config.name}/installer.lock`],
+      ...(releaseAccount ? [[releaseAccount, "releases", "deployment.lock"] as [string, string, string]] : []),
+    ]
+    for (const [account, container, blob] of locks) {
+      const holder = await lockHolder(context, account, container, blob).read()
+      evidence.push(JSON.stringify(["holder", blob, holder?.run ?? null]))
+      if (holderIsActive(holder) && holder?.run !== context.runId)
+        blockers.push(
+          `${account}/${container}/${blob} is held by a run that reported activity in the last ${activeHolderMilliseconds / 60000} minutes, so it may still be running. ${describeHolder(holder)} Ask them to exit setup, or wait until the run has been quiet for ${activeHolderMilliseconds / 60000} minutes, then recheck.`,
+        )
+    }
   }
   const foundationExists = await verifyInstallationGroup(context, names.foundationGroup)
   const databaseReview = await verifyInstallationGroup(context, config.azure.resourceGroup)
