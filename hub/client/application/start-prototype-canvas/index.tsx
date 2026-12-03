@@ -1,11 +1,11 @@
 import { createRoot } from "react-dom/client"
 
 import { App } from "../prototype-canvas"
-import type { CanvasConfig } from "@utils/prototype-canvas/types"
+import type { CanvasBootstrap } from "@utils/prototype-canvas/types"
 
 declare global {
   interface Window {
-    __REPLICA_CANVAS__: CanvasConfig
+    __REPLICA_CANVAS__: CanvasBootstrap
   }
 }
 

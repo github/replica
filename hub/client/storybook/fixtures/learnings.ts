@@ -113,8 +113,8 @@ export const activeDetail: LearningDetail = {
       buildLabel: "Checkout, Build 12",
       buildPath: "/repositories/2001/prototypes/17?build=12",
       evaluatedAt: "2026-10-09T10:00:00Z",
-      beforeScreenshotUrl: `/api/repositories/2001/learnings/screenshots/${"d".repeat(64)}`,
-      afterScreenshotUrl: `/api/repositories/2001/learnings/screenshots/${"e".repeat(64)}`,
+      beforeScreenshotUrl: "/prototype-preview/templates/default.png",
+      afterScreenshotUrl: "/prototype-preview/templates/field-notes.png",
     },
     {
       id: "score-2",
