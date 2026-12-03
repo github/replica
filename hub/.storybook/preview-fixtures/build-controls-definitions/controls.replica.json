@@ -38,7 +38,8 @@
             "object": "buildPreview",
             "read": "readTitle",
             "write": "writeTitle",
-            "pollMs": 250
+            "pollMs": 250,
+            "initial": "app"
           }
         },
         {

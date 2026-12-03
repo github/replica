@@ -1,26 +1,21 @@
+import { useMemo } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { waitFor, within } from "storybook/test"
+import { within } from "storybook/test"
 
 import { useHubTheme } from "@hooks/use-hub-theme"
-import { renderMissingPrototypeHtml } from "@replica-extension/render-missing-prototype-html/index.mjs"
 
-import { installFixture } from "./install-fixture"
+import { ServerConnectionShell } from "."
+import { fixtureConnection } from "./fixture-connection"
 
 function ServerConnection({ scenario }: { scenario: string }) {
   const { resolvedColorMode } = useHubTheme()
-  const html = renderMissingPrototypeHtml("storybook-fixture")
-    .replace('<html lang="en">', `<html lang="en" style="color-scheme: ${resolvedColorMode}">`)
-    .replace(
-      '<script nonce="storybook-fixture">',
-      `<script>(${installFixture.toString()})(${JSON.stringify(scenario)})</script><script nonce="storybook-fixture">`,
-    )
+  const connection = useMemo(() => fixtureConnection(scenario), [scenario])
   return (
-    <iframe
+    <ServerConnectionShell
       key={`${scenario}/${resolvedColorMode}`}
-      title="Connect a prototype server"
-      sandbox="allow-scripts allow-same-origin"
-      srcDoc={html}
-      style={{ border: 0, width: "100%", height: "100vh", display: "block" }}
+      connection={connection}
+      initialAppearance={resolvedColorMode}
+      onConnected={() => {}}
     />
   )
 }
@@ -28,12 +23,19 @@ function ServerConnection({ scenario }: { scenario: string }) {
 const meta = {
   title: "Prototype canvas/Server connection",
   component: ServerConnection,
+  decorators: [
+    (Story) => (
+      <div style={{ height: "100vh" }}>
+        <Story />
+      </div>
+    ),
+  ],
   parameters: {
     layout: "fullscreen",
     docs: {
       description: {
         component:
-          "Uses the extension's real server-connection document with in-memory responses. Scanning, connecting and starting never inspect or run repository processes.",
+          "Shows the canvas when no prototype is connected. Fixtures do not inspect or run repository processes.",
       },
     },
   },
@@ -56,6 +58,8 @@ const meta = {
         "status-failed",
         "warnings",
         "startup-unavailable",
+        "saved-preview-server",
+        "saved-preview-start",
       ],
     },
   },
@@ -74,17 +78,13 @@ export const ScanFailed: Story = { args: { scenario: "scan-failed" } }
 export const StatusFailed: Story = { args: { scenario: "status-failed" } }
 export const DiscoveryWarnings: Story = { args: { scenario: "warnings" } }
 export const StartupUnavailable: Story = { args: { scenario: "startup-unavailable" } }
+export const SavedPreviewServer: Story = { args: { scenario: "saved-preview-server" } }
+export const SavedPreviewStart: Story = { args: { scenario: "saved-preview-start" } }
 export const Connecting: Story = {
   args: { scenario: "connecting" },
   play: async ({ canvasElement, userEvent }) => {
-    const frame = canvasElement.querySelector("iframe")
-    await waitFor(() => {
-      if (!frame?.contentDocument?.querySelector("#servers button"))
-        throw new Error("Waiting for the server choice.")
-    })
-    if (!frame?.contentDocument?.body) throw new Error("The connection fixture did not load.")
     await userEvent.click(
-      within(frame.contentDocument.body).getByRole("button", {
+      await within(canvasElement).findByRole("button", {
         name: "Connect to http://localhost:5173/",
       }),
     )
@@ -97,14 +97,8 @@ export const ConnectFailed: Story = {
 export const Starting: Story = {
   args: { scenario: "starting" },
   play: async ({ canvasElement, userEvent }) => {
-    const frame = canvasElement.querySelector("iframe")
-    await waitFor(() => {
-      const start = frame?.contentDocument?.querySelector<HTMLButtonElement>("#start")
-      if (!start || start.hidden || start.disabled) throw new Error("Waiting for the start action.")
-    })
-    if (!frame?.contentDocument?.body) throw new Error("The connection fixture did not load.")
     await userEvent.click(
-      within(frame.contentDocument.body).getByRole("button", { name: "Start dev server" }),
+      await within(canvasElement).findByRole("button", { name: "Start dev server" }),
     )
   },
 }

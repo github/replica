@@ -1,5 +1,14 @@
 import { ThemeProvider } from "@primer/react-brand"
-import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react"
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { AppDialogs } from "@features/prototype-canvas-dialogs"
 import { BrowserBar } from "@components/prototype-browser-bar"
@@ -10,7 +19,7 @@ import { copy } from "@utils/prototype-canvas/en"
 import { request } from "@utils/prototype-canvas-request"
 import { resolveShareReadiness } from "@utils/resolve-prototype-share-readiness"
 import { Toolbar } from "@components/prototype-canvas-toolbar"
-import type { CanvasConfig } from "@utils/prototype-canvas/types"
+import type { CanvasBootstrap, CanvasConfig } from "@utils/prototype-canvas/types"
 import { useCanvasAgent } from "@hooks/use-canvas-agent"
 import { useCanvasPublication } from "@hooks/use-canvas-publication"
 import { useControlsConnection } from "@hooks/use-prototype-controls-connection"
@@ -24,9 +33,10 @@ import { useShareIntent } from "@hooks/use-canvas-share-intent"
 import { useShareLinks } from "@hooks/use-canvas-share-links"
 import { controlsStatus } from "@utils/prototype-controls-status"
 
+import { CanvasPreviewFrame } from "./preview-frame"
+import { ServerConnectionShell } from "./server-connection"
+import { requestConnection } from "./server-connection/request-connection"
 import "./styles.css"
-
-type Props = { config: CanvasConfig }
 
 const ImprovementNotesPrototype = lazy(() =>
   import("@features/prototype-canvas-improvement-notes").then((module) => ({
@@ -40,8 +50,61 @@ const PrototypeCanvasThreadSample = lazy(() =>
   })),
 )
 
+export function App({ config }: { config: CanvasBootstrap }) {
+  const { monitorPrototype, prototypeUrl, token } = config
+  const [healthError, setHealthError] = useState("")
+  const connection = useMemo(() => requestConnection(token), [token])
+
+  useLayoutEffect(() => {
+    document.body.classList.remove("renderer-loading")
+  }, [])
+
+  useEffect(() => {
+    if (!monitorPrototype) return
+    const controller = new AbortController()
+    let timer: number | undefined
+    async function check() {
+      try {
+        const status = await request<{ available: boolean }>("/api/prototype/status", token, {
+          signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        if (status.available !== (prototypeUrl !== null)) {
+          reloadCanvas()
+          return
+        }
+        setHealthError("")
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setHealthError(error instanceof Error ? error.message : String(error))
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(() => void check(), 5_000)
+    }
+
+    void check()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [monitorPrototype, prototypeUrl, token])
+
+  return config.prototypeUrl === null ? (
+    <ServerConnectionShell
+      connection={connection}
+      onConnected={reloadCanvas}
+      healthError={healthError}
+    />
+  ) : (
+    <ConnectedCanvas config={config} healthError={healthError} />
+  )
+}
+
+function reloadCanvas() {
+  window.location.reload()
+}
+
 /** Composes canvas workflows while preserving the preview across panels and dialogs. */
-export function App({ config }: Props) {
+function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; healthError: string }) {
   const shellRef = useRef<HTMLElement>(null)
   const toolbarRef = useRef<HTMLElement>(null)
   const addressRef = useRef<HTMLInputElement>(null)
@@ -154,10 +217,10 @@ export function App({ config }: Props) {
       revision: shareContext?.target,
       onChange: sharing.setControlPreference,
     },
+    controls.connection?.getControlValuesError(),
   )
 
   useLayoutEffect(() => {
-    document.body.classList.remove("renderer-loading")
     const shell = shellRef.current
     const toolbar = toolbarRef.current
     if (!shell || !toolbar) return
@@ -236,16 +299,13 @@ export function App({ config }: Props) {
           }}
         />
 
-        <iframe
-          key={frameKey}
-          ref={frameRef}
-          className="prototype-frame"
+        <CanvasPreviewFrame
+          frameKey={frameKey}
+          frameRef={frameRef}
           title={copy.prototypeFrameTitle(config.name)}
-          src={source}
-          style={{
-            colorScheme: appearance,
-            backgroundColor: "var(--hub-canvas-default)",
-          }}
+          source={source}
+          appearance={appearance}
+          healthError={healthError}
         />
 
         <PrototypeCanvasHubPanel

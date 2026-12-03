@@ -1,4 +1,5 @@
 import type { Controls, Declaration, Snapshot } from "@utils/prototype-controls/controls.mjs"
+
 import { validControlsValues } from "./valid-values"
 
 export const controlsProtocol = "replica:controls"
@@ -14,6 +15,7 @@ export type ControlsState = {
   reconnectRequired?: boolean
   status: "ready" | "no-controls" | "missing-runtime" | "unsupported-runtime" | "invalid-config"
   scopes: ScopeSnapshot[]
+  inactiveDeclarations?: Declaration[]
   scopeErrors?: readonly { scope: string; error: string }[]
   error?: string
 }

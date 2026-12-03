@@ -1289,17 +1289,17 @@ describe("useShareLinks()", () => {
         }),
       )
       .mockReturnValueOnce(nextPage.promise)
-    let refresh: Promise<void> | undefined
-    await act(async () => {
+    let refresh = Promise.resolve()
+    act(() => {
       refresh = f.result.current.refresh()
     })
-    await waitFor(() =>
+    const updated = { links: [otherLink, revoking], created: addressless }
+    await waitFor(() => {
       expect(f.fetchMock.mock.calls.at(-1)?.[1].body).toBe(
         JSON.stringify({ target: context.target, cursor: "next-page" }),
-      ),
-    )
-    const updated = { links: [otherLink, revoking], created: addressless }
-    expect(f.result.current.state).toMatchObject({ ...updated, loading: true })
+      )
+      expect(f.result.current.state).toMatchObject({ ...updated, loading: true })
+    })
 
     const error = "Next page unavailable"
     await act(async () => {

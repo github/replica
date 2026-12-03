@@ -10,7 +10,7 @@ import {
 import { scopeProjection } from "@utils/prototype-controls-protocol/scope-projection"
 import { validControlsValues } from "@utils/prototype-controls-protocol/valid-values"
 import { installControlsUrl } from "@utils/install-prototype-controls-url"
-import { nonDefaultValues } from "@utils/prototype-controls-url/non-default-values"
+import { savedValues } from "@utils/prototype-controls-url/saved-values"
 import { controlsStatus } from "@utils/prototype-controls-status"
 
 export function installControlsBridge(parentOrigin: string) {
@@ -40,13 +40,19 @@ export function installControlsBridge(parentOrigin: string) {
           .filter((controller) => restoredScopes.has(controller.declaration.scope))
           .map((controller) => [
             controller.declaration.scope,
-            nonDefaultValues(scopeProjection(controller)),
+            savedValues(scopeProjection(controller)),
           ]),
       ),
     (message) => {
       if (urlError === message) return
       urlError = message
       send("snapshot", "event")
+    },
+    (params) => {
+      for (const { declaration } of runtime?.list() ?? [])
+        for (const control of declaration.controls)
+          if (control.binding?.type === "api" && control.binding.initial === "app")
+            params.delete(`rc.${declaration.scope}.${control.id}`)
     },
   )
   async function load() {
@@ -133,8 +139,18 @@ export function installControlsBridge(parentOrigin: string) {
     }
   }
   function state(): ControlsState {
+    const inactiveDeclarations = (runtime?.list() ?? [])
+      .filter(
+        (controller) =>
+          controller.mountedCount === 0 &&
+          controller.declaration.controls.some(
+            (control) => control.binding?.type === "api" && control.binding.initial === "app",
+          ),
+      )
+      .map((controller) => controller.declaration)
     return {
       ...runtimeState(),
+      ...(inactiveDeclarations.length ? { inactiveDeclarations } : {}),
       scopeErrors: [],
       reconnectRequired,
       ...(reconnectRequired ? { error: "Reconnect controls before sending more commands." } : {}),
@@ -252,10 +268,13 @@ export function installControlsBridge(parentOrigin: string) {
       seen.clear()
       reconnectRequired = false
       restoredScopes.clear()
-      const fromFrameUrl = data.fromFrameUrl && controlsUrl?.managed()
-      controlsUrl?.set(fromFrameUrl ? controlsUrl.current() : (data.controlQuery ?? ""))
       if (!loaded) await ready
-      send("reply", data.requestId, undefined, fromFrameUrl ? controlsUrl?.current() : undefined)
+      if (disposed || epoch !== data.epoch) return
+      const fromFrameUrl = data.fromFrameUrl && controlsUrl.managed()
+      const query = controlsUrl.set(
+        fromFrameUrl ? controlsUrl.current() : (data.controlQuery ?? ""),
+      )
+      send("reply", data.requestId, undefined, fromFrameUrl ? query : undefined)
       return
     }
     if (data.type !== "command" || data.epoch !== epoch || seen.has(data.requestId)) return
@@ -315,6 +334,8 @@ export function installControlsBridge(parentOrigin: string) {
         )
           throw new Error("Controls changed. The stale reset was not applied.")
         restoredScopes.clear()
+        // A reset can navigate through the app API before the parent saves the cleared settings.
+        controlsUrl.clear()
         await bindings?.reset(undefined, guard)
       } else {
         const controller = runtime

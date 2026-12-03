@@ -2,8 +2,9 @@
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
 import { getControlsRuntime } from "@utils/prototype-controls/controls.mjs"
+import { controlsEnvelope, type ControlsEnvelope } from "@utils/prototype-controls-protocol"
+
 import { installControlsBridge } from "./controls"
-import { controlsEnvelope } from "@utils/prototype-controls-protocol"
 
 const origin = "http://127.0.0.1:1234"
 let dispose: (() => void) | undefined
@@ -44,14 +45,39 @@ function hello(settings: { controlQuery?: string; fromFrameUrl?: boolean } = {})
     ...settings,
   })
 }
-async function setup(definitions: unknown = declaration) {
+async function setup(definitions: unknown = declaration, settings?: Parameters<typeof hello>[0]) {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(definitions)))
   vi.spyOn(document, "readyState", "get").mockReturnValue("complete")
   const post = vi.spyOn(window.parent, "postMessage").mockImplementation(() => {})
   dispose = installControlsBridge(origin)
-  hello()
+  hello(settings)
   await vi.waitFor(() => expect(post.mock.calls.at(-1)?.[0]).toMatchObject({ type: "reply" }))
   return post
+}
+
+async function sendCommand(
+  post: Awaited<ReturnType<typeof setup>>,
+  requestId: string,
+  command: NonNullable<ControlsEnvelope["command"]>,
+) {
+  message({
+    protocol: "replica:controls",
+    version: 1,
+    epoch: "canvas-epoch",
+    requestId,
+    type: "command",
+    command,
+  })
+  const reply = await vi.waitFor(() => {
+    const received = post.mock.calls
+      .map(([data]): unknown => data)
+      .find(
+        (data) => controlsEnvelope(data) && data.type === "reply" && data.requestId === requestId,
+      )
+    expect(received).toBeDefined()
+    return received
+  })
+  expect(reply).not.toHaveProperty("error")
 }
 
 it("connects ordinary local JSON bindings and stores settings in the prototype URL", async () => {
@@ -138,6 +164,157 @@ it("adopts defaulted Build URLs and preserves router state without history entri
   expect(new URLSearchParams(window.location.search).has("rc.canvasPage.title")).toBe(false)
   expect(window.history.state).toEqual({ router: "startup" })
   expect(window.history.length).toBe(length)
+})
+
+it("clears saved settings before Reset all navigates and reconnects from the frame URL", async () => {
+  const savedKey = "rc.navigation.page"
+  const savedQuery = new URLSearchParams({ [savedKey]: JSON.stringify("/saved") })
+  function savedInUrl() {
+    return new URLSearchParams(window.location.search).get(savedKey)
+  }
+  let savedAtWrite: string | null = null
+  vi.stubGlobal("resetNavigation", {
+    read: () => window.location.pathname,
+    write(path: string) {
+      savedAtWrite = savedInUrl()
+      window.history.pushState({ path }, "", path)
+    },
+  })
+  window.history.replaceState(null, "", `/saved?rc=1&${savedQuery}`)
+  const post = await setup(
+    {
+      version: 1,
+      scope: "navigation",
+      controls: [
+        {
+          id: "page",
+          label: "Page",
+          type: "text",
+          default: "/home",
+          binding: {
+            type: "api",
+            object: "resetNavigation",
+            read: "read",
+            write: "write",
+            pollMs: 250,
+          },
+        },
+      ],
+    },
+    { fromFrameUrl: true },
+  )
+  const controller = getControlsRuntime().list()[0]!
+  function context() {
+    return {
+      scope: "navigation",
+      fingerprint: JSON.stringify(controller.declaration),
+      revision: controller.getSnapshot().revision,
+    }
+  }
+  await sendCommand(post, "restore", {
+    operation: "restore",
+    ...context(),
+    values: { page: "/saved" },
+  })
+  expect(savedInUrl()).toBe('"/saved"')
+  await sendCommand(post, "reset", { operation: "reset-all", contexts: [context()] })
+
+  expect(window.location.pathname).toBe("/home")
+  expect(savedAtWrite).toBeNull()
+  expect(savedInUrl()).toBeNull()
+  hello({ fromFrameUrl: true })
+  expect(post).toHaveBeenLastCalledWith(
+    expect.objectContaining({ type: "reply", requestId: "hello", controlQuery: "" }),
+    origin,
+  )
+})
+
+it("follows Back and Forward without restoring or saving an app-owned route override", async () => {
+  const legacyQuery = new URLSearchParams({
+    "rc.historyRoute.page": '"/legacy"',
+    "rc.unvisited.page": '"/legacy-unvisited"',
+  })
+  function savedKeys() {
+    return [...new URLSearchParams(window.location.search).keys()].filter((key) =>
+      key.startsWith("rc."),
+    )
+  }
+  window.history.replaceState({ path: "/previous" }, "", `/previous?rc=1&${legacyQuery}`)
+  window.history.pushState({ path: "/linked" }, "", "/linked?rc=1")
+  const write = vi.fn((path: string) => window.history.pushState({ path }, "", path))
+  vi.stubGlobal("historyRouteApi", {
+    read: () => window.location.pathname,
+    write,
+    subscribe(listener: () => void) {
+      window.addEventListener("popstate", listener)
+      return () => window.removeEventListener("popstate", listener)
+    },
+  })
+  const historyRoute = {
+    version: 1,
+    scope: "historyRoute",
+    controls: [
+      {
+        id: "page",
+        label: "Page",
+        type: "text",
+        default: "/fallback",
+        binding: {
+          type: "api",
+          object: "historyRouteApi",
+          read: "read",
+          write: "write",
+          subscribe: "subscribe",
+          initial: "app",
+        },
+      },
+    ],
+  }
+  const post = await setup(
+    {
+      version: 1,
+      sets: [historyRoute, { ...historyRoute, scope: "unvisited", container: "#unvisited" }],
+    },
+    { fromFrameUrl: true },
+  )
+  const controller = getControlsRuntime()
+    .list()
+    .find(({ declaration }) => declaration.scope === "historyRoute")!
+  expect(controller.getSnapshot().values.page).toBe("/linked")
+  expect(post.mock.calls.at(-1)?.[0]).toMatchObject({
+    type: "reply",
+    state: { inactiveDeclarations: [{ scope: "unvisited" }] },
+  })
+  post.mockClear()
+
+  window.history.back()
+  await vi.waitFor(() => {
+    expect(controller.getSnapshot().values.page).toBe("/previous")
+    expect(savedKeys()).toEqual([])
+  })
+  const historyQueries = post.mock.calls
+    .map(([data]): unknown => data)
+    .filter(controlsEnvelope)
+    .flatMap((data) =>
+      data.type === "snapshot" && data.controlQuery !== undefined ? [data.controlQuery] : [],
+    )
+  expect(historyQueries).toContain("")
+  expect(historyQueries.flatMap((query) => [...new URLSearchParams(query).keys()])).toEqual([])
+  window.history.forward()
+  await vi.waitFor(() => expect(controller.getSnapshot().values.page).toBe("/linked"))
+  expect(window.history.state).toEqual({ path: "/linked" })
+  expect(write).not.toHaveBeenCalled()
+
+  await sendCommand(post, "edit-route", {
+    operation: "update",
+    scope: "historyRoute",
+    fingerprint: JSON.stringify(controller.declaration),
+    revision: controller.getSnapshot().revision,
+    id: "page",
+    value: "/edited",
+  })
+  expect(window.location.pathname).toBe("/edited")
+  expect(savedKeys()).toEqual([])
 })
 
 it("reports invalid and unsupported definitions without manufacturing app-side compatibility", async () => {

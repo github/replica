@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import type { ShareLink } from "@hooks/use-canvas-share-links/types"
+import { controlsEnvelope, type ControlsEnvelope } from "@utils/prototype-controls-protocol"
 import {
   importedPrototype,
   publicationHub,
   publicationState,
 } from "@utils/resolve-prototype-publication/fixtures"
+
 import { sharingFixture } from "./sharing-fixture"
 import { isHubStatusRequest } from "./is-hub-status-request"
 import { App } from ".."
@@ -34,6 +37,151 @@ describe("App()", () => {
         ([path]) => path === "/api/publish" || path === "/api/hub/share-links/list",
       ),
     ).toBe(false)
+    view.unmount()
+  })
+
+  it("stores and shares ordinary edits without app-owned values from active or unvisited pages", async () => {
+    const sharedSettings = { "rc.navigation.tab": '"Summary"', "rc.unvisited.tab": '"Review"' }
+    const editedSettings = { ...sharedSettings, "rc.navigation.tab": '"Activity"' }
+    const savedQuery = new URLSearchParams({
+      ...sharedSettings,
+      "rc.unvisited.page": '"/legacy"',
+    })
+    const { fetch } = sharingFixture(publicationState, {
+      ...publicationHub,
+      state: "connected",
+      prototype: { ...importedPrototype, canManageShareLinks: true },
+    })
+    const shareId = "12345678-1234-4234-8234-000000000001"
+    const link = {
+      id: shareId,
+      label: "Review",
+      buildNumber: 1,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      createdAt: new Date().toISOString(),
+      createdBy: { login: "octocat", name: null },
+      url: `https://hub.example.com/shared/${shareId}`,
+      status: "active",
+      viewerCanRevoke: true,
+      hasPassword: false,
+    } satisfies ShareLink
+    const respond = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/hub/share-links/list")
+        return Response.json({
+          shareLinks: [link],
+          hasMore: false,
+          nextCursor: null,
+        })
+      if (path === "/api/hub/share-links/open") return Response.json({ opened: true })
+      const response = await respond(path, options)
+      return path === "/api/hub/share-links/context"
+        ? Response.json({ ...(await response.json()), controlSettingsIncluded: true })
+        : response
+    })
+    const origin = "http://localhost:4321"
+    const view = render(
+      <App
+        config={{ name: "Demo", prototypeUrl: `${origin}/linked?${savedQuery}`, token: "local" }}
+      />,
+    )
+    const frame = view.container.querySelector("iframe")!.contentWindow!
+    const declaration = {
+      version: 1,
+      scope: "navigation",
+      controls: [
+        {
+          id: "page",
+          label: "Page",
+          type: "text",
+          default: "/fallback",
+          binding: {
+            type: "api",
+            object: "navigation",
+            read: "readPage",
+            write: "writePage",
+            pollMs: 250,
+            initial: "app",
+          },
+        },
+        {
+          id: "tab",
+          label: "Tab",
+          type: "text",
+          default: "Details",
+          binding: { type: "query", key: "tab", mode: "in-place" },
+        },
+      ],
+    } as const
+    const values = { page: "/linked", tab: "Details" }
+    const inactiveDeclaration = { ...declaration, scope: "unvisited", container: "#unvisited" }
+    let sequence = 0
+    const post = vi.spyOn(frame, "postMessage").mockImplementation((data: unknown) => {
+      if (!controlsEnvelope(data) || !["hello", "command"].includes(data.type)) return
+      if (data.command?.operation === "restore" && typeof data.command.values?.tab === "string")
+        values.tab = data.command.values.tab
+      if (data.command?.operation === "update" && typeof data.command.value === "string") {
+        if (data.command.id === "page") values.page = data.command.value
+        if (data.command.id === "tab") values.tab = data.command.value
+      }
+      const { protocol, version, epoch, requestId } = data
+      const reply: ControlsEnvelope = {
+        protocol,
+        version,
+        epoch,
+        requestId,
+        type: "reply",
+        sequence: ++sequence,
+        state: {
+          status: "ready",
+          runtimeAvailable: true,
+          inactiveDeclarations: [inactiveDeclaration],
+          scopes: [
+            {
+              declaration,
+              fingerprint: JSON.stringify(declaration),
+              snapshot: {
+                revision: sequence,
+                values: { ...values },
+                visible: { page: true, tab: true },
+                groups: {},
+                actions: {},
+              },
+            },
+          ],
+        },
+      }
+      queueMicrotask(() =>
+        window.dispatchEvent(new MessageEvent("message", { origin, source: frame, data: reply })),
+      )
+    })
+
+    await screen.findByRole("button", { name: "Published" })
+    fireEvent.click(screen.getByRole("button", { name: "Options" }))
+    const tab = await screen.findByRole("textbox", { name: "Tab" })
+    await waitFor(() => expect(tab).toHaveValue("Summary"))
+    const page = screen.getByRole("textbox", { name: "Page" })
+    expect(page).toHaveValue("/linked")
+
+    fireEvent.change(page, { target: { value: "/edited" } })
+    await waitFor(() => expect(values.page).toBe("/edited"))
+    fireEvent.change(tab, { target: { value: "Activity" } })
+    await waitFor(() => {
+      const queries = post.mock.calls.flatMap(([data]) =>
+        controlsEnvelope(data) && data.command?.operation === "url" ? [data.command.query] : [],
+      )
+      expect(Object.fromEntries(new URLSearchParams(queries.at(-1)))).toEqual(editedSettings)
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Open Review, Build #1" }))
+    const payload = await waitFor(() => {
+      const request = fetch.mock.calls.find(([path]) => path === "/api/hub/share-links/open")
+      const body = request?.[1]?.body
+      if (typeof body !== "string") throw new Error("Expected a published share link request.")
+      return JSON.parse(body) as { controlsQuery?: string }
+    })
+    expect(Object.fromEntries(new URLSearchParams(payload.controlsQuery))).toEqual(editedSettings)
     view.unmount()
   })
 

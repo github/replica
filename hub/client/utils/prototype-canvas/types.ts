@@ -158,6 +158,10 @@ export type CanvasConfig = {
   pickAndPolish?: boolean
 }
 
+export type CanvasBootstrap = (
+  CanvasConfig | (Pick<CanvasConfig, "name" | "token"> & { prototypeUrl: null })
+) & { monitorPrototype?: boolean }
+
 export type PublishPreparation = {
   target: {
     repository: string

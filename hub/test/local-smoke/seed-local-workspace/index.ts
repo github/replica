@@ -9,12 +9,63 @@ export async function seedLocalWorkspace(root: string, artifactDirectory: string
     provider: "filesystem",
     directory: artifactDirectory,
   })
-  const storageKey = "welcome_smoke_html"
-  const bytes = Buffer.from(
-    '<!doctype html><html lang="en"><title>Welcome prototype</title><main><h1>Welcome prototype</h1></main></html>',
+  const welcomeFiles = [
+    {
+      path: "dist/index.html",
+      source:
+        '<!doctype html><html lang="en"><title>Welcome prototype</title><main><h1>Welcome prototype</h1><p id="greeting"></p></main><script src="/options.js"></script></html>',
+    },
+    {
+      path: "dist/options.js",
+      source: `let greeting = "From the app"
+let writes = 0
+const description = document.getElementById("greeting")
+function render() {
+  description.textContent = greeting + " (writes: " + writes + ")"
+}
+window.welcomeOptions = {
+  read: () => greeting,
+  write(value) {
+    greeting = value
+    writes++
+    render()
+  },
+}
+render()`,
+    },
+    {
+      path: "dist/controls.replica.json",
+      source: JSON.stringify({
+        version: 1,
+        scope: "welcome",
+        controls: [
+          {
+            id: "greeting",
+            label: "Greeting",
+            type: "text",
+            default: "Declared greeting",
+            binding: {
+              type: "api",
+              object: "welcomeOptions",
+              read: "read",
+              write: "write",
+              pollMs: 250,
+              initial: "app",
+            },
+          },
+        ],
+      }),
+    },
+  ]
+  const savedWelcome = await Promise.all(
+    welcomeFiles.map(async ({ path, source }, index) => {
+      const storageKey = `welcome_smoke_${index}`
+      const bytes = Buffer.from(source)
+      const write = await storage.write(storageKey, bytes)
+      if (write.status !== "ok") throw new Error(`Could not save the smoke Build: ${write.status}.`)
+      return { kind: "dist" as const, path, storageKey, byteLength: bytes.byteLength }
+    }),
   )
-  const write = await storage.write(storageKey, bytes)
-  if (write.status !== "ok") throw new Error(`Could not save the smoke Build: ${write.status}.`)
 
   const screenshotKey = "welcome_smoke_desktop"
   const screenshot = Buffer.from(
@@ -102,12 +153,7 @@ export async function seedLocalWorkspace(root: string, artifactDirectory: string
                 finishedAt: registeredAt,
                 artifacts: {
                   create: [
-                    {
-                      kind: "dist",
-                      path: "dist/index.html",
-                      storageKey,
-                      byteLength: bytes.byteLength,
-                    },
+                    ...savedWelcome,
                     {
                       kind: "screenshot",
                       path: "screenshots/desktop.png",
