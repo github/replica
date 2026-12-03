@@ -22,6 +22,7 @@ import { readCookie } from "../../../../../integrations/express/read-cookie/inde
 import { readHubSessionCookie } from "../../../../../integrations/express/read-hub-session-cookie/index.ts"
 import { readSignInReturn } from "../../../../../integrations/express/read-sign-in-return/index.ts"
 import { signInReturnCookieName } from "../../../../../integrations/express/sign-in-return-cookie-name/index.ts"
+import { githubLoginPattern } from "../../../../../utils/github/constants.ts"
 import { summarizeError } from "../../../../../utils/logging/summarize-error/index.ts"
 import type { AuthenticationCallbackDependencies } from "../../types.ts"
 
@@ -210,7 +211,7 @@ export function get(
         if (
           noAccess &&
           githubLogin &&
-          /^[a-z0-9-]{1,39}$/i.test(githubLogin) &&
+          githubLoginPattern.test(githubLogin) &&
           dependencies.createGitHubRepositoryDenialNotice
         ) {
           const notice = dependencies.createGitHubRepositoryDenialNotice(githubLogin)

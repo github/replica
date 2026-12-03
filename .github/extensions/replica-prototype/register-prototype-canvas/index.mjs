@@ -68,7 +68,7 @@ const RUN_CONCLUSIONS = new Set([
 ])
 const PUBLISH_STATES = new Set([...WORKFLOW_STATES, "requested"])
 const WORKING_TREE_STATES = new Set(["clean", "changed", "unavailable"])
-const REPOSITORY_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/
+const REPOSITORY_PATTERN = /^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/
 const BRANCH_PATTERN = /^[\p{L}\p{N}_][\p{L}\p{N}._/+=@-]{0,254}$/u
 class WorkflowStatusError extends Error {}
 export function projectHubStatus(status) {
