@@ -18,7 +18,8 @@ it("rejects malformed stored credentials before using a repository connection", 
     repository,
     origin,
     token: "fixture-token",
-    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    // Keep every fixture active through the native Windows ACL checks.
+    expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
   }
   try {
     for (const value of [
@@ -38,8 +39,6 @@ it("rejects malformed stored credentials before using a repository connection", 
       await store.write(file, value)
       await assert.rejects(client.connectionKey(repository), /Invalid stored canvas credentials/)
     }
-    // Keep the valid fixture current after the Windows ACL checks above.
-    credential.expiresAt = new Date(Date.now() + 60_000).toISOString()
     await store.write(file, credential)
     assert.equal(
       await client.connectionKey(repository),
