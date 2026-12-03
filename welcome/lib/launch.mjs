@@ -84,7 +84,7 @@ async function launchVsCode(prompt, repoRoot, system) {
   const code = await findVsCode(system)
   if (!code) {
     throw new LaunchError(
-      "VS Code's `code` command wasn't found. In VS Code, run \"Shell Command: Install 'code' command in PATH\", then restart this page's server.",
+      "VS Code's code command wasn't found. In VS Code, run \"Shell Command: Install 'code' command in PATH\", then restart this page's server.",
     )
   }
   // Focus a window on the checkout first so the chat session can reach its files.
@@ -101,7 +101,7 @@ async function launchCopilotCli(prompt, repoRoot, system) {
   const copilot = await findExecutable("copilot", system)
   if (!copilot) {
     throw new LaunchError(
-      "Copilot CLI wasn't found. Install it with `npm install -g @github/copilot`, then restart this page's server.",
+      "Copilot CLI wasn't found. Install it with npm install -g @github/copilot, then restart this page's server.",
     )
   }
 
@@ -136,7 +136,7 @@ async function launchCopilotCli(prompt, repoRoot, system) {
     if (executable) return system.run(executable, args)
   }
   throw new LaunchError(
-    "No supported terminal was found. Copy the prompt and run `copilot` yourself.",
+    "No supported terminal was found. Copy the prompt and run copilot yourself.",
   )
 }
 

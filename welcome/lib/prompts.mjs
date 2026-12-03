@@ -16,9 +16,9 @@ export function createActions({ repoRoot, baseBranch }) {
   return [
     {
       id: "create-prototype",
-      title: "Create your design prototype app",
+      title: "Create a prototype",
       description:
-        "Copy a starter into a new local repository, run it, and preview it beside your Copilot conversation. No Hub needed.",
+        "Copy a starter into a new local repository and preview it next to your Copilot chat. No Hub needed.",
       prompt: `I'm new to Replica and want to create my own design prototype app. Help me set it up step by step.
 
 My Replica checkout is at: ${repoRoot}
@@ -45,9 +45,9 @@ Don't create a GitHub repository, push, or connect Hub unless I ask. Stop when t
     },
     {
       id: "launch-hub",
-      title: "Launch Replica Hub locally",
+      title: "Run Hub locally",
       description:
-        "Run Hub's API and frontend on this computer with a local database and local developer sign-in, ready to explore.",
+        "Try Hub's previews and reviews on this computer, with a local database and local sign‑in.",
       prompt: `Help me run Replica Hub locally so I can try it out. Work through it with me one step at a time.
 
 My Replica checkout is at: ${repoRoot}
@@ -77,9 +77,9 @@ Local Builds need a Linux host with Docker, so don't expect them on macOS or in 
     },
     {
       id: "deploy-hub",
-      title: "Deploy your own hub to the cloud",
+      title: "Deploy Hub to Azure",
       description:
-        "Use the guided install wizard to create a Replica Hub installation in your Azure subscription.",
+        "A guided wizard installs Hub in your Azure subscription. You pay for its resources.",
       prompt: `Help me deploy my own Replica Hub to Azure with Replica's guided install wizard. I'm doing this for the first time, so explain each decision before I make it.
 
 My Replica checkout is at: ${repoRoot}
