@@ -106,9 +106,7 @@ describe("App()", () => {
     await screen.findByRole("button", { name: "Retry status" })
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const panel = screen.getByRole("complementary", { name: "Hub" })
-    expect(within(panel).getByRole("alert")).toHaveTextContent(
-      "Hub status unavailable: Load failed",
-    )
+    expect(within(panel).getByRole("alert")).toHaveTextContent(/Hub connection.*HTTP 503/)
     expect(within(panel).queryByText(/Remote branch status is unknown/)).not.toBeInTheDocument()
     expect(
       within(panel).queryByRole("button", { name: "Retry connection" }),

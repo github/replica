@@ -1,8 +1,10 @@
 import { createRef, useEffect, useRef, useState, type ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect } from "storybook/test"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 import { publicationCopy } from "@utils/resolve-prototype-publication/en"
 import { importedPrototype, publicationHub } from "@utils/resolve-prototype-publication/fixtures"
@@ -18,7 +20,7 @@ function ConnectedDemo({
 }: ComponentProps<typeof PrototypeCanvasHubPanel> & {
   preview?: boolean
   rateLimited?: boolean
-  commentsState?: "single" | "empty" | "loading" | "failed"
+  commentsState?: "single" | "empty" | "loading" | "failed" | "connection-failed"
   failure?: "metadata" | "disconnect"
 }) {
   const [ready, setReady] = useState(false)
@@ -63,6 +65,8 @@ function ConnectedDemo({
         )
       if (path === "/api/hub/comments" || path.startsWith("/api/hub/comments?")) {
         if (commentsState === "loading") return new Promise(() => {})
+        if (commentsState === "connection-failed")
+          return Promise.reject(new TypeError("Load failed"))
         if (commentsState === "failed")
           return Promise.resolve(
             Response.json(
@@ -764,6 +768,15 @@ export const CommentsLoading: Story = {
 export const CommentsFailed: Story = {
   ...CommentsEmpty,
   render: (args) => <ConnectedDemo {...args} commentsState="failed" />,
+}
+export const CommentsConnectionFailed: Story = {
+  ...CommentsEmpty,
+  render: (args) => <ConnectedDemo {...args} commentsState="connection-failed" />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      /Could not load comments.*extension.*Reopen/,
+    )
+  },
 }
 export const ReviewRevisionFailed: Story = {
   ...LocalDraftComments,

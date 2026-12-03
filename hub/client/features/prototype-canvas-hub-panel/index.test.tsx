@@ -1092,6 +1092,128 @@ describe("PrototypeCanvasHubPanel()", () => {
     },
   )
 
+  it("reports background comment refresh failures after two consecutive failures", async () => {
+    vi.useFakeTimers()
+    let failedReads = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (path === "/api/hub/events")
+          return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+        if (path.startsWith("/api/hub/comments") && failedReads > 0) {
+          failedReads--
+          return Promise.reject(new Error("Offline"))
+        }
+        return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+      }),
+    )
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      failedReads = 2
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(screen.getByRole("alert")).toHaveTextContent(/load comments.*extension/i)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("reports lost comment access on the first background refresh", async () => {
+    vi.useFakeTimers()
+    let denyAccess = false
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (path === "/api/hub/events")
+          return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+        return Promise.resolve(
+          denyAccess
+            ? Response.json({ error: "Access revoked." }, { status: 403 })
+            : Response.json({ comments: [], hasMore: false, nextCursor: null }),
+        )
+      }),
+    )
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      denyAccess = true
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(screen.getByRole("alert")).toHaveTextContent("Access revoked.")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(["closure", "error event"])(
+    "reports repeated live connection %s and clears the warning when comments arrive",
+    async (failure) => {
+      vi.useFakeTimers()
+      let liveAttempts = 0
+      let sendEvent: ((chunk: Uint8Array) => void) | undefined
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((path: string) => {
+          if (path === "/api/hub/events") {
+            liveAttempts++
+            return Promise.resolve(
+              new Response(
+                new ReadableStream<Uint8Array>({
+                  start(controller) {
+                    controller.enqueue(new TextEncoder().encode(": connected\n\n"))
+                    if (liveAttempts <= 2) {
+                      if (failure === "error event")
+                        controller.enqueue(new TextEncoder().encode("event: error\ndata: {}\n\n"))
+                      controller.close()
+                    } else sendEvent = (chunk) => controller.enqueue(chunk)
+                  },
+                }),
+              ),
+            )
+          }
+          return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+        }),
+      )
+      const view = renderPrototypeCanvasHubPanel({
+        status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+      })
+      try {
+        await act(() => vi.advanceTimersByTimeAsync(0))
+        fireEvent.click(screen.getByRole("button", { name: /^Comments, 0/ }))
+        const sidebar = screen.getByRole("complementary", { name: reviewCommentsCopy.heading })
+        expect(within(sidebar).queryByText(/live updates paused/i)).not.toBeInTheDocument()
+        await act(() => vi.advanceTimersByTimeAsync(5_000))
+        expect(within(sidebar).getByText(/live updates paused/i)).toBeVisible()
+        await act(() => vi.advanceTimersByTimeAsync(10_000))
+        expect(within(sidebar).getByText(/live updates paused/i)).toBeVisible()
+        await act(async () => {
+          if (!sendEvent) throw new Error("Expected the live connection to reopen.")
+          sendEvent(new TextEncoder().encode(": heartbeat\n\n"))
+          await Promise.resolve()
+        })
+        expect(within(sidebar).getByText(/live updates paused/i)).toBeVisible()
+        await act(async () => {
+          if (!sendEvent) throw new Error("Expected the live connection to remain open.")
+          sendEvent(new TextEncoder().encode("event: comments\ndata: {}\n\n"))
+          await Promise.resolve()
+        })
+        expect(within(sidebar).queryByText(/live updates paused/i)).not.toBeInTheDocument()
+      } finally {
+        view.unmount()
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it("keeps local feedback editable before discovery when source capture fails", async () => {
     const local = {
       ...octocatRootComment,

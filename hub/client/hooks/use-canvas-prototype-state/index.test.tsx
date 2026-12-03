@@ -47,7 +47,38 @@ describe("usePrototypeState()", () => {
       await result.current.refresh(true)
     })
     expect(result.current.state?.stats.remoteBranch?.state).toBe("unknown")
-    expect(result.current.error).toBe("Network unavailable")
+    expect(result.current.error).toMatch(/refresh branch and publication status.*extension/i)
+  })
+
+  it("reports a background state failure only after two consecutive checks", async () => {
+    const { result } = renderHook(() => usePrototypeState("local-token"))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    fetchMock
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockRejectedValueOnce(new Error("Offline"))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(result.current.error).toBe("")
+    expect(result.current.state?.stats.remoteBranch?.state).not.toBe("unknown")
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(result.current.error).toMatch(/load branch and publication status.*extension/i)
+    expect(result.current.state?.stats.remoteBranch?.state).toBe("unknown")
+  })
+
+  it("reports lost access on the first background check", async () => {
+    const { result } = renderHook(() => usePrototypeState("local-token"))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    fetchMock.mockResolvedValueOnce(Response.json({ error: "Access revoked." }, { status: 403 }))
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(result.current.error).toBe("Access revoked.")
+    expect(result.current.state?.stats.remoteBranch?.state).toBe("unknown")
   })
 
   it("forces the initial refresh with the canvas token", async () => {

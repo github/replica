@@ -127,7 +127,7 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
     fireEvent.click(within(sidebar).getByRole("button", { name: "Publish" }))
-    await within(sidebar).findByText("Copilot is offline")
+    await within(sidebar).findByText(/prototype publication.*extension/i)
     fireEvent.click(within(sidebar).getByRole("button", { name: "Retry publish" }))
     await waitFor(() =>
       expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(2),
