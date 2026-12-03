@@ -72,16 +72,15 @@ function capability() {
   return randomBytes(32).toString("base64url")
 }
 function targetUrl(value, prototypeUrl) {
-  if (
-    typeof value !== "string" ||
-    value.length > MAX_BROWSER_PREVIEW_URL_LENGTH ||
-    value.trim() !== value ||
-    /[\\\p{Cc}]/u.test(value)
-  )
+  if (typeof value !== "string") throw error(422, "Enter a valid prototype URL.")
+  if (value.length > MAX_BROWSER_PREVIEW_URL_LENGTH)
+    throw error(422, "The prototype address is too long to open in the browser.")
+  if (value.trim() !== value || /[\\\p{Cc}]/u.test(value))
     throw error(422, "Enter a valid prototype URL.")
   const target = URL.parse(value)
-  if (!target || target.href.length > MAX_BROWSER_PREVIEW_URL_LENGTH)
-    throw error(422, "Enter a valid prototype URL.")
+  if (!target) throw error(422, "Enter a valid prototype URL.")
+  if (target.href.length > MAX_BROWSER_PREVIEW_URL_LENGTH)
+    throw error(422, "The prototype address is too long to open in the browser.")
   if (
     !["http:", "https:"].includes(target.protocol) ||
     target.origin !== new URL(prototypeUrl).origin ||

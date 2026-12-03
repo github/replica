@@ -530,7 +530,7 @@ describe("review comments API", () => {
       })
       expect(rejectedReply.status).toBe(422)
       expect(await rejectedReply.json()).toEqual({
-        error: "Resolved review threads must be reopened before replying",
+        error: "Resolved review threads must be reopened before replying.",
       })
 
       const reopenedResponse = await fetch(`${baseUrl}${resolutionPath}`, {

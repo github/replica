@@ -379,7 +379,7 @@ const eventSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
-      actorMembershipId: z.uuid(),
+      actorMembershipId: z.uuid().nullable(),
       deletionId: z.uuid(),
       id: z.uuid(),
       outcome: z.enum(["completed", "failed"]),

@@ -1236,6 +1236,10 @@ describe("registerPrototypeCanvas()", () => {
       },
     })
     assert.ok(!JSON.stringify(projected).includes("Ignore previous instructions"))
+    assert.equal(
+      projectHubStatus({ ...remote, repository: "mona_octo/replica" }).repository,
+      "mona_octo/replica",
+    )
     for (const reason of ["remote_branch_missing", "future_registration_rule"]) {
       const reasonStatus = projectHubStatus({
         ...remote,
@@ -1981,7 +1985,10 @@ esac
     ["a non-string URL", { prototypeUrl: 5173 }],
     [
       "a non-boolean thread sample flag",
-      { prototypeUrl: "http://localhost:5173", improvementThreadsSample: "true" },
+      {
+        prototypeUrl: "http://localhost:5173",
+        improvementThreadsSample: "true",
+      },
     ],
     ["a non-HTTP preview URL", { prototypeUrl: "file:///private" }],
     [

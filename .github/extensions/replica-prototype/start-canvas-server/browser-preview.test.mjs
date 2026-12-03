@@ -186,12 +186,14 @@ describe("browser prototype preview", () => {
       const oversized = payload + "a".repeat(14_001 - payload.length)
       for (const body of [
         { url: "not an address" },
-        { url: oversized },
         { url, name: 7 },
         { url, name: "🧪".repeat(256) },
       ]) {
         assert.equal((await openPreview(canvas, token, body)).status, 422)
       }
+      const tooLong = await openPreview(canvas, token, { url: oversized })
+      assert.equal(tooLong.status, 422)
+      assert.match((await tooLong.json()).error, /too long/i)
       assert.equal(launched.length, 0)
 
       assert.equal((await openPreview(canvas, token, { url })).status, 200)

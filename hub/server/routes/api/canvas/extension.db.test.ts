@@ -659,3 +659,130 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     await rm(root, { force: true, recursive: true })
   }
 }, 40_000)
+
+it("lets a signed-in GitHub managed user with an underscore login approve a pairing", async () => {
+  const server = createServer()
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  try {
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const authentication = await createAuthenticationRouteDependencies(
+      {
+        NODE_ENV: "development",
+        DATABASE_URL: process.env.DATABASE_URL,
+        HUB_LOCAL_SIGN_IN: "true",
+        HUB_APPLICATION_ORIGIN: origin,
+        HUB_AUTHENTICATION_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+        HUB_BOOTSTRAP_SECRET: "synthetic-bootstrap-secret-for-canvas-test",
+      },
+      () => {
+        throw new Error("The Canvas test must not reach an outside provider.")
+      },
+    )
+    const getRepositoryPermission = vi.fn(() => Promise.resolve("write" as const))
+    server.on(
+      "request",
+      createApp({
+        authentication,
+        product: Object.assign(createProductRouteDependencies(), { getRepositoryPermission }),
+        logger: createLogger({ level: "silent" }),
+      }),
+    )
+    const sessionSecret = randomBytes(32).toString("base64url")
+    const providerId = randomUUID()
+    const providerRevisionId = randomUUID()
+    const userId = randomUUID()
+    const externalIdentityId = randomUUID()
+    const membershipId = randomUUID()
+    await prisma.$transaction(async (transaction) => {
+      await transaction.authenticationProvider.create({
+        data: { enabled: false, id: providerId, key: "github" },
+      })
+      await transaction.authenticationProviderRevision.create({
+        data: {
+          configurationDigest: "c".repeat(64),
+          id: providerRevisionId,
+          providerId,
+          revision: 1,
+        },
+      })
+      await transaction.authenticationProvider.update({
+        data: { enabled: true, selectedRevisionId: providerRevisionId },
+        where: { id: providerId },
+      })
+      await transaction.user.create({
+        data: {
+          id: userId,
+          profile: { create: { provider: "github", login: "mona_octo", name: "Mona" } },
+        },
+      })
+      await transaction.externalIdentity.create({
+        data: {
+          id: externalIdentityId,
+          issuer: "https://github.com",
+          provider: "github",
+          subject: "1001",
+          userId,
+        },
+      })
+      await transaction.membership.create({ data: { id: membershipId, userId } })
+      await transaction.membershipAssignment.create({
+        data: {
+          externalIdentityId,
+          membershipId,
+          providerAssignmentSubject: "1001",
+          providerRevisionId,
+          role: "MEMBER",
+          source: "AUTHENTICATION_PROVIDER",
+        },
+      })
+      await transaction.hubSession.create({
+        data: {
+          digest: createHash("sha256").update(sessionSecret).digest("hex"),
+          expiresAt: new Date(Date.now() + 60 * 60_000),
+          externalIdentityId,
+          membershipId,
+          providerRevisionId,
+          revocationRevision: 0,
+        },
+      })
+      await transaction.repository.create({
+        data: {
+          nameWithOwner: "octo-enterprise/example",
+          defaultBranch: "main",
+          githubRepositoryId: 42n,
+        },
+      })
+    })
+    const started = await fetch(`${origin}/api/canvas/pairings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Replica-Canvas-Refresh-Rotation": "1" },
+      body: JSON.stringify({ repository: "octo-enterprise/example", renewable: true }),
+    })
+    expect(started.status).toBe(201)
+    const { userCode } = z.object({ userCode: z.string() }).parse(await started.json())
+    function approval(method: "GET" | "POST") {
+      return fetch(`${origin}/api/canvas/approvals/${userCode}`, {
+        method,
+        headers: { Cookie: `hub_session=${sessionSecret}`, Origin: origin },
+      })
+    }
+
+    const pending = await approval("GET")
+    expect(pending.status).toBe(200)
+    expect(await pending.json()).toMatchObject({
+      code: userCode,
+      repository: "octo-enterprise/example",
+    })
+    expect((await approval("POST")).status).toBe(200)
+    const approved = await prisma.canvasPairing.findFirstOrThrow({
+      where: { userCode },
+      select: { approvedAt: true },
+    })
+    expect(approved.approvedAt).toBeInstanceOf(Date)
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()))
+    })
+  }
+})

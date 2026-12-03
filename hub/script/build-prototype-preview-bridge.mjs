@@ -12,6 +12,7 @@ await copyFile(
 )
 await build({
   configFile: false,
+  mode: "canvas-bridge",
   publicDir: false,
   logLevel: "warn",
   resolve: { alias: viteAliases },
@@ -23,7 +24,10 @@ await build({
     outDir: fileURLToPath(assets),
     lib: {
       entry: fileURLToPath(
-        new URL("../client/application/prototype-preview-bridge/index.ts", import.meta.url),
+        new URL(
+          "../client/application/prototype-preview-bridge/install-canvas-bridge/index.ts",
+          import.meta.url,
+        ),
       ),
       formats: ["es"],
       name: "ReplicaCanvasBridge",

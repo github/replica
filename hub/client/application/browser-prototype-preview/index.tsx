@@ -4,18 +4,20 @@ import type { ControlsPanelLayout } from "@components/prototype-controls-panel/t
 import { BrowserPrototypePreviewSurface } from "@features/browser-prototype-preview"
 import { usePreviewNavigation } from "@hooks/use-canvas-preview-navigation"
 import { useLocalPreviewRoute } from "@hooks/use-local-preview-route"
-import { MAX_BROWSER_PREVIEW_URL_LENGTH } from "@hooks/use-local-preview-route/constants"
 import { useControlsConnection } from "@hooks/use-prototype-controls-connection"
 import { browserPreviewCopy } from "@utils/prototype-canvas/browser-en"
 import { copy } from "@utils/prototype-canvas/en"
+import { encodeControlValues } from "@utils/prototype-controls-url/encode-control-values"
 import { resolvePreviewRouteAddress } from "@utils/resolve-preview-route-address"
 
+import { MAX_BROWSER_PREVIEW_URL_LENGTH } from "./constants"
 import type { BrowserPreviewConfig } from "./types"
 
 export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConfig }) {
   const shellRef = useRef<HTMLElement>(null)
   const cancelClick = useRef<(() => void) | null>(null)
   const currentAddress = useRef(config.prototypeUrl)
+  const routeTooLong = useRef(false)
   const [layout, setLayout] = useState<ControlsPanelLayout>({
     position: null,
     collapsed: false,
@@ -27,6 +29,7 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
 
   const persistAddress = useCallback((destination: string): Error | null => {
     try {
+      if (routeTooLong.current) throw new Error(browserPreviewCopy.addressTooLong)
       saveAddress(destination)
       setAddressError("")
       return null
@@ -37,31 +40,51 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
       return error
     }
   }, [])
+  const rememberAddress = useCallback(
+    (destination: string) => {
+      currentAddress.current = destination
+      replaceAddress(destination)
+    },
+    [replaceAddress],
+  )
   const replaceBrowserAddress = useCallback(
     (destination: string) => {
       const error = persistAddress(destination)
       if (error) throw error
-      currentAddress.current = destination
-      replaceAddress(destination)
+      rememberAddress(destination)
     },
-    [persistAddress, replaceAddress],
+    [persistAddress, rememberAddress],
   )
+  function addressWithOptions(options: URLSearchParams) {
+    const active = new URL(currentAddress.current)
+    return resolvePreviewRouteAddress(active.href, active, { overrides: options })
+  }
+
   const controls = useControlsConnection({
     ...config,
     frameRef,
     address,
     readAddress: () => currentAddress.current,
-    replaceAddress: replaceBrowserAddress,
+    replaceAddress: (destination) =>
+      replaceBrowserAddress(addressWithOptions(new URL(destination).searchParams)),
   })
   useLocalPreviewRoute({
     frameRef,
     previewUrl: source,
     onRouteChange: (route) => {
-      const destination = resolvePreviewRouteAddress(currentAddress.current, route)
-      if (destination === currentAddress.current) return
+      const wasTooLong = routeTooLong.current
+      routeTooLong.current = route === null
+      if (route === null) {
+        setAddressError(browserPreviewCopy.addressTooLong)
+        return
+      }
 
-      currentAddress.current = destination
-      replaceAddress(destination)
+      const destination = resolvePreviewRouteAddress(currentAddress.current, route, {
+        compareRawQuery: true,
+      })
+      if (destination === currentAddress.current && !wasTooLong) return
+
+      rememberAddress(destination)
       persistAddress(destination)
     },
   })
@@ -88,7 +111,21 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
           command: (...args) => connection.command(...args),
           resetAll: () => connection.resetAll(),
           retry: () => {
-            if (addressError && persistAddress(currentAddress.current)) return
+            if (addressError || controls.state?.storageError) {
+              try {
+                const destination = controls.state?.storageError
+                  ? addressWithOptions(
+                      new URLSearchParams(encodeControlValues(connection.getControlValues())),
+                    )
+                  : currentAddress.current
+                replaceBrowserAddress(destination)
+              } catch (error) {
+                setAddressError(
+                  error instanceof Error ? error.message : copy.controlsLocalStorageFailed,
+                )
+                return
+              }
+            }
             // A new document retries the bridge's one-time definitions request.
             if (controls.state?.status === "invalid-config") {
               reloadAddress(currentAddress.current)

@@ -36,6 +36,19 @@ export function installControlsUrl(
     if (!initialized || !startupComplete)
       return new URL(String(address ?? window.location.href), window.location.href).toString()
 
+    if (import.meta.env.MODE === "canvas-bridge") {
+      const target = new URL(String(address ?? window.location.href), window.location.href)
+      const parsed = readControlQuery(effectiveQuery())
+      if (parsed.notice) throw new Error(parsed.notice)
+      const url = new URL(
+        resolvePreviewRouteAddress(target.href, target, {
+          overrides: new URLSearchParams(encodeControlValues(parsed.scopes)),
+        }),
+      )
+      url.search += url.search ? "&rc=1" : "?rc=1"
+      return url.href
+    }
+
     const url = new URL(withControlQuery(String(address ?? window.location.href), effectiveQuery()))
     url.searchParams.set("rc", "1")
     return url.toString()
@@ -108,3 +121,4 @@ export function installControlsUrl(
     },
   }
 }
+import { resolvePreviewRouteAddress } from "@utils/resolve-preview-route-address"

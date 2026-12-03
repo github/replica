@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import { createControls } from "@utils/prototype-controls/controls.mjs"
 import { controlsEnvelope } from "@utils/prototype-controls-protocol"
 import { scopeProjection } from "@utils/prototype-controls-protocol/scope-projection"
+import type { ReviewRoute } from "@utils/review-anchor/types"
 
 import { BrowserPrototypePreview } from "."
 
@@ -32,6 +33,10 @@ function visitWrapper(target: URL) {
   window.history.replaceState(null, "", wrapper)
 }
 
+function savedAddress() {
+  return new URL(window.location.href).searchParams.get("url")
+}
+
 function previewFrame() {
   const frame = screen.getByTitle("Demo prototype")
   if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected a preview frame.")
@@ -45,12 +50,12 @@ function attachPrototype(
 ) {
   const origin = new URL(frame.src).origin
   const source = frame.contentWindow!
-  const routeNonces = new Set<string>()
+  let routeNonce = ""
   let epoch = ""
   let sequence = 0
   let pendingEdit: (() => void) | undefined
-  function send(data: unknown) {
-    window.dispatchEvent(new MessageEvent("message", { origin, source, data }))
+  function send(data: unknown, sender: Pick<MessageEventInit, "origin" | "source"> = {}) {
+    window.dispatchEvent(new MessageEvent("message", { origin, source, data, ...sender }))
   }
   function state(visible = true) {
     if (definitionError)
@@ -74,11 +79,11 @@ function attachPrototype(
       data &&
       typeof data === "object" &&
       "type" in data &&
-      data.type === "replica:canvas:request-ready" &&
+      data.type === "replica:canvas:request-preview-route" &&
       "nonce" in data &&
       typeof data.nonce === "string"
     )
-      routeNonces.add(data.nonce)
+      routeNonce = data.nonce
     if (!controlsEnvelope(data)) return
     const { command, epoch: messageEpoch, requestId } = data
     epoch = messageEpoch
@@ -108,9 +113,22 @@ function attachPrototype(
       pendingEdit = undefined
       reply()
     },
-    reportRoute(route: { pathname: string; search: string; hash: string }) {
-      for (const nonce of routeNonces)
-        send({ type: "replica:canvas:ready", protocolVersion: 1, nonce, route, replaceRoute: true })
+    get routeNonce() {
+      return routeNonce
+    },
+    reportRoute(
+      route: ReviewRoute | null,
+      {
+        nonce = routeNonce,
+        protocolVersion = 1,
+        ...sender
+      }: Pick<MessageEventInit, "origin" | "source"> & {
+        nonce?: string
+        protocolVersion?: number
+      } = {},
+    ) {
+      if (!nonce) throw new Error("Expected a route request from the wrapper.")
+      send({ type: "replica:canvas:preview-route", protocolVersion, nonce, route }, sender)
     },
     hideFields() {
       send({
@@ -337,5 +355,125 @@ describe("BrowserPrototypePreview()", () => {
     expect(saved.searchParams.get("view")).toBe("compact")
     expect(saved.hash).toBe("#details")
     expect(previewFrame()).toBe(frame)
+  })
+
+  it("retries saving the latest route and shortened Options without rewriting the app query", async () => {
+    vi.useFakeTimers()
+    const target = new URL("http://localhost:3000/settings?view=list#before")
+    target.searchParams.set("rc.browserPanel.title", JSON.stringify("a".repeat(800)))
+    target.searchParams.set("rc.inactive.color", JSON.stringify("blue"))
+    visitWrapper(target)
+    render(<BrowserPrototypePreview config={previewConfig(target)} />)
+    const frame = previewFrame()
+    const controller = titleControls()
+    const prototype = attachPrototype(frame, controller)
+    fireEvent.load(frame)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    const route = { pathname: "/next", search: `?filter=${"!".repeat(13_700)}`, hash: "#after" }
+    act(() => prototype.reportRoute(route))
+    expect(screen.getByRole("alert")).toHaveTextContent(/address is too long to save/i)
+    expect(savedAddress()).toBe(target.href)
+
+    const title = screen.getByRole("textbox", { name: "Title" })
+    const largeEdit = "b".repeat(800)
+    fireEvent.change(title, { target: { value: largeEdit } })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(controller.getSnapshot().values.title).toBe(largeEdit)
+    expect(savedAddress()).toBe(target.href)
+
+    fireEvent.change(title, { target: { value: "Trimmed" } })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(controller.getSnapshot().values.title).toBe("Trimmed")
+    expect(savedAddress()).toBe(target.href)
+    fireEvent.click(screen.getByRole("button", { name: "Retry saving" }))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    const options = new URLSearchParams({
+      "rc.browserPanel.title": JSON.stringify("Trimmed"),
+      "rc.inactive.color": JSON.stringify("blue"),
+    })
+    const expected = new URL(`${route.pathname}${route.search}&${options}${route.hash}`, target)
+    expect(savedAddress()).toBe(expected.href)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(previewFrame()).toBe(frame)
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+      target: { value: "Edited again" },
+    })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    options.set("rc.browserPanel.title", JSON.stringify("Edited again"))
+    expected.search = `${route.search}&${options}`
+    expect(savedAddress()).toBe(expected.href)
+  })
+
+  it("saves a shorter query encoding even when its decoded values did not change", async () => {
+    vi.useFakeTimers()
+    const target = new URL("http://localhost:3000/settings?view=list#before")
+    target.searchParams.set("rc.browserPanel.title", JSON.stringify("Preserved"))
+    visitWrapper(target)
+    render(<BrowserPrototypePreview config={previewConfig(target)} />)
+    const frame = previewFrame()
+    const prototype = attachPrototype(frame, titleControls())
+    fireEvent.load(frame)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    const route = { pathname: "/next", search: `?filter=${"%21".repeat(5_000)}`, hash: "#after" }
+    act(() => prototype.reportRoute(route))
+    expect(screen.getByRole("alert")).toHaveTextContent(/address is too long to save/i)
+    expect(savedAddress()).toBe(target.href)
+
+    const search = `?filter=${"!".repeat(5_000)}`
+    act(() => prototype.reportRoute({ ...route, search }))
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    const saved = new URL(savedAddress()!)
+    expect(saved.pathname).toBe(route.pathname)
+    expect(saved.hash).toBe(route.hash)
+    expect(saved.search.startsWith(`${search}&`)).toBe(true)
+    expect(saved.searchParams.get("rc.browserPanel.title")).toBe('"Preserved"')
+    expect(previewFrame()).toBe(frame)
+  })
+
+  it("verifies route reports and pauses Options saves until an oversized route recovers", async () => {
+    vi.useFakeTimers()
+    const target = new URL("http://localhost:3000/settings?view=list#before")
+    visitWrapper(target)
+    render(<BrowserPrototypePreview config={previewConfig(target)} />)
+    const frame = previewFrame()
+    const controller = titleControls()
+    const prototype = attachPrototype(frame, controller)
+    fireEvent.load(frame)
+    const previousNonce = prototype.routeNonce
+    fireEvent.load(frame)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    const unverified = { pathname: "/ignored", search: "?filter=wrong", hash: "#ignored" }
+    act(() => {
+      prototype.reportRoute(unverified, { origin: "http://127.0.0.1:9999" })
+      prototype.reportRoute(unverified, { source: window })
+      prototype.reportRoute(unverified, { protocolVersion: 2 })
+      prototype.reportRoute(unverified, { nonce: previousNonce })
+      prototype.reportRoute({ ...unverified, pathname: "not-root-relative" })
+    })
+    expect(savedAddress()).toBe(target.href)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+    const route = { pathname: "/next", search: "?view=tiles", hash: "#selected" }
+    const reloadable = new URL(route.pathname + route.search + route.hash, target)
+    act(() => prototype.reportRoute(route))
+    expect(savedAddress()).toBe(reloadable.href)
+    act(() => prototype.reportRoute(null))
+    expect(screen.getByRole("alert")).toHaveTextContent(/address is too long to save/i)
+    expect(savedAddress()).toBe(reloadable.href)
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+      target: { value: "While oversized" },
+    })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(controller.getSnapshot().values.title).toBe("While oversized")
+    expect(savedAddress()).toBe(reloadable.href)
+
+    act(() => prototype.reportRoute(route))
+    expect(screen.queryByText(/address is too long to save/i)).not.toBeInTheDocument()
   })
 })

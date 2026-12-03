@@ -5,5 +5,5 @@ import type { ReviewRoute } from "@utils/review-anchor/types"
 export type Props = {
   frameRef: RefObject<HTMLIFrameElement | null>
   previewUrl: string
-  onRouteChange: (route: ReviewRoute, replace: boolean) => void
+  onRouteChange: (route: ReviewRoute | null) => void
 }

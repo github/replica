@@ -1,5 +1,11 @@
 import { useEffect, useEffectEvent } from "react"
 
+import {
+  BROWSER_ROUTE_MESSAGE,
+  BROWSER_ROUTE_REQUEST,
+  BROWSER_ROUTE_VERSION,
+} from "@utils/prototype-canvas/browser-route"
+
 import { PREVIEW_ROUTE_SCHEMA } from "./constants"
 import type { Props } from "./types"
 
@@ -11,14 +17,14 @@ export function useLocalPreviewRoute({ frameRef, previewUrl, onRouteChange }: Pr
 
     const origin = new URL(previewUrl).origin
     let nonce = crypto.randomUUID()
-    let lastRoute = ""
-    function requestReady() {
-      frame?.contentWindow?.postMessage({ type: "replica:canvas:request-ready", nonce }, origin)
+    let lastRoute: string | null = ""
+    function requestRoute() {
+      frame?.contentWindow?.postMessage({ type: BROWSER_ROUTE_REQUEST, nonce }, origin)
     }
     function loaded() {
       nonce = crypto.randomUUID()
       lastRoute = ""
-      requestReady()
+      requestRoute()
     }
     function receive(event: MessageEvent<unknown>) {
       const data = event.data
@@ -30,12 +36,20 @@ export function useLocalPreviewRoute({ frameRef, previewUrl, onRouteChange }: Pr
         !("nonce" in data) ||
         data.nonce !== nonce ||
         !("type" in data) ||
-        data.type !== "replica:canvas:ready" ||
+        data.type !== BROWSER_ROUTE_MESSAGE ||
         !("protocolVersion" in data) ||
-        data.protocolVersion !== 1 ||
+        data.protocolVersion !== BROWSER_ROUTE_VERSION ||
         !("route" in data)
       )
         return
+
+      if (data.route === null) {
+        if (lastRoute !== null) {
+          lastRoute = null
+          report(null)
+        }
+        return
+      }
 
       const route = PREVIEW_ROUTE_SCHEMA.safeParse(data.route)
       if (!route.success) return
@@ -43,13 +57,13 @@ export function useLocalPreviewRoute({ frameRef, previewUrl, onRouteChange }: Pr
       const address = pathname + search + hash
       if (address === lastRoute) return
       lastRoute = address
-      report(route.data, "replaceRoute" in data && data.replaceRoute === true)
+      report(route.data)
     }
 
     window.addEventListener("message", receive)
     frame.addEventListener("load", loaded)
-    requestReady()
-    const interval = window.setInterval(requestReady, 1_000)
+    requestRoute()
+    const interval = window.setInterval(requestRoute, 1_000)
     return () => {
       window.removeEventListener("message", receive)
       frame.removeEventListener("load", loaded)

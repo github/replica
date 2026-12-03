@@ -2,7 +2,7 @@
 
 This guide walks you through creating a prototype repository from the Replica starter, previewing it beside your Copilot conversation, adding your team's design guidance, and building a useful first prototype.
 
-**You can prototype locally without Hub, Docker, a domain, or a GitHub repository.** Publishing Builds and saved reviews need a configured [Hub](../hub/README.md), but local work does not.
+You can prototype locally without Hub, Docker, a domain, or a GitHub repository. Publishing Builds and saved reviews need a configured [Hub](../hub/README.md).
 
 For a quick trial, stop once the app works in the canvas in step 4. Continue through steps 5 and 6 to build with your team's guidance.
 

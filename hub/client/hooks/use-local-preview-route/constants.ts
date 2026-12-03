@@ -1,23 +1,20 @@
 import { z } from "zod"
 
 import { createByteLimitedStringSchema } from "@utils/create-byte-limited-string-schema"
-
-export const MAX_BROWSER_PREVIEW_URL_LENGTH = 14_000
-
-// Allow a bridge route beyond the save limit so the wrapper can explain why it cannot save it.
-const MAX_REPORTED_ROUTE_COMPONENT_BYTES = 16_384
+import { MAX_BROWSER_ROUTE_REPORT_LENGTH } from "@utils/prototype-canvas/browser-route"
 
 export const PREVIEW_ROUTE_SCHEMA = z
   .strictObject({
-    pathname: createByteLimitedStringSchema(MAX_REPORTED_ROUTE_COMPONENT_BYTES, {
+    pathname: createByteLimitedStringSchema(MAX_BROWSER_ROUTE_REPORT_LENGTH, {
       prefix: "/",
       required: true,
     }),
-    search: createByteLimitedStringSchema(MAX_REPORTED_ROUTE_COMPONENT_BYTES, { prefix: "?" }),
-    hash: createByteLimitedStringSchema(MAX_REPORTED_ROUTE_COMPONENT_BYTES, { prefix: "#" }),
+    search: createByteLimitedStringSchema(MAX_BROWSER_ROUTE_REPORT_LENGTH, { prefix: "?" }),
+    hash: createByteLimitedStringSchema(MAX_BROWSER_ROUTE_REPORT_LENGTH, { prefix: "#" }),
   })
   .refine(({ pathname, search, hash }) => {
     if (
+      pathname.length + search.length + hash.length > MAX_BROWSER_ROUTE_REPORT_LENGTH ||
       pathname.startsWith("//") ||
       /[?#]/.test(pathname) ||
       search.includes("#") ||
