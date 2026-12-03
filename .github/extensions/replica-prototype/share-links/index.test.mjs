@@ -701,6 +701,31 @@ describe("createShareLinks()", () => {
     })
   }
 
+  it("opens an unchanged second-page link while only the first page has refreshed", async () => {
+    const f = fixture()
+    const { target, prototype } = await f.sharing("context")
+    const older = { ...link, id: otherId, url: `${f.hub.origin}/shared/${otherId}`, buildNumber: 1 }
+    const first = { shareLinks: [link], hasMore: true, nextCursor: "next-page" }
+    const second = { shareLinks: [older], hasMore: false, nextCursor: null }
+    const permission = Promise.withResolvers()
+    f.respond((route) => {
+      if (route.startsWith("/api/canvas/prototype?")) return permission.promise
+      return new URL(route, f.hub.origin).searchParams.has("cursor") ? second : first
+    })
+    await f.sharing("list", { target })
+    await f.sharing("list", { target, cursor: first.nextCursor })
+
+    const opening = f.sharing("open", { target, id: older.id })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.match(f.calls.at(-1).route, /^\/api\/canvas\/prototype\?/)
+    const refreshed = await f.sharing("list", { target })
+    permission.resolve(prototype)
+    assert.deepEqual(await opening, { opened: true })
+    assert.deepEqual(f.opened, [older.url])
+
+    assert.deepEqual(await f.sharing("list", { target, cursor: refreshed.nextCursor }), second)
+  })
+
   it("rejects foreign destinations, unrelated parameters, duplicates and oversized control suffixes", async () => {
     const f = fixture()
     const { target } = await f.sharing("context")

@@ -107,6 +107,7 @@ export function createShareLinks(
   function forgetAuthorization(target) {
     target.generation += 1
     target.links.clear()
+    target.listing = undefined
     target.authorization = null
   }
   async function request(target, route, options = {}) {
@@ -293,11 +294,16 @@ export function createShareLinks(
     if (action === "list") {
       if (input.cursor != null && (typeof input.cursor !== "string" || input.cursor.length > 4096))
         fail(422, "Invalid share-link page cursor.")
+      const listing = input.cursor ? target.listing : undefined
+      if (input.cursor && listing?.cursor !== input.cursor)
+        fail(409, "The share-link list changed. Refresh links before continuing.")
       const page = await request(
         target,
         `${target.base}${input.cursor ? `?cursor=${encodeURIComponent(input.cursor)}` : ""}`,
       )
       requireCurrentResponse(target, generation)
+      if (listing && target.listing !== listing)
+        fail(409, "The share-link list changed. Refresh links before continuing.")
       if (
         !Array.isArray(page.shareLinks) ||
         page.shareLinks.length > 25 ||
@@ -308,11 +314,21 @@ export function createShareLinks(
       )
         fail(502, "Hub returned an invalid share-link list.")
       const shareLinks = page.shareLinks.map((link) => projectLink(link, target.origin))
-      if (!input.cursor) {
-        target.links.clear()
+      const ids = listing?.ids ?? new Set()
+      for (const link of shareLinks) {
+        target.links.set(link.id, link)
+        ids.add(link.id)
+      }
+      // Only a completed list proves that a previously retrieved link is no longer listed.
+      if (typeof page.nextCursor === "string") {
+        target.listing = { cursor: page.nextCursor, ids }
+      } else {
+        for (const id of target.links.keys()) {
+          if (!ids.has(id)) target.links.delete(id)
+        }
+        target.listing = undefined
         target.uncertain = false
       }
-      for (const link of shareLinks) target.links.set(link.id, link)
       return { shareLinks, hasMore: page.hasMore, nextCursor: page.nextCursor }
     }
     if (action === "open") {
@@ -420,6 +436,7 @@ export function createShareLinks(
           fail(502, "Hub did not confirm the share-link revocation.")
         // A list started before revocation must not restore the old active URL.
         target.generation += 1
+        target.listing = undefined
         if (result.status === "revoked") target.links.delete(toRevoke.id)
         else
           target.links.set(toRevoke.id, { ...toRevoke, status: "revoking", viewerCanRevoke: false })
@@ -428,6 +445,8 @@ export function createShareLinks(
       const link = projectLink(result, target.origin)
       if (link.buildNumber !== target.buildNumber)
         fail(502, "Hub did not confirm the displayed Build.")
+      target.generation += 1
+      target.listing = undefined
       target.links.set(link.id, link)
       return link
     } catch (caught) {
