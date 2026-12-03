@@ -418,7 +418,7 @@ describe("get()", () => {
       accountUrl: "https://example.blob.core.windows.net",
       container: "artifacts",
     })
-    expect(await storage.write("asset-key", importedAsset.bytes)).toEqual({ status: "ok" })
+    expect(await storage.write("asset-key", importedAsset.read())).toEqual({ status: "ok" })
     expect(await storage.write("asset-key", Uint8Array.of(9))).toEqual({
       status: "already-exists",
     })
@@ -428,7 +428,7 @@ describe("get()", () => {
       findArtifact.mockImplementation((_buildId, artifactPath) =>
         Promise.resolve(
           artifactPath === "dist/assets/data.bin"
-            ? { storageKey: "asset-key", byteLength: importedAsset.bytes.byteLength }
+            ? { storageKey: "asset-key", byteLength: importedAsset.byteLength }
             : null,
         ),
       )
