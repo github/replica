@@ -100,6 +100,12 @@ A PostgreSQL trigger signals the repository and prototype when a thread is creat
 
 API and combined roles need a direct PostgreSQL connection or session pooling for `LISTEN`. Transaction pooling is not supported for that connection. A listener that loses its connection retries with backoff; when it resumes, review sockets reconnect and re-fetch. Clients also re-fetch after a socket reconnect or when the review page regains focus.
 
+### Canvas connections
+
+The canvas extension has no Hub cookie, so it admits a socket with a ticket instead. `POST /api/canvas/repositories/:repositoryId/prototypes/:prototypeId/realtime_ticket` returns the socket URL, a ticket and the prototype's review channel. The extension offers the subprotocols `replica-canvas.v1` and then the ticket; Hub selects `replica-canvas.v1`. The ticket expires after 30 seconds. Hub signs it with the connection's current access-token digest, so a token renewal also invalidates unused tickets, and no ticket is stored.
+
+Hub ignores the `Origin` header for ticket sockets, because the ticket is a credential the extension must hold rather than ambient browser authority. The socket can subscribe only to its ticket's prototype channel. Before each delivery and at every heartbeat, Hub checks that the connection is still active, that its user can still read the repository, and that the prototype is still reviewable. If any check fails, Hub closes the socket with code 4403.
+
 ## Delivery limits
 
 The generic broadcaster still reaches only this API process. Review uses PostgreSQL for its cross-process signal. Other channels need their own shared signaling layer before they can deliver across processes.
