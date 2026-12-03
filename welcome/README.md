@@ -2,9 +2,9 @@
 
 A small local page that helps people start with Replica. It offers three paths and sends a step-by-step prompt to the agent you choose:
 
-1. **Create your design prototype app** follows [prototype repository setup](../docs/prototype-repository-setup.md) to copy a starter into a new local repository.
-2. **Launch Replica Hub locally** follows [Hub development](../hub/docs/development.md) to run Hub with local developer sign-in.
-3. **Deploy your own hub to the cloud** follows the [Azure installation](../infrastructure/README.md) guide and its install wizard.
+1. **Create a prototype** follows [prototype repository setup](../docs/prototype-repository-setup.md) to copy a starter into a new local repository.
+2. **Run Hub locally** follows [Hub development](../hub/docs/development.md) to run Hub with local developer sign-in.
+3. **Deploy Hub to Azure** follows the [Azure installation](../infrastructure/README.md) guide and its install wizard.
 
 Each prompt names absolute paths in this checkout, so the agent can read the real guides and run their commands. The page uses Replica's brand mark and follows your system's light or dark theme.
 
@@ -20,15 +20,15 @@ Running `npm start` in this folder works too. There are no dependencies to insta
 
 ## Choose an agent
 
-Pick where prompts go. The page remembers your choice in this browser and marks agents it found on this computer. **Copy prompt** works with any agent, and **Preview prompt** shows the full text.
+Pick where prompts go with the **Send prompts to** control. The page remembers your choice in this browser and says when a chosen agent isn't installed on this computer. **Copy** works with any agent. Choose **Other agent** to make copying the only action. **Preview prompt** shows the full text.
 
 | Agent | How it opens | Status |
 | --- | --- | --- |
-| GitHub Copilot app | Opens the documented [`ghapp://session/new` deep link](https://docs.github.com/copilot/how-tos/github-copilot-app/open-with-deep-links) with the prompt. The app shows the prompt on the new session page and waits for you to submit it. If the link can't open, the page offers the hosted web launcher. | Link format follows GitHub's documentation and is covered by tests. Not clicked during development, because it replaces any unsent draft on the app's new session page. |
+| Copilot app | Opens the documented [`ghapp://session/new` deep link](https://docs.github.com/copilot/how-tos/github-copilot-app/open-with-deep-links) with the prompt. The app shows the prompt on the new session page and waits for you to submit it. If the link can't open, the page offers the hosted web launcher. | Link format follows GitHub's documentation and is covered by tests. Not clicked during development, because it replaces any unsent draft on the app's new session page. |
 | VS Code | Runs `code <checkout>` to open this checkout, then `code chat --reuse-window --mode agent <prompt>`. VS Code has no documented `vscode://` link that fills in a chat prompt, so this uses the `code` command instead. Chat sends the prompt right away. | Best effort. The command and its options were confirmed with `code chat --help` in VS Code 1.149. |
 | Copilot CLI | Writes the prompt to a private temporary file and opens a terminal script that runs `copilot -i <prompt>` in this checkout. The script deletes the temporary files once it reads the prompt. Copilot CLI starts working on the prompt right away. | Tests run the generated script against a stub `copilot` and confirm it receives the exact prompt in this checkout. Opens Terminal on macOS, and the first available of `x-terminal-emulator`, `gnome-terminal`, `konsole`, or `xterm` on Linux. |
 
-On native Windows, the page can open the Copilot app; use **Copy prompt** for VS Code and Copilot CLI.
+On native Windows, the page can open the Copilot app. For VS Code and Copilot CLI, choose **Other agent** and paste the copied prompt.
 
 ## Safety
 

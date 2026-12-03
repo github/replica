@@ -1,23 +1,33 @@
 const STORAGE_KEY = "replica-welcome-agent"
 const AGENTS = {
   "copilot-app": {
+    name: "Copilot app",
     button: "Open in Copilot app",
-    opened: "The GitHub Copilot app has the prompt ready. Review it there, then send it.",
+    opened: "The Copilot app has the prompt ready. Review it, then send it.",
   },
   vscode: {
+    name: "VS Code",
     button: "Open in VS Code",
     opened: "VS Code is opening this checkout with the prompt in Copilot Chat.",
   },
   "copilot-cli": {
+    name: "Copilot CLI",
     button: "Open in Copilot CLI",
     opened: "A terminal is opening with Copilot CLI and the prompt.",
   },
+  other: {
+    copies: true,
+  },
 }
+
+const OTHER_HINT = "Copies the prompt so you can paste it into any agent."
 
 const actionList = document.querySelector(".actions")
 const loadError = document.querySelector(".load-error")
 const template = document.querySelector("#action-template")
+const hint = document.querySelector("#agent-hint")
 const radios = [...document.querySelectorAll('input[name="agent"]')]
+let detected = {}
 
 function selectedAgent() {
   return radios.find((radio) => radio.checked)?.value ?? "copilot-app"
@@ -36,20 +46,33 @@ function setMessage(element, tone, text, link) {
   }
 }
 
-function updateLaunchLabels() {
-  const { button } = AGENTS[selectedAgent()]
-  for (const launch of document.querySelectorAll("[data-launch]")) launch.textContent = button
+function updateSelection() {
+  const agent = selectedAgent()
+  const { button, copies, name } = AGENTS[agent]
+  for (const item of actionList.children) {
+    const launchButton = item.querySelector("[data-launch]")
+    launchButton.textContent = button ?? ""
+    launchButton.hidden = Boolean(copies)
+    // Only the first card's main action is primary, so the page has one clear starting point.
+    const isFirst = item === actionList.firstElementChild
+    launchButton.classList.toggle("button--primary", isFirst)
+    launchButton.classList.toggle("button--secondary", !isFirst)
+    const copyButton = item.querySelector("[data-copy]")
+    copyButton.classList.toggle("button--primary", isFirst && Boolean(copies))
+    copyButton.classList.toggle("button--secondary", !(isFirst && copies))
+  }
+  if (copies) hint.textContent = OTHER_HINT
+  else if (detected[agent] === false)
+    hint.textContent = `${name} isn't installed on this computer. Use Copy to paste the prompt into another agent.`
+  else hint.textContent = ""
 }
 
 function showDetection(agents) {
+  detected = agents
   for (const [agent, found] of Object.entries(agents)) {
     const status = document.querySelector(`[data-agent-status="${agent}"]`)
     if (!status || found === null) continue
-    status.dataset.state = found ? "found" : "missing"
-    const label = document.createElement("span")
-    label.className = "visually-hidden"
-    label.textContent = found ? "(found on this computer)" : "(not found on this computer)"
-    status.replaceChildren(label)
+    status.textContent = found ? "(installed)" : "(not installed)"
   }
 }
 
@@ -83,24 +106,32 @@ async function launch(action, button, message) {
     setMessage(
       message,
       "error",
-      "The Welcome server isn't responding. Check that `npm start` is still running.",
+      "The Welcome server isn't responding. Check that npm start is still running.",
     )
   } finally {
     button.disabled = false
   }
 }
 
-async function copyPrompt(action, message) {
+function showCopied(button, copied) {
+  button.querySelector('[data-icon="copy"]').hidden = copied
+  button.querySelector('[data-icon="check"]').hidden = !copied
+}
+
+async function copyPrompt(action, button, message) {
   try {
     await navigator.clipboard.writeText(action.prompt)
     setMessage(message, "success", "Prompt copied. Paste it into any agent.")
+    showCopied(button, true)
+    setTimeout(() => showCopied(button, false), 2000)
   } catch {
-    setMessage(
-      message,
-      "error",
-      "Couldn't copy automatically. Open Preview prompt and copy it from there.",
-    )
+    setMessage(message, "error", "Couldn't copy. Open the prompt below and copy it there.")
   }
+}
+
+// Keeps the last two words together so a line never ends with one word alone.
+function withoutOrphan(text) {
+  return text.replace(/ (\S+)$/, "\u00a0$1")
 }
 
 function renderActions(actions) {
@@ -110,21 +141,22 @@ function renderActions(actions) {
       const message = item.querySelector(".action__message")
       const launchButton = item.querySelector("[data-launch]")
       item.querySelector(".action__number").textContent = String(index + 1).padStart(2, "0")
-      item.querySelector(".action__title").textContent = action.title
-      item.querySelector(".action__description").textContent = action.description
+      item.querySelector(".action__title").textContent = withoutOrphan(action.title)
+      item.querySelector(".action__description").textContent = withoutOrphan(action.description)
       item.querySelector("pre").textContent = action.prompt
       launchButton.addEventListener("click", () => launch(action, launchButton, message))
-      item.querySelector("[data-copy]").addEventListener("click", () => copyPrompt(action, message))
+      const copyButton = item.querySelector("[data-copy]")
+      copyButton.addEventListener("click", () => copyPrompt(action, copyButton, message))
       return item
     }),
   )
-  updateLaunchLabels()
+  updateSelection()
 }
 
 for (const radio of radios) {
   radio.addEventListener("change", () => {
     localStorage.setItem(STORAGE_KEY, radio.value)
-    updateLaunchLabels()
+    updateSelection()
   })
 }
 
