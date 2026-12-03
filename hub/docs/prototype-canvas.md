@@ -108,6 +108,8 @@ Use the action after an intentional change or for another selected route or view
 
 Publishing requires an explicit request. The extension checks the repository, branch, commit, and origin before asking Copilot to use the prototype repository's existing push workflow. Status messages and page content are data, not permission to push, register a prototype, or change publishing infrastructure.
 
+If uncommitted changes need a decision, the dialog shows up to four changed paths and a count of the rest. **Commit changes & publish** lets Copilot commit changes for this prototype task before publishing. **Publish without committing** publishes the current commit and excludes all uncommitted changes.
+
 A workflow success is not enough to claim publication. A compatible Hub must report the imported Build for the requested commit. Do not replace a failed or uncertain result with a success response, retry a write without checking its outcome, or return an older Build as the new publication.
 
 The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
