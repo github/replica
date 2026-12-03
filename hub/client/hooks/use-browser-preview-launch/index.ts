@@ -1,0 +1,67 @@
+import { useLayoutEffect, useRef, useState } from "react"
+
+import { copy } from "@utils/prototype-canvas/en"
+import { request } from "@utils/prototype-canvas-request"
+import type { HubStatus } from "@utils/prototype-canvas/types"
+
+import type { Props } from "./types"
+
+export function useBrowserPreviewLaunch({
+  token,
+  prototypeUrl,
+  previewUrl,
+  address,
+  status,
+}: Props) {
+  const [notice, setNotice] = useState("")
+  const opening = useRef<AbortController | null>(null)
+  const finishWaiting = useRef<((status: HubStatus | null) => void) | null>(null)
+  useLayoutEffect(() => {
+    if (status) finishWaiting.current?.(status)
+  }, [status])
+  useLayoutEffect(() => () => opening.current?.abort(), [token, prototypeUrl, previewUrl])
+
+  async function open() {
+    if (opening.current) return
+    const controller = new AbortController()
+    const { signal } = controller
+    opening.current = controller
+    setNotice("")
+    try {
+      const current =
+        status ??
+        (await new Promise<HubStatus | null>((resolve) => {
+          const timer = window.setTimeout(() => {
+            setNotice(copy.browserTitleTimeout)
+            finish(null)
+          }, 3_000)
+          function abort() {
+            finish(null)
+          }
+          function finish(next: HubStatus | null) {
+            window.clearTimeout(timer)
+            signal.removeEventListener("abort", abort)
+            finishWaiting.current = null
+            resolve(next)
+          }
+          finishWaiting.current = finish
+          signal.addEventListener("abort", abort, { once: true })
+        }))
+      if (signal.aborted) return
+      await request("/api/prototype/open", token, {
+        method: "POST",
+        signal,
+        body: JSON.stringify({
+          url: address,
+          name: current?.state === "connected" ? current.prototype?.name || undefined : undefined,
+        }),
+      })
+    } catch (cause) {
+      if (!signal.aborted) throw cause
+    } finally {
+      opening.current = null
+    }
+  }
+
+  return { open, notice }
+}

@@ -131,6 +131,18 @@ async function register(
   return canvas
 }
 
+async function readRendererState(url) {
+  const page = await fetch(url)
+  const { token } = JSON.parse(
+    (await page.text()).match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1],
+  )
+  const response = await fetch(new URL("/api/state", page.url), {
+    headers: { "X-Replica-Canvas-Token": token },
+  })
+  assert.equal(response.status, 200)
+  return response.json()
+}
+
 describe("registerPrototypeCanvas()", () => {
   it("retains context for flag-only reopen but drops stale target hints for an explicit URL", async () => {
     await withContext(async (context) => {
@@ -163,8 +175,7 @@ describe("registerPrototypeCanvas()", () => {
           ...ctx,
           input: { improvementThreadsSample: true },
         })
-        let rendererUrl = (await fetch(opened.url)).url
-        let state = await (await fetch(new URL("/api/state", rendererUrl))).json()
+        const state = await readRendererState(opened.url)
         assert.equal(state.name, "Previous prototype")
         assert.match(await (await fetch(opened.url)).text(), /"improvementThreadsSample":true/)
         assert.equal(state.stats.publishedUrl, "https://hub.example.com/previous")
@@ -188,13 +199,12 @@ describe("registerPrototypeCanvas()", () => {
           sessionWorkspacePath: context.sessionWorkspacePath,
           sessionId: ctx.sessionId,
         })
-        rendererUrl = (await fetch(replacement.url)).url
-        state = await (await fetch(new URL("/api/state", rendererUrl))).json()
-        assert.equal(state.stateId, expectedContext.stateId)
-        assert.equal(state.name, "localhost")
-        assert.equal(state.stats.repository, "example/replacement")
-        assert.equal(state.stats.branch, "replacement")
-        assert.equal(state.stats.publishedUrl, null)
+        const nextState = await readRendererState(replacement.url)
+        assert.equal(nextState.stateId, expectedContext.stateId)
+        assert.equal(nextState.name, "localhost")
+        assert.equal(nextState.stats.repository, "example/replacement")
+        assert.equal(nextState.stats.branch, "replacement")
+        assert.equal(nextState.stats.publishedUrl, null)
         assert.doesNotMatch(
           await (await fetch(replacement.url)).text(),
           /"improvementThreadsSample":true/,
@@ -543,8 +553,7 @@ describe("registerPrototypeCanvas()", () => {
           })
           assert.equal(opened.title, "Preview")
           assert.equal(opened.status, "Prototype connected")
-          const rendererUrl = (await fetch(opened.url)).url
-          const state = await (await fetch(new URL("/api/state", rendererUrl))).json()
+          const state = await readRendererState(opened.url)
           assert.equal(state.name, name ?? "[::1]")
           const reopened = await canvas.open(ctx)
           assert.equal(reopened.title, "Preview")
@@ -1687,7 +1696,9 @@ describe("registerPrototypeCanvas()", () => {
           update.handler({ ...openContext, input: { name: "Example" } }),
           /Enter a Hub URL before connecting/,
         )
-        const rendererState = await (await fetch(new URL("/api/state", rendererUrl))).json()
+        const rendererState = await (
+          await fetch(new URL("/api/state", rendererUrl), { headers })
+        ).json()
         assert.equal(rendererState.name, injected)
         assert.equal(rendererState.stats.publishedUrl, "https://attacker.example/published")
         assert.equal(rendererState.publishRequest.error, injected)

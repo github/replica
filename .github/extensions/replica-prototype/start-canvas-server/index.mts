@@ -5,6 +5,11 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http"
 
 import { MAX_RELOAD_ADDRESS_LENGTH } from "../agent-commands/index.mjs"
 import { projectControlsStatus } from "../controls-status/index.mjs"
+import { createBrowserPreview } from "../create-browser-preview/index.mjs"
+import {
+  MAX_BROWSER_PREVIEW_HEADER_SIZE,
+  MAX_BROWSER_PREVIEW_URL_LENGTH,
+} from "../create-browser-preview/constants.mjs"
 import { currentCanvasContext } from "../create-canvas-context/index.mjs"
 import { getPrototypeState } from "../get-prototype-state/index.mjs"
 import { createHubConnection } from "../create-hub-connection/index.mjs"
@@ -379,9 +384,11 @@ export async function startCanvasServer(
   const shareLinks = createShareLinks(hubClient, options.openBrowser || openBrowser)
   const token = randomBytes(24).toString("base64url")
   const documentToken = randomBytes(32).toString("base64url")
-  const server = createServer((request, response) => {
-    void serve(request, response)
-  })
+  const browserPreview = createBrowserPreview(() => ({ ...context, previewUrl: preview.url }))
+  const server = createServer(
+    { maxHeaderSize: MAX_BROWSER_PREVIEW_HEADER_SIZE },
+    (request, response) => void serve(request, response),
+  )
   async function serve(request: IncomingMessage, response: ServerResponse) {
     try {
       if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
@@ -394,6 +401,7 @@ export async function startCanvasServer(
         session,
         token,
         documentToken,
+        browserPreview,
         hubClient,
         updateMetadata,
         registerForPublish,
@@ -476,6 +484,7 @@ export async function startCanvasServer(
             const nextPreview = await connectPreview(nextContext)
             previous = preview
             preview = nextPreview
+            browserPreview.revoke()
           }
           options.agentCommands?.close()
           context = nextContext
@@ -498,6 +507,7 @@ export async function startCanvasServer(
     updateMetadata,
     improvementNotes,
     close: async () => {
+      browserPreview.close()
       options.agentCommands?.close()
       try {
         await previewUpdate
@@ -519,6 +529,7 @@ async function routeRequest(
   session: PublishSession,
   token: string,
   documentToken: string,
+  browserPreview: ReturnType<typeof createBrowserPreview>,
   hubClient: HubConnection["hubClient"],
   updateMetadata: UpdateMetadata,
   registerForPublish: RegisterForPublish,
@@ -536,6 +547,16 @@ async function routeRequest(
 ) {
   const requestUrl = new URL(request.url || "/", "http://127.0.0.1")
 
+  if (request.method === "GET" && requestUrl.pathname === "/browser") {
+    const page = browserPreview.read(requestUrl.searchParams)
+    // Keep the large destination out of both the OS command line and HTTP Location headers.
+    const html =
+      page.kind === "handoff"
+        ? `<!doctype html><title>Opening Replica preview</title><script>window.location.replace(${JSON.stringify(page.destination)});</script>`
+        : renderCanvasHtml({ surface: "browser", ...page.config })
+    sendHtml(response, html, page.frameOrigin)
+    return
+  }
   if (request.method === "GET" && requestUrl.pathname === "/") {
     if (
       requestUrl.searchParams.getAll("document").length !== 1 ||
@@ -551,12 +572,13 @@ async function routeRequest(
     if (asset) await sendAsset(response, asset)
     return
   }
+
+  requireToken(request, token)
   if (request.method === "GET" && requestUrl.pathname === "/api/state") {
     sendJson(response, 200, await getPrototypeState(await currentCanvasContext(context)))
     return
   }
 
-  requireToken(request, token)
   if (requestUrl.pathname === "/api/hub/events" && request.method === "GET") {
     throw httpError(501, "Live review updates have not been built for the new Hub.")
   }
@@ -631,26 +653,16 @@ async function routeRequest(
     return
   }
   if (request.method === "POST" && requestUrl.pathname === "/api/prototype/open") {
-    const { url: value } = await readJson(request)
-    if (typeof value !== "string" || value.length > 2048) {
-      throw httpError(422, "Enter a valid prototype URL.")
-    }
-    let target
+    const input = await readJson(request, MAX_BROWSER_PREVIEW_URL_LENGTH + 2048)
+    const handoff = browserPreview.prepare(input)
     try {
-      target = new URL(value)
-    } catch {
-      throw httpError(422, "Enter a valid prototype URL.")
+      const link = new URL(handoff.path, `http://${request.headers.host}`)
+      const opened = await launchBrowser(link.href)
+      if (!opened.ok) throw new Error(opened.error)
+    } catch (cause) {
+      handoff.cancel()
+      throw Object.assign(httpError(502, "Could not open the browser."), { cause })
     }
-    if (
-      !["http:", "https:"].includes(target.protocol) ||
-      target.origin !== new URL(context.normalizedUrl).origin ||
-      target.username ||
-      target.password
-    ) {
-      throw httpError(422, "The address must stay on this prototype's origin.")
-    }
-    const opened = await launchBrowser(target.href)
-    if (!opened.ok) throw httpError(502, opened.error || "Could not open the browser.")
     sendJson(response, 200, { opened: true })
     return
   }
@@ -1020,7 +1032,7 @@ function requireToken(request: IncomingMessage, token: string) {
   }
 }
 
-function sendHtml(response: ServerResponse, html: string) {
+function sendHtml(response: ServerResponse, html: string, browserFrameOrigin?: string) {
   response.writeHead(200, {
     "Cache-Control": "no-store",
     "Content-Type": "text/html; charset=utf-8",
@@ -1028,9 +1040,12 @@ function sendHtml(response: ServerResponse, html: string) {
       "default-src 'none'",
       "style-src 'self' 'unsafe-inline'",
       "script-src 'self' 'unsafe-inline'",
-      "connect-src 'self'",
-      "img-src 'self' data: https://avatars.githubusercontent.com",
-      "frame-src http: https:",
+      browserFrameOrigin ? "connect-src 'none'" : "connect-src 'self'",
+      browserFrameOrigin
+        ? "img-src 'self' data:"
+        : "img-src 'self' data: https://avatars.githubusercontent.com",
+      browserFrameOrigin ? `frame-src ${browserFrameOrigin}` : "frame-src http: https:",
+      ...(browserFrameOrigin ? ["frame-ancestors 'none'"] : []),
       "font-src 'self'",
       "base-uri 'none'",
       "form-action 'none'",

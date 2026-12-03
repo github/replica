@@ -11,6 +11,7 @@ import { request } from "@utils/prototype-canvas-request"
 import { resolveShareReadiness } from "@utils/resolve-prototype-share-readiness"
 import { Toolbar } from "@components/prototype-canvas-toolbar"
 import type { CanvasConfig } from "@utils/prototype-canvas/types"
+import { useBrowserPreviewLaunch } from "@hooks/use-browser-preview-launch"
 import { useCanvasAgent } from "@hooks/use-canvas-agent"
 import { useCanvasPublication } from "@hooks/use-canvas-publication"
 import { useControlsConnection } from "@hooks/use-prototype-controls-connection"
@@ -105,6 +106,7 @@ export function App({ config }: Props) {
     onStatus: initialize,
     onError: setError,
   })
+  const browserPreview = useBrowserPreviewLaunch({ ...config, address, status: hub.status })
   const connection = useHubConnection({
     token: config.token,
     status: hub.status,
@@ -200,12 +202,7 @@ export function App({ config }: Props) {
           onBack={() => travel(navigation.index - 1)}
           onForward={() => travel(navigation.index + 1)}
           onNavigate={navigate}
-          onOpenTab={async () => {
-            await request("/api/prototype/open", config.token, {
-              method: "POST",
-              body: JSON.stringify({ url: address }),
-            })
-          }}
+          onOpenTab={browserPreview.open}
           onReload={reload}
         />
 
@@ -326,6 +323,9 @@ export function App({ config }: Props) {
 
       <div role="status" aria-live="polite" className="visually-hidden">
         {error || publication.notice}
+      </div>
+      <div role="status" aria-live="polite" className="visually-hidden">
+        {browserPreview.notice}
       </div>
 
       <AppDialogs

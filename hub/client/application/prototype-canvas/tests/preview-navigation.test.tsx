@@ -1,11 +1,132 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { publicationHub, publicationState } from "@utils/resolve-prototype-publication/fixtures"
+import {
+  importedPrototype,
+  publicationExamples,
+  publicationHub,
+  publicationState,
+} from "@utils/resolve-prototype-publication/fixtures"
+
 import { isHubStatusRequest } from "./is-hub-status-request"
 import { App } from ".."
 
+function previewRequests(hub: Promise<Response>, state = publicationState) {
+  const fetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>((path) => {
+    if (isHubStatusRequest(path)) return hub
+    if (path === "/api/hub/events") return Promise.reject(new Error("No live connection"))
+    if (path === "/api/hub/comments")
+      return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+    if (path === "/api/prototype/open") return Promise.resolve(Response.json({ opened: true }))
+    return Promise.resolve(Response.json(state))
+  })
+  vi.stubGlobal("fetch", fetch)
+  return {
+    fetch,
+    hubReads: () => fetch.mock.calls.filter(([path]) => isHubStatusRequest(path)).length,
+    opens: () =>
+      fetch.mock.calls
+        .filter(([path]) => path === "/api/prototype/open")
+        .map(([, request]) => {
+          if (typeof request?.body !== "string") throw new Error("Expected a JSON request.")
+          return { method: request.method, payload: JSON.parse(request.body) as unknown }
+        }),
+  }
+}
+
 describe("App()", () => {
+  it.each([
+    { outcome: "a title", name: "Saved Hub name" },
+    { outcome: "a lookup error", name: undefined },
+  ])("opens before the deadline when Hub returns $outcome", async ({ name }) => {
+    vi.useFakeTimers()
+    let finishHub!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => {
+      finishHub = resolve
+    })
+    const { opens, hubReads } = previewRequests(pending)
+    const target = "http://localhost:4321/settings?view=compact#details"
+    render(<App config={{ name: "Demo", prototypeUrl: target, token: "local" }} />)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(hubReads()).toBe(1)
+
+    fireEvent.click(screen.getByRole("button", { name: "Open preview in browser" }))
+    await act(() => vi.advanceTimersByTimeAsync(2_999))
+    expect(opens()).toHaveLength(0)
+    await act(() => {
+      finishHub(
+        name
+          ? Response.json({
+              ...publicationHub,
+              state: "connected",
+              prototype: { ...importedPrototype, name },
+            })
+          : Response.json({ error: "Hub lookup failed." }, { status: 503 }),
+      )
+      return pending
+    })
+
+    expect(opens()).toEqual([{ method: "POST", payload: { url: target, ...(name && { name }) } }])
+    expect(hubReads()).toBe(1)
+    expect(screen.queryByText(/Hub is still loading/i)).not.toBeInTheDocument()
+  })
+
+  it("opens once with a fallback after three seconds without changing publication", async () => {
+    vi.useFakeTimers()
+    let finishHub!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => {
+      finishHub = resolve
+    })
+    const state = publicationExamples["Unpublished branch"]!.state!
+    const { fetch, opens, hubReads } = previewRequests(pending, state)
+    const target = "http://localhost:4321/settings?view=compact#details"
+    render(<App config={{ name: "Demo", prototypeUrl: target, token: "local" }} />)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(hubReads()).toBe(1)
+    expect(screen.getByRole("button", { name: /^Checking/ })).toBeDisabled()
+
+    const open = screen.getByRole("button", { name: "Open preview in browser" })
+    fireEvent.click(open)
+    fireEvent.click(open)
+    await act(() => vi.advanceTimersByTimeAsync(2_999))
+    expect(opens()).toHaveLength(0)
+    await act(() => vi.advanceTimersByTimeAsync(1))
+
+    const fallback = { method: "POST", payload: { url: target } }
+    expect(opens()).toEqual([fallback])
+    const notice = screen.getByText(/Hub is still loading/i)
+    expect(notice).toHaveAttribute("role", "status")
+    expect(notice).toHaveAttribute("aria-live", "polite")
+    expect(screen.getByRole("button", { name: /^Checking/ })).toBeDisabled()
+    expect(fetch.mock.calls.some(([path]) => path.startsWith("/api/publish"))).toBe(false)
+
+    const name = "Saved Hub name"
+    await act(() => {
+      finishHub(
+        Response.json({
+          ...publicationHub,
+          state: "connected",
+          prototype: {
+            ...importedPrototype,
+            name,
+            registered: false,
+            published: false,
+            build: null,
+          },
+        }),
+      )
+      return pending
+    })
+    expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled()
+    expect(opens()).toEqual([fallback])
+    expect(hubReads()).toBe(1)
+
+    fireEvent.click(open)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(opens()).toEqual([fallback, { method: "POST", payload: { url: target, name } }])
+    expect(screen.queryByText(/Hub is still loading/i)).not.toBeInTheDocument()
+  })
+
   it.each([
     [
       "http://localhost:4321/",

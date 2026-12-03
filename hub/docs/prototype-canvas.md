@@ -126,6 +126,10 @@ Open only an authorized, unauthenticated local prototype. Each panel uses its ow
 
 The iframe has a separate origin from the canvas. Do not forward cookies, authorization headers, Hub credentials, or canvas tokens to the prototype. Do not copy browser storage, relax framing restrictions, bypass TLS checks, or accept messages from an unverified origin.
 
+**Open preview in browser** uses the connected local server and the address shown in the canvas, including its route, query, fragment, and Options. The system browser receives a short, single-use local link, not the full prototype address as a process argument. The resulting page keeps its own address and Options through reloads without changing the canvas. It can view only the selected preview through its existing proxy. It cannot read canvas state, publish, or access the Hub connection. Its link remains usable while the canvas and its preview proxy stay open.
+
+The browser tab uses the Hub prototype name if available, then an explicitly supplied canvas name, otherwise **Replica prototype**. If Hub status is still loading after three seconds, the canvas announces the delay and opens with the local fallback. This does not delay publishing.
+
 Use the existing browser workflow for rendered checks. Source and jsdom tests do not prove browser isolation or a live authenticated Hub connection.
 
 ## Contributor workflow

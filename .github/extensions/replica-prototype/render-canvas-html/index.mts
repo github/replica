@@ -1,27 +1,43 @@
 import type { CanvasContext } from "../create-canvas-context/index.mjs"
 
+type CanvasPreview = Pick<CanvasContext, "normalizedUrl" | "name" | "improvementThreadsSample"> & {
+  previewUrl?: string
+}
+type BrowserPreview = { surface: "browser"; prototypeUrl: string; previewUrl: string; name: string }
+
+export function renderCanvasHtml(input: CanvasPreview, token: string, setupUrl?: string): string
+export function renderCanvasHtml(input: BrowserPreview): string
 export function renderCanvasHtml(
-  context: Pick<CanvasContext, "normalizedUrl" | "name" | "improvementThreadsSample"> & {
-    previewUrl?: string
-  },
-  token: string,
+  input: CanvasPreview | BrowserPreview,
+  token?: string,
   setupUrl?: string,
 ) {
-  const bootstrap = JSON.stringify({
-    prototypeUrl: context.normalizedUrl,
-    previewUrl: context.previewUrl,
-    name: context.name,
-    token,
-    pickAndPolish: true,
-    ...(context.improvementThreadsSample ? { improvementThreadsSample: true } : {}),
-  }).replaceAll("<", "\\u003c")
+  const browser = "surface" in input
+  const bootstrap = JSON.stringify(
+    browser
+      ? {
+          surface: "browser",
+          name: input.name,
+          prototypeUrl: input.prototypeUrl,
+          previewUrl: input.previewUrl,
+        }
+      : {
+          prototypeUrl: input.normalizedUrl,
+          previewUrl: input.previewUrl,
+          name: input.name,
+          token,
+          pickAndPolish: true,
+          ...(input.improvementThreadsSample ? { improvementThreadsSample: true } : {}),
+        },
+  ).replaceAll("<", "\\u003c")
+  const title = browser ? input.name : `${input.name} · Replica`
 
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(context.name)} · Replica</title>
+  <title>${escapeHtml(title)}</title>
   <link rel="stylesheet" href="/assets/renderer.css">
 </head>
 <body class="renderer-loading">
@@ -29,7 +45,7 @@ export function renderCanvasHtml(
   <script>window.__REPLICA_CANVAS__ = ${bootstrap};</script>
   <script type="module" src="/assets/renderer.js"></script>
   ${
-    setupUrl
+    !browser && setupUrl
       ? `<p id="prototype-connection-error" role="alert"></p>
   <script>
     const setupUrl = ${JSON.stringify(setupUrl).replaceAll("<", "\\u003c")}

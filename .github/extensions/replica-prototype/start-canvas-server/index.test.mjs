@@ -746,7 +746,8 @@ esac
       assert.equal((await open("https://elsewhere.example/")).status, 422)
       assert.equal((await open("http://someone@localhost:3000/")).status, 422)
       assert.equal((await open("http://localhost:3000/settings")).status, 200)
-      assert.deepEqual(openedUrls, ["http://localhost:3000/settings"])
+      assert.equal(openedUrls.length, 1)
+      assert.equal(new URL(openedUrls[0]).pathname, "/browser")
       const setup = await fetch(new URL("/api/commenting/setup", canvas.url), {
         method: "POST",
         headers,
@@ -1982,7 +1983,9 @@ exit 1
         assert.ok((await font.arrayBuffer()).byteLength > 0)
       }
 
-      const stateResponse = await fetch(new URL("/api/state?view=extra", server.url))
+      const { token } = JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1])
+      const headers = { "X-Replica-Canvas-Token": token }
+      const stateResponse = await fetch(new URL("/api/state?view=extra", server.url), { headers })
       assert.equal(stateResponse.status, 200)
       const state = await stateResponse.json()
       assert.equal(state.publishStatus.state, "unavailable")
@@ -1995,7 +1998,7 @@ exit 1
       assert.equal((await fetch(new URL("/missing", server.url))).status, 403)
 
       server.setContext({ ...context, name: "Reopened prototype" })
-      const reopened = await (await fetch(new URL("/api/state", server.url))).json()
+      const reopened = await (await fetch(new URL("/api/state", server.url), { headers })).json()
       assert.equal(reopened.name, "Reopened prototype")
     } finally {
       await server.close()
@@ -2049,7 +2052,7 @@ exit 1
       const page = await (await fetch(server.url)).text()
       const token = JSON.parse(page.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1]).token
       const headers = { "X-Replica-Canvas-Token": token }
-      assert.equal((await fetch(new URL("/api/state", server.url))).status, 200)
+      assert.equal((await fetch(new URL("/api/state", server.url), { headers })).status, 200)
       const hub = await fetch(new URL("/api/hub/status", server.url), {
         headers,
       })

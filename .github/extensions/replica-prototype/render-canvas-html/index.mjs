@@ -1,18 +1,29 @@
-export function renderCanvasHtml(context, token, setupUrl) {
-  const bootstrap = JSON.stringify({
-    prototypeUrl: context.normalizedUrl,
-    previewUrl: context.previewUrl,
-    name: context.name,
-    token,
-    pickAndPolish: true,
-    ...(context.improvementThreadsSample ? { improvementThreadsSample: true } : {}),
-  }).replaceAll("<", "\\u003c")
+export function renderCanvasHtml(input, token, setupUrl) {
+  const browser = "surface" in input
+  const bootstrap = JSON.stringify(
+    browser
+      ? {
+          surface: "browser",
+          name: input.name,
+          prototypeUrl: input.prototypeUrl,
+          previewUrl: input.previewUrl,
+        }
+      : {
+          prototypeUrl: input.normalizedUrl,
+          previewUrl: input.previewUrl,
+          name: input.name,
+          token,
+          pickAndPolish: true,
+          ...(input.improvementThreadsSample ? { improvementThreadsSample: true } : {}),
+        },
+  ).replaceAll("<", "\\u003c")
+  const title = browser ? input.name : `${input.name} · Replica`
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(context.name)} · Replica</title>
+  <title>${escapeHtml(title)}</title>
   <link rel="stylesheet" href="/assets/renderer.css">
 </head>
 <body class="renderer-loading">
@@ -20,7 +31,7 @@ export function renderCanvasHtml(context, token, setupUrl) {
   <script>window.__REPLICA_CANVAS__ = ${bootstrap};</script>
   <script type="module" src="/assets/renderer.js"></script>
   ${
-    setupUrl
+    !browser && setupUrl
       ? `<p id="prototype-connection-error" role="alert"></p>
   <script>
     const setupUrl = ${JSON.stringify(setupUrl).replaceAll("<", "\\u003c")}
