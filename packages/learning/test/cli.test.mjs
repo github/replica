@@ -5720,7 +5720,7 @@ describe("replica-learning CLI: local learning setup", () => {
     assert.equal(server.cwd, realpathSync(repo))
     assert.match(
       stdout,
-      /copilot --additional-mcp-config @\.replica\/learning-mcp\.json --allow-all-mcp-server-instructions/,
+      /copilot --additional-mcp-config @\.replica\/learning-mcp\.json --allow-all-mcp-server-instructions\n.*every MCP server in that session/,
     )
   })
 

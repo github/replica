@@ -931,6 +931,7 @@ async function setup(session) {
       ...result.steps.map((step) => `- ${step}`),
       "Next, quit Copilot CLI and start it again in that folder with:",
       `  ${result.command}`,
+      "Its last flag lets every MCP server in that session instruct the agent, so use it only with servers you trust.",
     ].join("\n"),
   )
 }
