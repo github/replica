@@ -262,6 +262,11 @@ describe("Hub Build share links", () => {
         buildNumber: 3,
         ...(passwordRequired ? { password: generated } : {}),
       })
+      // The next link gets a new generated password rather than reusing this one.
+      const createForm = screen.getByRole("button", { name: "Create share link" }).closest("form")!
+      const next = within(createForm).getByLabelText<HTMLInputElement>(/^Password/).value
+      expect(next).toMatch(/^[A-HJ-NP-Za-km-z2-9]{20}$/)
+      expect(next).not.toBe(generated)
 
       link = { ...link!, exportStatus: "ready" }
       await router.settle(() => router.navigate(`${sharePath}?build=3`))
@@ -278,6 +283,8 @@ describe("Hub Build share links", () => {
       )
       const [saved] = changePassword.mock.lastCall as [{ password: string }]
       expect(saved.password).toMatch(/^[A-HJ-NP-Za-km-z2-9]{20}$/)
+      const [replacement] = within(ready).getAllByLabelText<HTMLInputElement>(/^Password/)
+      expect(replacement!.value).not.toBe(saved.password)
 
       // Only optional passwords can be removed again.
       await router.settle(() => router.navigate(`${sharePath}?build=3`))

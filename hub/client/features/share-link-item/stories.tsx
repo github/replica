@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { shareLinkPasswordLabels } from "@/storybook/fixtures/share-passwords"
+import { shareLinkPasswordLabels } from "@/storybook/fixtures/share-link-password-labels"
 import { ShareLinkItem } from "."
 
 const shareLink = {

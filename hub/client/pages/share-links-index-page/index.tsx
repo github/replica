@@ -24,6 +24,7 @@ export function ShareLinksIndexPage({
   controlSettings,
   previewPreference,
   busy = false,
+  passwordDraftKey = 0,
 }: {
   data: ShareLinksIndexPageData
   sourceControlQuery?: string
@@ -31,6 +32,8 @@ export function ShareLinksIndexPage({
   /** Remembers whether internal links open the preview without Hub's interface. */
   previewPreference?: ReturnType<typeof useShareFullScreenPreview>
   busy?: boolean
+  /** Changes after each saved link or password, so the next one gets a new generated password. */
+  passwordDraftKey?: number
 }) {
   const fullScreenPreviewId = useId()
   const internalUrl =
@@ -115,6 +118,7 @@ export function ShareLinksIndexPage({
               busy={busy}
               disabled={busy}
               fieldsDisabled={busy}
+              passwordDraftKey={passwordDraftKey}
               hiddenFields={
                 <>
                   <input type="hidden" name="control_query" value={sourceControlQuery} />
@@ -181,6 +185,7 @@ export function ShareLinksIndexPage({
               openInNewTab={data.openInNewTab}
               busy={busy}
               passwordLabels={data.passwordLabels}
+              passwordDraftKey={passwordDraftKey}
             />
           ),
         )}

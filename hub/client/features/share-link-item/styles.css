@@ -17,3 +17,8 @@
   flex-wrap: wrap;
   gap: var(--hub-space-8);
 }
+
+.share-link-item__remove-note {
+  margin: 0;
+  color: var(--hub-fg-muted);
+}

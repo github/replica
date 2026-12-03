@@ -65,7 +65,6 @@ export function SharePasswordField({
         <HubIconButton
           icon={visible ? EyeClosedIcon : EyeIcon}
           aria-label={visible ? labels.hide : labels.show}
-          aria-pressed={visible}
           variant="invisible"
           disabled={disabled}
           onClick={() => setVisible(!visible)}

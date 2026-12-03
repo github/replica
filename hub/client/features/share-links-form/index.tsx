@@ -23,6 +23,7 @@ export function ShareLinksForm({
   fieldsDisabled,
   busy,
   error,
+  passwordDraftKey,
 }: ShareLinksFormProps) {
   const labelId = useId()
   const expirationId = useId()
@@ -101,7 +102,11 @@ export function ShareLinksForm({
           {data.password ? null : actions}
         </div>
         {data.password ? (
-          <SharePasswordFields password={data.password} disabled={fieldsDisabled}>
+          <SharePasswordFields
+            key={passwordDraftKey}
+            password={data.password}
+            disabled={fieldsDisabled}
+          >
             {actions}
           </SharePasswordFields>
         ) : null}

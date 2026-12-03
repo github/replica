@@ -63,7 +63,7 @@ const passwordRequirement = {
   operation: "allow_optional_passwords" as const,
   submitLabel: "Allow links without a password",
   consequence:
-    "People can then create public links without a password and remove passwords from existing links. Anyone with such a link can open it.",
+    "People can then create public links without a password and remove passwords from existing links. Existing links without a password open again. Anyone with such a link can open it.",
   confirmLabel: "I understand and confirm this deployment-wide change.",
 }
 const deploymentControlled: SharingSettingsPageData = {

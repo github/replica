@@ -181,6 +181,7 @@ export function productShareLinksData(
             add: "Add password",
             save: "Save password",
             remove: "Remove password",
+            removeNote: "Removing the password lets anyone with the link open it.",
             fields: passwordFields(
               passwordRequired,
               "Generated for you. Copy it now; Hub can't show it again. Saving it signs out viewers who used the old password.",

@@ -83,7 +83,7 @@ function passwordRequirementData(requirement: "required" | "optional") {
     operation: required ? ("allow_optional_passwords" as const) : ("require_passwords" as const),
     submitLabel: required ? "Allow links without a password" : "Require passwords",
     consequence: required
-      ? "People can then create public links without a password and remove passwords from existing links. Anyone with such a link can open it."
+      ? "People can then create public links without a password and remove passwords from existing links. Existing links without a password open again. Anyone with such a link can open it."
       : "Existing links without a password stop opening until their owners add one. Their data is kept, and allowing links without a password later reopens them.",
     confirmLabel: "I understand and confirm this deployment-wide change.",
   }

@@ -1,5 +1,5 @@
 import { TrashIcon } from "@primer/octicons-react"
-import { Button } from "@primer/react-brand"
+import { Button, Text } from "@primer/react-brand"
 
 import { HubIconButton } from "@components/hub-icon-button"
 import { ShareLinkRow } from "@features/share-link-row"
@@ -22,6 +22,7 @@ export function ShareLinkItem({
   openInNewTab = true,
   busy = false,
   passwordLabels,
+  passwordDraftKey,
 }: ShareLinkItemProps) {
   const hiddenFields = (
     <>
@@ -90,6 +91,7 @@ export function ShareLinkItem({
             <input type="hidden" name="_method" value="patch" />
             {hiddenFields}
             <SharePasswordFields
+              key={passwordDraftKey}
               password={{ ...passwordLabels.fields, required: true }}
               disabled={busy}
             >
@@ -116,6 +118,11 @@ export function ShareLinkItem({
                   </Button>
                 ) : null}
               </div>
+              {shareLink.password.hasPassword && !passwordLabels.fields.required ? (
+                <Text as="p" size="100" className="share-link-item__remove-note">
+                  {passwordLabels.removeNote}
+                </Text>
+              ) : null}
             </SharePasswordFields>
           </form>
         </details>

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { sharePasswordFormData } from "@/storybook/fixtures/share-passwords"
+import { sharePasswordFormData } from "@/storybook/fixtures/share-password-form-data"
 import { ShareLinksForm } from "."
 
 const meta = {

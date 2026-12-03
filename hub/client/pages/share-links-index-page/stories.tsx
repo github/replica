@@ -2,10 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { fn } from "storybook/test"
 
 import { prototypeWorkspaceData } from "@/storybook/fixtures/prototype-workspace"
-import {
-  sharePasswordFormData,
-  shareLinkPasswordLabels,
-} from "@/storybook/fixtures/share-passwords"
+import { shareLinkPasswordLabels } from "@/storybook/fixtures/share-link-password-labels"
+import { sharePasswordFormData } from "@/storybook/fixtures/share-password-form-data"
 
 import { ShareLinksIndexPage } from "."
 import type { ShareLinksIndexPageData } from "./types"

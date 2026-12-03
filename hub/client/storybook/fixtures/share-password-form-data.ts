@@ -1,4 +1,3 @@
-import type { ShareLinkPasswordLabels } from "@features/share-link-item/types"
 import type { SharePasswordFormData } from "@features/share-password-fields/types"
 
 export function sharePasswordFormData(required = true): SharePasswordFormData {
@@ -24,22 +23,5 @@ export function sharePasswordFormData(required = true): SharePasswordFormData {
         "Make sure it complies with your company's guidance and data policies before sharing it externally.",
     },
     ...(required ? {} : { blankNote: "Without a password, anyone with the link can open it." }),
-  }
-}
-
-export function shareLinkPasswordLabels(required = true): ShareLinkPasswordLabels {
-  const fields = sharePasswordFormData(required)
-  return {
-    change: "Change password",
-    add: "Add password",
-    save: "Save password",
-    remove: "Remove password",
-    fields: {
-      ...fields,
-      labels: {
-        ...fields.labels,
-        hint: "Generated for you. Copy it now; Hub can't show it again. Saving it signs out viewers who used the old password.",
-      },
-    },
   }
 }

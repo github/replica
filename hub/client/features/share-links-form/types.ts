@@ -27,6 +27,8 @@ type ShareLinksFormFields = {
   fieldsDisabled?: boolean
   busy?: boolean
   error?: string
+  /** A new value replaces the generated password, such as after a link is created. */
+  passwordDraftKey?: number
 }
 
 export type ShareLinksFormProps = ShareLinksFormFields &

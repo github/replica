@@ -22,6 +22,8 @@ export interface ShareLinkPasswordLabels {
   save: string
   /** Offered only while passwords are optional. */
   remove: string
+  /** Shown beside Remove password. */
+  removeNote: string
   fields: SharePasswordFormData
 }
 
@@ -38,4 +40,6 @@ export interface ShareLinkItemProps {
   openInNewTab?: boolean
   busy?: boolean
   passwordLabels?: ShareLinkPasswordLabels
+  /** A new value replaces the generated password, such as after a password is saved. */
+  passwordDraftKey?: number
 }
