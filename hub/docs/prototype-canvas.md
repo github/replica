@@ -36,7 +36,7 @@ The extension reads and saves review conversations with its connection token, un
 | `PATCH`, `DELETE prototypes/:prototypeId/review_comments/:commentId` | Edits or soft-deletes the viewer's own message |
 | `POST prototypes/:prototypeId/review_comments/:threadId/replies` | Replies to an open thread |
 | `POST`, `DELETE …/review_comments/:threadId/resolution` and `…/read` | Resolves or reopens a thread, and marks it read or unread |
-| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content` | Adds or removes the viewer's reaction |
+| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content?activity_version=N` | Adds or removes the viewer's reaction; removal also accepts the version in a `review_comment_reaction` body |
 | `GET prototypes/:prototypeId/review_comments/:threadId/thread` | One thread with replies paged by `pageSize` (up to 200) and an opaque `cursor` |
 | `GET prototypes/:prototypeId/mention_candidates` | People who can be mentioned, filtered by an optional `q` login prefix |
 | `GET review_comments` | Every thread in the repository, each record with its prototype |
@@ -85,6 +85,8 @@ Keep selection, pin placement, draft protection, and the conversation in their e
 Prototypes serve `public/controls.replica.json`. The extension injects the shared Controls code into a verified local preview. The [authoring reference](../../starters/shared/.agents/skills/prototype-controls/references/authoring.md) defines the file format and bindings.
 
 Controls must report connection, validation, and binding errors. A healthy connection does not prove that a control changes the intended interface; inspect the result. URL values must not include credentials, private Hub addresses, or another prototype's saved state.
+
+The canvas saves ordinary Options overrides in the prototype URL, not in the private preview address. It excludes `initial: "app"` values from URLs and share links, even if an old URL contains them. Wait for Options to load before sharing settings, and reconnect if saved settings cannot be read. **Reset all options** removes URL overrides before the app can navigate during a reset.
 
 Shared source stays under `client/utils/prototype-controls/`. See [Controls development](prototype-controls.md) for schema generation and generated-file checks.
 

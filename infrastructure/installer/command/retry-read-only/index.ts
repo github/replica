@@ -17,6 +17,7 @@ const readOnly = new Set([
   "az.storage.blob.exists",
   "az.storage.blob.show",
   "az.storage.blob.list",
+  "az.storage.blob.download",
   "az.role.assignment.list",
   "az.keyvault.secret.list",
   "az.containerapp.job.execution.list",
@@ -41,10 +42,13 @@ function isReadOnly(executable: string, args: string[]) {
   return readOnly.has(name)
 }
 
-// Retries only known read-only commands after transient network or service errors.
+// Retries only known read-only commands after transient network or service errors, reporting each retry.
 export function retryReadOnly(
   run: RunCommand,
-  { delays = [2_000, 5_000] }: { delays?: readonly number[] } = {},
+  {
+    delays = [2_000, 5_000, 10_000],
+    onRetry,
+  }: { delays?: readonly number[]; onRetry?(message: string): void } = {},
 ): RunCommand {
   return async (executable, args, options) => {
     for (let attempt = 0; ; attempt++) {
@@ -58,7 +62,11 @@ export function retryReadOnly(
           !isReadOnly(executable, args)
         )
           throw error
-        await delay(delays[attempt], undefined, options?.signal && { signal: options.signal })
+        const wait = delays[attempt]!
+        onRetry?.(
+          `${options?.label ?? describeCommand(executable, args).label} hit a transient Azure error. Retrying in ${Math.ceil(wait / 1_000)}s (retry ${attempt + 1} of ${delays.length}).`,
+        )
+        await delay(wait, undefined, options?.signal && { signal: options.signal })
       }
     }
   }

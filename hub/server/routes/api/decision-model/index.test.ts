@@ -3,8 +3,10 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { describe, expect, it, vi } from "vitest"
 
-import { createApp } from "../../../create-app/index.ts"
+import { createApp } from "../../../create-app"
 import { DecisionModelError } from "../../../domains/decision-model/errors.ts"
+import { hashAuthenticationValue } from "../../../domains/authentication/hash-authentication-value"
+import { createLogger } from "../../../integrations/pino/create-logger"
 import { createDecisionModelRouteDependencies } from "./create-decision-model-route-dependencies"
 import type { DecisionModelRouteDependencies } from "./types.ts"
 
@@ -13,6 +15,9 @@ const repositoryMocks = vi.hoisted(() => ({
   getDecisionModelOverview: vi.fn(),
   isEffectiveAdministrator: vi.fn(),
   lockRepositoryAdministratorAuthority: vi.fn(),
+  lockRepositoryAdministratorSession: vi.fn(),
+  saveDecisionModelConfiguration: vi.fn(),
+  tryLockDecisionModelBudget: vi.fn(),
 }))
 
 vi.mock("../../../integrations/prisma/index.ts", () => ({
@@ -35,6 +40,20 @@ vi.mock(
   () => ({
     lockRepositoryAdministratorAuthority: repositoryMocks.lockRepositoryAdministratorAuthority,
   }),
+)
+vi.mock(
+  "../../../repositories/repository-access/lock-repository-administrator-session/index.ts",
+  () => ({
+    lockRepositoryAdministratorSession: repositoryMocks.lockRepositoryAdministratorSession,
+  }),
+)
+vi.mock(
+  "../../../repositories/decision-model-configurations/save-decision-model-configuration/index.ts",
+  () => ({ saveDecisionModelConfiguration: repositoryMocks.saveDecisionModelConfiguration }),
+)
+vi.mock(
+  "../../../repositories/decision-model-configurations/try-lock-decision-model-budget/index.ts",
+  () => ({ tryLockDecisionModelBudget: repositoryMocks.tryLockDecisionModelBudget }),
 )
 
 const repositoryId = "11111111-2222-4333-8444-555555555555"
@@ -143,6 +162,7 @@ describe("decision-model routes", () => {
 
       expect(response.status).toBe(200)
       expect(saveSettings).toHaveBeenCalledWith({
+        sessionDigest: hashAuthenticationValue("current-session"),
         repositoryId,
         actorMembershipId: membershipId,
         settings: {
@@ -189,6 +209,7 @@ describe("decision-model routes", () => {
 
       expect(response.status).toBe(202)
       expect(requestTraining).toHaveBeenCalledWith({
+        sessionDigest: hashAuthenticationValue("current-session"),
         repositoryId,
         actorMembershipId: membershipId,
         idempotencyKey: "confirmed-training",
@@ -579,11 +600,98 @@ describe("decision-model routes", () => {
 
       expect(response.status).toBe(200)
       expect(rejectCandidate).toHaveBeenCalledWith({
+        sessionDigest: hashAuthenticationValue("current-session"),
         repositoryId,
         actorMembershipId: membershipId,
         candidateId,
         reason: "Held-out reward regressed.",
       })
     })
+  })
+
+  it("does not save settings when the requesting session has ended", async () => {
+    repositoryMocks.lockRepositoryAdministratorAuthority.mockResolvedValue(true)
+    repositoryMocks.lockRepositoryAdministratorSession.mockResolvedValue(false)
+    const routeDependencies = createDecisionModelRouteDependencies({
+      applicationOrigin: "http://127.0.0.1:5173",
+      currentSession: dependencies("ADMINISTRATOR").currentSession,
+      databaseUrl: "postgresql://unused",
+      logger: createLogger({ level: "silent" }),
+      runtimeForRepository: vi.fn(),
+      tasksetSource: {
+        preflight: vi.fn(),
+        hasTrainingConsent: vi.fn(),
+        getAcceptedLearningTexts: vi.fn(),
+        listTrainingWithdrawals: vi.fn(),
+        exportTrainingEvidence: vi.fn(),
+        readBuildArtifacts: vi.fn(),
+        createTaskset: vi.fn(),
+      },
+      prepareBuildEvaluation: vi.fn(),
+    })
+
+    await expect(
+      routeDependencies.saveSettings({
+        repositoryId,
+        actorMembershipId: membershipId,
+        sessionDigest: "ended-session",
+        settings: {
+          enabled: true,
+          backend: "fixture",
+          maxUpdates: 8,
+          maxSeconds: 300,
+          monthlyBudgetCredits: "10",
+        },
+      }),
+    ).rejects.toMatchObject({ code: "access_denied" })
+    expect(repositoryMocks.lockRepositoryAdministratorSession).toHaveBeenCalledWith(
+      expect.anything(),
+      { membershipId, repositoryId, sessionDigest: "ended-session" },
+    )
+    expect(repositoryMocks.saveDecisionModelConfiguration).not.toHaveBeenCalled()
+  })
+  it("does not save settings while the repository budget is held", async () => {
+    repositoryMocks.lockRepositoryAdministratorSession.mockResolvedValue(true)
+    repositoryMocks.tryLockDecisionModelBudget.mockResolvedValue(false)
+    const routeDependencies = createDecisionModelRouteDependencies({
+      applicationOrigin: "http://127.0.0.1:5173",
+      currentSession: dependencies("ADMINISTRATOR").currentSession,
+      databaseUrl: "postgresql://unused",
+      logger: createLogger({ level: "silent" }),
+      runtimeForRepository: vi.fn(),
+      tasksetSource: {
+        preflight: vi.fn(),
+        hasTrainingConsent: vi.fn(),
+        getAcceptedLearningTexts: vi.fn(),
+        listTrainingWithdrawals: vi.fn(),
+        exportTrainingEvidence: vi.fn(),
+        readBuildArtifacts: vi.fn(),
+        createTaskset: vi.fn(),
+      },
+      prepareBuildEvaluation: vi.fn(),
+    })
+
+    await expect(
+      routeDependencies.saveSettings({
+        repositoryId,
+        actorMembershipId: membershipId,
+        sessionDigest: "current-session",
+        settings: {
+          enabled: false,
+          backend: "fixture",
+          maxUpdates: 8,
+          maxSeconds: 300,
+          monthlyBudgetCredits: "1",
+        },
+      }),
+    ).rejects.toMatchObject({ code: "control_busy" })
+    expect(repositoryMocks.tryLockDecisionModelBudget).toHaveBeenCalledWith(
+      expect.anything(),
+      repositoryId,
+    )
+    expect(
+      repositoryMocks.lockRepositoryAdministratorSession.mock.invocationCallOrder[0],
+    ).toBeLessThan(repositoryMocks.tryLockDecisionModelBudget.mock.invocationCallOrder[0]!)
+    expect(repositoryMocks.saveDecisionModelConfiguration).not.toHaveBeenCalled()
   })
 })

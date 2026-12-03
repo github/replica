@@ -6,14 +6,9 @@ import {
   createAnalyticsHttpsTransport,
   type AnalyticsTransport,
 } from "../../../integrations/analytics-https/send-request/index.ts"
-import {
-  claimAnalyticsDelivery,
-  claimAnalyticsEnqueues,
-  finishAnalyticsDelivery,
-  readClaimedAnalyticsDelivery,
-  releaseAnalyticsEnqueue,
-  removeExpiredAnalyticsEvents,
-} from "../../../repositories/analytics/delivery-store/index.ts"
+import { claimAnalyticsDelivery } from "../../../repositories/analytics/claim-analytics-delivery/index.ts"
+import { finishAnalyticsDelivery } from "../../../repositories/analytics/finish-analytics-delivery/index.ts"
+import { readClaimedAnalyticsDelivery } from "../../../repositories/analytics/read-claimed-analytics-delivery/index.ts"
 import { eventRetentionMs, maximumDeliveryAttempts } from "../constants.ts"
 import { openAnalyticsConfiguration } from "../protect-configuration/index.ts"
 import { analyticsResponseFailure, renderAnalyticsDelivery } from "../render-delivery/index.ts"
@@ -21,37 +16,6 @@ import type { AnalyticsSettings, DestinationConfiguration } from "../types.ts"
 
 function retentionCutoff(now: Date) {
   return new Date(now.getTime() - eventRetentionMs)
-}
-
-export async function recoverAnalyticsDeliveries(
-  database: PrismaClient,
-  enqueue: (deliveryId: string) => Promise<unknown>,
-) {
-  const now = new Date()
-  const claimedUntil = new Date(now.getTime() + 15 * 60_000)
-  const rows = await claimAnalyticsEnqueues(database, now, retentionCutoff(now), claimedUntil)
-  let queueFailed = false
-  for (const { id } of rows) {
-    try {
-      await enqueue(id)
-    } catch {
-      await releaseAnalyticsEnqueue(database, id, claimedUntil)
-      queueFailed = true
-    }
-  }
-  if (queueFailed) throw new Error("Could not enqueue all analytics deliveries.")
-  return rows.length
-}
-
-export async function clearExpiredAnalyticsEvents(database: PrismaClient) {
-  let removed = 0
-  const cutoff = retentionCutoff(new Date())
-  for (let batch = 0; batch < 10; batch++) {
-    const count = await removeExpiredAnalyticsEvents(database, cutoff)
-    removed += count
-    if (count < 5_000) break
-  }
-  return removed
 }
 
 export function createAnalyticsDeliveryProcessor(

@@ -339,6 +339,12 @@ async function scenario({
           ? { state: "leased", status: "locked", duration: "infinite" }
           : { state: "available", status: "unlocked", duration: null },
       )
+    if (operation === "storage blob list" && args[args.indexOf("--prefix") + 1]?.endsWith("/deployments/")) {
+      const prefix = `${installationNames(config).stateAccount}/terraform/${args[args.indexOf("--prefix") + 1]}`
+      return JSON.stringify(
+        [...blobs.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.split("/").slice(2).join("/")),
+      )
+    }
     if (operation === "storage blob list")
       return JSON.stringify(
         ["foundation", "app", "provision"].map((module) => ({
@@ -455,8 +461,34 @@ async function scenario({
 // Shared-input reads authenticate with --auth-mode login but change nothing.
 function cloudWrites(events: { command: string[] }[]) {
   return installationChanges(events).filter(
-    ({ command }) => !(command.slice(1, 3).join(" ") === "storage blob" && ["exists", "show", "download"].includes(command[3]!)),
+    ({ command }) => !(command.slice(1, 3).join(" ") === "storage blob" && ["exists", "show", "download", "list"].includes(command[3]!)),
   )
+}
+
+function installerLockReleases(events: { command: string[] }[]) {
+  return events.filter(
+    ({ command }) =>
+      command.slice(0, 5).join(" ") === "az storage blob lease release" &&
+      command.some((part) => part.endsWith("/installer.lock")),
+  )
+}
+
+// A later Update that builds and releases another image.
+function releasingImage(
+  s: Awaited<ReturnType<typeof scenario>>,
+  image: string,
+  run: RunCommand = s.run,
+): RunCommand {
+  return async (executable, args, options) => {
+    const result = await run(executable, args, options)
+    if (executable === "docker")
+      await writeFile(
+        args[args.indexOf("--metadata-file") + 1]!,
+        JSON.stringify({ "containerimage.digest": image.slice(image.indexOf("@") + 1) }),
+      )
+    if (executable === process.execPath) s.setLiveImage(image)
+    return result
+  }
 }
 
 function installationChanges(events: { command: string[] }[]) {
@@ -1807,7 +1839,7 @@ it("keeps a retained release lock when initial deployment approval is accepted b
   ).toBe(false)
 })
 
-it("retains the installation lease when final resource metadata is invalid after a successful release", async () => {
+it("records the release and frees the installation lease when final resource metadata is invalid", async () => {
   const s = await scenario({ existing: true })
   const run: RunCommand = async (executable, args, options) => {
     const result = await s.run(executable, args, options)
@@ -1821,17 +1853,13 @@ it("retains the installation lease when final resource metadata is invalid after
     return result
   }
 
-  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow()
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(
+    /released with image.*Verifying the release afterwards failed.*incomplete or invalid non-secret metadata/s,
+  )
 
   expect(s.released()).toBe(true)
-  expect(s.messages).toContainEqual(expect.stringContaining("installer.lock"))
-  expect(
-    s.events.some(
-      ({ command }) =>
-        command.slice(0, 5).join(" ") === "az storage blob lease release" &&
-        command.includes(`${s.config.name}/installer.lock`),
-    ),
-  ).toBe(false)
+  expect(s.deploymentRecords()).toEqual([expect.objectContaining({ result: "succeeded", image: s.image })])
+  expect(installerLockReleases(s.events)).toHaveLength(1)
 })
 
 it("does not return a deployment receipt when releasing the installation lease fails", async () => {
@@ -2361,4 +2389,51 @@ it("uses one run ID for the lock holder and the deployment record", async () => 
 
   const lock = [...s.blobs.entries()].find(([key]) => key.endsWith("/installer.lock"))![1]
   expect(s.deploymentRecords()[0]!.id).toBe(lock.metadata!.replica_run)
+})
+
+it("records, shares and unlocks a successful release when reading its outputs keeps failing, so the next unattended run accepts it", async () => {
+  const s = await scenario()
+  await installAzure(s.config, s)
+  const image = `registry.azurecr.io/replica-hub@sha256:${"b".repeat(64)}`
+  let released = false
+  const run = releasingImage(s, image, async (executable, args, options) => {
+    if (executable === process.execPath) released = true
+    if (released && executable === "terraform" && args[0]!.endsWith("/azure") && args[1] === "output")
+      throw new CommandExecutionError(
+        "Read Terraform outputs failed (exit code 1).",
+        false,
+        1,
+        'Error: Failed to load state: Get "https://state.blob.core.windows.net/terraform/app.tfstate": EOF',
+      )
+    return s.run(executable, args, options)
+  })
+  s.events.length = 0
+
+  const failure = installAzure(s.config, { ...s, run })
+  await expect(failure).rejects.toThrow(
+    /released with image .*b{64}\. The deployment was recorded, the installation lock was released, and its shared inputs were published\. Verifying the release afterwards failed/,
+  )
+  // The CLI prints a failed command's private diagnostics below its error.
+  expect(((await failure.catch((error: unknown) => error)) as CommandExecutionError).details()).toContain(": EOF")
+
+  expect(s.deploymentRecords()).toContainEqual(expect.objectContaining({ result: "succeeded", image }))
+  expect(s.shared()).toMatchObject({ revision: 2, terraformInputs: { image }, lastDeployment: { image } })
+  expect(installerLockReleases(s.events)).toHaveLength(1)
+  await expect(installAzure(s.config, { ...s, run: releasingImage(s, image) })).resolves.toMatchObject({ image })
+})
+
+it("does not repeat malformed Terraform output when verification after a release fails", async () => {
+  const s = await scenario({ existing: true })
+  const run: RunCommand = async (executable, args, options) => {
+    const result = await s.run(executable, args, options)
+    if (s.released() && executable === "terraform" && args[0]!.endsWith("/azure") && args[1] === "output")
+      return '{"url": private-fragment}'
+    return result
+  }
+
+  const failure = (await installAzure(s.config, { ...s, run }).catch((error: unknown) => error)) as Error
+
+  expect(failure.message).toMatch(/Terraform returned invalid output; it was not printed/)
+  expect(failure.message).not.toContain("private-fr")
+  expect(installerLockReleases(s.events)).toHaveLength(1)
 })

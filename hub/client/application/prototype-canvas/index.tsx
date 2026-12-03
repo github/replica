@@ -217,6 +217,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
       revision: shareContext?.target,
       onChange: sharing.setControlPreference,
     },
+    controls.connection?.getControlValuesError(),
   )
 
   useLayoutEffect(() => {

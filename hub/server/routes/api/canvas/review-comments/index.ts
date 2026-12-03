@@ -53,6 +53,7 @@ import {
   messageBody,
   reactionAdd,
   reactionRemove,
+  reactionRemoveQuery,
   readBody,
   responseLimit,
 } from "./constants.ts"
@@ -549,7 +550,9 @@ export function canvasReviewRoutes(input: {
       const commentId = recordParameter.safeParse(request.params.commentId)
       const body = add
         ? reactionAdd.safeParse(request.body)
-        : reactionRemove.safeParse(request.body)
+        : request.query.activity_version === undefined
+          ? reactionRemove.safeParse(request.body)
+          : reactionRemoveQuery.safeParse(request.query)
       if (!commentId.success || !body.success) return invalid(response)
       const value = body.data.review_comment_reaction
       const content = reaction.safeParse(
