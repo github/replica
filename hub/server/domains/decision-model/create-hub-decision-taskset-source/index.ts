@@ -1356,24 +1356,28 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         )
       }
       const store = await learningStore(repositoryId)
-      const questionResult = decisionQuestionsSchema.safeParse(
-        await command([
-          "decision",
-          "questions",
-          "--by",
-          `human:${await actorLogin(actorMembershipId)}`,
-          ...learningStoreArguments(store),
-        ]),
-      )
-      if (!questionResult.success) {
-        throw new DecisionModelError(
-          422,
-          "invalid_questions_payload",
-          "The learning store returned an invalid decision question set.",
-          { cause: questionResult.error },
+      const by = `human:${await actorLogin(actorMembershipId)}`
+      async function readQuestions(signal?: AbortSignal) {
+        const result = decisionQuestionsSchema.safeParse(
+          await command(
+            ["decision", "questions", "--by", by, ...learningStoreArguments(store)],
+            undefined,
+            signal,
+          ),
         )
+        if (!result.success) {
+          throw new DecisionModelError(
+            422,
+            "invalid_questions_payload",
+            "The learning store returned an invalid decision question set.",
+            { cause: result.error },
+          )
+        }
+        return result.data
       }
-      const questions = questionResult.data.questions
+      const questionSet = await readQuestions()
+      const questionSetDigest = digestJson(questionSet)
+      const questions = questionSet.questions
       const build = buildSet.builds.builds[0]!
       const route = build.screenshots.some((screenshot) => screenshot.route === "/")
         ? "/"
@@ -1395,6 +1399,35 @@ export function createHubDecisionTasksetSource(options: HubDecisionTasksetSource
         route,
         views: screenshots.map(({ size, theme }) => ({ viewport: size, theme })),
         questionDigest: digestJson(questions),
+        async withCurrentQuestions<Result>(send: () => Result | Promise<Result>) {
+          try {
+            // A shared publication lock keeps retirements and consent changes out until the send ends.
+            return await withLearningExecutionLock({
+              databaseUrl: options.databaseUrl,
+              publication: true,
+              run: async (signal) => {
+                if (digestJson(await readQuestions(signal)) !== questionSetDigest) {
+                  throw new DecisionModelError(
+                    409,
+                    "learning_ineligible",
+                    "The eligible learnings changed during Build evaluation.",
+                  )
+                }
+                return await send()
+              },
+            })
+          } catch (error) {
+            if (error instanceof LearningExecutionBusyError) {
+              throw new DecisionModelError(
+                409,
+                "control_busy",
+                "Another learning operation is still running.",
+                { cause: error },
+              )
+            }
+            throw error
+          }
+        },
         screenshotSetDigest: digestJson({
           build: { ...build, screenshots },
           files: orderedFiles.map(({ path, digest, mediaType }) => ({

@@ -70,6 +70,8 @@ export interface PreparedBuildEvaluation {
     theme: string
   }[]
   questionDigest: string
+  /** Runs a send only while the eligible question set still matches this preparation. */
+  withCurrentQuestions<Result>(send: () => Result | Promise<Result>): Promise<Result>
   screenshotSetDigest: string
 }
 
@@ -247,6 +249,8 @@ export interface DecisionModelStore {
     promotedByMembershipId: string
     runtimeGeneration: number
     operation: "PROMOTE" | "ROLLBACK"
+    /** Set when this request sent nothing, so the save needs live authority after its row lock. */
+    requireLiveAuthority: boolean
   }): Promise<DecisionPromotionRecord>
   saveBuildEvaluation(input: {
     repositoryId: string

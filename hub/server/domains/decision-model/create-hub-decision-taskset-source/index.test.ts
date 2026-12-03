@@ -1071,6 +1071,76 @@ describe("createHubDecisionTasksetSource()", () => {
     ).toBe(false)
   })
 
+  it("sends a Build evaluation only while its eligible learnings are unchanged", async () => {
+    const learningId = "mem_111111111111111111111111"
+    const captures = {
+      "root-desktop": createPng(),
+      "root-desktop-dark": createPng(),
+      "root-narrow": createPng(390, 844),
+      "root-narrow-dark": createPng(390, 844),
+    }
+    vi.mocked(findDecisionEvaluationBuild).mockResolvedValue({
+      ...repository([
+        artifact("screenshot", "screenshots/desktop.png", "root-desktop", captures["root-desktop"]),
+        artifact(
+          "screenshot",
+          "screenshots/desktop-dark.png",
+          "root-desktop-dark",
+          captures["root-desktop-dark"],
+        ),
+        artifact("screenshot", "screenshots/narrow.png", "root-narrow", captures["root-narrow"]),
+        artifact(
+          "screenshot",
+          "screenshots/narrow-dark.png",
+          "root-narrow-dark",
+          captures["root-narrow-dark"],
+        ),
+      ]).prototypes[0]!.builds[0]!,
+      prototypeId,
+    })
+    vi.mocked(prepareLearningStore).mockResolvedValue({
+      directory: "/private/learning/repository",
+      repositoryScope: "github.com/repositories/123",
+      repositoryId,
+    })
+    const question = {
+      type: "noul",
+      instructions: "Does the candidate follow this learning?",
+      learning_text: "Use the approved account heading.",
+      criteria: { true: "It follows.", false: "It breaks." },
+    }
+    const questionSet = { questions: { [learningId]: question }, trainingConsent: true }
+    vi.mocked(runLearningCommand).mockResolvedValue(questionSet)
+    vi.mocked(withLearningExecutionLock).mockImplementation(({ run }) =>
+      run(new AbortController().signal, {
+        client: {} as never,
+        runWithoutRepositoryAuthorityLock: (operation) => operation(),
+      }),
+    )
+    const prepared = await hubSource(storage(captures)).prepareBuildEvaluation({
+      repositoryId,
+      buildId,
+      actorMembershipId: "44444444-4444-4444-8444-444444444444",
+    })
+    const send = vi.fn().mockReturnValue("sent")
+
+    await expect(prepared.withCurrentQuestions(send)).resolves.toBe("sent")
+    expect(withLearningExecutionLock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ publication: true }),
+    )
+    for (const changed of [
+      { questions: {}, trainingConsent: true },
+      { ...questionSet, trainingConsent: false },
+    ]) {
+      vi.mocked(runLearningCommand).mockResolvedValueOnce(changed)
+      await expect(prepared.withCurrentQuestions(send)).rejects.toMatchObject({
+        status: 409,
+        code: "learning_ineligible",
+      })
+    }
+    expect(send).toHaveBeenCalledOnce()
+  })
+
   it("refuses a Build selection that changes while artifacts are being read", async () => {
     const artifacts = [artifact("screenshot", "screenshots/desktop.png", "capture", png)]
     vi.mocked(listDecisionTrainingBuilds)

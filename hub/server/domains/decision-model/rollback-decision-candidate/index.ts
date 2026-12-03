@@ -109,13 +109,6 @@ export async function rollbackDecisionCandidate(
         )
       }
       signal.throwIfAborted()
-      if (promotion === remote) {
-        // No dispatch happened in this request, so the success audit needs live authority.
-        await dependencies.authorization.requireRepositoryAdministrator({
-          membershipId: input.actorMembershipId,
-          repositoryId: input.repositoryId,
-        })
-      }
       const saved = await dependencies.store.savePromotion({
         repositoryId: input.repositoryId,
         candidateId: candidate.id,
@@ -123,6 +116,8 @@ export async function rollbackDecisionCandidate(
         promotedByMembershipId: input.actorMembershipId,
         runtimeGeneration: promotion.generation,
         operation: "ROLLBACK",
+        // A request that sent nothing must still hold live authority when it saves.
+        requireLiveAuthority: promotion === remote,
       })
       await dependencies.authorization.requireRepositoryAdministrator({
         membershipId: input.actorMembershipId,

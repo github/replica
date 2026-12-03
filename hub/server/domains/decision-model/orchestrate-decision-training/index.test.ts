@@ -26,6 +26,9 @@ const tasksetDigest = `sha256:${"a".repeat(64)}`
 const questionDigest = `sha256:${"b".repeat(64)}`
 const exportDigest = `sha256:${"c".repeat(64)}`
 const buildSetDigest = `sha256:${"d".repeat(64)}`
+function currentQuestions<Result>(send: () => Result | Promise<Result>) {
+  return Promise.resolve(send())
+}
 const tasksetUpload = {
   schemaVersion: "replica.decision-taskset-upload/v1" as const,
   manifest: { questionDigest },
@@ -93,6 +96,7 @@ function dependencies(
       route: "/",
       views: [],
       questionDigest,
+      withCurrentQuestions: currentQuestions,
       screenshotSetDigest: buildSetDigest,
     }),
     prepareTaskset: vi.fn().mockResolvedValue({
@@ -1117,15 +1121,11 @@ describe("decision training orchestration", () => {
     )
   })
 
-  it("does not attribute a reconciled runtime promotion to a session that has ended", async () => {
-    const savePromotion = vi.fn()
+  it("requires live authority in the save when it only reconciles a runtime promotion", async () => {
+    const savePromotion = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error("Signed out."), { code: "access_denied" }))
     const deps = dependencies({
-      authorization: {
-        requireRepositoryAdministrator: vi
-          .fn()
-          .mockResolvedValueOnce(undefined)
-          .mockRejectedValue(Object.assign(new Error("Signed out."), { code: "access_denied" })),
-      },
       runtime: {
         ...dependencies().runtime,
         getPromotion: vi.fn().mockResolvedValue({
@@ -1164,7 +1164,9 @@ describe("decision training orchestration", () => {
         deps,
       ),
     ).rejects.toMatchObject({ code: "access_denied" })
-    expect(savePromotion).not.toHaveBeenCalled()
+    expect(savePromotion).toHaveBeenCalledWith(
+      expect.objectContaining({ requireLiveAuthority: true }),
+    )
   })
 
   it.each(["PROMOTE", "ROLLBACK"] as const)(
@@ -1389,6 +1391,7 @@ describe("decision training orchestration", () => {
         route: "/settings/profile",
         views: [{ viewport: "desktop", theme: "dark" }],
         questionDigest,
+        withCurrentQuestions: currentQuestions,
         screenshotSetDigest: buildSetDigest,
       }),
       runtime: {
@@ -1442,6 +1445,7 @@ describe("decision training orchestration", () => {
           { viewport: "mobile", theme: "light" },
         ],
         questionDigest,
+        withCurrentQuestions: currentQuestions,
         screenshotSetDigest: buildSetDigest,
       }),
       runtime: {

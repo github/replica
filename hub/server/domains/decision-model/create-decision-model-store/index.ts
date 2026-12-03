@@ -538,8 +538,8 @@ export function createDecisionModelStore(
           }
         : null
     },
-    async savePromotion(input) {
-      // Reconcile an authorized runtime promotion even if its requesting session ended.
+    async savePromotion({ requireLiveAuthority, ...input }) {
+      // Reconcile a promotion this request dispatched even if its requesting session ended.
       return database.$transaction(async (transaction) => {
         await transaction.$queryRaw`
           SELECT id
@@ -561,6 +561,12 @@ export function createDecisionModelStore(
             "candidate_rejected",
             "A rejected decision candidate cannot be promoted.",
           )
+        }
+        if (requireLiveAuthority) {
+          await requireAuthority(transaction, {
+            membershipId: input.promotedByMembershipId,
+            repositoryId: input.repositoryId,
+          })
         }
         const promotion = await saveDecisionModelPromotion(transaction, {
           ...input,

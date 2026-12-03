@@ -63,6 +63,7 @@ describe("createDecisionModelStore()", () => {
       promotedByMembershipId: user.membership!.id,
       runtimeGeneration: 2,
       operation: "PROMOTE",
+      requireLiveAuthority: false,
     })
     await store.savePromotion({
       repositoryId: repository.id,
@@ -71,7 +72,19 @@ describe("createDecisionModelStore()", () => {
       promotedByMembershipId: user.membership!.id,
       runtimeGeneration: 3,
       operation: "ROLLBACK",
+      requireLiveAuthority: false,
     })
+    await expect(
+      store.savePromotion({
+        repositoryId: repository.id,
+        candidateId: second!.id,
+        previousCandidateId: first!.id,
+        promotedByMembershipId: user.membership!.id,
+        runtimeGeneration: 4,
+        operation: "PROMOTE",
+        requireLiveAuthority: true,
+      }),
+    ).rejects.toMatchObject({ status: 403, code: "access_denied" })
 
     await expect(
       prisma.decisionModelPromotion.findMany({

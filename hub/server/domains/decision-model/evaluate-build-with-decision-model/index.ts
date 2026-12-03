@@ -105,13 +105,15 @@ export async function evaluateBuildWithDecisionModel(
           idempotencyKey,
           signal,
           dispatch: (send) =>
-            dependencies.dispatchAuthorizedRuntimeRequest(
-              authority,
-              () => {
-                signal.throwIfAborted()
-                return send()
-              },
-              { unrevokedCandidateId: promotion.candidateId },
+            prepared.withCurrentQuestions(() =>
+              dependencies.dispatchAuthorizedRuntimeRequest(
+                authority,
+                () => {
+                  signal.throwIfAborted()
+                  return send()
+                },
+                { unrevokedCandidateId: promotion.candidateId },
+              ),
             ),
         })
         if (
