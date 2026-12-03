@@ -5718,7 +5718,10 @@ describe("replica-learning CLI: local learning setup", () => {
     const server = JSON.parse(readFileSync(file, "utf8")).mcpServers["replica-learning"]
     assert.deepEqual(server.args.slice(1), ["mcp", "--actor", "agent:claude"])
     assert.equal(server.cwd, realpathSync(repo))
-    assert.match(stdout, /copilot --additional-mcp-config @\.replica\/learning-mcp\.json/)
+    assert.match(
+      stdout,
+      /copilot --additional-mcp-config @\.replica\/learning-mcp\.json --allow-all-mcp-server-instructions\n.*every MCP server in that session/,
+    )
   })
 
   it("refuses to set up where chats could reach Git or a file outside the checkout", async () => {

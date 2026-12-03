@@ -127,7 +127,7 @@ The quickest way to try it, or to let your agent set it up, is to run `setup` in
 node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup
 ```
 
-It adds `.replica/` to `.gitignore` when Git doesn't already ignore it. It then writes a private MCP config to `.replica/learning-mcp.json` with this machine's paths, and prints the command that starts Copilot CLI with it: `copilot --additional-mcp-config @.replica/learning-mcp.json`. Running it again is safe. Pass `--actor agent:<name>` to name a different agent.
+It adds `.replica/` to `.gitignore` when Git doesn't already ignore it. It then writes a private MCP config to `.replica/learning-mcp.json` with this machine's paths, and prints the command that starts Copilot CLI with it: `copilot --additional-mcp-config @.replica/learning-mcp.json --allow-all-mcp-server-instructions`. Running it again is safe. Pass `--actor agent:<name>` to name a different agent.
 
 The checkout doesn't need a GitHub repository. Without a GitHub `origin`, setup saves a random local ID in `.replica/learning/config.json`, and learnings stay with that ID even if you add a GitHub `origin` later. Setup also gives a new store JSON Lines storage, so a Hub running in a local container can share it. A store that already holds SQLite data keeps SQLite.
 
@@ -148,7 +148,7 @@ To set it up by hand instead, first run `setup` once if the checkout has no GitH
 
 Learning keeps your chats in `.replica/`, and it refuses to save them while Git would commit them. Prototypes made from the Replica starter already ignore `.replica/`. In other repositories, add it to `.gitignore`.
 
-Then start Copilot CLI in the prototype checkout with `copilot --additional-mcp-config @.replica/learning-mcp.json`. The config holds this machine's paths and points the server at one checkout, so keep it in that checkout's `.replica/` rather than in a shared `.mcp.json` or your user-wide `~/.copilot/mcp-config.json`.
+Then start Copilot CLI in the prototype checkout with `copilot --additional-mcp-config @.replica/learning-mcp.json --allow-all-mcp-server-instructions`. The config holds this machine's paths and points the server at one checkout, so keep it in that checkout's `.replica/` rather than in a shared `.mcp.json` or your user-wide `~/.copilot/mcp-config.json`.
 
 After that, you don't run any `replica-learning` commands. You prototype and give feedback in the chat as usual:
 
@@ -172,7 +172,7 @@ The agent gets these tools:
 | `list_learnings`, `get_learning` | Return learning IDs and states without learning text. Use `get_guidance` to deliver accepted text with an audit record. For a proposed learning, `get_learning` gives the exact `accept` and `reject` commands a person can run in the same store |
 | `review_learnings` | Shows suggestions and updates in a person-only form when supported and records their choices. Without form support, it returns commands for the agent to share with you. `submit_session` and `get_guidance` report how many wait so the agent knows when to offer it |
 
-The server tells the agent when to call each tool. Known `LearningError` codes produce safe, fixed messages; unknown codes and other failures produce a generic message. Original error details are never sent to the agent. The local CLI writes a generic notice to standard error, and hosts can receive original errors through `onError` for their own diagnostics. Copilot CLI passes a server's instructions to the model only when the server is allowlisted or you start it with `--allow-all-mcp-server-instructions`, so the tool descriptions repeat what matters. That flag applies to every MCP server, so setup doesn't use it. The agent acts as `--actor`, `agent:mcp` by default. It can never accept, reject, edit, or delete a learning, or agree to learning for anyone.
+The server tells the agent when to call each tool. Known `LearningError` codes produce safe, fixed messages; unknown codes and other failures produce a generic message. Original error details are never sent to the agent. The local CLI writes a generic notice to standard error, and hosts can receive original errors through `onError` for their own diagnostics. Copilot CLI passes a server's instructions to the model only when the server is allowlisted or you start it with `--allow-all-mcp-server-instructions`, so the recommended command includes that flag. The flag applies to every MCP server in the session. The tool descriptions also repeat what matters for clients that leave the instructions out. The agent acts as `--actor`, `agent:mcp` by default. It can never accept, reject, edit, or delete a learning, or agree to learning for anyone.
 
 Hosts such as Hub can serve the same tools by importing `createLearningMcpServer` from `@github/replica-learning/mcp` and passing their own backend. The tools and their wording then stay the same everywhere. `review_learnings` is served only when the backend has `reviewLearnings`, because a host like Hub has people decide on its own pages. The module also exports `LearningError`; throwing it from the backend gives the agent a safe summary for known codes, while `onError` receives the original error for host-side diagnostics.
 
