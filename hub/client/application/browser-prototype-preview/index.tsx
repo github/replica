@@ -21,7 +21,7 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
     collapsedGroups: {},
   })
   const [addressError, setAddressError] = useState("")
-  const { frameKey, frameRef, source, address, replaceAddress, appearance, reload } =
+  const { frameKey, frameRef, source, address, replaceAddress, appearance, reloadAddress } =
     usePreviewNavigation({ ...config, shellRef, cancelClick })
 
   const persistAddress = useCallback((destination: string): Error | null => {
@@ -90,7 +90,7 @@ export function BrowserPrototypePreview({ config }: { config: BrowserPreviewConf
             if (addressError && persistAddress(currentAddress.current)) return
             // A new document retries the bridge's one-time definitions request.
             if (controls.state?.status === "invalid-config") {
-              reload()
+              reloadAddress(currentAddress.current)
               return
             }
             connection.retry()

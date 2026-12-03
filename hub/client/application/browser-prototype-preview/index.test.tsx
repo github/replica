@@ -273,9 +273,9 @@ describe("BrowserPrototypePreview()", () => {
     expect(previewFrame()).toBe(frame)
   })
 
-  it("replaces the iframe at the saved route when retrying a failed definitions fetch", async () => {
+  it("replaces the iframe at the route saved in the same batch as Retry", async () => {
     vi.useFakeTimers()
-    const target = new URL("http://localhost:3000/settings?view=compact#details")
+    const target = new URL("http://localhost:3000/settings?view=list#before")
     target.searchParams.set("rc.browserPanel.title", JSON.stringify("Saved"))
     visitWrapper(target)
     render(<BrowserPrototypePreview config={previewConfig(target)} />)
@@ -286,15 +286,15 @@ describe("BrowserPrototypePreview()", () => {
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(screen.getByRole("alert")).toHaveTextContent(error)
 
-    const route = { pathname: "/next", search: "?filter=needs+review", hash: "#selected" }
-    act(() => prototype.reportRoute(route))
-    await act(() => vi.advanceTimersByTimeAsync(0))
+    const route = { pathname: "/next", search: "?view=tiles", hash: "#after" }
     const saved = new URL(route.pathname + route.search + route.hash, target)
     saved.searchParams.set("rc.browserPanel.title", JSON.stringify("Saved"))
-    expect(new URL(window.location.href).searchParams.get("url")).toBe(saved.href)
+    const retry = screen.getByRole("button", { name: /retry|reload/i })
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /retry|reload/i }))
+      prototype.reportRoute(route)
+      expect(new URL(window.location.href).searchParams.get("url")).toBe(saved.href)
+      fireEvent.click(retry)
       await vi.advanceTimersByTimeAsync(0)
     })
     const replacement = previewFrame()

@@ -68,14 +68,18 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     [prototypeUrl],
   )
 
-  function reload() {
+  function reloadAddress(destination: string) {
     cancelPendingClick()
     setLiveRoute(null)
-    setPreview({ input: prototypeUrl, url: address })
+    setPreview({ input: prototypeUrl, url: destination })
     setPreviewFrame((current) => ({
       key: current.key + 1,
       ref: createRef<HTMLIFrameElement>(),
     }))
+  }
+
+  function reload() {
+    reloadAddress(address)
   }
 
   function navigate(url: string) {
@@ -202,6 +206,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     initialize,
     reportRoute,
     reload,
+    reloadAddress,
     navigate,
     travel,
   }
