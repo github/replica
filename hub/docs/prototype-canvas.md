@@ -124,6 +124,10 @@ The old Canvas live-update connection has been removed. The sidebar keeps its ex
 
 ## Self-contained local preview
 
+The canvas opens its preview shell even when there is no dev server. It lists servers discovered in the current checkout, offers **Scan again** when discovery fails, and offers **Start dev server** only when a supported script is available. The user must select **Start dev server** before the extension can run repository code. The same panel shows the preview once connected and returns to server selection if the server stops.
+
+Saved preview URLs are scoped to a Copilot session workspace and checkout. A new panel restores a saved URL only when discovery finds the same origin in that checkout. An unverified saved URL is not opened and does not replace the saved connection. An explicit URL bypasses discovery, takes precedence over a saved URL, and can open a running preview from another worktree. See the [extension guide](../../.github/extensions/replica-prototype/README.md#open) for discovery limits and recovery steps.
+
 Open only an authorized, unauthenticated local prototype. Each panel uses its own local proxy to inject the preview bridge. Closing a panel stops only resources that panel owns; it must not stop a server the user started.
 
 The iframe has a separate origin from the canvas. Do not forward cookies, authorization headers, Hub credentials, or canvas tokens to the prototype. Do not copy browser storage, relax framing restrictions, bypass TLS checks, or accept messages from an unverified origin.
@@ -132,7 +136,7 @@ Use the existing browser workflow for rendered checks. Source and jsdom tests do
 
 ## Contributor workflow
 
-Frontend source stays under `client/application/prototype-canvas/`, with its startup code in `application/start-prototype-canvas/` and preview bridge in `application/prototype-preview-bridge/`. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
+Frontend source stays under `client/application/prototype-canvas/`, with startup code in `application/start-prototype-canvas/` and the preview bridge in `application/prototype-preview-bridge/`. The **Prototype canvas / Server connection** stories use the real preview shell with isolated fixtures for discovery, startup, and unverified saved previews. The **Prototype canvas / Preview frame** story shows the health-check alert while the preview stays open. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
 
 Extension commands and local servers live under `.github/extensions/replica-prototype/`. Edit their TypeScript `.mts` files, then regenerate the committed `.mjs` files. Installed users run those generated files without installing Hub's dependencies.
 

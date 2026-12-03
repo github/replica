@@ -16,6 +16,9 @@ export async function requestControlsDiagnosis(
   input: unknown,
   options: { directory?: string } = {},
 ) {
+  if (!context.normalizedUrl)
+    throw Object.assign(new Error("Connect to a prototype server first."), { statusCode: 409 })
+
   const evidence = readHubObject(input)
   if (
     !evidence ||
