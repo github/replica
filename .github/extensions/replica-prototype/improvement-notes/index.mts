@@ -197,6 +197,7 @@ export type ImprovementNotes = {
 }
 
 const statuses = new Set<string>([...workStatuses, "resolved"])
+const branchDiscoveryNotice = "Notes are saved locally until Hub discovers this branch."
 const missingSourceMessage =
   "This local improvement has no captured source. It cannot sync. Keep it locally or select its target again as a new improvement."
 const pickAndPolishSkillUrl = new URL("../skills/replica-pick-and-polish/SKILL.md", import.meta.url)
@@ -467,7 +468,10 @@ function checkRecord(value: unknown): ImprovementNotesRecord {
   )
     fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
   const syncError = value.syncError
-  const syncErrorKind = value.syncErrorKind
+  const syncErrorKind =
+    value.syncErrorKind === undefined && syncError === branchDiscoveryNotice
+      ? "branch-undiscovered"
+      : value.syncErrorKind
   if (
     syncErrorKind !== undefined &&
     syncErrorKind !== null &&
@@ -954,7 +958,7 @@ export function createImprovementNotes(
           record.syncError = record.notes.length
             ? status.message ||
               (status.state === "undiscovered"
-                ? "Notes are saved locally until Hub discovers this branch."
+                ? branchDiscoveryNotice
                 : status.state === "pairing"
                   ? "Notes are saved locally. Finish connecting to Hub to sync."
                   : "Notes are saved locally. Connect to Hub to sync.")

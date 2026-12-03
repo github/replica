@@ -1351,6 +1351,32 @@ for (const connectionState of ["disconnected", "pairing"]) {
   })
 }
 
+it("classifies only untyped legacy branch discovery notices when loading saved notes", async () => {
+  await fixture(async ({ create, anchor, directory }) => {
+    const store = create()
+    const saved = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Keep this improvement local.",
+      anchor,
+    })
+    const filename = path.join(directory, "notes", `${saved.identity}.json`)
+    const record = JSON.parse(await readFile(filename, "utf8"))
+    const notice = "Notes are saved locally until Hub discovers this branch."
+
+    for (const [syncError, syncErrorKind, expectedKind] of [
+      [notice, undefined, "branch-undiscovered"],
+      [notice, null, null],
+      ["Repository access could not be checked.", undefined, null],
+    ]) {
+      await writeFile(filename, JSON.stringify({ ...record, syncError, syncErrorKind }))
+      const loaded = await create().load()
+      assert.equal(loaded.syncError, syncError)
+      assert.equal(loaded.syncErrorKind, expectedKind)
+    }
+  })
+})
+
 it("distinguishes branch discovery notices from sync failures after reloading notes", async () => {
   await fixture(async ({ create, anchor }) => {
     let message
