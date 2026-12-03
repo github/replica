@@ -40,6 +40,9 @@ import { sharedBase } from "./shared-inputs/base/index.ts"
 import { findMissingAccess } from "./operator-access/index.ts"
 import { operatorIdentity } from "./operator/index.ts"
 import { startDeploymentRecord } from "./deployment-record/index.ts"
+import { findDeployment } from "./deployment-record/find/index.ts"
+
+const reason = (error: unknown) => (error instanceof Error ? error.message : "")
 
 export async function installAzure(
   input: DeploymentConfig,
@@ -212,9 +215,18 @@ async function install(
       // Without Hub, there's no running release to compare.
       if (!(error instanceof CommandExecutionError) || error.aborted) throw error
     }
+  let lastDeployment = loaded?.record.lastDeployment
+  if (liveImage && lastDeployment?.image && liveImage !== lastDeployment.image)
+    try {
+      // A run that released but stopped before sharing its inputs still recorded what it deployed.
+      lastDeployment = (await findDeployment(context, liveImage)) ?? lastDeployment
+    } catch (error) {
+      // Without that record, the review keeps the shared one and reports the difference.
+      if (!(error instanceof CommandExecutionError) || error.aborted) throw error
+    }
   context.approval = await approveDeployment(context, postgres, {
     liveImage,
-    lastDeployment: loaded?.record.lastDeployment,
+    lastDeployment,
     localChanges: loaded && localChanges.length ? { revision: loaded.record.revision, names: localChanges } : undefined,
   })
   signal?.throwIfAborted()
@@ -457,19 +469,28 @@ async function install(
       )
       throw error
     }
+    // Hub now runs this image. Record it first, so the next run's rollback check describes what runs
+    // even if a later step stops this one.
+    const deployed = await record.succeed(image)
     const notes = [...(await preview.finish()), ...(await share.finish())]
     await ui.phase?.("verify")
-    const released = await app.output<Installation>("installation")
-    const result = deploymentResult({
-      config,
-      installation: released,
-      foundation: resources,
-      stateStorageId: state.id,
-      image,
-      notes,
-    })
+    // Verification only reads. If it fails, the release still stands: it is shared and the lock is freed below.
+    let result: DeploymentResult | undefined
+    let unverified: unknown
+    try {
+      result = deploymentResult({
+        config,
+        installation: await app.output<Installation>("installation"),
+        foundation: resources,
+        stateStorageId: state.id,
+        image,
+        notes,
+      })
+    } catch (error) {
+      if (signal?.aborted || (error instanceof CommandExecutionError && error.aborted)) throw error
+      unverified = error
+    }
     await lock.verify()
-    const lastDeployment = await record.succeed(image)
     let unpublished: unknown
     try {
       const published = await shared.publish(
@@ -477,7 +498,7 @@ async function install(
           config,
           terraformInputs: JSON.parse((await readPrivateFile(variables))!) as Record<string, unknown>,
           updatedBy: operator,
-          lastDeployment,
+          lastDeployment: deployed,
         },
         loaded,
       )
@@ -486,11 +507,16 @@ async function install(
       unpublished = error
     }
     await lock.release()
-    if (unpublished)
+    const publication = unpublished
+      ? `its shared inputs were not published. ${reason(unpublished)} Other operators would load older inputs: publish these with --publish-inputs after reviewing the difference.`
+      : "its shared inputs were published."
+    if (!result)
       throw new Error(
-        `Hub was deployed and is ready at ${result.url}, but its shared inputs were not published. ${unpublished instanceof Error ? unpublished.message : ""} Other operators would load older inputs: publish these with --publish-inputs after reviewing the difference.`,
-        { cause: unpublished },
+        `Hub was released with image ${image}. The deployment was recorded, the installation lock was released, and ${publication} Verifying the release afterwards failed, so Hub's address and resources were not confirmed. ${reason(unverified)} Check them with --status, or run Update again; it accepts this release as the last deployment.`,
+        { cause: unverified },
       )
+    if (unpublished)
+      throw new Error(`Hub was deployed and is ready at ${result.url}, but ${publication}`, { cause: unpublished })
     return result
   } catch (error) {
     await record?.fail()

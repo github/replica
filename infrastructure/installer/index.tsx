@@ -65,6 +65,9 @@ if (values.help) {
   let interrupted = false
   let message: string | undefined
   const interrupt = () => abort.abort()
+  // Retries are logged where the operator is watching: the wizard when it is open, otherwise standard error.
+  const retrying = (notice: string) =>
+    terminal?.notice ? terminal.notice("warning", notice) : console.error(notice)
   process.once("SIGINT", interrupt)
   process.once("SIGTERM", interrupt)
   try {
@@ -94,14 +97,14 @@ if (values.help) {
       const subject = target ?? (await loadConfig(path))
       const subscriptionId = "subscriptionId" in subject ? subject.subscriptionId : subject.azure.subscriptionId
       message = await describeInstallation(
-        { azure: azureFor(retryReadOnly(execute), subscriptionId) },
+        { azure: azureFor(retryReadOnly(execute, { onRetry: retrying }), subscriptionId) },
         { name: subject.name, subscriptionId },
       )
     } else if (values["publish-inputs"]) {
       const config = await loadConfig(path)
       message = await publishLocalInputs(
         {
-          azure: azureFor(retryReadOnly(execute), config.azure.subscriptionId),
+          azure: azureFor(retryReadOnly(execute, { onRetry: retrying }), config.azure.subscriptionId),
           run: execute,
           env: {},
           ui: consoleUI(Boolean(process.stdin.isTTY && process.stdout.isTTY)),
@@ -163,7 +166,7 @@ if (values.help) {
     }
     if (values["non-interactive"] || entry) {
       telemetry = await startInstallerTelemetry(path)
-      const observed = retryReadOnly(telemetry.command(execute))
+      const observed = retryReadOnly(telemetry.command(execute), { onRetry: retrying })
       const run: RunCommand = async (executable, args, options) => {
         try {
           return await observed(executable, args, options)

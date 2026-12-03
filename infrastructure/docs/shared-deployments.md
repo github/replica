@@ -37,7 +37,7 @@ Comparisons cover only settings the operator owns. Setup regenerates the image, 
 
 - Before the review, Update reads the shared inputs and compares them with this machine's copy. If the identity can't read them yet, for example during a first installation that was interrupted, setup continues and checks again later.
 - After acquiring the installation lease, Update reads the version again. If it changed, or if a record now exists that couldn't be read before the review, the run stops before building or applying anything.
-- After a successful Create or Update, setup publishes the inputs it applied while it still holds the installation lease. Post-setup checks the version under its leases and publishes after a successful configuration change, before releasing them. Restart Hub applies no saved inputs and publishes nothing.
+- After a successful Create or Update, setup publishes the inputs it applied while it still holds the installation lease. Once the maintenance release succeeds, a failure in the read-only verification that follows doesn't undo this: setup still records the deployment, publishes the inputs and frees the installation lease, then exits with an error naming the released image and what's left to check. Post-setup checks the version under its leases and publishes after a successful configuration change, before releasing them. Restart Hub applies no saved inputs and publishes nothing.
 - Create stops when the installation already has shared inputs.
 
 ## Deployment records
@@ -48,7 +48,7 @@ Each Create or Update writes a record next to the inputs:
 replicastate<hash> / terraform / <installation>/deployments/<started-at>-<run-id>.json
 ```
 
-The record is written as `started` once the run holds the installation lease, then finished as `succeeded` or `failed`. It holds the operator, start and finish times, source commit, whether the working tree had uncommitted changes, the image digest, and the GitHub Actions run URL when there is one. A run that was cancelled may stay `started`.
+The record is written as `started` once the run holds the installation lease. It is finished as `succeeded`, with the image, as soon as the release succeeds, or as `failed`. It holds the operator, start and finish times, source commit, whether the working tree had uncommitted changes, the image digest, and the GitHub Actions run URL when there is one. A run that was cancelled may stay `started`.
 
 The optional Terraform input `release_record` tags the Hub Container App with `replica_source_commit`, `replica_deployed_by` and `replica_deployed_at`. Tags change in place and never replace the app. Post-setup's plan check accepts changes to these three tags only.
 
@@ -79,7 +79,7 @@ A run checks that it still holds its installation lease before the maintenance r
 
 - The version check under the lease stops a run from deploying after someone else has deployed.
 - The deployment review compares the checkout with `lastDeployment.sourceCommit`. If that commit is present but not an ancestor of `HEAD`, the review warns that the run rolls back the deployment, and unattended runs refuse. If the commit isn't in the local history, the review says ancestry couldn't be checked, and unattended runs refuse.
-- Ancestry proves nothing when the record doesn't describe what runs now. The review warns, and unattended runs refuse, when the last recorded deployment included uncommitted changes, or when Hub runs a different image from that deployment, for example after a release by another path. One interactive Update from a pushed commit records a known baseline again.
+- Ancestry proves nothing when the record doesn't describe what runs now. The review warns, and unattended runs refuse, when the last recorded deployment included uncommitted changes, or when Hub runs a different image from that deployment, for example after a release by another path. When Hub runs a different image, the review first looks for a succeeded deployment record of that image, which covers a run that released but stopped before publishing. Otherwise, one interactive Update from a pushed commit records a known baseline again.
 
 ## Required access
 
