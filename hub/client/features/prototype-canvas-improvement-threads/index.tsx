@@ -60,6 +60,7 @@ export function ImprovementThreads({
   busy = false,
   activeBatch = false,
   error = "",
+  routeError = "",
   returnFocusRef,
   controls = true,
 }: ImprovementThreadsProps) {
@@ -273,6 +274,11 @@ export function ImprovementThreads({
             {error}
           </p>
         ) : null}
+        {routeError ? (
+          <p role="alert" className="thread-sample__error">
+            {routeError}
+          </p>
+        ) : null}
         <div className="thread-sample__toolbar">
           <div className="thread-sample__filters">
             <ActionMenu
@@ -392,6 +398,11 @@ export function ImprovementThreads({
                   {error ? (
                     <p role="alert" className="thread-sample__error">
                       {error}
+                    </p>
+                  ) : null}
+                  {routeError ? (
+                    <p role="alert" className="thread-sample__error">
+                      {routeError}
                     </p>
                   ) : null}
                   {!thread.point ? (

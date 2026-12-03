@@ -184,9 +184,9 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         threads={notes.map((note) => improvementThreadView(note, preview.resolutions.get(note.id)))}
         busy={saved.busy || !saved.state}
         activeBatch={Boolean(saved.state?.activeBatch)}
+        routeError={routeError}
         error={
           saved.error ||
-          routeError ||
           syncError ||
           saved.state?.profileError ||
           (!saved.state ? copy.storageLoading : !preview.ready ? copy.bridgeUnavailable : "")

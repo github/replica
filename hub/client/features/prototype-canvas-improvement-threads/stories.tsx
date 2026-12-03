@@ -103,7 +103,8 @@ export const AuthorIdentityUnavailable: Story = {
 export const SavedRouteUnavailable: Story = {
   args: {
     open: true,
-    error: notesCopy.routeUnavailable,
+    error: "Could not sync saved notes.",
+    routeError: notesCopy.routeUnavailable,
   },
 }
 

@@ -434,14 +434,26 @@ describe("App()", () => {
       route: `${origin}/settings?tab=account#profile`,
       destination: `${origin}/settings?tab=account#profile`,
     },
-    { route: "https://untrusted.example/settings", destination: null },
+    {
+      route: "https://untrusted.example/settings",
+      destination: null,
+      refreshError: "Could not sync saved notes.",
+    },
     { route: "//untrusted.example/settings", destination: null },
     { route: "http://user:password@localhost:4321/settings", destination: null },
     { route: "http://[invalid", destination: null },
   ])(
     "only navigates to a safe same-origin saved note route: $route",
-    async ({ route, destination }) => {
-      const { saved } = savedNotesFixture()
+    async ({ route, destination, refreshError }) => {
+      const { saved, fetch } = savedNotesFixture()
+      if (refreshError) {
+        const request = fetch.getMockImplementation()!
+        fetch.mockImplementation((path, options) =>
+          path === "/api/improvement-notes/sync"
+            ? Promise.resolve(Response.json({ error: refreshError }, { status: 503 }))
+            : request(path, options),
+        )
+      }
       saved.notes.push({
         id: 1,
         localId: "original",
@@ -482,6 +494,7 @@ describe("App()", () => {
         />,
       )
 
+      if (refreshError) expect(await screen.findByText(refreshError)).toBeVisible()
       fireEvent.click(
         await screen.findByRole("button", {
           name: "Open improvement: Make the save action clearer.",
@@ -493,6 +506,7 @@ describe("App()", () => {
         expect(screen.queryByText(copy.previewUnavailable)).not.toBeInTheDocument()
       } else {
         expect(onNavigate).not.toHaveBeenCalled()
+        if (refreshError) expect(screen.getAllByText(refreshError).length).toBeGreaterThan(0)
         const error = screen
           .getAllByRole("alert")
           .find((element) => /route|address/i.test(element.textContent ?? ""))

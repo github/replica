@@ -32,6 +32,7 @@ export type ImprovementThreadsProps = {
   busy?: boolean
   activeBatch?: boolean
   error?: string
+  routeError?: string
   returnFocusRef?: RefObject<HTMLElement | null>
   onOpen: () => void
   onClose: () => void
