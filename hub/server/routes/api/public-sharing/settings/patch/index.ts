@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express"
 import { z } from "zod"
 
+import { hashAuthenticationValue } from "../../../../../domains/authentication/hash-authentication-value/index.ts"
 import { readHubSessionCookie } from "../../../../../integrations/express/read-hub-session-cookie/index.ts"
 import type { CurrentSessionDependencies } from "../../../auth/types.ts"
 import { readProductSession } from "../../../product/read-product-session/index.ts"
@@ -58,7 +59,7 @@ export function patch(
       } else {
         await sharing.changePasswordRequirement({
           requirement: operation === "require_passwords" ? "required" : "optional",
-          actorMembershipId: current.membershipId,
+          sessionDigest: hashAuthenticationValue(cookie),
         })
       }
       response.json({ notice: notices[operation] })

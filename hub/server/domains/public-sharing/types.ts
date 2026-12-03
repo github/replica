@@ -91,7 +91,8 @@ export interface PublicSharingService {
    */
   changePasswordRequirement(input: {
     requirement: SharePasswordRequirement
-    actorMembershipId: string
+    /** The administrator's Hub session, rechecked under lock before the change. */
+    sessionDigest: string
   }): Promise<void>
   changeSettings(operation: "enable" | "disable"): Promise<{
     enabled: boolean

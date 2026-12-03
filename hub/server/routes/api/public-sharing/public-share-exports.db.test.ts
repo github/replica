@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net"
 import pino from "pino"
 import { describe, expect, it, vi } from "vitest"
 
+import { createAdministratorSession } from "../../../../test/database/create-administrator-session"
 import { createMemoryPublicShareExportStorage } from "../../../../test/public-share-export-storage"
 import { createApp } from "../../../create-app"
 import { hashAuthenticationValue } from "../../../domains/authentication/hash-authentication-value"
@@ -160,6 +161,14 @@ describe("public share export links", () => {
           error: "Use a password with at least 16 characters and at most 256 bytes.",
         },
       })
+      expect(
+        (
+          await hub.request(target.links, "administrator", "POST", {
+            ...linkForm,
+            password: "a".repeat(1_100),
+          })
+        ).body,
+      ).toMatchObject({ code: "share_link_password_invalid" })
 
       const created = await hub.request(target.links, "administrator", "POST", {
         ...linkForm,
@@ -222,6 +231,8 @@ describe("public share export links", () => {
   it("lets only Hub administrators choose whether public links need a password", async () => {
     const target = await createTarget("ready")
     const administrator = { ...(await createActor("51")), role: "ADMINISTRATOR" as const }
+    // The change rechecks the administrator's live Hub session under lock.
+    await createAdministratorSession(hashAuthenticationValue("administrator"))
     const member = await createActor("52")
     const hub = await startHub({ administrator, member }, () => Promise.resolve("admin"))
     const settings = "/api/product/sharing-settings"

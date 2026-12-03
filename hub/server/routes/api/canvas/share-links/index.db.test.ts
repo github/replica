@@ -106,6 +106,7 @@ it("forwards the password and reports a missing or short one with a stable code"
       for (const [password, code] of [
         [undefined, "share_link_password_required"],
         ["fifteen-chars15", "share_link_password_invalid"],
+        ["a".repeat(1_100), "share_link_password_invalid"],
       ] as const) {
         const response = await raw(`${prototypeBase}/share_links`, {
           method: "POST",
@@ -114,7 +115,7 @@ it("forwards the password and reports a missing or short one with a stable code"
         expect(response.status).toBe(422)
         expect(await response.json()).toMatchObject({ code })
       }
-      expect(passwords).toEqual([undefined, "fifteen-chars15"])
+      expect(passwords).toEqual([undefined, "fifteen-chars15", "a".repeat(1_100)])
     },
     { publicSharing },
   )

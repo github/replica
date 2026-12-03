@@ -10,7 +10,7 @@ import { respondPublicSharingError } from "../../respond-public-sharing-error/in
 import type { PublicSharingRouteDependencies } from "../../types.ts"
 
 // Null removes the password, which the service allows only while passwords are optional.
-const bodySchema = z.object({ password: z.string().max(1024).nullable() }).strict()
+const bodySchema = z.object({ password: z.string().nullable() }).strict()
 
 /** Replaces, adds or, while passwords are optional, removes an export link's password. */
 export function patch(

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 import pino from "pino"
 import { describe, expect, it, vi } from "vitest"
 
+import { createAdministratorSession } from "../../../test/database/create-administrator-session"
 import { createMemoryPublicShareExportStorage } from "../../../test/public-share-export-storage"
 import { Prisma } from "../../generated/prisma/client"
 import { prisma } from "../../integrations/prisma"
@@ -407,13 +408,13 @@ describe("public share exports", () => {
   it("keeps links without a password only while an administrator allows that", async () => {
     const target = await createExportTarget()
     const hub = await startSharing(target)
-    const actorMembershipId = randomUUID()
+    const { membershipId: actorMembershipId, sessionDigest } = await createAdministratorSession()
     async function settings() {
       return (await hub.sharing.getSettings()).passwordRequirement
     }
     expect(await settings()).toBe("required")
 
-    await hub.sharing.changePasswordRequirement({ requirement: "optional", actorMembershipId })
+    await hub.sharing.changePasswordRequirement({ requirement: "optional", sessionDigest })
     expect(await settings()).toBe("optional")
     const open = await hub.create(null)
     const protectedLink = await hub.create()
@@ -428,28 +429,35 @@ describe("public share exports", () => {
       passwordOptional: true,
     })
 
+    // Hub rewrites the affected policies during the request, without waiting for a worker.
+    hub.exports.failNext("replace", new RegExp(`${protectedLink.publicId}/policy\\.json$`))
     hub.enqueue.mockClear()
-    await hub.sharing.changePasswordRequirement({ requirement: "required", actorMembershipId })
-    expect(hub.enqueue).toHaveBeenCalledExactlyOnceWith(
-      expect.arrayContaining([open.id, protectedLink.id]),
-    )
-    expect((await hub.list()).map(({ exportStatus }) => exportStatus)).toEqual([
-      "updating",
-      "updating",
-    ])
-    await hub.synchronize(open.id)
+    await hub.sharing.changePasswordRequirement({ requirement: "required", sessionDigest })
     expect(hub.exports.json(openKey)).not.toHaveProperty("passwordOptional")
+    expect(hub.enqueue).toHaveBeenCalledExactlyOnceWith([protectedLink.id])
+    expect(
+      Object.fromEntries((await hub.list()).map(({ id, exportStatus }) => [id, exportStatus])),
+    ).toEqual({ [open.id]: "ready", [protectedLink.id]: "updating" })
+    await hub.synchronize(protectedLink.id)
+    expect(hub.exports.json(protectedKey)).not.toHaveProperty("passwordOptional")
     expect(hub.exports.json(openKey)).toMatchObject({ state: "active", password: null })
     await expect(hub.changePassword(protectedLink.publicId, null)).rejects.toMatchObject({
       code: "password_required",
     })
     await expect(
-      hub.sharing.changePasswordRequirement({ requirement: "required", actorMembershipId }),
+      hub.sharing.changePasswordRequirement({ requirement: "required", sessionDigest }),
     ).rejects.toMatchObject({ code: "state_changed" })
 
-    await hub.sharing.changePasswordRequirement({ requirement: "optional", actorMembershipId })
-    await hub.synchronize(open.id)
+    await expect(hub.changePassword(protectedLink.publicId, "")).rejects.toMatchObject({
+      code: "invalid_password",
+    })
+
+    await hub.sharing.changePasswordRequirement({ requirement: "optional", sessionDigest })
     expect(hub.exports.json(openKey)).toMatchObject({ password: null, passwordOptional: true })
+    // A replacement can't be blank, even while passwords are optional; null removes one.
+    await expect(hub.changePassword(protectedLink.publicId, "")).rejects.toMatchObject({
+      code: "invalid_password",
+    })
     expect(
       await prisma.securityAudit.findMany({
         where: { action: "public_sharing.password_requirement.changed" },
@@ -461,6 +469,35 @@ describe("public share exports", () => {
         context: { actorMembershipId, requirement },
       })),
     )
+  })
+
+  it("applies a requirement change once when administrators submit it together, and only for a live administrator", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const { sessionDigest } = await createAdministratorSession()
+    function change() {
+      return hub.sharing.changePasswordRequirement({ requirement: "optional", sessionDigest })
+    }
+
+    const results = await Promise.allSettled([change(), change()])
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"])
+    expect(results.find(({ status }) => status === "rejected")).toMatchObject({
+      reason: { code: "state_changed" },
+    })
+    expect(
+      await prisma.securityAudit.count({
+        where: { action: "public_sharing.password_requirement.changed" },
+      }),
+    ).toBe(1)
+
+    await prisma.hubSession.updateMany({
+      where: { digest: sessionDigest },
+      data: { endedAt: new Date() },
+    })
+    await expect(
+      hub.sharing.changePasswordRequirement({ requirement: "required", sessionDigest }),
+    ).rejects.toMatchObject({ code: "forbidden" })
+    expect((await hub.sharing.getSettings()).passwordRequirement).toBe("optional")
   })
 
   it("adds a password to an export link created before passwords were required", async () => {

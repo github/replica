@@ -1,5 +1,6 @@
 import { randomBytes, scrypt } from "node:crypto"
 
+import { isPublicSharePasswordLengthValid } from "../is-public-share-password-length-valid/index.ts"
 import {
   maximumPublicSharePasswordBytes,
   minimumPublicSharePasswordCharacters,
@@ -9,14 +10,6 @@ import {
 const cost = 16384
 const blockSize = 8
 const parallelization = 1
-
-/** True when a password has enough characters and fits the byte limit. */
-export function isPublicSharePasswordLengthValid(password: string) {
-  return (
-    [...password.normalize("NFC")].length >= minimumPublicSharePasswordCharacters &&
-    Buffer.byteLength(password) <= maximumPublicSharePasswordBytes
-  )
-}
 
 /** Hashes a share password for policy.json. Hub never exports the plaintext. */
 export async function hashPublicSharePassword(password: string): Promise<PublicSharePassword> {
