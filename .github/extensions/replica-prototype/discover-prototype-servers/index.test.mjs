@@ -147,6 +147,42 @@ describe("discoverPrototypeServers()", () => {
     assert.deepEqual(probes, [marker, url])
   })
 
+  it("on Unix keeps the registered base path without dropping a different preview on the same port", async (t) => {
+    const checkout = await createCheckout(t)
+    const id = randomUUID()
+    const pid = process.pid + 1
+    const registeredUrl = `http://[::1]:5173${appPath}`
+    const wildcardUrl = "http://127.0.0.1:5173/"
+    await writeRegistration(checkout, id, { url: registeredUrl, pid })
+
+    for (const [name, ipv4Marker, expected] of [
+      ["matching marker", id, [registeredUrl]],
+      ["different marker", randomUUID(), [registeredUrl, wildcardUrl]],
+    ]) {
+      await t.test(name, async () => {
+        const { servers } = await discoverPrototypeServers(checkout, {
+          platform: "linux",
+          runCommand: async (_command, args) => ({
+            ok: true,
+            stdout: args.includes("-iTCP")
+              ? `p${pid}\ncnode\nn*:5173\n`
+              : `p${pid}\nfcwd\nn${checkout}\n`,
+          }),
+          fetch: async (target) => {
+            const url = new URL(target)
+            if (url.pathname === markerPath)
+              return new Response(null, {
+                status: 204,
+                headers: { "X-Replica-Preview": url.hostname === "[::1]" ? id : ipv4Marker },
+              })
+            return new Response("<html></html>", { headers: { "Content-Type": "text/html" } })
+          },
+        })
+        assert.deepEqual(servers.map(({ url }) => url).sort(), expected.sort())
+      })
+    }
+  })
+
   it("matches exact checkout directories and descendants, not sibling worktrees or canvas providers", async () => {
     await withContext(async (context) => {
       const root = await realpath(context.repositoryPath)

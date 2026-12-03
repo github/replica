@@ -13,7 +13,7 @@ export async function discoverRegisteredPrototypeServers(root, request) {
   try {
     for (const folder of [replica, directory]) {
       if (!(await lstat(folder)).isDirectory())
-        return { servers: [], warnings: [invalidRegistrations] }
+        return { registrations: [], warnings: [invalidRegistrations] }
     }
     names = (await readdir(directory))
       .filter((name) => registrationName.test(name))
@@ -21,9 +21,9 @@ export async function discoverRegisteredPrototypeServers(root, request) {
       .reverse()
   } catch (error) {
     const code = readErrorCode(error)
-    if (code === "ENOENT") return { servers: [], warnings: [] }
+    if (code === "ENOENT") return { registrations: [], warnings: [] }
     if (code === "EACCES" || code === "EPERM" || code === "ENOTDIR")
-      return { servers: [], warnings: [invalidRegistrations] }
+      return { registrations: [], warnings: [invalidRegistrations] }
     throw error
   }
   const entries = await Promise.all(
@@ -59,29 +59,39 @@ export async function discoverRegisteredPrototypeServers(root, request) {
         return { invalid: true }
       const url = URL.parse(value.url)
       if (!url || url.port === "0" || url.search || url.hash) return { invalid: true }
-      let response
-      try {
-        response = await request(new URL("/__replica/preview/v1", url), {
-          signal: AbortSignal.timeout(2000),
-          redirect: "manual",
-        })
-      } catch (error) {
-        // A server can exit without removing its record. Its URL alone proves nothing.
-        if (
-          error instanceof TypeError ||
-          (error instanceof DOMException && error.name === "TimeoutError")
-        )
-          return {}
-        throw error
+      if ((await readPreviewRegistrationId(url, request)) !== id) return {}
+      return {
+        registration: {
+          id,
+          server: { url: url.href, pid: value.pid, command: "vite", directory: root },
+        },
       }
-      await response.body?.cancel()
-      if (response.status !== 204 || response.headers.get("X-Replica-Preview") !== id) return {}
-      return { server: { url: url.href, pid: value.pid, command: "vite", directory: root } }
     }),
   )
   const warnings = []
   if (entries.some((entry) => entry.invalid)) warnings.push(invalidRegistrations)
   if (names.length > maxRegistrations)
     warnings.push("Only the newest preview registrations were checked.")
-  return { servers: entries.flatMap((entry) => (entry.server ? [entry.server] : [])), warnings }
+  return {
+    registrations: entries.flatMap(({ registration }) => (registration ? [registration] : [])),
+    warnings,
+  }
+}
+export async function readPreviewRegistrationId(url, request) {
+  let response
+  try {
+    response = await request(new URL("/__replica/preview/v1", url), {
+      signal: AbortSignal.timeout(2000),
+      redirect: "manual",
+    })
+  } catch (error) {
+    if (
+      error instanceof TypeError ||
+      (error instanceof DOMException && error.name === "TimeoutError")
+    )
+      return null
+    throw error
+  }
+  await response.body?.cancel()
+  return response.status === 204 ? response.headers.get("X-Replica-Preview") : null
 }

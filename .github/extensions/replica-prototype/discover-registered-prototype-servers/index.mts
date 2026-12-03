@@ -1,7 +1,7 @@
 import { lstat, readFile, readdir } from "node:fs/promises"
 import path from "node:path"
 
-import type { PrototypeServers } from "../discover-prototype-servers/index.mjs"
+import type { PrototypeServer } from "../discover-prototype-servers/index.mjs"
 import { readErrorCode } from "../read-error-code/index.mjs"
 
 const registrationName =
@@ -10,17 +10,19 @@ const maxRegistrations = 32
 const invalidRegistrations =
   "Some preview registrations could not be read or did not match this checkout. Restart the dev server if it is missing."
 
+type RegisteredPrototypeServer = { id: string; server: PrototypeServer }
+
 export async function discoverRegisteredPrototypeServers(
   root: string,
   request: typeof globalThis.fetch,
-): Promise<PrototypeServers> {
+): Promise<{ registrations: RegisteredPrototypeServer[]; warnings: string[] }> {
   const replica = path.join(root, ".replica")
   const directory = path.join(replica, "preview-v1")
   let names: string[]
   try {
     for (const folder of [replica, directory]) {
       if (!(await lstat(folder)).isDirectory())
-        return { servers: [], warnings: [invalidRegistrations] }
+        return { registrations: [], warnings: [invalidRegistrations] }
     }
     names = (await readdir(directory))
       .filter((name) => registrationName.test(name))
@@ -28,9 +30,9 @@ export async function discoverRegisteredPrototypeServers(
       .reverse()
   } catch (error) {
     const code = readErrorCode(error)
-    if (code === "ENOENT") return { servers: [], warnings: [] }
+    if (code === "ENOENT") return { registrations: [], warnings: [] }
     if (code === "EACCES" || code === "EPERM" || code === "ENOTDIR")
-      return { servers: [], warnings: [invalidRegistrations] }
+      return { registrations: [], warnings: [invalidRegistrations] }
     throw error
   }
 
@@ -69,24 +71,13 @@ export async function discoverRegisteredPrototypeServers(
       const url = URL.parse(value.url)
       if (!url || url.port === "0" || url.search || url.hash) return { invalid: true }
 
-      let response
-      try {
-        response = await request(new URL("/__replica/preview/v1", url), {
-          signal: AbortSignal.timeout(2000),
-          redirect: "manual",
-        })
-      } catch (error) {
-        // A server can exit without removing its record. Its URL alone proves nothing.
-        if (
-          error instanceof TypeError ||
-          (error instanceof DOMException && error.name === "TimeoutError")
-        )
-          return {}
-        throw error
+      if ((await readPreviewRegistrationId(url, request)) !== id) return {}
+      return {
+        registration: {
+          id,
+          server: { url: url.href, pid: value.pid, command: "vite", directory: root },
+        },
       }
-      await response.body?.cancel()
-      if (response.status !== 204 || response.headers.get("X-Replica-Preview") !== id) return {}
-      return { server: { url: url.href, pid: value.pid, command: "vite", directory: root } }
     }),
   )
 
@@ -94,5 +85,27 @@ export async function discoverRegisteredPrototypeServers(
   if (entries.some((entry) => entry.invalid)) warnings.push(invalidRegistrations)
   if (names.length > maxRegistrations)
     warnings.push("Only the newest preview registrations were checked.")
-  return { servers: entries.flatMap((entry) => (entry.server ? [entry.server] : [])), warnings }
+  return {
+    registrations: entries.flatMap(({ registration }) => (registration ? [registration] : [])),
+    warnings,
+  }
+}
+
+export async function readPreviewRegistrationId(url: URL, request: typeof globalThis.fetch) {
+  let response
+  try {
+    response = await request(new URL("/__replica/preview/v1", url), {
+      signal: AbortSignal.timeout(2000),
+      redirect: "manual",
+    })
+  } catch (error) {
+    if (
+      error instanceof TypeError ||
+      (error instanceof DOMException && error.name === "TimeoutError")
+    )
+      return null
+    throw error
+  }
+  await response.body?.cancel()
+  return response.status === 204 ? response.headers.get("X-Replica-Preview") : null
 }

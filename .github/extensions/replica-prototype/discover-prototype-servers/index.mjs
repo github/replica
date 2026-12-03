@@ -1,23 +1,46 @@
 import { realpath } from "node:fs/promises"
 import path from "node:path"
-import { discoverRegisteredPrototypeServers } from "../discover-registered-prototype-servers/index.mjs"
+import {
+  discoverRegisteredPrototypeServers,
+  readPreviewRegistrationId,
+} from "../discover-registered-prototype-servers/index.mjs"
 import { runCommand } from "../run-command/index.mjs"
 export async function discoverPrototypeServers(repositoryPath, options = {}) {
   const request = options.fetch || globalThis.fetch
   const root = await realpath(repositoryPath)
-  const registered = await discoverRegisteredPrototypeServers(root, request)
-  const candidates = new Map(registered.servers.map((server) => [server.url, server]))
-  const warnings = registered.warnings
+  const { registrations, warnings } = await discoverRegisteredPrototypeServers(root, request)
+  const candidates = new Map(registrations.map(({ server }) => [server.url, server]))
   if ((options.platform ?? process.platform) !== "win32") {
     const unix = await discoverUnixListeners(root, options.runCommand || runCommand)
     if ("error" in unix) {
       if (!candidates.size) throw new Error(unix.error)
       warnings.push("Could not check for unregistered servers. Check that lsof is available.")
     } else {
-      const registeredOrigins = new Set(registered.servers.map(({ url }) => new URL(url).origin))
-      for (const server of unix.servers) {
-        const origin = URL.parse(server.url)?.origin
-        if (!origin || !registeredOrigins.has(origin)) candidates.set(server.url, server)
+      const registeredListeners = registrations.map(({ id, server }) => ({
+        id,
+        pid: server.pid,
+        url: new URL(server.url),
+      }))
+      const aliases = await Promise.all(
+        unix.servers.map(async (server) => {
+          const url = URL.parse(server.url)
+          if (!url) return false
+          if (registeredListeners.some((listener) => listener.url.origin === url.origin))
+            return true
+          // A wildcard listener may be reported at a different loopback address.
+          const samePort = registeredListeners.filter(
+            (listener) =>
+              listener.pid === server.pid &&
+              listener.url.protocol === url.protocol &&
+              listener.url.port === url.port,
+          )
+          if (!samePort.length) return false
+          const id = await readPreviewRegistrationId(url, request)
+          return samePort.some((listener) => listener.id === id)
+        }),
+      )
+      for (const [index, server] of unix.servers.entries()) {
+        if (!aliases[index]) candidates.set(server.url, server)
       }
     }
   }
