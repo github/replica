@@ -2,6 +2,7 @@ import { encodeControlValues } from "../prototype-controls-url/encode-control-va
 import { readControlQuery } from "../prototype-controls-url/read-control-query"
 import { withControlQuery } from "../prototype-controls-url/with-control-query"
 import type { ControlValues } from "../prototype-controls-url/constants"
+import { readPreviewApplicationQuery } from "../read-preview-application-query"
 
 export function installControlsUrl(
   onNavigate: (query: string) => void,
@@ -50,7 +51,16 @@ export function installControlsUrl(
   function managedAddress(address: string, settings: string) {
     const url = new URL(withControlQuery(address, settings))
     url.searchParams.set("rc", "1")
+    if (import.meta.env.MODE === "canvas-bridge")
+      preserveApplicationQuery(url, new URL(address, window.location.href).search)
     return url.toString()
+  }
+  function preserveApplicationQuery(url: URL, search: string) {
+    const applicationQuery = readPreviewApplicationQuery(search)
+    const managedQuery = new URLSearchParams(
+      [...url.searchParams].filter(([key]) => key === "rc" || key.startsWith("rc.")),
+    )
+    url.search = [applicationQuery, managedQuery.toString()].filter(Boolean).join("&")
   }
   function pushState(data: unknown, unused: string, url?: string | URL | null) {
     push(data, unused, destination(url))
@@ -66,8 +76,11 @@ export function installControlsUrl(
     const size = address.searchParams.size
     removeUnsaved(address.searchParams)
     query = controlQuery(address.searchParams)
-    if (initialized && startupComplete && size !== address.searchParams.size)
+    if (initialized && startupComplete && size !== address.searchParams.size) {
+      if (import.meta.env.MODE === "canvas-bridge")
+        preserveApplicationQuery(address, window.location.search)
       replace(window.history.state, "", address)
+    }
     onNavigate(query)
   }
   function clicked(event: MouseEvent) {

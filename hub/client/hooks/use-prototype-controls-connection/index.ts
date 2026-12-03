@@ -8,6 +8,7 @@ type Props = {
   prototypeUrl: string
   previewUrl?: string
   address: string
+  readAddress?: () => string
   replaceAddress: (address: string) => void
 }
 
@@ -17,14 +18,15 @@ export function useControlsConnection({
   prototypeUrl,
   previewUrl,
   address,
+  readAddress,
   replaceAddress,
 }: Props) {
   const [connection, setConnection] = useState<ControlsConnection | null>(null)
   const [state, setState] = useState<PanelState | null>(null)
-  const current = useRef({ address, replaceAddress })
+  const current = useRef({ address, readAddress, replaceAddress })
   useLayoutEffect(() => {
-    current.current = { address, replaceAddress }
-  }, [address, replaceAddress])
+    current.current = { address, readAddress, replaceAddress }
+  }, [address, readAddress, replaceAddress])
 
   useEffect(() => {
     if (!frameRef.current) return
@@ -34,10 +36,10 @@ export function useControlsConnection({
       new URL(previewUrl ?? prototypeUrl).origin,
       urlControlsStorage(
         `prototype:${new URL(prototypeUrl).origin}`,
-        () => current.current.address,
+        () => current.current.readAddress?.() ?? current.current.address,
         (next) => {
-          current.current.address = next
           current.current.replaceAddress(next)
+          current.current.address = next
         },
       ),
     )
