@@ -293,6 +293,36 @@ describe("Learnings frontend integration", () => {
     expect(screen.queryByText(/Accepted by @octocat/)).not.toBeInTheDocument()
   })
 
+  it("shows Hub's generic history 404 instead of treating it as a missing learning", async () => {
+    const server = stubHubFetch(...learningsWorkspace())
+    server.use(
+      http.get("/api/repositories/2001/learnings", () => Response.json(learningsResponse())),
+      http.get("/api/repositories/2001/learnings/mem_accepted/history", () =>
+        Response.json({ error: "Not found" }, { status: 404 }),
+      ),
+    )
+    await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
+
+    expect(await screen.findByRole("heading", { name: "Page or record not found" })).toBeVisible()
+    expect(screen.queryByText(/Accepted by @octocat/)).not.toBeInTheDocument()
+  })
+
+  it("opens a repository whose identifier is written in uppercase", async () => {
+    const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    const server = stubHubFetch(...learningsWorkspace())
+    server.use(
+      http.get(`/api/repositories/${id}/learnings`, () => {
+        const response = learningsResponse()
+        return Response.json({ ...response, repository: { ...response.repository, id } })
+      }),
+    )
+    await renderHubFlow(server, `/repositories/${id.toUpperCase()}/learnings`)
+
+    expect(
+      await screen.findByRole("link", { name: "Show a visible label above every form field." }),
+    ).toBeVisible()
+  })
+
   it("keeps the list available when a selected learning disappears", async () => {
     const server = stubHubFetch(...learningsWorkspace())
     server.use(

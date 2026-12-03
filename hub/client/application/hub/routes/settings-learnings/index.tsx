@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { data, useFetcher, useLocation, useOutletContext, useRevalidator } from "react-router"
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
+import { z } from "zod"
 
 import { LearningsPage } from "@pages/learnings-page"
 import {
@@ -35,7 +36,7 @@ type LearningActionResult = ProductActionResult & { revalidate?: boolean }
 function repositoryId(params: LoaderFunctionArgs["params"]) {
   const parsed = recordIdentifierSchema.safeParse(params.repositoryId)
   if (!parsed.success) throw new Response("Invalid repository identifier.", { status: 400 })
-  return parsed.data
+  return parsed.data.toLowerCase()
 }
 
 export async function clientLoader({ request, params }: LoaderFunctionArgs) {
@@ -76,14 +77,15 @@ async function learningHistory(
   }
 }
 
+const missingLearningSchema = apiErrorSchema.extend({
+  code: z.enum(["not_found", "memory_not_found"]),
+})
+
 function learningNotFound(error: unknown) {
-  if (!(error instanceof ApiRequestError) || error.status !== 404) return false
-  const body = error.body
   return (
-    apiErrorSchema.safeParse(body).success &&
-    typeof body === "object" &&
-    body !== null &&
-    (!("code" in body) || body.code !== "repository_not_found")
+    error instanceof ApiRequestError &&
+    error.status === 404 &&
+    missingLearningSchema.safeParse(error.body).success
   )
 }
 

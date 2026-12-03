@@ -43,10 +43,12 @@ export async function requestJson<T>(
       payload = await response.json()
     } catch (error) {
       if (error instanceof SyntaxError) {
+        // An unstructured failure may come from a proxy, so callers must not read it as a Hub
+        // decision such as signed out or denied.
         if (!response.ok)
-          throw new ApiRequestError(
-            response.status,
+          throw new ApiContractError(
             `The Hub API request failed (HTTP ${response.status}).`,
+            response.status,
           )
         throw new ApiContractError("The API returned invalid JSON.", response.status)
       }

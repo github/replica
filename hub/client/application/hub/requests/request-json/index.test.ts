@@ -67,10 +67,11 @@ describe("requestJson()", () => {
   })
 
   it.each([
+    { status: 404, body: "<html>Not found</html>", contentType: "text/html" },
     { status: 502, body: "<html>Bad gateway</html>", contentType: "text/html" },
     { status: 503, body: "", contentType: "text/plain" },
   ])(
-    "preserves HTTP status $status when the failure is not JSON",
+    "reports an unstructured HTTP $status failure without treating it as a Hub answer",
     async ({ status, body, contentType }) => {
       const url = new URL("https://hub.example.test/api/workspace")
       stubHubFetch(
@@ -82,8 +83,11 @@ describe("requestJson()", () => {
 
       const request = requestJson(url, workspaceResponseSchema)
 
-      await expect(request).rejects.toBeInstanceOf(ApiRequestError)
-      await expect(request).rejects.toMatchObject({ status })
+      await expect(request).rejects.toBeInstanceOf(ApiContractError)
+      await expect(request).rejects.toMatchObject({
+        status,
+        message: `The Hub API request failed (HTTP ${status}).`,
+      })
     },
   )
 
