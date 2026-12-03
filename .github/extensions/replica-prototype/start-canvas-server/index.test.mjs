@@ -1618,11 +1618,14 @@ exit 1
       assert.equal(
         (
           await send("/api/hub/comments/9/reactions/%2B1", "DELETE", {
-            review_comment_reaction: { activity_version: 1 },
+            review_comment_reaction: { activity_version: 7 },
           })
         ).status,
         200,
       )
+      assert.ok(calls.at(-1).path.endsWith("/review_comments/9/reactions/%2B1?activity_version=7"))
+      assert.equal(calls.at(-1).method, "DELETE")
+      assert.equal(calls.at(-1).body, "")
       assert.equal(
         (
           await send("/api/hub/metadata", "PATCH", {

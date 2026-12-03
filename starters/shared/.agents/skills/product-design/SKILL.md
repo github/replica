@@ -3,7 +3,7 @@ name: product-design
 description: "Guides product-design decisions using the consuming repository's design-system, product, and repository context. Use when designing UI, choosing layout or navigation, handling states and forms, messaging, disclosure, onboarding, visualization, copy, delete, filter, or search interactions. Triggers on 'design guidance', 'how to design', 'UI pattern', 'product design', 'scenario pattern', 'confirmation dialog', 'delete flow', 'copy to clipboard', 'filter', and 'search'."
 ---
 
-# Product Design
+# Product design
 
 Make product-design decisions without hardcoding one product, design system, or
 repository into the workflow. The workflow lives here. The sourced guidance,
@@ -25,11 +25,7 @@ Resolution order, first match wins:
 See [context-resolution.md](./references/context-resolution.md) for the full
 rules and the failure message.
 
-Select one root, never mix roots to fill a missing document. No pack manifest
-is required. If a required document is missing, stop and name its exact path.
-Offer `setup-skills` to author the missing context, reusing saved sources where
-complete. Do not invoke it automatically or substitute your own design opinions.
-Existing legacy packs require reviewed migration, not automatic filename mapping.
+Select one root; never mix roots to fill a missing document. No pack manifest is required. If a required document is missing, stop and name its exact path. Offer `setup-skills` to author the missing context, reusing saved sources where complete. Do not invoke it automatically or substitute your own design opinions. Existing legacy packs require reviewed migration, not automatic filename mapping.
 
 Read the shared defaults and safety rules in the named documents plus the
 headings relevant to the current decision. Locate headings before reading a

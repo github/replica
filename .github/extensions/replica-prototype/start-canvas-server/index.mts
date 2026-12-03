@@ -894,13 +894,25 @@ async function routeRequest(
         sendJson(response, 200, { comments: [comment] })
         return
       }
-      const suffix = operation ? `/${operation}${content ? `/${content}` : ""}` : ""
+      let suffix = operation ? `/${operation}${content ? `/${content}` : ""}` : ""
+      let hubBody = body
+      if (operation === "reactions" && method === "DELETE") {
+        const activityVersion = readHubObject(body?.review_comment_reaction)?.activity_version
+        if (
+          typeof activityVersion !== "number" ||
+          !Number.isSafeInteger(activityVersion) ||
+          activityVersion < 1
+        )
+          throw httpError(400, "Reaction removal needs the thread's activity version.")
+        suffix += `?activity_version=${activityVersion}`
+        hubBody = undefined
+      }
       sendJson(
         response,
         200,
         await hub.request(`${await reviewPath(hub)}/${id}${suffix}`, {
           method,
-          body,
+          body: hubBody,
           interactive: operation !== "read" || method === "DELETE",
         }),
       )

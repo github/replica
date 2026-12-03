@@ -1,6 +1,7 @@
 import { Prisma } from "../../../generated/prisma/client.ts"
 import { effectiveAdministratorExists } from "../../../utils/effective-administrator-exists/index.ts"
 
+// Prisma cannot atomically delete, return the connection, and advance its generation.
 export async function disconnectCopilotConnectionWithoutEffectiveAdministrator(
   database: Pick<Prisma.TransactionClient, "$queryRaw">,
 ): Promise<{

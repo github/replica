@@ -1,4 +1,4 @@
-# CoreAI Prototype — AI Coding Assistant Instructions
+# CoreAI Prototype: AI coding assistant instructions
 
 Read the [shared Replica instructions](REPLICA-AGENTS.md) before prototype work. They own task scope, component preflight, canvas setup, publishing and browser validation. This file and the CoreAI skills own app-specific conventions.
 

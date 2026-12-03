@@ -367,7 +367,7 @@ describe("useReviewComments()", () => {
 
     expect(fetchMock.mock.calls.slice(1).map(([request]) => request)).toEqual([
       `${REVIEW_COMMENTS_PATH}/1/reactions`,
-      `${REVIEW_COMMENTS_PATH}/1/reactions/+1`,
+      `${REVIEW_COMMENTS_PATH}/1/reactions/+1?activity_version=1`,
       `${REVIEW_COMMENTS_PATH}/1/read`,
     ])
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(
@@ -375,9 +375,7 @@ describe("useReviewComments()", () => {
         review_comment_reaction: { content: "+1", activity_version: 1 },
       }),
     )
-    expect(fetchMock.mock.calls[2]?.[1]?.body).toBe(
-      JSON.stringify({ review_comment_reaction: { activity_version: 1 } }),
-    )
+    expect(fetchMock.mock.calls[2]?.[1]?.body).toBeUndefined()
     expect(fetchMock.mock.calls[3]?.[1]?.body).toBe(
       JSON.stringify({ review_thread_read: { activity_version: 1 } }),
     )

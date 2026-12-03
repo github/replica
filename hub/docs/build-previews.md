@@ -35,9 +35,9 @@ When upgrading an installation that already ran the initial private preview migr
 
 A Build plays in the private service only after the writer copies its served `dist/` files into dedicated private preview storage and marks it ready. Two paths do this. Both reuse the [import worker's writer](artifact-storage.md#private-preview-output) and never contact GitHub, rebuild, or change the ordinary Build, its artifacts, screenshots, or reviews.
 
-**New Builds.** Enable [private preview publication](artifact-storage.md#private-preview-output) on the import worker and choose an Azure Blob or local filesystem destination. After an ordinary import, the worker publishes a compatible Build on a `proto/*` branch of an enabled repository. Other branches, the default branch, local repositories, and repositories not in the list import normally and are not published. Publishing a site from the same repository, such as a separate Azure deployment, is unaffected.
+To publish new Builds, enable [private preview publication](artifact-storage.md#private-preview-output) on the import worker and choose an Azure Blob or local filesystem destination. After an ordinary import, the worker publishes a compatible Build on a `proto/*` branch of an enabled repository. Other branches, the default branch, local repositories, and repositories not in the list import normally and are not published. Publishing a site from the same repository, such as a separate Azure deployment, is unaffected.
 
-**Retained Builds.** An operator can prepare one already-imported Build whose publication was never set. It is not automatic. Confirm the Build's numeric repository ID, owning workflow run ID, Build UUID, and retained `sha256:` dist digest from the Build's database record, then run from `hub/` in the importer's runtime environment:
+An operator can also prepare one already-imported Build whose publication was never set. Hub does not do this automatically. Confirm the Build's numeric repository ID, owning workflow run ID, Build UUID, and retained `sha256:` dist digest from the Build's database record, then run from `hub/` in the importer's runtime environment:
 
 ```sh
 npm run --silent private-preview:replay -- \

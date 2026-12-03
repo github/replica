@@ -198,7 +198,7 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
     case "decision.runtime_deletion.failed": {
       const parsed = z
         .object({
-          actorMembershipId: z.uuid(),
+          actorMembershipId: z.uuid().nullable(),
           repositoryId: z.uuid(),
         })
         .strict()
