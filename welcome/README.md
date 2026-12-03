@@ -20,7 +20,7 @@ Running `npm start` in this folder works too. There are no dependencies to insta
 
 ## Choose an agent
 
-Pick where prompts go with the **Send prompts to** control. The page remembers your choice in this browser and says when a chosen agent isn't installed on this computer. **Copy** works with any agent. Choose **Other agent** to make copying the only action. **Preview prompt** shows the full text.
+Pick where prompts go with the **Send prompts to** control. The page remembers your choice in this browser and says when it can't find a chosen agent on this computer. **Copy** works with any agent. Choose **Other agent** to make copying the only action. **Preview prompt** shows the full text.
 
 | Agent | How it opens | Status |
 | --- | --- | --- |

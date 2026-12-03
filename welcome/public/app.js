@@ -63,7 +63,7 @@ function updateSelection() {
   }
   if (copies) hint.textContent = OTHER_HINT
   else if (detected[agent] === false)
-    hint.textContent = `${name} isn't installed on this computer. Use Copy to paste the prompt into another agent.`
+    hint.textContent = `Welcome couldn't find ${name} on this computer. Use Copy to paste the prompt into another agent.`
   else hint.textContent = ""
 }
 
@@ -72,7 +72,7 @@ function showDetection(agents) {
   for (const [agent, found] of Object.entries(agents)) {
     const status = document.querySelector(`[data-agent-status="${agent}"]`)
     if (!status || found === null) continue
-    status.textContent = found ? "(installed)" : "(not installed)"
+    status.textContent = found ? "(found)" : "(not found)"
   }
 }
 
