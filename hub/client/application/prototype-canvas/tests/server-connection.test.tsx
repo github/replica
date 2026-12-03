@@ -55,10 +55,6 @@ describe("App() server connection", () => {
     expect(await screen.findByText(scanError)).toBeVisible()
     expect(screen.queryByTitle("Demo prototype")).not.toBeInTheDocument()
     expect(screen.getByRole("textbox", { name: "Prototype address" })).toBeDisabled()
-    const dark = screen.getByRole("button", { name: "Dark appearance" })
-    fireEvent.click(dark)
-    expect(dark).toHaveAttribute("aria-pressed", "true")
-
     scanFailed = false
     fireEvent.click(screen.getByRole("button", { name: "Scan again" }))
     const start = await screen.findByRole("button", { name: "Start dev server" })
@@ -77,6 +73,43 @@ describe("App() server connection", () => {
     fireEvent.click(start)
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(startAttempts).toBe(2)
+  })
+
+  it("keeps the selected appearance when the panel reloads into the connected preview", async () => {
+    const reload = observeReload()
+    const prototypeUrl = "http://localhost:4321/"
+    const config = { name: "Demo", token: "local" }
+    const { fetch } = sharingFixture(undefined, { state: "unconfigured" })
+    const respond = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/servers")
+        return Response.json({ servers: [{ url: prototypeUrl, pid: 123, command: "node" }] })
+      if (path === "/api/server/status") return Response.json({ message: "" })
+      if (path === "/api/server/connect") return Response.json({ connected: true })
+      return respond(path, options)
+    })
+    const { unmount } = render(<App config={{ ...config, prototypeUrl: null }} />)
+    const connect = await screen.findByRole("button", { name: `Connect to ${prototypeUrl}` })
+    const dark = screen.getByRole("button", { name: "Dark appearance" })
+    fireEvent.click(dark)
+    expect(dark).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(connect)
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/server/connect",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ url: prototypeUrl }) }),
+    )
+
+    unmount()
+    render(<App config={{ ...config, prototypeUrl }} />)
+    await act(async () => {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+    })
+    expect(screen.getByRole("button", { name: "Dark appearance" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    expect(screen.getByTitle("Demo prototype")).toHaveStyle({ colorScheme: "dark" })
   })
 
   it("reports interrupted health checks and reloads only when the server stops", async () => {

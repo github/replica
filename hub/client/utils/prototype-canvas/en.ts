@@ -1,3 +1,5 @@
+export const browserDisconnected = "No prototype connected"
+
 export const copy = {
   improvementNotesLoading: "Loading improvement notes…",
   localCommentsSaved:
@@ -55,7 +57,6 @@ export const copy = {
   browserForward: "Forward",
   browserReload: "Reload preview",
   browserAddress: "Prototype address",
-  browserDisconnected: "No prototype connected",
   browserAddressInvalid: "Enter a valid URL or route.",
   browserAddressOrigin: "The address must stay on this prototype's origin.",
   browserOpenTab: "Open preview in browser",

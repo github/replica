@@ -1,10 +1,10 @@
 import { ThemeProvider } from "@primer/react-brand"
-import { useState } from "react"
 
 import { HubAlert } from "@components/hub-alert"
 import { BrowserBar } from "@components/prototype-browser-bar"
 import { CanvasServerConnection } from "@features/canvas-server-connection"
 import type { ServerConnection } from "@features/canvas-server-connection/types"
+import { useCanvasAppearance } from "@hooks/use-canvas-appearance"
 
 import "../styles.css"
 
@@ -21,11 +21,7 @@ export function ServerConnectionShell({
   initialAppearance,
   healthError,
 }: Props) {
-  const [appearance, setAppearance] = useState<"light" | "dark">(
-    () =>
-      initialAppearance ??
-      (window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light"),
-  )
+  const { appearance, setAppearance } = useCanvasAppearance(initialAppearance)
 
   return (
     <ThemeProvider colorMode={appearance} className="canvas-base">

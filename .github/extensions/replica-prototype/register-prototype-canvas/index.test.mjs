@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdir, writeFile } from "node:fs/promises"
+import fs, { mkdir, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
+import { syncBuiltinESMExports } from "node:module"
+import os from "node:os"
 import path from "node:path"
 import { describe, it } from "node:test"
 
@@ -1874,10 +1876,35 @@ esac
     })
   })
 
-  it("keeps the renderer available when a server stops and reconnects in the same panel", async () => {
+  it("keeps the renderer and local repository through a server restart", async (t) => {
     await withContext(async (context) => {
+      function fixtureHome() {
+        return context.sessionWorkspacePath
+      }
+      t.mock.method(os, "homedir", fixtureHome)
+      if (process.platform === "win32") {
+        const directory = path.join(fixtureHome(), ".config", "replica", "dev-servers")
+        const stat = fs.stat
+        async function statFixture(file, ...args) {
+          const info = await stat(file, ...args)
+          if (file === directory) info.mode &= ~0o077
+          return info
+        }
+        const mockedStat = t.mock.method(fs, "stat", statFixture)
+        syncBuiltinESMExports()
+        t.after(function restoreStat() {
+          mockedStat.mock.restore()
+          syncBuiltinESMExports()
+        })
+      }
+
+      const repositoryPath = path.join(context.repositoryPath, ".local", "prototypes", "demo")
+      const repository = "local/demo"
+      const connection = prototypeConnection(context.sessionWorkspacePath, repositoryPath)
+      await mkdir(repositoryPath, { recursive: true })
+      execFileSync("git", ["init", "-q", "-b", "prototype"], { cwd: repositoryPath })
       await writeFile(
-        path.join(context.repositoryPath, "package.json"),
+        path.join(repositoryPath, "package.json"),
         JSON.stringify({ scripts: { dev: "vite" } }),
       )
       const preview = createServer((_request, response) => {
@@ -1888,15 +1915,15 @@ esac
       const port = preview.address().port
       const prototypeUrl = `http://127.0.0.1:${port}/#/actions`
       const prompts = []
-      const canvas = await register(context, prompts, checkPrototypeServer)
+      const canvas = await register({ ...context, repositoryPath }, prompts, checkPrototypeServer)
       const openContext = {
         instanceId: "server-lifecycle",
         sessionId: "test-session",
-        session: { workingDirectory: context.repositoryPath },
+        session: { workingDirectory: repositoryPath },
       }
       const connect = canvas.actions.find((action) => action.name === "connect_prototype")
       try {
-        const opened = await canvas.open(openContext)
+        const opened = await canvas.open({ ...openContext, input: { repository } })
         assert.equal(opened.title, "Preview")
         assert.equal(opened.status, "Ready to connect")
         const { config, headers } = await readRenderer(opened.url)
@@ -1920,6 +1947,7 @@ esac
         assert.deepEqual(await (await fetch(statusUrl, { headers })).json(), {
           available: true,
         })
+        assert.equal((await connection.read())?.repository, repository)
 
         await new Promise((resolve) => preview.close(resolve))
         const stopped = await (await fetch(statusUrl, { headers })).json()
@@ -1948,6 +1976,7 @@ esac
         assert.equal(prompts.length, 0)
         await canvas.onClose(openContext)
         await assert.rejects(fetch(opened.url))
+        assert.equal((await connection.read())?.repository, repository)
       } finally {
         await canvas.onClose(openContext)
         if (preview.listening) await new Promise((resolve) => preview.close(resolve))

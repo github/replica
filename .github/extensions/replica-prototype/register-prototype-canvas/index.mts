@@ -1389,14 +1389,10 @@ export async function registerPrototypeCanvas(
     // A reconnect must not finish halfway through switching back to the shell.
     entry.connecting = true
     try {
-      const input = {
-        name: entry.input.name,
-        improvementThreadsSample: entry.input.improvementThreadsSample,
-      }
       const disconnected = { ...context, normalizedUrl: null, urlHost: null }
       await entry.prototype.setContext(disconnected)
       if (entry.closed) return status
-      entry.input = input
+      entry.input = { ...entry.input, prototypeUrl: undefined }
       entry.context = disconnected
       entry.kind = "missing"
       entry.disconnect()

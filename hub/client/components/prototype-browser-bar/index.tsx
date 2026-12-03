@@ -9,7 +9,7 @@ import {
 import { useState, type Ref, type SubmitEvent } from "react"
 import { ThemeProvider } from "@primer/react-brand"
 
-import { copy } from "@utils/prototype-canvas/en"
+import { browserDisconnected, copy } from "@utils/prototype-canvas/en"
 
 import "./styles.css"
 
@@ -107,7 +107,7 @@ export function BrowserBar({
             spellCheck={false}
             value={draft}
             disabled={!address || !onNavigate}
-            placeholder={address ? undefined : copy.browserDisconnected}
+            placeholder={address ? undefined : browserDisconnected}
             onChange={(event) => {
               if (address) setEdit({ address, value: event.target.value, error: "" })
             }}
