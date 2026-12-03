@@ -59,7 +59,7 @@ export function productNewData(
     copy: {
       ...productContinuation(),
       heading: "What should we create?",
-      descriptionPlaceholder: "Describe the prototype you want to create...",
+      descriptionPlaceholder: "Describe the prototype you want to create…",
       templateLabel: "Template",
       previewUnavailable: "Preview unavailable",
       addDetails: "Add details",

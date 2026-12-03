@@ -36,6 +36,27 @@ describe("readZipArchive", () => {
         { name: "dist/a", bytes: "b" },
       ],
     ],
+    [
+      "names that differ only by case or Unicode form",
+      [
+        { name: "dist/Caf\u00e9.js", bytes: "a" },
+        { name: "dist/cafe\u0301.js", bytes: "b" },
+      ],
+    ],
+    [
+      "names that match only after lowercasing composes them",
+      [
+        { name: "dist/\u01f0.js", bytes: "a" },
+        { name: "dist/J\u030c.js", bytes: "b" },
+      ],
+    ],
+    [
+      "names that match only under Unicode case folding",
+      [
+        { name: "dist/\u03c2.js", bytes: "a" },
+        { name: "dist/\u03c3.js", bytes: "b" },
+      ],
+    ],
     ["oversized entries", [{ name: "dist/a", bytes: "x".repeat(1_001) }]],
     [
       "oversized totals",
@@ -64,6 +85,12 @@ describe("readZipArchive", () => {
     )
   })
 
+  it("rejects a local header name that differs from the central directory name", () => {
+    const archive = createZipArchive([{ name: "dist/a.js", bytes: "a" }])
+    archive[30 + "dist/".length] = "b".charCodeAt(0)
+    expect(() => readZipArchive(archive, limits)).toThrow("invalid local header")
+  })
+
   it("rejects entries that inflate beyond their recorded size", () => {
     const archive = createZipArchive([{ name: "dist/a", bytes: "x".repeat(500) }])
     const central = archive.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))
@@ -71,15 +98,17 @@ describe("readZipArchive", () => {
     expect(() => readZipArchive(archive, limits)).toThrow(ZipArchiveError)
   })
 
-  it("rejects distinct entries pointing at the same compressed data", () => {
+  it("rejects an entry whose record lies inside another entry's data", () => {
+    // dist/a stores a complete local record for dist/b, and dist/b's directory entry points at it.
+    const nested = createZipArchive([{ name: "dist/b", bytes: "same", method: 0 }])
+    const record = nested.subarray(0, 30 + "dist/b".length + "same".length)
     const archive = createZipArchive([
-      { name: "dist/a", bytes: "same" },
-      { name: "dist/b", bytes: "same" },
+      { name: "dist/a", bytes: record, method: 0 },
+      { name: "dist/b", bytes: "same", method: 0 },
     ])
     const signature = Buffer.from([0x50, 0x4b, 0x01, 0x02])
-    const first = archive.indexOf(signature)
-    const second = archive.indexOf(signature, first + 4)
-    archive.writeUInt32LE(archive.readUInt32LE(first + 42), second + 42)
+    const second = archive.indexOf(signature, archive.indexOf(signature) + 4)
+    archive.writeUInt32LE(30 + "dist/a".length, second + 42)
 
     expect(() => readZipArchive(archive, limits)).toThrow("overlapping")
   })

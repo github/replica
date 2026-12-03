@@ -2,7 +2,7 @@ const registrationIneligibleTitle = "Branch not eligible for Hub registration"
 
 export const publicationCopy = {
   heading: "Branch publication",
-  checking: "Checking...",
+  checking: "Checking…",
   retry: "Retry status",
   retryPublish: "Retry publish",
   requested: "Requested",
@@ -17,7 +17,7 @@ export const publicationCopy = {
   building: "Building",
   awaitingHub: "Awaiting Hub",
   awaitingBuild: "Awaiting build",
-  connect: "Connect to the hub",
+  connect: "Connect to the Hub",
   workflowLink: "View workflow run",
   initial: "Checking branch publication.",
   checkingRemote: "Checking the exact branch on the origin repository.",
@@ -28,14 +28,14 @@ export const publicationCopy = {
   pending:
     "Copilot received the publish request in chat and has not pushed this branch yet. Follow its progress in chat.",
   checkingHub: "Checking the Hub connection.",
-  disconnected: "Connect to the hub before publishing this prototype.",
+  disconnected: "Connect to the Hub before publishing this prototype.",
   hubUnavailable: "Hub verification is unavailable. Restore access and retry.",
   hubUnavailableTitle: "Hub verification unavailable",
   staleHub: "The Hub status belongs to a different checkout. Refresh to continue.",
   workflowMissing:
     "This checkout has no .github/workflows/replica.yml. Set up the repository's Replica build workflow before publishing.",
   dispatchFailed: "Copilot could not receive the publish request.",
-  absent: "This branch won't appear in the hub until you publish.",
+  absent: "This branch won't appear in Hub until you publish.",
   needsPush:
     "The remote branch points to a different commit. Publish pushes this branch without force.",
   localChanges: "Local changes are not in the published prototype. Choose how to publish them.",

@@ -1,26 +1,36 @@
 # Prototype canvas
 
-The Copilot prototype extension is kept while Hub is rebuilt. It opens a local prototype, shows Controls and Pick & polish, and asks Copilot to publish changes.
+The Copilot prototype extension opens a local prototype, shows Controls and Pick & polish, and asks Copilot to publish changes.
 
 Hub pairs the retained extension and reports repository and Build status. The extension can register an eligible imported branch, publish through the repository's existing workflow, and read or save review conversations for a matching Build. Public sharing stays in Hub rather than the Canvas connection. Learnings and decision-model guidance require their separately configured services.
 
-See the [extension guide](../../.github/extensions/replica-prototype/README.md) for installation and supported actions, and [Hub architecture](architecture.md) for the rebuild's scope.
+See the [extension guide](../../.github/extensions/replica-prototype/README.md) for installation and supported actions, and [Hub architecture](architecture.md) for how it connects to Hub.
 
 ## Connect and revoke
 
-Select **Connect to the hub** in the Replica canvas. Sign in if Hub asks, then confirm that the repository and ten-character code match the canvas. The link returns to the same approval after sign-in; sign-in alone never approves it. The code expires after ten minutes and can be consumed only once.
+Select **Connect to the Hub** in the Replica canvas. Sign in if Hub asks, then confirm that the repository and ten-character code match the canvas. The link returns to the same approval after sign-in; sign-in alone never approves it. The code expires after ten minutes and can be consumed only once.
 
-Hub checks that the approving identity can read the repository, and checks access again when the extension claims, uses, or renews the connection. In local development, sign in as the fixed local developer and start the canvas from its matching checkout under `.local/prototypes/`. Hub pairs the checkout as `local/<directory-name>`. A paired repository need not have a discovered branch.
+Starting a pairing always succeeds, so it cannot reveal which repositories Hub tracks. Its audit event still belongs to a tracked repository's audit history. Hub resolves the repository when the signed-in user opens the approval, shows the same not-available page whether the repository is untracked or unreadable, and checks access again when the extension claims, uses, or renews the connection. In local development, sign in as the fixed local developer and start the canvas from its matching checkout under `.local/prototypes/`. Hub pairs the checkout as `local/<directory-name>`. A paired repository need not have a discovered branch.
 
 Open **Canvas connections** from the Hub navigation or at `/canvas/connections`. It lists your own active connections for the current identity. If the connections and navigation load for different accounts, Hub hides the list. Select **Try again** to load connections for the current account. **Revoke** invalidates both the access and renewal credential without signing you out of Hub.
 
-The extension uses version `1` of `/api/canvas`. It keeps the device, access, and refresh secrets in its private Node store; Hub stores only their digests. No secret is included in the approval URL or browser responses. Access tokens last up to seven days. Renewing one rotates the access token without extending the connection's 30-day inactivity deadline. Only interactive use extends that deadline. Ending all Hub sessions also invalidates Canvas credentials.
+The extension uses version `1` of `/api/canvas`. It keeps the device, access, and refresh secrets in its private Node store; Hub stores only their digests. No secret is included in the approval URL or browser responses. Access tokens last up to seven days. Renewing one rotates the access token without extending the connection's 30-day inactivity deadline. Only interactive use extends that deadline. Ending all Hub sessions also invalidates Canvas credentials. Repeated requests with unknown Canvas credentials write at most one audit event per client and operation each hour.
+
+Refresh tokens rotate on every renewal:
+
+- Each renewal issues a new refresh token. It replaces the current one when the extension first presents it.
+- Until then, the current token still works, so a lost renewal response can be retried. Every token issued by those retries stays usable until one of them is presented.
+- A connection holds at most 10 unused refresh tokens.
+- Presenting a replaced token again, to renew or to disconnect, revokes the connection. The user must then approve a new one.
+- Hub deletes a connection's token digests when it is revoked. When a new token replaces the current one, Hub also deletes replaced digests older than 30 days. A connection that goes inactive without being revoked keeps its remaining digests.
+- A connection can retain at most 1,000 replaced token digests. Hub temporarily limits renewals that would exceed this bound, and the extension waits for the returned `Retry-After` delay. Wait or reconnect in Copilot if this limit is reached.
+- Hub issues renewable connections only to extensions that send `X-Replica-Canvas-Refresh-Rotation: 1`, which declares that they store each new refresh token. Renewal without that header fails; update the extension before reconnecting.
 
 ## Pick & polish
 
-Authors can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
+Users can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
 
-Notes are saved privately on the author's device. Sending them to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another author's notes.
+Notes are saved privately on the user's device. Sending them to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
 
 Keep selection, pin placement, draft protection, and the conversation in their existing shared components. Do not make a second prototype app to demonstrate them. See the [Pick & polish skill](../../.github/extensions/replica-prototype/skills/replica-pick-and-polish/SKILL.md) for the explicit Copilot handoff.
 
@@ -48,11 +58,11 @@ Publishing requires an explicit request. The extension checks the repository, br
 
 A workflow success is not enough to claim publication. A compatible Hub must report the imported Build for the requested commit. Do not replace a failed or uncertain result with a success response, retry a write without checking its outcome, or return an older Build as the new publication.
 
-The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. The new Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
+The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
 
 ## Local preview comments
 
-Comments on unpublished changes stay on the author's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and explain the problem.
+Comments on unpublished changes stay on the user's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and explain the problem.
 
 The local preview never receives Hub credentials. Changing the repository, branch, account, or selected target must stop an old write from being sent to the new target.
 

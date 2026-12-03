@@ -167,7 +167,7 @@ describe("App()", () => {
       expect(screen.queryByRole("dialog", { name: "Connect to the Hub" })).not.toBeInTheDocument(),
     )
     expect(
-      screen.getByText("This branch won't appear in the hub until you publish."),
+      screen.getByText("This branch won't appear in Hub until you publish."),
     ).toBeInTheDocument()
     view.unmount()
 

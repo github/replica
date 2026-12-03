@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { fn } from "storybook/test"
 
 import { prototypeWorkspaceData } from "@/storybook/fixtures/prototype-workspace"
 
@@ -25,13 +26,23 @@ const data: ShareLinksIndexPageData = {
     ...build,
     path: `/repositories/2001/prototypes/1/share-links?build=${build.number}`,
   })),
-  closePath: "/repositories/2001/prototypes/1",
+  closePath: "/repositories/2001/prototypes/1?build=1",
   copyErrorLabel: "Copy failed",
   copiedLabel: "Copied",
   copyLabel: "Copy link",
   deleteLabel: "Delete link",
-  description:
-    "Anyone with a link can view this Build without signing in. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
+  description: "Share a published Build.",
+  internalHeading: "Internal link",
+  internalDescription:
+    "People who can sign in to this Hub and see this repository can view and comment on the prototype.",
+  internalCopyLabel: "Copy internal prototype link",
+  internalOpenLabel: "Open internal prototype link",
+  internalUnavailableLabel: "Internal prototype link unavailable.",
+  internalPath: "/repositories/2001/prototypes/1?build=1",
+  fullScreenPreviewLabel: "Full screen preview",
+  externalHeading: "External links",
+  externalDescription:
+    "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
   emptyHeading: "No active share links",
   emptyLabel: "Create a link when someone needs signed-out access.",
   form: {
@@ -47,7 +58,7 @@ const data: ShareLinksIndexPageData = {
     labelPlaceholder: "Usability review",
     submitLabel: "Create share link",
   },
-  heading: "Share links",
+  heading: "Share prototype",
   noBuildHeading: "No successful Build",
   noBuildLabel: "A successful Build is required before creating a share link.",
   notice: null,
@@ -64,7 +75,7 @@ const data: ShareLinksIndexPageData = {
 const meta = {
   title: "Hub/Pages/Share Links",
   component: ShareLinksIndexPage,
-  args: { data },
+  args: { data, previewPreference: { fullScreenPreview: true, error: "", onChange: fn() } },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof ShareLinksIndexPage>
 
@@ -78,6 +89,7 @@ export const NoBuild: Story = {
       buildOptions: [],
       closePath: "/repositories/2001/prototypes/1",
       selectedBuild: undefined,
+      internalPath: undefined,
       shareLinksLabel: undefined,
       shareLinksPath: undefined,
     },
@@ -114,6 +126,43 @@ export const SharingDisabled: Story = {
 export const Single: Story = {
   args: {
     data: { ...data, shareLinks: [shareLink] },
+  },
+}
+
+export const WithHubInterface: Story = {
+  name: "Internal link with Hub interface",
+  args: {
+    data: { ...data, shareLinks: [shareLink] },
+    previewPreference: {
+      fullScreenPreview: false,
+      error: "This setting could not be saved. It will only apply to this link.",
+      onChange: fn(),
+    },
+  },
+}
+
+export const WithoutPublicLinks: Story = {
+  name: "Internal link for a Build without public links",
+  args: {
+    data: {
+      ...data,
+      buildOptions: [],
+      selectedBuild: undefined,
+      internalPath: "/repositories/2001/prototypes/1?build=1",
+    },
+  },
+}
+
+export const ViewerWithoutWriteAccess: Story = {
+  name: "Internal link for a viewer without write access",
+  args: {
+    data: {
+      ...data,
+      publicSharingEnabled: false,
+      canManage: false,
+      disabledLabel:
+        "Public share links can be viewed and created only by people with write access to this repository who signed in with GitHub.",
+    },
   },
 }
 

@@ -102,8 +102,11 @@ export function readZipArchive(archive: Buffer, limits: ZipArchiveLimits): ZipAr
     if (method !== 0 && method !== 8) {
       throw new ZipArchiveError("The package uses an unsupported compression method.")
     }
-    if (names.has(name)) throw new ZipArchiveError("The package contains duplicate file names.")
-    names.add(name)
+    // Names that differ only by case or Unicode form open the same file on many filesystems.
+    // Upper-then-lower casing folds pairs such as final and medial sigma that lowercasing misses.
+    const key = name.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC")
+    if (names.has(key)) throw new ZipArchiveError("The package contains duplicate file names.")
+    names.add(key)
     const maximumBytes = limits.maximumEntryBytes(name)
     if (size > maximumBytes) throw new ZipArchiveError(`${name} exceeds its size limit.`)
     totalBytes += size
@@ -117,11 +120,17 @@ export function readZipArchive(archive: Buffer, limits: ZipArchiveLimits): ZipAr
     ) {
       throw new ZipArchiveError(`${name} has an invalid local header.`)
     }
-    const dataStart =
-      localOffset +
-      30 +
-      archive.readUInt16LE(localOffset + 26) +
-      archive.readUInt16LE(localOffset + 28)
+    const localNameLength = archive.readUInt16LE(localOffset + 26)
+    // Other extractors may use the local name, so it must match the name this reader checked.
+    if (
+      localOffset + 30 + localNameLength > directoryOffset ||
+      !archive
+        .subarray(localOffset + 30, localOffset + 30 + localNameLength)
+        .equals(archive.subarray(nameEnd - nameLength, nameEnd))
+    ) {
+      throw new ZipArchiveError(`${name} has an invalid local header.`)
+    }
+    const dataStart = localOffset + 30 + localNameLength + archive.readUInt16LE(localOffset + 28)
     if (dataStart + compressedSize > directoryOffset) {
       throw new ZipArchiveError(`${name} extends beyond the package data.`)
     }

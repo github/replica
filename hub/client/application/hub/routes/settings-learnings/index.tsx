@@ -17,7 +17,7 @@ import {
 } from "@application/hub/learnings-contracts"
 import type { ProductActionResult } from "@application/hub/product-contracts/types"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
-import { ProductFormBoundary } from "@application/hub/screens/product-form-boundary"
+import { FormBoundary } from "@application/hub/form-boundary"
 import { settingsLearnings } from "@application/hub/view-models/settings-learnings"
 
 import { productActionError } from "../product-action-error"
@@ -253,7 +253,7 @@ function SettingsLearningsContent({
     void revalidator.revalidate()
   }, [result, revalidator])
   return (
-    <ProductFormBoundary
+    <FormBoundary
       busy={busy}
       error={!detail && result?.saved === false ? result.error : null}
       notice={result?.saved ? result.notice : null}
@@ -262,6 +262,6 @@ function SettingsLearningsContent({
       }}
     >
       <LearningsPage actionError={result?.saved === false ? result : null} data={page} />
-    </ProductFormBoundary>
+    </FormBoundary>
   )
 }

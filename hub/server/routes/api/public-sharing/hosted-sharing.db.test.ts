@@ -409,7 +409,7 @@ describe("hosted public sharing", () => {
       expect(handoff.hostname).toBe(`${target.build.id}.preview.example.net`)
       const authorized = await hub.preview(handoff)
       expect(authorized.status).toBe(303)
-      expect(authorized.cookie).toMatch(/^replica_share_preview=/)
+      expect(authorized.cookie).toMatch(/^__Host-replica_share_preview=/)
       const previewUrl = new URL("/", handoff)
       const saved = await hub.preview(previewUrl, authorized.cookie)
       expect(saved.status).toBe(200)

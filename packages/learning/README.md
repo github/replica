@@ -6,7 +6,7 @@ The design and its trade-offs are in [ADR 0001](../../docs/adr/0001-learning-ext
 
 ## What the first loop does
 
-The package turns feedback into guidance that a person approved. The feedback can be saved Hub review comments or, when you work alone, your own chats with a coding agent. Its CLI and providers work independently. The [new Hub](../../hub/README.md) captures complete repository review snapshots and runs the explicit learning loop through this command boundary.
+The package turns feedback into guidance that a person approved. The feedback can be saved Hub review comments or, when you work alone, your own chats with a coding agent. Its CLI and providers work independently. [Hub](../../hub/README.md) captures complete repository review snapshots and runs the explicit learning loop through this command boundary.
 
 1. A person records consent for named purposes, such as review and instruction.
 2. A host imports one complete snapshot of a repository's comments. Each review thread becomes an episode pinned to its prototype and to the Build the reviewer commented on.

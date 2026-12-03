@@ -1,6 +1,6 @@
 # Learning foundation
 
-Hub can persist one deployment-wide Copilot connection and run the host-neutral [`replica-learning`](../../packages/learning/README.md) command through a bounded process boundary. The repository Learnings API reads exact evidence, accepted guidance, recall previews, and persisted run history; records accept, edit, reject, and retire decisions; and queues explicit runs. Workers import complete review snapshots, label and consolidate them, and redact deleted comment text. Authenticated agent connections deliver accepted learnings and, with repository-specific consent, import Pick & Polish notes without storing chat messages.
+Hub can persist one deployment-wide Copilot connection and run the host-neutral [`replica-learning`](../../packages/learning/README.md) command through a bounded process boundary. The repository Learnings API reads exact evidence, accepted guidance, recall previews, and persisted run history; records accept, edit, reject, and retire decisions; and queues explicit runs. Workers import complete review snapshots, label and consolidate them, and redact deleted comment text. Authenticated agent connections deliver accepted learnings and, with repository-specific consent, import Pick & polish notes without storing chat messages.
 
 The package remains the authority for consent, purpose, evidence, approval, redaction, and learning lifecycle rules. Hub does not reimplement those rules.
 
@@ -10,7 +10,7 @@ Learning is available after the deployment has durable learning storage and a ve
 
 An operator configures a Copilot credential provider and restarts Hub and its workers. On Azure, run `npm run setup:post` and choose **Configure Learning consent** to decide whether a Hub administrator's next Copilot connection may consent to review-comment learning across repositories. The default is off. Connect or reconnect Copilot at `/settings/copilot` to record the administrator's consent. Turning the switch off immediately stops Hub from using deployment-wide consent, but does not erase the saved consent. Reconnect Copilot while the switch is off to clear it; if the switch is re-enabled before then, the saved consent becomes active again. Repository-specific consent remains in effect while deployment-wide consent is off. See [Copilot connection](copilot.md) for provider setup and authorization. Without a verified connection, Learnings stays visible but cannot run.
 
-Repository administrators can request the first run for a repository. That request records consent to use its review comments unless a Hub administrator already consented deployment-wide. Daily runs remain off unless `REPLICA_LEARNING_AUTOMATIC_RUNS=true` is configured. Repository administrators can turn review-comment learning off in **Learning settings**. They can separately allow Hub to learn from Pick & Polish notes; Hub stores only those notes, never the surrounding chat messages. Turning either repository setting off does not remove accepted Learnings.
+Repository administrators can request the first run for a repository. That request records consent to use its review comments unless a Hub administrator already consented deployment-wide. Daily runs remain off unless `REPLICA_LEARNING_AUTOMATIC_RUNS=true` is configured. Repository administrators can turn review-comment learning off in **Learning settings**. They can separately allow Hub to learn from Pick & polish notes; Hub stores only those notes, never the surrounding chat messages. Turning either repository setting off does not remove accepted Learnings.
 
 ## Copilot connection
 
@@ -79,7 +79,7 @@ For example, before accepting a rejected suggestion again, an administrator can 
 
 Only repository administrators see follow-up instructions that identify private exports.
 
-Repository administrators can open **Settings** in the page header to manage review-comment and Pick & Polish note consent. Notes are off until a repository administrator enables them. Connected agents then submit the notes; Hub imports only new notes under the repository's grant and marks the repository due for learning.
+Repository administrators can open **Settings** in the page header to manage review-comment and Pick & polish note consent. Notes are off until a repository administrator enables them. Connected agents then submit the notes; Hub imports only new notes under the repository's grant and marks the repository due for learning.
 
 Choose **Learnings** in the repository sidebar to see the current UTC year's activity above the list. Select a day to inspect its totals, or switch between comments analyzed, comments categorized, and suggestions. Members see this grid too; private run history and billing stay with repository administrators. In local learning mode the grid reads `.replica/learning/activity.jsonl`. It stays visible even before the first run.
 
@@ -125,7 +125,7 @@ The run endpoint requires a usable Copilot connection. When review imports are o
 
 Operators may opt in to automatic runs with `REPLICA_LEARNING_AUTOMATIC_RUNS=true`. One stable BullMQ schedule discovers due repositories daily at 02:00 UTC. Discovery is a no-op while the saved Copilot connection is unavailable, refused, or no longer owned by an administrator. A review is due when its thread activity differs from the last successful run that actually imported reviews. This comparison does not depend on timestamps: a review committed after capture remains due even if it assigned its timestamps earlier. Newly received notes and unfinished labels or suggestions also make a repository due. A capped run that included notes can continue with notes alone if review learning is now off.
 
-Discovery skips repositories without a GitHub ID and removed or disconnected repositories. Review-comment runs capture the normal complete snapshot before creating a run, so repository removal during discovery is skipped and later review drift becomes the same visible `snapshot_changed` run failure as an explicit request. When only Pick & Polish notes are due and review-comment consent is unavailable, Hub schedules note-only work without reading review comments or changing their last successful snapshot. Review-comment work remains due until separately consented. A repository whose latest automatic review-comment run found missing or ended consent stays out of automatic review-comment discovery until a newer explicit administrator run or a newer deployment-wide Copilot consent supersedes that failure; separately consented notes can still run. Turning review-comment learning off also stops future comment imports. The scheduler creates at most one active run per repository and dispatches at most 100 due repositories per sweep, ordered by their least recent run with never-run repositories first. A capture or run-creation failure for one repository is reported and does not block later repositories. Automatic jobs stay on the scheduled queue below maintenance-job priority. Before claiming one under the global learning execution lock, the processor defers to queued or recovered user-requested work on the on-demand queue.
+Discovery skips repositories without a GitHub ID and removed or disconnected repositories. Review-comment runs capture the normal complete snapshot before creating a run, so repository removal during discovery is skipped and later review drift becomes the same visible `snapshot_changed` run failure as an explicit request. When only Pick & polish notes are due and review-comment consent is unavailable, Hub schedules note-only work without reading review comments or changing their last successful snapshot. Review-comment work remains due until separately consented. A repository whose latest automatic review-comment run found missing or ended consent stays out of automatic review-comment discovery until a newer explicit administrator run or a newer deployment-wide Copilot consent supersedes that failure; separately consented notes can still run. Turning review-comment learning off also stops future comment imports. The scheduler creates at most one active run per repository and dispatches at most 100 due repositories per sweep, ordered by their least recent run with never-run repositories first. A capture or run-creation failure for one repository is reported and does not block later repositories. Automatic jobs stay on the scheduled queue below maintenance-job priority. Before claiming one under the global learning execution lock, the processor defers to queued or recovered user-requested work on the on-demand queue.
 
 The one-minute recovery sweep re-enqueues queued and interrupted running records on their original queue. Enqueue failures for newly discovered automatic runs are persisted as visible failed runs. Completed run records are retained for 90 days. Hub keeps the latest attempt and success for review-comment runs and note-only runs separately, so a newer note submission cannot erase the last review snapshot. Schedule setup uses one stable scheduler ID, so repeated setup updates the daily schedule instead of duplicating it.
 
@@ -149,11 +149,26 @@ The agent gets the same tools and instructions as `replica-learning mcp` in the 
 
 - `get_guidance`, `list_learnings`, and `get_learning` read only the repository's own accepted instruction learnings. A proposed learning links to its Learnings page, where a person decides.
 - `report_usage` records which learnings the agent says it applied in a commit. If `get_guidance` says screenshots are allowed, it can also send before and after PNGs as base64 data, not file paths. The authenticated request limit is 32 MB.
-- `submit_session` accepts only Pick & Polish notes. Hub stores the notes and the connected person's GitHub login, never the surrounding chat. A repository administrator must enable note learning in **Learning settings** first.
+- `submit_session` accepts only Pick & polish notes. Hub stores the notes and the connected person's GitHub login, never the surrounding chat. A repository administrator must enable note learning in **Learning settings** first.
 
 Every request acts for the person who approved the connection. Hub rechecks their sign-in, membership, provider, and repository access before and after each command, so ending the person's sessions or removing their access stops the agent too. Agent commands take the same lock as other learning work, so they run one at a time and an agent that arrives while Hub is busy is asked to try again. A connection works for any repository the person can read, which is why the list is kept per person. People review and revoke their agents on the same page, and an agent can give up its own access through `/revoke`. Approving and revoking write security audits.
 
-Tokens use the same lifetimes as Canvas connections. An approval request expires after 10 minutes. Access tokens last seven days, refresh tokens rotate on use, and a connection unused for 30 days ends. Hub stores only digests of codes and tokens. Every agent is a public OAuth client that relies on PKCE, because agents run on people's machines and cannot keep a secret.
+Tokens use the same lifetimes as Canvas connections. An approval request expires after 10 minutes. Access tokens last seven days, refresh tokens rotate on use, and a connection unused for 30 days ends. Hub stores only digests of codes and tokens.
+
+Every agent is a public OAuth client that relies on PKCE, because agents run on people's machines and cannot keep a secret. Authorization follows these rules:
+
+- When the agent trades its code for tokens, it must send the same redirect address it used to start authorization.
+- The approving browser session must still be active when the agent trades its code.
+- A refresh token works only while the person's Hub access holds. A refused refresh leaves the connection unchanged.
+- Hub checks stored redirect addresses again before using them, so a client registered under an older policy cannot authorize with a disallowed address.
+
+An agent can register these redirect addresses, none with a fragment:
+
+- HTTPS addresses.
+- Loopback HTTP addresses on `127.0.0.1`, `[::1]`, or `localhost`.
+- Addresses using the GitHub Copilot app's `github-app:` scheme or Cursor's `cursor:` scheme.
+
+VS Code and the Copilot CLI register loopback addresses, and VS Code also registers its `vscode.dev` HTTPS redirects.
 
 An unapproved agent has 10 minutes after registration to start authorization. An approval already in progress keeps its own deadline; opening another approval page does not renew the registration. Hub allows at most 100 pending registrations within its 10,000-client total. A pending registration counts until a person approves it or Hub reclaims it. A new registration clears expired unused clients and, after 30 days, old clients with no live authorization or connection. An active connection is not evicted to make room.
 
@@ -178,7 +193,7 @@ If a report arrives before the Build succeeds, Hub waits up to 30 days after the
 
 ## Automated evaluations
 
-For example, a Hub administrator sets a shared monthly budget of 100 credits, and a repository administrator opens **Learnings → Settings** and turns on **Evaluate** for their repository. Neither action enables learning from review comments or Pick & Polish notes. Those source settings remain independent; Hub does not grant consent to evaluate chats.
+For example, a Hub administrator sets a shared monthly budget of 100 credits, and a repository administrator opens **Learnings → Settings** and turns on **Evaluate** for their repository. Neither action enables learning from review comments or Pick & polish notes. Those source settings remain independent; Hub does not grant consent to evaluate chats.
 
 Only a Hub administrator can change the shared budget (0 to 1,000,000 credits). Hub counts score attempts and suggested-update checks finished in the current UTC month. Zero or an exhausted budget pauses evaluations before the next paid attempt; the last attempt can take spending over the limit. Only a repository administrator can enable evaluations or allow screenshots. Allowing screenshots requires evaluations and private artifact storage for uploads. Turning off screenshots or evaluations hides those images immediately; background jobs remove their stored copies. Turning screenshots back on creates a new grant, not access to old images.
 

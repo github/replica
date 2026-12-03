@@ -27,6 +27,7 @@ const userResponseSchema = z.looseObject({
   name: z.string().nullable().optional(),
 })
 const providerRequestTimeoutMs = 10_000
+const tokenRevocationTimeoutMs = 5_000
 
 export function createGitHubUserAuthenticationAdapter(
   input: CreateGitHubUserAuthenticationAdapterInput,
@@ -49,6 +50,36 @@ export function createGitHubUserAuthenticationAdapter(
     throw new Error("GitHub App installation ID must be a positive integer.")
   }
   const request = input.fetch ?? globalThis.fetch
+
+  // Hub keeps no GitHub user token after sign-in, so a failed revocation must not deny access.
+  async function revokeUserToken(accessToken: string) {
+    let status: number | null = null
+    try {
+      const response = await request(
+        `https://api.github.com/applications/${encodeURIComponent(configuration.clientId)}/token`,
+        {
+          method: "DELETE",
+          headers: {
+            accept: "application/vnd.github+json",
+            authorization: [
+              "Basic",
+              Buffer.from(`${configuration.clientId}:${input.clientSecret}`).toString("base64"),
+            ].join(" "),
+            "content-type": "application/json",
+            "x-github-api-version": "2022-11-28",
+          },
+          body: JSON.stringify({ access_token: accessToken }),
+          redirect: "error",
+          signal: AbortSignal.timeout(tokenRevocationTimeoutMs),
+        },
+      )
+      if (response.ok) return
+      status = response.status
+    } catch {
+      // A network failure has no status; the warning below still reports it without the token.
+    }
+    input.logger?.warn({ status }, "GitHub user token revocation failed")
+  }
 
   async function repositoryAccessEvidence(installationId: number, accessToken: string) {
     const repositoryAccess = await listReadableInstallationRepositories(
@@ -120,31 +151,35 @@ export function createGitHubUserAuthenticationAdapter(
       if (!tokenResponse.ok) throw new GitHubProviderRequestError()
       const token = tokenResponseSchema.parse(await tokenResponse.json())
 
-      const userResponse = await requestGitHubUser(
-        request,
-        configuration.userEndpoint,
-        token.access_token,
-      )
-      if (!userResponse.ok) throw new GitHubProviderRequestError()
-      const user = userResponseSchema.parse(await userResponse.json())
+      try {
+        const userResponse = await requestGitHubUser(
+          request,
+          configuration.userEndpoint,
+          token.access_token,
+        )
+        if (!userResponse.ok) throw new GitHubProviderRequestError()
+        const user = userResponseSchema.parse(await userResponse.json())
 
-      return {
-        identity: {
-          provider: "github",
-          issuer: "https://github.com",
-          subject: String(user.id),
-        },
-        ...(user.login
-          ? {
-              profile: {
-                login: user.login,
-                name: user.name?.trim().slice(0, 200) || null,
-              },
-            }
-          : {}),
-        ...(input.installationId === undefined || identityOnly
-          ? {}
-          : await repositoryAccessEvidence(input.installationId, token.access_token)),
+        return {
+          identity: {
+            provider: "github",
+            issuer: "https://github.com",
+            subject: String(user.id),
+          },
+          ...(user.login
+            ? {
+                profile: {
+                  login: user.login,
+                  name: user.name?.trim().slice(0, 200) || null,
+                },
+              }
+            : {}),
+          ...(input.installationId === undefined || identityOnly
+            ? {}
+            : await repositoryAccessEvidence(input.installationId, token.access_token)),
+        }
+      } finally {
+        await revokeUserToken(token.access_token)
       }
     },
   }

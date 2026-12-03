@@ -402,4 +402,21 @@ describe("completeAuthenticationProof()", () => {
     expect(scoped.resolveOrCreateIdentity).not.toHaveBeenCalled()
     expect(scoped.writeDenialAudit).toHaveBeenCalledWith("provider_failed")
   })
+
+  it.each([
+    ["attempt_invalid", "invalid_or_expired"],
+    ["configuration_changed", "configuration_changed"],
+    ["provider_failed", "provider_failed"],
+    ["verification_state_invalid", "verification_state_invalid"],
+  ] as const)(
+    "audits an identity resolution %s denial with its own reason",
+    async (code, reason) => {
+      const scoped = dependencies()
+      const denial = new AuthenticationProofError(code, "Identity resolution was denied.")
+      scoped.resolveOrCreateIdentity.mockRejectedValueOnce(denial)
+
+      await expect(completeAuthenticationProof(input, scoped)).rejects.toBe(denial)
+      expect(scoped.writeDenialAudit).toHaveBeenCalledExactlyOnceWith(reason)
+    },
+  )
 })

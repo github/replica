@@ -4,6 +4,7 @@ export interface ReadBuildPreviewFileInput {
   acceptsHtml: boolean
   buildId: string
   distOnly?: boolean
+  ifNoneMatch?: string
   reportMount?: boolean
   requestPath: string
 }
@@ -20,9 +21,12 @@ export interface ReadBuildPreviewFileDependencies {
 export type BuildPreviewFileResult =
   | { status: "not-found" }
   | { status: "unavailable" }
+  | { status: "not-modified"; contentType: string; etag: string }
   | {
       status: "ok"
       bytes: Uint8Array
       contentType: string
+      /** Set for files served unchanged; injected HTML is tagged from its bytes by the caller. */
+      etag?: string
       html: boolean
     }

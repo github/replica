@@ -62,13 +62,21 @@ export async function prepareBuildOutput(root, outputDirectory, destination, bas
   await mkdir(output, { recursive: true })
   await cp(source, path.join(output, "dist"), { recursive: true, verbatimSymlinks: true })
   if (base !== "/") {
-    await writeFile(
-      path.join(output, "dist", "replica-preview-base.json"),
-      JSON.stringify({ basePath: base }),
-      {
-        flag: "wx",
-      },
-    )
+    try {
+      await writeFile(
+        path.join(output, "dist", "replica-preview-base.json"),
+        JSON.stringify({ basePath: base }),
+        { flag: "wx" },
+      )
+    } catch (error) {
+      if (error.code === "EEXIST") {
+        throw new Error(
+          "replica-preview-base.json is reserved for Replica preview metadata. Remove it from the application output.",
+          { cause: error },
+        )
+      }
+      throw error
+    }
   }
   return validateBuildOutput(output)
 }

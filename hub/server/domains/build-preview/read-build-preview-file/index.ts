@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto"
+
 import { contentTypeForBuildPath } from "../../build-artifacts/content-type-for-build-path/index.ts"
 import { normalizeBuildArtifactPath } from "../../build-artifacts/normalize-build-artifact-path/index.ts"
+import { matchesIfNoneMatch } from "../../../utils/matches-if-none-match/index.ts"
 import { readPrivatePreviewAddress } from "../../../utils/read-private-preview-address/index.ts"
 import { privatePreviewManifestPath } from "../../private-preview/types.ts"
 import { declaresPreviewMount } from "../declares-preview-mount/index.ts"
@@ -117,6 +120,19 @@ export async function readBuildPreviewFile(
   }
   if (!artifact) return { status: "not-found" }
 
+  const contentType = contentTypeForBuildPath(path)
+  const html = contentType.startsWith("text/html")
+  // Storage writes are create-only, so a key always names the same bytes. Hashing it keeps the
+  // key private and lets a revalidation skip the storage read and its byte reservation.
+  const etag = html
+    ? undefined
+    : `"${createHash("sha256").update(artifact.storageKey).digest("base64url")}"`
+  if (etag && matchesIfNoneMatch(input.ifNoneMatch, etag)) {
+    return { status: "not-modified", contentType, etag }
+  }
+
+  // The release is discarded because these bytes are returned to the caller. The serve route's
+  // trackResponseReservations() releases this reservation after the response finishes or closes.
   if (dependencies.reserveBytes?.(artifact.byteLength) === null) {
     return { status: "unavailable" }
   }
@@ -126,14 +142,13 @@ export async function readBuildPreviewFile(
   }
   if (stored.bytes.byteLength > artifact.byteLength) return { status: "unavailable" }
 
-  const contentType = contentTypeForBuildPath(path)
-  const html = contentType.startsWith("text/html")
   return {
     status: "ok",
     bytes: html
       ? injectPreviewBridge(stored.bytes, input.reportMount ? (mount ?? null) : undefined)
       : stored.bytes,
     contentType,
+    ...(etag ? { etag } : {}),
     html,
   }
 }

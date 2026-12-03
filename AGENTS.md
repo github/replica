@@ -1,6 +1,6 @@
 # Working on Replica
 
-Replica contains Hub, a copyable prototype starter, the Copilot canvas extension, and the shared prototype build action. Local prototyping works without Hub. The rebuilt Hub on `build/hub/new` supports configured sign-in, Build import and previews, reviews, and deployment, but it still awaits integration into `main`.
+Replica contains Hub, a copyable prototype starter, the Copilot canvas extension, and the shared prototype build action. Local prototyping works without Hub. Hub supports configured sign-in, Build import and previews, reviews, and deployment.
 
 ## Start here
 
@@ -34,7 +34,7 @@ Follow the [commit and PR conventions](CONTRIBUTING.md#commits-and-pull-requests
 - `actions/build/` owns the artifact contract between prototype repositories and Hub.
 - `packages/learning/` owns the learning contracts, the memory provider and consolidator interfaces, the reference providers and consolidators, the conformance suite, and the `replica-learning` command. It is private repository source with no release yet. Read its `README.md` and [ADR 0001](docs/adr/0001-learning-extension-architecture.md) before changing it.
 
-The new Hub has one protected manual workflow for a named non-production Azure installation. That workflow deploys Hub; prototype publishing uses each repository's existing build workflow and Hub's Build import. Replica does not provide a general release or managed hosting service. The starter follows `main` and has no separate release process. Start a new agent session after copying the starter so its local skills are discovered.
+Hub has one protected manual workflow for a named non-production Azure installation. That workflow deploys Hub; prototype publishing uses each repository's existing build workflow and Hub's Build import. Replica does not provide a general release or managed hosting service. The starter follows `main` and has no separate release process. Start a new agent session after copying the starter so its local skills are discovered.
 
 For requests to create a prototype repository or set up an existing repository for prototyping, read [prototype repository setup](docs/prototype-repository-setup.md) before acting. It owns target selection, starter installation, the fresh-session handoff, and the path from local preview to optional guidance, a team baseline, or Hub. On native Windows, follow its Git Bash instructions for starter creation.
 

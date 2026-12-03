@@ -1,10 +1,10 @@
 # Hub documentation
 
-Hub is being rebuilt on `build/hub/new` before integration into `main`. The [Hub overview](../README.md) distinguishes local development, configured hosted capabilities, opt-in services, and current limits.
+The [Hub overview](../README.md) distinguishes local development, configured hosted capabilities, opt-in services, and current limits.
 
 - [Architecture](architecture.md): accepted stack, boundaries, and non-goals.
 - [Routed frontend](frontend.md): connected routes, API contracts, and the signed-in workspace.
-- [Rails conversion route map](frontend.md#rails-conversion-route-map): Rails page URLs, current React Router destinations, and compatibility redirects.
+- [Route map](frontend.md#route-map): page URLs and compatibility redirects.
 - [Code architecture conventions](backend-architecture.md): repositories, integrations, utilities, and domains.
 - [Coding conventions](coding-conventions.md): frontend layers and interface rules.
 - [Development](development.md): local API and frontend setup.

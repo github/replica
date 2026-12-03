@@ -30,11 +30,11 @@ export const shareCopy = {
     { value: "never", label: "Never" },
   ],
   create: "Create share link",
-  creating: "Working...",
+  creating: "Working…",
   active: "Active share links",
   empty: "Create a link when someone needs signed-out access.",
   emptyHeading: "No active share links",
-  loading: "Loading share links...",
+  loading: "Loading share links…",
   refresh: "Refresh links",
   authorize: "Verify with GitHub",
   authorizationRetry:
@@ -44,7 +44,7 @@ export const shareCopy = {
   noBuildHeading: "No successful Build",
   build: (number: number) => `Build ${number}`,
   buildDetails: (commit: string, author: string, published: string) =>
-    `Commit: ${commit}\nAuthor: @${author}\nPublished: ${published}`,
+    `Commit: ${commit}\nCommitted by: @${author}\nPublished: ${published}`,
   denied: "Managing public share links requires current write access to this repository.",
   disabled:
     "Public sharing is disabled for this Hub. A Hub administrator must explicitly enable it. Previously revoked links never return.",

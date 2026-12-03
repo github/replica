@@ -12,6 +12,6 @@ export async function recordGitHubWebhookRedeliveryAttempt(
 ): Promise<void> {
   await database.gitHubWebhookRedelivery.updateMany({
     data: { failureCode, retryAt, state: "waiting" },
-    where: { attempts, id, state: "requesting" },
+    where: { attempts, id, reservationId: null, state: "requesting" },
   })
 }

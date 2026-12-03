@@ -4,6 +4,7 @@ export interface LocalReplicaBuildInput {
   actionRoot: string
   temporaryRoot: string
   executionTimeoutMs: number
+  onCleanupError: (error: unknown) => void
 }
 
 export interface LocalReplicaBuildResult {

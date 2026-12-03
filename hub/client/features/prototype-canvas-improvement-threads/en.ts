@@ -16,7 +16,7 @@ export const copy = {
   ready: "Ready to review",
   openStatus: "Open",
   changedIdentity:
-    "The prototype branch or author changed. Close this dialog and reload before making changes.",
+    "The prototype branch or user changed. Close this dialog and reload before making changes.",
   targetUnavailable:
     "The saved target is not visible on this page. The conversation is shown beside the preview.",
   removed:

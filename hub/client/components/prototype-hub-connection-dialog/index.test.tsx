@@ -73,7 +73,7 @@ it("keeps approval and copy controls in the dialog without URL fields when brows
   )
   expect(onConnect).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Approval link copied" }))
-  await screen.findByText(/Copy the Connect to the hub link manually/)
+  await screen.findByText(/Copy the Connect to the Hub link manually/)
   approvalLink.addEventListener("click", (event) => event.preventDefault(), { once: true })
   fireEvent.click(approvalLink)
   expect(onConnect).not.toHaveBeenCalled()
@@ -130,7 +130,7 @@ it("shows the effective URL as a link and focuses its current value on Edit", ()
   )
   expect(
     screen.getByText(
-      "Connecting to the hub lets you share the prototype with others and enables commenting.",
+      "Connecting to the Hub lets you share the prototype with others and enables commenting.",
     ),
   ).toBeInTheDocument()
   expect(screen.queryByText(/One approval connects|Your browser will open/)).not.toBeInTheDocument()
@@ -295,7 +295,7 @@ it("hides URL configuration while opening the browser and restores it after an e
   expect(screen.queryByRole("link")).not.toBeInTheDocument()
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Edit Hub URL" })).not.toBeInTheDocument()
-  expect(screen.getByRole("button", { name: "Opening browser..." })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Opening browser…" })).toBeDisabled()
   view.rerender(
     <ThemeProvider>
       <HubConnectionDialog
