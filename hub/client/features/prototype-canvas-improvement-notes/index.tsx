@@ -241,6 +241,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
                 size="small"
                 variant="secondary"
                 className="canvas-toolbar-compact-button"
+                aria-label={copy.annotate}
                 aria-keyshortcuts="S"
                 leadingVisual={<CrosshairsIcon />}
                 aria-pressed={annotating || capturingSource}

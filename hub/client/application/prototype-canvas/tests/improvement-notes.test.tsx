@@ -1020,8 +1020,9 @@ describe("App()", () => {
     fireEvent.click(composer.getByRole("button", { name: copy.save }))
     expect(saved.notes).toHaveLength(1)
     post.mockClear()
-    await act(async () => {
+    await act(() => {
       finishFix(Response.json({ error: "Fix could not start." }, { status: 409 }))
+      return Promise.resolve()
     })
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
@@ -1165,8 +1166,9 @@ describe("App()", () => {
     fireEvent.click(picker)
     fireEvent.click(picker)
     await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
-    await act(async () => {
+    await act(() => {
       captures.get(1)?.(Response.json({ error: "Cancelled capture failed." }, { status: 409 }))
+      return Promise.resolve()
     })
 
     receive(frame, { type: "replica:canvas:selected", anchor })
@@ -1188,8 +1190,9 @@ describe("App()", () => {
     receive(frame, { type: "replica:canvas:selected", anchor: secondary })
     expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument()
 
-    await act(async () => {
+    await act(() => {
       captures.get(3)?.(Response.json({ identity: "notes", sourceId: "fresh-source" }))
+      return Promise.resolve()
     })
     ready()
     await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))

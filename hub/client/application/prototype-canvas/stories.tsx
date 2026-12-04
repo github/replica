@@ -484,7 +484,7 @@ export const CommentsAndPickAndPolish: Story = {
   render: (args) => (
     <PublicationDemo
       {...args}
-      prototypeUrl={new URL("/prototype-preview/index.html", window.location.href).href}
+      prototypeUrl={new URL("/prototype-preview/canvas-comments.html", window.location.href).href}
     />
   ),
   play: async ({ canvas }) => {
@@ -553,6 +553,7 @@ export const PickAndPolishComposer: Story = {
     await userEvent.click(picker)
     const target = canvasElement.querySelector("iframe")?.contentDocument?.querySelector("button")
     if (!target) throw new Error("The preview save action is unavailable.")
+    await waitFor(() => expect(target).toHaveAttribute("data-selection-active", "true"))
     await userEvent.click(target)
     await canvas.findByRole("dialog", { name: "Add improvement note" })
     await userEvent.type(
