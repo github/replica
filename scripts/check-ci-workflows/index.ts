@@ -28,7 +28,7 @@ export function checkWorkflows(root: string): void {
   const workflow = (name: string): Workflow =>
     parse(readFileSync(resolve(root, `.github/workflows/${name}.yml`), "utf8")) as Workflow
   for (const [name, ids] of [
-    ["hub-ci", ["changes", "check", "integration"]],
+    ["hub-ci", ["changes", "check", "integration", "windows-credentials"]],
     ["actions-ci", ["test", "publish", "screenshots"]],
     ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
@@ -194,6 +194,16 @@ export function checkWorkflows(root: string): void {
       `Hub integration must run ${command}`,
     )
   }
+  const windowsCredentials = hub["windows-credentials"]
+  assert.equal(
+    windowsCredentials["runs-on"],
+    "windows-latest",
+    "Canvas credential tests need a native Windows runner",
+  )
+  assert(
+    windowsCredentials.steps?.some((step) => step.run === "npm run extension:test:windows"),
+    "Windows CI must run the focused Canvas credential tests",
+  )
   const actionJobs = workflow("actions-ci").jobs
   const publishSteps = actionJobs.publish.steps
   const screenshotSteps = actionJobs.screenshots.steps

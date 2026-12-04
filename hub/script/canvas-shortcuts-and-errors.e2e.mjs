@@ -25,11 +25,9 @@ const prototypeHtml = `<!doctype html>
     <button id="more" onclick="toggleMenu()">More</button>
     <script>
       window.addEventListener("message", ({ source, data }) => {
-        if (
-          source === window.parent &&
-          data?.type === "replica:canvas:request-ready" &&
-          typeof data.commentShortcut === "boolean"
-        ) document.documentElement.dataset.commentShortcut = String(data.commentShortcut)
+        if (source !== window.parent || data?.type !== "replica:canvas:request-ready") return
+        for (const key of ["commentShortcut", "selectionShortcut"])
+          if (typeof data[key] === "boolean") document.documentElement.dataset[key] = String(data[key])
       })
       function toggleMenu() {
         const current = document.getElementById("project-menu")
@@ -216,9 +214,12 @@ describe("Canvas keyboard shortcuts", () => {
         await commentShortcutReady.waitFor()
         await press(origin, "c")
         await ui.cancelComment.waitFor()
+        // The preview handles Escape only after it starts selecting.
+        await canvas.preview.locator("[data-replica-canvas-bridge]").first().waitFor()
         setPhase("Escape cancels selection inside the preview")
         await press(origin, "Escape")
         await ui.addComment.waitFor()
+        await canvas.preview.locator('html[data-selection-shortcut="true"]').waitFor()
         await press(origin, "s")
         await expect.poll(() => ui.pick.getAttribute("aria-pressed")).toBe("true")
         // Source capture finishes before the preview starts selecting.

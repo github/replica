@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
@@ -22,6 +22,14 @@ vi.mock("@utils/is-annotation-shortcut", async (importOriginal) => {
       return actual.isAnnotationShortcut(asTrustedKeyboardEvent(event), shortcut, shiftKey)
     },
   }
+})
+
+// Load the canvas's lazy review surfaces once so the first test's limit covers behavior, not imports.
+beforeAll(async () => {
+  await Promise.all([
+    import("@features/prototype-canvas-improvement-notes"),
+    import("@features/prototype-canvas-thread-sample"),
+  ])
 })
 
 afterEach(() => {
@@ -146,7 +154,6 @@ function previewBridge() {
 
 describe("App()", () => {
   it("keeps both review surfaces available and resolves only the active surface's saved pins", async () => {
-    await import("@features/prototype-canvas-improvement-notes")
     const { fetch, note, saved } = reviewFixture()
     const view = render(
       <App
