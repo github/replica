@@ -41,13 +41,12 @@ export interface WorkspaceNavData extends WorkspaceAccountData {
     | "admins"
     | "sharing"
     | "sessions"
-    | "github"
     | "copilot"
   repository?: RepositoryNavigationContext | null
   repositoriesLabel?: string
   repositoriesPath?: string
   administrationLinks?: Array<{
-    section: "admins" | "sharing" | "sessions" | "github" | "copilot"
+    section: "admins" | "sharing" | "sessions" | "copilot"
     label: string
     path: string
   }>
