@@ -92,7 +92,7 @@ Terraform keeps its three deployment grants on the principal that first created 
 | State resource group `<installation>-state` | Contributor | Reapplying versioning and soft-delete settings |
 | Foundation resource group `<installation>-foundation` | Owner, or Contributor plus Role Based Access Control Administrator | Terraform reconciliation of the registry and vault, and grants to individual secrets and the registry |
 | Key Vault `replica-<hash>` | Key Vault Secrets Officer | Reading database URL references and creating named secrets |
-| Container registry `replicahub<hash>` | AcrPush | Publishing the Hub image |
+| Container registry `replicahub<hash>` | AcrPush | Publishing the Hub image from this machine with `--local-image-build`. Building it in Azure uses ACR Tasks, which the foundation group role above already allows. |
 | App resource group | Owner, or Contributor plus Role Based Access Control Administrator | Terraform-managed apps, jobs and workload grants |
 | Installation storage account `<installation without dashes>hub` | Storage Blob Data Contributor | Release lease and Terraform's `deployment.lock` |
 | Reader resource group `<installation>-preview`, when it exists | Owner, or Contributor plus Role Based Access Control Administrator | Reader app and its grants, whatever the saved choice |

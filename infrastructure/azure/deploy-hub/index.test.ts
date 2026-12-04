@@ -283,6 +283,70 @@ describe("deployHub()", () => {
     assert.equal(completion.mock.callCount(), 1)
   })
 
+  const dropped = (message: string) =>
+    Object.assign(new Error(message), {
+      status: 1,
+      stderr: "ERROR: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))\nTraceback (most recent call last):\n  File \"/opt/az/lib/http/client.py\", line 403, in _read_status\n",
+    })
+
+  it("retries a read of the Hub app after the connection closed without a response", async () => {
+    const { args, events } = installationScenario({
+      commandFailure: { args: ["containerapp", "show"], error: dropped("synthetic dropped read") },
+    })
+    const warnings: unknown[][] = []
+    mock.method(console, "warn", (...args: unknown[]) => warnings.push(args))
+    const completion = mock.method(console, "log", () => undefined)
+
+    await deployHub(args, { retryDelays: [0] })
+
+    assert.equal(completion.mock.callCount(), 1)
+    assert.match(String(warnings[0]), /Inspect the deployed Hub app hit a transient network error.*retry 1 of 1/)
+    assert.ok(!inspect(warnings).includes("test-hub"))
+    assert.ok(events.filter((event) => event.slice(0, 3).join(" ") === "az containerapp show").length >= 2)
+  })
+
+  it("does not retry a denied read or a job start", async () => {
+    for (const [failing, error] of [
+      [["containerapp", "show"], Object.assign(new Error("denied"), { status: 1, stderr: "ERROR: (AuthorizationFailed) The client does not have authorization. Connection aborted." })],
+      [["containerapp", "job", "start"], dropped("synthetic dropped start")],
+    ] as const) {
+      const { args, events } = installationScenario({ commandFailure: { args: [...failing], error } })
+      mock.method(console, "error", () => undefined)
+
+      await assert.rejects(deployHub(args, { retryDelays: [0] }), /Azure command failed/)
+
+      const matching = events.filter((event) => failing.every((word, index) => event[index + 1] === word))
+      assert.equal(matching.length, 1)
+      mock.restoreAll()
+    }
+  })
+
+  it("releases only its own state lock when the connection reset after a plan finished, then plans again", async () => {
+    const lockId = "6b2c1e4f-2a3b-4c5d-8e9f-0a1b2c3d4e5f"
+    const { args, events } = installationScenario({
+      commandFailure: {
+        args: [`-chdir=${terraformRoot}`, "plan"],
+        error: Object.assign(new Error("synthetic unlock failure"), {
+          status: 1,
+          stderr: `Error: Error releasing the state lock\n\nError message: Delete "https://state.blob.core.windows.net/terraform/hub/app.tfstate?comp=lease": HTTP response was nil; connection may have been reset\nLock Info:\n  ID:        ${lockId}\n  Operation: OperationTypePlan\n`,
+        }),
+      },
+    })
+    const backend = resolve(fixtureDirectory, "backend.hcl")
+    writeFileSync(backend, 'storage_account_name = "replicastate1a2b"\ncontainer_name = "terraform"\nkey = "hub/app.tfstate"\n')
+    args[args.indexOf("--backend") + 1] = backend
+    mock.method(console, "warn", () => undefined)
+    const completion = mock.method(console, "log", () => undefined)
+
+    await deployHub(args, { retryDelays: [0] })
+
+    const release = events.find((event) => event.includes(lockId))!
+    assert.deepEqual(release.slice(0, 5), ["az", "storage", "blob", "lease", "release"])
+    assert.equal(release[release.indexOf("--blob-name") + 1], "hub/app.tfstate")
+    assert.equal(events.filter((event) => event[0] === "terraform" && event[2] === "plan").length, 3)
+    assert.equal(completion.mock.callCount(), 1)
+  })
+
   it("does not rerun Terraform for a lock held by another run and explains how to restore the stopped Hub", async () => {
     const { args, events } = installationScenario({
       commandFailure: {

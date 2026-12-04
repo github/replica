@@ -104,6 +104,11 @@ export async function findMissingAccess(context: Pick<AzureInstallation, "azure"
       role: appRole,
       actions: [
         "Microsoft.ContainerRegistry/registries/write",
+        // Building the Hub image in the registry.
+        "Microsoft.ContainerRegistry/registries/scheduleRun/action",
+        "Microsoft.ContainerRegistry/registries/listBuildSourceUploadUrl/action",
+        "Microsoft.ContainerRegistry/registries/runs/read",
+        "Microsoft.ContainerRegistry/registries/runs/listLogSasUrl/action",
         "Microsoft.KeyVault/vaults/write",
         "Microsoft.Authorization/roleAssignments/write",
       ],

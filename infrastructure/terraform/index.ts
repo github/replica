@@ -1,11 +1,18 @@
 import { createHash, randomUUID } from "node:crypto"
-import { rm } from "node:fs/promises"
+import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 
 import type { InstallerUI, RunCommand } from "../installer/types.ts"
 import { CommandExecutionError } from "../installer/command/index.ts"
 import { transientLockFailure } from "../installer/command/transient-lock-failure/index.ts"
+import { transientFailure } from "../installer/command/transient-failure/index.ts"
+import {
+  leaseAlreadyReleased,
+  ownLockLeft,
+  releaseLeaseArgs,
+  stateBlob,
+} from "../installer/command/own-lock-left/index.ts"
 import { promptForRecovery } from "../installer/prompt-for-recovery/index.ts"
 import { privateDirectory } from "../installer/private-files/index.ts"
 import { applyOutcomes, type ApplyOutcome } from "./apply-outcomes/index.ts"
@@ -88,11 +95,36 @@ export function terraformModule({
   }
   // Terraform takes the state lock before it reads or changes anything, so the same command can run again.
   // An apply rechecks the caller's leases and state guards first, since they may have changed during the wait.
+  let backendFile: string | undefined
+  // Releases the state blob's lease that this run's Terraform took, by its lock ID. Returns false when that isn't possible.
+  const releaseOwnLock = async (id: string): Promise<boolean> => {
+    const blob = backendFile && stateBlob(await readFile(backendFile, "utf8"))
+    if (!blob) return false
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await run("az", releaseLeaseArgs(blob, id), { recoverable: true, ...(signal && { signal }) })
+        return true
+      } catch (error) {
+        if (leaseAlreadyReleased(error)) return true
+        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientFailure(error)) return false
+        await delay(lockRetryDelays[attempt]!, undefined, signal && { signal })
+      }
+    }
+  }
   const locking = async (args: string[]) => {
     for (let attempt = 0; ; attempt++) {
       try {
         return await command(args)
       } catch (error) {
+        const own = attempt < lockRetryDelays.length && !signal?.aborted ? ownLockLeft(error) : undefined
+        if (own && (await releaseOwnLock(own))) {
+          // Only the lock release failed: an apply finished and saved state, and a plan can simply run again.
+          ui.status(
+            `Terraform finished, but the connection to state storage failed while it released its state lock. Setup released that lock itself${args[0] === "apply" ? "; the changes were applied." : " and is planning again."}`,
+          )
+          if (args[0] === "apply") return ""
+          continue
+        }
         if (attempt >= lockRetryDelays.length || signal?.aborted || !transientLockFailure(error)) throw error
         const wait = lockRetryDelays[attempt]!
         ui.status(
@@ -121,6 +153,7 @@ export function terraformModule({
   }
   return {
     async init(backend: string) {
+      backendFile = backend
       await privateDirectory(dataDirectory)
       while (true) {
         try {

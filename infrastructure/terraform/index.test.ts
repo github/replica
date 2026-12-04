@@ -278,6 +278,53 @@ describe("Terraform module", () => {
     expect(test.events.filter((event) => event === "apply")).toHaveLength(1)
   })
 
+  const lockId = "6b2c1e4f-2a3b-4c5d-8e9f-0a1b2c3d4e5f"
+  const unlockReset = new CommandExecutionError(
+    "Plan Terraform changes failed (exit code 1).",
+    false,
+    1,
+    `Error: Error releasing the state lock\n\nError message: Delete "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": HTTP response was nil; connection may have been reset\nLock Info:\n  ID:        ${lockId}\n  Operation: OperationTypePlan`,
+  )
+  const initialized = async (test: Awaited<ReturnType<typeof scenario>>) => {
+    const backend = path.join(test.directory, "app-backend.hcl")
+    await writeFile(backend, 'storage_account_name = "replicastate1a2b"\ncontainer_name = "terraform"\nkey = "hub/app.tfstate"\n')
+    await test.module.init(backend)
+    test.events.length = 0
+  }
+
+  it.each(["plan", "apply"] as const)(
+    "releases only its own state lock when the connection reset after %s finished",
+    async (operation) => {
+      const test = await scenario({ preapproved: true, failure: operation, failureCount: 1, error: unlockReset })
+      await initialized(test)
+
+      await test.module.apply(path.join(test.directory, "installation.tfvars"))
+
+      const release = test.calls.find(({ executable }) => executable === "az")!.args
+      expect(release.slice(0, 4)).toEqual(["storage", "blob", "lease", "release"])
+      expect(release[release.indexOf("--lease-id") + 1]).toBe(lockId)
+      expect(release[release.indexOf("--blob-name") + 1]).toBe("hub/app.tfstate")
+      expect(test.events).toEqual(
+        operation === "plan" ? ["plan", "blob", "plan", "show", "apply"] : ["plan", "show", "apply", "blob"],
+      )
+    },
+  )
+
+  it("leaves a lease it can't prove is its own and reports the original failure", async () => {
+    const test = await scenario({ preapproved: true, failure: "plan", failureCount: 1, error: unlockReset })
+    await initialized(test)
+    const run = test.run.getMockImplementation()!
+    test.run.mockImplementation(async (executable, args, options) => {
+      if (executable === "az")
+        throw new CommandExecutionError("Release the deployment lease failed.", false, 1, "ERROR: LeaseIdMismatchWithLeaseOperation")
+      return run(executable, args, options)
+    })
+
+    await expect(test.module.apply(path.join(test.directory, "installation.tfvars"))).rejects.toBe(unlockReset)
+
+    expect(test.events.filter((event) => event === "plan")).toHaveLength(1)
+  })
+
   it("stops after three lock retries", async () => {
     fakeRetryTimers()
     const error = lockFailure('Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": EOF')
