@@ -125,6 +125,10 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     collapsedGroups: {},
   })
   const [hubOpen, setHubOpen] = useState(false)
+  const [reviewSurface, setReviewSurface] = useState<"comments" | "improvements">("comments")
+  const [commentInteraction, setCommentInteraction] = useState(false)
+  const [improvementInteraction, setImprovementInteraction] = useState(false)
+  const activateComments = useCallback(() => setReviewSurface("comments"), [])
   const [improvementControls, setImprovementControls] = useState<HTMLDivElement | null>(null)
   const [buildDetailsOpen, setBuildDetailsOpen] = useState(false)
   const closeHub = useCallback(() => {
@@ -340,6 +344,10 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
             publishPreference={publishPreference}
             open={hubOpen}
             onClose={closeHub}
+            active={reviewSurface === "comments"}
+            onActivate={activateComments}
+            selectionDisabled={improvementInteraction}
+            onInteractionChange={setCommentInteraction}
           />
 
           {config.improvementThreadsSample ? (
@@ -362,7 +370,13 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
                   prototypeUrl: config.prototypeUrl,
                   previewUrl: config.previewUrl,
                   hubOpen,
-                  onOpenNotes: () => setHubOpen(false),
+                  active: reviewSurface === "improvements",
+                  selectionDisabled: commentInteraction,
+                  onInteractionChange: setImprovementInteraction,
+                  onOpenNotes: () => {
+                    setHubOpen(false)
+                    setReviewSurface("improvements")
+                  },
                   onNavigate: navigate,
                 }}
               />
@@ -371,6 +385,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
 
           {controlsOpen && controls.connection && controlsState ? (
             <ControlsPanel
+              autoFocus={false}
               state={controlsState}
               connection={controls.connection}
               layout={controlsLayout}

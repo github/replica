@@ -1,11 +1,21 @@
 import { CrosshairsIcon } from "@primer/octicons-react"
 import { Button, FormControl, Textarea } from "@primer/react-brand"
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
 import { createPortal } from "react-dom"
 
 import { HubCounter } from "@components/hub-counter"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ImprovementThreads } from "@features/prototype-canvas-improvement-threads"
+import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
 import type { ReviewAnchor } from "@utils/review-anchor/types"
 import { copy } from "./en"
 import { improvementThreadView } from "./thread-view"
@@ -22,6 +32,9 @@ type Props = {
     prototypeUrl: string
     previewUrl?: string
     hubOpen: boolean
+    active?: boolean
+    selectionDisabled?: boolean
+    onInteractionChange?: (blocked: boolean) => void
     onOpenNotes: () => void
     onNavigate: (url: string) => void
   }
@@ -39,9 +52,10 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [draft, setDraft] = useState("")
   const [discarding, setDiscarding] = useState(false)
-  const [panelOpen, setPanelOpen] = useState(true)
+  const [panelOpen, setPanelOpen] = useState(false)
   const [message, setMessage] = useState("")
   const [routeProblem, setRouteProblem] = useState<{ id: number; identity?: string } | null>(null)
+  const [threadInteraction, setThreadInteraction] = useState(false)
   const captureGeneration = useRef(0)
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
@@ -55,6 +69,12 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     notes.some((note) => note.id === routeProblem.id)
       ? copy.routeUnavailable
       : ""
+  const active = canvas.active !== false
+  const onInteractionChange = canvas.onInteractionChange
+
+  useLayoutEffect(() => {
+    onInteractionChange?.(capturingSource || annotating || selection !== null || threadInteraction)
+  }, [onInteractionChange, capturingSource, annotating, selection, threadInteraction])
   const syncError =
     saved.state?.syncErrorKind === "branch-undiscovered" ? null : saved.state?.syncError
 
@@ -69,10 +89,11 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     },
     [saved.state?.identity, selectedSource],
   )
-  const cancelPreviewSelection = useCallback(() => {
+  const cancelPreviewSelection = useCallback((restoreFocus = true) => {
     captureGeneration.current++
     setCapturingSource(false)
-    if (annotateRef.current?.getAttribute("aria-pressed") === "true") annotateRef.current.focus()
+    if (restoreFocus && annotateRef.current?.getAttribute("aria-pressed") === "true")
+      annotateRef.current.focus()
     setAnnotating(false)
   }, [])
   const preview = usePreviewSelection({
@@ -80,24 +101,64 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     prototypeUrl: canvas.prototypeUrl,
     previewUrl: canvas.previewUrl,
     notes,
+    active,
+    selectionShortcut:
+      Boolean(saved.state) &&
+      !canvas.selectionDisabled &&
+      !canvas.hubOpen &&
+      !capturingSource &&
+      selection === null &&
+      !discarding,
     annotating,
     composing: selection !== null,
     onSelect: receiveSelection,
     onRoute: setRoute,
     onCancel: cancelPreviewSelection,
     onProblem: setMessage,
+    onToggle: toggleSelection,
   })
+
+  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (isAnnotationShortcut(event) && toggleSelection()) event.preventDefault()
+  })
+  useEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      handleShortcut(event)
+    }
+    window.addEventListener("keydown", keydown)
+    return () => window.removeEventListener("keydown", keydown)
+  }, [])
 
   useLayoutEffect(() => {
     if (composerOpen) draftRef.current?.focus()
   }, [composerOpen])
 
   function openNotes() {
+    if (canvas.selectionDisabled) return
     setPanelOpen(true)
     canvas.onOpenNotes()
   }
 
+  function toggleSelection() {
+    if (
+      !preview.ready ||
+      !saved.state ||
+      canvas.selectionDisabled ||
+      capturingSource ||
+      selection ||
+      discarding ||
+      canvas.hubOpen ||
+      document.querySelector('[role="dialog"], dialog[open], [role="menu"]')
+    )
+      return false
+    if (annotating) cancelPreviewSelection(false)
+    else void beginSelection()
+    return true
+  }
+
   async function beginSelection() {
+    if (canvas.selectionDisabled) return
+    canvas.onOpenNotes()
     const generation = ++captureGeneration.current
     setCapturingSource(true)
     const source = await saved.capture()
@@ -147,28 +208,33 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       {canvas.toolbarTarget &&
         createPortal(
           <div role="group" aria-label={copy.title} className="improvement-demo__split">
-            <Button
-              ref={annotateRef}
-              size="small"
-              variant="secondary"
-              className="canvas-toolbar-compact-button"
-              title={copy.annotate}
-              leadingVisual={<CrosshairsIcon />}
-              aria-pressed={annotating}
-              disabled={capturingSource || !preview.ready || !saved.state}
-              onClick={() => {
-                if (annotating) cancelPreviewSelection()
-                else void beginSelection()
-              }}
-            >
-              <span className="canvas-toolbar-button-label">{copy.annotate}</span>
-            </Button>
+            <ShortcutTooltip ref={annotateRef} text={copy.annotate} shortcut="S" type="description">
+              <Button
+                ref={annotateRef}
+                size="small"
+                variant="secondary"
+                className="canvas-toolbar-compact-button"
+                aria-keyshortcuts="S"
+                leadingVisual={<CrosshairsIcon />}
+                aria-pressed={annotating}
+                disabled={
+                  canvas.selectionDisabled || capturingSource || !preview.ready || !saved.state
+                }
+                onClick={() => {
+                  if (annotating) cancelPreviewSelection()
+                  else void beginSelection()
+                }}
+              >
+                <span className="canvas-toolbar-button-label">{copy.annotate}</span>
+              </Button>
+            </ShortcutTooltip>
             <Button
               ref={notesToggleRef}
               size="small"
               variant="secondary"
               aria-label={copy.openNotes(notesCount)}
-              aria-expanded={panelOpen && !canvas.hubOpen}
+              aria-expanded={panelOpen && active && !canvas.hubOpen}
+              disabled={canvas.selectionDisabled}
               onClick={openNotes}
             >
               <HubCounter>{notesCount}</HubCounter>
@@ -180,8 +246,9 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         identity={saved.state?.identity ?? ""}
         controls={false}
         returnFocusRef={notesToggleRef}
-        open={panelOpen && !canvas.hubOpen && !selection}
-        active={(panelOpen || annotating) && !canvas.hubOpen && !selection}
+        open={panelOpen && active && !canvas.hubOpen && !selection}
+        active={active && (panelOpen || annotating) && !canvas.hubOpen && !selection}
+        onInteractionChange={setThreadInteraction}
         onOpen={openNotes}
         onClose={() => {
           setPanelOpen(false)
