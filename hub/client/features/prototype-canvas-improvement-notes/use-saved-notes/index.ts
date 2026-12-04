@@ -75,9 +75,10 @@ export function useSavedNotes(
       nextIdleRefresh = now + idleRefreshIntervalMs
       refreshing = true
       const started = generation.current
+      const isCurrentRead = () => !cancelled && !pending.current && started === generation.current
       try {
         const value = await request<SavedNotes>("/api/improvement-notes", token!)
-        if (pending.current || started !== generation.current || cancelled) return
+        if (!isCurrentRead()) return
         readFailures.current = 0
         setRefreshErrors((previous) => ({ ...previous, read: "" }))
         accept(value, true)
@@ -125,7 +126,7 @@ export function useSavedNotes(
           }
         }
       } catch (problem) {
-        if (!cancelled) {
+        if (isCurrentRead()) {
           readFailures.current += 1
           const forbidden =
             problem instanceof Error &&

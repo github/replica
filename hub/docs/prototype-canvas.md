@@ -104,6 +104,8 @@ Canvas request failures name the action that could not finish, such as loading n
 
 The canvas reports automatic Hub status, branch and publication, comment, and note refresh failures after two consecutive failures. A successful refresh clears the warning. Initial loads, access failures, and user-triggered actions report failures immediately. One transient background failure does not replace still-usable cached status or comments. Note synchronization counts actual sync attempts, not repeated reads of the same saved error. Uncertain dispatch and access errors are shown immediately.
 
+A Notes read that started before a user edit does not replace the newer notes or count toward a refresh warning.
+
 ## Local prototype controls
 
 Prototypes serve `public/controls.replica.json`. The extension injects the shared Controls code into a verified local preview. The [authoring reference](../../starters/shared/.agents/skills/prototype-controls/references/authoring.md) defines the file format and bindings.

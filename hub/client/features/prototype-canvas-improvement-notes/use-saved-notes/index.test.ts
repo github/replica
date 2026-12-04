@@ -350,6 +350,90 @@ describe("useSavedNotes()", () => {
     }
   })
 
+  it.each([
+    { failure: "access denial", status: 403 },
+    { failure: "transient failure", status: 503 },
+  ])(
+    "ignores a delayed $failure from a read started before a successful edit",
+    async ({ status }) => {
+      vi.useFakeTimers()
+      const note = {
+        id: 1,
+        localId: "original",
+        revision: 1,
+        kind: "improvement_note",
+        author: "local",
+        body: "Polish the save button",
+        route: "/",
+        target: "Save",
+        selector: "#save",
+        rect: { x: 1, y: 1, width: 10, height: 10 },
+        thread: { originalStatus: "open", messages: [] },
+        status: "open",
+        sync: "local",
+      }
+      const initial = {
+        identity: "notes",
+        revision: 1,
+        notes: [note],
+        syncError: null,
+        activeBatch: null,
+      }
+      const edit = { id: note.id, body: "Clarify the save button label", expectedNoteRevision: 1 }
+      const edited = {
+        ...initial,
+        revision: 2,
+        notes: [{ ...note, body: edit.body, revision: 2 }],
+      }
+      let saved = initial
+      let reads = 0
+      let releaseRead: ((response: Response) => void) | undefined
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((path: string, options?: RequestInit) => {
+          if (path === "/api/improvement-notes/sync") return Promise.resolve(Response.json(saved))
+          if (path !== "/api/improvement-notes") throw new Error(`Unexpected request: ${path}`)
+          if (options?.method === "POST") {
+            saved = edited
+            return Promise.resolve(Response.json(saved))
+          }
+          if (++reads === 2)
+            return new Promise<Response>((resolve) => {
+              releaseRead = resolve
+            })
+          if (reads === 3) return Promise.resolve(Response.json({}, { status: 503 }))
+          return Promise.resolve(Response.json(saved))
+        }),
+      )
+      const view = renderHook(() => useSavedNotes("local"))
+      try {
+        await act(() => vi.advanceTimersByTimeAsync(0))
+        expect(view.result.current.state).toEqual(initial)
+
+        await act(() => vi.advanceTimersByTimeAsync(3000))
+        const completeRead = releaseRead
+        if (!completeRead) throw new Error("Expected a pending notes read.")
+        await act(async () => {
+          expect(await view.result.current.change("edit", edit)).toBe(true)
+        })
+        expect(view.result.current.state).toEqual(edited)
+
+        await act(async () => {
+          completeRead(Response.json({}, { status }))
+          await vi.advanceTimersByTimeAsync(0)
+        })
+        expect(view.result.current).toMatchObject({ state: edited, error: "" })
+
+        await act(() => vi.advanceTimersByTimeAsync(3000))
+        expect(reads).toBe(3)
+        expect(view.result.current.error).toBe("")
+      } finally {
+        view.unmount()
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it("reports the initial background notes load failure immediately", async () => {
     vi.useFakeTimers()
     vi.stubGlobal(
