@@ -26,6 +26,16 @@ Refresh tokens rotate on every renewal:
 - A connection can retain at most 1,000 replaced token digests. Hub temporarily limits renewals that would exceed this bound, and the extension waits for the returned `Retry-After` delay. Wait or reconnect in Copilot if this limit is reached.
 - Hub issues renewable connections only to extensions that send `X-Replica-Canvas-Refresh-Rotation: 1`, which declares that they store each new refresh token. Renewal without that header fails; update the extension before reconnecting.
 
+## Creation templates
+
+`GET /api/canvas/templates` returns the paired repository's creation catalog before any prototype is registered or local dev server is running. It accepts only the Canvas bearer credential, never a Hub session cookie. Read access is enough. An optional `repository_github_id` must match the paired repository's Canvas ID; it cannot select another repository. Other query fields return `400`.
+
+The response contains `templates`, starting with `{ id: "default", name: "Default", route: "/" }`, followed by the entries from the latest successful default-branch Build's `templates.json`. Each entry exposes only `id`, `name`, and `route` (the manifest's `path`). The catalog also contains `promptInstructions`, `templatePageInstructions`, `templateLandingPageInstructions`, and creation-form `copy`. Both template instruction strings retain the `%{route}` placeholder; clients must insert the route as quoted data, not instructions.
+
+The `copy` fields are `heading`, `descriptionPlaceholder`, `templateLabel`, `previewUnavailable`, `addDetails`, `editDetails`, `detailsHeading`, `detailsDescription`, `changeLabel`, `changePlaceholder`, `audienceLabel`, `audiencePlaceholder`, `outcomeLabel`, `outcomePlaceholder`, `closeDetails`, `saveDetails`, and `submitLabel`. The response type is `CanvasTemplateCatalog` in [`contracts.ts`](../server/routes/api/canvas/contracts.ts).
+
+No successful Build or no manifest returns the Default template alone. A saved manifest that cannot be read or fails validation returns `503`, not an empty catalog. Invalid or inactive credentials return `401`, denied repository permission returns `403`, and a mismatched repository returns `404`. Hub rechecks the connection and stored repository access after loading the manifest and sends `Cache-Control: private, no-store`. This endpoint does not change local preview or require Hub for local prototyping.
+
 ## Review comments
 
 The extension reads and saves review conversations with its connection token, under `/api/canvas/repositories/:repositoryId/`. Paths use the integer repository and prototype IDs from `GET /api/canvas/prototype`, and comment IDs are the public message IDs.
