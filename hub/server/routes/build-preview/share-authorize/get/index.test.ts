@@ -88,6 +88,8 @@ async function withRoute(
     isEnabled: vi.fn(),
     getSettings: vi.fn(),
     changeSettings: vi.fn(),
+    getPasswordRequirement: vi.fn().mockResolvedValue(null),
+    changePasswordRequirement: vi.fn(),
     listLinks: vi.fn(),
     createLink: vi.fn(),
     revokeLink: vi.fn(),

@@ -45,6 +45,9 @@ const customOrigin = "https://share.example.net"
 const mount = "/previews/github/901/1201/"
 const storageParent = fileURLToPath(new URL("../../../.local/test-public-shares/", import.meta.url))
 const hour = 60 * 60 * 1000
+// Every public share needs a password, so shares use this one unless a test sets another.
+const sharePassword = "shared review password"
+let sharePasswordHash: Promise<PublicSharePassword> | undefined
 
 type WritePolicy = Awaited<
   ReturnType<Awaited<ReturnType<typeof startReader>>["writeShare"]>
@@ -183,12 +186,15 @@ async function startReader(
         files: manifestFiles,
       }),
     )
-    let policy = {
+    let policy: Record<string, unknown> & { passwordOptional?: true } = {
       version: 1,
       shareId,
       state: "active",
       expiresAt: new Date(share.expiresAt ?? clock() + hour).toISOString(),
-      password: share.password ?? null,
+      password:
+        share.password === undefined
+          ? await (sharePasswordHash ??= hashPublicSharePassword(sharePassword))
+          : share.password,
     }
     async function writePolicy(changes: Partial<typeof policy>) {
       policy = { ...policy, ...changes }
@@ -196,15 +202,13 @@ async function startReader(
     }
     await writePolicy({})
 
-    // Opens the link, submitting the password when one is given.
-    async function open(password?: string) {
-      const opened = password
-        ? await request(`/s/${shareId}`, {
-            method: "POST",
-            headers: passwordHeaders(),
-            body: new URLSearchParams({ password }).toString(),
-          })
-        : await request(`/s/${shareId}`, { headers: { "sec-fetch-dest": "document" } })
+    // Opens the link by submitting its password.
+    async function open(password = sharePassword) {
+      const opened = await request(`/s/${shareId}`, {
+        method: "POST",
+        headers: passwordHeaders(),
+        body: new URLSearchParams({ password }).toString(),
+      })
       expect(opened.status).toBe(303)
       return openedCookie(opened.headers)
     }
@@ -227,7 +231,9 @@ describe("createPublicShareReader()", () => {
     )
 
     const opened = await request(`/s/${shareId}`, {
-      headers: { "sec-fetch-dest": "document", cookie: "hub_session=signed-in" },
+      method: "POST",
+      headers: passwordHeaders({ cookie: "hub_session=signed-in" }),
+      body: new URLSearchParams({ password: sharePassword }).toString(),
     })
     expect(opened.status).toBe(303)
     expect(opened.headers.location).toBe(`${mount}welcome%20back/100%25?tab=first#/details`)
@@ -237,8 +243,8 @@ describe("createPublicShareReader()", () => {
     for (const [index, path] of [mount, mount, `/s/${shareId}`, `/s/${shareId}`].entries()) {
       const cookie = cookies[index]!
       const cleared = index % 2 === 0
-      expect(cookie.startsWith(`__Secure-replica-share-${shareId}=${cleared ? "" : "open"};`)).toBe(
-        true,
+      expect(cookie).toMatch(
+        new RegExp(`^__Secure-replica-share-${shareId}=${cleared ? "" : "\\d+\\.[\\w-]+"};`),
       )
       expect(cookie).toMatch(new RegExp(`;\\s*Path=${path}(?:;|$)`, "i"))
       expect(cookie).toMatch(
@@ -397,7 +403,7 @@ describe("createPublicShareReader()", () => {
     await new Promise((resolve) => setImmediate(resolve))
 
     expect(entries.map((entry) => ({ ...entry, durationMs: 0 }))).toEqual([
-      { method: "GET", status: 303, path: "/s", durationMs: 0 },
+      { method: "POST", status: 303, path: "/s", durationMs: 0 },
       { method: "GET", status: 200, path: "mount", durationMs: 0 },
       { method: "GET", status: 404, path: "mount", reason: "not-in-manifest", durationMs: 0 },
       { method: "GET", status: 404, path: "mount", reason: "no-share-cookie", durationMs: 0 },
@@ -498,7 +504,7 @@ describe("createPublicShareReader()", () => {
       expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(200),
     )
 
-    expect(whileReading.status).toBe(303)
+    expect(whileReading.status).toBe(200)
     expect(afterDisconnect.status).toBe(503)
   })
 
@@ -671,7 +677,7 @@ describe("createPublicShareReader()", () => {
     [
       "gets a new password",
       async ({ writePolicy }) =>
-        writePolicy({ password: await hashPublicSharePassword("battery staple") }),
+        writePolicy({ password: await hashPublicSharePassword("battery staple horse") }),
       404,
     ],
     ["can't be read", ({ root }) => writeFile(join(root, "policy.json"), "{"), 503],
@@ -687,9 +693,9 @@ describe("createPublicShareReader()", () => {
     })
     const share = await writeShare(
       { "index.html": "root", "assets/app.js": "x" },
-      { password: await hashPublicSharePassword("correct horse") },
+      { password: await hashPublicSharePassword("correct horse battery") },
     )
-    const cookie = await share.open("correct horse")
+    const cookie = await share.open("correct horse battery")
     afterFileRead = () => change(share)
 
     const response = await request(`${mount}assets/app.js`, { headers: assetHeaders(cookie) })
@@ -703,7 +709,7 @@ describe("createPublicShareReader()", () => {
     [
       "gets a new password",
       async (writePolicy) =>
-        writePolicy({ password: await hashPublicSharePassword("battery staple") }),
+        writePolicy({ password: await hashPublicSharePassword("battery staple horse") }),
     ],
   ])(
     "does not open a password link that %s while the password is checked",
@@ -711,7 +717,7 @@ describe("createPublicShareReader()", () => {
       const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
       const { shareId, writePolicy } = await writeShare(
         { "index.html": "root" },
-        { password: await hashPublicSharePassword("correct horse") },
+        { password: await hashPublicSharePassword("correct horse battery") },
       )
       passwordCheck.after = () => change(writePolicy)
       onTestFinished(() => {
@@ -721,7 +727,7 @@ describe("createPublicShareReader()", () => {
       const response = await request(`/s/${shareId}`, {
         method: "POST",
         headers: passwordHeaders(),
-        body: "password=correct+horse",
+        body: "password=correct+horse+battery",
       })
 
       expect(response.status).toBe(404)
@@ -753,7 +759,7 @@ describe("createPublicShareReader()", () => {
     const { request, writeShare } = await startReader({ policyCacheMilliseconds: 0 })
     const { shareId, writePolicy } = await writeShare(
       { "index.html": "root", "assets/app.js": "app()" },
-      { password: await hashPublicSharePassword("correct horse") },
+      { password: await hashPublicSharePassword("correct horse battery") },
     )
     const link = `/s/${shareId}`
     const asset = `${mount}assets/app.js`
@@ -772,7 +778,7 @@ describe("createPublicShareReader()", () => {
       const posted = await request(link, {
         method: "POST",
         headers: passwordHeaders({ origin: crossOrigin }),
-        body: "password=correct+horse",
+        body: "password=correct+horse+battery",
       })
       expect(posted.status, crossOrigin).toBe(404)
       expect(posted.headers["set-cookie"]).toBeUndefined()
@@ -791,7 +797,7 @@ describe("createPublicShareReader()", () => {
     const correct = await request(link, {
       method: "POST",
       headers: passwordHeaders(),
-      body: "password=correct+horse",
+      body: "password=correct+horse+battery",
     })
     expect(correct.status).toBe(303)
     expect(correct.headers.location).toBe(mount)
@@ -803,16 +809,75 @@ describe("createPublicShareReader()", () => {
     const onCustomHost = await request(link, {
       method: "POST",
       headers: passwordHeaders({ origin: customOrigin, host: new URL(customOrigin).host }),
-      body: "password=correct+horse",
+      body: "password=correct+horse+battery",
     })
     expect(onCustomHost.status).toBe(303)
 
-    await writePolicy({ password: await hashPublicSharePassword("battery staple") })
+    await writePolicy({ password: await hashPublicSharePassword("battery staple horse") })
 
     expect((await request(asset, { headers: assetHeaders(cookie) })).status).toBe(404)
     const relocked = await request(link, { headers: documentHeaders(cookie) })
     expect(relocked.status).toBe(200)
     expect(relocked.body.toString()).toContain(`<form method="post" action="${link}">`)
+  })
+
+  it("refuses a share without a password unless its policy allows that, then follows each change", async () => {
+    const entries: PublicShareAccessLog[] = []
+    const { request, writeShare } = await startReader({
+      policyCacheMilliseconds: 0,
+      log: (entry) => entries.push(entry),
+    })
+    const { shareId, writePolicy, open } = await writeShare(
+      { "index.html": "secret prototype", "assets/app.js": "app()" },
+      { password: null },
+    )
+    const link = `/s/${shareId}`
+    // Before passwords were required, a link without one opened with this proof.
+    const formerOpenCookie = `__Secure-replica-share-${shareId}=open`
+
+    const opened = await request(link, { headers: { "sec-fetch-dest": "document" } })
+    const posted = await request(link, {
+      method: "POST",
+      headers: passwordHeaders(),
+      body: "password=anything+at+all+here",
+    })
+    for (const response of [opened, posted]) {
+      expect(response.status).toBe(403)
+      expect(response.body.toString()).toContain("This link needs a password")
+      expect(response.body.toString()).toContain("needs a password set by its owner")
+      expect(response.body.toString()).not.toContain("secret prototype")
+      expect(response.headers["set-cookie"]).toBeUndefined()
+    }
+    for (const path of [mount, `${mount}assets/app.js`]) {
+      const response = await request(path, { headers: documentHeaders(formerOpenCookie) })
+      expect(response.status, path).toBe(404)
+      expect(response.body.toString()).not.toContain("secret prototype")
+    }
+    expect(entries.slice(0, 2).map(({ reason }) => reason)).toEqual([
+      "password-not-set",
+      "password-not-set",
+    ])
+
+    // An administrator allows links without a password.
+    await writePolicy({ passwordOptional: true })
+    const allowed = await request(link, { headers: { "sec-fetch-dest": "document" } })
+    expect(allowed.status).toBe(303)
+    const openCookie = openedCookie(allowed.headers)
+    expect(openCookie).toBe(formerOpenCookie)
+    expect((await request(mount, { headers: documentHeaders(openCookie) })).status).toBe(200)
+
+    // Requiring passwords again closes the link at once, even for a browser that opened it.
+    await writePolicy({ passwordOptional: undefined })
+    const closed = await request(mount, { headers: documentHeaders(openCookie) })
+    expect(closed.status).toBe(404)
+    expect(closed.body.toString()).not.toContain("secret prototype")
+    expect((await request(link, { headers: { "sec-fetch-dest": "document" } })).status).toBe(403)
+
+    await writePolicy({ password: await hashPublicSharePassword("an added long password") })
+    const cookie = await open("an added long password")
+    const page = await request(mount, { headers: documentHeaders(cookie) })
+    expect(page.status).toBe(200)
+    expect(page.body.toString()).toBe("secret prototype")
   })
 
   it("ends password access 30 days after the password was entered, even after revisiting", async () => {
@@ -821,7 +886,7 @@ describe("createPublicShareReader()", () => {
     const { shareId } = await writeShare(
       { "index.html": "root", "assets/app.js": "app()" },
       {
-        password: await hashPublicSharePassword("correct horse"),
+        password: await hashPublicSharePassword("correct horse battery"),
         expiresAt: clock + 60 * 24 * hour,
       },
     )
@@ -830,7 +895,7 @@ describe("createPublicShareReader()", () => {
     const entered = await request(link, {
       method: "POST",
       headers: passwordHeaders(),
-      body: "password=correct+horse",
+      body: "password=correct+horse+battery",
     })
     const cookie = openedCookie(entered.headers)
 
@@ -850,7 +915,7 @@ describe("createPublicShareReader()", () => {
     const { request, writeShare } = await startReader({ now: () => clock })
     const { shareId } = await writeShare(
       { "index.html": "root" },
-      { password: await hashPublicSharePassword("correct horse"), expiresAt: clock + hour },
+      { password: await hashPublicSharePassword("correct horse battery"), expiresAt: clock + hour },
     )
     function attempt(password: string, address: string) {
       return request(`/s/${shareId}`, {
@@ -866,7 +931,7 @@ describe("createPublicShareReader()", () => {
     }
     await fail(4)
     // The correct password clears earlier failures.
-    expect((await attempt("correct horse", "203.0.113.1")).status).toBe(303)
+    expect((await attempt("correct horse battery", "203.0.113.1")).status).toBe(303)
     await fail(4)
 
     // Three guesses stay below the concurrent check limit, so only the attempt count refuses them.
@@ -892,10 +957,10 @@ describe("createPublicShareReader()", () => {
     const togetherStatuses = (await Promise.all(together)).map(({ status }) => status)
     passwordCheck.after = null
 
-    const limited = await attempt("correct horse", "203.0.113.1")
-    const otherCaller = await attempt("correct horse", "203.0.113.2")
+    const limited = await attempt("correct horse battery", "203.0.113.1")
+    const otherCaller = await attempt("correct horse battery", "203.0.113.2")
     clock += 10 * 60 * 1000
-    const afterWindow = await attempt("correct horse", "203.0.113.1")
+    const afterWindow = await attempt("correct horse battery", "203.0.113.1")
 
     expect(verified).toBe(1)
     expect(togetherStatuses.sort()).toEqual([401, 429, 429])
@@ -913,7 +978,7 @@ describe("createPublicShareReader()", () => {
     const { request, writeShare } = await startReader()
     const { shareId } = await writeShare(
       { "index.html": "root" },
-      { password: await hashPublicSharePassword("correct horse") },
+      { password: await hashPublicSharePassword("correct horse battery") },
     )
     function attempt() {
       return request(`/s/${shareId}`, {
@@ -940,7 +1005,7 @@ describe("createPublicShareReader()", () => {
     const { request, writeShare } = await startReader()
     const { shareId } = await writeShare(
       { "index.html": "root" },
-      { password: await hashPublicSharePassword("correct horse") },
+      { password: await hashPublicSharePassword("correct horse battery") },
     )
     function attempt(address: string) {
       return request(`/s/${shareId}`, {
@@ -1002,9 +1067,9 @@ describe("createPublicShareReader()", () => {
 
     // Each manifest read reserves room for the largest possible manifest, about 16 MiB.
     expect(third.status).toBe(503)
-    expect((await first).status).toBe(303)
-    expect((await second).status).toBe(303)
-    expect((await request(`/s/${shares[2]!.shareId}`)).status).toBe(303)
+    expect((await first).status).toBe(200)
+    expect((await second).status).toBe(200)
+    expect((await request(`/s/${shares[2]!.shareId}`)).status).toBe(200)
   })
 
   it("serves the newest active share of a mount, including a reopened older one", async () => {
@@ -1025,7 +1090,10 @@ describe("createPublicShareReader()", () => {
 
     const all = await request(mount, { headers: documentHeaders(header(shares)) })
     const revokedOnly = await request(mount, { headers: documentHeaders(newest!.cookie) })
-    const reopened = await request(`/s/${oldest!.shareId}`)
+    // The browser sends the link's own cookie, so reopening skips the password.
+    const reopened = await request(`/s/${oldest!.shareId}`, {
+      headers: { cookie: oldest!.cookie },
+    })
     const afterReopen = await request(mount, {
       headers: documentHeaders(header([...shares.slice(1), oldest!])),
     })
@@ -1068,7 +1136,7 @@ describe("createPublicShareReader()", () => {
     expect(
       (await request(asset, { headers: { ...assetHeaders(cookie), ...customHost } })).status,
     ).toBe(200)
-    expect((await request(`/s/${shareId}`, { headers: customHost })).status).toBe(303)
+    expect((await request(`/s/${shareId}`, { headers: customHost })).status).toBe(200)
 
     for (const headers of [
       { host: "hub.example.com" } as Record<string, string>,

@@ -94,6 +94,9 @@ export function get(
         enabled: settings.enabled,
         canManage: true,
         backend: sharing.publicShareOrigin ? "export" : "legacy",
+        ...(settings.passwordRequirement
+          ? { passwordRequired: settings.passwordRequirement === "required" }
+          : {}),
         selectedBuildShareable,
         links: links.map((link) => ({
           id: link.id,

@@ -18,6 +18,7 @@ import { authorizeCanvasRequest, type CanvasScope } from "../authorize-canvas-re
 import { confirmCanvasRead } from "../confirm-canvas-read/index.ts"
 import type { CanvasShareLinkPage } from "../contracts.ts"
 import { presentCanvasShareLink } from "../present-canvas-share-link/index.ts"
+import { passwordErrorCodes } from "../../public-sharing/respond-public-sharing-error/index.ts"
 import type { ProductRouteDependencies } from "../../product/types.ts"
 import { createBody, listQuery, pageSize, shareParameter } from "./constants.ts"
 
@@ -37,11 +38,13 @@ const errorStatuses: Record<PublicSharingError["code"], number> = {
   invalid_password: 422,
   not_found: 404,
   not_signed_in: 401,
+  password_required: 422,
   policy_changed: 409,
   state_changed: 409,
   unavailable_build: 404,
 }
 const errorCodes: Partial<Record<PublicSharingError["code"], string>> = {
+  ...passwordErrorCodes,
   disabled: "public_sharing_disabled",
   policy_changed: "public_sharing_changed",
   state_changed: "creator_access_changed",
