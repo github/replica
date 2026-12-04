@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { request } from "@utils/prototype-canvas-request"
 import { copy } from "../en"
@@ -14,7 +14,15 @@ type SavedNotes = {
   profileError?: string | null
 }
 
-export function useSavedNotes(token: string | undefined) {
+const idleRefreshIntervalMs = 30_000
+
+export function useSavedNotes(
+  token: string | undefined,
+  {
+    slowIdlePolling = false,
+    notesVisible = true,
+  }: { slowIdlePolling?: boolean; notesVisible?: boolean } = {},
+) {
   const [state, setState] = useState<SavedNotes | null>(null)
   const [error, setError] = useState("")
   const [refreshError, setRefreshError] = useState("")
@@ -24,6 +32,13 @@ export function useSavedNotes(token: string | undefined) {
   const backgroundSync = useRef<Promise<void> | null>(null)
   const mounted = useRef(false)
   const generation = useRef(0)
+
+  const shouldDelayIdleRefresh = useEffectEvent(
+    () =>
+      slowIdlePolling &&
+      !current.current?.activeBatch &&
+      !(notesVisible && current.current?.notes.length),
+  )
 
   function accept(value: SavedNotes) {
     if (!mounted.current) return
@@ -37,8 +52,12 @@ export function useSavedNotes(token: string | undefined) {
     let cancelled = false
     let refreshing = false
     let lastSync = 0
+    let nextIdleRefresh = 0
     async function refresh() {
       if (pending.current || refreshing) return
+      const now = performance.now()
+      if (now < nextIdleRefresh && shouldDelayIdleRefresh()) return
+      nextIdleRefresh = now + idleRefreshIntervalMs
       refreshing = true
       const started = generation.current
       try {

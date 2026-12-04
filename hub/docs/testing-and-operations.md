@@ -116,7 +116,9 @@ npm run extension:assets:check
 npm run extension:test
 ```
 
-On native Windows, run `npm run extension:test:windows` from `hub/` with Git for Windows and a supported Node version. The tests use disposable credential files and a local test server. They do not need Chromium, PostgreSQL, or a full Hub. CI uses the Canvas change detector for this focused job and keeps the full extension suite on Ubuntu.
+On native Windows, run `npm run extension:test:windows` from `hub/` with Git for Windows and a supported Node version. It covers credential renewal, reopening local Notes, and discovering a running Starter registration. The tests use disposable files and local HTTP servers. They do not need Chromium, PostgreSQL, or a full Hub. CI uses the Canvas change detector for this focused job and keeps the full extension suite on Ubuntu.
+
+Run `npm run test:local:prepare` from `hub/` to check local Hub setup. The Windows job runs the existing Git Bash and npm entrypoint test using a disposable Starter checkout. It installs Hub test dependencies, but does not start a database or browser.
 
 Schema changes require `npm run controls:schema:generate`. Source changes that affect generated assets require `npm run controls:build` and `npm run extension:build`, followed by the freshness checks.
 
