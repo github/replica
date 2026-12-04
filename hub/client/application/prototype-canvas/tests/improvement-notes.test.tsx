@@ -475,12 +475,13 @@ describe("App()", () => {
         })
       }
       const onNavigate = vi.fn()
+      const toolbar = document.body.appendChild(document.createElement("div"))
       const view = render(
         <ImprovementNotesPrototype
           canvas={{
             token: "local",
             frameRef: { current: null },
-            toolbarTarget: null,
+            toolbarTarget: toolbar,
             prototypeUrl: `${origin}/projects`,
             hubOpen: false,
             onOpenNotes: vi.fn(),
@@ -489,6 +490,9 @@ describe("App()", () => {
         />,
       )
 
+      fireEvent.click(
+        await screen.findByRole("button", { name: copy.openNotes(saved.notes.length) }),
+      )
       if (refreshError) expect(await screen.findByText(refreshError)).toBeVisible()
       fireEvent.click(
         await screen.findByRole("button", {
@@ -519,6 +523,7 @@ describe("App()", () => {
         ).toBe(false)
       }
       view.unmount()
+      toolbar.remove()
     },
   )
 
@@ -551,12 +556,13 @@ describe("App()", () => {
         screen.getByRole("button", { name: "Open improvement: Make the save action clearer." }),
       )
     }
+    const toolbar = document.body.appendChild(document.createElement("div"))
     const view = render(
       <ImprovementNotesPrototype
         canvas={{
           token: "local",
           frameRef: { current: null },
-          toolbarTarget: null,
+          toolbarTarget: toolbar,
           prototypeUrl: `${origin}/projects`,
           hubOpen: false,
           onOpenNotes: vi.fn(),
@@ -566,6 +572,7 @@ describe("App()", () => {
     )
     try {
       await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: copy.openNotes(1) }))
       open()
       expect(routeAlert()).toBe(true)
       fireEvent.click(screen.getByRole("button", { name: threadCopy.back }))
@@ -579,6 +586,7 @@ describe("App()", () => {
       expect(routeAlert()).toBe(false)
     } finally {
       view.unmount()
+      toolbar.remove()
       vi.useRealTimers()
     }
   })
