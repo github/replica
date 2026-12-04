@@ -412,7 +412,40 @@ describe("ImprovementThreads()", () => {
     expect(selection()).not.toBeInTheDocument()
   })
 
-  it("counts only selected notes that still have a bulk action", () => {
+  it("submits the revision the user checked even after a note refresh", async () => {
+    const note: ImprovementThread = {
+      id: 1,
+      revision: 1,
+      author: "You",
+      body: "Keep the save action visible",
+      target: "Save",
+      path: "/projects",
+      status: "open",
+      originalPending: true,
+      messages: [],
+    }
+    const props = {
+      identity: "main",
+      open: true,
+      onOpen: vi.fn(),
+      onClose: vi.fn(),
+      onFollowUp: vi.fn(),
+      onResolve: vi.fn(),
+      onFix: vi.fn(),
+      onFixSelected: vi.fn().mockResolvedValue(false),
+    }
+    const view = render(<ImprovementThreads {...props} threads={[note]} />)
+    fireEvent.click(screen.getByRole("checkbox", { name: copy.select(note.body) }))
+    view.rerender(<ImprovementThreads {...props} threads={[{ ...note, revision: 2 }]} />)
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Fix selected 1" })))
+
+    expect(props.onFixSelected).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 1, revision: 1 }),
+    ])
+  })
+
+  it("clears a selection when a note becomes ineligible and does not restore it", () => {
     const open: ImprovementThread = {
       id: 1,
       revision: 1,
@@ -466,6 +499,15 @@ describe("ImprovementThreads()", () => {
     )
     expect(screen.queryByText(/ selected$/)).not.toBeInTheDocument()
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+
+    view.rerender(
+      <ImprovementThreads
+        {...props}
+        threads={[{ ...open, revision: 3, status: "ready", originalPending: false }]}
+      />,
+    )
+    expect(screen.getByRole("checkbox", { name: copy.select(open.body) })).not.toBeChecked()
+    expect(screen.queryByRole("button", { name: /^Mark as resolved/ })).not.toBeInTheDocument()
   })
 
   it("stops resolving selected notes when the branch changes during a save", async () => {

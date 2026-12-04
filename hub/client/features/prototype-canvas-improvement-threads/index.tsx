@@ -77,15 +77,8 @@ export function ImprovementThreads({
     identity: string
     open: boolean
     filter: string
-    ids: number[]
-  }>({ identity, open, filter, ids: [] })
-  if (
-    noteSelection.identity !== identity ||
-    noteSelection.open !== open ||
-    noteSelection.filter !== filter
-  ) {
-    setNoteSelection({ identity, open, filter, ids: [] })
-  }
+    notes: ImprovementThread[]
+  }>({ identity, open, filter, notes: [] })
   const [selectedAction, setSelectedAction] = useState<"fix" | "resolve" | "delete" | null>(null)
   const resolving = useRef(false)
   const resolutionToken = useRef({})
@@ -144,14 +137,21 @@ export function ImprovementThreads({
         ? item.status === "ready"
         : item.status !== "resolved",
   )
-  const selectedOpen = visible.filter(
-    (item) => item.status === "open" && noteSelection.ids.includes(item.id),
+  const sameSelection =
+    noteSelection.identity === identity &&
+    noteSelection.open === open &&
+    noteSelection.filter === filter
+  const checkedNotes = new Map(
+    sameSelection ? noteSelection.notes.map((note) => [note.id, note]) : [],
   )
-  const selectedReady = visible.filter(
-    (item) => item.status === "ready" && noteSelection.ids.includes(item.id),
-  )
-  // Row actions and Fix all can make a selected note ineligible without clearing the selection.
-  const selectedNotes = [...selectedOpen, ...selectedReady].map((item) => item.id)
+  const selectedNotes = visible.flatMap((note) => {
+    const checked = checkedNotes.get(note.id)
+    return checked?.status === note.status ? [checked] : []
+  })
+  if (!sameSelection || selectedNotes.length !== noteSelection.notes.length)
+    setNoteSelection({ identity, open, filter, notes: selectedNotes })
+  const selectedOpen = selectedNotes.filter((note) => note.status === "open")
+  const selectedReady = selectedNotes.filter((note) => note.status === "ready")
   const readyCount = threads.filter((item) => item.status === "ready").length
 
   useLayoutEffect(() => {
@@ -294,7 +294,7 @@ export function ImprovementThreads({
       if (await onFixSelected(fixing))
         setNoteSelection((selection) => ({
           ...selection,
-          ids: selection.ids.filter((id) => !fixing.some((item) => item.id === id)),
+          notes: selection.notes.filter((note) => !fixing.includes(note)),
         }))
     } finally {
       setSelectedAction(null)
@@ -311,7 +311,7 @@ export function ImprovementThreads({
         if (resolutionToken.current !== targetToken || !(await onResolve(item))) break
         setNoteSelection((selection) => ({
           ...selection,
-          ids: selection.ids.filter((id) => id !== item.id),
+          notes: selection.notes.filter((note) => note !== item),
         }))
       }
     } finally {
@@ -666,7 +666,7 @@ export function ImprovementThreads({
           {visible.length === 0 ? <p className="thread-sample__empty">{copy.empty}</p> : null}
           {visible.map((item) => {
             const count = item.messages.filter((entry) => entry.role === "author").length
-            const isSelected = selectedNotes.includes(item.id)
+            const isSelected = checkedNotes.get(item.id)?.status === item.status
             return (
               <article
                 className={`review-comment-row thread-sample__card${item.status === "resolved" ? " thread-sample__card--resolved" : ""}${isSelected ? " review-comment-row--selected" : ""}`}
@@ -683,9 +683,9 @@ export function ImprovementThreads({
                           const checked = event.target.checked
                           setNoteSelection((selection) => ({
                             ...selection,
-                            ids: checked
-                              ? [...selection.ids, item.id]
-                              : selection.ids.filter((id) => id !== item.id),
+                            notes: checked
+                              ? [...selection.notes, item]
+                              : selection.notes.filter((note) => note.id !== item.id),
                           }))
                         }}
                       />
@@ -804,7 +804,7 @@ export function ImprovementThreads({
                 <button
                   type="button"
                   className="thread-sample__clear-selection"
-                  onClick={() => setNoteSelection((selection) => ({ ...selection, ids: [] }))}
+                  onClick={() => setNoteSelection((selection) => ({ ...selection, notes: [] }))}
                 >
                   {copy.clearSelection}
                 </button>
