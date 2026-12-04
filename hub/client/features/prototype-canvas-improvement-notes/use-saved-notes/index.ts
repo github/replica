@@ -9,7 +9,7 @@ type SavedNotes = {
   revision: number
   notes: Note[]
   syncError: string | null
-  syncErrorKind?: "branch-undiscovered" | null
+  syncErrorKind?: "branch-undiscovered" | "local-only" | null
   syncErrorTransient?: boolean
   activeBatch: string | null
   profileError?: string | null
@@ -291,16 +291,18 @@ export function useSavedNotes(token: string | undefined) {
     return performChange("create", input, true)
   }
 
-  async function capture(): Promise<{ identity: string; sourceId: string } | null> {
-    if (!token) return null
-    setError("")
+  async function capture() {
+    if (!token) return { source: null, error: "" }
     try {
-      return await request("/api/improvement-notes/capture", token, { method: "POST" })
-    } catch (problem) {
-      setError(
-        `${problem instanceof Error ? problem.message : String(problem)} ${copy.sourceUnavailable}`,
+      const source = await request<{ identity: string; sourceId: string }>(
+        "/api/improvement-notes/capture",
+        token,
+        { method: "POST" },
       )
-      return null
+      return { source, error: "" }
+    } catch (problem) {
+      const message = problem instanceof Error ? problem.message : String(problem)
+      return { source: null, error: `${message} ${copy.sourceUnavailable}` }
     }
   }
 

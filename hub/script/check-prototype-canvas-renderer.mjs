@@ -9,7 +9,7 @@ await withCanvasBrowser(
     name: "Renderer smoke",
     route: "/projects?view=active#list",
     prototypeHtml:
-      '<!doctype html><html><head><title>Projects</title></head><body><button id="save">Save project</button></body></html>',
+      '<!doctype html><html><head><title>Projects</title></head><body><button id="save">Save project</button><button id="preview">Preview changes</button></body></html>',
   },
   async ({ canvas, context, session, dispatched, directory, openPage, setPhase }) => {
     const store = createImprovementNotes(
@@ -36,6 +36,7 @@ await withCanvasBrowser(
     })
     const cards = page.getByRole("button", { name: /^Open improvement:/ })
     const dialog = page.getByRole("dialog", { name: "Improvement", exact: true })
+    const deletion = page.getByRole("dialog", { name: "Delete this improvement?", exact: true })
     function fix(count) {
       return page.getByRole("button", {
         name: `Fix all, ${count} pending ${count === 1 ? "request" : "requests"}`,
@@ -45,6 +46,11 @@ await withCanvasBrowser(
     async function filter(name) {
       await page.getByRole("button", { name: /^Filter improvement notes:/ }).click()
       await page.getByRole("menuitemradio", { name, exact: true }).click()
+    }
+    async function requestDeletion(id) {
+      await page.getByRole("button", { name: `Improvement actions: ${id}`, exact: true }).click()
+      await page.getByRole("menuitem", { name: "Delete improvement", exact: true }).click()
+      await deletion.waitFor()
     }
     async function answer(batch, message) {
       await store.results({
@@ -61,7 +67,13 @@ await withCanvasBrowser(
     }
 
     setPhase("select preview target and save locally")
-    await page.goto(canvas.url)
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/improvement-notes/sync" && response.ok(),
+      ),
+      page.goto(canvas.url),
+    ])
     const picker = page.getByRole("button", { name: "Pick & polish", exact: true })
     assert.equal(await picker.getAttribute("aria-pressed"), "false")
     assert.equal(await picker.getAttribute("aria-keyshortcuts"), "S")
@@ -74,14 +86,36 @@ await withCanvasBrowser(
     assert.ok(await fix(0).isDisabled())
     await picker.click()
     const preview = page.frameLocator('iframe[title="Renderer smoke prototype"]')
-    await preview.locator("[data-replica-canvas-bridge]").first().waitFor()
-    // The bridge's selection surface receives this real pointer click over the target.
-    await preview.getByRole("button", { name: "Save project", exact: true }).click({ force: true })
+    const selectionSurface = preview.locator(
+      '[data-replica-canvas-bridge][style*="cursor: crosshair"]',
+    )
     const composer = page.getByRole("dialog", { name: "Add improvement note", exact: true })
-    await composer
-      .getByRole("textbox", { name: "What should change?", exact: true })
-      .fill("Make the save action clearer.")
-    await composer.getByRole("button", { name: "Save note", exact: true }).click()
+    async function saveNote(target, body) {
+      await selectionSurface.waitFor()
+      // The bridge's selection surface receives this real pointer click over the target.
+      await preview.getByRole("button", { name: target, exact: true }).click({ force: true })
+      await composer.getByRole("textbox", { name: "What should change?", exact: true }).fill(body)
+      await composer.getByRole("button", { name: "Save", exact: true }).click()
+      await composer.waitFor({ state: "hidden" })
+      assert.equal(await picker.getAttribute("aria-pressed"), "true")
+    }
+    await saveNote("Save project", "Make the save action clearer.")
+
+    setPhase("select a second preview target without leaving Pick & polish")
+    const secondaryBody = "Show what the preview includes."
+    await saveNote("Preview changes", secondaryBody)
+    const secondary = (await store.load()).notes.find((note) => note.body === secondaryBody)
+    assert.ok(secondary?.source)
+    assert.equal(secondary.anchor.selector, "#preview")
+    await page.locator('button[aria-keyshortcuts="S"][aria-pressed="true"]:enabled').waitFor()
+    await picker.focus()
+    await page.keyboard.press("Escape")
+    await page.locator('button[aria-keyshortcuts="S"][aria-pressed="false"]').waitFor()
+    await page.getByRole("button", { name: "Open improvement notes (2)", exact: true }).click()
+    await requestDeletion(secondary.id)
+    await deletion.getByRole("button", { name: "Delete improvement", exact: true }).click()
+    await deletion.waitFor({ state: "hidden" })
+    await page.getByRole("button", { name: "Open improvement notes (1)", exact: true }).waitFor()
     await cards.first().waitFor()
     assert.equal(await cards.count(), 1)
     let state = await store.load()
@@ -195,10 +229,7 @@ await withCanvasBrowser(
 
     setPhase("confirmed deletion")
     await dialog.getByRole("button", { name: "Close improvement", exact: true }).click()
-    await page.getByRole("button", { name: "Improvement actions: 1", exact: true }).click()
-    await page.getByRole("menuitem", { name: "Delete improvement", exact: true }).click()
-    const deletion = page.getByRole("dialog", { name: "Delete this improvement?", exact: true })
-    await deletion.waitFor()
+    await requestDeletion(1)
     assert.equal((await store.load()).notes.length, 1)
     await deletion.getByRole("button", { name: "Delete improvement", exact: true }).click()
     await deletion.waitFor({ state: "hidden" })

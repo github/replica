@@ -237,12 +237,17 @@ function PublicationDemo({
             anchor: REVIEW_ANCHOR_SCHEMA.optional(),
             body: z.string().optional(),
             noteIds: z.array(z.object({ id: z.number(), revision: z.number() })).optional(),
+            operation: z.string().optional(),
           })
           .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"))
         if (path.endsWith("/capture"))
           data = { identity: savedNotes.identity, sourceId: "storybook-source" }
         else {
-          if (path === "/api/improvement-notes" && init?.method === "POST") {
+          if (
+            path === "/api/improvement-notes" &&
+            init?.method === "POST" &&
+            body.operation === "create"
+          ) {
             const anchor = REVIEW_ANCHOR_SCHEMA.parse(body.anchor)
             savedNotes.notes.push({
               ...savedNotes.notes[0]!,

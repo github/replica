@@ -51,6 +51,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [route, setRoute] = useState("")
   const [annotating, setAnnotating] = useState(false)
   const [capturingSource, setCapturingSource] = useState(false)
+  const [captureError, setCaptureError] = useState("")
   const [selectedSource, setSelectedSource] = useState<Source | null>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [draft, setDraft] = useState("")
@@ -76,14 +77,18 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const active = canvas.active !== false
   const canSave = Boolean(draft.trim()) && !submitting && !selectionChanged
   const onInteractionChange = canvas.onInteractionChange
+  const syncErrorKind = saved.state?.syncErrorKind
+  const syncError =
+    syncErrorKind === "branch-undiscovered" || syncErrorKind === "local-only"
+      ? null
+      : saved.state?.syncError
+  const composerError = [saved.error, captureError].filter(Boolean).join(" ")
+  const reviewError = [saved.error || syncError, captureError].filter(Boolean).join(" ")
+  const showDetachedError = useReviewError(active && !composerOpen && !panelOpen && reviewError)
 
   useLayoutEffect(() => {
     onInteractionChange?.(capturingSource || annotating || selection !== null || threadInteraction)
   }, [onInteractionChange, capturingSource, annotating, selection, threadInteraction])
-  const syncError =
-    saved.state?.syncErrorKind === "branch-undiscovered" ? null : saved.state?.syncError
-  const detachedError = saved.error || syncError
-  const showDetachedError = useReviewError(active && !composerOpen && !panelOpen && detachedError)
 
   const receiveSelection = useCallback(
     (anchor: ReviewAnchor) => {
@@ -99,6 +104,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const cancelPreviewSelection = useCallback((restoreFocus = true) => {
     captureGeneration.current++
     setCapturingSource(false)
+    setCaptureError("")
     if (restoreFocus && annotateRef.current?.getAttribute("aria-pressed") === "true")
       annotateRef.current.focus()
     setAnnotating(false)
@@ -116,7 +122,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       selection === null &&
       !discarding &&
       !threadInteraction,
-    annotating,
+    annotating: annotating && !capturingSource,
     composing: selection !== null,
     onSelect: receiveSelection,
     onRoute: setRoute,
@@ -169,10 +175,12 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     canvas.onOpenNotes()
     const generation = ++captureGeneration.current
     setCapturingSource(true)
-    const source = await saved.capture()
+    setCaptureError("")
+    const { source, error } = await saved.capture()
     if (generation !== captureGeneration.current) return
-    setCapturingSource(false)
     setSelectedSource(source)
+    setCaptureError(error)
+    setCapturingSource(false)
     setAnnotating(true)
     setPanelOpen(false)
     setMessage(copy.selectHint)
@@ -276,8 +284,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         routeError={routeError}
         onLeave={() => setRouteProblem(null)}
         error={
-          saved.error ||
-          syncError ||
+          reviewError ||
           saved.state?.profileError ||
           (!saved.state ? copy.storageLoading : !preview.ready ? copy.bridgeUnavailable : "")
         }
@@ -338,6 +345,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
           count={pending}
           disabled={!saved.state || threadInteraction || Boolean(selection)}
           busy={saved.busy}
+          returnFocusRef={annotateRef}
           onFix={() => {
             void saved.change("fix")
           }}
@@ -348,7 +356,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       </p>
       {showDetachedError ? (
         <p role="alert" className="improvement-demo__notice">
-          {detachedError}
+          {reviewError}
         </p>
       ) : null}
       {composerOpen ? (
@@ -359,9 +367,9 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
           onClose={closeComposer}
           className="improvement-demo__composer"
         >
-          {saved.error ? (
+          {composerError ? (
             <p role="alert" className="improvement-demo__notice">
-              {saved.error}
+              {composerError}
             </p>
           ) : null}
           {selectionChanged ? (
