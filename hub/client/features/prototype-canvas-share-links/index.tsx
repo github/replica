@@ -12,7 +12,7 @@ import { ShareLinkRow } from "@features/share-link-row"
 import { ShareLinksForm } from "@features/share-links-form"
 import { ShareControlSettings } from "./share-control-settings"
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
-import type { SharingState } from "@hooks/use-canvas-share-links/types"
+import type { ShareLink, SharingState } from "@hooks/use-canvas-share-links/types"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
 
 import "./styles.css"
@@ -26,9 +26,9 @@ type Props = {
   onClose: () => void
   onConnect?: () => void
   onRefresh: () => void
-  onCreate: (label: string, expiration: string) => Promise<boolean>
-  onDelete: (id: number) => Promise<boolean>
-  onOpen: (id: number, controlsQuery?: string) => void
+  onCreate: (label: string, expiration: string, password?: string) => Promise<boolean>
+  onDelete: (id: string) => Promise<boolean>
+  onOpen: (id: string, controlsQuery?: string) => void
   onAuthorize?: () => void
   controlSettings?: {
     included: boolean
@@ -58,13 +58,16 @@ export function ShareLinksPage({
   const [label, setLabel] = useState("")
   const [expiration, setExpiration] = useState("seven_days")
   const [validation, setValidation] = useState("")
+  const [passwordDraftKey, setPasswordDraftKey] = useState(0)
   const [now, setNow] = useState(Date.now)
   const listRef = useRef<HTMLUListElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const focusAfterDelete = useRef<number[] | null>(null)
+  const focusAfterDelete = useRef<string[] | null>(null)
   const deleteTrigger = useRef<HTMLButtonElement | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<{ id: number; label: string } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string } | null>(null)
   const prototype = state.context?.prototype
+  const passwordRequirement = prototype?.shareLinkPasswordRequirement
+  const passwordRequired = passwordRequirement === "required"
   const expirationOptions = shareCopy.expirations.filter(
     (option) =>
       !prototype?.shareLinkExpirationOptions ||
@@ -97,11 +100,19 @@ export function ShareLinksPage({
   function sharedUrl(url: string) {
     return withControlQuery(url, controlsQuery)
   }
+  function isExportUrl(url: string) {
+    return new URL(url).origin !== state.context?.hubOrigin
+  }
+  function needsPassword(link: ShareLink) {
+    return passwordRequired && !link.hasPassword && link.url !== null && isExportUrl(link.url)
+  }
   const recoveryLink =
     sharingEnabled &&
     state.stale &&
     !state.loading &&
-    state.created &&
+    state.created?.status === "active" &&
+    Date.parse(state.created.expiresAt) > now &&
+    !needsPassword(state.created) &&
     !state.links.some((link) => link.id === state.created?.id)
       ? state.created
       : null
@@ -128,7 +139,14 @@ export function ShareLinksPage({
     ;(next || headingRef.current)?.focus()
   }, [state.busy, state.links])
 
-  async function remove(id: number) {
+  async function create(password: string | null) {
+    const saved = password
+      ? await onCreate(label, selectedExpiration, password)
+      : await onCreate(label, selectedExpiration)
+    if (saved) setPasswordDraftKey((previous) => previous + 1)
+  }
+
+  async function remove(id: string) {
     const index = state.links.findIndex((link) => link.id === id)
     const neighbors = [
       ...state.links.slice(index + 1),
@@ -137,8 +155,8 @@ export function ShareLinksPage({
     if (await onDelete(id)) {
       focusAfterDelete.current = neighbors
       const next = neighbors
-        .map((number) =>
-          listRef.current?.querySelector<HTMLButtonElement>(`[data-share-id="${number}"] button`),
+        .map((id) =>
+          listRef.current?.querySelector<HTMLButtonElement>(`[data-share-id="${id}"] button`),
         )
         .find((button) => button && !button.disabled)
       ;(next || headingRef.current)?.focus()
@@ -230,7 +248,7 @@ export function ShareLinksPage({
                 <Heading as="h2" size="6">
                   {shareCopy.public}
                 </Heading>
-                <p>{shareCopy.warning}</p>
+                <p>{passwordRequirement ? shareCopy.exportWarning : shareCopy.warning}</p>
               </div>
               {prototype && !canManage ? (
                 <p role="status">
@@ -271,7 +289,23 @@ export function ShareLinksPage({
                   expirationLabel: shareCopy.expiry,
                   expirationOptions,
                   submitLabel: state.busy ? shareCopy.creating : shareCopy.create,
+                  ...(passwordRequirement
+                    ? {
+                        password: {
+                          labels: {
+                            ...shareCopy.passwordField,
+                            hint: passwordRequired
+                              ? shareCopy.passwordHint
+                              : shareCopy.optionalPasswordHint,
+                          },
+                          required: passwordRequired,
+                          minLength: 16,
+                          ...(passwordRequired ? {} : { blankNote: shareCopy.blankPassword }),
+                        },
+                      }
+                    : {}),
                 }}
+                passwordDraftKey={passwordDraftKey}
                 label={label}
                 onLabelChange={(event) => {
                   setLabel(event.target.value)
@@ -285,8 +319,15 @@ export function ShareLinksPage({
                     setValidation(shareCopy.labelInvalid)
                     return
                   }
+                  const password = passwordRequirement
+                    ? new FormData(event.currentTarget).get("share_link[password]")
+                    : null
+                  if (password !== null && typeof password !== "string") {
+                    setValidation(shareCopy.invalidPassword)
+                    return
+                  }
                   setValidation("")
-                  void onCreate(label, selectedExpiration)
+                  void create(password)
                 }}
                 disabled={disabled}
                 fieldsDisabled={state.busy}
@@ -311,14 +352,21 @@ export function ShareLinksPage({
           beforeLinks={
             <>
               {state.notice ? <p role="status">{state.notice}</p> : null}
-              {recoveryLink && !controlsBlocked ? (
-                <CopyableTextInput
-                  value={sharedUrl(recoveryLink.url)}
-                  label={recoveryLink.label}
-                  copyLabel={shareCopy.copy(recoveryLink.label, recoveryLink.buildNumber)}
-                  copiedLabel={shareCopy.copied}
-                  copyErrorLabel={shareCopy.copyError}
-                />
+              {recoveryLink?.url && !controlsBlocked ? (
+                <>
+                  <CopyableTextInput
+                    value={
+                      isExportUrl(recoveryLink.url) ? recoveryLink.url : sharedUrl(recoveryLink.url)
+                    }
+                    label={recoveryLink.label}
+                    copyLabel={shareCopy.copy(recoveryLink.label, recoveryLink.buildNumber)}
+                    copiedLabel={shareCopy.copied}
+                    copyErrorLabel={shareCopy.copyError}
+                  />
+                  {controlSettings?.included && isExportUrl(recoveryLink.url) ? (
+                    <p>{shareCopy.exportControlSettingsUnavailable}</p>
+                  ) : null}
+                </>
               ) : null}
               {state.loading ? <p role="status">{shareCopy.loading}</p> : null}
             </>
@@ -331,7 +379,18 @@ export function ShareLinksPage({
           listBusy={state.loading}
           links={(!canManage || !sharingEnabled || controlsBlocked ? [] : state.links).map(
             (link) => {
-              const expired = link.expiresAt !== null && Date.parse(link.expiresAt) <= now
+              const expired = Date.parse(link.expiresAt) <= now
+              const isExport = link.url !== null && isExportUrl(link.url)
+              const unavailableLabel =
+                link.status !== "active"
+                  ? shareCopy.status[link.status]
+                  : expired
+                    ? shareCopy.expired
+                    : link.url === null
+                      ? shareCopy.urlUnavailable
+                      : needsPassword(link)
+                        ? shareCopy.passwordUnavailable
+                        : undefined
               const details = buildDetails?.[link.buildNumber]
               return (
                 <ShareLinkRow
@@ -343,7 +402,16 @@ export function ShareLinksPage({
                   }
                   shareLink={{
                     ...link,
-                    url: sharedUrl(link.url),
+                    url:
+                      !unavailableLabel && link.url
+                        ? isExport
+                          ? link.url
+                          : sharedUrl(link.url)
+                        : null,
+                    copyHint:
+                      isExport && controlSettings?.included
+                        ? shareCopy.exportControlSettingsUnavailable
+                        : undefined,
                     buildLabel: details ? (
                       <Tooltip
                         text={shareCopy.buildDetails(
@@ -361,27 +429,22 @@ export function ShareLinksPage({
                     ) : (
                       <strong>{shareCopy.build(link.buildNumber)}</strong>
                     ),
-                    createdLabel:
-                      link.createdBy && link.createdAt
-                        ? shareCopy.createdBy(link.createdBy.login, date(link.createdAt))
-                        : undefined,
-                    expiresLabel: link.expiresAt
-                      ? shareCopy.expires(date(link.expiresAt))
-                      : shareCopy.never,
+                    createdLabel: shareCopy.createdBy(link.createdBy.login, date(link.createdAt)),
+                    expiresLabel: shareCopy.expires(date(link.expiresAt)),
                   }}
                   copyLabel={shareCopy.copy(link.label, link.buildNumber)}
                   copiedLabel={shareCopy.copied}
                   copyErrorLabel={shareCopy.copyError}
                   urlLabel={`${link.label}, Build #${link.buildNumber} URL`}
-                  unavailableLabel={expired ? shareCopy.expired : undefined}
+                  unavailableLabel={unavailableLabel}
                 >
                   <HubIconButton
                     icon={LinkExternalIcon}
                     aria-label={shareCopy.open(link.label, link.buildNumber)}
                     description={shareCopy.open(link.label, link.buildNumber)}
-                    disabled={disabled || expired}
+                    disabled={disabled || unavailableLabel !== undefined}
                     onClick={() =>
-                      controlsQuery ? onOpen(link.id, controlsQuery) : onOpen(link.id)
+                      controlsQuery && !isExport ? onOpen(link.id, controlsQuery) : onOpen(link.id)
                     }
                   />
                   <HubIconButton
@@ -389,7 +452,9 @@ export function ShareLinksPage({
                     variant="danger"
                     aria-label={shareCopy.delete(link.label, link.buildNumber)}
                     description={shareCopy.delete(link.label, link.buildNumber)}
-                    disabled={disabled || expired}
+                    disabled={
+                      disabled || expired || !link.viewerCanRevoke || link.status === "revoking"
+                    }
                     onClick={(event) => {
                       deleteTrigger.current = event.currentTarget
                       setPendingDelete({ id: link.id, label: link.label })

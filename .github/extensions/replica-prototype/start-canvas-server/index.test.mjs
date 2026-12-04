@@ -1106,6 +1106,7 @@ exit 1
     let releaseRegistration
     const browserUrls = []
     let sharingPublished = false
+    const shareId = randomUUID()
     const sharedLinks = []
     let browserUnavailable = false
     let startPageSet = false
@@ -1143,6 +1144,8 @@ exit 1
           canEdit: true,
           canRegister,
           canManageShareLinks: true,
+          publicSharingEnabled: true,
+          shareLinkExpirationOptions: ["one_day", "seven_days"],
           published: sharingPublished,
           build: sharingPublished
             ? {
@@ -1192,17 +1195,18 @@ exit 1
         if (request.method === "POST") {
           const { share_link: input } = JSON.parse(body)
           result = {
-            id: 1,
-            url: `${process.env.REPLICA_HUB_ORIGIN}/share/12345678-1234-1234-1234-123456789abc`,
+            id: shareId,
+            url: `${process.env.REPLICA_HUB_ORIGIN}/shared/${shareId}`,
             buildNumber: input.build_number,
             label: input.label,
-            expiresAt: null,
-          }
-          sharedLinks.push({
-            ...result,
+            expiresAt: new Date(Date.now() + 604_800_000).toISOString(),
             createdAt: "2026-10-05T07:00:00Z",
             createdBy: { login: "octocat", name: null },
-          })
+            viewerCanRevoke: true,
+            status: "active",
+            hasPassword: false,
+          }
+          sharedLinks.push(result)
         } else {
           result = {
             shareLinks: sharedLinks,
@@ -1211,13 +1215,11 @@ exit 1
           }
         }
       } else if (
-        request.url === "/api/canvas/repositories/5/prototypes/4/share_links/1" &&
+        request.url === `/api/canvas/repositories/5/prototypes/4/share_links/${shareId}` &&
         request.method === "DELETE"
       ) {
         sharedLinks.length = 0
-        response.writeHead(204)
-        response.end()
-        return
+        result = { status: "revoked" }
       } else if (request.url === "/api/canvas/repositories/5/prototypes/4/mention_candidates") {
         result = {
           candidates: [{ githubId: 1002, login: "mona", avatarUrl: null }],
@@ -1443,12 +1445,12 @@ exit 1
         ...sharingTarget,
         buildNumber: 2,
         label: "Review",
-        expiration: "never",
+        expiration: "seven_days",
       })
       assert.equal(createdShare.status, 201)
       assert.equal(calls.at(-1).activity, "interactive")
       assert.deepEqual(JSON.parse(calls.at(-1).body), {
-        share_link: { build_number: 2, label: "Review", expiration: "never" },
+        share_link: { build_number: 2, label: "Review", expiration: "seven_days" },
       })
       const activeShares = await send("/api/hub/share-links/list", "POST", sharingTarget)
       assert.equal(activeShares.body.shareLinks.length, 1)
@@ -1457,20 +1459,20 @@ exit 1
         (
           await send("/api/hub/share-links/open", "POST", {
             ...sharingTarget,
-            id: 1,
+            id: shareId,
           })
         ).status,
         200,
       )
       assert.equal(browserUrls.at(-1), createdShare.body.url)
-      assert.equal(
+      assert.deepEqual(
         (
           await send("/api/hub/share-links/delete", "POST", {
             ...sharingTarget,
-            id: 1,
+            id: shareId,
           })
-        ).body.deleted,
-        true,
+        ).body,
+        { status: "revoked" },
       )
       assert.equal(
         (await send("/api/hub/share-links/list", "POST", sharingTarget)).body.shareLinks.length,

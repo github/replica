@@ -11,17 +11,36 @@ export const shareCopy = {
   back: "Back to preview",
   warning:
     "Anyone with a link can view its Build without signing in. The prototype may expose sensitive or customer information. Check its content before sharing. Local and uncommitted changes are not included.",
+  exportWarning:
+    "Anyone with the link and its password can view the published Build, including people outside your company. Check your company's guidance and data policies before sharing. Local and uncommitted changes are not included.",
   target: "New links share this published Build:",
   oldBuild: "This is the last published Build, not the current local preview.",
   includeControlSettings: "Include current control settings",
   controlSettingsDescription:
     "Adds settings for all configured pages to the links you copy or open. Saved share links stay unchanged.",
+  exportControlSettingsUnavailable: "Public export links do not include your current settings.",
   controlSettingsWarning:
     "Settings for controls that have not been published will not take effect for shared links.",
   controlSettingsWarningTitle: "Local changes are not in the shared Build",
   label: "Label",
   labelPlaceholder: "Usability review",
   labelInvalid: "Enter a label containing no more than 100 UTF-8 bytes.",
+  passwordField: {
+    label: "Password",
+    copy: "Copy password",
+    copied: "Password copied",
+    copyError: "Copy failed",
+    regenerate: "Generate a new password",
+    show: "Show password",
+    hide: "Hide password",
+  },
+  passwordHint:
+    "Generated for you. Copy it now and send it separately from the link. Hub can't show it again. Use at least 16 characters.",
+  optionalPasswordHint:
+    "Copy the generated password before creating the link. Use at least 16 characters, or clear it for a link without a password.",
+  blankPassword: "Without a password, anyone with the link can open it.",
+  invalidPassword: "Enter a valid password or generate a new one.",
+  passwordUnavailable: "This link needs a password before it can open. Add one in Hub.",
   expiry: "Expires after",
   expirations: [
     { value: "one_day", label: "1 day" },
@@ -40,6 +59,8 @@ export const shareCopy = {
   authorizationRetry:
     "Complete authorization in your browser, then refresh links and submit the action again. No action is replayed automatically.",
   paginationFailed: "Hub returned a repeated share-link page. Refresh links to try again.",
+  openAfterReaderChange:
+    "Hub changed its public reader address. Review the links and open it again.",
   noBuild: "A successful published Build is required before creating a share link.",
   noBuildHeading: "No successful Build",
   build: (number: number) => `Build ${number}`,
@@ -54,7 +75,13 @@ export const shareCopy = {
   branch: "Open a named prototype branch discovered by Hub before sharing.",
   stale: "Hub or checkout changed. Return to preview and reopen Share prototype.",
   deleted: "Share link deleted. Its public URL no longer works.",
-  never: "Never expires",
+  status: {
+    pending: "Hub is preparing the public link.",
+    updating: "Hub is updating the public link. It may still use its previous settings.",
+    failed: "Hub couldn't prepare the public link. Delete it and create a new one.",
+    revoking: "Hub is still turning off the public link.",
+  },
+  urlUnavailable: "Hub has no public URL for this link.",
   expires: (date: string) => `Expires ${date}`,
   createdBy: (login: string, date: string) => `Created by @${login} ${date}`,
   copy: (label: string, number: number) => `Copy ${label}, Build #${number}`,
@@ -70,5 +97,7 @@ export const shareCopy = {
   failed: "The sharing request failed.",
   unknown:
     "The sharing request may have completed. Refresh active links before trying again. A matching label does not prove which request created a link.",
+  unknownAfterReaderChange:
+    "The sharing request may have completed. Review the current links before trying again. A matching label does not prove which request created a link.",
   expired: "This link has expired. Refresh links.",
 } as const
