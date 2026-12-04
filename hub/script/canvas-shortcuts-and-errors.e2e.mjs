@@ -200,16 +200,20 @@ describe("Canvas keyboard shortcuts", () => {
       await expect.poll(() => ui.pick.getAttribute("aria-pressed")).toBe("false")
 
       if (origin === "preview") {
-        setPhase("Escape cancels selection inside the preview")
+        setPhase("switch from Pick & polish to comments inside the preview")
+        await expect.poll(() => ui.addComment.isEnabled()).toBe(true)
+        // The toolbar updates before the preview receives the restored shortcut.
+        await canvas.settle()
         await press(origin, "c")
         await ui.cancelComment.waitFor()
-        await canvas.page.keyboard.press("Escape")
+        setPhase("Escape cancels selection inside the preview")
+        await press(origin, "Escape")
         await ui.addComment.waitFor()
         await press(origin, "s")
         await expect.poll(() => ui.pick.getAttribute("aria-pressed")).toBe("true")
         // Source capture finishes before the preview starts selecting.
         await canvas.preview.locator("[data-replica-canvas-bridge]").first().waitFor()
-        await canvas.page.keyboard.press("Escape")
+        await press(origin, "Escape")
         await expect.poll(() => ui.pick.getAttribute("aria-pressed")).toBe("false")
       }
 
