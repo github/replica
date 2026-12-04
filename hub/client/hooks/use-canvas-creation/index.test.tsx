@@ -43,6 +43,7 @@ describe("useCanvasCreation()", () => {
             { status },
           ),
         )
+        await Promise.resolve()
       })
       expect(result.current.catalog).toEqual({ kind: "ready", data: creationCatalog })
     },
