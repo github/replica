@@ -26,8 +26,10 @@ if [[ -z "$destination_argument" ]]; then
 fi
 
 argument="$destination_argument"
+starter_git=(git)
 if [[ "$OSTYPE" == cygwin* || "$OSTYPE" == msys* ]]; then
   argument="$(cygpath -u -- "$argument")"
+  starter_git+=(-c core.longpaths=true)
 fi
 name="$(basename -- "$argument")"
 if [[ -z "$name" || "$name" == "." || "$name" == ".." || "$name" == "/" ]] ||
@@ -158,9 +160,12 @@ if [[ ! -f "$files/.agents/skills/setup-skills/SKILL.md" ||
   fail 'Starter skills or context templates are missing or linked.'
 fi
 
-git init -q --initial-branch=main "$files"
-if ! git -C "$files" add --force --all -- . ||
-   ! git -C "$files" commit -q -m 'chore: initialize prototype'; then
+"${starter_git[@]}" init -q --initial-branch=main "$files"
+if [[ "$OSTYPE" == cygwin* || "$OSTYPE" == msys* ]]; then
+  "${starter_git[@]}" -C "$files" config --local core.longpaths true
+fi
+if ! "${starter_git[@]}" -C "$files" add --force --all -- . ||
+   ! "${starter_git[@]}" -C "$files" commit -q -m 'chore: initialize prototype'; then
   fail 'Could not create the initial commit. Check the Git error above, then configure your Git identity or resolve signing or hook failures before retrying.'
 fi
 
