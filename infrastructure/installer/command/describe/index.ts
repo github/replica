@@ -36,6 +36,15 @@ const commands: Record<string, Record<string, string>> = {
     "keyvault secret show": "Read an installation secret",
     "keyvault secret set": "Store an installation secret",
     "acr login": "Sign in to the container registry",
+    "acr run": "Build and publish the Hub image in Azure",
+    "acr repository show": "Read the published Hub image digest",
+    "acr task show-run": "Check the Hub image build",
+    "acr task logs": "Read the Hub image build log",
+    "identity show": "Inspect a managed identity",
+    "identity list": "List managed identities",
+    "storage container-rm exists": "Check a storage container",
+    "containerapp hostname list": "Inspect Hub custom hostnames",
+    "containerapp hostname bind": "Bind a Hub custom hostname",
     "containerapp job execution list": "Inspect database job executions",
     "containerapp job list": "Inspect deployment jobs",
     "containerapp list": "Inspect deployed Hub apps",
@@ -70,7 +79,7 @@ const commands: Record<string, Record<string, string>> = {
   node: { "": "Run Node.js command" },
 }
 
-export function describeCommand(executable: string, args: string[]) {
+export function describeCommand(executable: string, args: readonly string[]) {
   const tool = executable === process.execPath ? "node" : executable
   const routes = Object.hasOwn(commands, tool) ? commands[tool] : undefined
   const positional = tool === "terraform" && args[0]?.startsWith("-chdir=") ? args.slice(1) : args

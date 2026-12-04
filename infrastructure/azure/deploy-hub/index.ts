@@ -1,5 +1,6 @@
 import childProcess from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { mkdir, readFile, rm } from "node:fs/promises"
 import { resolve } from "node:path"
 import timers from "node:timers/promises"
@@ -9,6 +10,9 @@ import { parseArgs, stripVTControlCharacters } from "node:util"
 import { CommandExecutionError } from "../../installer/command/index.ts"
 import { describeCommand } from "../../installer/command/describe/index.ts"
 import { transientLockFailure } from "../../installer/command/transient-lock-failure/index.ts"
+import { transientFailure } from "../../installer/command/transient-failure/index.ts"
+import { retryableCommand } from "../../installer/command/retry-read-only/index.ts"
+import { ownLockLeft, releaseLeaseArgs, stateBlob } from "../../installer/command/own-lock-left/index.ts"
 import { stopHub } from "../stop-hub/index.ts"
 import { keptSettingsChanged } from "./kept-settings/index.ts"
 import type { ContainerApp, DeploymentPlan, Installation, JobExecution, Revision } from "./types.ts"
@@ -19,7 +23,30 @@ const lockRetryDelays = [10_000, 30_000, 60_000]
 // Storage reset the connection while Terraform requested its state lock, so the command read and changed nothing.
 class StateLockReset extends Error {}
 
-export async function deployHub(args: string[] = process.argv.slice(2)): Promise<void> {
+// Terraform finished, but storage reset the connection while it released its own state lock.
+class OwnLockLeft extends Error {
+  readonly id: string
+  constructor(message: string, id: string) {
+    super(message)
+    this.id = id
+  }
+}
+
+// The child's error output, which stays private: it is only classified, never printed.
+function childStderr(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !("stderr" in error)) return undefined
+  const { stderr } = error
+  return typeof stderr === "string" ? stripVTControlCharacters(stderr) : Buffer.isBuffer(stderr) ? stripVTControlCharacters(stderr.toString("utf8")) : undefined
+}
+
+// The release script runs commands synchronously, so it waits between retries without returning to the event loop.
+const pause = (milliseconds: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds)
+
+export async function deployHub(
+  args: string[] = process.argv.slice(2),
+  // Waits before retrying a read-only or repeatable command after a transient network error.
+  { retryDelays = [2_000, 5_000, 10_000] }: { retryDelays?: readonly number[] } = {},
+): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -79,32 +106,56 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
   let setupStarted = false
 
   function command(executable: string, arguments_: string[], capture = false): string {
-    try {
-      const output = childProcess.execFileSync(executable, arguments_, {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        maxBuffer: 32 * 1024 * 1024,
-      })
-      return capture ? (output?.trim() ?? "") : ""
-    } catch (error) {
-      // Child errors and output can contain credentials and release lease arguments.
-      const exitCode =
-        error instanceof Error &&
-        "status" in error &&
-        typeof error.status === "number" &&
-        Number.isInteger(error.status) &&
-        error.status > 0
-          ? error.status
-          : undefined
-      const tool = executable === "terraform" ? "Terraform" : "Azure"
-      const message = `${tool} command failed: ${describeCommand(executable, arguments_).label}${exitCode === undefined ? "" : ` (exit code ${exitCode})`}. Tool output remains private; inspect the installation through authorized tooling.`
-      const stderr =
-        error instanceof Error && "stderr" in error && typeof error.stderr === "string"
-          ? stripVTControlCharacters(error.stderr)
-          : undefined
-      if (executable === "terraform" && transientLockFailure(new CommandExecutionError(message, false, exitCode, stderr)))
-        throw new StateLockReset(message)
-      throw new Error(message)
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const output = childProcess.execFileSync(executable, arguments_, {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          maxBuffer: 32 * 1024 * 1024,
+        })
+        return capture ? (output?.trim() ?? "") : ""
+      } catch (error) {
+        // Child errors and output can contain credentials and release lease arguments.
+        const exitCode =
+          error instanceof Error &&
+          "status" in error &&
+          typeof error.status === "number" &&
+          Number.isInteger(error.status) &&
+          error.status > 0
+            ? error.status
+            : undefined
+        const tool = executable === "terraform" ? "Terraform" : "Azure"
+        const message = `${tool} command failed: ${describeCommand(executable, arguments_).label}${exitCode === undefined ? "" : ` (exit code ${exitCode})`}. Tool output remains private; inspect the installation through authorized tooling.`
+        const failure = new CommandExecutionError(message, false, exitCode, childStderr(error))
+        if (executable === "terraform" && transientLockFailure(failure)) throw new StateLockReset(message)
+        const own = executable === "terraform" ? ownLockLeft(failure) : undefined
+        if (own) throw new OwnLockLeft(message, own)
+        if (attempt < retryDelays.length && transientFailure(failure) && retryableCommand(executable, arguments_)) {
+          const wait = retryDelays[attempt]!
+          console.warn(
+            `${describeCommand(executable, arguments_).label} hit a transient network error. Retrying in ${Math.ceil(wait / 1_000)}s (retry ${attempt + 1} of ${retryDelays.length}).`,
+          )
+          pause(wait)
+          continue
+        }
+        throw new Error(message)
+      }
+    }
+  }
+  // Releases the state blob's lease that Terraform took for this run, by its lock ID; Azure refuses any other run's lease.
+  function releaseOwnLock(id: string): boolean {
+    const blob = stateBlob(readFileSync(resolve(backend!), "utf8"))
+    if (!blob) return false
+    for (let attempt = 0; ; attempt++) {
+      try {
+        childProcess.execFileSync("az", releaseLeaseArgs(blob, id, subscriptionId), { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+        return true
+      } catch (error) {
+        const stderr = childStderr(error)
+        if (/LeaseNotPresent/i.test(stderr ?? "")) return true
+        if (attempt >= retryDelays.length || !transientFailure(new CommandExecutionError("", false, 1, stderr))) return false
+        pause(retryDelays[attempt]!)
+      }
     }
   }
   function terraform(arguments_: string[], capture = false): string {
@@ -118,6 +169,16 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
         terraform(arguments_)
         return
       } catch (error) {
+        if (error instanceof OwnLockLeft && attempt < lockRetryDelays.length && releaseOwnLock(error.id)) {
+          // Only the lock release failed: an apply finished and saved state, and a plan can simply run again.
+          console.warn(
+            `Terraform finished, but the connection to state storage failed while it released its state lock. The release script released that lock itself${arguments_[0] === "apply" ? "; the changes were applied." : " and is planning again."}`,
+          )
+          // Proves no operator cleared the release lease while this waited.
+          renewLease?.()
+          if (arguments_[0] === "apply") return
+          continue
+        }
         if (!(error instanceof StateLockReset) || attempt >= lockRetryDelays.length) throw error
         const wait = lockRetryDelays[attempt]!
         console.warn(
