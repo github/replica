@@ -243,6 +243,8 @@ it("publishes only the selected source after its Build imports and retains that 
     assert.equal(source.clean, false)
     state = await store.sync(state)
     assert.equal(writes.length, 0)
+    assert.equal(state.syncErrorKind, "local-only")
+    assert.equal((await store.load()).syncErrorKind, "local-only")
     build = {
       number: 1,
       commitSha: originalCommit,
@@ -250,6 +252,7 @@ it("publishes only the selected source after its Build imports and retains that 
     }
     state = await store.sync(state)
     assert.equal(writes.length, 0)
+    assert.equal(state.syncErrorKind, "local-only")
 
     async function commitPreview() {
       await exec("git", ["-C", root, "add", "screen.txt"])
@@ -354,6 +357,7 @@ it("keeps notes without captured provenance local instead of assigning the curre
     assert.equal(state.notes[0].source, undefined)
     assert.equal(state.notes[0].buildNumber, undefined)
     assert.match(state.syncError, /no captured source/)
+    assert.equal(state.syncErrorKind, null)
     await assert.rejects(
       store.save({
         ...state,
@@ -991,7 +995,52 @@ it("preserves queued click order and captured requests across reloads", async ()
   })
 })
 
-it("reads main's serialized queued records without losing notes or dispatching another conversation's work", async () => {
+it("keeps live approval scoped to the session object and unchanged batch snapshot", async () => {
+  await fixture(async ({ create, session, context, anchor, messages, directory }) => {
+    const store = create()
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "First request",
+      anchor,
+    })
+    state = await store.fix(state)
+    const first = await store.batch({ batchId: state.activeBatch })
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Second approved request",
+      anchor,
+    })
+    state = await store.fix(state)
+    const notesDirectory = path.join(directory, "notes")
+    const resumed = createImprovementNotes(
+      () => context,
+      { ...session },
+      async () => null,
+      { directory: notesDirectory },
+    )
+    const { localId, revision } = first.notes[0]
+    const completed = await resumed.results({
+      batchId: first.id,
+      results: [{ localId, revision, status: "ready", message: "Done" }],
+    })
+    assert.equal(completed.completed, true)
+    assert.equal(messages.length, 1, "The same conversation ID does not renew approval.")
+
+    const filename = path.join(notesDirectory, `${state.identity}.json`)
+    const record = JSON.parse(await readFile(filename, "utf8"))
+    const queued = record.batches[1]
+    queued.notes[0].body = "A replacement request under the same saved ID"
+    await writeFile(filename, JSON.stringify(record), { mode: 0o600 })
+    state = await create().load()
+    assert.equal(state.activeBatch, queued.id)
+    assert.equal((await store.batch({ batchId: queued.id })).state, "queued")
+    assert.equal(messages.length, 1, "The same batch ID does not approve different content.")
+  })
+})
+
+it("requires a new Fix for legacy queued notes without blocking requested results", async () => {
   await fixture(async ({ create, anchor, context, session, messages, root, directory }) => {
     session.rpc = {
       skills: {
@@ -1000,38 +1049,44 @@ it("reads main's serialized queued records without losing notes or dispatching a
     }
     const store = create()
     let state = await store.load()
-    for (const body of ["Saved main request", "Retained deleted request"])
+    for (const body of ["Requested on main", "Saved main request", "Retained deleted request"])
       state = await store.save({ ...state, operation: "create", body, anchor })
     state = await store.save({
       ...state,
       operation: "follow-up",
-      id: 1,
-      expectedNoteRevision: state.notes[0].revision,
+      id: state.notes[1].id,
+      expectedNoteRevision: state.notes[1].revision,
       body: "Saved main follow-up",
     })
-    const note = structuredClone(state.notes[0])
-    note.revision++
-    note.status = "sent"
-    note.thread.originalStatus = "sent"
-    note.thread.messages[0].status = "sent"
+    const [requestedNote, queuedNote, deletedNote] = structuredClone(state.notes)
+    for (const note of [requestedNote, queuedNote]) {
+      note.revision++
+      note.status = "sent"
+      note.thread.originalStatus = "sent"
+    }
+    queuedNote.thread.messages[0].status = "sent"
+    const requestIds = [queuedNote.localId, queuedNote.thread.messages[0].id]
     // Main stores an unversioned record and binds queued batches to checkout, not branch.
     const record = {
       revision: 12,
-      nextId: 3,
-      notes: [note, { ...state.notes[1], deleted: true }],
+      nextId: 4,
+      notes: [requestedNote, queuedNote, { ...deletedNote, deleted: true }],
       batches: [
+        {
+          id: randomUUID(),
+          state: "requested",
+          scope: "all",
+          sessionId: context.sessionId,
+          checkout: root,
+          notes: [{ ...requestedNote, requestIds: [requestedNote.localId] }],
+        },
         {
           id: randomUUID(),
           state: "queued",
           scope: "selected",
           sessionId: context.sessionId,
           checkout: root,
-          notes: [
-            {
-              ...structuredClone(note),
-              requestIds: [note.localId, note.thread.messages[0].id],
-            },
-          ],
+          notes: [{ ...queuedNote, requestIds }],
         },
       ],
       owner: null,
@@ -1044,7 +1099,7 @@ it("reads main's serialized queued records without losing notes or dispatching a
     state = await create().load()
     assert.equal(state.revision, record.revision)
     assert.equal(state.activeBatch, record.batches[0].id)
-    assert.deepEqual(state.notes, [note])
+    assert.deepEqual(state.notes, [requestedNote, queuedNote])
     assert.equal(state.syncError, record.syncError)
     assert.equal(await readFile(filename, "utf8"), serialized)
     assert.deepEqual(messages, [])
@@ -1054,100 +1109,143 @@ it("reads main's serialized queued records without losing notes or dispatching a
     context.sessionId = "conversation"
     const restarted = create()
     state = await restarted.load()
-    assert.equal(messages.length, 1)
-    const batch = await restarted.batch({ batchId: state.activeBatch })
-    assert.equal(batch.state, "requested")
-    assert.deepEqual(batch.notes, record.batches[0].notes)
-    await create().load()
-    assert.equal(messages.length, 1)
-    await restarted.results({
-      batchId: batch.id,
+    const completed = await restarted.results({
+      batchId: state.activeBatch,
       results: [
-        { localId: note.localId, revision: note.revision, status: "ready", message: "Done" },
+        {
+          localId: requestedNote.localId,
+          revision: requestedNote.revision,
+          status: "ready",
+          message: "Done",
+        },
       ],
     })
+    assert.equal(completed.completed, true)
+    assert.equal(messages.length, 0, "Finishing legacy requested work must not approve the queue.")
+    state = await create().load()
+    assert.equal(messages.length, 0, "A matching saved conversation is not a live Fix approval.")
+    assert.equal(state.notes[0].status, "ready")
+    assert.deepEqual(state.notes[1], queuedNote)
+    const legacyQueue = record.batches[1]
+    assert.deepEqual((await restarted.batch({ batchId: legacyQueue.id })).notes, legacyQueue.notes)
+
     state = await restarted.save({
-      ...(await restarted.load()),
+      ...state,
+      operation: "status",
+      id: queuedNote.id,
+      expectedNoteRevision: state.notes[1].revision,
+      status: "open",
+    })
+    assert.equal(state.notes[1].status, "open")
+    assert.equal(messages.length, 0)
+    state = await restarted.fix({
+      ...state,
+      noteIds: [{ id: queuedNote.id, revision: state.notes[1].revision }],
+    })
+    assert.equal(messages.length, 1)
+    const batch = await restarted.batch({ batchId: state.activeBatch })
+    assert.equal(batch.notes.length, 1)
+    assert.equal(batch.notes[0].body, queuedNote.body)
+    assert.equal(batch.notes[0].thread.messages[0].body, "Saved main follow-up")
+    assert.deepEqual(batch.notes[0].requestIds, requestIds)
+
+    state = await restarted.save({
+      ...state,
       operation: "create",
       body: "Created after restoring main",
       anchor,
     })
-    assert.equal(state.notes[1].id, 3)
+    assert.equal(state.notes[2].id, 4)
     const restored = JSON.parse(await readFile(filename, "utf8"))
-    assert.deepEqual(restored.notes[1], record.notes[1])
-    assert.equal(restored.notes[0].thread.messages[0].body, "Saved main follow-up")
-    assert.equal(restored.batches[0].state, "completed")
-    assert.deepEqual(restored.batches[0].notes, record.batches[0].notes)
+    assert.deepEqual(restored.notes[2], record.notes[2])
   })
 })
 
-for (const drift of ["checkout", "branch"]) {
-  for (const timing of ["before reload", "during preparation"]) {
-    it(`blocks a persisted queued dispatch after ${drift} drift ${timing}`, async () => {
-      await fixture(
-        async ({ create, anchor, context, session, messages, root, directory, exec }) => {
-          session.rpc = {
-            skills: {
-              list: async () => ({ skills: [{ name: "replica-pick-and-polish", enabled: true }] }),
-            },
-          }
-          const store = create()
-          let state = await store.save({
-            ...(await store.load()),
-            operation: "create",
-            body: "Only fix the captured checkout",
-            anchor,
-          })
-          state = await store.fix(state)
-          const filename = path.join(directory, "notes", `${state.identity}.json`)
-          const record = JSON.parse(await readFile(filename, "utf8"))
-          record.batches[0].state = "queued"
-          record.batches[0].scope = "all"
-          record.batches[0].checkout = root
-          await writeFile(filename, JSON.stringify(record), { mode: 0o600 })
-          const other = path.join(directory, "other-checkout")
-          const branch = drift === "checkout" ? "prototype/demo" : "prototype/other"
-          if (drift === "branch") await exec("git", ["-C", root, "branch", branch])
-          await exec("git", [
-            "-C",
-            root,
-            "worktree",
-            "add",
-            "--force",
-            "--no-checkout",
-            other,
-            branch,
-          ])
-          const priorSends = messages.length
-          if (timing === "before reload") context.repositoryPath = other
-          else
-            session.rpc = {
-              skills: {
-                list: async () => {
-                  context.repositoryPath = other
-                  return { skills: [{ name: "replica-pick-and-polish", enabled: true }] }
-                },
-              },
+for (const failure of ["a skill preparation error", "checkout drift during preparation"]) {
+  it(`retries the same approved queued Fix after ${failure}`, async () => {
+    await fixture(async ({ create, anchor, context, session, messages, root, directory, exec }) => {
+      const otherCheckout =
+        failure === "a skill preparation error" ? null : path.join(directory, "other-checkout")
+      if (otherCheckout)
+        await exec("git", [
+          "-C",
+          root,
+          "worktree",
+          "add",
+          "--force",
+          "--no-checkout",
+          otherCheckout,
+          "prototype/demo",
+        ])
+      let blocked = false
+      session.rpc = {
+        skills: {
+          list: async () => {
+            if (blocked) {
+              if (!otherCheckout) throw new Error("Skill catalog unavailable")
+              context.repositoryPath = otherCheckout
             }
-          try {
-            await create().load()
-          } catch (error) {
-            assert.equal(error.statusCode, 409)
-            assert.match(error.message, /checkout|branch/i)
-          }
-          assert.equal(
-            messages.length,
-            priorSends,
-            "Queued work must not reach the other checkout.",
-          )
-          const retained = JSON.parse(await readFile(filename, "utf8"))
-          assert.deepEqual(retained.notes, record.notes)
-          assert.deepEqual(retained.batches[0].notes, record.batches[0].notes)
-          assert.notEqual(retained.batches[0].state, "requested")
+            return { skills: [{ name: "replica-pick-and-polish", enabled: true }] }
+          },
         },
+      }
+      const store = create()
+      let state = await store.save({
+        ...(await store.load()),
+        operation: "create",
+        body: "First request",
+        anchor,
+      })
+      state = await store.fix(state)
+      const first = await store.batch({ batchId: state.activeBatch })
+      state = await store.save({
+        ...state,
+        operation: "create",
+        body: "Second approved request",
+        anchor,
+      })
+      state = await store.fix(state)
+      const approvedNote = state.notes[1]
+      assert.equal(state.activeBatch, first.id)
+      assert.equal(messages.length, 1)
+
+      blocked = true
+      const { localId, revision } = first.notes[0]
+      const completed = await store.results({
+        batchId: first.id,
+        results: [{ localId, revision, status: "ready", message: "First fix completed." }],
+      })
+      assert.equal(completed.completed, true)
+
+      const reloaded = create()
+      state = await reloaded.load()
+      context.repositoryPath = root
+      assert.equal(messages.length, 1)
+      const queued = await reloaded.batch({ batchId: state.activeBatch })
+      assert.equal(queued.state, "queued")
+      assert.deepEqual(
+        queued.notes.map(({ localId, body }) => [localId, body]),
+        [[approvedNote.localId, approvedNote.body]],
       )
+      const notSent =
+        /\b(?:not (?:send|(?:been )?sent|start)|never sent|before sending)\b|n't send/i
+      assert.match(state.syncError ?? "", notSent)
+      assert.doesNotMatch(state.syncError ?? "", /unknown|uncertain/i)
+
+      blocked = false
+      state = await reloaded.load()
+      const sent = await reloaded.batch({ batchId: state.activeBatch })
+      assert.equal(sent.state, "requested")
+      assert.equal(sent.id, queued.id)
+      assert.deepEqual(sent.notes, queued.notes)
+      assert.equal(state.notes[0].status, "ready")
+      assert.equal(state.notes[0].thread.messages.at(-1).body, "First fix completed.")
+      assert.doesNotMatch(state.syncError ?? "", notSent)
+      await create().load()
+      assert.equal(messages.length, 2)
+      assert.ok(messages[1].prompt.includes(JSON.stringify(queued.id)))
     })
-  }
+  })
 }
 
 it("captures only selected open notes and rejects stale or ineligible selections", async () => {
@@ -1613,6 +1711,103 @@ it("rejects owner-bound notes when the selected Hub differs while disconnected",
   })
 })
 
+it("rejects a Fix when the Hub account changes before dispatch", async () => {
+  await fixture(async ({ create, anchor, messages }) => {
+    let viewerId = 1
+    let changeAccountAfterCheck = false
+    const hub = {
+      origin: "https://hub.example.com",
+      status: async () => {
+        const checkedViewerId = viewerId
+        if (changeAccountAfterCheck) viewerId = 2
+        return {
+          state: "connected",
+          repository: "example/prototype",
+          branch: "prototype/demo",
+          prototype: {
+            id: 7,
+            repositoryId: 9,
+            viewerLogin: checkedViewerId === 1 ? "octocat" : "mona",
+            viewerId: checkedViewerId,
+          },
+        }
+      },
+    }
+    const store = create(async () => hub)
+    const state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Only the owner can request this fix",
+      anchor,
+    })
+
+    changeAccountAfterCheck = true
+    await assert.rejects(store.fix(state), { statusCode: 403 })
+    assert.deepEqual(messages, [])
+  })
+})
+
+it("keeps completed results when the Hub account changes before the next dispatch", async () => {
+  await fixture(async ({ create, anchor, session, messages, directory }) => {
+    let viewerId = 1
+    let switchAccount = false
+    const hub = {
+      origin: "https://hub.example.com",
+      status: async () => ({
+        state: "connected",
+        repository: "example/prototype",
+        branch: "prototype/demo",
+        prototype: { id: 7, repositoryId: 9, viewerLogin: "octocat", viewerId },
+      }),
+    }
+    session.rpc = {
+      skills: {
+        list: async () => {
+          if (switchAccount) viewerId = 2
+          return { skills: [{ name: "replica-pick-and-polish", enabled: true }] }
+        },
+      },
+    }
+    const store = create(async () => hub)
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "First request",
+      anchor,
+    })
+    state = await store.fix(state)
+    const first = await store.batch({ batchId: state.activeBatch })
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Second request",
+      anchor,
+    })
+    state = await store.fix(state)
+
+    switchAccount = true
+    const { localId, revision } = first.notes[0]
+    await assert.rejects(
+      store.results({
+        batchId: first.id,
+        results: [{ localId, revision, status: "ready", message: "First fix completed." }],
+      }),
+      { statusCode: 403 },
+    )
+    await assert.rejects(store.load(), { statusCode: 403 })
+    assert.equal(messages.length, 1)
+    const { batches, notes } = JSON.parse(
+      await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
+    )
+    assert.deepEqual(
+      batches.map(({ state }) => state),
+      ["completed", "queued"],
+    )
+    assert.equal(notes[0].status, "ready")
+    assert.equal(notes[0].thread.messages.at(-1).body, "First fix completed.")
+  })
+})
+
 it("does not dispatch a batch when the checkout changes during the Hub ownership check", async () => {
   await fixture(async ({ create, anchor, exec, root, messages }) => {
     let switchBranch = false
@@ -1671,6 +1866,7 @@ it("retains local notes when Hub cannot sync and rejects malformed note input", 
     })
     state = await store.sync(state)
     assert.match(state.syncError, /saved locally/)
+    assert.equal(state.syncErrorKind, "local-only")
     assert.equal(state.notes.length, 1)
   })
 })
@@ -1693,14 +1889,15 @@ for (const connectionState of ["disconnected", "pairing"]) {
       state = await store.sync(state)
 
       assert.equal(state.notes.length, 1)
-      assert.equal(state.syncErrorKind, null)
+      assert.equal(state.syncErrorKind, "local-only")
+      assert.equal(state.syncErrorTransient, false)
       assert.match(state.syncError, /connect/i)
       assert.doesNotMatch(state.syncError, /discover/i)
     })
   })
 }
 
-it("classifies only untyped legacy branch discovery notices when loading saved notes", async () => {
+it("classifies only exact untyped legacy informational notices when loading saved notes", async () => {
   await fixture(async ({ create, anchor, directory }) => {
     const store = create()
     const saved = await store.save({
@@ -1712,13 +1909,27 @@ it("classifies only untyped legacy branch discovery notices when loading saved n
     const filename = path.join(directory, "notes", `${saved.identity}.json`)
     const record = JSON.parse(await readFile(filename, "utf8"))
     const notice = "Notes are saved locally until Hub discovers this branch."
+    const disconnected = "Notes are saved locally. Connect to Hub to sync."
 
-    for (const [syncError, syncErrorKind, expectedKind] of [
+    for (const [syncError, syncErrorKind, expectedKind, syncErrorTransient] of [
       [notice, undefined, "branch-undiscovered"],
       [notice, null, null],
+      [disconnected, undefined, "local-only"],
+      [disconnected, null, null],
+      [disconnected, undefined, null, true],
+      ["Notes are saved locally. Finish connecting to Hub to sync.", undefined, "local-only"],
+      [
+        "Improvements are saved locally until their captured source has a published Build.",
+        undefined,
+        "local-only",
+      ],
       ["Repository access could not be checked.", undefined, null],
+      [`${notice} Check repository access.`, undefined, null],
     ]) {
-      await writeFile(filename, JSON.stringify({ ...record, syncError, syncErrorKind }))
+      await writeFile(
+        filename,
+        JSON.stringify({ ...record, syncError, syncErrorKind, syncErrorTransient }),
+      )
       const loaded = await create().load()
       assert.equal(loaded.syncError, syncError)
       assert.equal(loaded.syncErrorKind, expectedKind)
@@ -1766,7 +1977,7 @@ it("distinguishes branch discovery notices from sync failures after reloading no
   })
 })
 
-it("distinguishes unavailable Hub status from denied access in saved sync results", async () => {
+it("distinguishes unavailable Hub status and access failures from local notices", async () => {
   await fixture(async ({ create, anchor }) => {
     let status = "unavailable"
     const hub = {
@@ -1784,12 +1995,15 @@ it("distinguishes unavailable Hub status from denied access in saved sync result
       anchor,
     })
     state = await store.sync(state)
+    assert.equal(state.syncErrorKind, null)
     assert.equal(state.syncErrorTransient, true)
     assert.equal((await store.load()).syncErrorTransient, true)
-    status = "denied"
-    state = await store.sync(state)
-    assert.equal(state.syncErrorTransient, false)
-    assert.equal((await store.load()).syncErrorTransient, false)
+    for (status of ["denied", "disconnected"]) {
+      state = await store.sync(state)
+      assert.equal(state.syncErrorKind, null)
+      assert.equal(state.syncErrorTransient, false)
+      assert.equal((await store.load()).syncErrorTransient, false)
+    }
   })
 })
 
@@ -1939,6 +2153,7 @@ it("pulls creator notes while preserving unsynchronized edits and rejecting fore
     remote[0].author.login = "another-author"
     state = await store.sync(state)
     assert.match(state.syncError, /another author/)
+    assert.equal(state.syncErrorKind, null)
     assert.equal(state.notes[0].thread.messages[0].body, "Unsynced draft")
   })
 })
