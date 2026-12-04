@@ -2,11 +2,44 @@ import { ThemeProvider } from "@primer/react-brand/esm"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
-import { hubAdministrationWorkspaceData } from "@/storybook/fixtures/hub-administration"
+import {
+  authenticatedHubWorkspaceData,
+  hubAdministrationWorkspaceData,
+} from "@/storybook/fixtures/hub-administration"
 
 import { FreshAuthorizationPage } from "."
 
 describe("FreshAuthorizationPage()", () => {
+  it.each([false, true])(
+    "keeps notification delivery verification in the authenticated workspace (continuing: %s)",
+    (continuing) => {
+      render(
+        <ThemeProvider>
+          <FreshAuthorizationPage
+            data={{
+              productName: "Replica Hub",
+              pageTitle: "Fresh authorization",
+              heading: "Fresh authorization",
+              description: "Verify your GitHub account.",
+              submitLabel: continuing ? "Continue" : "Verify with GitHub",
+              submitPath: "/notification_delivery_setting",
+              authenticityToken: "csrf-token",
+              authenticatedWorkspace: authenticatedHubWorkspaceData,
+              ...(continuing ? { continuation: { id: "example", method: "patch" } } : {}),
+            }}
+          />
+        </ThemeProvider>,
+      )
+      expect(screen.getByRole("link", { name: "Prototypes" })).toBeInTheDocument()
+      const form = screen
+        .getByRole("button", { name: continuing ? "Continue" : "Verify with GitHub" })
+        .closest("form")
+      expect(form).toHaveAttribute("action", "/notification_delivery_setting")
+      if (continuing)
+        expect(new FormData(form!).get("authorization_continuation_id")).toBe("example")
+    },
+  )
+
   it("keeps an administrator check in Hub scope", () => {
     render(
       <ThemeProvider>
