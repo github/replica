@@ -16,7 +16,7 @@ it("resolves the marketplace's relative source to the shipped plugin", async () 
   )
   const manifest = JSON.parse(await readFile(new URL(`${plugin.source}/plugin.json`, root)))
   assert.equal(manifest.name, plugin.name)
-  assert.equal(manifest.version, "1.6.0")
+  assert.equal(manifest.version, "1.7.0")
   const logo = manifest.extensions?.["com.github.copilot"]?.logo
   assert.ok(typeof logo === "string" && logo.length > 0, "Copilot needs a packaged logo path.")
   const pluginDirectory = new URL(`${plugin.source}/`, root)

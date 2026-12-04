@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, waitFor } from "storybook/test"
+import { z } from "zod"
 
 import { App } from "."
 import { publicationExamples } from "@utils/resolve-prototype-publication/fixtures"
@@ -7,6 +9,8 @@ import { repliedReviewThread } from "@/storybook/fixtures/review/comments"
 import type { ShareLink } from "@hooks/use-canvas-share-links/types"
 import type { HubStatus, PrototypeState, PublishPreparation } from "@utils/prototype-canvas/types"
 import type { ReviewComment } from "@utils/review-comment/types"
+import type { Note } from "@features/prototype-canvas-improvement-notes/types"
+import { REVIEW_ANCHOR_SCHEMA } from "@utils/review-anchor/schemas"
 
 import "./stories.css"
 
@@ -16,12 +20,14 @@ function PublicationDemo({
   withShareLinks = false,
   withComments = false,
   withPickAndPolish = false,
+  withPendingFix = false,
 }: {
   scenario: string
   prototypeUrl: string
   withShareLinks?: boolean
   withComments?: boolean
   withPickAndPolish?: boolean
+  withPendingFix?: boolean
 }) {
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -98,6 +104,46 @@ function PublicationDemo({
       }
     }
     let links = ["Usability review", "Design review"].map((label) => demoShareLink(label, 1, 7))
+    const savedNotes: {
+      identity: string
+      revision: number
+      syncError: null
+      activeBatch: string | null
+      notes: Note[]
+    } = {
+      identity: "storybook-notes",
+      revision: 1,
+      syncError: null,
+      activeBatch: withPendingFix ? "storybook-running-batch" : null,
+      notes: [
+        {
+          id: 1,
+          localId: "storybook-save-action",
+          kind: "improvement_note",
+          author: "local",
+          body: "Keep the save action visible while editing project details.",
+          thread: { originalStatus: "open", messages: [] },
+          anchor: repliedReviewThread.root.anchor,
+          status: "open",
+          sync: "local",
+          revision: 1,
+          route: "/",
+          target: "Save",
+          selector: "#save",
+          rect: { x: 64, y: 180, width: 88, height: 44 },
+        },
+      ],
+    }
+    if (withPendingFix)
+      savedNotes.notes.push({
+        ...savedNotes.notes[0]!,
+        id: 2,
+        localId: "storybook-running-fix",
+        body: "Keep the project heading aligned with the save action.",
+        thread: { originalStatus: "sent", messages: [] },
+        status: "sent",
+        revision: 2,
+      })
     const originalFetch = window.fetch.bind(window)
     window.fetch = async (input, init) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
@@ -185,35 +231,52 @@ function PublicationDemo({
           hasMore: false,
           nextCursor: null,
         }
-      else if (
-        withPickAndPolish &&
-        (path === "/api/improvement-notes" || path === "/api/improvement-notes/sync")
-      )
-        data = {
-          identity: "storybook-notes",
-          revision: 1,
-          syncError: null,
-          activeBatch: null,
-          notes: [
-            {
-              id: 1,
-              localId: "storybook-save-action",
-              kind: "improvement_note",
-              author: "local",
-              body: "Keep the save action visible while editing project details.",
+      else if (withPickAndPolish && path.startsWith("/api/improvement-notes")) {
+        const body = z
+          .object({
+            anchor: REVIEW_ANCHOR_SCHEMA.optional(),
+            body: z.string().optional(),
+            noteIds: z.array(z.object({ id: z.number(), revision: z.number() })).optional(),
+          })
+          .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"))
+        if (path.endsWith("/capture"))
+          data = { identity: savedNotes.identity, sourceId: "storybook-source" }
+        else {
+          if (path === "/api/improvement-notes" && init?.method === "POST") {
+            const anchor = REVIEW_ANCHOR_SCHEMA.parse(body.anchor)
+            savedNotes.notes.push({
+              ...savedNotes.notes[0]!,
+              id: Math.max(...savedNotes.notes.map(({ id }) => id)) + 1,
+              localId: crypto.randomUUID(),
+              body: z.string().parse(body.body),
+              anchor,
+              rect: anchor.rect,
               thread: { originalStatus: "open", messages: [] },
-              anchor: repliedReviewThread.root.anchor,
               status: "open",
-              sync: "local",
               revision: 1,
-              route: "/",
-              target: "Save",
-              selector: "#save",
-              rect: { x: 64, y: 180, width: 88, height: 44 },
-            },
-          ],
+            })
+            savedNotes.revision++
+          }
+          if (path.endsWith("/fix")) {
+            for (const note of savedNotes.notes) {
+              if (
+                note.status !== "open" ||
+                (body.noteIds &&
+                  !body.noteIds.some(
+                    ({ id, revision }) => note.id === id && note.revision === revision,
+                  ))
+              )
+                continue
+              note.status = "sent"
+              note.thread!.originalStatus = "sent"
+              note.revision++
+            }
+            savedNotes.activeBatch ??= "storybook-batch"
+            savedNotes.revision++
+          }
+          data = savedNotes
         }
-      else if (withComments && /^\/api\/hub\/comments\/\d+\/read$/.test(path)) {
+      } else if (withComments && /^\/api\/hub\/comments\/\d+\/read$/.test(path)) {
         const id = Number(path.split("/").at(-2))
         const root = comments.find((comment) => comment.id === id && comment.kind === "root")
         if (!root || root.kind !== "root") throw new Error("Unknown demo conversation.")
@@ -250,7 +313,7 @@ function PublicationDemo({
       window.clearTimeout(timer)
       window.fetch = originalFetch
     }
-  }, [scenario, withShareLinks, withComments, withPickAndPolish])
+  }, [scenario, withShareLinks, withComments, withPickAndPolish, withPendingFix])
   return (
     <div className="publication-demo">
       <div className="publication-demo-canvas">
@@ -444,6 +507,53 @@ export const PickAndPolishNotesSidebar: Story = {
       await canvas.findByRole("button", { name: "Open improvement notes (1)" }, { timeout: 5_000 }),
     )
     await canvas.findByRole("complementary", { name: "Pick & polish" })
+  },
+}
+
+export const PickAndPolishPicking: Story = {
+  ...CommentsAndPickAndPolish,
+  play: async ({ canvas, userEvent }) => {
+    const picker = await canvas.findByRole("button", { name: "Pick & polish" })
+    await waitFor(() => expect(picker).toBeEnabled())
+    await userEvent.click(picker)
+    await canvas.findByRole("button", { name: "Fix 1" })
+  },
+}
+
+export const PickAndPolishWhileFixing: Story = {
+  ...PickAndPolishPicking,
+  args: { ...CommentsAndPickAndPolish.args, withPendingFix: true },
+}
+
+export const PickAndPolishQueued: Story = {
+  ...PickAndPolishWhileFixing,
+  play: async (context) => {
+    await PickAndPolishPicking.play?.(context)
+    await context.userEvent.click(await context.canvas.findByRole("button", { name: "Fix 1" }))
+    await waitFor(() =>
+      expect(context.canvas.queryByRole("button", { name: "Fix 1" })).not.toBeInTheDocument(),
+    )
+    await expect(context.canvas.getByRole("button", { name: "Pick & polish" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+  },
+}
+
+export const PickAndPolishComposer: Story = {
+  ...CommentsAndPickAndPolish,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const picker = await canvas.findByRole("button", { name: "Pick & polish" })
+    await waitFor(() => expect(picker).toBeEnabled())
+    await userEvent.click(picker)
+    const target = canvasElement.querySelector("iframe")?.contentDocument?.querySelector("button")
+    if (!target) throw new Error("The preview save action is unavailable.")
+    await userEvent.click(target)
+    await canvas.findByRole("dialog", { name: "Add improvement note" })
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "What should change?" }),
+      "Keep the save action aligned with the project name.",
+    )
   },
 }
 

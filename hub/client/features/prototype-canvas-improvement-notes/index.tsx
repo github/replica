@@ -13,10 +13,13 @@ import { createPortal } from "react-dom"
 
 import { HubCounter } from "@components/hub-counter"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { PrototypeCanvasFixPill } from "@components/prototype-canvas-fix-pill"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ImprovementThreads } from "@features/prototype-canvas-improvement-threads"
+import { useReviewError } from "@hooks/use-review-error"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
 import type { ReviewAnchor } from "@utils/review-anchor/types"
+import { countPendingImprovements } from "@utils/count-pending-improvements"
 import { copy } from "./en"
 import { improvementThreadView } from "./thread-view"
 import { usePreviewSelection } from "./use-preview-selection"
@@ -51,10 +54,10 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [selectedSource, setSelectedSource] = useState<Source | null>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [draft, setDraft] = useState("")
+  const [submitting, setSubmitting] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const [message, setMessage] = useState("")
-  const [routeProblem, setRouteProblem] = useState<{ id: number; identity?: string } | null>(null)
   const [threadInteraction, setThreadInteraction] = useState(false)
   const captureGeneration = useRef(0)
   const annotateRef = useRef<HTMLButtonElement>(null)
@@ -63,20 +66,18 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const selectionChanged = selection !== null && selection.identity !== saved.state?.identity
   const composerOpen = selection !== null && !discarding && saved.state !== null
   const notesCount = notes.filter((note) => note.status !== "resolved").length
-  const routeError =
-    routeProblem &&
-    routeProblem.identity === saved.state?.identity &&
-    notes.some((note) => note.id === routeProblem.id)
-      ? copy.routeUnavailable
-      : ""
   const active = canvas.active !== false
+  const canSave = Boolean(draft.trim()) && !submitting && !selectionChanged
+  const showDetachedError = useReviewError(active && !composerOpen && !panelOpen && saved.error)
   const onInteractionChange = canvas.onInteractionChange
 
   useLayoutEffect(() => {
     onInteractionChange?.(capturingSource || annotating || selection !== null || threadInteraction)
   }, [onInteractionChange, capturingSource, annotating, selection, threadInteraction])
   const syncError =
-    saved.state?.syncErrorKind === "branch-undiscovered" ? null : saved.state?.syncError
+    saved.state?.syncError === "Notes are saved locally until Hub discovers this branch."
+      ? null
+      : saved.state?.syncError
 
   const receiveSelection = useCallback(
     (anchor: ReviewAnchor) => {
@@ -117,6 +118,8 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     onProblem: setMessage,
     onToggle: toggleSelection,
   })
+  const threads = notes.map((note) => improvementThreadView(note, preview.resolutions.get(note.id)))
+  const pending = countPendingImprovements(threads)
 
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (isAnnotationShortcut(event) && toggleSelection()) event.preventDefault()
@@ -170,6 +173,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   }
 
   function closeComposer() {
+    if (submitting) return
     if (draft !== "") {
       setDiscarding(true)
       return
@@ -178,20 +182,30 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     cancelPreviewSelection()
   }
 
-  async function save() {
-    if (!selection || !draft.trim() || saved.busy || selectionChanged) return
-    if (
-      !(await saved.change("create", {
-        identity: selection.identity,
-        sourceId: selection.sourceId,
-        body: draft.trim(),
-        anchor: selection.anchor,
-      }))
-    )
-      return
-    openNotes()
-    cancelPreviewSelection()
+  async function save(fixNow = false) {
+    if (!selection || !draft.trim() || submitting || selectionChanged) return
+    const input = {
+      identity: selection.identity,
+      sourceId: selection.sourceId,
+      body: draft.trim(),
+      anchor: selection.anchor,
+    }
+    setSubmitting(true)
+    let stored: boolean
+    try {
+      stored = fixNow
+        ? (await saved.createAndFix(input)).changed
+        : await saved.change("create", input)
+    } finally {
+      setSubmitting(false)
+    }
+    if (!stored) return
+    setDraft("")
     setSelection(null)
+    if (fixNow) {
+      setPanelOpen(false)
+      cancelPreviewSelection()
+    } else void beginSelection()
     setMessage(copy.saved)
   }
 
@@ -251,11 +265,8 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
           setPanelOpen(false)
           notesToggleRef.current?.focus()
         }}
-        threads={notes.map((note) => improvementThreadView(note, preview.resolutions.get(note.id)))}
+        threads={threads}
         busy={saved.busy || !saved.state}
-        activeBatch={Boolean(saved.state?.activeBatch)}
-        routeError={routeError}
-        onLeave={() => setRouteProblem(null)}
         error={
           saved.error ||
           syncError ||
@@ -264,21 +275,8 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         }
         onSelect={(id) => {
           const note = notes.find((item) => item.id === id)
-          if (!note) return
-          setRouteProblem(null)
-          if (note.route === route) return
-          const problem = { id, identity: saved.state?.identity }
-          const base = new URL(canvas.prototypeUrl)
-          if (!URL.canParse(note.route, base)) {
-            setRouteProblem(problem)
-            return
-          }
-          const destination = new URL(note.route, base)
-          if (destination.origin !== base.origin || destination.username || destination.password) {
-            setRouteProblem(problem)
-            return
-          }
-          canvas.onNavigate(destination.href)
+          if (note && note.route !== route)
+            canvas.onNavigate(new URL(note.route, canvas.prototypeUrl).href)
         }}
         onFollowUp={(thread, body) =>
           saved.change("follow-up", {
@@ -314,9 +312,24 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
           })
         }
       />
+      {active && annotating && !canvas.hubOpen ? (
+        <PrototypeCanvasFixPill
+          count={pending}
+          disabled={!saved.state || threadInteraction || Boolean(selection)}
+          busy={saved.busy}
+          onFix={() => {
+            void saved.change("fix")
+          }}
+        />
+      ) : null}
       <p className="visually-hidden" role="status">
         {message}
       </p>
+      {showDetachedError ? (
+        <p role="alert" className="improvement-demo__notice">
+          {saved.error}
+        </p>
+      ) : null}
       {composerOpen ? (
         <CanvasDialog
           title={copy.add}
@@ -348,6 +361,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
                 value={draft}
                 maxLength={10000}
                 rows={4}
+                readOnly={submitting}
                 placeholder={copy.placeholder}
                 onChange={(event) => setDraft(event.target.value)}
                 required
@@ -355,11 +369,15 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
             </FormControl>
             <div className="improvement-demo__dialog-actions">
               <Button
-                type="submit"
+                type="button"
                 size="small"
-                variant="primary"
-                disabled={!draft.trim() || saved.busy || selectionChanged}
+                variant="secondary"
+                disabled={!canSave}
+                onClick={() => void save(true)}
               >
+                {copy.fixNow}
+              </Button>
+              <Button type="submit" size="small" variant="primary" disabled={!canSave}>
                 {copy.save}
               </Button>
             </div>

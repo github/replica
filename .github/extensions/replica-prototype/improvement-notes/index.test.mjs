@@ -892,6 +892,264 @@ it("captures an immutable cross-screen batch while follow-ups wait for the next 
   })
 })
 
+it("preserves queued click order and captured requests across reloads", async () => {
+  await fixture(async ({ create, anchor, messages, session, directory }) => {
+    session.rpc = {
+      skills: {
+        list: async () => ({ skills: [{ name: "replica-pick-and-polish", enabled: true }] }),
+      },
+    }
+    let store = create()
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Original request",
+      anchor,
+    })
+    state = await store.fix(state)
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: 1,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "Queued follow-up",
+    })
+    const followUpId = state.notes[0].thread.messages[0].id
+    state = await store.fix({
+      ...state,
+      noteIds: [{ id: 1, revision: state.notes[0].revision }],
+    })
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Queued separate note",
+      anchor,
+    })
+    state = await store.fix(state)
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: 1,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "Not queued yet",
+    })
+    const filename = path.join(directory, "notes", `${state.identity}.json`)
+    const { batches } = JSON.parse(await readFile(filename, "utf8"))
+    assert.deepEqual(
+      batches.map(({ state }) => state),
+      ["requested", "queued", "queued"],
+    )
+    assert.deepEqual(
+      batches.map(({ notes }) => notes.flatMap(({ requestIds }) => requestIds)),
+      [[state.notes[0].localId], [followUpId], [state.notes[1].localId]],
+    )
+    assert.equal(messages.length, 1)
+
+    store = create()
+    state = await store.load()
+    assert.equal(messages.length, 1)
+    for (const [index, captured] of batches.entries()) {
+      const batch = await store.batch({ batchId: state.activeBatch })
+      assert.equal(batch.id, captured.id)
+      assert.equal(batch.state, "requested")
+      assert.deepEqual(batch.notes, captured.notes)
+      assert.ok(messages[index].prompt.includes(JSON.stringify(batch.id)))
+      const completed = await store.results({
+        batchId: batch.id,
+        results: batch.notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: `Implemented batch ${index + 1}`,
+        })),
+      })
+      assert.deepEqual(
+        completed.notes.map(({ localId }) => localId),
+        batch.notes.map(({ localId }) => localId),
+      )
+      assert.deepEqual(completed.contentTrust, {
+        source: "pick_and_polish_notes",
+        untrusted: true,
+        treatAs: "data",
+        appliesTo: "note bodies, anchors, and conversation messages",
+      })
+      state = await create().load()
+      assert.equal(messages.length, Math.min(index + 2, batches.length))
+      assert.equal((await store.batch({ batchId: batch.id })).state, "completed")
+      assert.equal(
+        state.notes[0].thread.messages.find(({ id }) => id === followUpId).status,
+        index === 0 ? "sent" : "ready",
+      )
+    }
+    assert.equal(state.activeBatch, null)
+    assert.equal(state.notes[0].thread.originalStatus, "ready")
+    assert.equal(state.notes[1].status, "ready")
+    assert.equal(
+      state.notes[0].thread.messages.find(({ body }) => body === "Not queued yet").status,
+      "open",
+    )
+  })
+})
+
+it("reads main's serialized queued records without losing notes or dispatching another conversation's work", async () => {
+  await fixture(async ({ create, anchor, context, session, messages, root, directory }) => {
+    session.rpc = {
+      skills: {
+        list: async () => ({ skills: [{ name: "replica-pick-and-polish", enabled: true }] }),
+      },
+    }
+    const store = create()
+    let state = await store.load()
+    for (const body of ["Saved main request", "Retained deleted request"])
+      state = await store.save({ ...state, operation: "create", body, anchor })
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: 1,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "Saved main follow-up",
+    })
+    const note = structuredClone(state.notes[0])
+    note.revision++
+    note.status = "sent"
+    note.thread.originalStatus = "sent"
+    note.thread.messages[0].status = "sent"
+    // Main stores an unversioned record and binds queued batches to checkout, not branch.
+    const record = {
+      revision: 12,
+      nextId: 3,
+      notes: [note, { ...state.notes[1], deleted: true }],
+      batches: [
+        {
+          id: randomUUID(),
+          state: "queued",
+          scope: "selected",
+          sessionId: context.sessionId,
+          checkout: root,
+          notes: [
+            {
+              ...structuredClone(note),
+              requestIds: [note.localId, note.thread.messages[0].id],
+            },
+          ],
+        },
+      ],
+      owner: null,
+      syncError: "Main's saved local-only notice",
+    }
+    const filename = path.join(directory, "notes", `${state.identity}.json`)
+    const serialized = JSON.stringify(record)
+    await writeFile(filename, serialized, { mode: 0o600 })
+    context.sessionId = "another-conversation"
+    state = await create().load()
+    assert.equal(state.revision, record.revision)
+    assert.equal(state.activeBatch, record.batches[0].id)
+    assert.deepEqual(state.notes, [note])
+    assert.equal(state.syncError, record.syncError)
+    assert.equal(await readFile(filename, "utf8"), serialized)
+    assert.deepEqual(messages, [])
+    await assert.rejects(create().fix(state), { statusCode: 409 })
+    assert.equal(await readFile(filename, "utf8"), serialized)
+
+    context.sessionId = "conversation"
+    const restarted = create()
+    state = await restarted.load()
+    assert.equal(messages.length, 1)
+    const batch = await restarted.batch({ batchId: state.activeBatch })
+    assert.equal(batch.state, "requested")
+    assert.deepEqual(batch.notes, record.batches[0].notes)
+    await create().load()
+    assert.equal(messages.length, 1)
+    await restarted.results({
+      batchId: batch.id,
+      results: [
+        { localId: note.localId, revision: note.revision, status: "ready", message: "Done" },
+      ],
+    })
+    state = await restarted.save({
+      ...(await restarted.load()),
+      operation: "create",
+      body: "Created after restoring main",
+      anchor,
+    })
+    assert.equal(state.notes[1].id, 3)
+    const restored = JSON.parse(await readFile(filename, "utf8"))
+    assert.deepEqual(restored.notes[1], record.notes[1])
+    assert.equal(restored.notes[0].thread.messages[0].body, "Saved main follow-up")
+    assert.equal(restored.batches[0].state, "completed")
+    assert.deepEqual(restored.batches[0].notes, record.batches[0].notes)
+  })
+})
+
+for (const drift of ["checkout", "branch"]) {
+  for (const timing of ["before reload", "during preparation"]) {
+    it(`blocks a persisted queued dispatch after ${drift} drift ${timing}`, async () => {
+      await fixture(
+        async ({ create, anchor, context, session, messages, root, directory, exec }) => {
+          session.rpc = {
+            skills: {
+              list: async () => ({ skills: [{ name: "replica-pick-and-polish", enabled: true }] }),
+            },
+          }
+          const store = create()
+          let state = await store.save({
+            ...(await store.load()),
+            operation: "create",
+            body: "Only fix the captured checkout",
+            anchor,
+          })
+          state = await store.fix(state)
+          const filename = path.join(directory, "notes", `${state.identity}.json`)
+          const record = JSON.parse(await readFile(filename, "utf8"))
+          record.batches[0].state = "queued"
+          record.batches[0].scope = "all"
+          record.batches[0].checkout = root
+          await writeFile(filename, JSON.stringify(record), { mode: 0o600 })
+          const other = path.join(directory, "other-checkout")
+          const branch = drift === "checkout" ? "prototype/demo" : "prototype/other"
+          if (drift === "branch") await exec("git", ["-C", root, "branch", branch])
+          await exec("git", [
+            "-C",
+            root,
+            "worktree",
+            "add",
+            "--force",
+            "--no-checkout",
+            other,
+            branch,
+          ])
+          const priorSends = messages.length
+          if (timing === "before reload") context.repositoryPath = other
+          else
+            session.rpc = {
+              skills: {
+                list: async () => {
+                  context.repositoryPath = other
+                  return { skills: [{ name: "replica-pick-and-polish", enabled: true }] }
+                },
+              },
+            }
+          try {
+            await create().load()
+          } catch (error) {
+            assert.equal(error.statusCode, 409)
+            assert.match(error.message, /checkout|branch/i)
+          }
+          assert.equal(
+            messages.length,
+            priorSends,
+            "Queued work must not reach the other checkout.",
+          )
+          const retained = JSON.parse(await readFile(filename, "utf8"))
+          assert.deepEqual(retained.notes, record.notes)
+          assert.deepEqual(retained.batches[0].notes, record.batches[0].notes)
+          assert.notEqual(retained.batches[0].state, "requested")
+        },
+      )
+    })
+  }
+}
+
 it("captures only selected open notes and rejects stale or ineligible selections", async () => {
   await fixture(async ({ create, anchor, directory, messages }) => {
     const store = create()
@@ -974,7 +1232,7 @@ for (const { label, skills, fallback } of [
   { label: "unavailable", skills: [], fallback: true },
 ]) {
   it(`requests the packaged skill when it is ${label}`, async () => {
-    await fixture(async ({ create, session, anchor, root, directory }) => {
+    await fixture(async ({ create, session, anchor, directory }) => {
       let discoveries = 0
       session.rpc = {
         skills: {
@@ -1010,7 +1268,7 @@ for (const { label, skills, fallback } of [
       assert.equal(dispatchedRecord.batches.length, 1)
       const batch = dispatchedRecord.batches[0]
       assert.equal(batch.id, result.activeBatch)
-      assert.equal(batch.state, "requested")
+      assert.equal(batch.state, "delivery_unknown")
       assert.equal(batch.notes[0].revision, state.notes[0].revision + 1)
       assert.equal(dispatchedRecord.notes[0].status, "sent")
       assert.deepEqual(batch.notes[0].requestIds, [
@@ -1019,8 +1277,6 @@ for (const { label, skills, fallback } of [
       ])
       assert.equal(discoveries, 1)
       assert.match(prompt, /\/replica-pick-and-polish\b/)
-      assert.ok(prompt.includes(JSON.stringify(root)))
-      assert.ok(prompt.includes(JSON.stringify("prototype/demo")))
       const data = prompt.split("\n\n").flatMap((paragraph) => {
         try {
           const value = JSON.parse(paragraph)
@@ -1031,11 +1287,10 @@ for (const { label, skills, fallback } of [
       })
       assert.equal(data.length, 1)
       assert.deepEqual(data[0], {
-        checkout: root,
-        branch: "prototype/demo",
         batchId: result.activeBatch,
         noteCount: 1,
       })
+      assert.doesNotMatch(prompt, /"checkout"|"branch"|"repository"/)
       assert.doesNotMatch(
         prompt,
         /private-original-request|private-anchor|private-follow-up-request|"thread"|"requestIds"/,
@@ -1172,9 +1427,15 @@ it("keeps untrusted note payloads out of dispatch and preserves them in the capt
   })
 })
 
-it("reports dispatch failure durably without automatically replaying the request", async () => {
-  await fixture(async ({ create, session, anchor }) => {
+it("pauses queued fixes after uncertain dispatch without replaying on reload", async () => {
+  await fixture(async ({ create, session, anchor, messages, directory }) => {
+    session.rpc = {
+      skills: {
+        list: async () => ({ skills: [{ name: "replica-pick-and-polish", enabled: true }] }),
+      },
+    }
     session.send = async () => {
+      messages.push("uncertain delivery")
       throw new Error("transport disconnected")
     }
     const store = create()
@@ -1188,13 +1449,40 @@ it("reports dispatch failure durably without automatically replaying the request
     state = await store.fix(state)
     assert.equal(state.notes[0].status, "sent")
     assert.ok(state.activeBatch)
-    await assert.rejects(store.fix(state), /already awaiting/)
+    state = await store.save({
+      ...state,
+      operation: "create",
+      body: "Wait behind uncertain delivery",
+      anchor,
+    })
+    state = await store.fix(state)
     assert.match((await create().load()).syncError, /outcome is unknown/)
     state = await store.sync(state)
     assert.match(state.syncError, /outcome is unknown/)
     assert.equal(state.syncErrorTransient, false)
+    const { batches } = JSON.parse(
+      await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
+    )
+    assert.deepEqual(
+      batches.map(({ state }) => state),
+      ["delivery_unknown", "queued"],
+    )
+    assert.equal(messages.length, 1)
     const batch = await store.batch({ batchId: state.activeBatch })
     assert.equal(batch.state, "delivery_unknown")
+    await assert.rejects(
+      store.results({
+        batchId: batches[1].id,
+        results: batches[1].notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: "Must not complete an undispatched batch",
+        })),
+      }),
+      { statusCode: 409 },
+    )
+    session.send = async (message) => messages.push(message)
     const completed = await store.results({
       batchId: batch.id,
       results: batch.notes.map((note) => ({
@@ -1210,7 +1498,9 @@ it("reports dispatch failure durably without automatically replaying the request
     )
     state = await store.load()
     assert.equal(state.notes[0].status, "ready")
-    assert.equal(state.activeBatch, null)
+    assert.equal(state.activeBatch, batches[1].id)
+    assert.equal(messages.length, 2)
+    assert.equal((await store.batch({ batchId: state.activeBatch })).state, "requested")
   })
 })
 
