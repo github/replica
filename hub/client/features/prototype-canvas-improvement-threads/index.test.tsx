@@ -232,6 +232,57 @@ describe("ImprovementThreads()", () => {
     expect(props.onDelete).not.toHaveBeenCalled()
   })
 
+  it("keeps Delete all open until a pending deletion settles and stops after a branch change", async () => {
+    const thread: ImprovementThread = {
+      id: 1,
+      revision: 1,
+      author: "You",
+      body: "Keep the save action visible",
+      target: "Save",
+      path: "/projects",
+      status: "resolved",
+      originalPending: false,
+      messages: [],
+    }
+    let finish: ((deleted: boolean) => void) | undefined
+    const onDelete = vi
+      .fn<(item: ImprovementThread) => Promise<boolean>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+      .mockResolvedValue(true)
+    const props = {
+      threads: [thread, { ...thread, id: 2 }],
+      identity: "first",
+      open: true,
+      onOpen: vi.fn(),
+      onClose: vi.fn(),
+      onFollowUp: vi.fn().mockResolvedValue(true),
+      onResolve: vi.fn().mockResolvedValue(true),
+      onDelete,
+      onFix: vi.fn().mockResolvedValue(true),
+    }
+    const view = render(<ImprovementThreads {...props} />)
+    fireEvent.click(screen.getByRole("button", { name: filterButton }))
+    fireEvent.click(screen.getByRole("menuitemradio", { name: copy.resolved }))
+    fireEvent.click(screen.getByRole("button", { name: copy.deleteAll }))
+    const dialog = screen.getByRole("dialog", { name: copy.deleteAllTitle })
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.deleteAll }))
+    await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1))
+
+    const dismissButtons = within(dialog).getAllByRole("button", {
+      name: copy.comments.cancelEditLabel,
+    })
+    expect(dismissButtons.at(-1)).toBeDisabled()
+    for (const button of dismissButtons) fireEvent.click(button)
+    fireEvent(dialog, new Event("cancel", { cancelable: true }))
+    expect(screen.getByRole("dialog", { name: copy.deleteAllTitle })).toBeVisible()
+
+    view.rerender(<ImprovementThreads {...props} identity="second" />)
+    finish?.(true)
+    await waitFor(() => expect(dismissButtons.at(-1)).toBeEnabled())
+    expect(onDelete).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("dialog", { name: copy.deleteAllTitle })).toBeVisible()
+  })
+
   it.each(["fix", "resolve"] as const)(
     "applies %s only to selected notes eligible for that action",
     async (action) => {

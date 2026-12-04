@@ -936,7 +936,10 @@ export function ImprovementThreads({
         <CanvasDialog
           title={copy.deleteAllTitle}
           closeLabel={copy.comments.cancelEditLabel}
-          onClose={() => setDeletingAll(null)}
+          onClose={() => {
+            // Deletions already started cannot be undone, so the run finishes or stops first.
+            if (selectedAction !== "delete") setDeletingAll(null)
+          }}
           returnFocusRef={opener}
         >
           {changedIdentity ? (
@@ -951,7 +954,12 @@ export function ImprovementThreads({
           ) : null}
           <p>{copy.deleteAllBody(deletingAll.length)}</p>
           <div className="thread-sample__delete-actions">
-            <Button size="small" variant="secondary" onClick={() => setDeletingAll(null)}>
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={selectedAction === "delete"}
+              onClick={() => setDeletingAll(null)}
+            >
               {copy.comments.cancelEditLabel}
             </Button>
             <Button
