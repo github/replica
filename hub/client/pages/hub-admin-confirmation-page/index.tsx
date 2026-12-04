@@ -32,7 +32,6 @@ export function HubAdminConfirmationPage({
         {data.targetMembershipId ? null : (
           <>
             <input type="hidden" name="_method" value="patch" />
-            <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
           </>
         )}
         <input type="hidden" name="operation" value={data.operation} />

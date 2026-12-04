@@ -1,31 +1,38 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { ThemeProvider } from "@primer/react-brand"
 import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
 
-import { importedPrototype } from "@utils/resolve-prototype-publication/fixtures"
-import { ShareLinksPage } from "."
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import type { SharingState } from "@hooks/use-canvas-share-links/types"
+import { importedPrototype } from "@utils/resolve-prototype-publication/fixtures"
 
+import { ShareLinksPage } from "."
+
+const hubOrigin = "https://hub.example.com"
+const readerOrigin = "https://reader.example"
+const shareId = "12345678-1234-4234-8234-123456789abc"
 const state: SharingState = {
   open: true,
   context: {
     target: "test",
-    hubOrigin: "https://hub.example.com",
+    hubOrigin,
     repository: "github/prototype",
     branch: "prototype/welcome",
     prototype: { ...importedPrototype, canManageShareLinks: true },
   },
   links: [
     {
-      id: 1,
+      id: shareId,
       label: "Review",
       buildNumber: 2,
-      expiresAt: null,
-      url: "https://hub.example.com/share/12345678-1234-1234-1234-123456789abc",
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      url: `${hubOrigin}/shared/${shareId}`,
       createdAt: "2026-10-05T07:00:00Z",
       createdBy: { login: "octocat", name: null },
+      hasPassword: false,
+      viewerCanRevoke: true,
+      status: "active",
     },
   ],
   loading: false,
@@ -34,6 +41,11 @@ const state: SharingState = {
   error: "",
   notice: "",
   created: null,
+}
+
+const readerContext = {
+  ...state.context!,
+  prototype: { ...state.context!.prototype, publicShareOrigin: readerOrigin },
 }
 
 function fixture(display = state) {
@@ -124,10 +136,16 @@ describe("ShareLinksPage()", () => {
   it.each(["context", "denial"])(
     "keeps the internal link but hides public links when deployment sharing is disabled by %s",
     (source) => {
+      const rememberedId = "12345678-1234-4234-8234-123456789def"
       fixture({
         ...state,
         stale: true,
-        created: { ...state.links[0]!, id: 99, label: "Remembered public link" },
+        created: {
+          ...state.links[0]!,
+          id: rememberedId,
+          url: `${hubOrigin}/shared/${rememberedId}`,
+          label: "Remembered public link",
+        },
         sharingDisabled: source === "denial",
         context: {
           ...state.context!,
@@ -156,6 +174,8 @@ describe("ShareLinksPage()", () => {
   )
 
   it("mutes older-Build link titles without muting current or newer Build links", () => {
+    const currentId = "12345678-1234-4234-8234-123456789def"
+    const newerId = "12345678-1234-4234-8234-123456789fed"
     const f = fixture({
       ...state,
       context: {
@@ -167,8 +187,20 @@ describe("ShareLinksPage()", () => {
       },
       links: [
         { ...state.links[0]!, buildNumber: 1, label: "Older review" },
-        { ...state.links[0]!, id: 2, buildNumber: 2, label: "Current review" },
-        { ...state.links[0]!, id: 3, buildNumber: 3, label: "Newer review" },
+        {
+          ...state.links[0]!,
+          id: currentId,
+          url: `${hubOrigin}/shared/${currentId}`,
+          buildNumber: 2,
+          label: "Current review",
+        },
+        {
+          ...state.links[0]!,
+          id: newerId,
+          url: `${hubOrigin}/shared/${newerId}`,
+          buildNumber: 3,
+          label: "Newer review",
+        },
       ],
     })
     expect(screen.getByRole("heading", { name: "Older review" }).closest("li")).toHaveClass(
@@ -224,7 +256,7 @@ describe("ShareLinksPage()", () => {
   })
 
   it("uses matching icon-only Open controls after the internal and public URLs", () => {
-    const f = fixture()
+    const f = fixture({ ...state, links: [{ ...state.links[0]!, viewerCanRevoke: false }] })
     const internal = screen.getByRole("link", { name: shareCopy.internalOpen })
     const publicOpen = screen.getByRole("button", { name: "Open Review, Build #2" })
     for (const control of [internal, publicOpen]) {
@@ -238,8 +270,45 @@ describe("ShareLinksPage()", () => {
     expect(internal).toHaveAttribute("target", "_blank")
     expect(internal).toHaveAttribute("rel", "noopener")
     fireEvent.click(publicOpen)
-    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(1)
+    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(shareId)
+    const remove = screen.queryByRole("button", { name: "Delete Review, Build #2" })
+    if (remove) expect(remove).toBeDisabled()
   })
+
+  it.each([
+    { name: "pending", status: "pending", message: shareCopy.status.pending },
+    { name: "updating", status: "updating", message: shareCopy.status.updating },
+    { name: "failed", status: "failed", message: shareCopy.status.failed },
+    { name: "revoking", status: "revoking", message: shareCopy.status.revoking },
+    { name: "missing URL", status: "active", message: shareCopy.urlUnavailable },
+  ] as const)(
+    "shows the $name state without copy or open, while preserving permitted deletion",
+    ({ status, message }) => {
+      const source = state.links[0]!
+      const link = {
+        ...source,
+        status,
+        url: status === "active" ? null : `${readerOrigin}/s/${source.id}`,
+        viewerCanRevoke: status !== "revoking",
+      }
+      fixture({
+        ...state,
+        context: status === "active" ? state.context : readerContext,
+        links: [link],
+      })
+      const row = within(screen.getByRole("heading", { name: link.label }).closest("li")!)
+      expect(row.getByRole("status")).toHaveTextContent(message)
+      expect(row.queryByRole("textbox")).not.toBeInTheDocument()
+      expect(row.queryByRole("button", { name: /^Copy / })).not.toBeInTheDocument()
+      const open = row.queryByRole("button", { name: shareCopy.open(link.label, link.buildNumber) })
+      if (open) expect(open).toBeDisabled()
+      const remove = row.queryByRole("button", {
+        name: shareCopy.delete(link.label, link.buildNumber),
+      })
+      if (link.viewerCanRevoke) expect(remove).toBeEnabled()
+      else if (remove) expect(remove).toBeDisabled()
+    },
+  )
 
   it.each([false, undefined])(
     "offers internal review without public-sharing permission %s",
@@ -312,7 +381,7 @@ describe("ShareLinksPage()", () => {
       `${link.url}?${query}`,
     )
     fireEvent.click(screen.getByRole("button", { name: "Open Review, Build #2" }))
-    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(1, query)
+    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(shareId, query)
     expect(state.links[0]!.url).toBe(link.url)
     const internalUrl = new URL(state.context!.prototype.build!.url)
     internalUrl.searchParams.set("rc.page.title", '"Configured"')
@@ -335,6 +404,47 @@ describe("ShareLinksPage()", () => {
       </ThemeProvider>,
     )
     expect(screen.getByRole("textbox", { name: "Review" })).toHaveValue(`${link.url}?${query}`)
+  })
+
+  it("copies and opens a hosted reader URL without control settings, including recovery", async () => {
+    const link = { ...state.links[0]!, url: `${readerOrigin}/s/${shareId}` }
+    const display = { ...state, context: readerContext, links: [link] }
+    const f = fixture(display)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal("navigator", { clipboard: { writeText } })
+    const controlSettings = {
+      included: true,
+      query: "rc.page.title=%22Configured%22",
+      onChange: vi.fn(),
+    }
+    const note = /(?:export|reader).*settings|settings.*(?:export|reader)/i
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    f.rerender(
+      <ThemeProvider>
+        <ShareLinksPage {...f.props} controlSettings={controlSettings} />
+      </ThemeProvider>,
+    )
+    expect(screen.getByRole("checkbox", { name: shareCopy.includeControlSettings })).toBeChecked()
+    expect(screen.getByText(note)).toBeVisible()
+    expect(screen.getByRole("textbox", { name: "Review, Build #2 URL" })).toHaveValue(link.url)
+    fireEvent.click(screen.getByRole("button", { name: "Copy Review, Build #2" }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(link.url))
+    fireEvent.click(screen.getByRole("button", { name: "Open Review, Build #2" }))
+    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(link.id)
+
+    f.rerender(
+      <ThemeProvider>
+        <ShareLinksPage
+          {...f.props}
+          state={{ ...display, links: [], created: link, stale: true, error: "Hub unavailable." }}
+          controlSettings={controlSettings}
+        />
+      </ThemeProvider>,
+    )
+    expect(screen.getByText(note)).toBeVisible()
+    expect(screen.getByRole("textbox", { name: link.label })).toHaveValue(link.url)
+    fireEvent.click(screen.getByRole("button", { name: "Copy Review, Build #2" }))
+    await waitFor(() => expect(writeText).toHaveBeenNthCalledWith(2, link.url))
   })
 
   it("does not expose a plain link as a successful configured share when encoding fails", () => {
@@ -512,6 +622,13 @@ describe("ShareLinksPage()", () => {
       { ...state, created, stale: true, error: "Hub unavailable." },
       { ...state, created, links: [], stale: true, loading: true },
       { ...state, created, links: [] },
+      {
+        ...state,
+        created: { ...created, status: "pending" as const },
+        links: [],
+        stale: true,
+        error: "Hub unavailable.",
+      },
     ]) {
       f.rerender(
         <ThemeProvider>
@@ -544,14 +661,13 @@ describe("ShareLinksPage()", () => {
       screen.getByText(shareCopy.warning),
     )
     expect(screen.getByText("Build 2").closest(".share-link-item__metadata")).toHaveTextContent(
-      /Created by @octocat/,
+      /Created by @octocat .*Expires /,
     )
     expect(screen.getByRole("combobox", { name: "Expires after" })).toHaveValue("seven_days")
     expect(screen.getByRole("textbox", { name: "Label" })).toBeRequired()
     expect(screen.getByText(/^Label/)).toHaveTextContent("Label *")
     expect(screen.queryByText("Required. Up to 100 UTF-8 bytes.")).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Load more links" })).not.toBeInTheDocument()
-    expect(screen.getByText(/Never expires/)).toBeInTheDocument()
     expect(f.props.onCreate).not.toHaveBeenCalled()
     expect(f.props.onDelete).not.toHaveBeenCalled()
     expect(screen.getByRole("heading", { name: shareCopy.title, level: 2 })).toHaveFocus()
@@ -599,12 +715,15 @@ describe("ShareLinksPage()", () => {
 
   it("does not delete on cancellation and deletes only after confirmation", async () => {
     const f = fixture()
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true)
     fireEvent.click(screen.getByRole("button", { name: "Delete Review, Build #2" }))
+    // Hub's own dialog follows Hub's theme, unlike the browser's confirm().
+    expect(screen.getByRole("dialog", { name: shareCopy.deletePrompt("Review") })).toBeVisible()
+    fireEvent.click(screen.getAllByRole("button", { name: shareCopy.deleteCancel }).at(-1)!)
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(f.props.onDelete).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Delete Review, Build #2" }))
-    await waitFor(() => expect(f.props.onDelete).toHaveBeenCalledExactlyOnceWith(1))
-    expect(confirm).toHaveBeenCalledWith(shareCopy.deletePrompt("Review"))
+    fireEvent.click(screen.getByRole("button", { name: shareCopy.deleteConfirm }))
+    await waitFor(() => expect(f.props.onDelete).toHaveBeenCalledExactlyOnceWith(shareId))
   })
 
   it("announces copying and retains a selectable URL on clipboard failure", async () => {
@@ -627,7 +746,7 @@ describe("ShareLinksPage()", () => {
   it("uses explicit Open and Back without modal dismissal", () => {
     const f = fixture()
     fireEvent.click(screen.getByRole("button", { name: "Open Review, Build #2" }))
-    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(1)
+    expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(shareId)
     fireEvent.keyDown(screen.getByRole("main"), { key: "Escape" })
     expect(f.props.onClose).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Back to preview" }))

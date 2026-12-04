@@ -111,6 +111,10 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
     product,
     publicSharing,
   } = dependencies
+  // Local sharing is switched on here; hosted export Hubs set their password requirement here.
+  const sharingSettingsAvailable = Boolean(
+    publicSharing && (!publicSharing.hosted || publicSharing.publicShareOrigin),
+  )
   if (preview) {
     app.get("/__replica/authorize", handleBuildPreviewAuthorizeGet(preview))
     if (publicSharing) {
@@ -196,6 +200,7 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           authentication.currentSession,
           product,
           Boolean(publicSharing && !publicSharing.hosted),
+          sharingSettingsAvailable,
         ),
       )
       if (product.welcome) {
@@ -370,7 +375,7 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
         )
       }
       if (publicSharing) {
-        if (!publicSharing.hosted) {
+        if (sharingSettingsAvailable) {
           app.get(
             "/api/product/sharing-settings",
             handleSharingSettingsGet(authentication.currentSession, publicSharing),

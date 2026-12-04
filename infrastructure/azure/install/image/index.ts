@@ -1,20 +1,25 @@
 import { randomUUID } from "node:crypto"
 import { readFile, rm } from "node:fs/promises"
 import { resolve, join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
 import type { AzureInstallation, Foundation } from "../types.ts"
 import { installationNames } from "../settings.ts"
 import { CommandExecutionError } from "../../../installer/command/index.ts"
 import { promptForField } from "../../../installer/prompt-for-field/index.ts"
 import { promptForRecovery } from "../../../installer/prompt-for-recovery/index.ts"
 import { createBuildSnapshot } from "../build-context/index.ts"
+import { transientPushFailure } from "../transient-push-failure/index.ts"
 
 export async function publishImage(
   context: AzureInstallation,
   foundation: Foundation,
+  // Waits before rebuilding and pushing again after the push lost its connection.
+  { pushRetryDelays = [10_000, 30_000, 60_000] }: { pushRetryDelays?: readonly number[] } = {},
 ): Promise<string> {
-  const { run, azure, config, directory, ui, saveNpmRegistry } = context
+  const { run, azure, config, directory, ui, saveNpmRegistry, signal } = context
   const repository = resolve(import.meta.dirname, "../../../..")
   let approval = context.approval
+  let pushRetries = 0
   while (true) {
     const metadata = join(directory, `image-${randomUUID()}.json`)
     let snapshot: Awaited<ReturnType<typeof createBuildSnapshot>> | undefined
@@ -87,6 +92,14 @@ export async function publishImage(
     } finally {
       await snapshot?.cleanup()
       await rm(metadata, { force: true })
+    }
+    if (transientPushFailure(failure) && pushRetries < pushRetryDelays.length) {
+      const wait = pushRetryDelays[pushRetries++]!
+      ui.status(
+        `Pushing the Hub image lost its network connection. Building and pushing again in ${wait / 1_000}s (retry ${pushRetries} of ${pushRetryDelays.length}); Docker reuses its build cache and skips layers the registry already has.`,
+      )
+      await delay(wait, undefined, signal && { signal })
+      continue
     }
     const choice = await promptForRecovery(ui, {
       error: failure,

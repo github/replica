@@ -22,6 +22,7 @@ import { settingsLearnings } from "@application/hub/view-models/settings-learnin
 
 import { productActionError } from "../product-action-error"
 import { requestProductJson } from "../request-product-json"
+import { missingLearningSchema } from "./constants"
 import type { WorkspaceRouteHandle } from "../workspace/types"
 
 export const handle = { workspaceSection: "learnings" } satisfies WorkspaceRouteHandle
@@ -31,7 +32,7 @@ type LearningActionResult = ProductActionResult & { revalidate?: boolean }
 function repositoryId(params: LoaderFunctionArgs["params"]) {
   const parsed = recordIdentifierSchema.safeParse(params.repositoryId)
   if (!parsed.success) throw new Response("Invalid repository identifier.", { status: 400 })
-  return parsed.data
+  return parsed.data.toLowerCase()
 }
 
 export async function clientLoader({ request, params }: LoaderFunctionArgs) {
@@ -73,9 +74,11 @@ async function learningHistory(
 }
 
 function learningNotFound(error: unknown) {
-  if (!(error instanceof ApiRequestError) || error.status !== 404) return false
-  const body = error.body as { code?: unknown } | undefined
-  return body?.code !== "repository_not_found"
+  return (
+    error instanceof ApiRequestError &&
+    error.status === 404 &&
+    missingLearningSchema.safeParse(error.body).success
+  )
 }
 
 export async function clientAction({ request, params }: ActionFunctionArgs) {

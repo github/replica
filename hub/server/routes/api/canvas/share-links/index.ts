@@ -18,6 +18,7 @@ import { authorizeCanvasRequest, type CanvasScope } from "../authorize-canvas-re
 import { confirmCanvasRead } from "../confirm-canvas-read/index.ts"
 import type { CanvasShareLinkPage } from "../contracts.ts"
 import { presentCanvasShareLink } from "../present-canvas-share-link/index.ts"
+import { passwordErrorCodes } from "../../public-sharing/respond-public-sharing-error/index.ts"
 import type { ProductRouteDependencies } from "../../product/types.ts"
 import { createBody, listQuery, pageSize, shareParameter } from "./constants.ts"
 
@@ -37,11 +38,13 @@ const errorStatuses: Record<PublicSharingError["code"], number> = {
   invalid_password: 422,
   not_found: 404,
   not_signed_in: 401,
+  password_required: 422,
   policy_changed: 409,
   state_changed: 409,
   unavailable_build: 404,
 }
 const errorCodes: Partial<Record<PublicSharingError["code"], string>> = {
+  ...passwordErrorCodes,
   disabled: "public_sharing_disabled",
   policy_changed: "public_sharing_changed",
   state_changed: "creator_access_changed",
@@ -72,10 +75,10 @@ export function canvasShareLinkRoutes(input: {
   const json = express.json({ limit: "4kb", strict: true })
   const mutationLimit = input.limit("canvas-share-link-mutation", 30)
 
-  function present(link: ShareLinkSummary) {
+  function present(link: ShareLinkSummary, publicShare: string | undefined) {
     return presentCanvasShareLink(link, {
       application: input.applicationOrigin,
-      publicShare: sharing.publicShareOrigin,
+      publicShare,
     })
   }
 
@@ -151,14 +154,20 @@ export function canvasShareLinkRoutes(input: {
         after = { createdAt: new Date(time.data), id: id! }
       }
       // The database reads only active links after the cursor, one more than a page.
-      const links = await sharing.listLinks(prototype.id, approval, { after, take: pageSize + 1 })
+      const [links, shareLinkPasswordRequirement] = await Promise.all([
+        sharing.listLinks(prototype.id, approval, { after, take: pageSize + 1 }),
+        sharing.getPasswordRequirement(),
+      ])
       const page = links.slice(0, pageSize)
       const last = page.at(-1)
       const hasMore = links.length > pageSize && last !== undefined
       const { prisma } = await input.load()
       if (!(await confirmCanvasRead(response, prisma, input.isRepositoryVisible, scope))) return
+      const publicShare = sharing.publicShareOrigin
       response.json({
-        shareLinks: page.map(present),
+        publicShareOrigin: publicShare ?? null,
+        shareLinkPasswordRequirement,
+        shareLinks: page.map((link) => present(link, publicShare)),
         hasMore,
         nextCursor: hasMore
           ? Buffer.from(`${prototype.id}|${last.createdAt.toISOString()}|${last.id}`).toString(
@@ -189,7 +198,11 @@ export function canvasShareLinkRoutes(input: {
         actorMembershipId: scope.viewer.membershipId,
         ...(approval ? { approval } : {}),
       })
-      response.status(201).json(present(link))
+      const publicShare = sharing.publicShareOrigin
+      response.status(201).json({
+        ...present(link, publicShare),
+        publicShareOrigin: publicShare ?? null,
+      })
     }),
   )
 

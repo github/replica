@@ -100,7 +100,6 @@ export function RepositoriesShowPage({
                   ? ` (${data.listing.copy.shown})`
                   : ""}
               </Text>
-
               <PrototypeAuthorFilter
                 key={data.listing.authorsPath}
                 listing={data.listing}
@@ -159,28 +158,15 @@ export function RepositoriesShowPage({
                   action={
                     <div className="repository-detail__branch-actions">
                       <form action={branch.dismissalPath} method="post">
-                        <input
-                          type="hidden"
-                          name="authenticity_token"
-                          value={data.authenticityToken}
-                        />
-
                         <Button type="submit" variant="subtle" size="small">
                           {data.declineBranchLabel}
                         </Button>
                       </form>
-
                       <form action={branch.registrationPath} method="post">
-                        <input
-                          type="hidden"
-                          name="authenticity_token"
-                          value={data.authenticityToken}
-                        />
                         <input type="hidden" name="_method" value="patch" />
                         <input type="hidden" name="intent" value="register_only" />
                         <input type="hidden" name="return_to" value="repository" />
                         <input type="hidden" name="prototype[name]" value={branch.branchName} />
-
                         <Button type="submit" variant="secondary" size="small">
                           {data.addToHubLabel}
                         </Button>
@@ -193,10 +179,7 @@ export function RepositoriesShowPage({
           ) : null}
 
           {data.workflowInstallation ? (
-            <WorkflowInstallation
-              authenticityToken={data.authenticityToken}
-              data={data.workflowInstallation}
-            />
+            <WorkflowInstallation data={data.workflowInstallation} />
           ) : null}
 
           {filtered && visiblePrototypes.length === 0 ? (

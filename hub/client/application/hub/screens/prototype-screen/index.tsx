@@ -8,6 +8,7 @@ import { MentionProvider } from "@components/mention-provider"
 import { PrototypesShowPage } from "@pages/prototypes-show-page"
 import type { PrototypeDetailsInput } from "@pages/prototypes-show-page/types"
 import type { PrototypeResponse, WorkspaceResponse } from "@application/hub/contracts/types"
+import { recordIdentifierSchema } from "@application/hub/contracts"
 import type { AppliedLearningResponse } from "@application/hub/learnings-contracts/types"
 import { prototypeShowData } from "@application/hub/view-models/prototype-show-data"
 import { createReviewTransport } from "@application/hub/create-review-transport"
@@ -121,7 +122,6 @@ export function PrototypeScreen({
     [setParams],
   )
   const review = usePrototypeReview({
-    authenticityToken: "",
     iframeRef,
     previewTheme: resolvedColorMode,
     repositoryId: data.repository.id,
@@ -180,8 +180,8 @@ export function PrototypeScreen({
         })
   const channel =
     !pageData.reviewReadOnly &&
-    /^[\da-f-]{36}$/i.test(data.repository.id) &&
-    /^[\da-f-]{36}$/i.test(data.prototype.id)
+    recordIdentifierSchema.safeParse(data.repository.id).success &&
+    recordIdentifierSchema.safeParse(data.prototype.id).success
       ? `review:${data.repository.id}:${data.prototype.id}`
       : null
   useReviewLiveUpdates(channel, review.comments.refreshComments)

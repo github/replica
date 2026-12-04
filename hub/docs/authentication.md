@@ -186,7 +186,7 @@ All administrator routes, the Hub-wide security-audit route, and global session-
 
 Start and sign-out requests require the exact configured application origin. Authentication routes use database-backed per-address-digest rate limits, disable response storage, and omit query, form, and cookie payloads from request completion logs. Callback rate limiting runs before callback parsing.
 
-Home sign-in forms submit native, form-encoded requests without a legacy `authenticity_token` field. The start routes accept only the optional `switch_account=true` choice and reject unknown fields. Exact-origin checks protect these submissions against cross-site requests; OAuth state and the browser-binding cookie protect the callback.
+Hub forms and JSON mutations do not send legacy Rails authenticity tokens or CSRF headers. Exact-origin checks protect mutations against cross-site requests. Home sign-in forms submit native, form-encoded requests; the start routes accept only the optional `switch_account=true` choice and reject unknown fields. OAuth state and the browser-binding cookie protect the callback.
 
 The address digest uses the trusted client address. For HTTPS sign-in, set `HUB_TRUSTED_PROXY_HOPS` to the exact protected proxy-chain length (1–10). Leave it at zero for direct HTTP loopback access.
 

@@ -15,8 +15,8 @@
   max-width: 48rem;
 }
 
-.share-links__form-row--password {
-  max-width: 60rem;
+.share-links__form .share-password-fields {
+  margin-block-start: var(--hub-space-16);
 }
 
 .share-links__form-options {
@@ -52,11 +52,7 @@
     padding-top: var(--hub-space-8);
   }
 
-  .share-links__form-row--password {
-    grid-template-columns: minmax(12rem, 1fr) minmax(10rem, 12rem) minmax(12rem, 1fr) auto;
-  }
-
-  .share-links__form-actions {
+  .share-links__form-row > .share-links__form-actions {
     grid-column: -2;
     grid-row: 2;
     align-self: start;

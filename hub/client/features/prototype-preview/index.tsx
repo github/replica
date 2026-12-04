@@ -14,6 +14,7 @@ import "./styles.css"
 export function PrototypePreview({
   address,
   externalAddress = address,
+  openAddress = externalAddress,
   children,
   copy,
   iframeRef,
@@ -55,25 +56,27 @@ export function PrototypePreview({
           copyErrorLabel={copy.copyPreviewUrlErrorLabel}
         />
 
+        {copy.openInNewTabLabel ? (
+          <HubIconButton
+            as="a"
+            href={openAddress}
+            target="_blank"
+            rel="noopener noreferrer"
+            icon={LinkExternalIcon}
+            aria-label={copy.openInNewTabLabel}
+            description={copy.openInNewTabLabel}
+            variant="invisible"
+            size="small"
+            className="review-shell__open-preview"
+          />
+        ) : null}
+
         {minimize ? (
           <HubIconButton
             icon={ScreenFullIcon}
             aria-label={minimize.label}
             description={minimize.label}
             onClick={minimize.onClick}
-            variant="invisible"
-            size="small"
-            className="review-shell__open-preview"
-          />
-        ) : copy.openInNewTabLabel ? (
-          <HubIconButton
-            as="a"
-            href={externalAddress}
-            target="_blank"
-            rel="noopener noreferrer"
-            icon={LinkExternalIcon}
-            aria-label={copy.openInNewTabLabel}
-            description={copy.openInNewTabLabel}
             variant="invisible"
             size="small"
             className="review-shell__open-preview"

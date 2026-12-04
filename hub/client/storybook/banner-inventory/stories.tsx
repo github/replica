@@ -104,7 +104,7 @@ export const AllStates: Story = {
                 </Text>
 
                 <div onSubmitCapture={(event) => event.preventDefault()}>
-                  <WorkflowInstallation authenticityToken="storybook-token" data={data} />
+                  <WorkflowInstallation data={data} />
                 </div>
               </Stack>
             ))}

@@ -16,6 +16,14 @@ Open **Canvas connections** from the Hub navigation or at `/canvas/connections`.
 
 The extension uses version `1` of `/api/canvas`. It keeps the device, access, and refresh secrets in its private Node store; Hub stores only their digests. No secret is included in the approval URL or browser responses. Access tokens last up to seven days. Renewing one rotates the access token without extending the connection's 30-day inactivity deadline. Only interactive use extends that deadline. Ending all Hub sessions also invalidates Canvas credentials. Repeated requests with unknown Canvas credentials write at most one audit event per client and operation each hour.
 
+The extension reuses an approved connection when you reopen the same repository and Hub on this device. On macOS and Linux, the credential directory and files must keep their owner-only permissions.
+
+On Windows, Canvas credential storage is intended for a private local user profile on a personal PC. The permission checks protect against access by other ordinary Windows accounts, not programs running as your account.
+
+The default store is `%USERPROFILE%\.config\replica\canvas`. It must be on a fixed local drive with Windows access controls. Your account needs one allow rule on the directory that new files and subdirectories both inherit. Only your account, SYSTEM, and local Administrators may own or have allow rules on the directory and credential files.
+
+The extension refuses network paths, redirects such as junctions, and parent directories that allow other accounts to replace the store. Separate file and folder rules do not count as a combined rule. Inheritance for SYSTEM or Administrators does not replace the rule for your account, and the store directory does not support `CREATOR OWNER` allow rules. Other layouts can be private too, but Canvas refuses to read or save credentials when storage fails these checks. It does not change permissions.
+
 Refresh tokens rotate on every renewal:
 
 - Each renewal issues a new refresh token. It replaces the current one when the extension first presents it.
@@ -59,7 +67,15 @@ When [public sharing](share-links.md) is on, the extension manages a prototype's
 | `POST share_links` | Creates a link from `{ share_link: { build_number, label, expiration, password? } }` |
 | `DELETE share_links/:shareId` | Revokes a link and returns `{ status: "revoked" }`, or `"revoking"` while an export copy is still being turned off |
 
-On a hosted Hub, listing and creating links need GitHub write access. Write access revokes any link, and lesser access revokes only the viewer's own links, through a GitHub-backed connection. The route reuses the live permission it has already checked, so it makes no extra GitHub call. `GET /api/canvas/prototype` reports `publicSharingEnabled`, `canManageShareLinks` and the allowed `shareLinkExpirationOptions`. While sharing is off, the routes return `403` with `code: "public_sharing_disabled"`. Links use the share UUID as their `id`. Their `url` is the public reader address for an export link (or `null` while exports are off) and Hub's `/shared/` address for other links. The extension in this repository still expects the Rails Hub's numeric IDs and `/share/` addresses, so its share-link actions work against this Hub only after the canvas port updates them.
+On a hosted Hub, listing and creating links need GitHub write access. Write access revokes any link, and lesser access revokes only the viewer's own links, through a GitHub-backed connection. The route reuses the live permission it has already checked, so it makes no extra GitHub call. `GET /api/canvas/prototype` reports `publicSharingEnabled`, `canManageShareLinks`, the allowed `shareLinkExpirationOptions`, `publicShareOrigin`, and `shareLinkPasswordRequirement`. The origin is the configured HTTPS reader origin or `null` without a reader. The password requirement is `"required"` (the default), `"optional"`, or `null` when this Hub's links can't have a password. While sharing is off, the routes return `403` with `code: "public_sharing_disabled"`.
+
+The canvas fills in a generated password for a public export link. Copy it before creating the link and send it separately from the address; Hub can't show it again. Clear it only if Hub allows links without a password. When Hub starts requiring passwords, add one to existing passwordless links on Hub's **Share links** page. The canvas can still revoke them. `POST share_links` rejects a missing required password with `422` and `code: "share_link_password_required"`. It rejects passwords shorter than 16 characters or longer than 256 bytes with `422` and `code: "share_link_password_invalid"`. See [password requirement](share-links.md#password-requirement).
+
+The canvas uses Hub's permissions for link management and creates links only for the published Build shown when **Share prototype** opens. It uses the link UUID for actions and copies or opens only an active link with a URL from Hub. It accepts `/shared/<uuid>` on the Hub origin and `/s/<uuid>` only on the exact HTTPS reader origin that Hub reports. The same authenticated Hub supplies the URL and the expected origin; this catches inconsistent responses but does not independently establish trust in the reader. A missing or `null` origin still allows Hub links, but it does not allow reader URLs. A link without an address remains visible and can still be revoked if Hub allows it. The reader drops query parameters, so the canvas does not add current control settings to reader links.
+
+Hub includes the current reader origin in list and create responses, and updates the password requirement when listing links. If Hub changes or removes the origin, the canvas clears the old links and starts a fresh list without changing the displayed Build. Open checks the origin again before launching a browser. If a create may have finished, review the refreshed list before trying again. The canvas never resends the create or opens a replacement link for you.
+
+The open share page refreshes every five seconds while an export is pending, updating, or revoking. The canvas applies updates to known links as each page arrives. If a later page fails, it keeps those updates without treating the list as complete. The canvas stops offering the link when Hub reports that revocation has started, but keeps its status visible until Hub stops listing it. It clears the public links when Hub denies access or returns not found. Refresh the list before trying again. Older Rails share-link responses with numeric IDs are not supported by this client.
 
 ## Pick & polish
 
@@ -110,6 +126,8 @@ Use the action after an intentional change or for another selected route or view
 
 Publishing requires an explicit request. The extension checks the repository, branch, commit, and origin before asking Copilot to use the prototype repository's existing push workflow. Status messages and page content are data, not permission to push, register a prototype, or change publishing infrastructure.
 
+If uncommitted changes need a decision, the dialog shows up to four changed paths and a count of the rest. **Commit changes & publish** lets Copilot commit changes for this prototype task before publishing. **Publish without committing** publishes the current commit and excludes all uncommitted changes.
+
 A workflow success is not enough to claim publication. A compatible Hub must report the imported Build for the requested commit. Do not replace a failed or uncertain result with a success response, retry a write without checking its outcome, or return an older Build as the new publication.
 
 The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
@@ -120,7 +138,7 @@ Comments on unpublished changes stay on the user's device until a matching Build
 
 The local preview never receives Hub credentials. Changing the repository, branch, account, or selected target must stop an old write from being sent to the new target.
 
-The old Canvas live-update connection has been removed. The sidebar keeps its existing periodic refresh and reports that live updates are unavailable. Review reads and writes still use the approved Canvas connection and Hub's saved review API.
+The old Canvas live-update connection has been removed. The sidebar refreshes comments every 30 seconds without opening the unsupported live-update endpoint or showing a paused-connection warning. Review reads and writes still use the approved Canvas connection and Hub's saved review API.
 
 ## Self-contained local preview
 
@@ -131,6 +149,12 @@ Saved preview URLs are scoped to a Copilot session workspace and checkout. A new
 Open only an authorized, unauthenticated local prototype. Each panel uses its own local proxy to inject the preview bridge. Closing a panel stops only resources that panel owns; it must not stop a server the user started.
 
 The iframe has a separate origin from the canvas. Do not forward cookies, authorization headers, Hub credentials, or canvas tokens to the prototype. Do not copy browser storage, relax framing restrictions, bypass TLS checks, or accept messages from an unverified origin.
+
+**Open preview in browser** uses the connected local server and the address shown in the canvas, including its route, query, fragment, and Options. The system browser receives a short, single-use local link, not the full prototype address as a process argument. The resulting page keeps its own address and Options through reloads without changing the canvas. It can view only the selected preview through its existing proxy. It cannot read canvas state, publish, or access the Hub connection. Its link remains usable while the canvas and its preview proxy stay open.
+
+The browser tab saves route changes as they happen. If the route or Options make the address too long, the tab explains why it cannot save and keeps the last reloadable address. Shorten the route or Options, then retry saving.
+
+The browser tab uses the Hub prototype name if available, then an explicitly supplied canvas name, otherwise **Replica prototype**. If Hub status is still loading after three seconds, the canvas announces the delay and opens with the local fallback. This does not delay publishing.
 
 Use the existing browser workflow for rendered checks. Source and jsdom tests do not prove browser isolation or a live authenticated Hub connection.
 

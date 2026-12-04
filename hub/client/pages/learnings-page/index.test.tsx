@@ -118,7 +118,7 @@ describe("LearningsPage()", () => {
     )
     expect(form?.querySelector('[name="decision"]')).toHaveValue("accept")
     expect(form?.querySelector('[name="digest"]')).toHaveValue(`sha256:${"a".repeat(64)}`)
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("storybook-token")
+    expect(form?.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
   })
 
   it("requires a reason before rejecting a suggestion", () => {

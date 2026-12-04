@@ -3,12 +3,16 @@ import { createShareControlPreferences } from "../share-control-preferences/inde
 import { readHubObject } from "../read-hub-object/index.mjs"
 import { readHubError } from "../read-hub-error/index.mjs"
 const EXPIRATIONS = new Set(["one_day", "seven_days", "thirty_days", "never"])
-const PUBLIC_PATH = /^\/share\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
+const SHARE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const READER_ORIGIN_CHANGED = "share_reader_origin_changed"
 function fail(statusCode, message, code) {
   throw Object.assign(new Error(message), { statusCode, code })
 }
 function positive(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+}
+function shareId(value) {
+  return typeof value === "string" && SHARE_ID.test(value)
 }
 function validDate(value) {
   return (
@@ -17,54 +21,68 @@ function validDate(value) {
     Number.isFinite(Date.parse(value))
   )
 }
-function projectLink(input, origin, listed = false) {
+function readerOrigin(value, hubOrigin) {
+  if (value == null) return null
+  const reader = typeof value === "string" ? URL.parse(value) : null
+  if (
+    reader?.protocol === "https:" &&
+    reader.origin === value &&
+    reader.hostname !== new URL(hubOrigin).hostname
+  )
+    return reader.origin
+}
+function sharePasswordRequirement(value) {
+  if (value == null || value === "required" || value === "optional") return value
+  fail(502, "Hub returned an invalid share-link password requirement.")
+}
+function publicShareUrl(value, id, origin, publicShareOrigin) {
+  if (value === null) return null
+  if (typeof value !== "string" || !URL.canParse(value))
+    fail(502, "Hub returned an invalid public share URL.")
+  const url = new URL(value)
+  const hubShare = url.origin === origin && url.pathname === `/shared/${id}`
+  const publicExport = url.origin === publicShareOrigin && url.pathname === `/s/${id}`
+  if (url.href !== `${url.origin}${url.pathname}` || (!hubShare && !publicExport))
+    fail(502, "Hub returned an invalid public share URL.")
+  return url.href
+}
+function projectLink(input, target) {
   const value = readHubObject(input)
+  const createdBy = readHubObject(value?.createdBy)
   if (
     !value ||
-    !positive(value.id) ||
+    !shareId(value.id) ||
     !positive(value.buildNumber) ||
     typeof value.label !== "string" ||
     !value.label.trim() ||
     Buffer.byteLength(value.label) > 100 ||
-    (value.expiresAt !== null && !validDate(value.expiresAt)) ||
-    typeof value.url !== "string" ||
-    !URL.canParse(value.url)
+    !validDate(value.expiresAt) ||
+    !validDate(value.createdAt) ||
+    !createdBy ||
+    typeof createdBy.login !== "string" ||
+    createdBy.login.length > 256 ||
+    (createdBy.name !== null && typeof createdBy.name !== "string") ||
+    typeof value.viewerCanRevoke !== "boolean" ||
+    typeof value.hasPassword !== "boolean" ||
+    (value.status !== "active" &&
+      value.status !== "pending" &&
+      value.status !== "updating" &&
+      value.status !== "failed" &&
+      value.status !== "revoking")
   )
     fail(502, "Hub returned an invalid share link.")
-  const url = new URL(value.url)
-  if (
-    url.origin !== origin ||
-    !PUBLIC_PATH.test(url.pathname) ||
-    url.search ||
-    url.hash ||
-    url.username ||
-    url.password
-  )
-    fail(502, "Hub returned an invalid public share URL.")
-  const link = {
+  return {
     id: value.id,
-    url: url.href,
+    url: publicShareUrl(value.url, value.id, target.origin, target.publicShareOrigin),
     buildNumber: value.buildNumber,
     label: value.label,
     expiresAt: value.expiresAt,
+    createdAt: value.createdAt,
+    createdBy: { login: createdBy.login, name: createdBy.name },
+    viewerCanRevoke: value.viewerCanRevoke,
+    hasPassword: value.hasPassword,
+    status: value.status,
   }
-  if (listed) {
-    const createdBy = readHubObject(value.createdBy)
-    if (
-      !validDate(value.createdAt) ||
-      !createdBy ||
-      typeof createdBy.login !== "string" ||
-      createdBy.login.length > 256 ||
-      (createdBy.name !== null && typeof createdBy.name !== "string")
-    )
-      fail(502, "Hub returned invalid share-link metadata.")
-    link.createdAt = value.createdAt
-    link.createdBy = {
-      login: createdBy.login,
-      name: createdBy.name,
-    }
-  }
-  return link
 }
 export function createShareLinks(
   hubClient,
@@ -103,7 +121,21 @@ export function createShareLinks(
   function forgetAuthorization(target) {
     target.generation += 1
     target.links.clear()
+    target.listing = undefined
     target.authorization = null
+  }
+  function requireCurrentReaderOrigin(target, advertised) {
+    const origin = readerOrigin(advertised, target.origin)
+    if (origin === target.publicShareOrigin) return
+    forgetAuthorization(target)
+    target.publicShareOrigin = origin ?? null
+    if (origin === undefined)
+      fail(502, "Hub returned an invalid public share origin.", READER_ORIGIN_CHANGED)
+    fail(
+      409,
+      "Hub changed its public reader address. Refresh links before trying again.",
+      READER_ORIGIN_CHANGED,
+    )
   }
   async function request(target, route, options = {}) {
     const generation = target.generation
@@ -124,7 +156,10 @@ export function createShareLinks(
         if (
           error.code === "public_sharing_disabled" ||
           error.code === "public_sharing_changed" ||
-          error.code === "creator_access_changed"
+          error.code === "creator_access_changed" ||
+          error.statusCode === 401 ||
+          error.statusCode === 404 ||
+          (error.statusCode === 403 && error.code !== "fresh_authorization_required")
         ) {
           forgetAuthorization(target)
           if (error.code === "public_sharing_disabled") target.publicSharingEnabled = false
@@ -177,6 +212,7 @@ export function createShareLinks(
           connectionScope: {},
           links: new Map(),
           generation: 0,
+          publicShareOrigin: null,
           expirations: new Set(),
         }
         current = target
@@ -199,6 +235,10 @@ export function createShareLinks(
         target.base = `/api/canvas/repositories/${prototype.repositoryId}/prototypes/${prototype.id}/share_links`
         target.canManage = prototype.canManageShareLinks === true
         target.publicSharingEnabled = prototype.publicSharingEnabled
+        const origin = readerOrigin(prototype.publicShareOrigin, target.origin)
+        if (origin === undefined) fail(502, "Hub returned an invalid public share origin.")
+        target.publicShareOrigin = origin
+        sharePasswordRequirement(prototype.shareLinkPasswordRequirement)
         if (
           prototype.shareLinkExpirationOptions !== undefined &&
           (!Array.isArray(prototype.shareLinkExpirationOptions) ||
@@ -286,11 +326,18 @@ export function createShareLinks(
     if (action === "list") {
       if (input.cursor != null && (typeof input.cursor !== "string" || input.cursor.length > 4096))
         fail(422, "Invalid share-link page cursor.")
+      const listing = input.cursor ? target.listing : undefined
+      if (input.cursor && listing?.cursor !== input.cursor)
+        fail(409, "The share-link list changed. Refresh links before continuing.")
       const page = await request(
         target,
         `${target.base}${input.cursor ? `?cursor=${encodeURIComponent(input.cursor)}` : ""}`,
       )
       requireCurrentResponse(target, generation)
+      if (listing && target.listing !== listing)
+        fail(409, "The share-link list changed. Refresh links before continuing.")
+      if (Object.hasOwn(page, "publicShareOrigin"))
+        requireCurrentReaderOrigin(target, page.publicShareOrigin)
       if (
         !Array.isArray(page.shareLinks) ||
         page.shareLinks.length > 25 ||
@@ -300,27 +347,71 @@ export function createShareLinks(
           : page.nextCursor !== null)
       )
         fail(502, "Hub returned an invalid share-link list.")
-      const shareLinks = page.shareLinks.map((link) => projectLink(link, target.origin, true))
-      if (!input.cursor) {
-        target.links.clear()
+      const shareLinks = page.shareLinks.map((link) => projectLink(link, target))
+      const requirement = sharePasswordRequirement(page.shareLinkPasswordRequirement)
+      const ids = listing?.ids ?? new Set()
+      for (const link of shareLinks) {
+        target.links.set(link.id, link)
+        ids.add(link.id)
+      }
+      // Only a completed list proves that a previously retrieved link is no longer listed.
+      if (typeof page.nextCursor === "string") {
+        target.listing = { cursor: page.nextCursor, ids }
+      } else {
+        for (const id of target.links.keys()) {
+          if (!ids.has(id)) target.links.delete(id)
+        }
+        target.listing = undefined
         target.uncertain = false
       }
-      for (const link of shareLinks) target.links.set(link.id, link)
-      return { shareLinks, hasMore: page.hasMore, nextCursor: page.nextCursor }
+      return {
+        shareLinks,
+        hasMore: page.hasMore,
+        nextCursor: page.nextCursor,
+        ...(requirement === undefined ? {} : { shareLinkPasswordRequirement: requirement }),
+      }
     }
     if (action === "open") {
-      const link = positive(input.id) ? target.links.get(input.id) : undefined
+      const link = shareId(input.id) ? target.links.get(input.id) : undefined
       if (!link) fail(404, "Refresh the share-link list before opening this link.")
+      if (!link.url || link.status !== "active" || Date.parse(link.expiresAt) <= Date.now())
+        fail(409, "This public share link is not available to open.")
       const prototype = await request(
         target,
         `/api/canvas/prototype?branch=${encodeURIComponent(target.branch)}`,
       )
       requireCurrentResponse(target, generation)
-      if (prototype.id !== target.prototypeId || !prototype.canManageShareLinks)
-        fail(403, "Sharing permission changed. Return to preview and reopen Share prototype.")
       requirePublicSharing(target, prototype)
+      if (prototype.id !== target.prototypeId || prototype.canManageShareLinks !== true) {
+        forgetAuthorization(target)
+        fail(403, "Sharing permission changed. Return to preview and reopen Share prototype.")
+      }
+      requireCurrentReaderOrigin(target, prototype.publicShareOrigin)
+      const latest = target.links.get(link.id)
+      if (
+        !latest ||
+        latest.url !== link.url ||
+        latest.status !== "active" ||
+        latest.expiresAt !== link.expiresAt ||
+        Date.parse(latest.expiresAt) <= Date.now()
+      )
+        fail(409, "The share link changed. Refresh links before opening it.")
       const destination = new URL(link.url)
+      if (
+        destination.origin !== target.origin &&
+        !latest.hasPassword &&
+        sharePasswordRequirement(prototype.shareLinkPasswordRequirement) === "required"
+      ) {
+        forgetAuthorization(target)
+        fail(
+          409,
+          "This link needs a password before it can open. Add one in Hub.",
+          "share_link_password_required",
+        )
+      }
       if (input.controlsQuery !== undefined) {
+        if (destination.origin !== target.origin)
+          fail(422, "Public export links do not include control settings.")
         if (
           typeof input.controlsQuery !== "string" ||
           Buffer.byteLength(input.controlsQuery) > 8192
@@ -348,6 +439,8 @@ export function createShareLinks(
     if (mutating) fail(409, "A sharing request is already in progress.")
     if (target.uncertain)
       fail(409, "Refresh active links before another sharing request.", "share_delivery_unknown")
+    const toRevoke =
+      action === "delete" && shareId(input.id) ? target.links.get(input.id) : undefined
     let label
     if (action === "create") {
       if (
@@ -359,9 +452,13 @@ export function createShareLinks(
         !target.expirations.has(input.expiration)
       )
         fail(422, "Choose the displayed published Build, a label up to 100 bytes, and an expiry.")
+      if (input.password !== undefined && typeof input.password !== "string")
+        fail(422, "Enter a valid share-link password.")
       label = input.label.trim()
-    } else if (!positive(input.id) || !target.links.has(input.id)) {
-      fail(404, "Refresh the share-link list before deleting this link.")
+    } else {
+      if (!toRevoke) fail(404, "Refresh the share-link list before deleting this link.")
+      if (!toRevoke.viewerCanRevoke || toRevoke.status === "revoking")
+        fail(403, "Hub does not allow you to delete this link.")
     }
     mutating = true
     let confirmedResponse = false
@@ -369,7 +466,7 @@ export function createShareLinks(
       if (!target.base) fail(409, "Sharing context expired.")
       const result = await request(
         target,
-        action === "create" ? target.base : `${target.base}/${String(input.id)}`,
+        toRevoke ? `${target.base}/${toRevoke.id}` : target.base,
         {
           method: action === "create" ? "POST" : "DELETE",
           interactive: true,
@@ -380,6 +477,7 @@ export function createShareLinks(
                     build_number: target.buildNumber,
                     label,
                     expiration: input.expiration,
+                    ...(input.password ? { password: input.password } : {}),
                   },
                 },
               }
@@ -389,18 +487,36 @@ export function createShareLinks(
       confirmedResponse = true
       requireCurrentResponse(target, generation)
       target.authorization = null
-      if (action === "delete") {
-        if (!positive(input.id)) fail(422, "Invalid share-link ID.")
-        target.links.delete(input.id)
-        return { deleted: true }
+      if (toRevoke) {
+        if (result.status !== "revoked" && result.status !== "revoking")
+          fail(502, "Hub did not confirm the share-link revocation.")
+        // A list started before revocation must not restore the old active URL.
+        target.generation += 1
+        target.listing = undefined
+        if (result.status === "revoked") target.links.delete(toRevoke.id)
+        else
+          target.links.set(toRevoke.id, { ...toRevoke, status: "revoking", viewerCanRevoke: false })
+        return { status: result.status }
       }
-      const link = projectLink(result, target.origin)
+      if (Object.hasOwn(result, "publicShareOrigin"))
+        requireCurrentReaderOrigin(target, result.publicShareOrigin)
+      const link = projectLink(result, target)
       if (link.buildNumber !== target.buildNumber)
         fail(502, "Hub did not confirm the displayed Build.")
+      target.generation += 1
+      target.listing = undefined
       target.links.set(link.id, link)
       return link
     } catch (caught) {
       const error = readHubError(caught)
+      if (confirmedResponse && error.code === READER_ORIGIN_CHANGED) {
+        target.uncertain = true
+        fail(
+          error.statusCode === 409 ? 409 : 502,
+          `${error.message} The sharing request may have completed.`,
+          READER_ORIGIN_CHANGED,
+        )
+      }
       const authorization = readHubObject(readHubObject(error)?.authorization)
       if (error.code === "fresh_authorization_required" && authorization) {
         requireCurrentResponse(target, generation)

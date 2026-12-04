@@ -21,7 +21,6 @@ export function copilotConnectionPageData(
     repositoriesPath: "/",
     signOutLabel: "Sign out",
     signOutPath: "/api/auth/session/sign-out",
-    authenticityToken: "",
     notice: null,
     alert: null,
     emptyLabel: "Learnings stays off until a Hub administrator connects Copilot.",

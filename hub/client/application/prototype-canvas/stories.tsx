@@ -29,7 +29,12 @@ function PublicationDemo({
     let hub: HubStatus | null = structuredClone(fixture.hub)
     let remember = false
     if (withShareLinks && hub?.prototype)
-      hub.prototype = { ...hub.prototype, canManageShareLinks: true }
+      hub.prototype = {
+        ...hub.prototype,
+        publicSharingEnabled: true,
+        canManageShareLinks: true,
+        shareLinkExpirationOptions: ["one_day", "seven_days"],
+      }
     if (withComments && hub?.prototype?.build)
       hub.prototype = {
         ...hub.prototype,
@@ -74,16 +79,23 @@ function PublicationDemo({
           },
         ]
       : []
-    let links: ShareLink[] = ["Usability review", "Design review"].map((label, index) => ({
-      id: index + 1,
-      label,
-      buildNumber: 1,
-      url: `https://hub.example.com/share/12345678-1234-1234-1234-${String(index + 1).padStart(12, "0")}`,
-      expiresAt: null,
-      createdAt: "2026-10-05T07:00:00Z",
-      createdBy: { login: "octocat", name: "The Octocat" },
-    }))
-    let nextId = links.length + 1
+    let nextId = 1
+    function demoShareLink(label: string, buildNumber: number, days: number): ShareLink {
+      const id = `12345678-1234-4234-8234-${String(nextId++).padStart(12, "0")}`
+      return {
+        id,
+        label,
+        buildNumber,
+        url: `https://hub.example.com/shared/${id}`,
+        expiresAt: new Date(Date.now() + days * 86_400_000).toISOString(),
+        createdAt: new Date().toISOString(),
+        createdBy: { login: "octocat", name: "The Octocat" },
+        hasPassword: false,
+        status: "active",
+        viewerCanRevoke: true,
+      }
+    }
+    let links = ["Usability review", "Design review"].map((label) => demoShareLink(label, 1, 7))
     const originalFetch = window.fetch.bind(window)
     window.fetch = async (input, init) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
@@ -139,26 +151,13 @@ function PublicationDemo({
         } else if (path.endsWith("/create") && "label" in body && "expiration" in body) {
           if (typeof body.label !== "string" || !hub?.prototype?.build)
             throw new Error("Invalid demo share creation.")
-          const days =
-            body.expiration === "one_day" ? 1 : body.expiration === "thirty_days" ? 30 : 7
-          const id = nextId++
-          const link: ShareLink = {
-            id,
-            label: body.label.trim(),
-            buildNumber: hub.prototype.build.number,
-            url: `https://hub.example.com/share/12345678-1234-1234-1234-${String(id).padStart(12, "0")}`,
-            createdAt: new Date().toISOString(),
-            createdBy: { login: "octocat", name: "The Octocat" },
-            expiresAt:
-              body.expiration === "never"
-                ? null
-                : new Date(Date.now() + days * 86_400_000).toISOString(),
-          }
+          const days = body.expiration === "one_day" ? 1 : 7
+          const link = demoShareLink(body.label.trim(), hub.prototype.build.number, days)
           links = [link, ...links]
           data = link
         } else if (path.endsWith("/delete") && "id" in body) {
           links = links.filter((link) => link.id !== body.id)
-          data = { deleted: true }
+          data = { status: "revoked" }
         } else if (path.endsWith("/open")) {
           data = { opened: true }
         } else throw new Error("Unknown demo sharing action.")

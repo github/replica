@@ -481,7 +481,6 @@ it.each(["retry", "cancel"] as const)(
       "npm ERR! ECONNRESET registry.npmjs.org",
     ].join("\n")
     const failure = new CommandExecutionError(headline, false, 1, diagnostic)
-    const details = vi.spyOn(failure, "details")
     const cancelled = new DOMException("Cancelled while inspecting build details", "AbortError")
     let attempts = 0
     const s = await scenario(async (args) => {
@@ -513,7 +512,8 @@ it.each(["retry", "cancel"] as const)(
       expect(notice).toMatch(/proxy.*configured/i)
       expect(notice).not.toContain("Synthetic build output")
       if (++menus === 1) {
-        expect(details).not.toHaveBeenCalled()
+        // Details are shown only on request.
+        expect(s.context.ui.wait).not.toHaveBeenCalled()
         return "details"
       }
       expect(detailsRead).toBe(true)
@@ -531,7 +531,6 @@ it.each(["retry", "cancel"] as const)(
       expect(s.context.ui.select).toHaveBeenCalledTimes(2)
     }
     expect(s.context.ui.wait).toHaveBeenCalledTimes(1)
-    expect(details).toHaveBeenCalled()
     expect(await readdir(s.context.directory)).toEqual([])
   },
 )
@@ -555,3 +554,57 @@ it.each(["build", "ACR login"] as const)(
     expect(await readdir(s.context.directory)).toEqual([])
   },
 )
+
+const pushReset = () =>
+  new CommandExecutionError(
+    "Build and publish the Hub image failed (exit code 1).",
+    false,
+    1,
+    'ERROR: failed to solve: failed to push registry.azurecr.io/replica-hub:abc: failed to do request: Head "https://registry.azurecr.io/v2/": proxyconnect tcp: dial tcp 192.0.2.1:3128: use of closed network connection',
+  )
+
+it("builds and pushes again without a recovery menu after the push loses its connection", async () => {
+  let attempts = 0
+  const build = vi.fn(async (args: string[]) => {
+    if (++attempts === 1) throw pushReset()
+    await writeDigest(args, digest)
+    return ""
+  })
+  const s = await scenario(build)
+
+  await expect(publishImage(s.context, foundation, { pushRetryDelays: [0, 0, 0] })).resolves.toBe(
+    `registry.azurecr.io/replica-hub@${digest}`,
+  )
+
+  expect(build).toHaveBeenCalledTimes(2)
+  expect(s.messages).toContainEqual(expect.stringMatching(/lost its network connection.*retry 1 of 3/))
+  expect(await readdir(s.context.directory)).toEqual([])
+})
+
+it("stops after three push retries", async () => {
+  const build = vi.fn(async () => {
+    throw pushReset()
+  })
+  const s = await scenario(build)
+
+  await expect(publishImage(s.context, foundation, { pushRetryDelays: [0, 0, 0] })).rejects.toThrow(
+    "Build and publish the Hub image failed",
+  )
+
+  expect(build).toHaveBeenCalledTimes(4)
+})
+
+it.each([
+  ["a failed build step", 'ERROR: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 1\nnpm error code ECONNRESET'],
+  ["a denied push", "ERROR: failed to solve: failed to push registry.azurecr.io/replica-hub:abc: 401 Unauthorized"],
+])("does not build again automatically after %s", async (_case, details) => {
+  const failure = new CommandExecutionError("Build and publish the Hub image failed (exit code 1).", false, 1, details)
+  const build = vi.fn(async () => {
+    throw failure
+  })
+  const s = await scenario(build)
+
+  await expect(publishImage(s.context, foundation, { pushRetryDelays: [0, 0, 0] })).rejects.toBe(failure)
+
+  expect(build).toHaveBeenCalledOnce()
+})

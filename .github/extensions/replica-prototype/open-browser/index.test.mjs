@@ -4,8 +4,12 @@ import { describe, it } from "node:test"
 import { openBrowser } from "./index.mjs"
 
 describe("openBrowser()", () => {
-  it("opens the approval URL with the host browser without shell interpolation", async () => {
-    const url = "https://hub.example.com/canvas/pair/ABCD"
+  it("passes the entire browser preview link as one URL argument", async () => {
+    const target = new URL("http://127.0.0.1:4321/settings?view=compact#details")
+    target.searchParams.set("rc.page.title", JSON.stringify("A & B #100%"))
+    const wrapper = new URL("http://127.0.0.1:54321/browser?document=browser-only")
+    wrapper.searchParams.set("url", target.href)
+    const url = wrapper.href
     for (const [platform, command, args] of [
       ["darwin", "open", [url]],
       ["win32", "rundll32", ["url.dll,FileProtocolHandler", url]],
@@ -26,7 +30,7 @@ describe("openBrowser()", () => {
     }
   })
 
-  it("reports browser launch failure and rejects non-web approval URLs", async () => {
+  it("reports browser launch failure and rejects unsafe URLs before launching", async () => {
     const failure = { ok: false, error: "No browser available." }
     assert.deepEqual(
       await openBrowser("https://hub.example.com/canvas/pair/ABCD", {
@@ -34,9 +38,15 @@ describe("openBrowser()", () => {
       }),
       failure,
     )
-    await assert.rejects(openBrowser("file:///etc/passwd"), /HTTP or HTTPS/)
+    async function rejectLaunch() {
+      assert.fail("Invalid URLs must not reach the browser launcher.")
+    }
     await assert.rejects(
-      openBrowser("https://user:password@hub.example.com"),
+      openBrowser("file:///preview.html", { run: rejectLaunch }),
+      /HTTP or HTTPS/,
+    )
+    await assert.rejects(
+      openBrowser("https://user:password@hub.example.com", { run: rejectLaunch }),
       /without credentials/,
     )
   })

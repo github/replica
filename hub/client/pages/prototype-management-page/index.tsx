@@ -57,7 +57,6 @@ export function PrototypeManagementPage({
           {data.alert ? <HubAlert title={data.alert} variant="critical" layout="compact" /> : null}
 
           <PrototypeMetadataManagement
-            authenticityToken={data.authenticityToken}
             data={data.management}
             loading={candidates?.loading}
             loadFailed={candidates?.failed}

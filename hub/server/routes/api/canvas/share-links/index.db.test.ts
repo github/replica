@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 
 import { withCanvas } from "../../../../../test/canvas/with-canvas"
+import { PublicSharingError } from "../../../../domains/public-sharing/errors"
 import { prisma } from "../../../../integrations/prisma"
 import { createPublicSharingRouteDependencies } from "../../public-sharing/create-public-sharing-route-dependencies"
+import type { CanvasShareLink, CanvasShareLinkPage } from "../contracts"
 
 async function localSharing(enabled: boolean) {
   const sharing = await createPublicSharingRouteDependencies({
@@ -37,6 +39,7 @@ it("lets the extension list, create and revoke share links while sharing is on",
       ).resolves.toMatchObject({
         publicSharingEnabled: true,
         canManageShareLinks: true,
+        publicShareOrigin: null,
         shareLinkExpirationOptions: ["one_day", "seven_days"],
       })
 
@@ -47,7 +50,9 @@ it("lets the extension list, create and revoke share links while sharing is on",
         }),
       })
       expect(created.status).toBe(201)
-      const link = (await created.json()) as { id: string; url: string }
+      const { publicShareOrigin, ...link } = (await created.json()) as CanvasShareLink &
+        Pick<CanvasShareLinkPage, "publicShareOrigin">
+      expect(publicShareOrigin).toBeNull()
       expect(link).toMatchObject({
         buildNumber: 1,
         label: "Partner review",
@@ -56,9 +61,11 @@ it("lets the extension list, create and revoke share links while sharing is on",
         status: "active",
         hasPassword: false,
       })
-      expect(new URL(link.url).pathname).toBe(`/shared/${link.id}`)
+      expect(link.url).toBe(`${extension.origin}/shared/${link.id}`)
 
       await expect(extension.request(`${prototypeBase}/share_links`)).resolves.toEqual({
+        publicShareOrigin: null,
+        shareLinkPasswordRequirement: null,
         shareLinks: [link],
         hasMore: false,
         nextCursor: null,
@@ -78,6 +85,70 @@ it("lets the extension list, create and revoke share links while sharing is on",
           body: { share_link: { build_number: 1, label: "Too long", expiration: "thirty_days" } },
         }),
       ).rejects.toMatchObject({ statusCode: 422 })
+    },
+    { publicSharing },
+  )
+}, 30_000)
+
+it("reports the current reader origin in connected sharing responses", async () => {
+  const publicShareOrigin = "https://reader.example"
+  const publicSharing = { ...(await localSharing(true)), publicShareOrigin }
+  await withCanvas(
+    async ({ extension, build, prototypeBase }) => {
+      await expect(
+        extension.request("/api/canvas/prototype?branch=prototype%2Fexample"),
+      ).resolves.toMatchObject({ publicShareOrigin })
+      await shareableBuild(build.id)
+      const route = `${prototypeBase}/share_links`
+      await expect(
+        extension.request(route, {
+          method: "POST",
+          body: { share_link: { build_number: 1, label: "Review", expiration: "one_day" } },
+        }),
+      ).resolves.toMatchObject({ publicShareOrigin })
+
+      publicSharing.publicShareOrigin = "https://custom-reader.example"
+      await expect(extension.request(route)).resolves.toMatchObject({
+        publicShareOrigin: publicSharing.publicShareOrigin,
+        shareLinks: [{ label: "Review" }],
+      })
+    },
+    { publicSharing },
+  )
+}, 30_000)
+
+it("forwards the password and reports a missing or short one with a stable code", async () => {
+  const sharing = await localSharing(true)
+  const passwords: (string | undefined)[] = []
+  // Export links need hosted GitHub sharing; this stands in for its password checks.
+  const publicSharing = {
+    ...sharing,
+    createLink(input: Parameters<typeof sharing.createLink>[0]) {
+      passwords.push(input.password)
+      return Promise.reject(
+        input.password
+          ? new PublicSharingError("invalid_password", "Use a longer password.")
+          : new PublicSharingError("password_required", "Public links need a password."),
+      )
+    },
+  }
+  await withCanvas(
+    async ({ raw, build, prototypeBase }) => {
+      await shareableBuild(build.id)
+      const shareLink = { build_number: 1, label: "Partner review", expiration: "seven_days" }
+      for (const [password, code] of [
+        [undefined, "share_link_password_required"],
+        ["fifteen-chars15", "share_link_password_invalid"],
+        ["a".repeat(1_100), "share_link_password_invalid"],
+      ] as const) {
+        const response = await raw(`${prototypeBase}/share_links`, {
+          method: "POST",
+          body: JSON.stringify({ share_link: { ...shareLink, password } }),
+        })
+        expect(response.status).toBe(422)
+        expect(await response.json()).toMatchObject({ code })
+      }
+      expect(passwords).toEqual([undefined, "fifteen-chars15", "a".repeat(1_100)])
     },
     { publicSharing },
   )

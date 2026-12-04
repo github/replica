@@ -7,7 +7,6 @@ export interface FreshAuthorizationPageData extends GithubAppSetupHeaderData {
   pageTitle: string
   submitLabel: string
   submitPath: string
-  authenticityToken: string
   cancelLabel?: string
   cancelPath?: string
   continuation?: { id: string; method: string }

@@ -3,10 +3,10 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { SharingSettingsPage } from "."
-import story, { AccessRemoved } from "./stories"
+import story, { AccessRemoved, PasswordsRequired } from "./stories"
 
 describe("SharingSettingsPage()", () => {
-  it("requires explicit confirmation and submits only the operation and browser CSRF proof", () => {
+  it("requires explicit confirmation and submits only the operation without a legacy authenticity token", () => {
     const data = story.args.data
     render(
       <ThemeProvider>
@@ -20,10 +20,26 @@ describe("SharingSettingsPage()", () => {
     expect(form).toHaveAttribute("action", "/settings/sharing")
     expect(form?.querySelector('[name="_method"]')).toHaveValue("patch")
     expect(form?.querySelector('[name="operation"]')).toHaveValue("enable")
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("storybook-token")
+    expect(form?.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('[name="user_id"]')).toBeNull()
     expect(screen.getByText(data.verification)).toBeInTheDocument()
     expect(screen.getByRole("alert")).toHaveTextContent("Previously revoked links stay revoked")
+  })
+
+  it("offers only the password requirement when the deployment controls public sharing", () => {
+    const data = PasswordsRequired.args!.data!
+    render(
+      <ThemeProvider>
+        <SharingSettingsPage data={data} />
+      </ThemeProvider>,
+    )
+    expect(screen.getByText(/deployment turns public sharing on or off/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Disable public sharing" })).not.toBeInTheDocument()
+    const form = screen
+      .getByRole("button", { name: "Allow links without a password" })
+      .closest("form")
+    expect(form?.querySelector('[name="operation"]')).toHaveValue("allow_optional_passwords")
+    expect(screen.getByRole("checkbox")).toBeRequired()
   })
 
   it("keeps independent repository permissions after Hub access is removed", () => {

@@ -136,7 +136,6 @@ const PROTOTYPES_SHOW_PAGE_DATA: PrototypesShowPageData = {
     label: "by @octocat",
     url: "https://github.com/octocat",
   },
-  authenticityToken: "token",
   branchName: "prototype/welcome",
   buildPinned: false,
   prototypeName: "Welcome prototype",
@@ -445,7 +444,6 @@ function TestPage({
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const { resolvedColorMode: previewTheme } = useHubTheme()
   const review = usePrototypeReview({
-    authenticityToken: PROTOTYPES_SHOW_PAGE_DATA.authenticityToken,
     iframeRef,
     prototypeId: PROTOTYPES_SHOW_PAGE_DATA.prototypeId,
     repositoryId: PROTOTYPES_SHOW_PAGE_DATA.repositoryId,
@@ -649,7 +647,7 @@ describe("PrototypesShowPage()", () => {
       document.querySelector("#prototype-description-edit")
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/1/registration")
     expect(form?.querySelector('[name="_method"]')).toHaveValue("patch")
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("token")
+    expect(form?.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('[name="return_to"]')).toHaveValue("review")
     expect(form?.querySelector('[name="build"]')).toHaveValue("2")
     expect(form?.querySelector('[name="prototype[name]"]')).toHaveValue("Welcome prototype")
@@ -1194,7 +1192,11 @@ describe("PrototypesShowPage()", () => {
     const minimize = screen.getByRole("button", { name: "Minimize Hub UI" })
     expect(addressBar).toContainElement(minimize)
     expect(minimize).toHaveAccessibleDescription("Minimize Hub UI")
-    expect(screen.queryByRole("link", { name: "Open in new tab" })).not.toBeInTheDocument()
+    const openInNewTab = screen.getByRole("link", { name: "Open in new tab" })
+    expect(addressBar).toContainElement(openInNewTab)
+    expect(openInNewTab).toHaveAttribute("href", "http://b12.preview.replica.localhost:19500/")
+    expect(openInNewTab).toHaveAttribute("target", "_blank")
+    expect(openInNewTab).toHaveAttribute("rel", "noopener noreferrer")
     expect(screen.getByRole("button", { name: "Copy preview URL" })).toHaveAccessibleDescription(
       "Copy preview URL",
     )
@@ -1261,6 +1263,10 @@ describe("PrototypesShowPage()", () => {
     const externalUrl = new URL(String(writeText.mock.calls.at(-1)![0]), window.location.origin)
     expect(externalUrl.pathname).toContain("/builds/2/access")
     expect(externalUrl.searchParams.get("route")).toBe("/checkout?step=shipping#address")
+    expect(screen.getByRole("link", { name: "Open in new tab" })).toHaveAttribute(
+      "href",
+      externalUrl.toString(),
+    )
   })
 
   it("opens the selected private Build in one click and copies only the Hub page link", async () => {
@@ -1432,6 +1438,10 @@ describe("PrototypesShowPage()", () => {
       "/settings/profile?tab=notifications#mentions",
     )
     expect(frame).toHaveAttribute("src", PROTOTYPES_SHOW_PAGE_DATA.selectedBuild!.previewUrl)
+    expect(screen.getByRole("link", { name: "Open in new tab" })).toHaveAttribute(
+      "href",
+      "http://b12.preview.replica.localhost:19500/settings/profile?tab=notifications#mentions",
+    )
 
     BRIDGE.route = null
     rerender(

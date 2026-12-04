@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { data, useFetcher, useLocation, useOutletContext } from "react-router"
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 
@@ -174,6 +175,14 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ShareLin
   const previewPreference = useShareFullScreenPreview()
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
+  // Each saved link or password gets a fresh generated password; failures keep the draft.
+  const [passwordDraft, setPasswordDraft] = useState({ result: fetcher.data, key: 0 })
+  if (passwordDraft.result !== fetcher.data) {
+    setPasswordDraft({
+      result: fetcher.data,
+      key: fetcher.data?.saved ? passwordDraft.key + 1 : passwordDraft.key,
+    })
+  }
   // Export links settle in a worker, so reload while any is still changing.
   useRevalidateWhile(
     !busy &&
@@ -193,6 +202,7 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ShareLin
     >
       <ShareLinksIndexPage
         busy={busy}
+        passwordDraftKey={passwordDraft.key}
         previewPreference={previewPreference}
         data={productShareLinksData(
           workspace,

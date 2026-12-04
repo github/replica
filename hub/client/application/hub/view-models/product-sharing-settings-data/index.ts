@@ -32,7 +32,6 @@ export function productSharingSettingsData(
     repositoriesPath: "/repositories",
     signOutLabel: "Sign out",
     signOutPath: "/api/auth/session/sign-out",
-    authenticityToken: "",
     notice: null,
     alert: null,
   }
@@ -60,5 +59,32 @@ export function productSharingSettingsData(
     confirmLabel: "I understand and confirm this deployment-wide change.",
     verification:
       "Hub checks your current administrator session again before applying this deployment-wide change.",
+    ...(response.deploymentControlled
+      ? {
+          deploymentLabel:
+            "This Hub's deployment turns public sharing on or off. Hub administrators choose whether public links need a password.",
+        }
+      : {}),
+    ...(response.passwordRequirement
+      ? { passwordRequirement: passwordRequirementData(response.passwordRequirement) }
+      : {}),
+  }
+}
+
+function passwordRequirementData(requirement: "required" | "optional") {
+  const required = requirement === "required"
+  return {
+    heading: "Public link passwords",
+    statusLabel: required
+      ? "Public links need a password."
+      : "Public links can be created without a password.",
+    description:
+      "Hub fills in a generated password for each new link. A password must have at least 16 characters.",
+    operation: required ? ("allow_optional_passwords" as const) : ("require_passwords" as const),
+    submitLabel: required ? "Allow links without a password" : "Require passwords",
+    consequence: required
+      ? "People can then create public links without a password and remove passwords from existing links. Existing links without a password open again. Anyone with such a link can open it."
+      : "Existing links without a password stop opening until their owners add one. Their data is kept, and allowing links without a password later reopens them.",
+    confirmLabel: "I understand and confirm this deployment-wide change.",
   }
 }

@@ -24,6 +24,7 @@ export function ShareLinksIndexPage({
   controlSettings,
   previewPreference,
   busy = false,
+  passwordDraftKey = 0,
 }: {
   data: ShareLinksIndexPageData
   sourceControlQuery?: string
@@ -31,6 +32,8 @@ export function ShareLinksIndexPage({
   /** Remembers whether internal links open the preview without Hub's interface. */
   previewPreference?: ReturnType<typeof useShareFullScreenPreview>
   busy?: boolean
+  /** Changes after each saved link or password, so the next one gets a new generated password. */
+  passwordDraftKey?: number
 }) {
   const fullScreenPreviewId = useId()
   const internalUrl =
@@ -90,6 +93,16 @@ export function ShareLinksIndexPage({
             )}
           </section>
         }
+        externalWarning={
+          data.publicLinkWarning && data.publicSharingEnabled && data.canManage !== false ? (
+            <HubAlert
+              title={data.publicLinkWarning.title}
+              description={data.publicLinkWarning.description}
+              variant="warning"
+              className="share-links__external-warning"
+            />
+          ) : null
+        }
         externalFeedback={
           <>
             {data.alert ? (
@@ -115,9 +128,9 @@ export function ShareLinksIndexPage({
               busy={busy}
               disabled={busy}
               fieldsDisabled={busy}
+              passwordDraftKey={passwordDraftKey}
               hiddenFields={
                 <>
-                  <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
                   <input type="hidden" name="control_query" value={sourceControlQuery} />
                   {data.managementBuildNumber ? (
                     <input
@@ -167,7 +180,6 @@ export function ShareLinksIndexPage({
           (shareLink) => (
             <ShareLinkItem
               key={shareLink.id}
-              authenticityToken={data.authenticityToken}
               shareLink={{
                 ...shareLink,
                 url: withControlQuery(shareLink.url, controlSettings?.query ?? ""),
@@ -178,11 +190,13 @@ export function ShareLinksIndexPage({
               copyErrorLabel={data.copyErrorLabel}
               copyLabel={data.copyLabel}
               deleteLabel={data.deleteLabel}
+              cancelLabel={data.cancelLabel}
               openLabel={data.openLabel}
               canDelete={data.canManage !== false}
               openInNewTab={data.openInNewTab}
               busy={busy}
               passwordLabels={data.passwordLabels}
+              passwordDraftKey={passwordDraftKey}
             />
           ),
         )}

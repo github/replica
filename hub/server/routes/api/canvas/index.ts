@@ -559,7 +559,10 @@ export function canvasRoutes(
         interactive: request.get("X-Replica-Canvas-Activity") === "interactive",
       })
       if (result.status !== "ok" || !publicSharing) return scopedResult(response, result)
-      const enabled = await publicSharing.isEnabled()
+      const [enabled, passwordRequirement] = await Promise.all([
+        publicSharing.isEnabled(),
+        publicSharing.getPasswordRequirement(),
+      ])
       const canPublish = "canPublish" in result.data && result.data.canPublish
       scopedResult(response, {
         status: "ok",
@@ -567,8 +570,11 @@ export function canvasRoutes(
           ...result.data,
           publicSharingEnabled: enabled,
           canManageShareLinks: enabled && canPublish,
+          publicShareOrigin: publicSharing.publicShareOrigin ?? null,
           // The extension needs the deployment's options to show its disabled state too.
           shareLinkExpirationOptions: shareLinkExpirations(publicSharing.maximumDays),
+          // Null when links can't have a password; otherwise whether creating one needs it.
+          shareLinkPasswordRequirement: passwordRequirement,
         },
       })
     }),

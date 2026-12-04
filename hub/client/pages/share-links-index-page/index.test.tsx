@@ -244,9 +244,7 @@ describe("ShareLinksIndexPage()", () => {
     const form = screen.getByLabelText("Label").closest("form")
     expect(form).toHaveAttribute("action", PAGE_DATA.form.createPath)
     expect(form).toHaveAttribute("method", "post")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue(
-      PAGE_DATA.authenticityToken,
-    )
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('input[name="management_build"]')).toHaveValue("2")
     expect(screen.getByRole("button", { name: "Create share link" })).toBeInTheDocument()
   })
@@ -309,21 +307,42 @@ describe("ShareLinksIndexPage()", () => {
     expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
   })
 
-  it("keeps browser deletion scoped and requires confirmation", () => {
+  it("keeps browser deletion scoped and confirms it in Hub's themed dialog", () => {
     const link = PAGE_DATA.shareLinks[0]
     if (!link) throw new Error("Missing share-link fixture.")
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true)
-    render(<ShareLinksIndexPage data={PAGE_DATA} />, { wrapper: HubThemeProvider })
-    const form = screen.getByRole("button", { name: "Delete link" }).closest("form")
+    const confirm = vi.spyOn(window, "confirm")
+    // Counts submissions that reach Hub's form handling, as FormBoundary does.
+    const submitted = vi.fn()
+    render(
+      <div
+        onSubmit={(event) => {
+          if (!event.defaultPrevented) submitted()
+          event.preventDefault()
+        }}
+      >
+        <ShareLinksIndexPage data={PAGE_DATA} />
+      </div>,
+      { wrapper: HubThemeProvider },
+    )
+    const deleteButton = screen.getByRole("button", { name: "Delete link" })
+    const form = deleteButton.closest("form")
     expect(form).toHaveAttribute("action", link.deletePath)
     expect(form?.querySelector('input[name="_method"]')).toHaveValue("delete")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue(
-      PAGE_DATA.authenticityToken,
-    )
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('input[name="management_build"]')).toHaveValue("2")
-    expect(fireEvent.submit(form!)).toBe(false)
-    expect(fireEvent.submit(form!)).toBe(true)
-    expect(confirm).toHaveBeenCalledWith(link.deletePrompt)
+    // The browser's confirm() keeps the browser theme, so Hub asks inside its own theme instead.
+    fireEvent.click(deleteButton)
+    const dialog = screen.getByRole("dialog", { name: link.deletePrompt })
+    expect(dialog.closest(".hub-theme")).not.toBeNull()
+    expect(submitted).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!)
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(submitted).not.toHaveBeenCalled()
+
+    fireEvent.click(deleteButton)
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete link" }))
+    expect(submitted).toHaveBeenCalledOnce()
+    expect(confirm).not.toHaveBeenCalled()
     confirm.mockRestore()
   })
 })

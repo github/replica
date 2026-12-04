@@ -1367,6 +1367,7 @@ export async function registerPrototypeCanvas(
         entry.context.stateId !== context.stateId ||
         entry.context.normalizedUrl !== normalizedUrl ||
         entry.context.name !== context.name ||
+        entry.context.explicitName !== context.explicitName ||
         entry.context.improvementThreadsSample !== context.improvementThreadsSample
       ) {
         // Check the intent at the renderer swap, after the replacement proxy is ready.

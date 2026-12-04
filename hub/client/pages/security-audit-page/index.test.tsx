@@ -23,7 +23,6 @@ const data: SecurityAuditPageData = {
   repositoriesPath: "/repositories",
   signOutLabel: "Sign out",
   signOutPath: "/session",
-  authenticityToken: "csrf-token",
   columns: {
     time: "Time",
     action: "Action",

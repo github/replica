@@ -25,7 +25,10 @@ import { rotateCanvasAccess } from "../../../repositories/canvas/grants"
 import { createAuthenticationRouteDependencies } from "../auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../product/create-product-route-dependencies"
 
-it("pairs and renews the unchanged extension using local sign-in, then stops at browser revocation", async () => {
+// Native Windows starts PowerShell to verify the credential store on each access.
+const timeout = process.platform === "win32" ? 180_000 : 40_000
+
+it("pairs, reopens, and renews a local Canvas connection", { timeout }, async () => {
   const root = fileURLToPath(
     new URL(`../../../../.local/canvas-test-${randomUUID()}/`, import.meta.url),
   )
@@ -57,7 +60,11 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       data: { nameWithOwner: "local/example", defaultBranch: "main", localPath: repositoryPath },
     })
     const prototype = await prisma.prototype.create({
-      data: { repositoryId: repository.id, branchName: "prototype/example", name: "Example draft" },
+      data: {
+        repositoryId: repository.id,
+        branchName: "prototype/example",
+        name: "Example draft",
+      },
     })
     const commitSha = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: repositoryPath,
@@ -127,10 +134,13 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
         logger: createLogger({ level: "silent" }),
       }),
     )
-    const extension = createHubClient(
-      { repositoryPath, target: { repository: "local/example" } },
-      { origin, directory: join(root, "canvas-store") },
-    )
+    function openExtension() {
+      return createHubClient(
+        { repositoryPath, target: { repository: "local/example" } },
+        { origin, directory: join(root, "canvas-store") },
+      )
+    }
+    const extension = openExtension()
     const pairing = await extension.pair()
     const returnTo = new URL(pairing.verificationUrl).pathname
     const approvalPath = `/api/canvas/approvals/${pairing.userCode}`
@@ -207,7 +217,7 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
 
     expect((await browser(approvalPath, "POST")).status).toBe(200)
     expect(await extension.poll()).toEqual({ status: "approved" })
-    expect(await extension.status({ register: false })).toMatchObject({
+    expect(await openExtension().status({ register: false })).toMatchObject({
       state: "connected",
       repository: "local/example",
       prototype: { name: "Example draft", viewerLogin: "local-developer", canRegister: false },
@@ -365,7 +375,9 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
       ],
     })
     await prisma.canvasGrant.update({ where: { id }, data: { expiresAt: new Date(0) } })
-    expect(await extension.status({ register: false })).toMatchObject({ state: "connected" })
+    expect(await openExtension().status({ register: false })).toMatchObject({
+      state: "connected",
+    })
     const promoted = await prisma.canvasGrant.findUniqueOrThrow({ where: { id } })
     expect(promoted.refreshDigest).toBe(pending!.digest)
     expect(await prisma.canvasRefreshToken.findUnique({ where: { digest: oldDigest } })).toBeNull()
@@ -501,7 +513,9 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
         retiredAt: new Date(),
       })),
     })
-    const beforeCap = await prisma.canvasGrant.findUniqueOrThrow({ where: { id: reconnected!.id } })
+    const beforeCap = await prisma.canvasGrant.findUniqueOrThrow({
+      where: { id: reconnected!.id },
+    })
     const beforeCapTokens = await prisma.canvasRefreshToken.findMany({
       where: { grantId: reconnected!.id },
       orderBy: { digest: "asc" },
@@ -658,7 +672,7 @@ it("pairs and renews the unchanged extension using local sign-in, then stops at 
     }
     await rm(root, { force: true, recursive: true })
   }
-}, 40_000)
+})
 
 it("lets a signed-in GitHub managed user with an underscore login approve a pairing", async () => {
   const server = createServer()
