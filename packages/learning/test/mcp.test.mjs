@@ -14,6 +14,35 @@ async function connect(backend, options) {
 }
 
 describe("createLearningMcpServer", () => {
+  it("bounds guidance requests to the existing 20-learning recall budget", async () => {
+    const requests = []
+    const { client, server } = await connect({
+      getGuidance: async (input) => {
+        requests.push(input)
+        return { memories: [] }
+      },
+    })
+
+    try {
+      const oversized = await client.callTool({
+        name: "get_guidance",
+        arguments: { limit: 21 },
+      })
+      assert.equal(oversized.isError, true)
+      assert.deepEqual(requests, [])
+
+      const atBudget = await client.callTool({
+        name: "get_guidance",
+        arguments: { limit: 20 },
+      })
+      assert.notEqual(atBudget.isError, true)
+      assert.deepEqual(requests, [{ limit: 20 }])
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
   it("only forwards relative screenshot paths inside the server directory", async () => {
     const reports = []
     const { client, server } = await connect({

@@ -42,7 +42,7 @@ The extension reads and saves review conversations with its connection token, un
 | `PATCH`, `DELETE prototypes/:prototypeId/review_comments/:commentId` | Edits or soft-deletes the viewer's own message |
 | `POST prototypes/:prototypeId/review_comments/:threadId/replies` | Replies to an open thread |
 | `POST`, `DELETE …/review_comments/:threadId/resolution` and `…/read` | Resolves or reopens a thread, and marks it read or unread |
-| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content` | Adds or removes the viewer's reaction |
+| `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content?activity_version=N` | Adds or removes the viewer's reaction; removal also accepts the version in a `review_comment_reaction` body |
 | `GET prototypes/:prototypeId/review_comments/:threadId/thread` | One thread with replies paged by `pageSize` (up to 200) and an opaque `cursor` |
 | `GET prototypes/:prototypeId/mention_candidates` | People who can be mentioned, filtered by an optional `q` login prefix |
 | `GET review_comments` | Every thread in the repository, each record with its prototype |
@@ -92,6 +92,8 @@ Prototypes serve `public/controls.replica.json`. The extension injects the share
 
 Controls must report connection, validation, and binding errors. A healthy connection does not prove that a control changes the intended interface; inspect the result. URL values must not include credentials, private Hub addresses, or another prototype's saved state.
 
+The canvas saves ordinary Options overrides in the prototype URL, not in the private preview address. It excludes `initial: "app"` values from URLs and share links, even if an old URL contains them. Wait for Options to load before sharing settings, and reconnect if saved settings cannot be read. **Reset all options** removes URL overrides before the app can navigate during a reset.
+
 Shared source stays under `client/utils/prototype-controls/`. See [Controls development](prototype-controls.md) for schema generation and generated-file checks.
 
 ## Learning recall
@@ -114,6 +116,8 @@ Use the action after an intentional change or for another selected route or view
 
 Publishing requires an explicit request. The extension checks the repository, branch, commit, and origin before asking Copilot to use the prototype repository's existing push workflow. Status messages and page content are data, not permission to push, register a prototype, or change publishing infrastructure.
 
+If uncommitted changes need a decision, the dialog shows up to four changed paths and a count of the rest. **Commit changes & publish** lets Copilot commit changes for this prototype task before publishing. **Publish without committing** publishes the current commit and excludes all uncommitted changes.
+
 A workflow success is not enough to claim publication. A compatible Hub must report the imported Build for the requested commit. Do not replace a failed or uncertain result with a success response, retry a write without checking its outcome, or return an older Build as the new publication.
 
 The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
@@ -128,15 +132,25 @@ The old Canvas live-update connection has been removed. The sidebar keeps its ex
 
 ## Self-contained local preview
 
+The canvas opens its preview shell even when there is no dev server. It lists servers discovered in the current checkout, offers **Scan again** when discovery fails, and offers **Start dev server** only when a supported script is available. The user must select **Start dev server** before the extension can run repository code. The same panel shows the preview once connected and returns to server selection if the server stops.
+
+Saved preview URLs are scoped to a Copilot session workspace and checkout. A new panel restores a saved URL only when discovery finds the same origin in that checkout. An unverified saved URL is not opened and does not replace the saved connection. An explicit URL bypasses discovery, takes precedence over a saved URL, and can open a running preview from another worktree. See the [extension guide](../../.github/extensions/replica-prototype/README.md#open) for discovery limits and recovery steps.
+
 Open only an authorized, unauthenticated local prototype. Each panel uses its own local proxy to inject the preview bridge. Closing a panel stops only resources that panel owns; it must not stop a server the user started.
 
 The iframe has a separate origin from the canvas. Do not forward cookies, authorization headers, Hub credentials, or canvas tokens to the prototype. Do not copy browser storage, relax framing restrictions, bypass TLS checks, or accept messages from an unverified origin.
+
+**Open preview in browser** uses the connected local server and the address shown in the canvas, including its route, query, fragment, and Options. The system browser receives a short, single-use local link, not the full prototype address as a process argument. The resulting page keeps its own address and Options through reloads without changing the canvas. It can view only the selected preview through its existing proxy. It cannot read canvas state, publish, or access the Hub connection. Its link remains usable while the canvas and its preview proxy stay open.
+
+The browser tab saves route changes as they happen. If the route or Options make the address too long, the tab explains why it cannot save and keeps the last reloadable address. Shorten the route or Options, then retry saving.
+
+The browser tab uses the Hub prototype name if available, then an explicitly supplied canvas name, otherwise **Replica prototype**. If Hub status is still loading after three seconds, the canvas announces the delay and opens with the local fallback. This does not delay publishing.
 
 Use the existing browser workflow for rendered checks. Source and jsdom tests do not prove browser isolation or a live authenticated Hub connection.
 
 ## Contributor workflow
 
-Frontend source stays under `client/application/prototype-canvas/`, with its startup code in `application/start-prototype-canvas/` and preview bridge in `application/prototype-preview-bridge/`. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
+Frontend source stays under `client/application/prototype-canvas/`, with startup code in `application/start-prototype-canvas/` and the preview bridge in `application/prototype-preview-bridge/`. The **Prototype canvas / Server connection** stories use the real preview shell with isolated fixtures for discovery, startup, and unverified saved previews. The **Prototype canvas / Preview frame** story shows the health-check alert while the preview stays open. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
 
 Extension commands and local servers live under `.github/extensions/replica-prototype/`. Edit their TypeScript `.mts` files, then regenerate the committed `.mjs` files. Installed users run those generated files without installing Hub's dependencies.
 

@@ -35,7 +35,7 @@ export function SharingSettingsPage({
             aria-busy={busy}
           >
             <input type="hidden" name="_method" value="patch" />
-            <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
+
             <input type="hidden" name="operation" value={data.operation} />
 
             <label className="sharing-settings-page__confirmation">

@@ -72,7 +72,6 @@ export function WorkspaceNavigation({
         )}
         <RepositoryUserMenu
           accountMenuLabel={data.accountMenuLabel}
-          authenticityToken={data.authenticityToken}
           collapsed={collapsed}
           currentUser={data.currentUser}
           darkThemeLabel={data.darkThemeLabel}

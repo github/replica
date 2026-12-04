@@ -155,6 +155,74 @@ describe("captureScreenshots()", () => {
       assert.deepEqual([...image.data.subarray(bottom, bottom + 3)], [255, 0, 0])
     }
   })
+  it("captures a direct app-owned route without writing the declared Controls default", async () => {
+    const root = await temporaryDirectory()
+    const screenshots = await temporaryDirectory()
+    await mkdir(path.join(root, "dist"))
+    await mkdir(path.join(root, ".github"))
+    await writeFile(
+      path.join(root, "dist", "index.html"),
+      '<!doctype html><body><script src="/app.js"></script></body>',
+    )
+    await writeFile(
+      path.join(root, "dist", "app.js"),
+      `let page = location.pathname === "/enterprise" ? "Enterprise" : "Personal"
+      document.body.style.background = page === "Enterprise" ? "blue" : "green"
+      window.pageOptions = {
+        read: () => page,
+        write(value) {
+          page = value
+          document.body.style.background = "red"
+        },
+      }`,
+    )
+    await writeFile(
+      path.join(root, "dist", "controls.replica.json"),
+      JSON.stringify({
+        version: 1,
+        scope: "navigation",
+        controls: [
+          {
+            id: "page",
+            label: "Page",
+            type: "text",
+            default: "Organization",
+            binding: {
+              type: "api",
+              object: "pageOptions",
+              read: "read",
+              write: "write",
+              pollMs: 250,
+              initial: "app",
+            },
+          },
+        ],
+      }),
+    )
+    await writeFile(
+      path.join(root, ".github", "replica.json"),
+      JSON.stringify({
+        version: 1,
+        templates: [
+          {
+            id: "enterprise",
+            name: "Enterprise",
+            category: "Navigation",
+            description: "Open Enterprise directly.",
+            path: "/enterprise",
+          },
+        ],
+      }),
+    )
+
+    await captureScreenshots(root, screenshots)
+
+    const image = pngjs.PNG.sync.read(
+      await readFile(path.join(screenshots, "templates", "enterprise", "desktop.png")),
+    )
+    assert.deepEqual([...image.data.subarray(0, 3)], [0, 0, 255])
+  })
+
   it("fills both viewports for short root and template pages without Controls under a same-origin script policy", async () => {
     const root = await temporaryDirectory()
     const screenshots = await temporaryDirectory()

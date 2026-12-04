@@ -47,7 +47,6 @@ const data: PrototypesShowPageData = {
   startPageHint: "Enter a local path, including any query or fragment. Leave blank to start at /.",
   saveDetailsLabel: "Save details",
   cancelEditLabel: "Cancel",
-  authenticityToken: "token",
   descriptionLabel: "Description",
   noDescriptionLabel: "No description has been added to this prototype.",
   prototypeInfoLabel: "About this prototype",
@@ -489,11 +488,7 @@ export const Minimized: Story = {
 const appliedLearningsCopy = {
   heading: "Applied learnings for Build 1",
   caption: "Reported by the agent; not independently verified.",
-  learningLabel: "Learning",
-  beforeLabel: "Before",
-  afterLabel: "After",
-  viewLabel: "View",
-  notAttachedLabel: "Not attached",
+  noScreenshotsLabel: "No screenshots attached",
 }
 
 export const AppliedLearnings: Story = {
@@ -508,14 +503,13 @@ export const AppliedLearnings: Story = {
           {
             id: "clear-primary-action",
             label: "Make the primary action clear · v1",
-            beforeScreenshot: {
-              url: "/prototype-preview/templates/default.png",
-              label: "View before screenshot for Make the primary action clear",
-            },
-            afterScreenshot: {
-              url: "/prototype-preview/templates/welcome.png",
-              label: "View after screenshot for Make the primary action clear",
-            },
+            beforeScreenshotUrl: "/prototype-preview/templates/default.png",
+            afterScreenshotUrl: "/prototype-preview/templates/welcome.png",
+          },
+          {
+            id: "explain-errors",
+            label: "Explain how to fix errors · v2",
+            afterScreenshotUrl: "/prototype-preview/templates/field-notes.png",
           },
         ],
       },
@@ -625,7 +619,6 @@ export const DetailsSaveRetry: Story = {
   args: {
     data: {
       ...data,
-      authenticityToken: "",
       detailsEditPath: undefined,
       signOutPath: "/api/auth/session/sign-out",
     },
@@ -672,7 +665,6 @@ export const ReviewUnavailable: Story = {
     data: {
       ...HubToolbarControls.args!.data!,
       accountMenuLabel: `Account menu for @${mona.login}`,
-      authenticityToken: "",
       branchSubmissionMode: "disabled",
       currentUser: mona,
       detailsEditPath: undefined,

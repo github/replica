@@ -22,6 +22,7 @@ import {
   Tooltip,
 } from "@primer/react-brand"
 
+import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
 import { HubCounter } from "@components/hub-counter"
 import { HubEmptyState } from "@components/hub-empty-state"
@@ -100,13 +101,11 @@ function StatusIcon({ status, className }: { status: LearningStatus; className?:
  */
 export function LearningsLibrary({
   data,
-  authenticityToken,
   error = null,
   actions,
   notices,
 }: {
   data: LearningsLibraryData
-  authenticityToken: string
   /** A failed decision, shown inside the dialog that is still open. */
   error?: { error: string } | null
   /** Page-level buttons for the list's header bar. */
@@ -136,7 +135,6 @@ export function LearningsLibrary({
       key={`${data.selected.id}:${data.selected.status}:${data.selected.decision?.digest ?? ""}`}
       learning={data.selected}
       backPath={data.returnPath}
-      authenticityToken={authenticityToken}
       error={error}
       notices={notices}
     />
@@ -345,13 +343,11 @@ const dialogCopy: Record<
 function LearningDetailView({
   learning,
   backPath,
-  authenticityToken,
   error,
   notices,
 }: {
   learning: LearningDetail
   backPath: string
-  authenticityToken: string
   error: { error: string } | null
   notices?: ReactNode
 }) {
@@ -399,12 +395,7 @@ function LearningDetailView({
             <div className="learning-library__page-actions">
               {learning.status === "suggested" ? (
                 <>
-                  <DecisionForm
-                    decision="accept"
-                    digest={decision.digest}
-                    path={decision.path}
-                    authenticityToken={authenticityToken}
-                  >
+                  <DecisionForm decision="accept" digest={decision.digest} path={decision.path}>
                     <Button type="submit" variant="primary">
                       Accept learning
                     </Button>
@@ -474,7 +465,6 @@ function LearningDetailView({
               method="post"
               ref={shareForm}
             >
-              <input type="hidden" name="authenticity_token" value={authenticityToken} />
               {!share.shared && share.digest ? (
                 <input type="hidden" name="digest" value={share.digest} />
               ) : null}
@@ -682,7 +672,6 @@ function LearningDetailView({
               <HubAlert title={error.error} variant="critical" layout="compact" />
             ) : null}
             <DecisionForm
-              authenticityToken={authenticityToken}
               decision={dialog.kind}
               digest={dialog.update || dialog.kind === "retire" ? undefined : decision.digest}
               path={decision.path}
@@ -837,18 +826,11 @@ function OutcomeList({ outcomes }: { outcomes: LearningOutcome[] }) {
               </Text>
             ) : null}
             {outcome.beforeScreenshotUrl || outcome.afterScreenshotUrl ? (
-              <div className="learning-library__evidence-meta">
-                {outcome.beforeScreenshotUrl ? (
-                  <a href={outcome.beforeScreenshotUrl} target="_blank" rel="noreferrer">
-                    Before screenshot
-                  </a>
-                ) : null}
-                {outcome.afterScreenshotUrl ? (
-                  <a href={outcome.afterScreenshotUrl} target="_blank" rel="noreferrer">
-                    After screenshot
-                  </a>
-                ) : null}
-              </div>
+              <AgentScreenshotPair
+                before={outcome.beforeScreenshotUrl}
+                after={outcome.afterScreenshotUrl}
+                label={outcome.buildLabel}
+              />
             ) : null}
           </li>
         )
@@ -893,7 +875,6 @@ function DecisionForm({
   decision,
   digest,
   proposalId,
-  authenticityToken,
   children,
 }: {
   path: string
@@ -901,12 +882,10 @@ function DecisionForm({
     "accept" | "reject" | "retire" | "edit" | "reinstate" | "apply_update" | "dismiss_update"
   digest?: string
   proposalId?: string
-  authenticityToken: string
   children: ReactNode
 }) {
   return (
     <form action={path} method="post" className="learning-library__form">
-      <input type="hidden" name="authenticity_token" value={authenticityToken} />
       <input type="hidden" name="decision" value={decision} />
       {digest ? <input type="hidden" name="digest" value={digest} /> : null}
       {proposalId ? <input type="hidden" name="proposalId" value={proposalId} /> : null}

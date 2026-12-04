@@ -1,7 +1,9 @@
 import { createRef, useCallback, useEffect, useRef, useState, type RefObject } from "react"
 
+import { useCanvasAppearance } from "@hooks/use-canvas-appearance"
 import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
+import { resolvePreviewRouteAddress } from "@utils/resolve-preview-route-address"
 import type { PendingPreviewClick, PreviewNavigation, PreviewRoute } from "./types"
 
 type Props = {
@@ -23,9 +25,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     entries: [prototypeUrl],
     index: 0,
   })
-  const [appearance, setAppearance] = useState<"light" | "dark">(() =>
-    window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light",
-  )
+  const { appearance, setAppearance } = useCanvasAppearance()
   const [liveRoute, setLiveRoute] = useState<PreviewRoute | null>(null)
   const initialized = useRef<string | null>(null)
   const currentNavigation =
@@ -67,14 +67,18 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     [prototypeUrl],
   )
 
-  function reload() {
+  function reloadAddress(destination: string) {
     cancelPendingClick()
     setLiveRoute(null)
-    setPreview({ input: prototypeUrl, url: address })
+    setPreview({ input: prototypeUrl, url: destination })
     setPreviewFrame((current) => ({
       key: current.key + 1,
       ref: createRef<HTMLIFrameElement>(),
     }))
+  }
+
+  function reload() {
+    reloadAddress(address)
   }
 
   function navigate(url: string) {
@@ -105,30 +109,15 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
   const reportRoute = useCallback(
     (route: PreviewRoute, replace = false) => {
       setLiveRoute(route)
-      const url = new URL(prototypeUrl)
-      url.pathname = route.pathname
-      url.search = route.search
-      url.hash = route.hash
       setNavigation((current) => {
         const history =
           current.input === prototypeUrl
             ? current
             : { input: prototypeUrl, entries: [prototypeUrl], index: 0 }
-        const previous = new URL(history.entries[history.index]!)
-        const overrides = [...previous.searchParams].filter(([key]) => key.startsWith("rc."))
-        for (const address of [url, previous]) {
-          for (const key of [...address.searchParams.keys()]) {
-            if (key === "rc" || key.startsWith("rc.")) address.searchParams.delete(key)
-          }
-        }
-        if (
-          previous.pathname === url.pathname &&
-          previous.searchParams.toString() === url.searchParams.toString() &&
-          previous.hash === url.hash
-        )
-          return history
-        for (const [key, value] of overrides) url.searchParams.append(key, value)
-        const destination = url.href
+        const address = history.entries[history.index]!
+        const destination = resolvePreviewRouteAddress(address, route)
+        if (destination === address) return history
+
         if (replace) {
           const entries = [...history.entries]
           entries[history.index] = destination
@@ -216,6 +205,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     initialize,
     reportRoute,
     reload,
+    reloadAddress,
     navigate,
     travel,
   }

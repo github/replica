@@ -23,7 +23,6 @@ export interface HubAdministrationPageData {
   signedOut?: boolean
   sessionRevocationLabel?: string
   sessionRevocationPath?: string | null
-  authenticityToken: string
   notice: string | null
   alert: string | null
 }

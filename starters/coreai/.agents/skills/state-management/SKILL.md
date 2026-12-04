@@ -3,7 +3,7 @@ name: state-management
 description: "CoreAI Sandbox's TanStack Query + mock-JSON data layer. USE WHEN: editing data-fetching hooks (`app/hooks/use*.ts`), adding mock data in `app/data/`, or wiring a component to query state."
 ---
 
-# State Management Instructions — CoreAI Sandbox Demo
+# State management instructions for the CoreAI Sandbox demo
 
 Paths below are relative to this app's directory.
 
@@ -13,7 +13,7 @@ The app uses TanStack Query v5 hooks over local JSON data to provide client-side
 
 ## Architecture
 
-### 1. QueryProvider Setup
+### 1. QueryProvider setup
 
 The app is wrapped with `QueryProvider` in `app/root.tsx`:
 
@@ -38,7 +38,7 @@ export default function App() {
 - `retry: false` - Don't retry failed requests
 - `refetchOnWindowFocus: false` - Don't refetch on focus
 
-### 2. Mock Data Layer
+### 2. Mock data layer
 
 **Location**: `app/data/`
 
@@ -50,7 +50,7 @@ export default function App() {
 - `home.json` - Home page endpoints, model actions, carousel models, and recent work
 - `index.ts` - TypeScript interfaces and utility functions
 
-**Data Types**:
+**Data types**:
 
 ```typescript
 export interface Agent {
@@ -76,7 +76,7 @@ export interface Tool {
 }
 ```
 
-**Utility Functions**:
+**Utility functions**:
 
 ```typescript
 // Filter agents by status
@@ -89,13 +89,13 @@ filterToolsByCategory(tools: Tool[], category: ToolCategory): Tool[]
 filterToolsByPublished(tools: Tool[], isPublished: boolean): Tool[]
 ```
 
-### 3. Custom Hooks Pattern
+### 3. Custom hooks pattern
 
 **Location**: `app/hooks/`
 
 Custom hooks wrap TanStack Query's `useQuery` and import JSON data directly.
 
-**Example — `useAgents.ts`**:
+**Example (`useAgents.ts`)**:
 
 ```typescript
 import type { Agent, AgentStatus } from '~/data';
@@ -127,13 +127,13 @@ export function useAgents(options?: UseAgentsOptions) {
 }
 ```
 
-**Available Hooks**:
+**Available hooks**:
 
 - `useAgents(options?)` - Fetch agents, optionally filtered by status
 - `useTools(options?)` - Fetch tools, optionally filtered by category/publish status
 - `useHomeData()` - Fetch mock home page content
 
-**Query Keys**:
+**Query keys**:
 
 ```typescript
 ['agents', status?]           // e.g., ['agents', 'draft']
@@ -141,7 +141,7 @@ export function useAgents(options?: UseAgentsOptions) {
 ['home']                     // Home page mock content
 ```
 
-### 4. Component Usage Pattern
+### 4. Component usage pattern
 
 Components use custom hooks directly in route components:
 
@@ -176,7 +176,7 @@ export default function BuildAgents() {
 }
 ```
 
-### 5. Route-Specific Filtering
+### 5. Route-specific filtering
 
 Different routes show different subsets of the same data:
 
@@ -189,9 +189,9 @@ Different routes show different subsets of the same data:
 | `/build/tools`            | `useTools()`                                               | All tools (35)               |
 | `/discover/tools`         | Direct `tools` import mapped into catalog items            | All tools (35; 29 published) |
 
-### 6. Loading States
+### 6. Loading states
 
-TanStack Query provides automatic loading state management:
+TanStack Query tracks loading state automatically:
 
 ```tsx
 import { DataGridWithFilters } from '~/components/common';
@@ -202,7 +202,7 @@ const { data, isLoading, error } = useAgents();
 <DataGridWithFilters columns={columns} isLoading={isLoading} items={data ?? []} />;
 ```
 
-**States Available**:
+**Available states**:
 
 - `isLoading` - Initial fetch in progress
 - `isFetching` - Any fetch in progress (including background refetch)
@@ -210,7 +210,7 @@ const { data, isLoading, error } = useAgents();
 - `error` - Error object if query failed
 - `data` - Query result data
 
-## Best Practices
+## Best practices
 
 ### DO:
 
@@ -225,12 +225,12 @@ const { data, isLoading, error } = useAgents();
 
 - ❌ Don't fetch data in `useEffect`
 - ❌ Don't use `useState` for server data
-- ❌ Don't call TanStack Query's `useQuery` directly - use custom hooks
+- ❌ Don't call TanStack Query's `useQuery` directly; use custom hooks
 - ❌ Don't mutate imported JSON data
 - ❌ Don't add SSR/loader patterns (this is client-only)
 - ❌ Don't add real API calls or authentication
 
-## Simulated Delays
+## Simulated delays
 
 The mock query hooks `useAgents`, `useTools`, and `useHomeData` include a 400ms simulated delay:
 
@@ -242,9 +242,9 @@ async function delay(ms: number): Promise<void> {
 
 This creates realistic loading states without actual network requests.
 
-## Adding New Data
+## Adding new data
 
-### 1. Create JSON File
+### 1. Create a JSON file
 
 ```json
 // app/data/newentity.json
@@ -253,7 +253,7 @@ This creates realistic loading states without actual network requests.
 ]
 ```
 
-### 2. Add Type to `app/data/index.ts`
+### 2. Add a type to `app/data/index.ts`
 
 ```typescript
 export interface NewEntity {
@@ -266,7 +266,7 @@ import newEntityData from './newentity.json';
 export const newEntities: NewEntity[] = newEntityData as NewEntity[];
 ```
 
-### 3. Create Custom Hook
+### 3. Create a custom hook
 
 ```typescript
 // app/hooks/useNewEntity.ts
@@ -288,7 +288,7 @@ export function useNewEntity() {
 }
 ```
 
-### 4. Use in Component
+### 4. Use it in a component
 
 ```tsx
 import { useNewEntity } from '~/hooks/useNewEntity';
@@ -296,17 +296,15 @@ import { useNewEntity } from '~/hooks/useNewEntity';
 const { data, isLoading } = useNewEntity();
 ```
 
-## Architecture Benefits
+## Architecture benefits
 
-This simplified architecture provides:
+1. Consistent patterns make components easy to port to production.
+2. Loading states and caching behave realistically.
+3. TypeScript provides type safety throughout.
+4. No backend is needed.
+5. JSON changes show results immediately.
 
-1. **Consistent Patterns** - Easy to port components to production
-2. **Realistic UX** - Loading states, caching behavior
-3. **Type Safety** - TypeScript throughout
-4. **Low Complexity** - No backend needed
-5. **Fast Iteration** - Change JSON, see results immediately
-
-## Migration to Production
+## Migration to production
 
 When moving components to production:
 
@@ -317,7 +315,7 @@ When moving components to production:
 5. Add proper error handling and retry logic
 6. Configure appropriate `staleTime` per query
 
-## Related Files
+## Related files
 
 - `app/core/datafetching/QueryProvider.tsx` - TanStack Query provider
 - `app/data/index.ts` - Type definitions and exports

@@ -70,7 +70,7 @@ node <replica-checkout>/packages/learning/bin/replica-learning.mjs doctor
 | `mcp` | Serves the learning tools to a coding agent over standard input and output, as [Connect an agent](#connect-an-agent) describes |
 | `export --purpose <p>` | Writes a bundle of what that purpose may use; `--learnings-only` leaves out episodes and their comments, and `--preview` prepares a temporary copy without recording an export or export audit |
 | `decision models` | Lists the base models suggested for a decision model, with their sizes and licenses |
-| `decision questions --by github:<login>` | Prints the questions a decision model answers about a screenshot and whether training consent is recorded. `--preview` shows the named person the questions without recording a use |
+| `decision questions --by github:<login>` | Prints the questions a decision model answers about a screenshot, whether training consent is recorded, and, with `--preview`, `eligibleUntil`: the earliest upcoming time a learning or instruction grant may change which learnings apply. `--preview` shows the named person the questions without recording a use |
 | `decision taskset --export <file> --builds <file> --out <dir>` | Writes labeled tasks from a training export and the Builds' screenshots, as [Decision model](#decision-model) describes |
 | `status`, `verify` | Reports counts and anything that needs attention, and re-checks every record |
 
@@ -127,7 +127,7 @@ The quickest way to try it, or to let your agent set it up, is to run `setup` in
 node <replica-checkout>/packages/learning/bin/replica-learning.mjs setup
 ```
 
-It adds `.replica/` to `.gitignore` when Git doesn't already ignore it. It then writes a private MCP config to `.replica/learning-mcp.json` with this machine's paths, and prints the command that starts Copilot CLI with it: `copilot --additional-mcp-config @.replica/learning-mcp.json`. Running it again is safe. Pass `--actor agent:<name>` to name a different agent.
+It adds `.replica/` to `.gitignore` when Git doesn't already ignore it. It then writes a private MCP config to `.replica/learning-mcp.json` with this machine's paths, and prints the command that starts Copilot CLI with it: `copilot --additional-mcp-config @.replica/learning-mcp.json --allow-all-mcp-server-instructions`. Running it again is safe. Pass `--actor agent:<name>` to name a different agent.
 
 The checkout doesn't need a GitHub repository. Without a GitHub `origin`, setup saves a random local ID in `.replica/learning/config.json`, and learnings stay with that ID even if you add a GitHub `origin` later. Setup also gives a new store JSON Lines storage, so a Hub running in a local container can share it. A store that already holds SQLite data keeps SQLite.
 
@@ -148,7 +148,7 @@ To set it up by hand instead, first run `setup` once if the checkout has no GitH
 
 Learning keeps your chats in `.replica/`, and it refuses to save them while Git would commit them. Prototypes made from the Replica starter already ignore `.replica/`. In other repositories, add it to `.gitignore`.
 
-Then start Copilot CLI in the prototype checkout with `copilot --additional-mcp-config @.replica/learning-mcp.json`. The config holds this machine's paths and points the server at one checkout, so keep it in that checkout's `.replica/` rather than in a shared `.mcp.json` or your user-wide `~/.copilot/mcp-config.json`.
+Then start Copilot CLI in the prototype checkout with `copilot --additional-mcp-config @.replica/learning-mcp.json --allow-all-mcp-server-instructions`. The config holds this machine's paths and points the server at one checkout, so keep it in that checkout's `.replica/` rather than in a shared `.mcp.json` or your user-wide `~/.copilot/mcp-config.json`.
 
 After that, you don't run any `replica-learning` commands. You prototype and give feedback in the chat as usual:
 
@@ -172,7 +172,7 @@ The agent gets these tools:
 | `list_learnings`, `get_learning` | Return learning IDs and states without learning text. Use `get_guidance` to deliver accepted text with an audit record. For a proposed learning, `get_learning` gives the exact `accept` and `reject` commands a person can run in the same store |
 | `review_learnings` | Shows suggestions and updates in a person-only form when supported and records their choices. Without form support, it returns commands for the agent to share with you. `submit_session` and `get_guidance` report how many wait so the agent knows when to offer it |
 
-The server tells the agent when to call each tool. Known `LearningError` codes produce safe, fixed messages; unknown codes and other failures produce a generic message. Original error details are never sent to the agent. The local CLI writes a generic notice to standard error, and hosts can receive original errors through `onError` for their own diagnostics. Copilot CLI passes a server's instructions to the model only when the server is allowlisted or you start it with `--allow-all-mcp-server-instructions`, so the tool descriptions repeat what matters. That flag applies to every MCP server, so setup doesn't use it. The agent acts as `--actor`, `agent:mcp` by default. It can never accept, reject, edit, or delete a learning, or agree to learning for anyone.
+The server tells the agent when to call each tool. Known `LearningError` codes produce safe, fixed messages; unknown codes and other failures produce a generic message. Original error details are never sent to the agent. The local CLI writes a generic notice to standard error, and hosts can receive original errors through `onError` for their own diagnostics. Copilot CLI passes a server's instructions to the model only when the server is allowlisted or you start it with `--allow-all-mcp-server-instructions`, so the recommended command includes that flag. The flag applies to every MCP server in the session. The tool descriptions also repeat what matters for clients that leave the instructions out. The agent acts as `--actor`, `agent:mcp` by default. It can never accept, reject, edit, or delete a learning, or agree to learning for anyone.
 
 Hosts such as Hub can serve the same tools by importing `createLearningMcpServer` from `@github/replica-learning/mcp` and passing their own backend. The tools and their wording then stay the same everywhere. `review_learnings` is served only when the backend has `reviewLearnings`, because a host like Hub has people decide on its own pages. The module also exports `LearningError`; throwing it from the backend gives the agent a safe summary for known codes, while `onError` receives the original error for host-side diagnostics.
 
@@ -358,7 +358,7 @@ The recurrence consolidator is deterministic. By default it proposes themes that
 
 ## Decision model
 
-A decision model is a small vision-language model that looks at screenshots of a page and answers typed questions with probabilities. `decision questions --by github:<login>` turns the accepted learnings into those questions: one yes-or-no question per learning, keyed by its ID, which learning the page breaks most clearly, and how far it is from all of them. Naming the person is required because the output contains customer-specific learning text; `--preview` avoids recording a use. By default it asks about the first 64 learnings recall ranks, the most a taskset asks about, and it reports training consent only when an active grant for training covers Hub review comments. [ADR 0002](../../docs/adr/0002-decision-model-and-rl-environment.md) explains the design, and [Train a decision model](../../docs/decision-model.md) runs the reference environment and trainer.
+A decision model is a small vision-language model that looks at screenshots of a page and answers typed questions with probabilities. `decision questions --by github:<login>` turns the accepted learnings into those questions: one yes-or-no question per learning, keyed by its ID, which learning the page breaks most clearly, and how far it is from all of them. Naming the person is required because the output contains customer-specific learning text; `--preview` avoids recording a use. By default it asks about the first 64 learnings recall ranks, the most a taskset asks about, and it reports training consent only when an active grant for training covers Hub review comments. A preview also reports `eligibleUntil`, the earliest upcoming time a learning or instruction grant may change which learnings apply, so a caller holding the questions can stop before sending them after that time. [ADR 0002](../../docs/adr/0002-decision-model-and-rl-environment.md) explains the design, and [Train a decision model](../../docs/decision-model.md) runs the reference environment and trainer.
 
 `decision taskset` reads two files and writes tasks for the [brand-check environment](environments/brand-check/README.md):
 

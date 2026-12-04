@@ -44,14 +44,14 @@ describe("ShareLinksForm()", () => {
       <ShareLinksForm
         data={data}
         action="/repositories/2001/prototypes/1/share_links"
-        hiddenFields={<input type="hidden" name="authenticity_token" value="csrf" />}
+        hiddenFields={<input type="hidden" name="context" value="review" />}
       />,
       { wrapper: HubThemeProvider },
     )
     const form = screen.getByRole("textbox", { name: "Label" }).closest("form")
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/1/share_links")
     expect(form).toHaveAttribute("method", "post")
-    expect(container.querySelector('input[name="authenticity_token"]')).toHaveValue("csrf")
+    expect(container.querySelector('input[name="context"]')).toHaveValue("review")
     expect(screen.getByRole("textbox")).toHaveAttribute("name", "share_link[label]")
     expect(screen.getByRole("textbox")).toHaveAttribute("maxlength", "100")
     expect(screen.getByRole("combobox")).toHaveValue("seven_days")

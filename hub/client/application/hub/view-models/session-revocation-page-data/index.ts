@@ -47,7 +47,6 @@ export function sessionRevocationPageData(
     repositoriesPath: "/",
     signOutLabel: "Sign out",
     signOutPath: "/api/auth/session/sign-out",
-    authenticityToken: "",
     signedOut: ended,
     notice: input.notice ?? null,
     alert: input.error ?? null,

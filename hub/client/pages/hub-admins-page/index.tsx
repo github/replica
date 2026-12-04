@@ -69,7 +69,6 @@ export function HubAdminsPage({
         <AddHubAdministrators
           data={data.addAdministrator}
           errorMessage={addAdministratorError}
-          authenticityToken={data.authenticityToken}
           onSearch={onSearch}
           pending={pending}
           onClose={() => {

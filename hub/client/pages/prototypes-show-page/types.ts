@@ -87,17 +87,13 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
     copy: {
       heading: string
       caption: string
-      learningLabel: string
-      beforeLabel: string
-      afterLabel: string
-      viewLabel: string
-      notAttachedLabel: string
+      noScreenshotsLabel: string
     }
     learnings: Array<{
       id: string
       label: string
-      beforeScreenshot?: { url: string; label: string }
-      afterScreenshot?: { url: string; label: string }
+      beforeScreenshotUrl?: string
+      afterScreenshotUrl?: string
     }>
   }
 }

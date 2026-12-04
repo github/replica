@@ -136,7 +136,6 @@ const PROTOTYPES_SHOW_PAGE_DATA: PrototypesShowPageData = {
     label: "by @octocat",
     url: "https://github.com/octocat",
   },
-  authenticityToken: "token",
   branchName: "prototype/welcome",
   buildPinned: false,
   prototypeName: "Welcome prototype",
@@ -445,7 +444,6 @@ function TestPage({
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const { resolvedColorMode: previewTheme } = useHubTheme()
   const review = usePrototypeReview({
-    authenticityToken: PROTOTYPES_SHOW_PAGE_DATA.authenticityToken,
     iframeRef,
     prototypeId: PROTOTYPES_SHOW_PAGE_DATA.prototypeId,
     repositoryId: PROTOTYPES_SHOW_PAGE_DATA.repositoryId,
@@ -649,7 +647,7 @@ describe("PrototypesShowPage()", () => {
       document.querySelector("#prototype-description-edit")
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/1/registration")
     expect(form?.querySelector('[name="_method"]')).toHaveValue("patch")
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("token")
+    expect(form?.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('[name="return_to"]')).toHaveValue("review")
     expect(form?.querySelector('[name="build"]')).toHaveValue("2")
     expect(form?.querySelector('[name="prototype[name]"]')).toHaveValue("Welcome prototype")
@@ -1556,30 +1554,20 @@ describe("PrototypesShowPage()", () => {
     expect(screen.queryByRole("button", { name: "Options" })).not.toBeInTheDocument()
   })
 
-  it("shows applied learnings and their screenshot links only on the matching Build", () => {
+  it("shows applied learnings and their screenshots only on the matching Build", () => {
     const report = {
       buildNumber: 2,
       copy: {
         heading: "Applied learnings for Build 2",
         caption: "Reported by the agent; not independently verified.",
-        learningLabel: "Learning",
-        beforeLabel: "Before",
-        afterLabel: "After",
-        viewLabel: "View",
-        notAttachedLabel: "Not attached",
+        noScreenshotsLabel: "No screenshots attached",
       },
       learnings: [
         {
           id: "visible-form-labels",
           label: "Label every form field · v1",
-          beforeScreenshot: {
-            url: "/screenshots/before.png",
-            label: "View before screenshot for Label every form field",
-          },
-          afterScreenshot: {
-            url: "/screenshots/after.png",
-            label: "View after screenshot for Label every form field",
-          },
+          beforeScreenshotUrl: "/screenshots/before.png",
+          afterScreenshotUrl: "/screenshots/after.png",
         },
         { id: "clear-errors", label: "Explain how to fix errors · v2" },
       ],
@@ -1594,25 +1582,20 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Applied learnings" }))
 
     const dialog = screen.getByRole("dialog", { name: "Applied learnings for Build 2" })
-    const table = within(dialog).getByRole("table", {
-      name: /Reported by the agent; not independently verified/,
-    })
-    const row = within(table).getByRole("row", { name: /Label every form field/ })
-    expect(within(row).getByRole("link", { name: /View before screenshot/ })).toHaveAttribute(
-      "href",
-      "/screenshots/before.png",
-    )
-    expect(within(row).getByRole("link", { name: /View after screenshot/ })).toHaveAttribute(
-      "href",
-      "/screenshots/after.png",
-    )
-    const missingScreenshots = within(table).getByRole("row", {
-      name: /Explain how to fix errors/,
-    })
-    expect(within(missingScreenshots).getAllByRole("cell", { name: "Not attached" })).toHaveLength(
-      2,
-    )
-    expect(within(missingScreenshots).queryByRole("link")).not.toBeInTheDocument()
+    expect(dialog).toHaveAccessibleDescription("Reported by the agent; not independently verified.")
+    const [withScreenshots, withoutScreenshots] = within(dialog).getAllByRole("listitem")
+    expect(
+      within(withScreenshots!).getByRole("img", {
+        name: "Before screenshot of Label every form field · v1",
+      }),
+    ).toHaveAttribute("src", "/screenshots/before.png")
+    expect(
+      within(withScreenshots!).getByRole("img", {
+        name: "After screenshot of Label every form field · v1",
+      }),
+    ).toHaveAttribute("src", "/screenshots/after.png")
+    expect(within(withoutScreenshots!).getByText("No screenshots attached")).toBeVisible()
+    expect(within(withoutScreenshots!).queryByRole("img")).not.toBeInTheDocument()
 
     rerender(
       <HubThemeProvider>

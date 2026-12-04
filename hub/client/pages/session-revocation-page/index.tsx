@@ -26,7 +26,6 @@ export function SessionRevocationPage({ data }: { data: SessionRevocationPageDat
           <Text as="p">{data.verification}</Text>
 
           <form action={data.submitPath} method="post" className="session-revocation-page__form">
-            <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
             {data.authorizationId ? (
               <input type="hidden" name="authorizationId" value={data.authorizationId} />
             ) : null}

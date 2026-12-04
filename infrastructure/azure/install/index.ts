@@ -41,6 +41,14 @@ import { findMissingAccess } from "./operator-access/index.ts"
 import { operatorIdentity } from "./operator/index.ts"
 import { startDeploymentRecord } from "./deployment-record/index.ts"
 
+// Malformed command output can appear in a SyntaxError's message, so it is never repeated.
+const reason = (error: unknown) =>
+  error instanceof SyntaxError
+    ? "Terraform returned invalid output; it was not printed."
+    : error instanceof Error
+      ? error.message
+      : ""
+
 export async function installAzure(
   input: DeploymentConfig,
   {
@@ -457,19 +465,28 @@ async function install(
       )
       throw error
     }
+    // Hub now runs this image. Record it first, so the next run's rollback check describes what runs
+    // even if a later step stops this one.
+    const deployed = await record.succeed(image)
     const notes = [...(await preview.finish()), ...(await share.finish())]
     await ui.phase?.("verify")
-    const released = await app.output<Installation>("installation")
-    const result = deploymentResult({
-      config,
-      installation: released,
-      foundation: resources,
-      stateStorageId: state.id,
-      image,
-      notes,
-    })
+    // Verification only reads. If it fails, the release still stands: it is shared and the lock is freed below.
+    let result: DeploymentResult | undefined
+    let unverified: unknown
+    try {
+      result = deploymentResult({
+        config,
+        installation: await app.output<Installation>("installation"),
+        foundation: resources,
+        stateStorageId: state.id,
+        image,
+        notes,
+      })
+    } catch (error) {
+      if (signal?.aborted || (error instanceof CommandExecutionError && error.aborted)) throw error
+      unverified = error
+    }
     await lock.verify()
-    const lastDeployment = await record.succeed(image)
     let unpublished: unknown
     try {
       const published = await shared.publish(
@@ -477,7 +494,7 @@ async function install(
           config,
           terraformInputs: JSON.parse((await readPrivateFile(variables))!) as Record<string, unknown>,
           updatedBy: operator,
-          lastDeployment,
+          lastDeployment: deployed,
         },
         loaded,
       )
@@ -486,11 +503,18 @@ async function install(
       unpublished = error
     }
     await lock.release()
+    const publication = unpublished
+      ? `its shared inputs were not published. ${reason(unpublished)} Other operators would load older inputs: publish these with --publish-inputs after reviewing the difference.`
+      : "its shared inputs were published."
+    if (!result) {
+      const message = `Hub was released with image ${image}. ${record.saved ? "The deployment was recorded" : "The deployment record could not be saved"}, the installation lock was released, and ${publication} Verifying the release afterwards failed, so Hub's address and resources were not confirmed. ${reason(unverified)} Check them with --status${unpublished ? "" : ", or run Update again; it accepts this release as the last deployment"}.`
+      // Keep a failed command's private diagnostics, which setup prints below the error.
+      if (unverified instanceof CommandExecutionError)
+        throw new CommandExecutionError(message, false, unverified.exitCode, unverified.details())
+      throw new Error(message, { cause: unverified })
+    }
     if (unpublished)
-      throw new Error(
-        `Hub was deployed and is ready at ${result.url}, but its shared inputs were not published. ${unpublished instanceof Error ? unpublished.message : ""} Other operators would load older inputs: publish these with --publish-inputs after reviewing the difference.`,
-        { cause: unpublished },
-      )
+      throw new Error(`Hub was deployed and is ready at ${result.url}, but ${publication}`, { cause: unpublished })
     return result
   } catch (error) {
     await record?.fail()

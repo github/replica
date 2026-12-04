@@ -203,7 +203,6 @@ const realPrototypeAuthor = {
 
 const realIndexData: RepositoriesShowPageData = {
   ...data,
-  authenticityToken: "",
   currentUser: { ...data.currentUser, provider: "github", avatarUrl: null },
   listing: {
     ...data.listing,

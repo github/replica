@@ -11,7 +11,10 @@
 .publish-changes-dialog__files {
   max-height: 10rem;
   margin: 0;
-  padding-left: var(--base-size-20);
+  padding: var(--base-size-12);
+  border-radius: var(--hub-radius-small);
+  background: var(--hub-canvas-muted);
   overflow-y: auto;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }

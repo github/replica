@@ -7,6 +7,8 @@ import { diagnosisPreviewUrl } from "./preview-url/index.mjs"
 import { promptData } from "./prompt-data/index.mjs"
 import { readHubObject } from "../read-hub-object/index.mjs"
 export async function requestControlsDiagnosis(context, session, input, options = {}) {
+  if (!context.normalizedUrl)
+    throw Object.assign(new Error("Connect to a prototype server first."), { statusCode: 409 })
   const evidence = readHubObject(input)
   if (
     !evidence ||

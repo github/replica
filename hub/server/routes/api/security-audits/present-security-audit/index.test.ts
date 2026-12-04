@@ -569,6 +569,25 @@ describe("presentSecurityAudit()", () => {
         outcome: "success",
       }),
     },
+    {
+      label: "system-attributed decision runtime deletion failure",
+      event: {
+        actorMembershipId: null,
+        deletionId: sessionId,
+        id: auditId,
+        outcome: "failed",
+        repositoryId: providerId,
+        type: "decision_runtime_deletion",
+      },
+      expected: expectedRecord({
+        action: "decision.runtime_deletion.failed",
+        context: {
+          repositoryId: providerId,
+          deletionId: sessionId,
+        },
+        outcome: "failure",
+      }),
+    },
     ...(
       ["learning_overview", "learning_run", "learning_decision", "learning_settings"] as const
     ).map((operation) => ({

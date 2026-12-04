@@ -51,7 +51,6 @@ export async function clientLoader({ request }: Pick<Route.ClientLoaderArgs, "re
       submitPath: request.url,
       cancelLabel: "Cancel",
       cancelPath: request.url,
-      authenticityToken: "",
       continuation: { id: authorizationId.data, method: "post" },
       roleChange: {
         operationLabel:
@@ -177,7 +176,6 @@ function AdministratorAccessRemoved({ sessionEnded }: { sessionEnded: boolean })
         repositoriesPath: "/",
         signOutLabel: "Sign out",
         signOutPath: "/api/auth/session/sign-out",
-        authenticityToken: "",
         notice: sessionEnded
           ? "Your Hub administrator access was removed and this session ended."
           : "Your Hub administrator access was removed. Your account is no longer a Hub administrator.",

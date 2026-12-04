@@ -3,6 +3,11 @@ import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { MAX_RELOAD_ADDRESS_LENGTH } from "../agent-commands/index.mjs"
 import { projectControlsStatus } from "../controls-status/index.mjs"
+import { createBrowserPreview } from "../create-browser-preview/index.mjs"
+import {
+  MAX_BROWSER_PREVIEW_HEADER_SIZE,
+  MAX_BROWSER_PREVIEW_URL_LENGTH,
+} from "../create-browser-preview/constants.mjs"
 import { currentCanvasContext } from "../create-canvas-context/index.mjs"
 import { getPrototypeState } from "../get-prototype-state/index.mjs"
 import { createHubConnection } from "../create-hub-connection/index.mjs"
@@ -149,7 +154,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
       } catch {
         throw httpError(422, "Start page must be a valid prototype URL or route.")
       }
-      if (url.origin === new URL(context.normalizedUrl).origin) {
+      if (context.normalizedUrl && url.origin === new URL(context.normalizedUrl).origin) {
         if (
           url.username ||
           url.password ||
@@ -199,6 +204,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
     const branchName = status.branch.split("/").at(-1)?.replaceAll(/[-_]+/g, " ").trim()
     const canvasName =
       context.target.branch === publishContext.target.branch &&
+      publishContext.normalizedUrl &&
       publishContext.name !== new URL(publishContext.normalizedUrl).hostname
         ? publishContext.name
         : null
@@ -319,9 +325,14 @@ export async function startCanvasServer(initialContext, session, options = {}) {
   const shareLinks = createShareLinks(hubClient, options.openBrowser || openBrowser)
   const token = randomBytes(24).toString("base64url")
   const documentToken = randomBytes(32).toString("base64url")
-  const server = createServer((request, response) => {
-    void serve(request, response)
+  const browserPreview = createBrowserPreview(() => {
+    const { normalizedUrl, explicitName } = context
+    if (preview && normalizedUrl) return { normalizedUrl, explicitName, previewUrl: preview.url }
   })
+  const server = createServer(
+    { maxHeaderSize: MAX_BROWSER_PREVIEW_HEADER_SIZE },
+    (request, response) => void serve(request, response),
+  )
   async function serve(request, response) {
     try {
       if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
@@ -330,10 +341,11 @@ export async function startCanvasServer(initialContext, session, options = {}) {
       await routeRequest(
         request,
         response,
-        { ...context, previewUrl: preview.url },
+        { ...context, previewUrl: preview?.url },
         session,
         token,
         documentToken,
+        browserPreview,
         hubClient,
         updateMetadata,
         registerForPublish,
@@ -384,40 +396,56 @@ export async function startCanvasServer(initialContext, session, options = {}) {
     throw new Error("Replica prototype server did not receive a loopback port.")
   }
   const url = `http://127.0.0.1:${address.port}/?document=${documentToken}`
-  function connectPreview(current) {
+  function connectPreview(prototypeUrl) {
     return startPreviewProxy({
-      prototypeUrl: current.normalizedUrl,
+      prototypeUrl,
       parentOrigin: new URL(url).origin,
       source,
     })
   }
-  let previewUpdate = Promise.resolve()
+  let previewUpdate = Promise.resolve(true)
   try {
-    preview = await connectPreview(context)
+    if (context.normalizedUrl) preview = await connectPreview(context.normalizedUrl)
   } catch (error) {
     await closeServer(server)
     throw error
   }
   return {
     url,
-    setContext(nextContext) {
+    setContext(nextContext, transition) {
       // Each caller receives its own failure; a failed transition must not block later retries.
       previewUpdate = previewUpdate
         .catch(() => {})
         .then(async () => {
-          const upstream = new URL(nextContext.normalizedUrl)
-          if (upstream.username || upstream.password)
+          const upstream = nextContext.normalizedUrl ? new URL(nextContext.normalizedUrl) : null
+          if (upstream && (upstream.username || upstream.password))
             throw new Error("Replica preview requires an unauthenticated loopback prototype URL.")
-          let previous
-          if (upstream.origin !== new URL(context.normalizedUrl).origin) {
-            const nextPreview = await connectPreview(nextContext)
-            previous = preview
-            preview = nextPreview
+          const previous = preview
+          const origin = context.normalizedUrl ? new URL(context.normalizedUrl).origin : undefined
+          const nextPreview =
+            upstream?.origin === origin
+              ? previous
+              : upstream
+                ? await connectPreview(upstream.href)
+                : undefined
+          let committed = false
+          try {
+            // Validate the replacement proxy before changing the saved connection.
+            await transition?.save?.()
+            committed = transition?.commit() ?? true
+          } finally {
+            if (!committed && nextPreview !== previous) await nextPreview?.close()
           }
+          if (!committed) return false
           options.agentCommands?.close()
           context = nextContext
+          preview = nextPreview
           hubConnection.invalidate()
-          await previous?.close()
+          if (previous !== nextPreview) {
+            browserPreview.revoke()
+            await previous?.close()
+          }
+          return true
         })
       return previewUpdate
     },
@@ -434,12 +462,13 @@ export async function startCanvasServer(initialContext, session, options = {}) {
     updateMetadata,
     improvementNotes,
     close: async () => {
+      browserPreview.close()
       options.agentCommands?.close()
       try {
-        await previewUpdate
+        await previewUpdate.catch(() => {})
       } finally {
         try {
-          await preview.close()
+          await preview?.close()
         } finally {
           await closeServer(server)
         }
@@ -454,6 +483,7 @@ async function routeRequest(
   session,
   token,
   documentToken,
+  browserPreview,
   hubClient,
   updateMetadata,
   registerForPublish,
@@ -470,6 +500,16 @@ async function routeRequest(
   localScope,
 ) {
   const requestUrl = new URL(request.url || "/", "http://127.0.0.1")
+  if (request.method === "GET" && requestUrl.pathname === "/browser") {
+    const page = browserPreview.read(requestUrl.searchParams)
+    // Keep the large destination out of both the OS command line and HTTP Location headers.
+    const html =
+      page.kind === "handoff"
+        ? `<!doctype html><title>Opening Replica preview</title><script>window.location.replace(${JSON.stringify(page.destination)});</script>`
+        : renderCanvasHtml({ surface: "browser", ...page.config })
+    sendHtml(response, html, page.frameOrigin)
+    return
+  }
   if (request.method === "GET" && requestUrl.pathname === "/") {
     if (
       requestUrl.searchParams.getAll("document").length !== 1 ||
@@ -477,7 +517,10 @@ async function routeRequest(
     ) {
       throw httpError(403, "Invalid canvas document token.")
     }
-    sendHtml(response, renderCanvasHtml(context, token, options.setupUrl))
+    sendHtml(
+      response,
+      renderCanvasHtml({ ...context, monitorPrototype: Boolean(options.prototypeStatus) }, token),
+    )
     return
   }
   if (request.method === "GET" && ASSET_PATHS.has(requestUrl.pathname)) {
@@ -485,11 +528,48 @@ async function routeRequest(
     if (asset) await sendAsset(response, asset)
     return
   }
-  if (request.method === "GET" && requestUrl.pathname === "/api/state") {
+  requireToken(request, token)
+  if (request.method === "GET" && requestUrl.pathname === "/api/state" && context.normalizedUrl) {
     sendJson(response, 200, await getPrototypeState(await currentCanvasContext(context)))
     return
   }
-  requireToken(request, token)
+  if (
+    request.method === "GET" &&
+    requestUrl.pathname === "/api/prototype/status" &&
+    options.prototypeStatus
+  ) {
+    sendJson(response, 200, await options.prototypeStatus())
+    return
+  }
+  const serverConnection = options.serverConnection
+  if (serverConnection && request.method === "GET") {
+    if (requestUrl.pathname === "/api/server/status") {
+      sendJson(response, 200, serverConnection.status())
+      return
+    }
+    if (requestUrl.pathname === "/api/servers") {
+      sendJson(response, 200, await serverConnection.request("/servers"))
+      return
+    }
+  }
+  if (
+    serverConnection &&
+    request.method === "POST" &&
+    ["/api/server/start", "/api/server/connect"].includes(requestUrl.pathname)
+  ) {
+    if (context.normalizedUrl) throw httpError(409, "This canvas already has a connected server.")
+    const body = await readJson(request)
+    if (requestUrl.pathname === "/api/server/start") {
+      if (typeof body.script !== "string") throw httpError(422, "Choose a dev server script.")
+      await serverConnection.request(`/start?script=${encodeURIComponent(body.script)}`, "POST")
+    } else {
+      if (typeof body.url !== "string") throw httpError(422, "Choose a running server.")
+      await serverConnection.request(`/connect?url=${encodeURIComponent(body.url)}`, "POST")
+    }
+    sendJson(response, 200, { connected: true })
+    return
+  }
+  if (!context.normalizedUrl) throw httpError(409, "Connect to a prototype server first.")
   if (requestUrl.pathname === "/api/hub/events" && request.method === "GET") {
     throw httpError(501, "Live review updates have not been built for the new Hub.")
   }
@@ -564,26 +644,16 @@ async function routeRequest(
     return
   }
   if (request.method === "POST" && requestUrl.pathname === "/api/prototype/open") {
-    const { url: value } = await readJson(request)
-    if (typeof value !== "string" || value.length > 2048) {
-      throw httpError(422, "Enter a valid prototype URL.")
-    }
-    let target
+    const input = await readJson(request, MAX_BROWSER_PREVIEW_URL_LENGTH + 2048)
+    const handoff = browserPreview.prepare(input)
     try {
-      target = new URL(value)
-    } catch {
-      throw httpError(422, "Enter a valid prototype URL.")
+      const link = new URL(handoff.path, `http://${request.headers.host}`)
+      const opened = await launchBrowser(link.href)
+      if (!opened.ok) throw new Error(opened.error)
+    } catch (cause) {
+      handoff.cancel()
+      throw Object.assign(httpError(502, "Could not open the browser."), { cause })
     }
-    if (
-      !["http:", "https:"].includes(target.protocol) ||
-      target.origin !== new URL(context.normalizedUrl).origin ||
-      target.username ||
-      target.password
-    ) {
-      throw httpError(422, "The address must stay on this prototype's origin.")
-    }
-    const opened = await launchBrowser(target.href)
-    if (!opened.ok) throw httpError(502, opened.error || "Could not open the browser.")
     sendJson(response, 200, { opened: true })
     return
   }
@@ -595,14 +665,6 @@ async function routeRequest(
         directory: options.commentingDirectory,
       }),
     )
-    return
-  }
-  if (
-    request.method === "GET" &&
-    requestUrl.pathname === "/api/prototype/status" &&
-    options.prototypeStatus
-  ) {
-    sendJson(response, 200, await options.prototypeStatus())
     return
   }
   if (
@@ -827,13 +889,25 @@ async function routeRequest(
         sendJson(response, 200, { comments: [comment] })
         return
       }
-      const suffix = operation ? `/${operation}${content ? `/${content}` : ""}` : ""
+      let suffix = operation ? `/${operation}${content ? `/${content}` : ""}` : ""
+      let hubBody = body
+      if (operation === "reactions" && method === "DELETE") {
+        const activityVersion = readHubObject(body?.review_comment_reaction)?.activity_version
+        if (
+          typeof activityVersion !== "number" ||
+          !Number.isSafeInteger(activityVersion) ||
+          activityVersion < 1
+        )
+          throw httpError(400, "Reaction removal needs the thread's activity version.")
+        suffix += `?activity_version=${activityVersion}`
+        hubBody = undefined
+      }
       sendJson(
         response,
         200,
         await hub.request(`${await reviewPath(hub)}/${id}${suffix}`, {
           method,
-          body,
+          body: hubBody,
           interactive: operation !== "read" || method === "DELETE",
         }),
       )
@@ -859,7 +933,7 @@ async function routeRequest(
     if (preparation.workingTree === "unavailable" && input.mode !== "committed-only")
       throw httpError(
         409,
-        `Could not check local changes. Retry the check or choose Publish committed version only. ${"workingTreeError" in preparation ? preparation.workingTreeError : undefined}`,
+        `Could not check local changes. Retry the check or choose Publish without committing. ${"workingTreeError" in preparation ? preparation.workingTreeError : undefined}`,
       )
     if (input.workingTree === "clean" && preparation.workingTree === "changed")
       throw httpError(409, "Uncommitted changes appeared while preparing to publish. Try again.")
@@ -948,7 +1022,7 @@ function requireToken(request, token) {
     throw httpError(403, "Invalid canvas request token.")
   }
 }
-function sendHtml(response, html) {
+function sendHtml(response, html, browserFrameOrigin) {
   response.writeHead(200, {
     "Cache-Control": "no-store",
     "Content-Type": "text/html; charset=utf-8",
@@ -956,9 +1030,12 @@ function sendHtml(response, html) {
       "default-src 'none'",
       "style-src 'self' 'unsafe-inline'",
       "script-src 'self' 'unsafe-inline'",
-      "connect-src 'self'",
-      "img-src 'self' data: https://avatars.githubusercontent.com",
-      "frame-src http: https:",
+      browserFrameOrigin ? "connect-src 'none'" : "connect-src 'self'",
+      browserFrameOrigin
+        ? "img-src 'self' data:"
+        : "img-src 'self' data: https://avatars.githubusercontent.com",
+      browserFrameOrigin ? `frame-src ${browserFrameOrigin}` : "frame-src http: https:",
+      ...(browserFrameOrigin ? ["frame-ancestors 'none'"] : []),
       "font-src 'self'",
       "base-uri 'none'",
       "form-action 'none'",

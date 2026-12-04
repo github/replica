@@ -18,7 +18,6 @@ interface ActiveReviewCommentsClient extends ReviewCommentsClient {
 
 /** Creates one disposable client that keeps comment requests in a safe order. */
 function createReviewCommentsClient({
-  authenticityToken,
   path,
   onCommentsChanged,
   onCommentsLoadFailed,
@@ -121,7 +120,6 @@ function createReviewCommentsClient({
       } else {
         const headers: Record<string, string> = {
           Accept: "application/json",
-          "X-CSRF-Token": authenticityToken,
         }
         if (body) headers["Content-Type"] = "application/json"
 
@@ -184,7 +182,6 @@ function createReviewCommentsClient({
 
 /** Calls the authorized review-comment API and refreshes its canonical data. */
 export function useReviewCommentsClient({
-  authenticityToken,
   path,
   onCommentsChanged,
   onCommentsLoadFailed,
@@ -199,7 +196,6 @@ export function useReviewCommentsClient({
 
   useEffect(() => {
     const client = createReviewCommentsClient({
-      authenticityToken,
       path,
       onCommentsChanged,
       onCommentsLoadFailed,
@@ -218,7 +214,6 @@ export function useReviewCommentsClient({
       client.dispose()
     }
   }, [
-    authenticityToken,
     onCommentsChanged,
     onCommentsLoadFailed,
     onCommentsLoaded,

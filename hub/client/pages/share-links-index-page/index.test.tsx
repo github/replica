@@ -244,9 +244,7 @@ describe("ShareLinksIndexPage()", () => {
     const form = screen.getByLabelText("Label").closest("form")
     expect(form).toHaveAttribute("action", PAGE_DATA.form.createPath)
     expect(form).toHaveAttribute("method", "post")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue(
-      PAGE_DATA.authenticityToken,
-    )
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('input[name="management_build"]')).toHaveValue("2")
     expect(screen.getByRole("button", { name: "Create share link" })).toBeInTheDocument()
   })
@@ -317,9 +315,7 @@ describe("ShareLinksIndexPage()", () => {
     const form = screen.getByRole("button", { name: "Delete link" }).closest("form")
     expect(form).toHaveAttribute("action", link.deletePath)
     expect(form?.querySelector('input[name="_method"]')).toHaveValue("delete")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue(
-      PAGE_DATA.authenticityToken,
-    )
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('input[name="management_build"]')).toHaveValue("2")
     expect(fireEvent.submit(form!)).toBe(false)
     expect(fireEvent.submit(form!)).toBe(true)

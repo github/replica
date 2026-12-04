@@ -72,6 +72,12 @@ Retain the authored HTML and PNG fixtures under `.storybook/preview-fixtures/tem
 
 Regeneration uses `node script/build-template-story-fixtures.mjs` and requires the build action's installed Playwright dependency and `/usr/bin/chromium`. Follow the root browser workflow for interactive inspection; the existing reproducible fixture generator keeps its configured driver.
 
+## Learnings fixtures
+
+The Learnings stories share one made-up scenario: `github/prototype` holds prototypes for Clover House, a pet boarding business. Keep new Learnings stories in this scenario so screenshots look consistent. The data lives in `client/storybook/fixtures/learnings.ts`.
+
+The before and after images in `.storybook/preview-fixtures/clover-house/` are screenshots of a local Clover House prototype at two commits. They are plain PNG files with no generator. Capture a new pair from a prototype if a story needs a different change.
+
 ## UI changes and pull request evidence
 
 Hub and canvas UI changes are complete only when their Storybook coverage and PR screenshots match the final change, including changes through shared styles, copy, or fixtures.
@@ -81,6 +87,6 @@ Hub and canvas UI changes are complete only when their Storybook coverage and PR
 3. Remove stories for deleted or replaced UI, unreachable states, and duplicates with equivalent props and interactions. Remove orphaned story-only fixtures, but preserve distinct supported fallback and permission states.
 4. Render every added or changed story from the final code, reach its intended state, and inspect the result before capturing it. Follow the root browser workflow. An unintended blank, loading, or error screen is a blocker, not evidence.
 5. Use the `github-pr-media` skill to upload screenshots as GitHub attachments and embed every affected story in a final `## Storybook screenshots` PR section. Label each image with its full story title/name, theme, and viewport. Use collapsible groups for large sets rather than representative samples.
-6. Refresh screenshots after UI revisions and reconcile coverage, removed stories, and image captions before requesting review. Name every missing story and its rendering or upload blocker; incomplete evidence remains incomplete.
+6. Refresh screenshots after UI revisions and reconcile coverage, removed stories, and image captions before requesting review. Name every missing story and its rendering or upload blocker, and report the evidence as incomplete.
 
 Deleted stories need no after screenshot; explain removed UI in the PR. Omit the screenshot section when no story presentation changes. A successful Storybook build does not prove state coverage or screenshot completeness.

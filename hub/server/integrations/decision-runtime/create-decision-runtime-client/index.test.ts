@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { deferred } from "../../../../test/ws/deferred"
 import { createDecisionRuntimeClient } from "."
 
 const tasksetDigest = `sha256:${"a".repeat(64)}`
@@ -134,6 +135,73 @@ describe("createDecisionRuntimeClient()", () => {
         tasksetDigest,
       }),
     ).rejects.toMatchObject({ code: "authentication_failed" })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("dispatches evaluation after credentials and releases the dispatch before the response", async () => {
+    const events: string[] = []
+    const provider = credentialProvider()
+    provider.getCredential.mockImplementation(() => {
+      events.push("credential")
+      return Promise.resolve({ token: "runtime-secret", expiresAt: new Date(Date.now() + 60_000) })
+    })
+    const response = deferred<Response>()
+    const dispatchFinished = deferred<void>()
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(() => {
+      events.push("send")
+      return response.promise
+    })
+    const client = createDecisionRuntimeClient({
+      baseUrl: "https://runtime.example.test",
+      credentialProvider: provider,
+      fetch,
+    })
+
+    const evaluation = client.evaluate({
+      state: {},
+      images: [],
+      questions: {},
+      idempotencyKey: "evaluation-1",
+      dispatch: (send) => {
+        events.push("dispatch-enter")
+        const sent = send()
+        events.push("dispatch-exit")
+        dispatchFinished.resolve()
+        return Promise.resolve(sent)
+      },
+    })
+
+    try {
+      await Promise.race([dispatchFinished.promise, evaluation])
+      expect(events).toEqual(["credential", "dispatch-enter", "send", "dispatch-exit"])
+    } finally {
+      response.resolve(
+        new Response(
+          JSON.stringify({ candidateId: "candidate-1", promotionGeneration: 1, evaluations: [] }),
+        ),
+      )
+    }
+    await expect(evaluation).resolves.toMatchObject({ candidateId: "candidate-1", generation: 1 })
+  })
+
+  it("does not send an evaluation when dispatch denies authority", async () => {
+    const denied = new Error("Repository administrator authority was revoked.")
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const client = createDecisionRuntimeClient({
+      baseUrl: "https://runtime.example.test",
+      credentialProvider: credentialProvider(),
+      fetch,
+    })
+
+    await expect(
+      client.evaluate({
+        state: {},
+        images: [],
+        questions: {},
+        idempotencyKey: "evaluation-1",
+        dispatch: () => Promise.reject(denied),
+      }),
+    ).rejects.toBe(denied)
     expect(fetch).not.toHaveBeenCalled()
   })
 

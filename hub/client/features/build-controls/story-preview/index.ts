@@ -1,6 +1,11 @@
 import { installControlsBridge } from "@application/prototype-preview-bridge/controls"
 
-const state = { enabled: true, title: "Build preview", items: 3 }
+const appOwnedExample = new URLSearchParams(window.location.search).get("example") === "app-owned"
+const state = {
+  enabled: true,
+  title: appOwnedExample ? "Title from the app" : "Build preview",
+  items: 3,
+}
 
 function render() {
   const heading = document.querySelector("h1")

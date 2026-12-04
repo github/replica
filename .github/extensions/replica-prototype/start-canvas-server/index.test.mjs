@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { createServer, request as httpRequest } from "node:http"
+import { Server } from "node:net"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
 import { describe, it } from "node:test"
@@ -19,6 +20,11 @@ function publishData(prompt) {
   const data = prompt.split("\n\n").find((paragraph) => paragraph.startsWith('{"repository":'))
   assert.ok(data, "The publishing request includes its verified target.")
   return JSON.parse(data)
+}
+
+async function canvasConfig(canvas) {
+  const html = await (await fetch(canvas.url)).text()
+  return JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1])
 }
 
 describe("startCanvasServer()", () => {
@@ -629,24 +635,20 @@ describe("startCanvasServer()", () => {
       server = await startCanvasServer(context, {})
       other = await startCanvasServer(context, {})
       assert.equal((await fetch(new URL("/assets/renderer.css", server.url))).status, 200)
-      async function preview(canvas) {
-        const html = await (await fetch(canvas.url)).text()
-        return JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1]).previewUrl
-      }
-      const first = await preview(server)
-      const second = await preview(other)
+      const { previewUrl: first } = await canvasConfig(server)
+      const { previewUrl: second } = await canvasConfig(other)
       assert.notEqual(first, second)
       await server.setContext({
         ...context,
         repositoryPath: root,
         name: "Renamed",
       })
-      assert.equal(await preview(server), first)
+      assert.equal((await canvasConfig(server)).previewUrl, first)
       await server.setContext({
         ...context,
         normalizedUrl: "http://localhost:5173/another?view=1#form",
       })
-      assert.equal(await preview(server), first)
+      assert.equal((await canvasConfig(server)).previewUrl, first)
       await assert.rejects(
         server.setContext({
           ...context,
@@ -655,12 +657,12 @@ describe("startCanvasServer()", () => {
         /unauthenticated loopback/,
       )
       await assert.rejects(server.setContext({ ...context, normalizedUrl: "invalid" }))
-      assert.equal(await preview(server), first)
+      assert.equal((await canvasConfig(server)).previewUrl, first)
       await server.setContext({
         ...context,
         normalizedUrl: "http://localhost:5174/route?q=1#section",
       })
-      const next = await preview(server)
+      const { previewUrl: next } = await canvasConfig(server)
       assert.notEqual(new URL(next).origin, new URL(first).origin)
       assert.equal(new URL(next).pathname, "/route")
       assert.equal(new URL(next).search, "?q=1")
@@ -674,6 +676,62 @@ describe("startCanvasServer()", () => {
       await Promise.all([server?.close(), other?.close()])
       await rm(root, { recursive: true, force: true })
     }
+  })
+
+  it("keeps the previous preview and closes the replacement when a swap is rejected", async (t) => {
+    await withContext(async (context) => {
+      const server = await startCanvasServer(context, {})
+      const listen = t.mock.method(Server.prototype, "listen")
+      try {
+        const previous = await canvasConfig(server)
+        const replacement = { ...context, normalizedUrl: "http://localhost:5174/replacement" }
+
+        async function expectRollback(attempt) {
+          const offset = listen.mock.callCount()
+          await attempt()
+          const calls = listen.mock.calls.slice(offset)
+          assert.ok(calls.length, "The rejected swap must have allocated a proxy.")
+          assert.ok(calls.every(({ this: listener }) => !listener.listening))
+          const current = await canvasConfig(server)
+          assert.equal(current.prototypeUrl, previous.prototypeUrl)
+          assert.equal(current.previewUrl, previous.previewUrl)
+          assert.equal(
+            (await fetch(new URL("/__replica/canvas/loader.js", previous.previewUrl))).status,
+            200,
+          )
+        }
+
+        await expectRollback(async () => {
+          await assert.rejects(
+            server.setContext(replacement, {
+              async save() {
+                throw new Error("Could not save the selected connection.")
+              },
+              commit: assert.fail,
+            }),
+            /Could not save the selected connection/,
+          )
+        })
+        await expectRollback(async () => {
+          assert.equal(
+            await server.setContext(replacement, {
+              commit() {
+                return false
+              },
+            }),
+            false,
+          )
+        })
+
+        assert.equal(await server.setContext(replacement), true)
+        assert.equal((await canvasConfig(server)).prototypeUrl, replacement.normalizedUrl)
+      } finally {
+        await server.close()
+        for (const { this: listener } of listen.mock.calls) {
+          if (listener.listening) await new Promise((resolve) => listener.close(resolve))
+        }
+      }
+    })
   })
 
   it("requires an explicit Hub URL when no development origin is configured", async () => {
@@ -746,7 +804,8 @@ esac
       assert.equal((await open("https://elsewhere.example/")).status, 422)
       assert.equal((await open("http://someone@localhost:3000/")).status, 422)
       assert.equal((await open("http://localhost:3000/settings")).status, 200)
-      assert.deepEqual(openedUrls, ["http://localhost:3000/settings"])
+      assert.equal(openedUrls.length, 1)
+      assert.equal(new URL(openedUrls[0]).pathname, "/browser")
       const setup = await fetch(new URL("/api/commenting/setup", canvas.url), {
         method: "POST",
         headers,
@@ -1618,11 +1677,14 @@ exit 1
       assert.equal(
         (
           await send("/api/hub/comments/9/reactions/%2B1", "DELETE", {
-            review_comment_reaction: { activity_version: 1 },
+            review_comment_reaction: { activity_version: 7 },
           })
         ).status,
         200,
       )
+      assert.ok(calls.at(-1).path.endsWith("/review_comments/9/reactions/%2B1?activity_version=7"))
+      assert.equal(calls.at(-1).method, "DELETE")
+      assert.equal(calls.at(-1).body, "")
       assert.equal(
         (
           await send("/api/hub/metadata", "PATCH", {
@@ -1982,7 +2044,9 @@ exit 1
         assert.ok((await font.arrayBuffer()).byteLength > 0)
       }
 
-      const stateResponse = await fetch(new URL("/api/state?view=extra", server.url))
+      const { token } = JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1])
+      const headers = { "X-Replica-Canvas-Token": token }
+      const stateResponse = await fetch(new URL("/api/state?view=extra", server.url), { headers })
       assert.equal(stateResponse.status, 200)
       const state = await stateResponse.json()
       assert.equal(state.publishStatus.state, "unavailable")
@@ -1995,7 +2059,7 @@ exit 1
       assert.equal((await fetch(new URL("/missing", server.url))).status, 403)
 
       server.setContext({ ...context, name: "Reopened prototype" })
-      const reopened = await (await fetch(new URL("/api/state", server.url))).json()
+      const reopened = await (await fetch(new URL("/api/state", server.url), { headers })).json()
       assert.equal(reopened.name, "Reopened prototype")
     } finally {
       await server.close()
@@ -2049,7 +2113,7 @@ exit 1
       const page = await (await fetch(server.url)).text()
       const token = JSON.parse(page.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1]).token
       const headers = { "X-Replica-Canvas-Token": token }
-      assert.equal((await fetch(new URL("/api/state", server.url))).status, 200)
+      assert.equal((await fetch(new URL("/api/state", server.url), { headers })).status, 200)
       const hub = await fetch(new URL("/api/hub/status", server.url), {
         headers,
       })

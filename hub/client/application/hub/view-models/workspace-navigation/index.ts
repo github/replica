@@ -20,7 +20,6 @@ export function workspaceNavigation(
         ? (workspace.viewer.name ?? workspace.viewer.login)
         : `@${workspace.viewer.login}`
     }`,
-    authenticityToken: "",
     collapseNavigationLabel: "Collapse sidebar",
     currentUser: workspace.viewer,
     darkThemeLabel: "Dark",
