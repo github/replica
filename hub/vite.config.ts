@@ -11,7 +11,7 @@ import {
 
 export default defineConfig({
   plugins: [RubyPlugin(), react(), controlsValidatorPlugin()],
-  server: { hmr: { clientPort: 3036 } },
+  server: { ws: { clientPort: 3036 } },
   resolve: { alias: { ...viteAliases, [controlsValidatorModule]: controlsValidatorPath } },
   optimizeDeps: { include: [controlsValidatorModule] },
 })

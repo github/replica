@@ -1,4 +1,3 @@
-import React from "react"
 import { act, render, screen } from "@testing-library/react"
 import { useChannel, useParameter, useStorybookState } from "storybook/manager-api"
 import { describe, expect, it, vi } from "vitest"
