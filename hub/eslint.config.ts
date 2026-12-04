@@ -49,6 +49,12 @@ export default defineConfig(
     },
   },
   {
+    files: [".storybook/manager.tsx", ".storybook/usage-{panel,view}/index.tsx"],
+    // Storybook bundles manager addons with the classic JSX runtime, so these files
+    // need React in scope even though Hub's tsconfig uses the automatic runtime.
+    languageOptions: { parserOptions: { jsxPragma: "React" } },
+  },
+  {
     files: ["app/javascript/application/build-visit-and-remote/index.ts"],
     rules: { "func-style": "off" },
   },
