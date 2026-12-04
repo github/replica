@@ -29,12 +29,19 @@ vi.mock("@utils/is-annotation-shortcut", async (importOriginal) => {
   }
 })
 
-it("reports an ordinary comment-loading failure outside the Comments sidebar", async () => {
+it("shows a comment-loading failure only in the Comments sidebar, with Retry", async () => {
   render(<div id="canvas-review-controls" />)
+  let commentsAvailable = false
   vi.stubGlobal(
     "fetch",
-    vi.fn(() =>
-      Promise.resolve(Response.json({ error: "Comments could not be loaded." }, { status: 503 })),
+    vi.fn((input: string) =>
+      Promise.resolve(
+        input === "/api/hub/events"
+          ? new Response(new ReadableStream())
+          : input.startsWith("/api/hub/comments") && commentsAvailable
+            ? Response.json({ comments: [], hasMore: false, nextCursor: null })
+            : Response.json({ error: "Hub is unavailable." }, { status: 503 }),
+      ),
     ),
   )
   render(
@@ -54,14 +61,15 @@ it("reports an ordinary comment-loading failure outside the Comments sidebar", a
     </ThemeProvider>,
   )
   fireEvent.click(await screen.findByRole("button", { name: /^Comments, 0/ }))
-  const notifications = await screen.findByRole("region", { name: "Comment notifications" })
-  expect(within(notifications).getByRole("alert")).toHaveTextContent(
-    "Comments could not be loaded.",
-  )
   const sidebar = screen.getByRole("complementary", { name: reviewCommentsCopy.heading })
-  expect(sidebar).not.toContainElement(notifications)
-  expect(within(sidebar).queryByRole("alert")).not.toBeInTheDocument()
-  expect(within(sidebar).queryByText("Comments could not be loaded.")).not.toBeInTheDocument()
+  expect(await within(sidebar).findByRole("alert")).toHaveTextContent(
+    reviewCommentsCopy.loadErrorLabel,
+  )
+  expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
+  expect(screen.queryByText("Hub is unavailable.")).not.toBeInTheDocument()
+  commentsAvailable = true
+  fireEvent.click(within(sidebar).getByRole("button", { name: reviewCommentsCopy.retryLabel }))
+  await waitFor(() => expect(within(sidebar).queryByRole("alert")).not.toBeInTheDocument())
 })
 
 it("reports a comment sync failure externally without exposing local storage details", async () => {

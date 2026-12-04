@@ -1,9 +1,10 @@
 import { createRef, useEffect, useRef, useState, type ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect } from "storybook/test"
+import { expect, within } from "storybook/test"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 import { publicationCopy } from "@utils/resolve-prototype-publication/en"
 import { importedPrototype, publicationHub } from "@utils/resolve-prototype-publication/fixtures"
@@ -796,6 +797,14 @@ export const CommentsLoading: Story = {
 export const CommentsFailed: Story = {
   ...CommentsEmpty,
   render: (args) => <ConnectedDemo {...args} commentsState="failed" />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 0/ }))
+    const sidebar = await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
+    await within(sidebar).findByRole("alert")
+    within(sidebar).getByRole("button", { name: reviewCommentsCopy.retryLabel })
+    if (canvas.queryByRole("region", { name: copy.commentNotifications }))
+      throw new Error("A comment-loading failure must appear only in the Comments sidebar.")
+  },
 }
 export const CommentsConnectionFailed: Story = {
   ...CommentsEmpty,

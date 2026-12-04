@@ -140,7 +140,7 @@ The [publish skill](../../.github/extensions/replica-prototype/skills/replica-pu
 
 Comments on unpublished changes stay on the user's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and report the problem.
 
-The canvas reports comment failures in one dismissible notification outside the sidebar, conversations and composers. It stays visible and reachable while a composer or confirmation dialog is open. Failed saves keep their text. Hub pages keep their inline errors.
+If comments can't load, the Comments sidebar shows the failure with Retry and the Hub panel shows the reason; the notification doesn't repeat it. Other comment failures, such as a failed save, reply or reaction, appear in one dismissible notification outside the sidebar, conversations and composers. It stays visible and reachable while a composer or confirmation dialog is open. Failed saves keep their text. Hub pages keep their inline errors.
 
 ## Canvas shortcuts
 
