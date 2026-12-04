@@ -91,6 +91,84 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(directory)).toThrow(/starter-ci/)
   })
 
+  it.each([
+    {
+      name: "Hub using the Canvas output",
+      mutate(workflow: Workflow) {
+        assert(workflow.jobs.check.env && workflow.jobs.integration.env)
+        workflow.jobs.check.env.RUN_CHECKS = workflow.jobs.integration.env.RUN_CHECKS
+      },
+    },
+    {
+      name: "Canvas silently skipping after detection fails",
+      mutate(workflow: Workflow) {
+        assert(workflow.jobs.integration.env)
+        workflow.jobs.integration.env.RUN_CHECKS = "${{ needs.changes.outputs.canvas == 'true' }}"
+      },
+    },
+    {
+      name: "a job-level skip that hides matrix check names",
+      mutate(workflow: Workflow) {
+        workflow.jobs.check.if = "${{ !cancelled() && needs.changes.outputs.hub == 'true' }}"
+      },
+    },
+    {
+      name: "an ungated step",
+      mutate(workflow: Workflow) {
+        const step = workflow.jobs.integration.steps?.at(-1)
+        assert(step)
+        delete step.if
+      },
+    },
+    {
+      name: "PostgreSQL starting for skipped checks",
+      mutate(workflow: Workflow) {
+        const postgres = workflow.jobs.check.services?.postgres
+        assert(postgres)
+        postgres.image =
+          "${{ matrix.command == 'test:database' && format('postgres:{0}', matrix.postgres) || '' }}"
+      },
+    },
+    {
+      name: "conditional detection",
+      mutate(workflow: Workflow) {
+        workflow.jobs.changes.if = "${{ false }}"
+      },
+    },
+    {
+      name: "missing full Git history",
+      mutate(workflow: Workflow) {
+        const checkout = workflow.jobs.changes.steps?.find((step) =>
+          step.uses?.startsWith("actions/checkout@"),
+        )
+        assert(checkout?.with)
+        delete checkout.with["fetch-depth"]
+      },
+    },
+    {
+      name: "missing Canvas output",
+      mutate(workflow: Workflow) {
+        assert(workflow.jobs.changes.outputs)
+        delete workflow.jobs.changes.outputs.canvas
+      },
+    },
+    {
+      name: "pushes reporting no changes",
+      mutate(workflow: Workflow) {
+        const detection = workflow.jobs.changes.steps?.find((step) => step.id === "changes")
+        assert(detection?.run)
+        detection.run = detection.run.replace("hub=true", "hub=false")
+      },
+    },
+  ])("rejects Hub change detection with $name", ({ mutate }) => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    mutate(workflow)
+    writeFileSync(path, stringify(workflow))
+    expect(() => checkWorkflows(directory)).toThrow()
+  })
+
   it("rejects a starter matrix that differs from the catalog", () => {
     const directory = fixture()
     writeFileSync(

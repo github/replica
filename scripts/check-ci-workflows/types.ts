@@ -1,13 +1,16 @@
 interface Step {
+  id?: string
   name?: string
   uses?: string
   if?: string
   run?: string
   env?: Record<string, string>
   with?: Record<string, string | number | boolean>
+  "working-directory"?: string
 }
 
 interface Job {
+  outputs?: Record<string, string>
   name?: string
   uses?: string
   needs?: string | string[]
@@ -19,6 +22,7 @@ interface Job {
     group?: string
     "cancel-in-progress"?: boolean
   }
+  services?: Record<string, { image?: string }>
   steps?: Step[]
   strategy?: {
     matrix: Record<string, (string | number | Record<string, string>)[]>
