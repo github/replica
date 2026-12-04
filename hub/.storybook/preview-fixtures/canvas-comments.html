@@ -42,7 +42,12 @@
         const send = (message) =>
           parent.postMessage({ nonce: data.nonce, ...message }, parentOrigin)
         if (data.type === "replica:canvas:request-ready")
-          send({ type: "replica:canvas:ready", protocolVersion: 1, improvementSelection: true, route })
+          send({
+            type: "replica:canvas:ready",
+            protocolVersion: 1,
+            improvementSelection: true,
+            route,
+          })
         if (data.type === "replica:canvas:resolve") {
           const rect = targetRect()
           send({
