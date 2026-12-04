@@ -1,6 +1,10 @@
 {
   "name": "@replica/commands",
+  "version": "0.0.0",
   "private": true,
+  "bin": {
+    "replica": "welcome/server.mjs"
+  },
   "scripts": {
     "start": "npm start --prefix welcome --",
     "setup:server": "npm start --prefix infrastructure --",

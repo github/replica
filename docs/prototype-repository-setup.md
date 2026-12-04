@@ -8,6 +8,12 @@ This guide uses the existing installer and starter workflows. It does not change
 
 Reuse the repository name, destination, references, and decisions already supplied. Ask only for missing information needed for the next action.
 
+Before acting, confirm where you are. Compare the session's working folder with the Replica checkout or prototype path named in the request:
+
+- If the request names an absolute path, work there with absolute paths. Do not change files, branches, or worktrees in a different folder the session happens to be open in, such as another project the app selected.
+- If the named path does not exist or is not readable, stop. Report the path and the session's working folder, and ask the user to open the intended folder.
+- If the session has no project folder, such as a general chat, read and create only through the named paths. Explain that the fresh-session handoff in step 2 must happen in the new folder.
+
 | Target | Next action |
 | --- | --- |
 | New local repository | Choose a new directory outside the Replica checkout, then follow step 2. |
@@ -63,17 +69,29 @@ Choose a destination that does not exist and whose parent directory exists. Both
 
 Before asking the user to accept the copied repository's Copilot app configuration, review `.github/github-app.yml` and the startup details in the copied `REPLICA.md`. Explain that session startup can install Copilot CLI globally when missing, install or enable the Replica plugin, and will run `npm ci`.
 
-Open the new directory as a local folder in the Copilot app, then start a fresh session there. The app can create a worktree from the initial commit. Do not clone again. The session in the Replica checkout cannot discover the copied local skills.
+### Continue in a fresh session
 
-Before ending the originating session, provide a paste-ready kickoff message headed **Prompt 1: Continue prototype repository setup**. Tell the user to paste it into the fresh session; a new session does not inherit the previous conversation. Include the user's goal, repository path, supplied references, requested milestone, settled decisions and approvals, completed actions, blockers, and next step. For Windows, include which shell ran creation and whether Copilot Startup was checked.
+The next steps must run in a fresh session opened in the new folder. A session in the Replica checkout, another project, or a general chat cannot discover the copied local skills. The app can create a worktree from the initial commit. Do not clone again.
 
-The kickoff must tell the new session to follow the copied repository's `AGENTS.md` and resume this guide at step 3. Include the [absolute guide URL](https://github.com/github/replica/blob/main/docs/prototype-repository-setup.md#3-verify-the-existing-app-locally), since this guide is not copied into the starter. If that version is not yet available at the URL, include steps 3 through 5 inline instead. The new session reuses settled answers and checks which actions and approvals remain applicable.
+1. If the host offers tools to add a local folder and start a session in it, offer to do both. Use them only after the user agrees, and pass the kickoff below as the new session's first message.
+2. Otherwise, give the exact manual steps: **Sessions → + → Open folder**, select the new folder, then start a new session in that folder. Tell the user to check that the session shows the new folder's name before pasting the kickoff, and not to paste it into a general chat.
+
+Before ending the originating session, provide a paste-ready kickoff message headed **Prompt 1: Continue prototype repository setup**. A new session does not inherit the previous conversation. The kickoff must:
+
+- Start with a location check: "If this session's working folder isn't `<absolute repository path>`, stop and tell me how to open that folder."
+- State the user's goal, repository path, chosen starter ID and name, supplied references, and requested milestone.
+- List completed actions, blockers, and the next step. For Windows, include which shell ran creation and whether Copilot Startup was checked.
+- List settled decisions. Do not carry over permission for installation, global changes, commits, pushes, publishing, or Hub connection; the new session asks again before each one.
+- Tell the new session to follow the copied repository's `AGENTS.md` and resume this guide at step 3.
+- Link to this guide at the commit the starter came from, not `main`, so both sessions follow the same version: `https://github.com/github/replica/blob/<commit>/docs/prototype-repository-setup.md#3-verify-the-existing-app-locally`. Get the commit with `git rev-parse HEAD` in the checkout that ran creation. If that commit is not pushed to `github/replica`, include steps 3 through 5 inline instead.
+
+The new session reuses settled answers and checks which actions remain applicable.
 
 ## 3. Verify the existing app locally
 
 Check `node --version` against `engines.node` in the copied `package.json`. Reuse a compatible installed runtime. On macOS or Linux, obtain approval before installing Node.js, nodenv, or node-build, or changing shell configuration.
 
-The fresh session does not receive the setup output, so ask the user to inspect it and report any failures before repeating setup. Copilot Startup uses the app's own command runner. On native Windows, successful creation or a terminal `npm ci` does not verify Startup. Dependency installation success does not prove that the current session loaded the canvas.
+The fresh session does not receive the setup output. Check the evidence before asking: whether `node_modules` exists, whether `copilot plugin list` shows the Replica plugin enabled and where it is loaded from, and which canvas providers this session can see. Ask the user to inspect the setup output only when that evidence is missing or contradictory. If dependencies are missing, get approval before running `npm ci`. Copilot Startup uses the app's own command runner. On native Windows, successful creation or a terminal `npm ci` does not verify Startup. Dependency installation success does not prove that the current session loaded the canvas.
 
 Follow the copied `REPLICA.md` **Connect the Replica canvas** and **Canvas preflight** sections for plugin activation and recovery. Complete that preflight before starting a preview. Use the selected app's README and package scripts for its run commands; do not assume another starter's routes or port. Reuse an existing responsive server when appropriate, and open the actual printed URL. Verify that the included app renders; a successful dependency install or HTTP response alone is not a rendered check.
 
@@ -85,7 +103,7 @@ For later prototype work, follow the copied [local preview policy](../starters/s
 
 | Requested outcome | Continue with |
 | --- | --- |
-| Local starter and preview | Report the verified state and stop. No guidance authoring or Hub setup is needed just to inspect the included app. |
+| Local starter and preview | Report the verified state. Then ask once what the user wants to prototype and which design system or product it should follow, and offer `/setup-skills` for that guidance. Do not start it without their answer. No guidance authoring or Hub setup is needed just to inspect the included app. |
 | Product or design-system setup | Run the new repository's `/setup-skills` with the supplied sources. Reuse prior answers. Follow its source intake, installation approval, draft review, and separate activation steps. |
 | Reference-based starting UI | Complete the applicable guidance setup, then use the local `create-prototype` skill to build the requested shell or page. Establish whether components come from an installable package, permitted source reuse, or newly authored components. Verify the rendered result against the authorized reference. |
 | Shared team baseline | Complete the applicable guidance setup, [prepare useful starting pages](prototype-environment.md#3-prepare-useful-starting-pages), and review them together. Then [share the baseline on GitHub](#share-the-baseline-on-github). |
