@@ -997,6 +997,7 @@ describe("App()", () => {
         const response = await original(path, options)
         if (path.endsWith("/fix") && syncError) {
           saved.syncError = syncError
+          if (delivery === "undiscovered") saved.syncErrorKind = "branch-undiscovered"
           return Response.json(saved)
         }
         return response
