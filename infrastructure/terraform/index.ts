@@ -63,6 +63,7 @@ export function terraformModule({
   preapproved = false,
   retryApply,
   beforeApply,
+  verifyLeases,
   signal,
   validatePlan,
   findUntracked,
@@ -77,6 +78,8 @@ export function terraformModule({
   preapproved?: boolean
   retryApply?(error: CommandExecutionError): boolean
   beforeApply?(): Promise<void>
+  // Checks that the caller still holds its leases, without the one-time work beforeApply may do.
+  verifyLeases?(): Promise<void>
   signal?: AbortSignal
   validatePlan?(value: unknown): void
   // Read-only lookup of an existing cloud resource that a create-only change would duplicate.
@@ -102,7 +105,7 @@ export function terraformModule({
     if (!blob) return false
     for (let attempt = 0; ; attempt++) {
       try {
-        await run("az", releaseLeaseArgs(blob, id), { recoverable: true, ...(signal && { signal }) })
+        await run("az", releaseLeaseArgs(blob, id, env.ARM_SUBSCRIPTION_ID), { recoverable: true, ...(signal && { signal }) })
         return true
       } catch (error) {
         if (leaseAlreadyReleased(error)) return true
@@ -122,7 +125,11 @@ export function terraformModule({
           ui.status(
             `Terraform finished, but the connection to state storage failed while it released its state lock. Setup released that lock itself${args[0] === "apply" ? "; the changes were applied." : " and is planning again."}`,
           )
-          if (args[0] === "apply") return ""
+          if (args[0] === "apply") {
+            // The release may have waited, so later steps run only while the caller still holds its leases.
+            await verifyLeases?.()
+            return ""
+          }
           continue
         }
         if (attempt >= lockRetryDelays.length || signal?.aborted || !transientLockFailure(error)) throw error

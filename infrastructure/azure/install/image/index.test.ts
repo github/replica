@@ -638,18 +638,23 @@ describe("building in the registry", () => {
     s.context.imageBuild = undefined
     const tasks: string[] = []
     let reads = 0
+    const local = s.run.getMockImplementation()!
+    s.run.mockImplementation(async (executable, args, options) => {
+      if (executable !== "az") return local(executable, args, options)
+      const context = args[args.indexOf("--no-wait") + 1]!
+      tasks.push(await readFile(join(context, args[args.indexOf("--file") + 1]!), "utf8"))
+      expect(await readdir(join(context, "hub"))).toContain("Dockerfile")
+      // The Azure CLI discards the run with --no-wait and reports its ID only as a warning.
+      const id = start ? await start() : "ca1"
+      options?.onStderr?.(`WARNING: Packing source code into tar to upload...\nWARNING: Queued a run with ID: ${id}`)
+      return ""
+    })
     s.azure.mockImplementation(async (...args: string[]) => {
       const command = args.slice(0, 3).join(" ")
-      if (args.slice(0, 2).join(" ") === "acr run") {
-        const context = args.at(-1)!
-        tasks.push(await readFile(join(context, args[args.indexOf("--file") + 1]!), "utf8"))
-        expect(await readdir(join(context, "hub"))).toContain("Dockerfile")
-        return start ? start() : JSON.stringify({ runId: "ca1", status: "Queued" })
-      }
       if (command === "acr task show-run")
         return showRun?.(++reads) ?? JSON.stringify({ runId: "ca1", status: statuses.shift() ?? "Succeeded" })
       if (command === "acr repository show") return JSON.stringify(digest)
-      if (command === "acr task logs") return "Step 3/9 : RUN npm ci\nnpm error ECONNREFUSED proxy.example"
+      if (command === "acr task logs") return "Step 3/9 : RUN npm ci\n\u001b[31mnpm error ECONNREFUSED proxy.example\u001b[0m"
       if (args.slice(0, 2).join(" ") === "acr login") return ""
       throw new Error(`Unexpected Azure command ${args.join(" ")}`)
     })
@@ -660,6 +665,12 @@ describe("building in the registry", () => {
     const s = await registry({
       showRun: (attempt) => (attempt === 1 ? Promise.reject(dropped()) : undefined),
     })
+    let digestReads = 0
+    const azure = s.azure.getMockImplementation()!
+    s.azure.mockImplementation(async (...args: string[]) => {
+      if (args[1] === "repository" && ++digestReads === 1) throw dropped()
+      return azure(...args)
+    })
     s.context.config.npmRegistry = "https://packages.example/npm/"
 
     await expect(publishImage(s.context, foundation, options)).resolves.toBe(`registry.azurecr.io/replica-hub@${digest}`)
@@ -667,13 +678,17 @@ describe("building in the registry", () => {
     expect(s.build).not.toHaveBeenCalled()
     const commands = s.azure.mock.calls.map((args) => args.slice(0, 3).join(" "))
     expect(commands).not.toContain("acr login --name")
-    const start = s.azure.mock.calls.find((args) => args[1] === "run")!
+    const start = s.run.mock.calls.find(([executable]) => executable === "az")![1]
     expect(start).toContain("--no-wait")
+    expect(start).toContain("00000000-0000-0000-0000-000000000001")
+    expect(s.tasks[0]).toContain("stepTimeout: 3600")
     expect(s.tasks[0]).toContain('env: ["DOCKER_BUILDKIT=1"]')
     expect(s.tasks[0]).toMatch(/-f hub\/Dockerfile --platform linux\/amd64 --build-arg NPM_REGISTRY=https:\/\/packages\.example\/npm\/ \./)
     const tag = /replica-hub:([\w-]+)/.exec(s.tasks[0]!)![1]
     expect(s.azure.mock.calls.find((args) => args[1] === "repository")).toContain(`replica-hub:${tag}`)
-    expect(commands.filter((command) => command === "acr task show-run")).toHaveLength(3)
+    expect(commands.filter((command) => command === "acr task show-run")).toHaveLength(4)
+    expect(digestReads).toBe(2)
+    expect(s.run.mock.calls.filter(([executable]) => executable === "az")).toHaveLength(1)
     expect(await readdir(s.context.directory)).toEqual([])
   })
 
@@ -682,7 +697,7 @@ describe("building in the registry", () => {
     const s = await registry({
       start: async () => {
         if (++attempts === 1) throw dropped()
-        return JSON.stringify({ runId: "ca2" })
+        return "ca2"
       },
     })
 
@@ -699,10 +714,11 @@ describe("building in the registry", () => {
     ]) {
       const failure = (await publishImage(s.context, foundation, options).catch((error: unknown) => error)) as CommandExecutionError
 
-      expect(s.azure.mock.calls.filter((args) => args[1] === "run")).toHaveLength(1)
+      expect(s.run.mock.calls.filter(([executable]) => executable === "az")).toHaveLength(1)
       if (failure === refused) continue
       expect(failure.message).toMatch(/run ca1 ended Failed.*--local-image-build/)
-      expect(failure.details()).toContain("ECONNREFUSED proxy.example")
+      expect(failure.details()).toContain("npm error ECONNREFUSED proxy.example")
+      expect(failure.details()).not.toContain("\u001b")
     }
   })
 

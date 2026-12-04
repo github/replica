@@ -148,7 +148,7 @@ export async function deployHub(
     if (!blob) return false
     for (let attempt = 0; ; attempt++) {
       try {
-        childProcess.execFileSync("az", releaseLeaseArgs(blob, id), { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+        childProcess.execFileSync("az", releaseLeaseArgs(blob, id, subscriptionId), { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
         return true
       } catch (error) {
         const stderr = childStderr(error)
@@ -174,6 +174,8 @@ export async function deployHub(
           console.warn(
             `Terraform finished, but the connection to state storage failed while it released its state lock. The release script released that lock itself${arguments_[0] === "apply" ? "; the changes were applied." : " and is planning again."}`,
           )
+          // Proves no operator cleared the release lease while this waited.
+          renewLease?.()
           if (arguments_[0] === "apply") return
           continue
         }

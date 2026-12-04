@@ -22,10 +22,15 @@ export function stateBlob(backend: string): { account: string; container: string
 }
 
 // Releases the state blob's lease with this run's lock ID. Azure refuses another run's lease, so this never clears it.
-export function releaseLeaseArgs({ account, container, key }: NonNullable<ReturnType<typeof stateBlob>>, id: string) {
+export function releaseLeaseArgs(
+  { account, container, key }: NonNullable<ReturnType<typeof stateBlob>>,
+  id: string,
+  subscription?: string,
+) {
   return [
     "storage", "blob", "lease", "release", "--account-name", account, "--container-name", container, "--blob-name", key,
-    "--lease-id", id, "--auth-mode", "login", "--only-show-errors", "--output", "json",
+    "--lease-id", id, "--auth-mode", "login", ...(subscription ? ["--subscription", subscription] : []),
+    "--only-show-errors", "--output", "json",
   ]
 }
 

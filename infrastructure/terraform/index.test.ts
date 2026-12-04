@@ -85,6 +85,7 @@ async function scenario({
   planConfiguration = { root_module: { resources: [] } },
   retryApply,
   beforeApply,
+  verifyLeases,
   validatePlan,
   findUntracked,
   requireUntrackedCheck,
@@ -104,6 +105,7 @@ async function scenario({
   planConfiguration?: Record<string, unknown> | null
   retryApply?(error: CommandExecutionError): boolean
   beforeApply?(): Promise<void>
+  verifyLeases?(): Promise<void>
   validatePlan?(value: unknown): void
   findUntracked?: Parameters<typeof terraformModule>[0]["findUntracked"]
   requireUntrackedCheck?: boolean
@@ -181,6 +183,7 @@ async function scenario({
     preapproved,
     retryApply,
     beforeApply,
+    verifyLeases,
     validatePlan,
     findUntracked,
     requireUntrackedCheck,
@@ -295,7 +298,15 @@ describe("Terraform module", () => {
   it.each(["plan", "apply"] as const)(
     "releases only its own state lock when the connection reset after %s finished",
     async (operation) => {
-      const test = await scenario({ preapproved: true, failure: operation, failureCount: 1, error: unlockReset })
+      const verifyLeases = vi.fn(async () => {})
+      const test = await scenario({
+        preapproved: true,
+        failure: operation,
+        failureCount: 1,
+        error: unlockReset,
+        verifyLeases,
+        extraEnv: { ARM_SUBSCRIPTION_ID: "00000000-0000-0000-0000-000000000001" },
+      })
       await initialized(test)
 
       await test.module.apply(path.join(test.directory, "installation.tfvars"))
@@ -304,6 +315,9 @@ describe("Terraform module", () => {
       expect(release.slice(0, 4)).toEqual(["storage", "blob", "lease", "release"])
       expect(release[release.indexOf("--lease-id") + 1]).toBe(lockId)
       expect(release[release.indexOf("--blob-name") + 1]).toBe("hub/app.tfstate")
+      expect(release[release.indexOf("--subscription") + 1]).toBe("00000000-0000-0000-0000-000000000001")
+      // A recovered apply continues only while the caller still holds its leases.
+      expect(verifyLeases).toHaveBeenCalledTimes(operation === "apply" ? 1 : 0)
       expect(test.events).toEqual(
         operation === "plan" ? ["plan", "blob", "plan", "show", "apply"] : ["plan", "show", "apply", "blob"],
       )

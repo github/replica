@@ -109,3 +109,16 @@ it("asks for subscription rights when publishing turns on the private prototype 
 
   expect(missing).toEqual([expect.stringMatching(/to create resource group test-hub-preview/)])
 })
+
+it("requires the registry's build actions only when the image is built in Azure", async () => {
+  const azure = permissions((scope) =>
+    scope.endsWith("-foundation")
+      ? [{ actions: ["Microsoft.ContainerRegistry/registries/write", "Microsoft.KeyVault/vaults/write", "Microsoft.Authorization/roleAssignments/write"] }]
+      : [{ actions: ["*"], dataActions: ["*"] }],
+  )
+
+  expect(await findMissingAccess({ azure, config, imageBuild: "local" })).toEqual([])
+  expect(await findMissingAccess({ azure, config })).toEqual([
+    expect.stringMatching(/-foundation: missing Microsoft\.ContainerRegistry\/registries\/scheduleRun\/action, .*runs\/read/),
+  ])
+})

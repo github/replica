@@ -343,6 +343,9 @@ describe("deployHub()", () => {
     const release = events.find((event) => event.includes(lockId))!
     assert.deepEqual(release.slice(0, 5), ["az", "storage", "blob", "lease", "release"])
     assert.equal(release[release.indexOf("--blob-name") + 1], "hub/app.tfstate")
+    assert.equal(release[release.indexOf("--subscription") + 1], "test-subscription")
+    const released = events.indexOf(release)
+    assert.equal(events[released + 1]?.slice(1, 5).join(" "), "storage blob lease renew")
     assert.equal(events.filter((event) => event[0] === "terraform" && event[2] === "plan").length, 3)
     assert.equal(completion.mock.callCount(), 1)
   })
