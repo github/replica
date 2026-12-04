@@ -5,6 +5,7 @@ import {
   DUPLICATE_REQUEST_WINDOW_MS,
   MAXIMUM_BRIEF_LENGTH,
   MAXIMUM_DETAIL_LENGTH,
+  MAXIMUM_TEMPLATE_ID_LENGTH,
 } from "./constants.mjs"
 const requests = new WeakMap()
 export async function requestPrototypeCreation(context, session, hub, value) {
@@ -19,7 +20,11 @@ export async function requestPrototypeCreation(context, session, hub, value) {
       new Error(`The prototype brief exceeds ${MAXIMUM_BRIEF_LENGTH} characters.`),
       { statusCode: 422 },
     )
-  if (typeof input.templateId !== "string")
+  if (
+    typeof input.templateId !== "string" ||
+    !input.templateId.length ||
+    input.templateId.length > MAXIMUM_TEMPLATE_ID_LENGTH
+  )
     throw Object.assign(new Error("Choose a template."), { statusCode: 422 })
   if (
     !details ||

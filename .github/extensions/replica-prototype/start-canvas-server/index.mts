@@ -21,6 +21,7 @@ import { refreshPrototypeStatus } from "../refresh-prototype-status/index.mjs"
 import { renderCanvasHtml } from "../render-canvas-html/index.mjs"
 import { requestPublish } from "../request-publish/index.mjs"
 import { requestPrototypeCreation } from "../request-prototype-creation/index.mjs"
+import { MAXIMUM_CREATION_REQUEST_BYTES } from "../request-prototype-creation/constants.mjs"
 import { preparePublish } from "../prepare-publish/index.mjs"
 import { createPublishPreferences } from "../publish-preferences/index.mjs"
 import { samePublishTarget } from "../publish-target/index.mjs"
@@ -612,7 +613,12 @@ async function routeRequest(
       sendJson(
         response,
         200,
-        await requestPrototypeCreation(context, session, hub, await readJson(request)),
+        await requestPrototypeCreation(
+          context,
+          session,
+          hub,
+          await readJson(request, MAXIMUM_CREATION_REQUEST_BYTES),
+        ),
       )
       return
     }
