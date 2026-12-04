@@ -66,7 +66,7 @@ it("shows a comment-loading failure only in the Comments sidebar, with Retry", a
     reviewCommentsCopy.loadErrorLabel,
   )
   expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
-  expect(screen.queryByText("Hub is unavailable.")).not.toBeInTheDocument()
+  expect(screen.getAllByRole("alert")).toEqual([within(sidebar).getByRole("alert")])
   commentsAvailable = true
   fireEvent.click(within(sidebar).getByRole("button", { name: reviewCommentsCopy.retryLabel }))
   await waitFor(() => expect(within(sidebar).queryByRole("alert")).not.toBeInTheDocument())
