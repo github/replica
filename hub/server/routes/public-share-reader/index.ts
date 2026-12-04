@@ -95,6 +95,7 @@ type DenialReason =
   | "not-in-manifest"
   | "file-missing"
   | "password-required"
+  | "password-not-set"
   | "password-incorrect"
   | "throttled"
   | "busy"
@@ -196,8 +197,16 @@ export function createPublicShareReader({
     return null
   }
 
+  // A share without a password opens only while Hub allows that. Otherwise it stays closed until
+  // its owner adds a password, and the page never reveals its prototype.
+  function passwordNotSet(response: Response) {
+    return sendPublicSharePage(deny(response, "password-not-set"), 403, {
+      kind: "password-not-set",
+    })
+  }
+
   // Sets the share cookie for its mount and for its entry link, then opens the start page. A
-  // reopened password link keeps its original issue time, so revisiting it does not extend access.
+  // reopened link keeps its original issue time, so revisiting it does not extend access.
   function openShare(response: Response, { manifest, policy }: ActiveShare, issuedAt = now()) {
     const name = `${publicShareCookiePrefix}${manifest.shareId}`
     const proof = createPublicShareProof(manifest, policy, issuedAt)
@@ -275,8 +284,10 @@ export function createPublicShareReader({
     if (state.status === "inactive") {
       return sendPublicSharePage(deny(response, "inactive"), 404, { kind: "unavailable" })
     }
-    const proof = state.policy.password ? readProof(request, state) : null
-    if (state.policy.password && !proof) {
+    const { password, passwordOptional } = state.policy
+    if (!password && !passwordOptional) return passwordNotSet(response)
+    const proof = password ? readProof(request, state) : null
+    if (password && !proof) {
       return sendPublicSharePage(deny(response, "password-required"), 200, {
         kind: "password",
         action: `/s/${shareId}`,
@@ -309,7 +320,9 @@ export function createPublicShareReader({
         return sendPublicSharePage(deny(response, "inactive"), 404, { kind: "unavailable" })
       }
       const password = state.policy.password
-      if (!password) return openShare(response, state)
+      if (!password) {
+        return state.policy.passwordOptional ? openShare(response, state) : passwordNotSet(response)
+      }
       // Attempts count per caller, so one caller's guesses cannot lock out other viewers. Each
       // attempt is counted before its check, so concurrent guesses cannot exceed the limit.
       // Each replica keeps its own count.

@@ -13,7 +13,7 @@ const issuedAt = Date.parse("2026-11-29T08:00:00.000Z")
 
 describe("readPublicShareProof()", () => {
   it("accepts a password proof only until the cookie lifetime has passed", async () => {
-    const policy = { password: await hashPublicSharePassword("correct horse") }
+    const policy = { password: await hashPublicSharePassword("correct horse battery") }
     const proof = createPublicShareProof(manifest, policy, issuedAt)
     const lastValid = issuedAt + maximumPublicShareCookieLifetime - 1
 
@@ -24,9 +24,9 @@ describe("readPublicShareProof()", () => {
   })
 
   it("refuses a proof issued in the future, for another password, or with an edited time", async () => {
-    const policy = { password: await hashPublicSharePassword("correct horse") }
+    const policy = { password: await hashPublicSharePassword("correct horse battery") }
     const proof = createPublicShareProof(manifest, policy, issuedAt)
-    const changed = { password: await hashPublicSharePassword("battery staple") }
+    const changed = { password: await hashPublicSharePassword("battery staple horse") }
     const signature = proof.slice(proof.indexOf("."))
 
     expect(readPublicShareProof(proof, manifest, policy, issuedAt - 120_000)).toBeNull()
@@ -35,5 +35,12 @@ describe("readPublicShareProof()", () => {
       readPublicShareProof(`${issuedAt / 1000 + 60}${signature}`, manifest, policy, issuedAt),
     ).toBeNull()
     expect(readPublicShareProof("open", manifest, policy, issuedAt)).toBeNull()
+  })
+
+  it("accepts the open proof for a share without a password only while its policy allows that", () => {
+    expect(readPublicShareProof("open", manifest, { password: null }, issuedAt)).toBeNull()
+    expect(
+      readPublicShareProof("open", manifest, { password: null, passwordOptional: true }, issuedAt),
+    ).toEqual({ issuedAt })
   })
 })

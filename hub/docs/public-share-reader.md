@@ -10,14 +10,14 @@ Hub writes each share as a self-contained copy. The reader only reads these obje
 | --- | --- |
 | `shares/<shareId>/files/<sha256>` | One served `dist/` file, named by the SHA-256 of its bytes |
 | `shares/<shareId>/manifest.json` | Version 1 index: `shareId`, the Build's private prototype `mount` (`/previews/github/<repositoryId>/<runId>/`), start page `entry` (normalized as Hub normalizes start pages), and each package path's `sha256` and `size`, for at most 2,000 files |
-| `shares/<shareId>/policy.json` | Version 1 policy: `state` (`active` or `revoked`), `expiresAt`, and an optional scrypt `password` hash |
+| `shares/<shareId>/policy.json` | Version 1 policy: `state` (`active` or `revoked`), `expiresAt`, a scrypt `password` hash or `null`, and `passwordOptional: true` only on a share without a password while Hub allows that |
 
-A writer copies every file first, then the manifest, then the policy. The share stays unavailable until the policy exists. To revoke a share, overwrite its policy with `state: "revoked"`. The schemas live in `server/domains/public-share-export/types.ts`; use `hashPublicSharePassword()` to create a policy's password hash from a password of at least 8 characters.
+A writer copies every file first, then the manifest, then the policy. The share stays unavailable until the policy exists. To revoke a share, overwrite its policy with `state: "revoked"`. The schemas live in `server/domains/public-share-export/types.ts`; use `hashPublicSharePassword()` to create a policy's password hash from a password of at least 16 characters.
 
 ## What a viewer sees
 
 1. The viewer opens `https://<public-hostname>/s/<shareId>`.
-2. For a password link, the reader asks for the password. After 5 attempts from one address within 10 minutes, that address must wait for the rest of the 10 minutes. The link keeps working, and other viewers are not affected. Each replica counts separately, so the limit grows with the number of replicas.
+2. A share without a password opens only when its policy has `passwordOptional: true`. Otherwise the reader returns `403` with a page saying the link needs a password set by its owner, serves no prototype content, and logs `password-not-set`. A reader from before this rule ignores `passwordOptional` and opens any share without a password, so links without one stay open until the new reader revision is ready after a Hub Update. For a password link, the reader asks for the password. After 5 attempts from one address within 10 minutes, that address must wait for the rest of the 10 minutes. The link keeps working, and other viewers are not affected. Each replica counts separately, so the limit grows with the number of replicas.
 3. The reader sets a cookie for the Build's mount and redirects to the start page. A password link's cookie records when the password was entered and stops working 30 days later, or when the share expires if that comes first. Opening the link again does not extend it. Changing the password ends every existing password cookie at once; there is no way to end one viewer's cookie alone.
 4. The prototype loads from its own mount, for example `/previews/github/901/1201/`. A request for the mount without its final slash, which routers with a base path can produce on reload, redirects to add the slash and keeps the query. The redirect depends only on the path, because the browser sends no share cookie there.
 5. The address bar now shows the mount. That address works only in this browser, because only it holds the share cookie. A page opened from a copied mount address in a browser with no share cookie returns 404 with a page asking the viewer to use the share link, which starts with `https://<public-hostname>/s/`. The reader decides this from the path and the missing cookie alone, so the page names no share and confirms no Build. Assets keep a bare 404, and a browser holding an inactive link's cookie still sees "This shared prototype isn't available".
@@ -29,7 +29,7 @@ Only Builds compiled for their mount work. See [private prototype service](build
 Every page, asset and `HEAD` request passes these checks before the reader returns a file:
 
 - The request uses HTTPS on the generated or custom hostname.
-- The browser holds a cookie for an active, unexpired share whose mount matches the path. A password link's cookie must match its current password and be less than 30 days old.
+- The browser holds a cookie for an active, unexpired share whose mount matches the path. A password link's cookie must match its current password and be less than 30 days old. A link without a password accepts a cookie only while its policy allows that, so requiring passwords also ends earlier visits.
 - The manifest lists the requested file. A directory path with a trailing slash uses its `index.html`; without the slash, the reader redirects to add it. Extensionless document navigations fall back to the root `index.html`; missing assets return 404.
 - The stored file has the recorded size, is at most 100 MiB, and fits the process's 100 MiB file read allowance. Policy and manifest reads use a separate 40 MiB allowance, so a large file cannot block the checks it depends on. A download that makes no progress for 30 seconds is dropped and releases its allowance.
 - The share is still active, and its password unchanged, after the file read.

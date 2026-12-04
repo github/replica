@@ -17,6 +17,8 @@ export interface ShareLinksContentProps {
   headingRef?: Ref<HTMLHeadingElement>
   headingTrailing?: ReactNode
   feedback?: ReactNode
+  /** Shown at the top of the external-links group, above its heading. */
+  externalWarning?: ReactNode
   /** Feedback shown inside the external-links group. */
   externalFeedback?: ReactNode
   form?: ReactNode

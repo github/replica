@@ -1,4 +1,5 @@
 import type { ShareLinkDisplayData } from "@features/share-link-row/types"
+import type { SharePasswordFormData } from "@features/share-password-fields/types"
 
 export interface ShareLinkData extends ShareLinkDisplayData {
   createdAt: string
@@ -9,16 +10,21 @@ export interface ShareLinkData extends ShareLinkDisplayData {
   unavailable?: boolean
   /** False while a revocation is finishing. */
   canDelete?: boolean
-  /** Present when the link's password can be replaced or removed. */
+  /** Present when the link's password can be added, replaced or, if optional, removed. */
   password?: { hasPassword: boolean; path: string }
 }
 
 export interface ShareLinkPasswordLabels {
-  summary: string
-  field: string
-  hint: string
+  /** Opens the control for a link that has a password. */
+  change: string
+  /** Opens the control for a link without a password. */
+  add: string
   save: string
+  /** Offered only while passwords are optional. */
   remove: string
+  /** Shown beside Remove password. */
+  removeNote: string
+  fields: SharePasswordFormData
 }
 
 export interface ShareLinkItemProps {
@@ -29,9 +35,13 @@ export interface ShareLinkItemProps {
   copyErrorLabel: string
   copyLabel: string
   deleteLabel: string
+  /** Dismisses the delete confirmation. */
+  cancelLabel: string
   openLabel: string
   canDelete?: boolean
   openInNewTab?: boolean
   busy?: boolean
   passwordLabels?: ShareLinkPasswordLabels
+  /** A new value replaces the generated password, such as after a password is saved. */
+  passwordDraftKey?: number
 }
