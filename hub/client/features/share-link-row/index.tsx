@@ -52,7 +52,7 @@ export function ShareLinkRow({
             <p className="share-link-item__status" role="status">
               {unavailableLabel}
             </p>
-          ) : (
+          ) : shareLink.url !== null ? (
             <CopyableTextInput
               value={shareLink.url}
               label={urlLabel || shareLink.label}
@@ -60,7 +60,7 @@ export function ShareLinkRow({
               copiedLabel={copiedLabel}
               copyErrorLabel={copyErrorLabel}
             />
-          )}
+          ) : null}
 
           {shareLink.copyHint && !unavailableLabel ? (
             <p className="share-link-item__hint">{shareLink.copyHint}</p>

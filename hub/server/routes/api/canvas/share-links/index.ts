@@ -75,10 +75,10 @@ export function canvasShareLinkRoutes(input: {
   const json = express.json({ limit: "4kb", strict: true })
   const mutationLimit = input.limit("canvas-share-link-mutation", 30)
 
-  function present(link: ShareLinkSummary) {
+  function present(link: ShareLinkSummary, publicShare: string | undefined) {
     return presentCanvasShareLink(link, {
       application: input.applicationOrigin,
-      publicShare: sharing.publicShareOrigin,
+      publicShare,
     })
   }
 
@@ -154,14 +154,20 @@ export function canvasShareLinkRoutes(input: {
         after = { createdAt: new Date(time.data), id: id! }
       }
       // The database reads only active links after the cursor, one more than a page.
-      const links = await sharing.listLinks(prototype.id, approval, { after, take: pageSize + 1 })
+      const [links, shareLinkPasswordRequirement] = await Promise.all([
+        sharing.listLinks(prototype.id, approval, { after, take: pageSize + 1 }),
+        sharing.getPasswordRequirement(),
+      ])
       const page = links.slice(0, pageSize)
       const last = page.at(-1)
       const hasMore = links.length > pageSize && last !== undefined
       const { prisma } = await input.load()
       if (!(await confirmCanvasRead(response, prisma, input.isRepositoryVisible, scope))) return
+      const publicShare = sharing.publicShareOrigin
       response.json({
-        shareLinks: page.map(present),
+        publicShareOrigin: publicShare ?? null,
+        shareLinkPasswordRequirement,
+        shareLinks: page.map((link) => present(link, publicShare)),
         hasMore,
         nextCursor: hasMore
           ? Buffer.from(`${prototype.id}|${last.createdAt.toISOString()}|${last.id}`).toString(
@@ -192,7 +198,11 @@ export function canvasShareLinkRoutes(input: {
         actorMembershipId: scope.viewer.membershipId,
         ...(approval ? { approval } : {}),
       })
-      response.status(201).json(present(link))
+      const publicShare = sharing.publicShareOrigin
+      response.status(201).json({
+        ...present(link, publicShare),
+        publicShareOrigin: publicShare ?? null,
+      })
     }),
   )
 
