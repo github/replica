@@ -1,13 +1,16 @@
 interface Step {
+  id?: string
   name?: string
   uses?: string
   if?: string
   run?: string
   env?: Record<string, string>
   with?: Record<string, string | number | boolean>
+  "working-directory"?: string
 }
 
 interface Job {
+  outputs?: Record<string, string>
   name?: string
   uses?: string
   needs?: string | string[]

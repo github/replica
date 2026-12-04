@@ -58,13 +58,25 @@ When a command gains a dependency or build prerequisite, update its local setup 
 
 ### Run independent CI checks
 
-All CI workflows run on every pull request and push to `main`. Do not skip checks based on changed paths or add jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
+CI workflows start on every pull request and push to `main`; Hub CI also runs on pushes to `build/hub/new`. Only Hub CI uses changed paths to skip individual jobs on pull requests. Do not add workflow-level path filters, which can leave required checks pending, or jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
+
+Hub CI's unconditional `changes` job compares the PR head with its merge base against the PR base using `git diff`. Its `hub` and `canvas` outputs control the existing job sets; future Canvas jobs should reuse `needs: changes` and the `canvas` output. Unrelated jobs report as skipped, which satisfies required checks. Detection failures run both job sets rather than silently skipping checks. Pushes run everything.
+
+The path rules live in [the change detector](../scripts/detect-hub-ci-changes/index.ts):
+
+| Job set | Inputs |
+| --- | --- |
+| Both | `.github/workflows/hub-ci.yml`, `.github/extensions/replica-prototype/**`, `packages/learning/**`, `scripts/detect-hub-ci-changes/**`, `.gitattributes` |
+| Hub | `hub/**`, `eslint.config.mjs` |
+| Canvas | `.github/plugin/**`, `actions/build/package*.json`, `hub/client/**`, `hub/script/**`, `hub/public/**`, `hub/.storybook/preview-fixtures/build-controls/**`, `hub/server/assets/hosted-preview-bridge.ts`, `hub/server/assets/hosted-review-bridge.ts`, `hub/package*.json`, `hub/vite-aliases.ts`, `hub/vite.prototype-canvas.config.mjs`, `hub/tsconfig.json`, `hub/.npmrc`, `hub/.gitattributes`, `hub/.prettierrc.json` |
+
+Hub lint and type checks read the plugin, and Canvas tests import Learning, so those paths intentionally trigger both job sets. Canvas includes all shared client sources because its renderer, Controls, and preview bridges import across client features and utilities. The Canvas asset checks also compare generated Storybook and server bridge files. Keep these inputs aligned when builds or tests gain dependencies.
 
 Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Only the database test command starts PostgreSQL. Image smoke testing remains independent CI; the protected Azure release workflow is manual and is not a required pull request or push check.
 
 Maintainers must update branch rules when required checks change. Editing a workflow does not update those rules.
 
-[Scripts CI](../.github/workflows/scripts-ci.yml) runs type checks, tests, and workflow checks for the maintenance scripts under `scripts/`. Use the [contributor commands](../CONTRIBUTING.md#verify-the-change) to run them locally. The workflow checker rejects jobs that combine results, conditional jobs, path filters, and missing required commands. Keep TypeScript checks in function directories with colocated Vitest tests. Check changed workflows with `actionlint` when available, then inspect their check results on GitHub after publishing.
+[Scripts CI](../.github/workflows/scripts-ci.yml) runs type checks, tests, and workflow checks for the maintenance scripts under `scripts/`. Use the [contributor commands](../CONTRIBUTING.md#verify-the-change) to run them locally. The workflow checker rejects jobs that combine results, workflow-level path filters, and missing required commands. It permits conditional jobs only for the Hub/Canvas change detector described above. Keep TypeScript checks in function directories with colocated Vitest tests. Check changed workflows with `actionlint` when available, then inspect their check results on GitHub after publishing.
 
 Hub, Starter, build-action, and Learning CI test both Node.js majors supported by each project's `engines.node`. The workflow matrices define the versions and distinguish their check names. A failure on one version does not cancel checks on the other. npm installation enforces dependency engines. The workflow checker verifies that the manifests, lockfiles, and matrices agree.
 

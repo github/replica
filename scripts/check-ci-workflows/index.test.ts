@@ -91,6 +91,59 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(directory)).toThrow(/starter-ci/)
   })
 
+  it.each([
+    {
+      name: "Hub using the Canvas output",
+      mutate(workflow: Workflow) {
+        workflow.jobs.check.if = workflow.jobs.integration.if
+      },
+    },
+    {
+      name: "Canvas silently skipping after detection fails",
+      mutate(workflow: Workflow) {
+        workflow.jobs.integration.if = "${{ needs.changes.outputs.canvas == 'true' }}"
+      },
+    },
+    {
+      name: "conditional detection",
+      mutate(workflow: Workflow) {
+        workflow.jobs.changes.if = "${{ false }}"
+      },
+    },
+    {
+      name: "missing full Git history",
+      mutate(workflow: Workflow) {
+        const checkout = workflow.jobs.changes.steps?.find((step) =>
+          step.uses?.startsWith("actions/checkout@"),
+        )
+        assert(checkout?.with)
+        delete checkout.with["fetch-depth"]
+      },
+    },
+    {
+      name: "missing Canvas output",
+      mutate(workflow: Workflow) {
+        assert(workflow.jobs.changes.outputs)
+        delete workflow.jobs.changes.outputs.canvas
+      },
+    },
+    {
+      name: "pushes reporting no changes",
+      mutate(workflow: Workflow) {
+        const detection = workflow.jobs.changes.steps?.find((step) => step.id === "changes")
+        assert(detection?.run)
+        detection.run = detection.run.replace("hub=true", "hub=false")
+      },
+    },
+  ])("rejects Hub change detection with $name", ({ mutate }) => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    mutate(workflow)
+    writeFileSync(path, stringify(workflow))
+    expect(() => checkWorkflows(directory)).toThrow()
+  })
+
   it("rejects a starter matrix that differs from the catalog", () => {
     const directory = fixture()
     writeFileSync(
