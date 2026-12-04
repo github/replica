@@ -41,7 +41,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [panelOpen, setPanelOpen] = useState(true)
   const [message, setMessage] = useState("")
   const [routeProblem, setRouteProblem] = useState<{ id: number; identity?: string } | null>(null)
-  const notesVisible = panelOpen && !canvas.hubOpen && !selection
+  const notesVisible = (panelOpen || annotating) && !canvas.hubOpen && !selection
   const saved = useSavedNotes(canvas.token, {
     slowIdlePolling: canvas.slowIdleNotesPolling,
     notesVisible,
@@ -185,8 +185,8 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         identity={saved.state?.identity ?? ""}
         controls={false}
         returnFocusRef={notesToggleRef}
-        open={notesVisible}
-        active={(panelOpen || annotating) && !canvas.hubOpen && !selection}
+        open={panelOpen && !canvas.hubOpen && !selection}
+        active={notesVisible}
         onOpen={openNotes}
         onClose={() => {
           setPanelOpen(false)
