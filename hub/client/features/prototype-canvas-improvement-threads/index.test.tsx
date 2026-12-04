@@ -439,11 +439,13 @@ describe("ImprovementThreads()", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: copy.select(note.body) }))
     view.rerender(<ImprovementThreads {...props} threads={[{ ...note, revision: 2 }]} />)
 
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Fix selected 1" })))
+    fireEvent.click(screen.getByRole("button", { name: "Fix selected 1" }))
 
-    expect(props.onFixSelected).toHaveBeenCalledWith([
-      expect.objectContaining({ id: 1, revision: 1 }),
-    ])
+    await waitFor(() =>
+      expect(props.onFixSelected).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 1, revision: 1 }),
+      ]),
+    )
   })
 
   it("clears a selection when a note becomes ineligible and does not restore it", () => {
