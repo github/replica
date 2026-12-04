@@ -8,7 +8,6 @@ import {
   HomeIcon,
   LightBulbIcon,
   LinkIcon,
-  MarkGithubIcon,
   PeopleIcon,
   PlusIcon,
   RepoIcon,
@@ -26,7 +25,6 @@ import type { WorkspaceNavData } from "./types"
 import { WorkspaceInbox } from "./inbox"
 
 const administrationIcons = {
-  github: MarkGithubIcon,
   copilot: CopilotIcon,
   admins: PeopleIcon,
   sharing: LinkIcon,

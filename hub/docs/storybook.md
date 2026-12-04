@@ -58,7 +58,7 @@ Start Storybook before opening these links. Each row points to an example of a d
 | `/settings/github/setup`                                                       | [Guided GitHub App setup](http://localhost:6006/?path=/story/hub-pages-github-setup-setup--configured)                                                                          |
 | Unknown route                                                                  | [Not found](http://localhost:6006/?path=/story/hub-pages-route-feedback--not-found)                                                                                             |
 
-**Hub / Design / Legacy GitHub App** contains one non-submitting design reference each for settings, manual registration, and installation. Hub does not serve those screens. Use guided GitHub App setup in the app.
+Use guided GitHub App setup in the app.
 
 ## Component usage
 
