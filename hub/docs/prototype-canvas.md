@@ -16,7 +16,11 @@ Open **Canvas connections** from the Hub navigation or at `/canvas/connections`.
 
 The extension uses version `1` of `/api/canvas`. It keeps the device, access, and refresh secrets in its private Node store; Hub stores only their digests. No secret is included in the approval URL or browser responses. Access tokens last up to seven days. Renewing one rotates the access token without extending the connection's 30-day inactivity deadline. Only interactive use extends that deadline. Ending all Hub sessions also invalidates Canvas credentials. Repeated requests with unknown Canvas credentials write at most one audit event per client and operation each hour.
 
-The extension reuses an approved connection when you reopen the same repository and Hub on this device. On Windows, the default store is `%USERPROFILE%\.config\replica\canvas`. It must be on a fixed local drive and cannot use a redirected path such as a junction. Its access rules may grant access only to your Windows account, SYSTEM, and local Administrators. The extension rejects unsafe storage rather than changing its permissions. On macOS and Linux, the directory and files must keep their owner-only permissions.
+The extension reuses an approved connection when you reopen the same repository and Hub on this device. On macOS and Linux, the credential directory and files must keep their owner-only permissions.
+
+On Windows, the default store is `%USERPROFILE%\.config\replica\canvas`. It must be on a fixed local drive with Windows access controls. Your account needs one allow rule on the directory that new files and subdirectories both inherit. Only your account, SYSTEM, and local Administrators may own or have allow rules on the directory and credential files.
+
+The extension refuses network paths, redirects such as junctions, and parent directories that allow other accounts to replace the store. Separate file and folder rules do not count as a combined rule. Inheritance for SYSTEM or Administrators does not replace the rule for your account, and the store directory does not support `CREATOR OWNER` allow rules. If the extension cannot verify the storage, it stops rather than changing permissions.
 
 Refresh tokens rotate on every renewal:
 

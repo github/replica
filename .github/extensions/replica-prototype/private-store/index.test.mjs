@@ -22,10 +22,7 @@ async function createWindowsTestDirectory(t) {
   return directory
 }
 
-async function makeWindowsDirectoryPrivate(
-  directory,
-  grants = (user) => [user, "*S-1-5-18", "*S-1-5-32-544"].map((sid) => `${sid}:(OI)(CI)F`),
-) {
+async function makeWindowsDirectoryPrivate(directory) {
   const { stdout } = await execute(
     "powershell.exe",
     [
@@ -37,7 +34,8 @@ async function makeWindowsDirectoryPrivate(
     { windowsHide: true },
   )
   const user = `*${stdout.trim()}`
-  await setWindowsAcl(directory, "/grant", ...grants(user))
+  const trusted = [user, "*S-1-5-18", "*S-1-5-32-544"]
+  await setWindowsAcl(directory, "/grant", ...trusted.map((sid) => `${sid}:(OI)(CI)F`))
   await setWindowsAcl(directory, "/inheritance:r")
   return user
 }
@@ -133,40 +131,33 @@ for (const [access, grant] of [
   )
 }
 
-it(
-  "reads a private Windows credential when only SYSTEM and Administrators inherit access",
-  { skip: !windows },
-  async (t) => {
-    const directory = await createWindowsTestDirectory(t)
-    const file = path.join(directory, "credential")
-    await writeFile(file, JSON.stringify({ paired: true }))
-    const user = await makeWindowsDirectoryPrivate(directory, (sid) => [
-      `${sid}:F`,
-      "*S-1-5-18:(OI)(CI)F",
-      "*S-1-5-32-544:(OI)(CI)F",
-    ])
-    // The test user can read this existing file without administrator rights.
-    await setWindowsAcl(file, "/grant", `${user}:F`)
-    await setWindowsAcl(file, "/inheritance:r")
-
-    assert.deepEqual(await createPrivateStore(directory).read("credential"), { paired: true })
-  },
-)
-
 for (const [layout, grants] of [
   [
-    "separate file and directory inheritance for the current user",
+    "only SYSTEM and Administrators inherit access",
+    (user) => [`${user}:F`, "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"],
+  ],
+  [
+    "the current user has separate file and directory inheritance",
     (user) => [`${user}:F`, `${user}:(OI)(IO)M`, `${user}:(CI)(IO)F`],
   ],
-  ["access inherited by the child's owner", (user) => [`${user}:F`, "*S-1-3-0:(OI)(CI)(IO)F"]],
+  [
+    "the directory grants access to CREATOR OWNER",
+    (user) => [`${user}:(OI)(CI)F`, "*S-1-3-0:(OI)(CI)(IO)F"],
+  ],
 ]) {
-  it(`writes private Windows credentials with ${layout}`, { skip: !windows }, async (t) => {
-    const directory = await createWindowsTestDirectory(t)
-    await makeWindowsDirectoryPrivate(directory, grants)
-    const store = createPrivateStore(directory)
+  it(`rejects a Windows credential write when ${layout}`, { skip: !windows }, async (t) => {
+    const fixture = await createWindowsTestDirectory(t)
+    const user = await makeWindowsDirectoryPrivate(fixture)
+    assert.equal(await createPrivateStore(fixture).read("credential"), null)
 
-    await store.lock("credential", () => store.write("credential", { paired: true }))
-    assert.deepEqual(await store.read("credential"), { paired: true })
+    const directory = path.join(fixture, "store")
+    await mkdir(directory)
+    await setWindowsAcl(directory, "/grant", ...grants(user))
+    await setWindowsAcl(directory, "/inheritance:r")
+
+    const store = createPrivateStore(directory)
+    await assert.rejects(store.write("credential", { paired: true }), /directory is not private/)
+    assert.deepEqual(await readdir(directory), [])
   })
 }
 
