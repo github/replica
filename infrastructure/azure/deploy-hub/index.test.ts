@@ -276,6 +276,8 @@ describe("deployHub()", () => {
     const applies = events.filter((event) => event[0] === "terraform" && event[2] === "apply")
     assert.equal(applies.length, 3)
     assert.deepEqual(applies[0], applies[1])
+    const [first, second] = events.flatMap((event, index) => (event[0] === "terraform" && event[2] === "apply" ? [index] : []))
+    assert.ok(events.slice(first, second).some((event) => event.slice(1, 5).join(" ") === "storage blob lease renew"))
     assert.ok(!events.flat().includes("-lock=false"))
     assert.match(String(warnings[0]), /could not take the state lock.*retry 1 of 3/)
     assert.equal(completion.mock.callCount(), 1)
@@ -299,6 +301,18 @@ describe("deployHub()", () => {
     assert.ok(!rendered.includes("test-hub"))
   })
 
+  it("does not recommend reactivating an older revision once rollout has started", async () => {
+    const { args } = installationScenario({ healthStatus: 500 })
+    const output: unknown[][] = []
+    mock.method(console, "error", (...args: unknown[]) => output.push(args))
+
+    await assert.rejects(deployHub(args), /post-deployment check/)
+
+    const rendered = inspect(output)
+    assert.match(rendered, /new revision may already be running/)
+    assert.ok(!/safe to reactivate|Hub is stopped/.test(rendered))
+  })
+
   it("warns that migrations may have run when the release stops after database setup starts", async () => {
     const { args } = installationScenario({ setupStatus: "Failed" })
     const output: unknown[][] = []
@@ -306,7 +320,7 @@ describe("deployHub()", () => {
 
     await assert.rejects(deployHub(args), /Setup failed/)
 
-    assert.match(inspect(output), /Hub is stopped.*Database setup started.*only if its image works with the current schema/s)
+    assert.match(inspect(output), /Hub is stopped.*Database setup started.*Confirm the setup execution has ended.*only if its image works with the current schema/s)
   })
 
   for (const dataDirectory of ["relative", "absolute", "empty", "unset"]) {

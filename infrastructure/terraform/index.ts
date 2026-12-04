@@ -87,6 +87,7 @@ export function terraformModule({
     })
   }
   // Terraform takes the state lock before it reads or changes anything, so the same command can run again.
+  // An apply rechecks the caller's leases and state guards first, since they may have changed during the wait.
   const locking = async (args: string[]) => {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -98,6 +99,7 @@ export function terraformModule({
           `Terraform could not take the state lock because the connection to state storage failed; nothing was ${args[0] === "apply" ? "applied" : "planned"}. Retrying in ${wait / 1_000}s (retry ${attempt + 1} of ${lockRetryDelays.length}).`,
         )
         await delay(wait, undefined, signal && { signal })
+        if (args[0] === "apply") await beforeApply?.()
       }
     }
   }

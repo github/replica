@@ -21,6 +21,18 @@ const resetLock = [
 
 it.each([
   ["a reset lease request", resetLock],
+  [
+    "a wrapped reset in an installation whose name contains a status code",
+    [
+      "╷",
+      "│ Error: Error acquiring the state lock",
+      "│ ",
+      "│ Error message: 2 errors occurred:",
+      '│ \t* Put "https://state.blob.core.windows.net/terraform/team-403/app.tfstate?comp=lease": HTTP',
+      "│ response was nil; connection may have been reset",
+      "╵",
+    ].join("\n"),
+  ],
   ["an older lock message", 'Error: Error locking state: Error acquiring the state lock: Put "https://state.blob.core.windows.net/x?comp=lease": EOF'],
 ])("accepts %s", (_case, details) => {
   expect(transientLockFailure(failure(details))).toBe(true)

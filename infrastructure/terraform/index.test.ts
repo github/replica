@@ -257,6 +257,27 @@ describe("Terraform module", () => {
     expect(test.events.filter((event) => event === "apply")).toHaveLength(1)
   })
 
+  it("rechecks the caller's guards before rerunning apply, and stops when they fail", async () => {
+    fakeRetryTimers()
+    const broken = new Error("The installation lease was cleared by another operator.")
+    const beforeApply = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(broken)
+    const test = await scenario({
+      preapproved: true,
+      failure: "apply",
+      error: lockFailure('Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": EOF'),
+      beforeApply,
+    })
+
+    const retried = lockRetries(test.ui)
+    const applying = test.module.apply(path.join(test.directory, "installation.tfvars"))
+    const rejected = expect(applying).rejects.toBe(broken)
+    await retried(10_000)
+    await rejected
+
+    expect(beforeApply).toHaveBeenCalledTimes(2)
+    expect(test.events.filter((event) => event === "apply")).toHaveLength(1)
+  })
+
   it("stops after three lock retries", async () => {
     fakeRetryTimers()
     const error = lockFailure('Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": EOF')
