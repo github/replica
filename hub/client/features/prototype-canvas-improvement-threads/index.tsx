@@ -86,7 +86,7 @@ export function ImprovementThreads({
   ) {
     setNoteSelection({ identity, open, filter, ids: [] })
   }
-  const [selectedAction, setSelectedAction] = useState<"fix" | "resolve" | null>(null)
+  const [selectedAction, setSelectedAction] = useState<"fix" | "resolve" | "delete" | null>(null)
   const resolving = useRef(false)
   const resolutionToken = useRef({})
   const busy = saving || resolvingAll || selectedAction !== null
@@ -98,9 +98,11 @@ export function ImprovementThreads({
   }, [identity])
   const [discarding, setDiscarding] = useState(false)
   const [deleting, setDeleting] = useState<ImprovementThread | null>(null)
+  const [deletingAll, setDeletingAll] = useState<ImprovementThread[] | null>(null)
+  const deleteAllButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
-    onInteractionChange?.(selected !== null || deleting !== null)
-  }, [selected, deleting, onInteractionChange])
+    onInteractionChange?.(selected !== null || deleting !== null || deletingAll !== null)
+  }, [selected, deleting, deletingAll, onInteractionChange])
   const [openedIdentity, setOpenedIdentity] = useState(identity)
   const [message, setMessage] = useState("")
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
@@ -113,7 +115,8 @@ export function ImprovementThreads({
   const returnTo = useRef<number | null>(null)
   const closingSidebar = useRef(false)
   const currentThread = threads.find((item) => item.id === selected)
-  const changedIdentity = (selected !== null || deleting !== null) && identity !== openedIdentity
+  const changedIdentity =
+    (selected !== null || deleting !== null || deletingAll !== null) && identity !== openedIdentity
   const thread = identity !== openedIdentity ? openedThread : (currentThread ?? openedThread)
   const removed = selected !== null && !currentThread
   const deletionRemoved = deleting !== null && !threads.some((item) => item.id === deleting.id)
@@ -149,6 +152,7 @@ export function ImprovementThreads({
   )
   // Row actions and Fix all can make a selected note ineligible without clearing the selection.
   const selectedNotes = [...selectedOpen, ...selectedReady].map((item) => item.id)
+  const readyCount = threads.filter((item) => item.status === "ready").length
 
   useLayoutEffect(() => {
     if (selected !== null) {
@@ -194,7 +198,7 @@ export function ImprovementThreads({
   useEffect(() => {
     if (selected === null) return
     function dismiss() {
-      if (document.querySelector('[role="menu"]') || deleting) return
+      if (document.querySelector('[role="menu"]') || deleting || deletingAll) return
       if (discarding) {
         closingSidebar.current = false
         setDiscarding(false)
@@ -217,7 +221,7 @@ export function ImprovementThreads({
       document.removeEventListener("keydown", escape)
       window.removeEventListener("replica:review-dismiss", dismiss)
     }
-  }, [selected, discarding, deleting, requestClose])
+  }, [selected, discarding, deleting, deletingAll, requestClose])
 
   function show(id: number, element: HTMLElement) {
     if (draft.trim() || discarding) return
@@ -310,6 +314,24 @@ export function ImprovementThreads({
           ids: selection.ids.filter((id) => id !== item.id),
         }))
       }
+    } finally {
+      setSelectedAction(null)
+    }
+  }
+
+  async function deleteAll() {
+    if (!deletingAll || busy || changedIdentity) return
+    const targetToken = resolutionToken.current
+    setSelectedAction("delete")
+    try {
+      // Each deletion keeps the revision captured when the dialog opened.
+      for (const item of deletingAll) {
+        if (!threads.some((current) => current.id === item.id)) continue
+        if (resolutionToken.current !== targetToken || !(await onDelete(item))) return
+        if (selected === item.id) leave()
+      }
+      opener.current = fallbackFocus.current
+      setDeletingAll(null)
     } finally {
       setSelectedAction(null)
     }
@@ -428,6 +450,33 @@ export function ImprovementThreads({
                   <HubCounter aria-hidden="true">{pending}</HubCounter>
                 </span>
               </Button>
+            ) : null}
+            {filter === "active" ? (
+              <ActionMenu
+                selectionVariant="none"
+                size="small"
+                menuAlignment="end"
+                disabled={Boolean(draft.trim()) || discarding}
+              >
+                <ActionMenu.IconButton
+                  icon={KebabHorizontalIcon}
+                  aria-label={copy.moreActions}
+                  variant="secondary"
+                />
+                <ActionMenu.Overlay aria-label={copy.moreActions}>
+                  <ActionMenu.Item
+                    value="resolve-ready"
+                    className="thread-sample__menu-item"
+                    disabled={busy || changedIdentity || !readyCount}
+                    leadingVisual={<CheckCircleIcon size={16} />}
+                    onClick={() => {
+                      void resolveAll()
+                    }}
+                  >
+                    {copy.resolveReady}
+                  </ActionMenu.Item>
+                </ActionMenu.Overlay>
+              </ActionMenu>
             ) : filter === "ready" ? (
               <Button
                 size="small"
@@ -442,7 +491,26 @@ export function ImprovementThreads({
               >
                 {copy.resolveAll}
               </Button>
-            ) : null}
+            ) : (
+              <Button
+                ref={deleteAllButton}
+                size="small"
+                variant="secondary"
+                className="thread-sample__delete"
+                leadingVisual={<TrashIcon size={16} />}
+                disabled={
+                  !visible.length || Boolean(draft.trim()) || discarding || busy || changedIdentity
+                }
+                onClick={() => {
+                  if (!visible.length || busy || draft.trim() || discarding) return
+                  opener.current = deleteAllButton.current
+                  setOpenedIdentity(identity)
+                  setDeletingAll(visible)
+                }}
+              >
+                {copy.deleteAll}
+              </Button>
+            )}
           </div>
         </div>
         {thread && surface
@@ -860,6 +928,43 @@ export function ImprovementThreads({
               }}
             >
               {copy.delete}
+            </Button>
+          </div>
+        </CanvasDialog>
+      ) : null}
+      {deletingAll ? (
+        <CanvasDialog
+          title={copy.deleteAllTitle}
+          closeLabel={copy.comments.cancelEditLabel}
+          onClose={() => setDeletingAll(null)}
+          returnFocusRef={opener}
+        >
+          {changedIdentity ? (
+            <p role="alert" className="thread-sample__error">
+              {copy.changedIdentity}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="thread-sample__error">
+              {error}
+            </p>
+          ) : null}
+          <p>{copy.deleteAllBody(deletingAll.length)}</p>
+          <div className="thread-sample__delete-actions">
+            <Button size="small" variant="secondary" onClick={() => setDeletingAll(null)}>
+              {copy.comments.cancelEditLabel}
+            </Button>
+            <Button
+              size="small"
+              variant="primary"
+              className="thread-sample__delete-confirm"
+              disabled={busy || changedIdentity}
+              aria-busy={selectedAction === "delete"}
+              onClick={() => {
+                void deleteAll()
+              }}
+            >
+              {copy.deleteAll}
             </Button>
           </div>
         </CanvasDialog>

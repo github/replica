@@ -78,6 +78,160 @@ describe("ImprovementThreads()", () => {
     },
   )
 
+  it("resolves only ready notes from the Active notes menu", async () => {
+    const thread: ImprovementThread = {
+      id: 1,
+      revision: 1,
+      author: "You",
+      body: "Keep the save action visible",
+      target: "Save",
+      path: "/projects",
+      status: "ready",
+      originalPending: false,
+      messages: [],
+    }
+    const onResolve = vi.fn<(item: ImprovementThread) => Promise<boolean>>().mockResolvedValue(true)
+    const props = {
+      identity: "branch",
+      open: true,
+      onOpen: vi.fn(),
+      onClose: vi.fn(),
+      onFollowUp: vi.fn().mockResolvedValue(true),
+      onResolve,
+      onDelete: vi.fn().mockResolvedValue(true),
+      onFix: vi.fn().mockResolvedValue(true),
+    }
+    const view = render(
+      <ImprovementThreads
+        {...props}
+        threads={[
+          thread,
+          { ...thread, id: 2, status: "open", originalPending: true },
+          { ...thread, id: 3, status: "resolved" },
+          { ...thread, id: 4 },
+        ]}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: copy.moreActions }))
+    fireEvent.click(screen.getByRole("menuitem", { name: copy.resolveReady }))
+    await waitFor(() => expect(onResolve.mock.calls.map(([item]) => item.id)).toEqual([1, 4]))
+    expect(props.onFix).not.toHaveBeenCalled()
+
+    view.rerender(
+      <ImprovementThreads
+        {...props}
+        threads={[{ ...thread, id: 2, status: "open", originalPending: true }]}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: copy.moreActions }))
+    expect(screen.getByRole("menuitem", { name: copy.resolveReady })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    )
+  })
+
+  it.each([true, false])(
+    "deletes resolved notes at their confirmed revisions and stops on failure: %s",
+    async (success) => {
+      const thread: ImprovementThread = {
+        id: 1,
+        revision: 1,
+        author: "You",
+        body: "Keep the save action visible",
+        target: "Save",
+        path: "/projects",
+        status: "resolved",
+        originalPending: false,
+        messages: [],
+      }
+      const onDelete = vi
+        .fn<(item: ImprovementThread) => Promise<boolean>>()
+        .mockResolvedValueOnce(success)
+        .mockResolvedValue(true)
+      const props = {
+        identity: "branch",
+        open: true,
+        onOpen: vi.fn(),
+        onClose: vi.fn(),
+        onFollowUp: vi.fn().mockResolvedValue(true),
+        onResolve: vi.fn().mockResolvedValue(true),
+        onDelete,
+        onFix: vi.fn().mockResolvedValue(true),
+      }
+      const threads = [thread, { ...thread, id: 2, status: "ready" as const }, { ...thread, id: 3 }]
+      const view = render(<ImprovementThreads {...props} threads={threads} />)
+      expect(screen.queryByRole("button", { name: copy.deleteAll })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: filterButton }))
+      fireEvent.click(screen.getByRole("menuitemradio", { name: copy.resolved }))
+      fireEvent.click(screen.getByRole("button", { name: copy.deleteAll }))
+      const dialog = screen.getByRole("dialog", { name: copy.deleteAllTitle })
+      expect(dialog).toHaveTextContent(copy.deleteAllBody(2))
+      expect(onDelete).not.toHaveBeenCalled()
+
+      view.rerender(
+        <ImprovementThreads
+          {...props}
+          threads={threads.map((item) => ({ ...item, revision: 2 }))}
+        />,
+      )
+      fireEvent.click(within(dialog).getByRole("button", { name: copy.deleteAll }))
+      await waitFor(() => expect(onDelete).toHaveBeenCalled())
+      await waitFor(() =>
+        expect(onDelete.mock.calls.map(([item]) => [item.id, item.revision])).toEqual(
+          success
+            ? [
+                [1, 1],
+                [3, 1],
+              ]
+            : [[1, 1]],
+        ),
+      )
+      if (success)
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("dialog", { name: copy.deleteAllTitle }),
+          ).not.toBeInTheDocument(),
+        )
+      else expect(screen.getByRole("dialog", { name: copy.deleteAllTitle })).toBeVisible()
+    },
+  )
+
+  it("blocks Delete all after the branch changes", () => {
+    const thread: ImprovementThread = {
+      id: 1,
+      revision: 1,
+      author: "You",
+      body: "Keep the save action visible",
+      target: "Save",
+      path: "/projects",
+      status: "resolved",
+      originalPending: false,
+      messages: [],
+    }
+    const props = {
+      threads: [thread],
+      identity: "first",
+      open: true,
+      onOpen: vi.fn(),
+      onClose: vi.fn(),
+      onFollowUp: vi.fn().mockResolvedValue(true),
+      onResolve: vi.fn().mockResolvedValue(true),
+      onDelete: vi.fn().mockResolvedValue(true),
+      onFix: vi.fn().mockResolvedValue(true),
+    }
+    const view = render(<ImprovementThreads {...props} />)
+    fireEvent.click(screen.getByRole("button", { name: filterButton }))
+    fireEvent.click(screen.getByRole("menuitemradio", { name: copy.resolved }))
+    fireEvent.click(screen.getByRole("button", { name: copy.deleteAll }))
+    view.rerender(<ImprovementThreads {...props} identity="second" />)
+    const dialog = screen.getByRole("dialog", { name: copy.deleteAllTitle })
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(copy.changedIdentity)
+    const confirm = within(dialog).getByRole("button", { name: copy.deleteAll })
+    expect(confirm).toBeDisabled()
+    fireEvent.click(confirm)
+    expect(props.onDelete).not.toHaveBeenCalled()
+  })
+
   it.each(["fix", "resolve"] as const)(
     "applies %s only to selected notes eligible for that action",
     async (action) => {

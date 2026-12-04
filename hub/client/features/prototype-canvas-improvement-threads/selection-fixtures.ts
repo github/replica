@@ -63,4 +63,16 @@ export const notes: ImprovementThread[] = [
     originalPending: false,
     messages: [],
   },
+  {
+    id: 6,
+    revision: 1,
+    author: octocat.name,
+    avatarUrl: octocat.avatarUrl,
+    body: "Show the project owner beside each project name.",
+    target: "Project owner",
+    path: "/projects",
+    status: "resolved",
+    originalPending: false,
+    messages: [],
+  },
 ]

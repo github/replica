@@ -28,6 +28,10 @@
   gap: var(--base-size-8);
 }
 
+.thread-sample__fix-all {
+  margin-inline-start: auto;
+}
+
 .thread-sample__empty {
   padding: var(--base-size-8);
   color: var(--hub-fg-muted);

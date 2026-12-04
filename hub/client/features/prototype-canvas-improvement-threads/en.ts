@@ -10,6 +10,8 @@ export const copy = {
   copilot: "Copilot",
   markResolved: "Mark as resolved",
   resolveAll: "Mark all as resolved",
+  resolveReady: "Mark ready as resolved",
+  moreActions: "More actions",
   fixSelected: "Fix selected",
   select: (body: string) => `Select note: ${body}`,
   selected: (count: number) => `${count} selected`,
@@ -45,6 +47,10 @@ export const copy = {
   added: "Follow-up added.",
   delete: "Delete improvement",
   deleteTitle: "Delete this improvement?",
+  deleteAll: "Delete all",
+  deleteAllTitle: "Delete all resolved improvements?",
+  deleteAllBody: (count: number) =>
+    `This permanently deletes ${count} resolved ${count === 1 ? "improvement" : "improvements"}.`,
   comments: {
     ...reviewCommentsCopy,
     replyLabel: "Follow-up",

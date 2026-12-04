@@ -66,6 +66,10 @@ function ResolvableNotes(props: ComponentProps<typeof ImprovementThreads>) {
         )
         return Promise.resolve(true)
       }}
+      onDelete={(thread) => {
+        setThreads((items) => items.filter((item) => item.id !== thread.id))
+        return Promise.resolve(true)
+      }}
       onFixSelected={(selected) => {
         const ids = new Set(selected.map((item) => item.id))
         setThreads((items) =>
@@ -117,6 +121,31 @@ export const SelectNotes: Story = {
     await userEvent.click(
       canvas.getByRole("checkbox", { name: copy.select(selectionNotes[1]!.body) }),
     )
+  },
+}
+
+export const MoreActions: Story = {
+  args: { open: true, threads: selectionNotes },
+  render: (args) => <ResolvableNotes {...args} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: copy.moreActions }))
+  },
+}
+
+export const ResolvedNotes: Story = {
+  args: { open: true, threads: selectionNotes },
+  render: (args) => <ResolvableNotes {...args} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: new RegExp(`^${copy.filter}:`) }))
+    await userEvent.click(canvas.getByRole("menuitemradio", { name: copy.resolved }))
+  },
+}
+
+export const DeleteAllResolved: Story = {
+  ...ResolvedNotes,
+  play: async (context) => {
+    await ResolvedNotes.play!(context)
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.deleteAll }))
   },
 }
 
