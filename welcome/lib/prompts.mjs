@@ -18,30 +18,33 @@ export function createActions({ repoRoot, baseBranch }) {
       id: "create-prototype",
       title: "Create a prototype",
       description:
-        "Copy a starter into a new local repository and preview it next to your Copilot chat. No Hub needed.",
-      prompt: `I'm new to Replica and want to create my own design prototype app. Help me set it up step by step.
+        "Share your design system and a few screenshots. Copilot builds a working prototype from them. No Hub needed.",
+      needs: "Have ready: design system docs (a link, files or package) and 1–5 screenshots.",
+      prompt: `Build me a working design prototype with Replica. Keep it quick: ask me for two things in one message, then build it without further questions.
 
 My Replica checkout is at: ${repoRoot}
 
-First, make sure the starter comes from the latest ${base ?? "checkout"}. ${safety}
-${
-  base
-    ? `- I${syncBase.slice(1)}
-- If my checkout is on ${base} with no uncommitted changes, fast-forward it with \`git pull --ff-only\` and use it.
-- Otherwise, make a temporary copy to read from: \`git worktree add --detach ${path.join(parent, "replica-starter-source")} <base>\`. If that path exists, pick another name. After the starter is created, remove it with \`git worktree remove\`; nothing is saved there.`
-    : `- ${noBase}`
-}
+Ask me once, in a single plain chat message rather than a form, so I can attach images:
+1. My design system documentation: a link, local files or a folder, or an npm package name. "None" is fine; then use the starter's built-in components.
+2. One to five screenshots of the app or screen I want to prototype. I'll attach them or give file paths.
+I might add a sentence about what to change. After I reply, don't ask anything else.
 
-In the checkout you chose, read \`docs/prototype-repository-setup.md\` and follow it. It owns starter selection, creation, and the fresh-session handoff. Also read \`docs/local-prototyping.md\` for what I should expect afterward.
+Then build it without check-ins. Make reasonable choices and list them at the end instead of asking. Stop only for a blocker you can't work around, such as a missing or incompatible Node.js or a source you can't open, and tell me exactly what you need.
 
-1. Check prerequisites: Git, Bash (Git Bash on native Windows), Node.js, and npm. Report anything missing with how to install it, and ask before installing anything.
-2. List the starters with \`bash scripts/create-prototype-repo.sh --list\`, run from that checkout. Show me each name and description, then ask which one I want.
-3. Ask what to call the prototype and where to create it. Suggest a new folder under my home directory, outside the Replica checkout. It must not already exist.
-4. Create it with \`bash scripts/create-prototype-repo.sh --starter <id> "<destination>"\`. This makes an independent Git repository with one local commit, no remote, and nothing published.
-5. Explain how to open the new folder in the GitHub Copilot app and start a fresh session there, since that session discovers the copied skills. Before I accept the folder's Copilot app configuration, summarize what its startup will install.
-6. Give me the paste-ready "Prompt 1: Continue prototype repository setup" kickoff the guide describes, so the new session can verify the local preview.
+1. Source: ${
+        base
+          ? `${syncBase.charAt(0).toUpperCase()}${syncBase.slice(1).replace("and tell me.", "and note it in your summary.")} If my checkout is on ${base} with no uncommitted changes, fast-forward it with \`git pull --ff-only\` and use it. Otherwise, read from a temporary copy made with \`git worktree add --detach ${path.join(parent, "replica-starter-source")} <base>\`, using another name if that path exists, and remove it with \`git worktree remove\` once the prototype is created.`
+          : noBase
+      } ${safety}
+2. Create: Pick a starter from \`starters/catalog.tsv\`: \`coreai\` if my design system is CoreAI, otherwise \`minimal\`. Name the prototype after what the screenshots show, create \`~/replica-prototypes\` if it doesn't exist, and from that checkout run \`bash scripts/create-prototype-repo.sh --starter <id> ~/replica-prototypes/<name>\`. Never reuse or overwrite an existing folder; add a number to the name instead. On native Windows, use Git Bash as \`docs/prototype-repository-setup.md\` describes.
+3. Prepare: In the new folder, check \`node --version\` against \`engines.node\` in its \`package.json\`, then run \`npm ci\` with my existing npm configuration. If I named a design system package, install it there as well.
+4. Capture the design system: Read my documentation and fill in the new folder's \`.agents/context/\` from the matching templates in \`.agents/context-templates/\`. Use only my sources, the screenshots and the starter's own files, and mark anything you inferred as \`proposed-default\`. Extend any context the starter already has rather than replacing it.
+5. Build: This session didn't load the new folder's skills, so read its \`.agents/skills/create-prototype/SKILL.md\` by path and follow the create workflow. Recreate the screenshots 1:1 with my design system's components and tokens, apart from any change I asked for. Use realistic sample data and make the main interactions work.
+6. Check: Start the dev command from the new folder's README, open the loopback URL it prints, and compare the page with my screenshots. Fix clear differences.
 
-Don't create a GitHub repository, push, or connect Hub unless I ask. Stop when the starter exists and I have the kickoff prompt, then summarize what's verified and what's next.`,
+Don't commit, push, publish, create a GitHub repository or connect Hub. Apart from that fast-forward, never change my Replica checkout or any existing folder.
+
+When you're done, reply briefly with the prototype's folder and local URL, the choices you made, and anything you couldn't match. Tell me I can open the folder in the GitHub Copilot app and use the Replica prototype canvas to keep iterating.`,
     },
     {
       id: "launch-hub",

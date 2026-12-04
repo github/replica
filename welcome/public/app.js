@@ -143,6 +143,11 @@ function renderActions(actions) {
       item.querySelector(".action__number").textContent = String(index + 1).padStart(2, "0")
       item.querySelector(".action__title").textContent = withoutOrphan(action.title)
       item.querySelector(".action__description").textContent = withoutOrphan(action.description)
+      if (action.needs) {
+        const needs = item.querySelector(".action__needs")
+        needs.textContent = withoutOrphan(action.needs)
+        needs.hidden = false
+      }
       item.querySelector("pre").textContent = action.prompt
       launchButton.addEventListener("click", () => launch(action, launchButton, message))
       const copyButton = item.querySelector("[data-copy]")

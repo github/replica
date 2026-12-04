@@ -2,9 +2,11 @@
 
 A small local page that helps people start with Replica. It offers three paths and sends a step-by-step prompt to the agent you choose:
 
-1. **Create a prototype** follows [prototype repository setup](../docs/prototype-repository-setup.md) to copy a starter into a new local repository.
+1. **Create a prototype** asks once for your design system documentation and a few screenshots, then builds a working prototype without further questions. It copies a starter into `~/replica-prototypes/`, writes the starter's design-system context from your documentation, and recreates the screenshots with the starter's `create-prototype` skill.
 2. **Run Hub locally** follows [Hub development](../hub/docs/development.md) to run Hub with local developer sign-in.
 3. **Deploy Hub to Azure** follows the [Azure installation](../infrastructure/README.md) guide and its install wizard.
+
+The first path is deliberately quick. Its context is written straight into the prototype's `.agents/context/`, with inferred rules marked `proposed-default`, instead of going through `/setup-skills` drafts and activation. Run `/setup-skills` in the prototype later to review or replace that guidance.
 
 Each prompt names this checkout's absolute path and the guides inside it, so the agent can read them and run their commands. The page uses Replica's brand mark and follows your system's light or dark theme.
 
@@ -36,7 +38,7 @@ Welcome records the branch checked out when it starts, and each prompt bases new
 
 | Action | Where the agent works |
 | --- | --- |
-| Create a prototype | The current checkout, fast-forwarded, when it's clean and on that branch. Otherwise, a temporary detached worktree that it removes afterward. The starter is copied to a new folder, so nothing is saved in either checkout. |
+| Create a prototype | The current checkout, fast-forwarded, when it's clean and on that branch. Otherwise, a temporary detached worktree that it removes afterward. The prototype is created in a new folder under `~/replica-prototypes/`, so nothing is saved in either checkout. |
 | Run Hub locally | A new `hub-local` worktree beside the checkout. It keeps Hub's `.env`, local prototypes, and data, so the agent doesn't remove it. |
 | Deploy Hub to Azure | The current checkout when `infrastructure/.local/` already has saved installations. Otherwise, a new `hub-deploy` worktree. The wizard saves configuration and Terraform working files there, so it must be kept for as long as the installation exists. |
 

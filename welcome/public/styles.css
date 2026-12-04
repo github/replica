@@ -293,6 +293,20 @@ a {
   text-wrap: pretty;
 }
 
+.action__needs {
+  max-width: 34rem;
+  margin: 0.5rem 0 0;
+  color: var(--fg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.action__needs[hidden] {
+  display: none;
+}
+
 .action__buttons {
   display: flex;
   flex-wrap: wrap;

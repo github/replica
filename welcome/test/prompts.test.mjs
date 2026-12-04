@@ -10,7 +10,9 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 
 test("every guide and script a prompt names exists, so prompts stay grounded", () => {
   for (const { id, prompt } of createActions({ repoRoot, baseBranch: "main" })) {
-    const named = [...prompt.matchAll(/`((?:docs|hub|infrastructure|scripts)\/[\w./-]+\.\w+)`/g)]
+    const named = [
+      ...prompt.matchAll(/`((?:docs|hub|infrastructure|scripts|starters)\/[\w./-]+\.\w+)`/g),
+    ]
     assert.ok(named.length > 1, `${id} names repository files`)
     for (const [, file] of named) {
       assert.ok(existsSync(path.join(repoRoot, file)), `${id} names ${file}, which doesn't exist`)
