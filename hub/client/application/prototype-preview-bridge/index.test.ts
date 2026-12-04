@@ -244,6 +244,11 @@ it("forwards only the review and Options shortcuts the parent enabled for its cu
   document.body.innerHTML = '<input aria-label="Name" />'
   expect(press("c", false, document.querySelector("input")!).defaultPrevented).toBe(false)
   expect(forwarded()).toEqual([])
+  document.body.innerHTML = '<button aria-expanded="true">Sort</button><div role="menu"></div>'
+  expect(press("c", false, document.querySelector("button")!).defaultPrevented).toBe(false)
+  press("C", true, document.querySelector("button")!)
+  press("o", false, document.querySelector("button")!)
+  expect(forwarded()).toEqual([])
   document.body.innerHTML = ""
 
   send("canvas")

@@ -262,13 +262,13 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
 
   return (
     <ThemeProvider colorMode={appearance} className="canvas-base">
-      <main
-        ref={shellRef}
-        className={`canvas-shell${sharing.state.open ? " canvas-shell--inactive" : ""}`}
-        inert={sharing.state.open}
-        aria-hidden={sharing.state.open ? true : undefined}
-      >
-        <CanvasReviewFeedback>
+      <CanvasReviewFeedback>
+        <main
+          ref={shellRef}
+          className={`canvas-shell${sharing.state.open ? " canvas-shell--inactive" : ""}`}
+          inert={sharing.state.open}
+          aria-hidden={sharing.state.open ? true : undefined}
+        >
           <BrowserBar
             address={address}
             addressRef={addressRef}
@@ -395,34 +395,34 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
               }
             />
           ) : null}
-        </CanvasReviewFeedback>
-      </main>
+        </main>
 
-      <div role="status" aria-live="polite" className="visually-hidden">
-        {error || publication.notice}
-      </div>
-      <div role="status" aria-live="polite" className="visually-hidden">
-        {browserPreview.notice}
-      </div>
+        <div role="status" aria-live="polite" className="visually-hidden">
+          {error || publication.notice}
+        </div>
+        <div role="status" aria-live="polite" className="visually-hidden">
+          {browserPreview.notice}
+        </div>
 
-      <AppDialogs
-        hub={hub}
-        connection={connection}
-        publication={publication}
-        sharing={sharing}
-        shareIntent={shareIntent}
-        controlSettings={shareControlSettings}
-        readiness={readiness}
-        state={state}
-        hubOpen={hubOpen}
-        buildDetailsOpen={buildDetailsOpen}
-        onCloseBuildDetails={() => setBuildDetailsOpen(false)}
-        shareButtonRef={shareButtonRef}
-        hubButtonRef={hubButtonRef}
-        connectionButtonRef={connectionButtonRef}
-        publishButtonRef={publishButtonRef}
-        titleButtonRef={titleButtonRef}
-      />
+        <AppDialogs
+          hub={hub}
+          connection={connection}
+          publication={publication}
+          sharing={sharing}
+          shareIntent={shareIntent}
+          controlSettings={shareControlSettings}
+          readiness={readiness}
+          state={state}
+          hubOpen={hubOpen}
+          buildDetailsOpen={buildDetailsOpen}
+          onCloseBuildDetails={() => setBuildDetailsOpen(false)}
+          shareButtonRef={shareButtonRef}
+          hubButtonRef={hubButtonRef}
+          connectionButtonRef={connectionButtonRef}
+          publishButtonRef={publishButtonRef}
+          titleButtonRef={titleButtonRef}
+        />
+      </CanvasReviewFeedback>
     </ThemeProvider>
   )
 }

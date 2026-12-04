@@ -953,7 +953,7 @@ function install(origin: string) {
           : commentShortcutNonce && isAnnotationShortcut(event, "c")
             ? { type: "replica:canvas:comment-cycle-requested", nonce: commentShortcutNonce }
             : null
-    if (!shortcut) return
+    if (!shortcut || document.querySelector('[role="dialog"], dialog[open], [role="menu"]')) return
     event.preventDefault()
     post(origin, shortcut)
   }

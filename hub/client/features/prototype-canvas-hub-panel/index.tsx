@@ -743,7 +743,7 @@ export function PrototypeCanvasHubPanel({
     ) {
       cancelSelection()
       setSelectionFailure(data.reason)
-    } else if (data.type === "replica:canvas:selection-cancelled") {
+    } else if (data.type === "replica:canvas:selection-cancelled" && data.reason !== "command") {
       cancelSelection()
     }
   })

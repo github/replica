@@ -1655,6 +1655,7 @@ describe("PrototypeCanvasHubPanel()", () => {
         if (outcome === "replacement") {
           fireEvent.keyDown(window, { key: "c" })
           expect(preparations).toHaveLength(2)
+          respond({ type: "replica:canvas:selection-cancelled", reason: "command" })
         }
       }
       await act(async () => {
