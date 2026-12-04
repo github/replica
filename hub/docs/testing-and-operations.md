@@ -116,6 +116,8 @@ npm run extension:assets:check
 npm run extension:test
 ```
 
+On native Windows, run `npm run extension:test:windows` from `hub/` with Git for Windows and a supported Node version. The tests use disposable credential files and a local test server. They do not need Chromium, PostgreSQL, or a full Hub. CI uses the Canvas change detector for this focused job and keeps the full extension suite on Ubuntu.
+
 Schema changes require `npm run controls:schema:generate`. Source changes that affect generated assets require `npm run controls:build` and `npm run extension:build`, followed by the freshness checks.
 
 ## Review
