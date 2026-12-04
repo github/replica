@@ -56,6 +56,10 @@ Project commands define the check. GitHub Actions should prepare the required en
 
 When a command gains a dependency or build prerequisite, update its local setup and affected workflow in the same change. A green local suite does not prove that CI installed the same dependencies, so inspect both paths.
 
+### Test platform differences natively
+
+When you add or change a supported Windows path that behaves differently from Unix, add or update a focused test and run it in native Windows CI. Reuse an existing test when it can exercise the real Windows behavior, and use a separate case when the expected result differs. For example, run the same save-and-reopen test with real Windows permissions instead of duplicating the full suite. Mocked platform selection can verify a decision, but it does not verify OS behavior such as filesystem permissions or process cleanup.
+
 ### Run independent CI checks
 
 CI workflows start on every pull request and push to `main`; Hub CI also runs on pushes to `build/hub/new`. Only Hub CI uses changed paths to skip check steps on pull requests. Do not add workflow-level path filters, which can leave required checks pending, or jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
