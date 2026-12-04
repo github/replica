@@ -974,9 +974,9 @@ describe("App()", () => {
     expect(saved.notes[0]?.status).toBe("sent")
   })
 
-  it.each([false, true])(
-    "Fix now targets only the new note and keeps the sidebar closed when dispatch fails: %s",
-    async (fixFails) => {
+  it.each(["success", "rejected", "uncertain", "undiscovered"])(
+    "Fix now retains the new note and reports dispatch errors with closed panels: %s",
+    async (delivery) => {
       vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
       const { fetch, saved } = savedNotesFixture()
       await fetch("/api/improvement-notes", {
@@ -985,11 +985,22 @@ describe("App()", () => {
       })
       const untouched = structuredClone(saved.notes[0])
       const original = fetch.getMockImplementation()!
-      fetch.mockImplementation((path, options) =>
-        fixFails && path.endsWith("/fix")
-          ? Promise.resolve(Response.json({ error: "Fix could not start." }, { status: 409 }))
-          : original(path, options),
-      )
+      const syncError =
+        delivery === "uncertain"
+          ? "Copilot dispatch failed or its outcome is unknown. The fix queue is paused."
+          : delivery === "undiscovered"
+            ? "Notes are saved locally until Hub discovers this branch."
+            : null
+      fetch.mockImplementation(async (path, options) => {
+        if (delivery === "rejected" && path.endsWith("/fix"))
+          return Response.json({ error: "Fix could not start." }, { status: 409 })
+        const response = await original(path, options)
+        if (path.endsWith("/fix") && syncError) {
+          saved.syncError = syncError
+          return Response.json(saved)
+        }
+        return response
+      })
       render(
         <App
           config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }}
@@ -1020,7 +1031,7 @@ describe("App()", () => {
       expect(saved.notes[0]).toEqual(untouched)
       expect(saved.notes[1]).toMatchObject({
         body: "Only fix this new request",
-        status: fixFails ? "open" : "sent",
+        status: delivery === "rejected" ? "open" : "sent",
       })
       expect(picker).toHaveAttribute("aria-pressed", "false")
       expect(screen.queryByRole("complementary", { name: copy.notes })).not.toBeInTheDocument()
@@ -1032,7 +1043,12 @@ describe("App()", () => {
         identity: saved.identity,
         noteIds: [{ id: 2, revision: 1 }],
       })
-      if (fixFails) {
+      if (delivery === "uncertain") {
+        expect(await screen.findByRole("alert")).toHaveTextContent(syncError!)
+        expect(saved.activeBatch).toBe("batch")
+      } else if (delivery === "undiscovered") {
+        expect(screen.queryByText(syncError!)).not.toBeInTheDocument()
+      } else if (delivery === "rejected") {
         expect(await screen.findByRole("alert")).toHaveTextContent("Fix could not start.")
         fireEvent.click(screen.getByRole("button", { name: copy.openNotes(2) }))
         expect(screen.getByRole("button", { name: threadCopy.simulate(2) })).toBeEnabled()

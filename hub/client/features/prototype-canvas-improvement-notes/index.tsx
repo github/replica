@@ -68,7 +68,6 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const notesCount = notes.filter((note) => note.status !== "resolved").length
   const active = canvas.active !== false
   const canSave = Boolean(draft.trim()) && !submitting && !selectionChanged
-  const showDetachedError = useReviewError(active && !composerOpen && !panelOpen && saved.error)
   const onInteractionChange = canvas.onInteractionChange
 
   useLayoutEffect(() => {
@@ -78,6 +77,8 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     saved.state?.syncError === "Notes are saved locally until Hub discovers this branch."
       ? null
       : saved.state?.syncError
+  const detachedError = saved.error || syncError
+  const showDetachedError = useReviewError(active && !composerOpen && !panelOpen && detachedError)
 
   const receiveSelection = useCallback(
     (anchor: ReviewAnchor) => {
@@ -327,7 +328,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       </p>
       {showDetachedError ? (
         <p role="alert" className="improvement-demo__notice">
-          {saved.error}
+          {detachedError}
         </p>
       ) : null}
       {composerOpen ? (
