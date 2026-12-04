@@ -268,7 +268,7 @@ function PublicationDemo({
               )
                 continue
               note.status = "sent"
-              note.thread!.originalStatus = "sent"
+              note.thread.originalStatus = "sent"
               note.revision++
             }
             savedNotes.activeBatch ??= "storybook-batch"
