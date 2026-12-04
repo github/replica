@@ -1005,11 +1005,14 @@ export function PrototypeCanvasHubPanel({
         refreshTimer.current = window.setTimeout(() => void loadCommentsRef.current(), 0)
       return true
     } catch (cause) {
-      if (identityRef.current === requestedIdentity) {
-        setCommentError(cause instanceof Error ? cause.message : String(cause))
-        if (cause instanceof Error && "statusCode" in cause && cause.statusCode === 429)
-          setRateLimitMessage(cause.message)
-      }
+      // The conversation reports each failed action itself.
+      if (
+        identityRef.current === requestedIdentity &&
+        cause instanceof Error &&
+        "statusCode" in cause &&
+        cause.statusCode === 429
+      )
+        setRateLimitMessage(cause.message)
       return false
     } finally {
       if (action && identityRef.current === requestedIdentity) {
@@ -1076,11 +1079,8 @@ export function PrototypeCanvasHubPanel({
       return true
     } catch (cause) {
       if (identityRef.current === requestedIdentity) {
-        const message = cause instanceof Error ? cause.message : String(cause)
-        setCommentError(message)
-        setCreateError(message)
-        if (cause instanceof Error && "statusCode" in cause && cause.statusCode === 429)
-          setRateLimitMessage(cause.message)
+        // The composer reports the failure with this message.
+        setCreateError(cause instanceof Error ? cause.message : String(cause))
       }
       return false
     } finally {

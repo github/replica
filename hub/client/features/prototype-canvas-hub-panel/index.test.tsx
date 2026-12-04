@@ -160,6 +160,8 @@ it("reports an ordinary reply failure externally and preserves the unsent reply"
   expect(conversation.getByRole("textbox", { name: "Reply" })).toHaveValue(
     "Keep this unsent reply.",
   )
+  fireEvent.click(within(notifications).getByRole("button", { name: "Dismiss notification" }))
+  expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
 })
 
 it.each(["undiscovered", "unregistered", "no-build", "disconnected"] as const)(

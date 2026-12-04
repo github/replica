@@ -315,6 +315,56 @@ describe("App()", () => {
     view.unmount()
   })
 
+  it("shows one notification for a failed comment save", async () => {
+    const { fetch, comment } = reviewFixture()
+    const reviewFetch = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (path, options) =>
+      path === "/api/hub/comments" && options?.method === "POST"
+        ? Response.json({ error: "Hub is temporarily unavailable." }, { status: 503 })
+        : reviewFetch(path, options),
+    )
+    const view = render(
+      <App
+        config={{
+          name: "Demo",
+          prototypeUrl: "http://localhost:4321/",
+          token: "local",
+          pickAndPolish: true,
+        }}
+      />,
+    )
+    await screen.findByRole("button", { name: /^Comments, 1/ })
+    const bridge = previewBridge()
+    fireEvent.click(screen.getByRole("button", { name: commentsCopy.commentMenuLabel }))
+    fireEvent.click(screen.getByRole("menuitem", { name: commentsCopy.commentMenuLabel }))
+    bridge.ready()
+    const nonce = bridge.resolveNonce("#comment-target")
+    await waitFor(() =>
+      expect(bridge.post).toHaveBeenCalledWith(
+        { type: "replica:canvas:select", nonce, mode: "comment" },
+        "http://localhost:4321",
+      ),
+    )
+    bridge.receive(nonce, { type: "replica:canvas:selected", anchor: comment.anchor })
+    const composer = screen.getByRole("dialog", { name: commentsCopy.composerHeading })
+    fireEvent.change(within(composer).getByRole("textbox", { name: commentsCopy.composerLabel }), {
+      target: { value: "Keep this comment draft." },
+    })
+    fireEvent.click(within(composer).getByRole("button", { name: commentsCopy.submitLabel }))
+    const notifications = await screen.findByRole("region", { name: "Comment notifications" })
+    await waitFor(() =>
+      expect(within(notifications).getByRole("alert")).toHaveTextContent(
+        `${commentsCopy.createErrorLabel} Hub is temporarily unavailable.`,
+      ),
+    )
+    fireEvent.click(within(notifications).getByRole("button", { name: "Dismiss notification" }))
+    expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
+    expect(within(composer).getByRole("textbox", { name: commentsCopy.composerLabel })).toHaveValue(
+      "Keep this comment draft.",
+    )
+    view.unmount()
+  })
+
   it("starts every load with Pick & polish closed and selection off", async () => {
     reviewFixture()
     const config = {
