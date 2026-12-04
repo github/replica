@@ -79,15 +79,8 @@ export function ImprovementThreads({
     identity: string
     open: boolean
     filter: string
-    ids: number[]
-  }>({ identity, open, filter, ids: [] })
-  if (
-    noteSelection.identity !== identity ||
-    noteSelection.open !== open ||
-    noteSelection.filter !== filter
-  ) {
-    setNoteSelection({ identity, open, filter, ids: [] })
-  }
+    notes: ImprovementThread[]
+  }>({ identity, open, filter, notes: [] })
   const [selectedAction, setSelectedAction] = useState<
     "fix" | "resolve" | "delete" | "retry" | null
   >(null)
@@ -164,18 +157,32 @@ export function ImprovementThreads({
         ? item.status === "ready"
         : item.status !== "resolved",
   )
-  const selectedOpen = visible.filter(
-    (item) => item.status === "open" && noteSelection.ids.includes(item.id),
+  const sameSelection =
+    noteSelection.identity === identity &&
+    noteSelection.open === open &&
+    noteSelection.filter === filter
+  const checkedNotes = new Map(
+    sameSelection ? noteSelection.notes.map((note) => [note.id, note]) : [],
   )
-  const selectedReady = visible.filter(
-    (item) => item.status === "ready" && noteSelection.ids.includes(item.id),
-  )
-  const selectedItems = visible.filter(
-    (item) =>
-      noteSelection.ids.includes(item.id) &&
-      (onDeleteSelected || onRetrySelected || item.status === "open" || item.status === "ready"),
-  )
+  function canSelect(item: ImprovementThread) {
+    return (
+      Boolean(onDeleteSelected || onRetrySelected) ||
+      (filter === "active" && (item.status === "open" || item.status === "ready"))
+    )
+  }
+  const selectedItems = visible.flatMap((note) => {
+    const checked = checkedNotes.get(note.id)
+    return checked?.status === note.status &&
+      checked.retryStatus === note.retryStatus &&
+      canSelect(note)
+      ? [checked]
+      : []
+  })
+  if (!sameSelection || selectedItems.length !== noteSelection.notes.length)
+    setNoteSelection({ identity, open, filter, notes: selectedItems })
   const selectedNotes = selectedItems.map((item) => item.id)
+  const selectedOpen = selectedItems.filter((item) => item.status === "open")
+  const selectedReady = selectedItems.filter((item) => item.status === "ready")
   const selectedRetryStatus =
     selectedItems.length && selectedItems.every((item) => item.retryStatus === "blocked")
       ? "blocked"
@@ -336,7 +343,7 @@ export function ImprovementThreads({
       if (await onFixSelected(fixing))
         setNoteSelection((selection) => ({
           ...selection,
-          ids: selection.ids.filter((id) => !fixing.some((item) => item.id === id)),
+          notes: selection.notes.filter((note) => !fixing.includes(note)),
         }))
     } finally {
       setSelectedAction(null)
@@ -353,7 +360,7 @@ export function ImprovementThreads({
         if (resolutionToken.current !== targetToken || !(await onResolve(item))) break
         setNoteSelection((selection) => ({
           ...selection,
-          ids: selection.ids.filter((id) => id !== item.id),
+          notes: selection.notes.filter((note) => note !== item),
         }))
       }
     } finally {
@@ -391,12 +398,13 @@ export function ImprovementThreads({
       discarding
     )
       return
+    const checked = checkedNotes.get(item.id)
     setSelectedAction("fix")
     try {
-      if (await onFixSelected([item]))
+      if ((await onFixSelected([item])) && checked)
         setNoteSelection((selection) => ({
           ...selection,
-          ids: selection.ids.filter((id) => id !== item.id),
+          notes: selection.notes.filter((note) => note !== checked),
         }))
     } finally {
       setSelectedAction(null)
@@ -426,9 +434,8 @@ export function ImprovementThreads({
       captured.items.length !== selectedItems.length ||
       captured.items.some(
         (item) =>
-          !selectedItems.some(
-            (current) => current.id === item.id && current.revision === item.revision,
-          ),
+          !selectedItems.includes(item) ||
+          !visible.some((current) => current.id === item.id && current.revision === item.revision),
       ) ||
       busy ||
       draft.trim() ||
@@ -449,7 +456,7 @@ export function ImprovementThreads({
         retryFocus.current = returnFocus
         setNoteSelection((selection) => ({
           ...selection,
-          ids: selection.ids.filter((id) => !captured.items.some((item) => item.id === id)),
+          notes: selection.notes.filter((note) => !captured.items.includes(note)),
         }))
       }
     } finally {
@@ -479,7 +486,7 @@ export function ImprovementThreads({
       if (captured.items.some((item) => item.id === selected)) leave()
       setNoteSelection((selection) => ({
         ...selection,
-        ids: selection.ids.filter((id) => !captured.items.some((item) => item.id === id)),
+        notes: selection.notes.filter((note) => !captured.items.includes(note)),
       }))
       setDeletingSelected(null)
     } finally {
@@ -810,9 +817,7 @@ export function ImprovementThreads({
                 className={`review-comment-row thread-sample__card${item.status === "resolved" ? " thread-sample__card--resolved" : ""}${isSelected ? " review-comment-row--selected" : ""}`}
                 key={item.id}
               >
-                {onDeleteSelected ||
-                onRetrySelected ||
-                (filter === "active" && (item.status === "open" || item.status === "ready")) ? (
+                {canSelect(item) ? (
                   <span className="thread-sample__select" data-selecting={selectedNotes.length > 0}>
                     <span className="thread-sample__checkbox">
                       <Checkbox
@@ -823,9 +828,9 @@ export function ImprovementThreads({
                           const checked = event.target.checked
                           setNoteSelection((selection) => ({
                             ...selection,
-                            ids: checked
-                              ? [...selection.ids, item.id]
-                              : selection.ids.filter((id) => id !== item.id),
+                            notes: checked
+                              ? [...selection.notes, item]
+                              : selection.notes.filter((note) => note.id !== item.id),
                           }))
                         }}
                       />
@@ -958,7 +963,7 @@ export function ImprovementThreads({
                   type="button"
                   className="thread-sample__clear-selection"
                   disabled={busy}
-                  onClick={() => setNoteSelection((selection) => ({ ...selection, ids: [] }))}
+                  onClick={() => setNoteSelection((selection) => ({ ...selection, notes: [] }))}
                 >
                   {copy.clearSelection}
                 </button>
