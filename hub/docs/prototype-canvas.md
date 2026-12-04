@@ -83,6 +83,8 @@ Users can select an element or draw a region, save a note, and ask Copilot to wo
 
 Notes are saved privately on the user's device. On Windows, the Notes folder follows the same [local drive and access rules as Canvas credentials](#connect-and-revoke). Sending notes to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
 
+On Windows, Canvas polls for Notes every 30 seconds when no saved notes are showing and no batch is active. Visible saved notes and active batches keep the regular three-second refresh. Every read still checks storage permissions.
+
 Hub keeps a backup of each note under `/api/canvas/repositories/:repositoryId/prototypes/:prototypeId/improvement_notes`:
 
 - **`GET`** returns only the viewer's 200 newest notes, including deleted tombstones, and needs repository read access. Older notes stay on the devices that saved them.

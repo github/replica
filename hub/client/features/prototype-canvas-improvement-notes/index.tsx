@@ -21,6 +21,7 @@ type Props = {
     toolbarTarget: HTMLDivElement | null
     prototypeUrl: string
     previewUrl?: string
+    slowIdleNotesPolling?: boolean
     hubOpen: boolean
     onOpenNotes: () => void
     onNavigate: (url: string) => void
@@ -30,8 +31,6 @@ type Source = { identity: string; sourceId: string }
 type Selection = { identity?: string; sourceId?: string; anchor: ReviewAnchor }
 
 export function ImprovementNotesPrototype({ canvas }: Props) {
-  const saved = useSavedNotes(canvas.token)
-  const notes = saved.state?.notes ?? []
   const [route, setRoute] = useState("")
   const [annotating, setAnnotating] = useState(false)
   const [capturingSource, setCapturingSource] = useState(false)
@@ -42,6 +41,12 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [panelOpen, setPanelOpen] = useState(true)
   const [message, setMessage] = useState("")
   const [routeProblem, setRouteProblem] = useState<{ id: number; identity?: string } | null>(null)
+  const notesVisible = panelOpen && !canvas.hubOpen && !selection
+  const saved = useSavedNotes(canvas.token, {
+    slowIdlePolling: canvas.slowIdleNotesPolling,
+    notesVisible,
+  })
+  const notes = saved.state?.notes ?? []
   const captureGeneration = useRef(0)
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
@@ -180,7 +185,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         identity={saved.state?.identity ?? ""}
         controls={false}
         returnFocusRef={notesToggleRef}
-        open={panelOpen && !canvas.hubOpen && !selection}
+        open={notesVisible}
         active={(panelOpen || annotating) && !canvas.hubOpen && !selection}
         onOpen={openNotes}
         onClose={() => {

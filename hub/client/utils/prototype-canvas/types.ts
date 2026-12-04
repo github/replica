@@ -158,6 +158,7 @@ export type CanvasConfig = {
   token: string
   improvementThreadsSample?: boolean
   pickAndPolish?: boolean
+  slowIdleNotesPolling?: boolean
 }
 
 export type CanvasBootstrap = (

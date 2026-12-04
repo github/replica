@@ -148,9 +148,9 @@ appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "
         ["ci", "--ignore-scripts", "--omit=dev", "--engine-strict"],
         ["ci", "--engine-strict"],
       ])
-      expect(
-        Object.keys(branchRefs(resolve(fixture.configuration.root, "minimal"))).sort(),
-      ).toEqual(["main", "prototype/example"])
+      const starter = resolve(root, "minimal")
+      expect(git(starter, "config", "--local", "--get", "core.longpaths")).toBe("true")
+      expect(Object.keys(branchRefs(starter)).sort()).toEqual(["main", "prototype/example"])
     },
     seedTimeout,
   )
