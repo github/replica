@@ -12,6 +12,7 @@ interface Step {
 interface Job {
   outputs?: Record<string, string>
   name?: string
+  "runs-on"?: string
   uses?: string
   needs?: string | string[]
   if?: string
