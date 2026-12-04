@@ -106,9 +106,9 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       Boolean(saved.state) &&
       !canvas.selectionDisabled &&
       !canvas.hubOpen &&
-      !capturingSource &&
       selection === null &&
-      !discarding,
+      !discarding &&
+      !threadInteraction,
     annotating,
     composing: selection !== null,
     onSelect: receiveSelection,
@@ -144,14 +144,13 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       !preview.ready ||
       !saved.state ||
       canvas.selectionDisabled ||
-      capturingSource ||
       selection ||
       discarding ||
       canvas.hubOpen ||
       document.querySelector('[role="dialog"], dialog[open], [role="menu"]')
     )
       return false
-    if (annotating) cancelPreviewSelection(false)
+    if (annotating || capturingSource) cancelPreviewSelection(false)
     else void beginSelection()
     return true
   }
@@ -216,12 +215,10 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
                 className="canvas-toolbar-compact-button"
                 aria-keyshortcuts="S"
                 leadingVisual={<CrosshairsIcon />}
-                aria-pressed={annotating}
-                disabled={
-                  canvas.selectionDisabled || capturingSource || !preview.ready || !saved.state
-                }
+                aria-pressed={annotating || capturingSource}
+                disabled={canvas.selectionDisabled || !preview.ready || !saved.state}
                 onClick={() => {
-                  if (annotating) cancelPreviewSelection()
+                  if (annotating || capturingSource) cancelPreviewSelection()
                   else void beginSelection()
                 }}
               >

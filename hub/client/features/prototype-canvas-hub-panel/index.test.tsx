@@ -1336,6 +1336,41 @@ describe("PrototypeCanvasHubPanel()", () => {
     }
   })
 
+  it("releases the selection lock when a refresh removes the open conversation", async () => {
+    vi.useFakeTimers()
+    let comments = [octocatRootComment]
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (path === "/api/hub/events")
+          return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+        return Promise.resolve(Response.json({ comments, hasMore: false, nextCursor: null }))
+      }),
+    )
+    const onInteractionChange = vi.fn()
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+      onInteractionChange,
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: /^Comments, 1/ }))
+      fireEvent.click(screen.getByRole("button", { name: /Please align this control/ }))
+      expect(screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading })).toBeVisible()
+      expect(onInteractionChange).toHaveBeenLastCalledWith(true)
+
+      comments = []
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(
+        screen.queryByRole("dialog", { name: reviewCommentsCopy.threadHeading }),
+      ).not.toBeInTheDocument()
+      expect(onInteractionChange).toHaveBeenLastCalledWith(false)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps local feedback editable before discovery when source capture fails", async () => {
     const local = {
       ...octocatRootComment,

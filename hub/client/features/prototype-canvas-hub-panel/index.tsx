@@ -347,7 +347,7 @@ export function PrototypeCanvasHubPanel({
         mutation !== null ||
         preparingSelection ||
         selectionMode !== null ||
-        selected !== null,
+        active !== undefined,
     )
   }, [
     selectedAnchor,
@@ -355,7 +355,7 @@ export function PrototypeCanvasHubPanel({
     mutation,
     preparingSelection,
     selectionMode,
-    selected,
+    active,
     onInteractionChange,
   ])
   const hubVisible = open && !commentsOpen

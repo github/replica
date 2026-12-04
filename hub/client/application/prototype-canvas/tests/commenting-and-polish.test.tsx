@@ -171,6 +171,12 @@ describe("App()", () => {
     expect(screen.getByRole("button", { name: threadsCopy.point(1) })).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: `Open improvement: ${note.body}` }))
     const conversation = screen.getByRole("dialog", { name: threadsCopy.conversation })
+    await waitFor(() =>
+      expect(
+        bridge.messages().findLast((data) => data.selectionShortcut !== undefined)
+          ?.selectionShortcut,
+      ).toBe(false),
+    )
     const reply = within(conversation).getByRole("textbox", {
       name: threadsCopy.comments.replyLabel,
     })
@@ -432,6 +438,86 @@ describe("App()", () => {
     fireEvent.keyDown(window, { key: "s" })
     expect(improvementSelect()).toEqual([])
     expect(draft).toHaveValue("Keep this comment draft.")
+    view.unmount()
+  })
+
+  it("stops resolving saved notes when switching to an empty Comments list", async () => {
+    const { fetch } = reviewFixture()
+    const original = fetch.getMockImplementation()!
+    fetch.mockImplementation((path, options) =>
+      path === "/api/hub/comments"
+        ? Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+        : original(path, options),
+    )
+    const view = render(
+      <App
+        config={{
+          name: "Demo",
+          prototypeUrl: "http://localhost:4321/",
+          token: "local",
+          pickAndPolish: true,
+        }}
+      />,
+    )
+    const improvements = await screen.findByRole("button", { name: notesCopy.openNotes(1) })
+    const bridge = previewBridge()
+    fireEvent.click(improvements)
+    bridge.ready()
+    const noteNonce = bridge.resolveNonce("#note-target")
+    bridge.post.mockClear()
+    fireEvent.click(await screen.findByRole("button", { name: /^Comments, 0/ }))
+    expect(await screen.findByRole("searchbox", { name: commentsCopy.searchLabel })).toBeVisible()
+    expect(
+      bridge.messages().findLast((data) => data.type === "replica:canvas:resolve"),
+    ).toMatchObject({ nonce: noteNonce, anchors: [] })
+    view.unmount()
+  })
+
+  it("cancels a pending improvement source capture with S", async () => {
+    const { fetch } = reviewFixture()
+    const original = fetch.getMockImplementation()!
+    let completeCapture!: (response: Response) => void
+    fetch.mockImplementation((path, options) =>
+      path === "/api/improvement-notes/capture"
+        ? new Promise<Response>((resolve) => {
+            completeCapture = resolve
+          })
+        : original(path, options),
+    )
+    const view = render(
+      <App
+        config={{
+          name: "Demo",
+          prototypeUrl: "http://localhost:4321/",
+          token: "local",
+          pickAndPolish: true,
+        }}
+      />,
+    )
+    const comments = await screen.findByRole("button", { name: /^Comments, 1/ })
+    await screen.findByRole("button", { name: notesCopy.openNotes(1) })
+    const bridge = previewBridge()
+    const picker = screen.getByRole("button", { name: notesCopy.annotate })
+    fireEvent.keyDown(window, { key: "s" })
+    bridge.ready()
+    await waitFor(() => expect(completeCapture).toBeTypeOf("function"))
+    expect(picker).toHaveAttribute("aria-pressed", "true")
+    expect(picker).toBeEnabled()
+    expect(comments).toBeDisabled()
+
+    fireEvent.keyDown(window, { key: "s" })
+    expect(picker).toHaveAttribute("aria-pressed", "false")
+    expect(comments).toBeEnabled()
+    act(() => {
+      completeCapture(Response.json({ identity: "review-notes", sourceId: "selected-source" }))
+    })
+    await act(async () => {})
+    expect(picker).toHaveAttribute("aria-pressed", "false")
+    expect(
+      bridge
+        .messages()
+        .filter((data) => data.type === "replica:canvas:select" && data.mode === "improvement"),
+    ).toEqual([])
     view.unmount()
   })
 

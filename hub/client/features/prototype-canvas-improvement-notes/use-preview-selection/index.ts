@@ -196,6 +196,10 @@ export function usePreviewSelection({
       if (active) {
         frame.contentWindow?.postMessage({ type: "replica:canvas:cancel-selection", nonce }, origin)
         frame.contentWindow?.postMessage({ type: "replica:canvas:clear-selection", nonce }, origin)
+        frame.contentWindow?.postMessage(
+          { type: "replica:canvas:resolve", nonce, anchors: [] },
+          origin,
+        )
       }
       frame.contentWindow?.postMessage(
         { type: "replica:canvas:request-ready", nonce, selectionShortcut: false },
