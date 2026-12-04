@@ -51,106 +51,120 @@
           </button>
         </header>
         <div class="setup__body">
-          <p class="setup__intro">
-            Every field has a default or can stay empty, so you can create the app right away. The
-            more you add, the less your agent has to ask.
-          </p>
           <p class="setup__error" role="alert" hidden></p>
 
-          <fieldset class="setup__section">
-            <legend>Prototype</legend>
-            <div class="field">
-              <span class="field__label" id="starter-label">Starter</span>
-              <div
-                class="choices"
-                role="radiogroup"
-                aria-labelledby="starter-label"
-                data-starters
-              ></div>
-            </div>
-            <div class="field">
-              <label class="field__label" for="setup-name">Name</label>
-              <input id="setup-name" name="name" type="text" value="my-prototype" required />
-            </div>
-            <div class="field">
-              <label class="field__label" for="setup-destination">Location</label>
-              <input id="setup-destination" name="destination" type="text" required />
-              <p class="field__hint">A new folder in your home folder. It can't exist yet.</p>
-            </div>
-          </fieldset>
+          <div class="field">
+            <label class="field__label" for="setup-name">Name</label>
+            <input id="setup-name" name="name" type="text" value="my-prototype" required />
+          </div>
+          <div class="field">
+            <label class="field__label" for="setup-destination">Location</label>
+            <input id="setup-destination" name="destination" type="text" required />
+            <p class="field__hint">A new folder in your home folder. It can't exist yet.</p>
+          </div>
+          <div class="field">
+            <span class="field__label" id="starter-label">Starter</span>
+            <div
+              class="choices"
+              role="radiogroup"
+              aria-labelledby="starter-label"
+              data-starters
+            ></div>
+          </div>
 
-          <fieldset class="setup__section">
-            <legend>Design system</legend>
-            <p class="setup__hint">
-              Your agent uses these to write design-system context before it builds. Leave any field
-              empty to skip it.
-            </p>
+          <details class="setup__section">
+            <summary>
+              <span class="setup__section-title"
+                >Design system <span class="field__optional">(optional)</span></span
+              >
+              <span class="setup__hint">
+                Your agent uses these to write design-system context before it builds.
+              </span>
+            </summary>
             <div class="field">
-              <label class="field__label" for="intake-docs">Documentation</label>
+              <label class="field__label" for="intake-docs"
+                >Documentation <span class="field__optional">(optional)</span></label
+              >
               <input id="intake-docs" name="design-system-docs" type="text" inputmode="url" />
               <p class="field__hint">
                 Your design system's docs URL, with its version if it has one.
               </p>
             </div>
             <div class="field">
-              <label class="field__label" for="intake-package">Component package</label>
-              <input id="intake-package" name="design-system-package" type="text" />
-              <p class="field__hint">npm packages with versions, such as @primer/react@37.</p>
+              <label class="field__label" for="intake-package">
+                Component and design token packages <span class="field__optional">(optional)</span>
+              </label>
+              <input
+                id="intake-package"
+                name="design-system-package"
+                type="text"
+                aria-describedby="intake-package-hint"
+              />
+              <p class="field__hint" id="intake-package-hint">
+                Comma-separated npm packages, such as @primer/react@37, @primer/primitives. Leave
+                out the version for the latest.
+              </p>
               <label class="checkbox">
                 <input type="checkbox" name="installPackages" checked />
                 Install these packages when the app is created
               </label>
             </div>
             <div class="field">
-              <label class="field__label" for="intake-repository">Source repository</label>
+              <label class="field__label" for="intake-repository"
+                >Source repository <span class="field__optional">(optional)</span></label
+              >
               <input id="intake-repository" name="design-system-repository" type="text" />
               <p class="field__hint">
                 The design system's repository, with a branch or docs folder.
               </p>
             </div>
             <div class="field">
-              <label class="field__label" for="intake-tokens">Design tokens</label>
-              <input id="intake-tokens" name="tokens" type="text" />
-              <p class="field__hint">A token package, repository, or files.</p>
+              <label class="field__label" for="intake-mcp"
+                >MCP server or CLI command <span class="field__optional">(optional)</span></label
+              >
+              <input id="intake-mcp" name="mcp" type="text" aria-describedby="intake-mcp-hint" />
+              <p class="field__hint" id="intake-mcp-hint">
+                A design-system tool your agent can already use, such as primer or npx primer.
+                Nothing is installed or signed in.
+              </p>
             </div>
             <div class="field">
-              <span class="field__label" id="mcp-label">Agent tools for your design system</span>
-              <div class="segmented" role="radiogroup" aria-labelledby="mcp-label">
-                <label><input type="radio" name="mcp" value="neither" checked /> None</label>
-                <label><input type="radio" name="mcp" value="mcp" /> MCP server</label>
-                <label><input type="radio" name="mcp" value="cli" /> CLI</label>
-                <label><input type="radio" name="mcp" value="both" /> Both</label>
-              </div>
-              <div class="field" data-mcp-details hidden>
-                <label class="field__label" for="intake-mcp">Server or command name</label>
-                <input id="intake-mcp" name="mcp-details" type="text" />
-              </div>
-            </div>
-            <div class="field">
-              <label class="field__label" for="intake-product">Product sources</label>
+              <label class="field__label" for="intake-product"
+                >Product sources <span class="field__optional">(optional)</span></label
+              >
               <input id="intake-product" name="product" type="text" />
               <p class="field__hint">
                 Docs that describe behavior, scenarios, supported screens, or how polished
                 prototypes should be.
               </p>
             </div>
-          </fieldset>
+          </details>
 
-          <fieldset class="setup__section">
-            <legend>First page</legend>
-            <p class="setup__hint">
-              Leave this empty and your agent suggests a few pages for you to choose from.
-            </p>
+          <details class="setup__section">
+            <summary>
+              <span class="setup__section-title"
+                >First page <span class="field__optional">(optional)</span></span
+              >
+              <span class="setup__hint">
+                Leave this empty and your agent suggests a few pages for you to choose from.
+              </span>
+            </summary>
             <div class="field">
-              <label class="field__label" for="page-description">What should it show?</label>
+              <label class="field__label" for="page-description"
+                >What should it show? <span class="field__optional">(optional)</span></label
+              >
               <textarea id="page-description" name="page-description" rows="3"></textarea>
             </div>
             <div class="field">
-              <label class="field__label" for="page-url">Reference page</label>
+              <label class="field__label" for="page-url"
+                >Reference page <span class="field__optional">(optional)</span></label
+              >
               <input id="page-url" name="page-url" type="url" placeholder="https://" />
             </div>
             <div class="field">
-              <label class="field__label" for="page-screenshots">Screenshots</label>
+              <label class="field__label" for="page-screenshots"
+                >Screenshots <span class="field__optional">(optional)</span></label
+              >
               <input
                 id="page-screenshots"
                 name="page-screenshots"
@@ -160,7 +174,17 @@
               />
               <p class="field__hint">Up to 5 images, 5 MB each.</p>
             </div>
-          </fieldset>
+            <div class="field">
+              <label class="field__label" for="page-reuse"
+                >Code to reuse <span class="field__optional">(optional)</span></label
+              >
+              <input id="page-reuse" name="page-reuse" type="text" />
+              <p class="field__hint">
+                A GitHub repository or local folder with components to reuse. Your agent only reads
+                it.
+              </p>
+            </div>
+          </details>
         </div>
         <footer class="setup__footer">
           <button type="button" class="link-button" data-guided>

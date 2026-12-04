@@ -32,7 +32,6 @@ function form(overrides = {}) {
     intake: {
       "design-system-docs": "https://primer.style/product",
       "design-system-package": "@primer/react@37",
-      mcp: { method: "neither" },
     },
     page: {},
     ...overrides,
@@ -108,6 +107,7 @@ test("setup creates the repo, saves answers and the brief, then installs without
       page: {
         description: "The checkout page",
         screenshots: [{ type: "image/png", data: PNG.toString("base64") }],
+        reuse: "github/storefront",
       },
     }),
     context,
@@ -140,7 +140,8 @@ test("setup creates the repo, saves answers and the brief, then installs without
     "product",
     "tokens",
   ])
-  assert.equal(sources.intake.tokens.status, "skipped")
+  assert.match(sources.intake.tokens.answer, /covered by .* packages answer: @primer\/react@37/)
+  assert.equal(sources.intake.mcp.status, "skipped")
   assert.deepEqual(sources.sources, [
     {
       id: "design-system-docs",
@@ -150,7 +151,7 @@ test("setup creates the repo, saves answers and the brief, then installs without
     },
   ])
   const brief = await readFile(path.join(destination, ".agents", "first-page", "brief.md"), "utf8")
-  assert.match(brief, /The checkout page[\s\S]*screenshot-1\.png/)
+  assert.match(brief, /The checkout page[\s\S]*github\/storefront[\s\S]*screenshot-1\.png/)
 })
 
 test("a failed npm ci skips the package install and still hands off to the agent", async () => {

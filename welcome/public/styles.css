@@ -654,11 +654,10 @@ a {
   padding: 1.25rem;
 }
 
-.setup__intro,
 .setup__hint {
-  margin: 0 0 1rem;
   color: var(--fg-muted);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
 }
 
 .setup__actions {
@@ -699,15 +698,64 @@ a {
 }
 
 .setup__section {
-  margin: 0 0 1.5rem;
-  padding: 0;
-  border: 0;
+  margin: 0 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
 }
 
-.setup__section legend {
-  margin-bottom: 0.75rem;
-  padding: 0;
+.setup__section[open] {
+  padding-bottom: 0.25rem;
+}
+
+.setup__section > summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.125rem 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.setup__section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.setup__section > summary::after {
+  content: "";
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 1.5px solid var(--fg-muted);
+  border-bottom: 1.5px solid var(--fg-muted);
+  margin-top: -0.25rem;
+  transform: rotate(45deg);
+  transition: transform 150ms ease;
+}
+
+.setup__section[open] > summary::after {
+  margin-top: 0.25rem;
+  transform: rotate(-135deg);
+}
+
+.setup__section > summary:hover {
+  background: var(--secondary-bg-hover);
+}
+
+.setup__section > .field {
+  margin: 0 1rem 1rem;
+}
+
+.setup__section-title {
+  font-size: 0.875rem;
   font-weight: 600;
+}
+
+.field__optional {
+  color: var(--fg-muted);
+  font-weight: 400;
 }
 
 .setup__handoff p {
@@ -795,6 +843,7 @@ a {
 
 .choices {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 0.5rem;
 }
 
@@ -815,7 +864,8 @@ a {
 
 .choice input {
   grid-row: span 2;
-  margin-top: 0.125rem;
+  align-self: center;
+  margin: 0;
 }
 
 .choice__name {
@@ -826,19 +876,6 @@ a {
 .choice__description {
   color: var(--fg-muted);
   font-size: 0.8125rem;
-}
-
-.segmented {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  font-size: 0.875rem;
-}
-
-.segmented label {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
 }
 
 .steps {

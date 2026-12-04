@@ -13,7 +13,7 @@ function describeStep(step) {
 export function createPrototypeKickoff({ request, steps }) {
   const { destination, starter, packages, page } = request
   const failed = steps.filter(({ state }) => state === "failed")
-  const hasBrief = Boolean(page.url || page.description || page.screenshots.length)
+  const hasBrief = Boolean(page.url || page.description || page.reuse || page.screenshots.length)
   const packageNote = packages.length
     ? steps.find(({ id }) => id === "packages")?.state === "done"
       ? `I approved installing ${packages.join(", ")} in the form, and Welcome already installed them. Don't install them again; add the short usage section to \`AGENTS.md\`.`
@@ -37,7 +37,7 @@ Do these in order. Finish each one before starting the next.
 3. When the drafts are ready, ask me to choose: "Review the drafts now" or "Continue without review". If I review, help me read them and apply only what I approve. If I continue, use the drafts as guidance without applying them, and remind me they're unreviewed.
 4. ${
     hasBrief
-      ? "Build the page described in `.agents/first-page/brief.md`, using its reference page and screenshots."
+      ? `Build the page described in \`.agents/first-page/brief.md\`, using its reference page and screenshots.${page.reuse ? " Read the code to reuse it names without changing it: use a local folder as it is, or shallow-clone a repository into a temporary folder and remove that clone at the end. Never commit, push, or open issues or pull requests there. Reuse its components, tokens and patterns where they fit, and if you can't access it, continue without it and say so." : ""}`
       : "I didn't describe a page yet. Suggest two or three pages that would show off my design system in this starter, each in one sentence, and build the one I pick."
   } Use the design-system context and packages from the steps above, and show me the result in the Replica canvas.
 

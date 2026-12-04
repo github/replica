@@ -36,12 +36,12 @@ On native Windows, the page can open the Copilot app; use **Copy prompt** for VS
 
 ## Create a prototype
 
-**Create prototype** opens a form. Every field has a default or can stay empty:
+**Create prototype** opens a form. Only the name, location, and starter are shown at first; the design system and first page sections are optional and start collapsed:
 
-- The starter, name, and a new folder inside your home folder (`~/Prototypes/<name>` by default).
-- The `/setup-skills` intake answers: design-system docs, component packages, source repository, tokens, MCP or CLI access, and product sources. An empty field is saved as a skipped answer.
+- The name, a new folder inside your home folder (`~/Prototypes/<name>` by default), and the starter.
+- The `/setup-skills` intake answers: design-system docs, component and design token packages, source repository, an MCP server or CLI command, and product sources. One packages field answers both the package and tokens questions. An empty field is saved as a skipped answer.
 - Whether to install the named component packages. Only npm registry names with an optional version are accepted, at most 10.
-- The first page to build: a description, a reference URL, and up to five screenshots. With none, the agent suggests a few pages.
+- The first page to build: a description, a reference URL, up to five screenshots, and code to reuse: a GitHub repository or local folder the agent reads without changing. With none, the agent suggests a few pages.
 
 Welcome then does the work that needs no agent, and shows each step's result:
 

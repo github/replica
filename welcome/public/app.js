@@ -455,11 +455,10 @@ const STEP_STATES = {
 }
 // Server error fields name request properties; these are the form controls they belong to.
 const ERROR_FIELDS = {
-  "intake.mcp.method": "mcp",
-  "intake.mcp.details": "mcp-details",
   "page.url": "page-url",
   "page.description": "page-description",
   "page.screenshots": "page-screenshots",
+  "page.reuse": "page-reuse",
 }
 let setupStarters = []
 let setupAction = null
@@ -511,6 +510,8 @@ function showSetupError(view, text, field) {
   const name = ERROR_FIELDS[field] ?? field?.replace(/^intake\./, "")
   const control = name && view.querySelector(`[name="${CSS.escape(name)}"]`)
   if (control) {
+    const section = control.closest("details")
+    if (section) section.open = true
     control.setAttribute("aria-invalid", "true")
     control.focus()
   } else if (text) {
@@ -571,13 +572,13 @@ async function collectSetup() {
       "design-system-docs": form["design-system-docs"].value,
       "design-system-package": form["design-system-package"].value,
       "design-system-repository": form["design-system-repository"].value,
-      tokens: form.tokens.value,
-      mcp: { method: form.mcp.value, details: form["mcp-details"].value },
+      mcp: form.mcp.value,
       product: form.product.value,
     },
     page: {
       url: form["page-url"].value,
       description: form["page-description"].value,
+      reuse: form["page-reuse"].value,
       screenshots: await Promise.all(files.map(readImage)),
     },
   }
@@ -726,11 +727,6 @@ function wireSetup() {
     if (!destinationEdited) form.destination.value = `~/Prototypes/${slug(form.name.value)}`
   })
   form.destination.addEventListener("input", () => (destinationEdited = true))
-  for (const radio of form.mcp) {
-    radio.addEventListener("change", () => {
-      setupForm.querySelector("[data-mcp-details]").hidden = form.mcp.value === "neither"
-    })
-  }
   setupForm.addEventListener("submit", submitSetup)
   for (const close of setupDialog.querySelectorAll("[data-close]")) {
     close.addEventListener("click", () => setupDialog.close())
