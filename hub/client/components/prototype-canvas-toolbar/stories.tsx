@@ -164,7 +164,7 @@ export const DisabledCounters: Story = {
     docs: {
       description: {
         story:
-          "While a selection or composer is active in one surface, the other surface's counter button is disabled. Its count keeps the default text colour so it stays readable.",
+          "While a selection or composer is active in one surface, the other surface's counter button is disabled. Its dashed border and muted count show it is disabled, while the count stays readable in both themes.",
       },
     },
   },
