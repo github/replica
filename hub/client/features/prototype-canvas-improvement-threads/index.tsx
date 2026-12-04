@@ -124,6 +124,7 @@ export function ImprovementThreads({
   const trigger = useRef<HTMLButtonElement>(null)
   const fallbackFocus = returnFocusRef ?? trigger
   const opener = useRef<HTMLElement | null>(null)
+  const retryFocus = useRef<HTMLElement | null>(null)
   const menuThread = useRef<{ identity: string; id: number; revision: number } | null>(null)
   const menuSelection = useRef<{
     items: ImprovementThread[]
@@ -186,6 +187,13 @@ export function ImprovementThreads({
       !threads.some((current) => current.id === item.id && current.revision === item.revision),
   )
   const readyCount = threads.filter((item) => item.status === "ready").length
+
+  useLayoutEffect(() => {
+    const button = retryFocus.current
+    retryFocus.current = null
+    if (button && !button.isConnected && document.activeElement === document.body)
+      fallbackFocus.current?.focus()
+  })
 
   useLayoutEffect(() => {
     if (selected !== null) {
@@ -434,16 +442,18 @@ export function ImprovementThreads({
   async function retrySelected() {
     const captured = selectedFromMenu()
     if (!captured || !onRetrySelected || !selectedRetryStatus) return
+    const returnFocus = opener.current
     setSelectedAction("retry")
     try {
-      if ((await onRetrySelected(captured.items)) && captured.token === resolutionToken.current)
+      if ((await onRetrySelected(captured.items)) && captured.token === resolutionToken.current) {
+        retryFocus.current = returnFocus
         setNoteSelection((selection) => ({
           ...selection,
           ids: selection.ids.filter((id) => !captured.items.some((item) => item.id === id)),
         }))
+      }
     } finally {
       setSelectedAction(null)
-      if (!opener.current?.isConnected) fallbackFocus.current?.focus()
     }
   }
 

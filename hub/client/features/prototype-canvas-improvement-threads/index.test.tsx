@@ -207,10 +207,18 @@ describe("ImprovementThreads()", () => {
         retryStatus: secondStatus,
         originalPending: false,
       }
+      let finishRetry: (value: boolean) => void = () => {
+        throw new Error("The selected notes were not retried.")
+      }
       const onRetrySelected = vi
         .fn<(items: ImprovementThread[]) => Promise<boolean>>()
         .mockResolvedValueOnce(false)
-        .mockResolvedValue(true)
+        .mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve) => {
+              finishRetry = resolve
+            }),
+        )
       const onRetry = vi.fn().mockResolvedValue(true)
       render(
         <ImprovementThreads
@@ -243,11 +251,19 @@ describe("ImprovementThreads()", () => {
         )
         for (const thread of [first, second])
           expect(screen.getByRole("checkbox", { name: copy.select(thread.body) })).toBeChecked()
-        fireEvent.click(screen.getByRole("button", { name: "Selected note actions" }))
+        const selectedActions = screen.getByRole("button", { name: "Selected note actions" })
+        act(() => selectedActions.focus())
+        fireEvent.click(selectedActions)
         fireEvent.click(screen.getByRole("menuitem", { name: action }))
+        const filter = screen.getByRole("button", { name: filterButton })
+        if (firstStatus === "sent") act(() => filter.focus())
+        await act(async () => finishRetry(true))
         await waitFor(() =>
           expect(screen.queryByRole("region", { name: copy.selection })).not.toBeInTheDocument(),
         )
+        expect(
+          firstStatus === "sent" ? filter : screen.getByRole("button", { name: copy.open }),
+        ).toHaveFocus()
       } else expect(onRetrySelected).not.toHaveBeenCalled()
       expect(onRetry).not.toHaveBeenCalled()
     },
