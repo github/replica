@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
@@ -10,6 +10,7 @@ describe("PrototypeCanvasHubPanel() reactions", () => {
   it.each([true, false])(
     "retains optimistic reactions through invalidation and reconciles a successful save %s",
     async (successful) => {
+      vi.useFakeTimers()
       const initial = {
         ...octocatRootComment,
         viewerLastSeenActivityVersion: octocatRootComment.activityVersion,
@@ -21,21 +22,9 @@ describe("PrototypeCanvasHubPanel() reactions", () => {
       }
       let finishSave: ((response: Response) => void) | undefined
       let finishStaleLoad: ((response: Response) => void) | undefined
-      let events: ReadableStreamDefaultController<Uint8Array> | undefined
       let loads = 0
       let settled = false
       const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, options) => {
-        if (input === "/api/hub/events") {
-          return Promise.resolve(
-            new Response(
-              new ReadableStream<Uint8Array>({
-                start: (controller) => {
-                  events = controller
-                },
-              }),
-            ),
-          )
-        }
         if (input === "/api/hub/comments/1/reactions" && options?.method === "POST") {
           return new Promise<Response>((resolve) => {
             finishSave = resolve
@@ -61,12 +50,10 @@ describe("PrototypeCanvasHubPanel() reactions", () => {
         status: { ...publicationHub, state: "connected", prototype: importedPrototype },
         open: false,
       })
-      fireEvent.click(await screen.findByRole("button", { name: /^Comments, 1/ }))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: /^Comments, 1/ }))
       fireEvent.click(screen.getByRole("button", { name: /Please align this control/ }))
-      await act(async () => {
-        events?.enqueue(new TextEncoder().encode("event: comments\ndata: {}\n\n"))
-        await Promise.resolve()
-      })
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
       expect(loads).toBe(2)
       const picker = screen.getByRole("button", { name: "Add reaction" })
       fireEvent.click(picker)
@@ -89,7 +76,8 @@ describe("PrototypeCanvasHubPanel() reactions", () => {
         )
         await Promise.resolve()
       })
-      await waitFor(() => expect(loads).toBe(3))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(loads).toBe(3)
       if (successful) {
         expect(screen.getByRole("button", { name: "Thumbs up, 1 reaction" })).toBe(reaction)
         expect(reaction).toHaveAttribute("aria-busy", "false")
@@ -101,10 +89,6 @@ describe("PrototypeCanvasHubPanel() reactions", () => {
       }
       expect(screen.getByRole("button", { name: "Add reaction" })).toBe(picker)
       view.unmount()
-      await act(async () => {
-        events?.close()
-        await Promise.resolve()
-      })
     },
   )
 })

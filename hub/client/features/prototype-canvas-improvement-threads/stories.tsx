@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
+import { copy as notesCopy } from "../prototype-canvas-improvement-notes/en"
 import { ImprovementThreads } from "."
 
 const meta = {
@@ -96,6 +97,14 @@ export const AuthorIdentityUnavailable: Story = {
     open: true,
     error:
       "Upgrade Hub to confirm the connected author's account ID. Author attribution is unavailable.",
+  },
+}
+
+export const SavedRouteUnavailable: Story = {
+  args: {
+    open: true,
+    error: "Could not sync saved notes.",
+    routeError: notesCopy.routeUnavailable,
   },
 }
 

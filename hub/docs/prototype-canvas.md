@@ -130,7 +130,7 @@ Comments on unpublished changes stay on the user's device until a matching Build
 
 The local preview never receives Hub credentials. Changing the repository, branch, account, or selected target must stop an old write from being sent to the new target.
 
-The old Canvas live-update connection has been removed. The sidebar keeps its existing periodic refresh and reports that live updates are unavailable. Review reads and writes still use the approved Canvas connection and Hub's saved review API.
+The old Canvas live-update connection has been removed. The sidebar refreshes comments every 30 seconds without opening the unsupported live-update endpoint or showing a paused-connection warning. Review reads and writes still use the approved Canvas connection and Hub's saved review API.
 
 ## Self-contained local preview
 

@@ -1183,7 +1183,8 @@ exit 1
           status: "approved",
           repository: "github/replica",
           accessToken,
-          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          // This test can run longer than a short-lived token; it does not cover expiry.
+          expiresAt: "2099-01-01T00:00:00Z",
         }
       } else if (request.url === "/api/canvas/connection") {
         result = {

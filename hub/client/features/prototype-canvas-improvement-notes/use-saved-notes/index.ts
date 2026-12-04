@@ -9,6 +9,7 @@ type SavedNotes = {
   revision: number
   notes: Note[]
   syncError: string | null
+  syncErrorKind?: "branch-undiscovered" | null
   activeBatch: string | null
   profileError?: string | null
 }

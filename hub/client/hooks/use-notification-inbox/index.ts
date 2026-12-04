@@ -309,7 +309,10 @@ export function useNotificationInbox({
     onFilter: setUnreadOnly,
     onToggleRead: (id: number) => {
       const notification = notifications.find((item) => item.id === id)
-      if (!notification) throw new Error("Notification is not in the loaded inbox")
+      if (!notification) {
+        setFailed(true)
+        return
+      }
 
       void toggleRead(notification)
     },

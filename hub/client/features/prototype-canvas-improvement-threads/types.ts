@@ -32,10 +32,12 @@ export type ImprovementThreadsProps = {
   busy?: boolean
   activeBatch?: boolean
   error?: string
+  routeError?: string
   returnFocusRef?: RefObject<HTMLElement | null>
   onOpen: () => void
   onClose: () => void
   onSelect?: (id: number) => void
+  onLeave?: () => void
   onFollowUp: (thread: ImprovementThread, body: string) => Promise<boolean>
   onResolve: (thread: ImprovementThread) => Promise<boolean>
   onDelete: (thread: ImprovementThread) => Promise<boolean>

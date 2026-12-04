@@ -1,4 +1,4 @@
-import { installControlsBridge } from "@application/prototype-preview-bridge/controls"
+import { installControlsBridge } from "@utils/install-controls-bridge"
 
 const appOwnedExample = new URLSearchParams(window.location.search).get("example") === "app-owned"
 const state = {

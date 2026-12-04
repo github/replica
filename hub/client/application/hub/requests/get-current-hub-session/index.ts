@@ -3,6 +3,7 @@ import { currentHubSessionSchema } from "@application/hub/administrator-contract
 import { ApiContractError } from "../api-contract-error"
 import { ApiRequestError } from "../api-request-error"
 import { requestJson } from "../request-json"
+import { signedOutSchema } from "./constants"
 
 export async function getCurrentHubSession(request: Request) {
   try {
@@ -10,7 +11,12 @@ export async function getCurrentHubSession(request: Request) {
       signal: request.signal,
     })
   } catch (error) {
-    if (error instanceof ApiContractError && error.status === 401) {
+    // Hub reports an ended session as { authenticated: false }; any other 401 is not a sign-in answer.
+    if (
+      error instanceof ApiContractError &&
+      error.status === 401 &&
+      signedOutSchema.safeParse(error.body).success
+    ) {
       throw new ApiRequestError(401, "Sign in to continue.")
     }
     throw error

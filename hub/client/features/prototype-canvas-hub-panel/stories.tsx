@@ -9,44 +9,6 @@ import { importedPrototype, publicationHub } from "@utils/resolve-prototype-publ
 
 import { PrototypeCanvasHubPanel } from "."
 
-const canvasPreview = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><style>
-body { margin: 0; font: 16px system-ui; background: #fff; color: #1f2328; }
-main { padding: 80px clamp(24px, 8vw, 120px); }
-button { padding: 12px 24px; border: 1px solid #d1d9e0; border-radius: 6px; background: #f6f8fa; color: #1f2328; }
-</style></head>
-<body><main><h1>Welcome prototype</h1><p>A place to try the new experience.</p><button id="save">Save</button></main>
-<script>
-let selection = null;
-const parentOrigin = parent.location.origin;
-const route = { pathname: "/", search: "", hash: "" };
-window.addEventListener("message", ({ data }) => {
-  if (!data || !data.nonce) return;
-  const send = (message) => parent.postMessage({ nonce: data.nonce, ...message }, parentOrigin);
-  if (data.type === "replica:canvas:request-ready")
-    send({ type: "replica:canvas:ready", protocolVersion: 1, route });
-  if (data.type === "replica:canvas:resolve") {
-    const bounds = document.getElementById("save").getBoundingClientRect();
-    const rect = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
-    send({ type: "replica:canvas:resolved", protocolVersion: 1, route,
-      results: data.anchors.map(({ id }) => ({ id, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, rect })) });
-  }
-  if (data.type === "replica:canvas:select") selection = data.nonce;
-  if (data.type === "replica:canvas:cancel-selection") selection = null;
-});
-document.getElementById("save").addEventListener("click", () => {
-  if (!selection) return;
-  const bounds = document.getElementById("save").getBoundingClientRect();
-  parent.postMessage({ type: "replica:canvas:selected", nonce: selection, anchor: {
-    schemaVersion: 1, kind: "element", route, selector: "#save", accessibleName: "Save", tagName: "button", selectedText: "",
-    rect: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
-    viewport: { width: innerWidth, height: innerHeight, scrollX: 0, scrollY: 0 }, elementOffset: { x: .5, y: .5 }
-  } }, parentOrigin);
-  selection = null;
-});
-</script></body></html>`
-
 function ConnectedDemo({
   preview = false,
   rateLimited = false,
@@ -56,7 +18,7 @@ function ConnectedDemo({
 }: ComponentProps<typeof PrototypeCanvasHubPanel> & {
   preview?: boolean
   rateLimited?: boolean
-  commentsState?: "single" | "empty" | "loading" | "failed" | "live-failed"
+  commentsState?: "single" | "empty" | "loading" | "failed"
   failure?: "metadata" | "disconnect"
 }) {
   const [ready, setReady] = useState(false)
@@ -99,21 +61,6 @@ function ConnectedDemo({
             { status: 429 },
           ),
         )
-      if (path === "/api/hub/events") {
-        if (commentsState === "live-failed")
-          return Promise.resolve(
-            Response.json({ error: "Live updates are unavailable." }, { status: 503 }),
-          )
-        return Promise.resolve(
-          new Response(
-            new ReadableStream({
-              start(controller) {
-                init?.signal?.addEventListener("abort", () => controller.close(), { once: true })
-              },
-            }),
-          ),
-        )
-      }
       if (path === "/api/hub/comments" || path.startsWith("/api/hub/comments?")) {
         if (commentsState === "loading") return new Promise(() => {})
         if (commentsState === "failed")
@@ -184,7 +131,7 @@ function ConnectedDemo({
         <iframe
           ref={frameRef}
           title="Welcome prototype"
-          srcDoc={canvasPreview}
+          src="./prototype-preview/canvas-comments.html"
           style={{ width: "100%", height: "calc(100% - 2.75rem)", border: 0 }}
         />
       ) : null}
@@ -818,14 +765,6 @@ export const CommentsFailed: Story = {
   ...CommentsEmpty,
   render: (args) => <ConnectedDemo {...args} commentsState="failed" />,
 }
-export const LiveUpdatesFailed: Story = {
-  ...CanvasComments,
-  render: (args) => <ConnectedDemo {...args} commentsState="live-failed" />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 1/ }))
-    await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
-  },
-}
 export const ReviewRevisionFailed: Story = {
   ...LocalDraftComments,
   args: {
@@ -834,5 +773,8 @@ export const ReviewRevisionFailed: Story = {
       reviewError: "Could not prepare this checkout for commenting. Retry after reconnecting.",
     },
   },
-  play: LiveUpdatesFailed.play,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 1/ }))
+    await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
+  },
 }
