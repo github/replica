@@ -13,7 +13,6 @@ const administrationLinks: NonNullable<WorkspaceNavData["administrationLinks"]> 
   { section: "admins", label: "Hub administrators", path: "/settings/admins" },
   { section: "sharing", label: "Public sharing", path: "/settings/sharing" },
   { section: "sessions", label: "End all Hub sessions", path: "/settings/sessions" },
-  { section: "github", label: "GitHub App", path: "/settings/github" },
   { section: "copilot", label: "Copilot connection", path: "/settings/copilot" },
 ]
 const repository = {
