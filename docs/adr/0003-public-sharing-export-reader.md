@@ -84,7 +84,7 @@ The share is live only once `policy.json` exists, so a viewer never sees a parti
 }
 ```
 
-`state` is `active` or `revoked`. `password` is `null` when the link has none. Hub never stores or exports a plaintext password.
+`state` is `active` or `revoked`. `password` is `null` when the link has none, and such a link opens only when the policy also has `passwordOptional: true`. Hub never stores or exports a plaintext password.
 
 ### URL contract
 
@@ -161,7 +161,7 @@ The Replica maintainers accepted these on November 29, 2026:
 | Decision | Result |
 | --- | --- |
 | Extending an active link's expiry | Not allowed. Create a new link. Deadlines never grow. |
-| Passwords | Optional per link, at least 8 characters, set at creation and replaceable or removable later. The shared-origin exposure above is accepted. |
+| Passwords | Required per link by default, at least 16 characters, prefilled with a generated password and replaceable later. A Hub administrator can allow links without a password; the policy's `passwordOptional` flag tells the reader. The shared-origin exposure above is accepted. |
 | Copied files after revocation or expiry | Deleted within 24 hours. The Hub record stays for history. Sharing again makes a new copy. |
 | Viewing during a Hub outage | Active links stay viewable. Revocations made during an outage take effect when Hub can write the policy again. |
 | Existing `ShareLink` rows | Left unchanged on the legacy backend. They are not converted or redirected to exports. |

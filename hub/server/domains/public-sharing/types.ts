@@ -54,6 +54,8 @@ export interface HostedSharingApproval extends HostedSharingTarget {
   repositoryAccessRevision: number
 }
 
+export type SharePasswordRequirement = "required" | "optional"
+
 export interface PublicSharingService {
   applicationOrigin: string
   /** Legacy links need the Build preview origin; without it they are not served. */
@@ -78,7 +80,20 @@ export interface PublicSharingService {
     enabled: boolean
     revision: number
     activeLinkCount: number
+    /** Whether public links need a password; null when this Hub can't protect links with one. */
+    passwordRequirement: SharePasswordRequirement | null
   }>
+  /** Whether public links need a password; null when this Hub can't protect links with one. */
+  getPasswordRequirement(): Promise<SharePasswordRequirement | null>
+  /**
+   * Requires public links to have a password, or allows links without one. Live links without a
+   * password are rewritten, so the reader stops or resumes serving them.
+   */
+  changePasswordRequirement(input: {
+    requirement: SharePasswordRequirement
+    /** The administrator's Hub session, rechecked under lock before the change. */
+    sessionDigest: string
+  }): Promise<void>
   changeSettings(operation: "enable" | "disable"): Promise<{
     enabled: boolean
     revision: number
@@ -99,7 +114,10 @@ export interface PublicSharingService {
     createdByLogin: string
     label: string
     expiration: ShareLinkExpiration
-    /** Optional export link password; requires public share exports. */
+    /**
+     * Export links need a password of at least 16 characters unless optional passwords are
+     * allowed. Legacy links refuse one.
+     */
     password?: string
     actorMembershipId?: string
     approval?: HostedSharingApproval
@@ -111,7 +129,10 @@ export interface PublicSharingService {
     actorMembershipId?: string
     approval?: HostedSharingApproval
   }): Promise<false | "revoked" | "revoking">
-  /** Replaces or removes an export link's password; "pending" means a worker finishes it. */
+  /**
+   * Replaces, adds or, when passwords are optional, removes an export link's password. "pending"
+   * means a worker finishes it.
+   */
   changePassword(input: {
     repositoryId: string
     prototypeId: string

@@ -31,3 +31,7 @@
   margin: 0;
   color: var(--hub-fg-muted);
 }
+
+.share-links__external-warning {
+  margin-block-end: var(--hub-space-8);
+}

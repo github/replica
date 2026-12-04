@@ -66,7 +66,6 @@ describe("PublicationDemo()", () => {
   it("creates, opens, and deletes only in-memory fixture links", async () => {
     const externalFetch = vi.fn(() => Promise.reject(new Error("Unexpected external request.")))
     vi.stubGlobal("fetch", externalFetch)
-    vi.spyOn(window, "confirm").mockReturnValue(true)
     const Demo = story.component
     const view = render(
       <Demo scenario="Published" prototypeUrl="http://localhost:4321/" withShareLinks />,
@@ -88,6 +87,7 @@ describe("PublicationDemo()", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Open Partner review, Build #1" }))
     fireEvent.click(screen.getByRole("button", { name: "Delete Partner review, Build #1" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete link" }))
     await waitFor(() =>
       expect(
         screen.queryByRole("textbox", { name: "Partner review, Build #1 URL" }),

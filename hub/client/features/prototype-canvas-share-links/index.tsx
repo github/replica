@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { HubAlert } from "@components/hub-alert"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { HubIconButton } from "@components/hub-icon-button"
 import { PrototypeWorkspaceBody } from "@features/prototype-workspace-body"
 import { ShareLinksContent } from "@features/share-links-content"
@@ -61,6 +62,8 @@ export function ShareLinksPage({
   const listRef = useRef<HTMLUListElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const focusAfterDelete = useRef<number[] | null>(null)
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ id: number; label: string } | null>(null)
   const prototype = state.context?.prototype
   const expirationOptions = shareCopy.expirations.filter(
     (option) =>
@@ -125,8 +128,7 @@ export function ShareLinksPage({
     ;(next || headingRef.current)?.focus()
   }, [state.busy, state.links])
 
-  async function remove(id: number, rowLabel: string) {
-    if (!window.confirm(shareCopy.deletePrompt(rowLabel))) return
+  async function remove(id: number) {
     const index = state.links.findIndex((link) => link.id === id)
     const neighbors = [
       ...state.links.slice(index + 1),
@@ -151,6 +153,19 @@ export function ShareLinksPage({
 
   return (
     <main className="canvas-share-page" aria-label={shareCopy.title}>
+      {pendingDelete ? (
+        <HubConfirmDialog
+          title={shareCopy.deletePrompt(pendingDelete.label)}
+          confirmLabel={shareCopy.deleteConfirm}
+          cancelLabel={shareCopy.deleteCancel}
+          returnFocusRef={deleteTrigger}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setPendingDelete(null)
+            void remove(pendingDelete.id)
+          }}
+        />
+      ) : null}
       <PrototypeWorkspaceBody>
         <ShareLinksContent
           labels={{
@@ -375,7 +390,10 @@ export function ShareLinksPage({
                     aria-label={shareCopy.delete(link.label, link.buildNumber)}
                     description={shareCopy.delete(link.label, link.buildNumber)}
                     disabled={disabled || expired}
-                    onClick={() => void remove(link.id, link.label)}
+                    onClick={(event) => {
+                      deleteTrigger.current = event.currentTarget
+                      setPendingDelete({ id: link.id, label: link.label })
+                    }}
                   />
                 </ShareLinkRow>
               )

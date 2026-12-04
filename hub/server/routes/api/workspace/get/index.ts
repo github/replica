@@ -22,6 +22,8 @@ export function get(
   session: CurrentSessionDependencies,
   product: WorkspaceProductRouteDependencies,
   manageSharing = false,
+  /** Local sharing and hosted public share exports have a settings page for administrators. */
+  sharingSettingsAvailable = manageSharing,
 ): RequestHandler {
   let pendingInboxUnreadLookups = 0
 
@@ -160,7 +162,7 @@ export function get(
           : {}),
         ...(product.reviewInbox ? { reviewInboxAvailable: true } : {}),
         ...(inboxHasUnread !== undefined ? { inboxHasUnread } : {}),
-        ...(manageSharing ? { publicSharingSettingsAvailable: true } : {}),
+        ...(sharingSettingsAvailable ? { publicSharingSettingsAvailable: true } : {}),
         ...(welcomeHidden !== undefined ? { welcomeHidden } : {}),
         capabilities: {
           createPrototypes: false,

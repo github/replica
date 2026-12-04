@@ -43,7 +43,9 @@ Hub also refuses to start while its own hostname is a generated `azurecontainera
 While exports are on, every new hosted link is an export. The **Share links** page, permissions and audit records are the same as for other hosted links.
 
 - Only a successful Build that Hub's [private prototype service](build-previews.md#private-prototype-service) already serves can be exported, because its files were built for, and verified against, that service's mount. Every other Build shows "This Build can't be shared publicly". The worker checks this again before it copies anything.
-- A link can have an optional password of at least 8 characters, set at creation and later replaced or removed from the link's **Password** control. Hub saves only a scrypt hash and writes that hash to the export. It never stores, logs or exports the plaintext. Changing or removing a password ends existing password sessions.
+- A link needs a password unless a Hub administrator [allows links without one](#password-requirement). The form fills in a 20-character password generated in the browser from letters and digits without look-alikes, about 116 bits of entropy, with **Copy**, **Generate a new password** and show or hide controls. A typed password needs at least 16 characters and at most 256 bytes; Hub and its API enforce both limits. Hub can't show a password again after saving it, so copy it before creating the link and send it separately from the link. After a link or password is saved, the form fills in a new password for the next one.
+- Hub saves only a scrypt hash and writes that hash to the export. It never stores, logs or exports the plaintext. The link's **Change password** control replaces the password with a new generated or typed one, which ends existing password sessions. **Remove password** is offered only while passwords are optional.
+- The create and change controls warn that a public link opens for anyone with the link and password, including people outside the company, and that the prototype must comply with the company's guidance and data policies before it is shared.
 - The expiry deadline is fixed at creation and can never be extended. To give more time, create a new link.
 - After the link opens, the address bar shows the Build's mount, which works only in that browser. The page reminds users to share the `/s/` link instead, and the reader asks anyone who opens a copied mount address elsewhere to use the share link.
 
@@ -55,17 +57,33 @@ Each export link records its state in Hub. The page shows it next to the link, a
 | --- | --- |
 | Pending | The on-demand worker is copying the Build. The link doesn't work yet. |
 | Ready | `policy.json` is written and the link works. |
-| Updating | A password or deadline change is saved but not yet written to the export. Until it is, the link keeps its previous policy, which may have no password, so the page doesn't show it as password protected. |
+| Needs a password | Passwords are required and the link has none, such as a link created before passwords were required. The reader shows "This link needs a password" and serves no prototype content. The link's **Add password** control opens so its owner can add one. |
+| Updating | A password, deadline or password-requirement change is saved but not yet written to the export. Until it is, the link keeps its previous policy, so the page doesn't show it as password protected. |
 | Failed | The copy couldn't finish. Delete the link and create a new one. |
 | Revoking | The link is revoked in Hub, but its revoked policy isn't confirmed yet. |
 
 The worker reads the Build's stored `dist/` files, never responses with the preview bridge injected, and checks them against the digest recorded at import. It writes each file as `files/<sha256>` with a create-only write, then `manifest.json`, then `policy.json` last, so a viewer never sees a partial copy. A retry finishes an interrupted copy; an existing object with different bytes fails the export. Two links to one Build are two independent copies.
 
+### Password requirement
+
+Public links need a password by default, including links that existed before this requirement. On a Hub with exports on, a Hub administrator can choose **Allow links without a password** or **Require passwords** under **Public link passwords** at `/settings/sharing`, after confirming the deployment-wide change. The hosted deployment still controls whether public sharing is on; the page shows that state without a switch. The API checks the live administrator session again, and the change is recorded in the security audit as `public_sharing.password_requirement.changed` with the new requirement.
+
+| Requirement | Effect |
+| --- | --- |
+| Required (default) | Creating an export link without a password fails with `422` and `code: "share_link_password_required"`; a password shorter than 16 characters fails with `code: "share_link_password_invalid"`. A password can be changed but not removed. The reader refuses every link without a password. |
+| Optional | The form still fills in a generated password, but it can be cleared. **Remove password** is available, with a note that anyone with the link can then open it, and the reader serves links without a password. A replacement password can't be blank, and the 16-character minimum still applies to any password that is set. |
+
+Hub keeps every link's data when the requirement changes. In the same transaction, it rechecks the administrator's live session, locks the setting, and advances the policy revision of each live export link without a password. It then rewrites those policies during the request, and the worker retries any write that fails: `policy.json` includes `passwordOptional: true` only while links without a password are allowed. Requiring passwords therefore stops those links within about 5 seconds of their policy being written, including for browsers that already opened them, and allowing them again reopens them. A link whose policy isn't written yet shows **Updating**.
+
+**Known limitation:** during a Hub Update, the previous reader keeps serving until its new revision is ready. A reader from before this requirement still opens links without a password during that window. The installer reports when the reader revision isn't ready yet; check that it is ready before relying on the requirement.
+
+The Share links API reports `passwordRequired` for export links, and the [Canvas API](prototype-canvas.md#share-links) reports `shareLinkPasswordRequirement`.
+
 ### Revocation, retries and cleanup
 
 Revoking an export link overwrites its `policy.json` with `revoked` during the request. If that write fails, the link shows **Revoking** and the worker retries. The reader keeps a policy for at most 5 seconds, so a confirmed revocation takes effect within 5 seconds.
 
-Every policy change, including a revocation, failure, password change or shortened deadline, advances a revision on the link, and `policy.json` records the revision and state it was written from. A writer replaces the policy only while it is still the version the writer read and ordered before the writer's own, using storage-side conditional writes. A later revision comes after an earlier one, and at the same revision a revoked policy comes after an active one. A slow writer therefore can never replace a newer policy. Revocations and failures are never undone, so they always win. A write that lands but isn't recorded in Hub leaves the link's written revision behind, and recovery confirms it later. A failed export, including one that timed out while its worker was publishing, gets a revoked policy.
+Every policy change, including a revocation, failure, password change, password-requirement change or shortened deadline, advances a revision on the link, and `policy.json` records the revision and state it was written from. A writer replaces the policy only while it is still the version the writer read and ordered before the writer's own, using storage-side conditional writes. A later revision comes after an earlier one, and at the same revision a revoked policy comes after an active one. A slow writer therefore can never replace a newer policy. Revocations and failures are never undone, so they always win. A write that lands but isn't recorded in Hub leaves the link's written revision behind, and recovery confirms it later. A failed export, including one that timed out while its worker was publishing, gets a revoked policy.
 
 Scheduled work keeps storage in step with Hub's records:
 

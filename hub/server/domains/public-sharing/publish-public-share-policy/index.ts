@@ -1,9 +1,11 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import type { PublicShareExportStorage } from "../../../integrations/azure-blob/create-public-share-export-storage/types.ts"
 import { findPublicShareExport } from "../../../repositories/public-sharing/find-public-share-export/index.ts"
+import { getSharingSetting } from "../../../repositories/public-sharing/get-sharing-setting/index.ts"
 import { markPublicSharePolicyWritten } from "../../../repositories/public-sharing/mark-public-share-policy-written/index.ts"
 import { publicShareStorageKey } from "../../public-share-export/public-share-storage-key/index.ts"
 import { publicSharePolicySchema } from "../../public-share-export/types.ts"
+import { hostedPublicSharingSettingKey } from "../../../utils/public-sharing-setting-key/index.ts"
 
 // A writer that loses a race rereads the link and writes again; a few rounds cover real contention.
 const maximumRounds = 5
@@ -66,12 +68,23 @@ export async function publishPublicSharePolicy(
     const order = policyOrder(link.policyRevision, revoked)
     if (stored !== null && stored > order) continue
     if (stored !== order) {
+      const password = revoked ? null : (link.passwordHash ?? null)
+      // Read after the link: changing the requirement advances these links' revisions, so a
+      // requirement read here is at least as new as the revision being written.
+      const passwordOptional =
+        !revoked &&
+        !password &&
+        Boolean(
+          (await getSharingSetting(database, hostedPublicSharingSettingKey))
+            ?.optionalSharePasswords,
+        )
       const policy = publicSharePolicySchema.parse({
         version: 1,
         shareId: link.publicId,
         state: revoked ? "revoked" : "active",
         expiresAt: link.expiresAt.toISOString(),
-        password: revoked ? null : (link.passwordHash ?? null),
+        password,
+        ...(passwordOptional ? { passwordOptional: true } : {}),
       })
       const written = await storage.replace(
         key,

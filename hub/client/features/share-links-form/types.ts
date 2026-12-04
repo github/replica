@@ -1,5 +1,7 @@
 import type { ChangeEventHandler, ReactNode, SubmitEventHandler } from "react"
 
+import type { SharePasswordFormData } from "@features/share-password-fields/types"
+
 export interface ShareLinksFormData {
   buildLabel: string | null
   expirationLabel: string
@@ -8,9 +10,8 @@ export interface ShareLinksFormData {
   labelMaximumBytes: number
   labelPlaceholder: string
   submitLabel: string
-  /** Shown only when this Hub can protect links with a password. */
-  passwordLabel?: string
-  passwordHint?: string
+  /** Present only when this Hub can protect links with a password. */
+  password?: SharePasswordFormData
 }
 
 type ShareLinksFormFields = {
@@ -26,6 +27,8 @@ type ShareLinksFormFields = {
   fieldsDisabled?: boolean
   busy?: boolean
   error?: string
+  /** A new value replaces the generated password, such as after a link is created. */
+  passwordDraftKey?: number
 }
 
 export type ShareLinksFormProps = ShareLinksFormFields &
