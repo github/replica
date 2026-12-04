@@ -10,6 +10,18 @@ const original = childProcess.execFile
 const execute = promisify(original)
 let launch
 
+function safeCode(error) {
+  const code = error?.code
+  return Number.isInteger(code) || (typeof code === "string" && /^E[A-Z0-9_]{2,30}$/.test(code))
+    ? code
+    : null
+}
+
+function reportFailure(label, error) {
+  console.error(JSON.stringify({ label, code: safeCode(error) }))
+  process.exitCode = 1
+}
+
 function report(label, start, result, error) {
   const stages = (result.stdout ?? "").match(/REPLICA_PROBE_[A-Z_]+/g) ?? []
   console.log(
@@ -17,7 +29,7 @@ function report(label, start, result, error) {
       label,
       elapsedMs: Date.now() - start,
       ok: !error,
-      code: error?.code ?? null,
+      code: safeCode(error),
       signal: error?.signal ?? null,
       killed: error?.killed ?? false,
       stderrBytes: (result.stderr ?? "").length,
@@ -44,10 +56,6 @@ childProcess.execFile = Object.assign(original.bind(childProcess), {
 })
 syncBuiltinESMExports()
 
-const { assertWindowsStoreAcl } = await import(
-  "../.github/extensions/replica-prototype/assert-windows-store-acl/index.mjs"
-)
-
 async function probe(label, script, options) {
   const args = [...launch.args.slice(0, -1), Buffer.from(script, "utf16le").toString("base64")]
   const start = Date.now()
@@ -62,10 +70,15 @@ async function probe(label, script, options) {
 
 console.log(`Node ${process.version} on ${process.platform}`)
 const cleanup = []
+let stage = "setup"
 try {
+  const { assertWindowsStoreAcl } = await import(
+    "../.github/extensions/replica-prototype/assert-windows-store-acl/index.mjs"
+  )
   const { directory } = await createWindowsTestDirectory({ after: (action) => cleanup.push(action) })
   const file = join(directory, "synthetic.json")
   await writeFile(file, "{}")
+  stage = "launch"
   try {
     await assertWindowsStoreAcl(directory, { path: file })
   } catch {
@@ -73,6 +86,7 @@ try {
   }
   if (!launch) throw new Error("No verifier launch was observed.")
 
+  stage = "probe"
   const script = Buffer.from(launch.args.at(-1), "base64").toString("utf16le")
   const marker = (stage) => `[Console]::WriteLine('REPLICA_PROBE_${stage}')`
   const traced =
@@ -95,6 +109,14 @@ try {
       env: { ...process.env, ...launch.options.env },
     })
   }
+} catch (error) {
+  reportFailure(stage, error)
 } finally {
-  for (const action of cleanup.reverse()) await action()
+  for (const action of cleanup.reverse()) {
+    try {
+      await action()
+    } catch (error) {
+      reportFailure("cleanup", error)
+    }
+  }
 }
