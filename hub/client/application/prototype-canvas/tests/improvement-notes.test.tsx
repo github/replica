@@ -189,6 +189,7 @@ describe("App()", () => {
       saved.revision++
       const selected = saved.notes.slice(0, 2).map(({ id, revision }) => ({ id, revision }))
       const sibling = structuredClone(saved.notes[2])
+      if (!sibling) throw new Error("Expected an unselected sibling note.")
       let collectionRevision: number | undefined
       const original = fetch.getMockImplementation()!
       fetch.mockImplementation(async (path, options) => {
