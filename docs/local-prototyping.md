@@ -47,7 +47,7 @@ The installer creates a new folder, `my-prototype` in the example below. Choose 
 
 4. In Copilot, choose **Sessions → + → Open folder** and open the new folder.
 5. Review `.github/github-app.yml` and the copied `REPLICA.md` before accepting the repository configuration. Session setup can install Copilot CLI if it is missing, install the Replica plugin, and run `npm ci`.
-6. Start a fresh session in the new repository so Copilot discovers its included skills.
+6. Start a fresh session in the new repository so Copilot discovers its included skills. Check that the session shows the new folder's name before you paste a kickoff prompt; a general chat or another project's session can't continue setup.
 
 **If creation fails:** resolve the reported Git identity, signing, or hook error, then retry. The installer doesn't change your Git configuration, and it removes an incomplete folder if the initial commit fails.
 
