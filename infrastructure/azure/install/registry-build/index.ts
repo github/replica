@@ -95,7 +95,7 @@ export async function buildInRegistry(
         if (signal?.aborted) throw error
       }
       throw new RegistryBuildFailure(
-        `Building the Hub image in Azure failed: run ${runId} ended ${status}. If the build needs a package registry that only this machine can reach, build here instead with --local-image-build.`,
+        `Building the Hub image in Azure failed: run ${runId} ended ${status}. If the build needs a package registry that only this machine can reach, build on this machine instead: choose that in recovery, or run setup without --registry-image-build.`,
         false,
         1,
         stripVTControlCharacters(log ?? "")

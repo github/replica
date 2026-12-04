@@ -25,8 +25,9 @@ export async function publishImage(
   const repository = resolve(import.meta.dirname, "../../../..")
   let approval = context.approval
   let pushRetries = 0
-  // The registry builds the image unless this machine was chosen, so only the build context is uploaded from here.
-  let local = context.imageBuild === "local"
+  // Docker builds and pushes the image from this machine unless a build in Azure was chosen, which uploads only the
+  // build context.
+  let local = context.imageBuild !== "registry"
   while (true) {
     const metadata = join(directory, `image-${randomUUID()}.json`)
     let snapshot: Awaited<ReturnType<typeof createBuildSnapshot>> | undefined
@@ -135,7 +136,9 @@ export async function publishImage(
       message: `Container npm proxy: ${config.npmRegistry ? "configured" : "not configured; public npm access is required"}. ${local ? "Docker does not inherit host npm settings." : "The image is built in Azure, so the proxy must be reachable from Azure."}\nRetry affects image publication only, not infrastructure or database work. A previous attempt may already have published a candidate image.`,
       actions: [
         { label: "Retry image build and publication", value: "retry" },
-        ...(local ? [] : [{ label: "Build on this machine and push instead", value: "local" }]),
+        local
+          ? { label: "Build in Azure instead (uploads only the source; Azure must reach the npm proxy)", value: "azure" }
+          : { label: "Build on this machine and push instead", value: "local" },
         ...(saveNpmRegistry && (ui.field || ui.text)
           ? [{ label: "Set or change the npm proxy, then retry", value: "registry" }]
           : []),
@@ -147,8 +150,10 @@ export async function publishImage(
       await saveNpmRegistry(registry)
       config.npmRegistry = registry
       ui.status("Saved the npm proxy for this installation. Retrying image publication.")
-    } else if (choice === "local" && !local) {
-      local = true
+    } else if ((choice === "local" && !local) || (choice === "azure" && local)) {
+      local = !local
+      // The other build path gets its own automatic retries.
+      pushRetries = 0
     } else if (choice !== "retry") {
       throw new Error("Choose a supported image recovery action.")
     }

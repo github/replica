@@ -420,8 +420,6 @@ async function scenario({
     directory,
     run,
     ui,
-    // Most cases follow the Docker build; registry builds are covered in the image tests.
-    imageBuild: "local" as const,
     events,
     messages,
     secretValues,

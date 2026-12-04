@@ -44,7 +44,7 @@ const { values } = parseArgs({
     installation: { type: "string" },
     status: { type: "boolean" },
     "publish-inputs": { type: "boolean" },
-    "local-image-build": { type: "boolean" },
+    "registry-image-build": { type: "boolean" },
     "no-fullscreen": { type: "boolean" },
     help: { type: "boolean" },
   },
@@ -53,7 +53,7 @@ if (values.help) {
   console.log(
     values.post
       ? "Usage: npm run setup:post -- [--config FILE] [--no-fullscreen]\nConfigure sign-in/setup access, configure GitHub App, or restart an existing saved Hub.\nInteractive only. Reuses the deployed image; never builds, bootstraps infrastructure, or runs database setup.\nSecret input uses private files, never command-line values. Configuration actions review a scoped Terraform plan; restart targets only the active serving revision."
-      : "Usage: npm run setup:server -- [--config FILE] [--configure-only] [--no-fullscreen]\nStart by choosing Create, Update, Resume (when available), or Exit before local writes or Azure calls.\nConfig paths are relative to infrastructure/ when using the root shortcut.\nCreate keeps previous files and uses a fresh path; --config FILE uses that path only when unused.\nUpdate/Resume can select local configurations or explicit config-file paths.\nInteractive setup progress is saved in a private companion draft; restart to resume setup.\nCreate and Update ask for private prototype service settings, and Update asks for public sharing; they stay off unless you turn them on.\nAutomation: --config FILE --non-interactive --approve-deployment\nThe Hub image is built in Azure by the installation's registry. --local-image-build builds it with Docker on this machine and pushes it instead, for a package registry that only this machine can reach.\nApproval includes billable resources, role assignments, image publication, temporary provisioning cleanup, and a maintenance-window release.\nAutomation requires a clean source checkout and does not authorize removing state network restrictions; rerun interactively for separate consent.\nShared inputs: Update loads each installation's inputs from Azure. --subscription ID --installation NAME loads them into a missing --config file for automation.\n--status [--config FILE | --subscription ID --installation NAME] shows the last deployment, locks, and your access. Read-only.\n--config FILE --publish-inputs shares this machine's saved inputs once, after checking them against the running Hub.",
+      : "Usage: npm run setup:server -- [--config FILE] [--configure-only] [--no-fullscreen]\nStart by choosing Create, Update, Resume (when available), or Exit before local writes or Azure calls.\nConfig paths are relative to infrastructure/ when using the root shortcut.\nCreate keeps previous files and uses a fresh path; --config FILE uses that path only when unused.\nUpdate/Resume can select local configurations or explicit config-file paths.\nInteractive setup progress is saved in a private companion draft; restart to resume setup.\nCreate and Update ask for private prototype service settings, and Update asks for public sharing; they stay off unless you turn them on.\nAutomation: --config FILE --non-interactive --approve-deployment\nThe Hub image is built with Docker on this machine and pushed. --registry-image-build builds it in Azure with the installation's registry instead, uploading only the source; Azure must reach the configured npm proxy.\nApproval includes billable resources, role assignments, image publication, temporary provisioning cleanup, and a maintenance-window release.\nAutomation requires a clean source checkout and does not authorize removing state network restrictions; rerun interactively for separate consent.\nShared inputs: Update loads each installation's inputs from Azure. --subscription ID --installation NAME loads them into a missing --config file for automation.\n--status [--config FILE | --subscription ID --installation NAME] shows the last deployment, locks, and your access. Read-only.\n--config FILE --publish-inputs shares this machine's saved inputs once, after checking them against the running Hub.",
   )
 } else {
   const abort = new AbortController()
@@ -202,7 +202,7 @@ if (values.help) {
             run,
             ui,
             signal: abort.signal,
-            ...(values["local-image-build"] && { imageBuild: "local" as const }),
+            ...(values["registry-image-build"] && { imageBuild: "registry" as const }),
           }),
           path,
         )
@@ -271,7 +271,7 @@ if (values.help) {
             session,
             entryAction: entry.action,
             signal: abort.signal,
-            ...(values["local-image-build"] && { imageBuild: "local" as const }),
+            ...(values["registry-image-build"] && { imageBuild: "registry" as const }),
           })
         }
       }

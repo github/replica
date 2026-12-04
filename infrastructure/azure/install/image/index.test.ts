@@ -70,8 +70,6 @@ async function scenario(build: (args: string[]) => Promise<string>) {
     run,
     azure,
     env: {},
-    // These cases cover the Docker build on this machine; registry builds are covered below.
-    imageBuild: "local",
     ui: {
       status: (message) => messages.push(message),
       notice: (_level, message) => messages.push(message),
@@ -635,7 +633,7 @@ describe("building in the registry", () => {
       return ""
     })
     const s = await scenario(build)
-    s.context.imageBuild = undefined
+    s.context.imageBuild = "registry"
     const tasks: string[] = []
     let reads = 0
     const local = s.run.getMockImplementation()!
@@ -716,10 +714,29 @@ describe("building in the registry", () => {
 
       expect(s.run.mock.calls.filter(([executable]) => executable === "az")).toHaveLength(1)
       if (failure === refused) continue
-      expect(failure.message).toMatch(/run ca1 ended Failed.*--local-image-build/)
+      expect(failure.message).toMatch(/run ca1 ended Failed.*without --registry-image-build/)
       expect(failure.details()).toContain("npm error ECONNREFUSED proxy.example")
       expect(failure.details()).not.toContain("\u001b")
     }
+  })
+
+  it("offers a build in Azure after local pushes run out of retries, and builds there when chosen", async () => {
+    const s = await registry()
+    s.context.imageBuild = undefined
+    s.build.mockImplementation(async () => {
+      throw pushReset()
+    })
+    s.context.ui.select = vi.fn<Select>(async (_message, choices) => {
+      expect(choices.map(({ value }) => value)).toEqual(expect.arrayContaining(["retry", "azure"]))
+      return "azure"
+    })
+
+    await expect(publishImage(s.context, foundation, options)).resolves.toBe(`registry.azurecr.io/replica-hub@${digest}`)
+
+    // One push and one automatic retry, then the recovery choice starts a single run in Azure.
+    expect(s.build).toHaveBeenCalledTimes(2)
+    expect(s.run.mock.calls.filter(([executable]) => executable === "az")).toHaveLength(1)
+    expect(s.context.ui.select).toHaveBeenCalledOnce()
   })
 
   it("builds on this machine when the operator chooses it after a failed run", async () => {

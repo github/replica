@@ -106,8 +106,8 @@ export async function findMissingAccess(
       role: appRole,
       actions: [
         "Microsoft.ContainerRegistry/registries/write",
-        // Building the Hub image in the registry; a build on this machine doesn't use them.
-        ...(context.imageBuild === "local"
+        // Building the Hub image in the registry, when chosen; a build on this machine doesn't use them.
+        ...(context.imageBuild !== "registry"
           ? []
           : [
               "Microsoft.ContainerRegistry/registries/scheduleRun/action",
