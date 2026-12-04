@@ -36,7 +36,12 @@ it("shares the displayed Build through the connected Canvas client after a newer
         prototype: { canManageShareLinks: true, build: { number: build.number } },
       })
       const target = { target: context.target }
-      const emptyPage = { shareLinks: [], hasMore: false, nextCursor: null }
+      const emptyPage = {
+        shareLinks: [],
+        hasMore: false,
+        nextCursor: null,
+        shareLinkPasswordRequirement: null,
+      }
       await expect(share("list", target)).resolves.toEqual(emptyPage)
 
       const newerBuild = await prisma.build.create({

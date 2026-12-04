@@ -11,6 +11,8 @@ export const shareCopy = {
   back: "Back to preview",
   warning:
     "Anyone with a link can view its Build without signing in. The prototype may expose sensitive or customer information. Check its content before sharing. Local and uncommitted changes are not included.",
+  exportWarning:
+    "Anyone with the link and its password can view the published Build, including people outside your company. Check your company's guidance and data policies before sharing. Local and uncommitted changes are not included.",
   target: "New links share this published Build:",
   oldBuild: "This is the last published Build, not the current local preview.",
   includeControlSettings: "Include current control settings",
@@ -23,6 +25,22 @@ export const shareCopy = {
   label: "Label",
   labelPlaceholder: "Usability review",
   labelInvalid: "Enter a label containing no more than 100 UTF-8 bytes.",
+  passwordField: {
+    label: "Password",
+    copy: "Copy password",
+    copied: "Password copied",
+    copyError: "Copy failed",
+    regenerate: "Generate a new password",
+    show: "Show password",
+    hide: "Hide password",
+  },
+  passwordHint:
+    "Generated for you. Copy it now and send it separately from the link. Hub can't show it again. Use at least 16 characters.",
+  optionalPasswordHint:
+    "Copy the generated password before creating the link. Use at least 16 characters, or clear it for a link without a password.",
+  blankPassword: "Without a password, anyone with the link can open it.",
+  invalidPassword: "Enter a valid password or generate a new one.",
+  passwordUnavailable: "This link needs a password before it can open. Add one in Hub.",
   expiry: "Expires after",
   expirations: [
     { value: "one_day", label: "1 day" },
@@ -73,6 +91,8 @@ export const shareCopy = {
   delete: (label: string, number: number) => `Delete ${label}, Build #${number}`,
   deletePrompt: (label: string) =>
     `Delete "${label}"? Anyone with this link will lose access to its Build.`,
+  deleteConfirm: "Delete link",
+  deleteCancel: "Cancel",
   deletedError: "Could not delete the link.",
   failed: "The sharing request failed.",
   unknown:

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { HubAlert } from "@components/hub-alert"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { HubIconButton } from "@components/hub-icon-button"
 import { PrototypeWorkspaceBody } from "@features/prototype-workspace-body"
 import { ShareLinksContent } from "@features/share-links-content"
@@ -11,7 +12,7 @@ import { ShareLinkRow } from "@features/share-link-row"
 import { ShareLinksForm } from "@features/share-links-form"
 import { ShareControlSettings } from "./share-control-settings"
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
-import type { SharingState } from "@hooks/use-canvas-share-links/types"
+import type { ShareLink, SharingState } from "@hooks/use-canvas-share-links/types"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
 
 import "./styles.css"
@@ -25,7 +26,7 @@ type Props = {
   onClose: () => void
   onConnect?: () => void
   onRefresh: () => void
-  onCreate: (label: string, expiration: string) => Promise<boolean>
+  onCreate: (label: string, expiration: string, password?: string) => Promise<boolean>
   onDelete: (id: string) => Promise<boolean>
   onOpen: (id: string, controlsQuery?: string) => void
   onAuthorize?: () => void
@@ -57,11 +58,16 @@ export function ShareLinksPage({
   const [label, setLabel] = useState("")
   const [expiration, setExpiration] = useState("seven_days")
   const [validation, setValidation] = useState("")
+  const [passwordDraftKey, setPasswordDraftKey] = useState(0)
   const [now, setNow] = useState(Date.now)
   const listRef = useRef<HTMLUListElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const focusAfterDelete = useRef<string[] | null>(null)
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string } | null>(null)
   const prototype = state.context?.prototype
+  const passwordRequirement = prototype?.shareLinkPasswordRequirement
+  const passwordRequired = passwordRequirement === "required"
   const expirationOptions = shareCopy.expirations.filter(
     (option) =>
       !prototype?.shareLinkExpirationOptions ||
@@ -97,12 +103,16 @@ export function ShareLinksPage({
   function isExportUrl(url: string) {
     return new URL(url).origin !== state.context?.hubOrigin
   }
+  function needsPassword(link: ShareLink) {
+    return passwordRequired && !link.hasPassword && link.url !== null && isExportUrl(link.url)
+  }
   const recoveryLink =
     sharingEnabled &&
     state.stale &&
     !state.loading &&
     state.created?.status === "active" &&
     Date.parse(state.created.expiresAt) > now &&
+    !needsPassword(state.created) &&
     !state.links.some((link) => link.id === state.created?.id)
       ? state.created
       : null
@@ -129,8 +139,14 @@ export function ShareLinksPage({
     ;(next || headingRef.current)?.focus()
   }, [state.busy, state.links])
 
-  async function remove(id: string, rowLabel: string) {
-    if (!window.confirm(shareCopy.deletePrompt(rowLabel))) return
+  async function create(password: string | null) {
+    const saved = password
+      ? await onCreate(label, selectedExpiration, password)
+      : await onCreate(label, selectedExpiration)
+    if (saved) setPasswordDraftKey((previous) => previous + 1)
+  }
+
+  async function remove(id: string) {
     const index = state.links.findIndex((link) => link.id === id)
     const neighbors = [
       ...state.links.slice(index + 1),
@@ -155,6 +171,19 @@ export function ShareLinksPage({
 
   return (
     <main className="canvas-share-page" aria-label={shareCopy.title}>
+      {pendingDelete ? (
+        <HubConfirmDialog
+          title={shareCopy.deletePrompt(pendingDelete.label)}
+          confirmLabel={shareCopy.deleteConfirm}
+          cancelLabel={shareCopy.deleteCancel}
+          returnFocusRef={deleteTrigger}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setPendingDelete(null)
+            void remove(pendingDelete.id)
+          }}
+        />
+      ) : null}
       <PrototypeWorkspaceBody>
         <ShareLinksContent
           labels={{
@@ -219,7 +248,7 @@ export function ShareLinksPage({
                 <Heading as="h2" size="6">
                   {shareCopy.public}
                 </Heading>
-                <p>{shareCopy.warning}</p>
+                <p>{passwordRequirement ? shareCopy.exportWarning : shareCopy.warning}</p>
               </div>
               {prototype && !canManage ? (
                 <p role="status">
@@ -260,7 +289,23 @@ export function ShareLinksPage({
                   expirationLabel: shareCopy.expiry,
                   expirationOptions,
                   submitLabel: state.busy ? shareCopy.creating : shareCopy.create,
+                  ...(passwordRequirement
+                    ? {
+                        password: {
+                          labels: {
+                            ...shareCopy.passwordField,
+                            hint: passwordRequired
+                              ? shareCopy.passwordHint
+                              : shareCopy.optionalPasswordHint,
+                          },
+                          required: passwordRequired,
+                          minLength: 16,
+                          ...(passwordRequired ? {} : { blankNote: shareCopy.blankPassword }),
+                        },
+                      }
+                    : {}),
                 }}
+                passwordDraftKey={passwordDraftKey}
                 label={label}
                 onLabelChange={(event) => {
                   setLabel(event.target.value)
@@ -274,8 +319,15 @@ export function ShareLinksPage({
                     setValidation(shareCopy.labelInvalid)
                     return
                   }
+                  const password = passwordRequirement
+                    ? new FormData(event.currentTarget).get("share_link[password]")
+                    : null
+                  if (password !== null && typeof password !== "string") {
+                    setValidation(shareCopy.invalidPassword)
+                    return
+                  }
                   setValidation("")
-                  void onCreate(label, selectedExpiration)
+                  void create(password)
                 }}
                 disabled={disabled}
                 fieldsDisabled={state.busy}
@@ -336,7 +388,9 @@ export function ShareLinksPage({
                     ? shareCopy.expired
                     : link.url === null
                       ? shareCopy.urlUnavailable
-                      : undefined
+                      : needsPassword(link)
+                        ? shareCopy.passwordUnavailable
+                        : undefined
               const details = buildDetails?.[link.buildNumber]
               return (
                 <ShareLinkRow
@@ -401,7 +455,10 @@ export function ShareLinksPage({
                     disabled={
                       disabled || expired || !link.viewerCanRevoke || link.status === "revoking"
                     }
-                    onClick={() => void remove(link.id, link.label)}
+                    onClick={(event) => {
+                      deleteTrigger.current = event.currentTarget
+                      setPendingDelete({ id: link.id, label: link.label })
+                    }}
                   />
                 </ShareLinkRow>
               )

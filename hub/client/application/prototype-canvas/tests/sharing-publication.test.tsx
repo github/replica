@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import type { ShareLink } from "@hooks/use-canvas-share-links/types"
+import type { ShareLink, SharePage } from "@hooks/use-canvas-share-links/types"
 import { controlsEnvelope, type ControlsEnvelope } from "@utils/prototype-controls-protocol"
 import {
   importedPrototype,
@@ -182,6 +182,147 @@ describe("App()", () => {
       return JSON.parse(body) as { controlsQuery?: string }
     })
     expect(Object.fromEntries(new URLSearchParams(payload.controlsQuery))).toEqual(editedSettings)
+    view.unmount()
+  })
+
+  it("submits passwords separately and follows list policy changes without changing the Build", async () => {
+    const readerOrigin = "https://reader.example"
+    const prototype = {
+      ...importedPrototype,
+      canManageShareLinks: true,
+      publicShareOrigin: readerOrigin,
+      shareLinkPasswordRequirement: "required" as const,
+    }
+    const { fixture, fetch } = sharingFixture(publicationState, {
+      ...publicationHub,
+      state: "connected",
+      prototype,
+    })
+    const existingId = "12345678-1234-4234-8234-000000000001"
+    const existing = {
+      id: existingId,
+      url: `${readerOrigin}/s/${existingId}`,
+      label: "Existing review",
+      buildNumber: 1,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      createdAt: new Date().toISOString(),
+      createdBy: { login: "fixture-author", name: null },
+      status: "active",
+      viewerCanRevoke: true,
+      hasPassword: false,
+    } satisfies ShareLink
+    const protectedId = "12345678-1234-4234-8234-000000000002"
+    const protectedLink = {
+      ...existing,
+      id: protectedId,
+      url: `${readerOrigin}/s/${protectedId}`,
+      label: "Protected review",
+      hasPassword: true,
+    }
+    const legacyId = "12345678-1234-4234-8234-000000000003"
+    const legacy = {
+      ...existing,
+      id: legacyId,
+      url: `${publicationHub.hubOrigin}/shared/${legacyId}`,
+      label: "Legacy review",
+    }
+    let requirement: SharePage["shareLinkPasswordRequirement"] = "required"
+    let links: ShareLink[] = [existing]
+    const create = vi
+      .fn<(input: unknown) => Response>()
+      .mockImplementationOnce(() => {
+        links = [existing, protectedLink]
+        return Response.json(protectedLink)
+      })
+      .mockImplementationOnce(() => {
+        requirement = null
+        links = []
+        return Response.json(
+          { code: "share_reader_origin_changed", error: "The public share reader changed." },
+          { status: 409 },
+        )
+      })
+      .mockImplementationOnce(() => {
+        links = [legacy]
+        return Response.json(legacy)
+      })
+    const respond = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/hub/share-links/list")
+        return Response.json({
+          shareLinks: links,
+          hasMore: false,
+          nextCursor: null,
+          shareLinkPasswordRequirement: requirement,
+        })
+      if (path === "/api/hub/share-links/create") {
+        if (typeof options?.body !== "string") throw new Error("Expected a JSON body.")
+        const input: unknown = JSON.parse(options.body)
+        return create(input)
+      }
+      return respond(path, options)
+    })
+
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    await screen.findByRole("button", { name: "Published" })
+    fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
+    const page = within(await screen.findByRole("main", { name: "Share prototype" }))
+    function submit(label: string) {
+      fireEvent.change(page.getByRole("textbox", { name: "Label" }), { target: { value: label } })
+      fireEvent.click(page.getByRole("button", { name: "Create share link" }))
+    }
+
+    const requiredPassword = await page.findByLabelText<HTMLInputElement>(/^Password/)
+    const generated = requiredPassword.value
+    expect(requiredPassword).toBeRequired()
+    expect(generated).not.toBe("")
+    const existingCopy = { name: "Copy Existing review, Build #1" }
+    expect(
+      await page.findByRole("button", { name: "Delete Existing review, Build #1" }),
+    ).toBeEnabled()
+    expect(page.getByRole("button", { name: "Open Existing review, Build #1" })).toBeDisabled()
+    expect(page.queryByRole("button", existingCopy)).not.toBeInTheDocument()
+    expect(page.queryByDisplayValue(existing.url)).not.toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+
+    submit(protectedLink.label)
+    expect(
+      await page.findByRole("textbox", { name: "Protected review, Build #1 URL" }),
+    ).toHaveValue(protectedLink.url)
+    await waitFor(() =>
+      expect(page.getByRole("button", { name: "Create share link" })).toBeEnabled(),
+    )
+
+    fixture.hub.prototype = { ...prototype, build: { ...importedPrototype.build!, number: 2 } }
+    requirement = "optional"
+    fireEvent.focus(window)
+    expect(await page.findByRole("button", existingCopy)).toBeEnabled()
+    const optionalPassword = page.getByLabelText<HTMLInputElement>(/^Password/)
+    expect(optionalPassword).not.toBeRequired()
+    expect(optionalPassword.value).not.toBe("")
+    fireEvent.change(optionalPassword, { target: { value: "" } })
+    submit("Without a password")
+
+    await waitFor(() => {
+      expect(page.queryByLabelText(/^Password/)).not.toBeInTheDocument()
+      expect(page.getByRole("button", { name: "Create share link" })).toBeEnabled()
+    })
+    expect(create).toHaveBeenCalledTimes(2)
+    submit(legacy.label)
+    expect(await page.findByRole("textbox", { name: "Legacy review, Build #1 URL" })).toHaveValue(
+      legacy.url,
+    )
+    const pinned = { target: "fixture", buildNumber: 1, expiration: "seven_days" }
+    expect(create.mock.calls.map(([input]) => input)).toEqual([
+      { ...pinned, label: protectedLink.label, password: generated },
+      { ...pinned, label: "Without a password" },
+      { ...pinned, label: legacy.label },
+    ])
+    expect(
+      fetch.mock.calls.filter(([path]) => path === "/api/hub/share-links/context"),
+    ).toHaveLength(1)
     view.unmount()
   })
 

@@ -375,11 +375,27 @@ export const PublicExportWithControlSettings: Story = {
   args: {
     state: {
       ...state,
-      links: [{ ...link, url: `https://public.example/s/${link.id}` }],
+      context: {
+        ...state.context!,
+        prototype: { ...state.context!.prototype, shareLinkPasswordRequirement: "required" },
+      },
+      links: [{ ...link, url: `https://public.example/s/${link.id}`, hasPassword: true }],
     },
     controlSettings: { included: true, onChange: () => undefined },
   },
   render: (args) => <ControlSettingsPreview {...args} />,
+}
+export const PasswordRequiredForExistingLink: Story = {
+  args: {
+    state: {
+      ...state,
+      context: {
+        ...state.context!,
+        prototype: { ...state.context!.prototype, shareLinkPasswordRequirement: "required" },
+      },
+      links: [{ ...link, url: `https://public.example/s/${link.id}` }],
+    },
+  },
 }
 export const CreatedLinkRecovery: Story = {
   args: {

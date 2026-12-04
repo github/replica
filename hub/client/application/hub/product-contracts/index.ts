@@ -88,11 +88,14 @@ export const productShareLinkSchema = z.object({
   hasPassword: z.boolean().optional(),
 })
 
+/** Matches Hub's minimum for a public link password, counted in Unicode characters. */
+export const minimumSharePasswordCharacters = 16
+
 const productSharePasswordSchema = z
   .string()
   .refine(
-    (value) => [...value.normalize("NFC")].length >= 8,
-    "Use a password with at least 8 characters.",
+    (value) => [...value.normalize("NFC")].length >= minimumSharePasswordCharacters,
+    `Use a password with at least ${minimumSharePasswordCharacters} characters.`,
   )
   .refine(
     (value) => new TextEncoder().encode(value).byteLength <= 256,
@@ -126,6 +129,8 @@ export const productSharingResponseSchema = z.object({
   canManage: z.boolean(),
   expirationOptions: z.array(z.enum(["one_day", "seven_days", "thirty_days"])),
   backend: z.enum(["legacy", "export"]).optional(),
+  // Export links only: false while an administrator allows links without a password.
+  passwordRequired: z.boolean().optional(),
   selectedBuildShareable: z.boolean().optional(),
 })
 
@@ -133,10 +138,17 @@ export const productSharingSettingsSchema = z.object({
   enabled: z.boolean(),
   canAdminister: z.boolean(),
   activeLinkCount: z.number().int().nonnegative(),
+  // Null or absent when this Hub can't protect public links with a password.
+  passwordRequirement: z.enum(["required", "optional"]).nullable().optional(),
+  // Hosted Hubs turn public sharing on or off through their deployment.
+  deploymentControlled: z.boolean().optional(),
 })
 
 export const productSharingSettingsInputSchema = z
-  .object({ operation: z.enum(["enable", "disable"]), confirmed: z.literal(true) })
+  .object({
+    operation: z.enum(["enable", "disable", "require_passwords", "allow_optional_passwords"]),
+    confirmed: z.literal(true),
+  })
   .strict()
 
 export const productPublicResponseSchema = z.discriminatedUnion("state", [

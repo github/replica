@@ -16,6 +16,10 @@ export const maximumPublicSharePolicyBytes = 4 * 1024
 export const maximumPublicShareCookieLifetime = 30 * 24 * 60 * 60 * 1000
 export const publicShareCookiePrefix = "__Secure-replica-share-"
 export const openPublicShareProof = "open"
+/** Shortest password, in Unicode code points after NFC normalization, a public share accepts. */
+export const minimumPublicSharePasswordCharacters = 16
+/** Longest password, in UTF-8 bytes, a public share accepts. */
+export const maximumPublicSharePasswordBytes = 256
 
 // Hub creates share IDs with randomUUID(), which returns lowercase version 4 UUIDs.
 export const publicShareIdPattern =
@@ -99,6 +103,11 @@ export const publicSharePolicySchema = z.strictObject({
   state: z.enum(["active", "revoked"]),
   expiresAt: z.iso.datetime(),
   password: publicSharePasswordSchema.nullable(),
+  /**
+   * Present only on a share without a password while Hub allows that. Without it, the reader
+   * refuses a share that has no password.
+   */
+  passwordOptional: z.literal(true).optional(),
 })
 
 export type PublicShareManifest = z.infer<typeof publicShareManifestSchema>

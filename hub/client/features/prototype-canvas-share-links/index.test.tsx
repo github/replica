@@ -715,12 +715,15 @@ describe("ShareLinksPage()", () => {
 
   it("does not delete on cancellation and deletes only after confirmation", async () => {
     const f = fixture()
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true)
     fireEvent.click(screen.getByRole("button", { name: "Delete Review, Build #2" }))
+    // Hub's own dialog follows Hub's theme, unlike the browser's confirm().
+    expect(screen.getByRole("dialog", { name: shareCopy.deletePrompt("Review") })).toBeVisible()
+    fireEvent.click(screen.getAllByRole("button", { name: shareCopy.deleteCancel }).at(-1)!)
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(f.props.onDelete).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Delete Review, Build #2" }))
+    fireEvent.click(screen.getByRole("button", { name: shareCopy.deleteConfirm }))
     await waitFor(() => expect(f.props.onDelete).toHaveBeenCalledExactlyOnceWith(shareId))
-    expect(confirm).toHaveBeenCalledWith(shareCopy.deletePrompt("Review"))
   })
 
   it("announces copying and retains a selectable URL on clipboard failure", async () => {

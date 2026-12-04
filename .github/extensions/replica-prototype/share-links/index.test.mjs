@@ -748,7 +748,7 @@ describe("createShareLinks()", () => {
     await new Promise((resolve) => setImmediate(resolve))
     assert.equal(new URL(f.calls.at(-1).route, f.hub.origin).searchParams.get("cursor"), cursor)
 
-    f.changePrototype({ publicShareOrigin: null })
+    f.changePrototype({ publicShareOrigin: null, shareLinkPasswordRequirement: null })
     f.respond()
     await assert.rejects(f.sharing("open", { target, id: readerLink.id }), {
       code: "share_reader_origin_changed",
@@ -760,7 +760,12 @@ describe("createShareLinks()", () => {
     await assert.rejects(f.sharing("list", { target, cursor }), { statusCode: 409 })
     assert.equal(f.calls.length, callsBeforeStaleCursor)
 
-    const drained = { shareLinks: [link], hasMore: false, nextCursor: null }
+    const drained = {
+      shareLinks: [link],
+      hasMore: false,
+      nextCursor: null,
+      shareLinkPasswordRequirement: null,
+    }
     f.respond(() => ({ ...drained, publicShareOrigin: null }))
     assert.deepEqual(await f.sharing("list", { target }), drained)
     const rejected = assert.rejects(reading, { code: "stale_share_target" })
@@ -1175,6 +1180,73 @@ describe("createShareLinks()", () => {
       url: `https://another-reader.example/s/${otherId}`,
     }))
     await assert.rejects(f.sharing("create", input), { code: "share_delivery_unknown" })
+  })
+
+  it("keeps passwords out of link data and checks the live requirement before Open", async () => {
+    const f = fixture()
+    f.changePrototype({
+      publicShareOrigin: readerOrigin,
+      shareLinkPasswordRequirement: "optional",
+    })
+    const { target, prototype } = await f.sharing("context")
+    assert.equal(prototype.shareLinkPasswordRequirement, "optional")
+
+    const passwordless = { ...link, url: `${readerOrigin}/s/${shareId}` }
+    const protectedLink = {
+      ...link,
+      id: otherId,
+      url: `${readerOrigin}/s/${otherId}`,
+      label: "Protected review",
+      hasPassword: true,
+    }
+    const password = "fixture-only-share-password"
+    const input = {
+      target,
+      buildNumber: 2,
+      label: protectedLink.label,
+      expiration: "seven_days",
+      password,
+    }
+    f.respond(() => ({ ...protectedLink, publicShareOrigin: readerOrigin, password }))
+    assert.deepEqual(await f.sharing("create", input), protectedLink)
+    const request = f.calls.at(-1)
+    assert.equal(request.route, "/api/canvas/repositories/2001/prototypes/1/share_links")
+    assert.deepEqual(request.body, {
+      share_link: { build_number: 2, label: input.label, expiration: input.expiration, password },
+    })
+
+    const page = {
+      shareLinks: [passwordless, protectedLink],
+      hasMore: false,
+      nextCursor: null,
+      shareLinkPasswordRequirement: "optional",
+    }
+    f.respond(() => ({
+      ...page,
+      publicShareOrigin: readerOrigin,
+      shareLinks: [passwordless, { ...protectedLink, password }],
+    }))
+    assert.deepEqual(await f.sharing("list", { target }), page)
+
+    f.respond()
+    const cached = { target, id: passwordless.id }
+    await f.sharing("open", cached)
+    f.changePrototype({ shareLinkPasswordRequirement: "required" })
+    await assert.rejects(f.sharing("open", cached), {
+      code: "share_link_password_required",
+      statusCode: 409,
+    })
+    f.respond(() => ({
+      ...page,
+      publicShareOrigin: readerOrigin,
+      shareLinkPasswordRequirement: "required",
+    }))
+    await f.sharing("list", { target })
+    f.respond()
+    await f.sharing("open", { target, id: protectedLink.id })
+    assert.deepEqual(f.opened, [passwordless.url, protectedLink.url])
+    assert.deepEqual(await f.sharing("delete", cached), { status: "revoked" })
+    assert.equal(f.calls.at(-1).method, "DELETE")
   })
 
   it("reconciles an origin change during creation without replaying the write or changing the Build", async () => {

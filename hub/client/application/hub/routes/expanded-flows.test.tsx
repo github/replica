@@ -194,85 +194,144 @@ describe("Hub Build share links", () => {
     expect(screen.queryByRole("button", { name: /Account menu/ })).not.toBeInTheDocument()
   })
 
-  it("creates public export links with a password and manages the password from the link", async () => {
+  it.each([
+    ["required", true],
+    ["optional", false],
+  ] as const)(
+    "creates public export links with a generated password while passwords are %s",
+    async (_requirement, passwordRequired) => {
+      const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
+      const sharePath = `${path}/share-links`
+      const create = vi.fn()
+      const changePassword = vi.fn()
+      let link: ProductShareLink | undefined
+      const api = stubHubFetch(
+        ...authenticatedWorkspace([repository]),
+        http.get(`/api${sharePath}`, () =>
+          Response.json({
+            resource: { repository, prototype, selectedBuild: { ...latest, previewUrl: null } },
+            links: link ? [link] : [],
+            enabled: true,
+            canManage: true,
+            expirationOptions: ["seven_days"],
+            backend: "export",
+            passwordRequired,
+            selectedBuildShareable: true,
+          }),
+        ),
+        http.post(`/api${sharePath}`, async ({ request }) => {
+          const input = (await request.json()) as {
+            label: string
+            buildNumber: number
+            password?: string
+          }
+          create(input)
+          link = {
+            ...linkRecord(prototype, input.buildNumber, input.label),
+            url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
+            exportStatus: "pending",
+            hasPassword: Boolean(input.password),
+          }
+          return Response.json({ notice: "Share link created.", link }, { status: 201 })
+        }),
+        http.patch(`/api${sharePath}/:shareId`, async ({ request }) => {
+          const input = (await request.json()) as { password: string | null }
+          changePassword(input)
+          link = { ...link!, hasPassword: input.password !== null }
+          return Response.json({ notice: "Password saved." })
+        }),
+      )
+      const router = await renderHubFlow(api, `${sharePath}?build=3`)
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /accessible to anyone with the link and password, including people outside your company/,
+      )
+      const password = screen.getByLabelText<HTMLInputElement>(/^Password/)
+      const generated = password.value
+      expect(generated).toMatch(/^[A-HJ-NP-Za-km-z2-9]{20}$/)
+      if (!passwordRequired) fireEvent.change(password, { target: { value: "" } })
+      fireEvent.change(screen.getByRole("textbox", { name: "Label" }), {
+        target: { value: "Partner review" },
+      })
+      await router.settle(() =>
+        fireEvent.click(screen.getByRole("button", { name: "Create share link" })),
+      )
+      expect(create).toHaveBeenCalledExactlyOnceWith({
+        label: "Partner review",
+        expiration: "seven_days",
+        buildNumber: 3,
+        ...(passwordRequired ? { password: generated } : {}),
+      })
+      // The next link gets a new generated password rather than reusing this one.
+      const createForm = screen.getByRole("button", { name: "Create share link" }).closest("form")!
+      const next = within(createForm).getByLabelText<HTMLInputElement>(/^Password/).value
+      expect(next).toMatch(/^[A-HJ-NP-Za-km-z2-9]{20}$/)
+      expect(next).not.toBe(generated)
+
+      link = { ...link!, exportStatus: "ready" }
+      await router.settle(() => router.navigate(`${sharePath}?build=3`))
+      const ready = screen.getByRole("heading", { name: "Partner review" }).closest("li")!
+      expect(ready).toHaveTextContent(passwordRequired ? "Password protected" : "No password")
+      fireEvent.click(
+        within(ready).getByText(passwordRequired ? "Change password" : "Add password"),
+      )
+      expect(
+        within(ready).queryByRole("button", { name: "Remove password" }),
+      ).not.toBeInTheDocument()
+      await router.settle(() =>
+        fireEvent.click(within(ready).getByRole("button", { name: "Save password" })),
+      )
+      const [saved] = changePassword.mock.lastCall as [{ password: string }]
+      expect(saved.password).toMatch(/^[A-HJ-NP-Za-km-z2-9]{20}$/)
+      const [replacement] = within(ready).getAllByLabelText<HTMLInputElement>(/^Password/)
+      expect(replacement!.value).not.toBe(saved.password)
+
+      // Only optional passwords can be removed again.
+      await router.settle(() => router.navigate(`${sharePath}?build=3`))
+      const protectedLink = screen.getByRole("heading", { name: "Partner review" }).closest("li")!
+      fireEvent.click(within(protectedLink).getByText("Change password"))
+      const remove = within(protectedLink).queryByRole("button", { name: "Remove password" })
+      if (passwordRequired) {
+        expect(remove).not.toBeInTheDocument()
+        return
+      }
+      await router.settle(() => fireEvent.click(remove!))
+      expect(changePassword).toHaveBeenLastCalledWith({ password: null })
+    },
+  )
+
+  it("asks the owner to add a password to a public link that needs one", async () => {
     const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
     const sharePath = `${path}/share-links`
-    const create = vi.fn()
-    const changePassword = vi.fn()
-    let link: ProductShareLink | undefined
     const api = stubHubFetch(
       ...authenticatedWorkspace([repository]),
       http.get(`/api${sharePath}`, () =>
         Response.json({
           resource: { repository, prototype, selectedBuild: { ...latest, previewUrl: null } },
-          links: link ? [link] : [],
+          links: [
+            {
+              ...linkRecord(prototype, 3, "Older review"),
+              url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
+              exportStatus: "ready",
+              hasPassword: false,
+            },
+          ],
           enabled: true,
           canManage: true,
           expirationOptions: ["seven_days"],
           backend: "export",
+          passwordRequired: true,
           selectedBuildShareable: true,
         }),
       ),
-      http.post(`/api${sharePath}`, async ({ request }) => {
-        const input = (await request.json()) as { label: string; buildNumber: number }
-        create(input)
-        link = {
-          ...linkRecord(prototype, input.buildNumber, input.label),
-          url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
-          exportStatus: "pending",
-          hasPassword: true,
-        }
-        return Response.json({ notice: "Share link created.", link }, { status: 201 })
-      }),
-      http.patch(`/api${sharePath}/:shareId`, async ({ request }) => {
-        changePassword(await request.json())
-        link = { ...link!, hasPassword: false }
-        return Response.json({ notice: "Password removed." })
-      }),
     )
-    const router = await renderHubFlow(api, `${sharePath}?build=3`)
+    await renderHubFlow(api, `${sharePath}?build=3`)
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Label" }), {
-      target: { value: "Partner review" },
-    })
-    fireEvent.change(screen.getByLabelText("Password (optional)"), {
-      target: { value: "correct horse battery" },
-    })
-    await router.settle(() =>
-      fireEvent.click(screen.getByRole("button", { name: "Create share link" })),
-    )
-    expect(create).toHaveBeenCalledExactlyOnceWith({
-      label: "Partner review",
-      expiration: "seven_days",
-      buildNumber: 3,
-      password: "correct horse battery",
-    })
-    const pending = (await screen.findByRole("heading", { name: "Partner review" })).closest("li")!
-    expect(within(pending).getByRole("status")).toHaveTextContent(/Preparing the public copy/)
-    expect(within(pending).queryByRole("link", { name: "Open" })).not.toBeInTheDocument()
-
-    link = { ...link!, exportStatus: "ready" }
-    await router.settle(() => router.navigate(`${sharePath}?build=3`))
-    const ready = screen.getByRole("heading", { name: "Partner review" }).closest("li")!
-    expect(within(ready).getByRole("link", { name: "Open" })).toHaveAttribute(
-      "href",
-      "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
-    )
-    expect(ready).toHaveTextContent("Password protected")
-    expect(ready).toHaveTextContent("Share this link, not the address shown after opening it.")
-    fireEvent.click(within(ready).getByText("Password"))
-    await router.settle(() =>
-      fireEvent.click(within(ready).getByRole("button", { name: "Remove password" })),
-    )
-    expect(changePassword).toHaveBeenCalledExactlyOnceWith({ password: null })
-    expect(await screen.findByText("Password removed.")).toBeVisible()
-
-    // Until the worker confirms a new password, the live link may still have none.
-    link = { ...link, exportStatus: "updating", hasPassword: true }
-    await router.settle(() => router.navigate(`${sharePath}?build=3`))
-    const updating = screen.getByRole("heading", { name: "Partner review" }).closest("li")!
-    expect(updating).not.toHaveTextContent("Password protected")
-    expect(within(updating).getByRole("status")).toHaveTextContent(/which may be no password/)
+    const row = screen.getByRole("heading", { name: "Older review" }).closest("li")!
+    expect(row).toHaveTextContent("Needs a password. This link doesn't open until you add one.")
+    expect(within(row).queryByRole("link", { name: "Open" })).not.toBeInTheDocument()
+    expect(within(row).getByText("Add password").closest("details")).toHaveAttribute("open")
+    expect(within(row).getByRole("button", { name: "Save password" })).toBeVisible()
   })
 
   it("explains that a Build the private prototype service cannot play can't be shared publicly", async () => {

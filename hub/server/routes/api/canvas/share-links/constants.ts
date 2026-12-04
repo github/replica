@@ -7,7 +7,8 @@ export const createBody = z.strictObject({
     build_number: z.number().int().positive().max(2_147_483_647),
     label: z.string(),
     expiration: z.enum(["one_day", "seven_days", "thirty_days"]),
-    password: z.string().max(1024).optional(),
+    // Hub checks the length, so an overlong password gets its stable error code.
+    password: z.string().optional(),
   }),
 })
 export const pageSize = 25

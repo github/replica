@@ -31,6 +31,10 @@ function readerOrigin(value, hubOrigin) {
   )
     return reader.origin
 }
+function sharePasswordRequirement(value) {
+  if (value == null || value === "required" || value === "optional") return value
+  fail(502, "Hub returned an invalid share-link password requirement.")
+}
 function publicShareUrl(value, id, origin, publicShareOrigin) {
   if (value === null) return null
   if (typeof value !== "string" || !URL.canParse(value))
@@ -234,6 +238,7 @@ export function createShareLinks(
         const origin = readerOrigin(prototype.publicShareOrigin, target.origin)
         if (origin === undefined) fail(502, "Hub returned an invalid public share origin.")
         target.publicShareOrigin = origin
+        sharePasswordRequirement(prototype.shareLinkPasswordRequirement)
         if (
           prototype.shareLinkExpirationOptions !== undefined &&
           (!Array.isArray(prototype.shareLinkExpirationOptions) ||
@@ -343,6 +348,7 @@ export function createShareLinks(
       )
         fail(502, "Hub returned an invalid share-link list.")
       const shareLinks = page.shareLinks.map((link) => projectLink(link, target))
+      const requirement = sharePasswordRequirement(page.shareLinkPasswordRequirement)
       const ids = listing?.ids ?? new Set()
       for (const link of shareLinks) {
         target.links.set(link.id, link)
@@ -358,7 +364,12 @@ export function createShareLinks(
         target.listing = undefined
         target.uncertain = false
       }
-      return { shareLinks, hasMore: page.hasMore, nextCursor: page.nextCursor }
+      return {
+        shareLinks,
+        hasMore: page.hasMore,
+        nextCursor: page.nextCursor,
+        ...(requirement === undefined ? {} : { shareLinkPasswordRequirement: requirement }),
+      }
     }
     if (action === "open") {
       const link = shareId(input.id) ? target.links.get(input.id) : undefined
@@ -386,6 +397,18 @@ export function createShareLinks(
       )
         fail(409, "The share link changed. Refresh links before opening it.")
       const destination = new URL(link.url)
+      if (
+        destination.origin !== target.origin &&
+        !latest.hasPassword &&
+        sharePasswordRequirement(prototype.shareLinkPasswordRequirement) === "required"
+      ) {
+        forgetAuthorization(target)
+        fail(
+          409,
+          "This link needs a password before it can open. Add one in Hub.",
+          "share_link_password_required",
+        )
+      }
       if (input.controlsQuery !== undefined) {
         if (destination.origin !== target.origin)
           fail(422, "Public export links do not include control settings.")
@@ -429,6 +452,8 @@ export function createShareLinks(
         !target.expirations.has(input.expiration)
       )
         fail(422, "Choose the displayed published Build, a label up to 100 bytes, and an expiry.")
+      if (input.password !== undefined && typeof input.password !== "string")
+        fail(422, "Enter a valid share-link password.")
       label = input.label.trim()
     } else {
       if (!toRevoke) fail(404, "Refresh the share-link list before deleting this link.")
@@ -452,6 +477,7 @@ export function createShareLinks(
                     build_number: target.buildNumber,
                     label,
                     expiration: input.expiration,
+                    ...(input.password ? { password: input.password } : {}),
                   },
                 },
               }

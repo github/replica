@@ -44,6 +44,8 @@ function sharingDependencies(): SharingMocks {
       activeLinkCount: 0,
     }),
     changeSettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
+    getPasswordRequirement: vi.fn().mockResolvedValue(null),
+    changePasswordRequirement: vi.fn(),
     listLinks: vi.fn().mockResolvedValue([]),
     createLink: vi.fn(),
     revokeLink: vi.fn(),

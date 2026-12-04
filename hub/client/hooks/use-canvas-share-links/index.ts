@@ -188,6 +188,24 @@ export function useShareLinks({
                 ...(cursor ? { cursor } : {}),
               })
               if (version !== generation.current || targetIdentity !== liveIdentity.current) return
+              const { shareLinkPasswordRequirement } = page
+              if (shareLinkPasswordRequirement !== undefined) {
+                setState((previous) => {
+                  const context = previous.context
+                  if (
+                    !context ||
+                    context.prototype.shareLinkPasswordRequirement === shareLinkPasswordRequirement
+                  )
+                    return previous
+                  return {
+                    ...previous,
+                    context: {
+                      ...context,
+                      prototype: { ...context.prototype, shareLinkPasswordRequirement },
+                    },
+                  }
+                })
+              }
               const observed = new Map(page.shareLinks.map((link) => [link.id, link]))
               for (const [id, link] of observed) links.set(id, link)
               cursor = page.nextCursor
@@ -287,7 +305,11 @@ export function useShareLinks({
   latestOpen.current = open
 
   const mutate = useCallback(
-    async (input: { label: string; expiration: string; buildNumber?: number } | { id: string }) => {
+    async (
+      input:
+        | { label: string; expiration: string; buildNumber?: number; password?: string }
+        | { id: string },
+    ) => {
       const snapshot = current.current
       if (
         inFlight.current ||
@@ -411,9 +433,18 @@ export function useShareLinks({
         })
       } catch (error) {
         if (version === generation.current) {
-          if (readerOriginChanged(error)) {
+          const needsPassword =
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "share_link_password_required"
+          if (needsPassword || readerOriginChanged(error)) {
             invalidatePublicLinks()
-            setState((previous) => ({ ...previous, notice: shareCopy.openAfterReaderChange }))
+            setState((previous) => ({
+              ...previous,
+              notice: needsPassword
+                ? shareCopy.passwordUnavailable
+                : shareCopy.openAfterReaderChange,
+            }))
             if (!inFlight.current) await refresh(snapshot.context)
             return
           }
@@ -487,8 +518,8 @@ export function useShareLinks({
       state.context.prototype.publicSharingEnabled !== false
         ? refresh()
         : open(),
-    create: (label: string, expiration: string) =>
-      mutate({ label, expiration, buildNumber: state.context?.prototype.build?.number }),
+    create: (label: string, expiration: string, password?: string) =>
+      mutate({ label, expiration, buildNumber: state.context?.prototype.build?.number, password }),
     remove: (id: string) => mutate({ id }),
     openLink,
     setControlPreference,
