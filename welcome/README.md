@@ -1,8 +1,8 @@
 # Replica Welcome
 
-A small local page that helps people start with Replica. It offers three paths and sends a step-by-step prompt to the agent you choose:
+A small local page that helps people start with Replica. It offers three paths. The first creates the prototype itself and hands off to an agent; the others send a step-by-step prompt to the agent you choose:
 
-1. **Create your design prototype app** follows [prototype repository setup](../docs/prototype-repository-setup.md) to copy a starter into a new local repository.
+1. **Create your design prototype app** asks a few setup questions, creates a local prototype repository from a starter, and hands off to an agent. See [Create a prototype](#create-a-prototype).
 2. **Run Hub locally** follows [Hub development](../hub/docs/development.md) to run Hub with local developer sign-in.
 3. **Deploy Hub to Azure** follows the [Azure installation](../infrastructure/README.md) guide and its install wizard.
 
@@ -18,6 +18,8 @@ npm start
 
 Running `npm start` in this folder works too. There are no dependencies to install. The server listens on `http://127.0.0.1:4310`, or the next free port, and opens your browser. Set `REPLICA_WELCOME_OPEN=0` or pass `--no-open` (for example, `npm start -- --no-open`) to skip opening the browser, and set `PORT` to choose another port. Run `npm test` in this folder for the automated checks.
 
+To try Welcome without cloning Replica, run `npx github:github/replica#<branch>`. npm downloads that branch and starts Welcome from its copy. Creating a prototype works from that copy, but the Hub steps still need a real checkout.
+
 ## Choose an agent
 
 Each step has an **Open in** button for your default agent. Its arrow lists the other agents and marks any not found on this computer. Choosing one opens the prompt there and makes it the default for every step. The page remembers the default in this browser. **Copy prompt** works with any agent, and **Preview prompt** shows the full text.
@@ -32,13 +34,32 @@ The first step not marked done is highlighted. **Mark as done** moves the highli
 
 On native Windows, the page can open the Copilot app; use **Copy prompt** for VS Code and Copilot CLI.
 
+## Create a prototype
+
+**Create prototype** opens a form. Every field has a default or can stay empty:
+
+- The starter, name, and a new folder inside your home folder (`~/Prototypes/<name>` by default).
+- The `/setup-skills` intake answers: design-system docs, component packages, source repository, tokens, MCP or CLI access, and product sources. An empty field is saved as a skipped answer.
+- Whether to install the named component packages. Only npm registry names with an optional version are accepted, at most 10.
+- The first page to build: a description, a reference URL, and up to five screenshots. With none, the agent suggests a few pages.
+
+Welcome then does the work that needs no agent, and shows each step's result:
+
+1. Runs [`scripts/create-prototype-repo.sh`](../scripts/create-prototype-repo.sh) from this checkout. The new repository has one local commit and no remote.
+2. Saves the answers to `.agents/context-sources.json` in the format `/setup-skills` reads, and the page brief and screenshots to `.agents/first-page/`.
+3. Runs `npm ci`, then `npm install --save` for the approved packages. A failed install doesn't stop the handoff; the agent fixes it first.
+
+When it finishes, step 1 is marked done and **Open in** starts the agent with a kickoff prompt. The agent verifies the preview, runs `/setup-skills` with the saved answers, asks whether to review the context drafts, and then builds the page. VS Code and Copilot CLI open the new folder directly. The Copilot app can't open a local folder from a link, so it gets a short prompt asking the agent to add the folder and start a session there, with manual steps as a fallback. **Copy prompt** copies the kickoff for any agent. The last result is saved in the ignored `welcome/.local/prototype.json`, and step 1's **Open prototype setup** button reopens it.
+
+The form's **Copy a step-by-step prompt instead** link keeps the agent-led path from [prototype repository setup](../docs/prototype-repository-setup.md), for native Windows or when you'd rather have an agent do every step.
+
 ## Checkouts and branches
 
 Welcome records the branch checked out when it starts, and each prompt bases new work on that branch. The agent fetches the branch's upstream and starts from it when the local branch is only behind. Prompts never stash, reset, discard, or commit existing changes, and never switch the current checkout's branch.
 
 | Action | Where the agent works |
 | --- | --- |
-| Create your design prototype app | The current checkout, fast-forwarded, when it's clean and on that branch. Otherwise, a temporary detached worktree that it removes afterward. The starter is copied to a new folder, so nothing is saved in either checkout. |
+| Create your design prototype app | The form copies the starter from this checkout as it is. The step-by-step prompt uses the current checkout, fast-forwarded, when it's clean and on that branch, and otherwise a temporary detached worktree that it removes afterward. Either way, the starter is copied to a new folder, so nothing is saved in either checkout. |
 | Run Hub locally | A new `hub-local` worktree beside the checkout. It keeps Hub's `.env`, local prototypes, and data, so the agent doesn't remove it. |
 | Deploy Hub to Azure | The current checkout when `infrastructure/.local/` already has saved installations. Otherwise, a new `hub-deploy` worktree. The wizard saves configuration and Terraform working files there, so it must be kept for as long as the installation exists. |
 
@@ -51,4 +72,5 @@ The page opens an agent only when you select an action. The server:
 - Listens on loopback only and rejects requests whose `Host` header isn't its own address, which blocks DNS rebinding.
 - Accepts launch requests only as JSON from its own origin, so other websites can't trigger them.
 - Builds every prompt and command itself. A request names only one of the listed actions and agents; nothing from the request reaches a shell.
+- Validates the setup form before running anything: a listed starter, a new folder inside your home folder and outside this checkout, registry package names only, `http` or `https` reference URLs, and screenshots checked by their file signature. Commands run without a shell, and only one setup runs at a time.
 - Serves a fixed list of files rather than mapping URLs to the filesystem.

@@ -1,0 +1,249 @@
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { after, test } from "node:test"
+import assert from "node:assert/strict"
+import { fileURLToPath } from "node:url"
+
+import {
+  ValidationError,
+  readStarters,
+  runPrototypeSetup,
+  validateSetupRequest,
+} from "../lib/create-prototype.mjs"
+import { defaultSystem } from "../lib/launch.mjs"
+import { createPrototypeKickoff } from "../lib/prompts.mjs"
+import { createWelcomeServer } from "../lib/server.mjs"
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
+const home = await realpath(await mkdtemp(path.join(os.tmpdir(), "welcome-home-")))
+after(() => rm(home, { recursive: true, force: true }))
+
+const starters = await readStarters(repoRoot)
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])
+const context = { repoRoot, home, starters, exists: defaultSystem.exists }
+
+function form(overrides = {}) {
+  return {
+    starter: "minimal",
+    name: "Checkout",
+    destination: "~/Prototypes/checkout",
+    installPackages: true,
+    intake: {
+      "design-system-docs": "https://primer.style/product",
+      "design-system-package": "@primer/react@37",
+      mcp: { method: "neither" },
+    },
+    page: {},
+    ...overrides,
+  }
+}
+
+// Stands in for the starter script and npm: records calls, creates the folder, fails on request.
+function fakeRunner(failOn) {
+  const calls = []
+  const run = async (command, args, { cwd }) => {
+    calls.push([command, ...args.map((arg) => arg.replace(repoRoot, "<repo>")), `in ${cwd}`])
+    if (failOn && `${command} ${args[0]}` === failOn) throw new Error("npm ERR! 403 Forbidden")
+    if (command === "bash") await mkdir(args.at(-1), { recursive: true })
+  }
+  return { run, calls }
+}
+
+async function rejection(promise) {
+  const error = await promise.then(
+    () => assert.fail("expected a validation error"),
+    (error) => error,
+  )
+  assert.ok(error instanceof ValidationError)
+  return error.field
+}
+
+test("the form can't create prototypes outside home, inside Replica, over a folder, or install arbitrary specs", async () => {
+  await mkdir(path.join(home, "taken"))
+  const fields = await Promise.all([
+    rejection(validateSetupRequest(form({ destination: "/tmp/elsewhere" }), context)),
+    rejection(validateSetupRequest(form({ destination: "~/../outside" }), context)),
+    rejection(validateSetupRequest(form({ destination: "~/taken" }), { ...context })),
+    rejection(
+      validateSetupRequest(form({ destination: path.join(repoRoot, "proto") }), {
+        ...context,
+        home: path.dirname(repoRoot),
+      }),
+    ),
+    rejection(
+      validateSetupRequest(
+        form({ intake: { "design-system-package": "git+https://evil.example/x.git" } }),
+        context,
+      ),
+    ),
+    rejection(
+      validateSetupRequest(
+        form({ page: { screenshots: [{ type: "image/png", data: "PHN2Zz4=" }] } }),
+        context,
+      ),
+    ),
+  ])
+
+  assert.deepEqual(fields, [
+    "destination",
+    "destination",
+    "destination",
+    "destination",
+    "intake.design-system-package",
+    "page.screenshots",
+  ])
+})
+
+test("unchecking install keeps the package answer but installs nothing", async () => {
+  const request = await validateSetupRequest(form({ installPackages: false }), context)
+  assert.deepEqual(request.packages, [])
+  assert.equal(request.intake["design-system-package"], "@primer/react@37")
+})
+
+test("setup creates the repo, saves answers and the brief, then installs without a shell", async () => {
+  const request = await validateSetupRequest(
+    form({
+      destination: "~/Prototypes/ok",
+      page: {
+        description: "The checkout page",
+        screenshots: [{ type: "image/png", data: PNG.toString("base64") }],
+      },
+    }),
+    context,
+  )
+  const { run, calls } = fakeRunner()
+  const result = await runPrototypeSetup(request, { repoRoot, run, update: () => {} })
+  const destination = path.join(home, "Prototypes", "ok")
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(calls, [
+    [
+      "bash",
+      "<repo>/scripts/create-prototype-repo.sh",
+      "--starter",
+      "minimal",
+      destination,
+      `in ${repoRoot}`,
+    ],
+    ["npm", "ci", `in ${destination}`],
+    ["npm", "install", "--save", "@primer/react@37", `in ${destination}`],
+  ])
+  const sources = JSON.parse(
+    await readFile(path.join(destination, ".agents", "context-sources.json"), "utf8"),
+  )
+  assert.deepEqual(Object.keys(sources.intake).sort(), [
+    "design-system-docs",
+    "design-system-package",
+    "design-system-repository",
+    "mcp",
+    "product",
+    "tokens",
+  ])
+  assert.equal(sources.intake.tokens.status, "skipped")
+  assert.deepEqual(sources.sources, [
+    {
+      id: "design-system-docs",
+      kind: "public-url",
+      location: "https://primer.style/product",
+      owner: "design-system",
+    },
+  ])
+  const brief = await readFile(path.join(destination, ".agents", "first-page", "brief.md"), "utf8")
+  assert.match(brief, /The checkout page[\s\S]*screenshot-1\.png/)
+})
+
+test("a failed npm ci skips the package install and still hands off to the agent", async () => {
+  const request = await validateSetupRequest(form({ destination: "~/Prototypes/offline" }), context)
+  const { run, calls } = fakeRunner("npm ci")
+  const result = await runPrototypeSetup(request, { repoRoot, run, update: () => {} })
+  const states = Object.fromEntries(result.steps.map(({ id, state }) => [id, state]))
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(states, {
+    create: "done",
+    answers: "done",
+    dependencies: "failed",
+    packages: "skipped",
+  })
+  assert.equal(calls.length, 2)
+  const kickoff = createPrototypeKickoff({ request, steps: result.steps })
+  assert.match(kickoff, /Install the starter's dependencies: FAILED \(npm ERR! 403 Forbidden\)/)
+  assert.match(kickoff, /Install exactly those packages without asking again/)
+})
+
+test("the kickoff verifies the preview, then writes context, then offers review, then builds", async () => {
+  const request = await validateSetupRequest(form({ destination: "~/Prototypes/order" }), context)
+  const kickoff = createPrototypeKickoff({
+    request,
+    steps: [{ id: "packages", label: "Install", state: "done" }],
+  })
+  const order = [
+    /check that this session's working folder is/,
+    /Canvas preflight/,
+    /Run \/setup-skills/,
+    /"Review the drafts now" or "Continue without review"/,
+    /Suggest two or three pages/,
+  ].map((pattern) => kickoff.search(pattern))
+
+  assert.ok(
+    order.every((index, i) => index > (order[i - 1] ?? -1)),
+    `out of order: ${order}`,
+  )
+  assert.match(kickoff, /Don't commit, push, create a GitHub repository, or connect Hub/)
+})
+
+test("the server runs setup once, then opens VS Code in the prototype and the Copilot app via a handoff", async () => {
+  const runs = []
+  const { run } = fakeRunner()
+  const server = createWelcomeServer({
+    repoRoot,
+    system: {
+      ...defaultSystem,
+      home,
+      platform: "darwin",
+      run: async (...call) => runs.push(call),
+      makeTempDir: async () => home,
+      writeFile: async () => {},
+      chmod: async () => {},
+    },
+    runner: run,
+    progressPath: path.join(home, "progress.json"),
+    prototypeRecord: path.join(home, "prototype.json"),
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  after(() => server.close())
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const post = (pathname, body) =>
+    fetch(`${origin}${pathname}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify(body),
+    })
+
+  const invalid = await post("/api/prototype", form({ starter: "nope" }))
+  assert.deepEqual([invalid.status, (await invalid.json()).field], [400, "starter"])
+
+  const started = await post("/api/prototype", form({ destination: "~/Prototypes/served" }))
+  assert.equal(started.status, 202)
+  let job
+  do {
+    job = (await (await fetch(`${origin}/api/prototype`)).json()).job
+  } while (job.status === "running")
+  assert.equal(job.status, "finished")
+  const progress = await (await fetch(`${origin}/api/progress`)).json()
+  assert.equal(progress.done["create-prototype"], true)
+
+  await post("/api/prototype/launch", { agent: "vscode" })
+  await post("/api/prototype/launch", { agent: "copilot-app" })
+  const destination = path.join(home, "Prototypes", "served")
+  const [code, codeArgs] = runs[0]
+  assert.deepEqual([path.basename(code), codeArgs], ["code", [destination]])
+  const appLink = runs.find(([command]) => command === "open")[1][0]
+  const prompt = new URL(appLink).searchParams.get("prompt")
+  assert.match(prompt, /add_repository/)
+  assert.match(prompt, new RegExp(`Kickoff prompt:[\\s\\S]*working folder is ${destination}`))
+
+  await rm(destination, { recursive: true })
+  assert.equal((await (await fetch(`${origin}/api/prototype`)).json()).job, null)
+})

@@ -1,5 +1,67 @@
 import path from "node:path"
 
+function describeStep(step) {
+  const detail = step.detail ? ` (${step.detail.split("\n").at(-1)})` : ""
+  const outcome = { done: "done", failed: "FAILED", skipped: "skipped", pending: "not run" }
+  return `- ${step.label}: ${outcome[step.state] ?? step.state}${detail}`
+}
+
+/**
+ * The prompt for the fresh session in the new prototype. Welcome already did the deterministic
+ * work, so the agent verifies, writes context, and builds, strictly in that order.
+ */
+export function createPrototypeKickoff({ request, steps }) {
+  const { destination, starter, packages, page } = request
+  const failed = steps.filter(({ state }) => state === "failed")
+  const hasBrief = Boolean(page.url || page.description || page.screenshots.length)
+  const packageNote = packages.length
+    ? steps.find(({ id }) => id === "packages")?.state === "done"
+      ? `I approved installing ${packages.join(", ")} in the form, and Welcome already installed them. Don't install them again; add the short usage section to \`AGENTS.md\`.`
+      : `I approved installing ${packages.join(", ")} in the form, but it didn't finish. Install exactly those packages without asking again, then add the short usage section to \`AGENTS.md\`.`
+    : "I didn't approve installing any design-system packages, so ask me before installing anything."
+
+  return `Continue setting up my Replica prototype. It must be in this folder: ${destination}
+
+Before anything else, check that this session's working folder is ${destination}. If it isn't, stop and tell me; don't change anything.
+
+Replica Welcome already did these steps without an agent:
+- Created this repository from the ${starter.name} starter: one local commit on \`main\`, no remote.
+${steps.map(describeStep).join("\n")}
+
+My setup answers are in \`.agents/context-sources.json\`. I gave them in Welcome's setup form, so they are my answers to the /setup-skills intake questions, including the ones I chose to skip. Don't ask them again.
+
+Do these in order. Finish each one before starting the next.
+
+1. Follow \`AGENTS.md\` and \`README.md\`.${failed.length ? " Fix the failed steps above first, and ask me before installing anything they didn't already cover." : ""} Ask me whether session startup reported any failures. Then complete the "Connect the Replica canvas" and "Canvas preflight" sections of \`REPLICA.md\`, start the app with the README scripts, open its URL in the Replica canvas, and confirm the page actually renders.
+2. Run /setup-skills as a plain setup with the saved answers. ${packageNote} Let it write the context drafts.
+3. When the drafts are ready, ask me to choose: "Review the drafts now" or "Continue without review". If I review, help me read them and apply only what I approve. If I continue, use the drafts as guidance without applying them, and remind me they're unreviewed.
+4. ${
+    hasBrief
+      ? "Build the page described in `.agents/first-page/brief.md`, using its reference page and screenshots."
+      : "I didn't describe a page yet. Suggest two or three pages that would show off my design system in this starter, each in one sentence, and build the one I pick."
+  } Use the design-system context and packages from the steps above, and show me the result in the Replica canvas.
+
+Don't commit, push, create a GitHub repository, or connect Hub unless I ask. Finish with what's verified, what's unreviewed, and what's next.`
+}
+
+/**
+ * The Copilot app can't open a local folder from a link, so a short session adds the folder
+ * and starts the kickoff session there with the app's own tools, or explains the clicks.
+ */
+export function createHandoffPrompt({ destination, kickoff }) {
+  return `Open my new Replica prototype in its own session. Don't do any setup work in this session.
+
+The prototype is a local folder: ${destination}
+
+1. If you have a tool that adds a local folder to the GitHub Copilot app, such as add_repository with a path, add ${destination}. Then, if you have a tool that creates a session in that folder, such as create_session with the returned project ID, start one in interactive mode with the kickoff prompt below, unchanged. Don't create sessions anywhere else.
+2. If those tools aren't available or fail, tell me exactly what failed, then give me the clicks: add the folder ${destination} in the Copilot app, start a new session in it, check that the session shows the folder's name, and paste the kickoff prompt below.
+3. The app will ask me whether to trust the folder's configuration. Only I decide that. Before I do, summarize what its startup in \`.github/github-app.yml\` will install.
+
+Kickoff prompt:
+
+${kickoff}`
+}
+
 /**
  * The getting-started actions, each with a kickoff prompt grounded in this checkout's guides.
  * Prompts name the checkout's absolute path so an agent can act without inheriting a workspace.
@@ -20,7 +82,8 @@ export function createActions({ repoRoot, baseBranch }) {
       id: "create-prototype",
       title: "Create your design prototype app",
       description:
-        "Copy a starter into a new local repository, run it, and preview it beside your Copilot conversation. No Hub needed.",
+        "Answer a few questions about your design system and the page you want. Replica creates the app, installs your packages, and hands off to an agent that sets up context and builds the page.",
+      form: true,
       prompt: `I'm new to Replica and want to create my own design prototype app. Help me set it up step by step.
 
 My Replica checkout is at: ${repoRoot}

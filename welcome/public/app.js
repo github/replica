@@ -226,7 +226,7 @@ function updateSteps() {
       renderTitle(item, state)
     }
 
-    for (const button of item.querySelectorAll(".split-button .button")) {
+    for (const button of item.querySelectorAll(".split-button .button, [data-setup]")) {
       button.classList.toggle("button--primary", state === "current")
       button.classList.toggle("button--secondary", state !== "current")
     }
@@ -402,6 +402,20 @@ function renderActions(actions) {
       item.dataset.title = action.title
       item.querySelector(".action__description").textContent = action.description
       item.querySelector("pre").textContent = action.prompt
+      if (action.form) {
+        // This step collects answers first; its prompt stays available from the dialog.
+        item.querySelector(".split-button").remove()
+        item.querySelector("[data-copy]").remove()
+        item.querySelector(".action__prompt").remove()
+        const setup = item.querySelector("[data-setup]")
+        setup.hidden = false
+        setup.addEventListener("click", () => openSetup(action))
+        item
+          .querySelector("[data-toggle-done]")
+          .addEventListener("click", () => setDone(action.id, !done.has(action.id)))
+        return item
+      }
+      item.querySelector("[data-setup]").remove()
       launchButton.addEventListener("click", () =>
         launch(action, defaultAgent, launchButton, message),
       )
@@ -421,6 +435,342 @@ function renderActions(actions) {
   updateLaunchLabels()
 }
 
+const setupDialog = document.querySelector("dialog.setup")
+const setupForm = setupDialog.querySelector('[data-view="form"]')
+const progressView = setupDialog.querySelector('[data-view="progress"]')
+const MAX_SCREENSHOTS = 5
+const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
+const PROTOTYPE_OPENED = {
+  "copilot-app":
+    "The Copilot app has a short prompt that adds your prototype folder and starts a session there. Review it, then send it.",
+  vscode: "VS Code is opening your prototype with the prompt in Copilot Chat.",
+  "copilot-cli": "A terminal is opening in your prototype with Copilot CLI and the prompt.",
+}
+const STEP_STATES = {
+  pending: "Waiting",
+  running: "Running…",
+  done: "Done",
+  failed: "Failed",
+  skipped: "Skipped",
+}
+// Server error fields name request properties; these are the form controls they belong to.
+const ERROR_FIELDS = {
+  "intake.mcp.method": "mcp",
+  "intake.mcp.details": "mcp-details",
+  "page.url": "page-url",
+  "page.description": "page-description",
+  "page.screenshots": "page-screenshots",
+}
+let setupStarters = []
+let setupAction = null
+let setupJob = null
+let pollTimer = null
+let destinationEdited = false
+
+function slug(name) {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "my-prototype"
+  )
+}
+
+function renderStarters() {
+  const container = setupForm.querySelector("[data-starters]")
+  if (container.childElementCount) return
+  container.replaceChildren(
+    ...setupStarters.map((starter, index) => {
+      const label = document.createElement("label")
+      label.className = "choice"
+      const input = document.createElement("input")
+      input.type = "radio"
+      input.name = "starter"
+      input.value = starter.id
+      input.checked =
+        starter.id === "minimal" ||
+        (index === 0 && !setupStarters.some(({ id }) => id === "minimal"))
+      const name = document.createElement("span")
+      name.className = "choice__name"
+      name.textContent = starter.name
+      const description = document.createElement("span")
+      description.className = "choice__description"
+      description.textContent = starter.description
+      label.append(input, name, description)
+      return label
+    }),
+  )
+}
+
+function showSetupError(view, text, field) {
+  const error = view.querySelector(".setup__error")
+  error.hidden = !text
+  error.textContent = text ?? ""
+  for (const invalid of view.querySelectorAll("[aria-invalid]"))
+    invalid.removeAttribute("aria-invalid")
+  const name = ERROR_FIELDS[field] ?? field?.replace(/^intake\./, "")
+  const control = name && view.querySelector(`[name="${CSS.escape(name)}"]`)
+  if (control) {
+    control.setAttribute("aria-invalid", "true")
+    control.focus()
+  } else if (text) {
+    error.scrollIntoView({ block: "nearest" })
+  }
+}
+
+function showView(view) {
+  setupForm.hidden = view !== setupForm
+  progressView.hidden = view !== progressView
+}
+
+async function openSetup(action) {
+  setupAction = action
+  renderStarters()
+  const name = setupForm.elements.name
+  if (!destinationEdited) setupForm.elements.destination.value = `~/Prototypes/${slug(name.value)}`
+  try {
+    const response = await fetch("/api/prototype")
+    setupJob = (await response.json()).job
+  } catch {
+    setupJob = null
+  }
+  if (setupJob) {
+    showView(progressView)
+    renderJob()
+  } else {
+    showView(setupForm)
+  }
+  setupDialog.showModal()
+  if (setupJob?.status === "running") pollJob()
+}
+
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve({ type: file.type, data: reader.result.split(",")[1] })
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+async function collectSetup() {
+  const form = setupForm.elements
+  const files = [...form["page-screenshots"].files]
+  if (files.length > MAX_SCREENSHOTS) {
+    throw { message: `Add at most ${MAX_SCREENSHOTS} screenshots.`, field: "page-screenshots" }
+  }
+  if (files.some(({ size }) => size > MAX_SCREENSHOT_BYTES)) {
+    throw { message: "Each screenshot must be 5 MB or smaller.", field: "page-screenshots" }
+  }
+  return {
+    starter: form.starter.value,
+    name: form.name.value,
+    destination: form.destination.value,
+    installPackages: form.installPackages.checked,
+    intake: {
+      "design-system-docs": form["design-system-docs"].value,
+      "design-system-package": form["design-system-package"].value,
+      "design-system-repository": form["design-system-repository"].value,
+      tokens: form.tokens.value,
+      mcp: { method: form.mcp.value, details: form["mcp-details"].value },
+      product: form.product.value,
+    },
+    page: {
+      url: form["page-url"].value,
+      description: form["page-description"].value,
+      screenshots: await Promise.all(files.map(readImage)),
+    },
+  }
+}
+
+async function submitSetup(event) {
+  event.preventDefault()
+  const submit = setupForm.querySelector('[type="submit"]')
+  submit.disabled = true
+  try {
+    const body = await collectSetup()
+    const response = await fetch("/api/prototype", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    const result = await response.json()
+    if (!response.ok) {
+      showSetupError(setupForm, result.error ?? "That didn't work.", result.field)
+      return
+    }
+    showSetupError(setupForm, null)
+    setupJob = result.job
+    showView(progressView)
+    renderJob()
+    progressView.querySelector("#progress-title").focus()
+    pollJob()
+  } catch (error) {
+    showSetupError(
+      setupForm,
+      error.message ??
+        "The Welcome server isn't responding. Check that `npm start` is still running.",
+      error.field,
+    )
+  } finally {
+    submit.disabled = false
+  }
+}
+
+function renderJob() {
+  const job = setupJob
+  progressView.querySelector("[data-steps]").replaceChildren(
+    ...job.steps.map((step) => {
+      const item = document.createElement("li")
+      item.className = "steps__item"
+      item.dataset.state = step.state
+      const label = document.createElement("span")
+      label.className = "steps__label"
+      label.textContent = step.label
+      const state = document.createElement("span")
+      state.className = "steps__state"
+      if (step.state === "done") state.innerHTML = CHECK_ICON
+      state.append(STEP_STATES[step.state] ?? step.state)
+      item.append(label, state)
+      if (step.detail) {
+        const detail = document.createElement("pre")
+        detail.className = "steps__detail"
+        detail.textContent = step.detail
+        item.append(detail)
+      }
+      return item
+    }),
+  )
+  const finished = job.status === "finished"
+  progressView.querySelector("#progress-title").textContent = finished
+    ? "Your prototype is ready"
+    : job.status === "failed"
+      ? "Setup stopped"
+      : "Setting up your prototype"
+  showSetupError(
+    progressView,
+    job.status === "failed"
+      ? (job.error ??
+          "Setup stopped. Check the failed step, change the form if needed, and try again.")
+      : null,
+  )
+  progressView.querySelector("[data-handoff]").hidden = !finished
+  progressView.querySelector("[data-launch-actions]").hidden = !finished
+  progressView.querySelector("[data-close-footer]").hidden = finished
+  progressView.querySelector("[data-destination]").textContent = job.destination
+  progressView.querySelector("[data-restart]").hidden = job.status !== "failed"
+  updateSetupButton()
+}
+
+// After a setup, step 1's button reopens its result so the agent handoff stays reachable.
+function updateSetupButton() {
+  const button = document.querySelector("[data-setup]")
+  if (button) button.textContent = setupJob ? "Open prototype setup" : "Create prototype"
+}
+
+function pollJob() {
+  clearTimeout(pollTimer)
+  pollTimer = setTimeout(async () => {
+    try {
+      const response = await fetch("/api/prototype")
+      setupJob = (await response.json()).job
+      renderJob()
+      if (setupJob.status === "running") return pollJob()
+      if (setupJob.status === "finished") await refreshProgress()
+    } catch {
+      if (setupDialog.open) pollJob()
+    }
+  }, 800)
+}
+
+async function launchPrototype(agent, button, message) {
+  button.disabled = true
+  setMessage(message, "info", "Opening…")
+  try {
+    const response = await fetch("/api/prototype/launch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agent }),
+    })
+    const result = await response.json()
+    if (response.ok) setMessage(message, "success", PROTOTYPE_OPENED[agent])
+    else {
+      const fallback = result.fallbackUrl
+        ? { href: result.fallbackUrl, label: "Open with the web launcher" }
+        : null
+      setMessage(message, "error", result.error ?? "That didn't open.", fallback)
+    }
+  } catch {
+    setMessage(
+      message,
+      "error",
+      "The Welcome server isn't responding. Check that `npm start` is still running.",
+    )
+  } finally {
+    button.disabled = false
+  }
+}
+
+async function copyText(text, message, success) {
+  try {
+    await navigator.clipboard.writeText(text)
+    setMessage(message, "success", success)
+  } catch {
+    setMessage(message, "error", "Couldn't copy automatically. Your browser blocked the clipboard.")
+  }
+}
+
+function wireSetup() {
+  const form = setupForm.elements
+  form.name.addEventListener("input", () => {
+    if (!destinationEdited) form.destination.value = `~/Prototypes/${slug(form.name.value)}`
+  })
+  form.destination.addEventListener("input", () => (destinationEdited = true))
+  for (const radio of form.mcp) {
+    radio.addEventListener("change", () => {
+      setupForm.querySelector("[data-mcp-details]").hidden = form.mcp.value === "neither"
+    })
+  }
+  setupForm.addEventListener("submit", submitSetup)
+  for (const close of setupDialog.querySelectorAll("[data-close]")) {
+    close.addEventListener("click", () => setupDialog.close())
+  }
+  setupDialog.addEventListener("close", () => clearTimeout(pollTimer))
+  setupForm
+    .querySelector("[data-guided]")
+    .addEventListener("click", (event) =>
+      copyText(
+        setupAction.prompt,
+        setupForm.querySelector(".setup__message"),
+        "Step-by-step prompt copied. Paste it into an agent session in your Replica checkout.",
+      ).then(() => event.target.blur?.()),
+    )
+  progressView.querySelector("[data-restart]").addEventListener("click", () => {
+    showView(setupForm)
+    setupForm.elements.name.focus()
+  })
+
+  const handoff = progressView.querySelector("[data-launch-actions]")
+  const message = progressView.querySelector("[data-launch-message]")
+  const launchButton = handoff.querySelector("[data-launch]")
+  launchButton.addEventListener("click", () => launchPrototype(defaultAgent, launchButton, message))
+  wireMenu(handoff, (agent) => {
+    setDefaultAgent(agent)
+    launchPrototype(agent, launchButton, message)
+  })
+  handoff
+    .querySelector("[data-copy-kickoff]")
+    .addEventListener("click", () =>
+      copyText(
+        setupJob.kickoff,
+        message,
+        "Prompt copied. Paste it into an agent session opened in your prototype folder.",
+      ),
+    )
+}
+
+wireSetup()
+
 document.addEventListener("click", (event) => {
   for (const menu of document.querySelectorAll(".menu:not([hidden])")) {
     if (!menu.parentElement.contains(event.target)) closeMenu(menu.previousElementSibling, menu)
@@ -430,10 +780,16 @@ document.addEventListener("click", (event) => {
 try {
   const response = await fetch("/api/state")
   if (!response.ok) throw new Error(`The server answered ${response.status}.`)
-  const { actions, agents } = await response.json()
+  const { actions, agents, starters } = await response.json()
   detected = agents
+  setupStarters = starters
   chooseInitialAgent(agents)
   renderActions(actions)
+  setupJob = await fetch("/api/prototype")
+    .then((response) => response.json())
+    .then(({ job }) => job)
+    .catch(() => null)
+  updateSetupButton()
   await refreshProgress()
   setInterval(() => {
     if (document.visibilityState === "visible") refreshProgress()
