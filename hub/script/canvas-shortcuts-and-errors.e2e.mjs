@@ -24,6 +24,13 @@ const prototypeHtml = `<!doctype html>
     </dialog>
     <button id="more" onclick="toggleMenu()">More</button>
     <script>
+      window.addEventListener("message", ({ source, data }) => {
+        if (
+          source === window.parent &&
+          data?.type === "replica:canvas:request-ready" &&
+          typeof data.commentShortcut === "boolean"
+        ) document.documentElement.dataset.commentShortcut = String(data.commentShortcut)
+      })
       function toggleMenu() {
         const current = document.getElementById("project-menu")
         if (current) return current.remove()
@@ -192,18 +199,21 @@ describe("Canvas keyboard shortcuts", () => {
       await ui.sidebar.waitFor({ state: "hidden" })
 
       setPhase("S toggles Pick & polish selection")
+      const commentShortcutReady = canvas.preview.locator('html[data-comment-shortcut="true"]')
+      if (origin === "preview") await commentShortcutReady.waitFor()
       await press(origin, "s")
       await expect.poll(() => ui.pick.getAttribute("aria-pressed")).toBe("true")
       // Source capture finishes before the preview starts selecting.
       await canvas.preview.locator("[data-replica-canvas-bridge]").first().waitFor()
+      if (origin === "preview")
+        await canvas.preview.locator('html[data-comment-shortcut="false"]').waitFor()
       await press(origin, "s")
       await expect.poll(() => ui.pick.getAttribute("aria-pressed")).toBe("false")
 
       if (origin === "preview") {
         setPhase("switch from Pick & polish to comments inside the preview")
         await expect.poll(() => ui.addComment.isEnabled()).toBe(true)
-        // The toolbar updates before the preview receives the restored shortcut.
-        await canvas.settle()
+        await commentShortcutReady.waitFor()
         await press(origin, "c")
         await ui.cancelComment.waitFor()
         setPhase("Escape cancels selection inside the preview")
