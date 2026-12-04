@@ -29,6 +29,7 @@ export async function runWizard({
   session: originalSession,
   entryAction = originalSession?.draft ? "resume" : existing ? "update" : "create",
   signal,
+  imageBuild,
 }: {
   ui: WizardUI
   run: RunCommand
@@ -39,6 +40,7 @@ export async function runWizard({
   session?: WizardSession
   entryAction?: "create" | "update" | "resume"
   signal?: AbortSignal
+  imageBuild?: "registry" | "local"
 }): Promise<string> {
   signal?.throwIfAborted()
   if (existing) existing = parseConfig(existing)
@@ -193,6 +195,7 @@ export async function runWizard({
     ui,
     availability,
     ...(signal && { signal }),
+    ...(imageBuild && { imageBuild }),
     async saveNpmRegistry(registry) {
       await session?.answer("useProxy", true)
       await session?.answer("npmRegistry", registry)

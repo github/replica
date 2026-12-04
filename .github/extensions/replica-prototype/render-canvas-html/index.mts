@@ -25,6 +25,7 @@ export function renderCanvasHtml(input: CanvasPreview | BrowserPreview, token?: 
           token,
           monitorPrototype: input.monitorPrototype === true,
           pickAndPolish: true,
+          slowIdleNotesPolling: process.platform === "win32",
           ...(input.improvementThreadsSample ? { improvementThreadsSample: true } : {}),
         },
   ).replaceAll("<", "\\u003c")

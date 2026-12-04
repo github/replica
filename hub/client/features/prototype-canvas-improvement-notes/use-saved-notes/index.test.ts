@@ -3,7 +3,112 @@ import { describe, expect, it, vi } from "vitest"
 
 import { useSavedNotes } from "."
 
+function stubNotesFetch(readState: () => unknown) {
+  const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(Response.json(readState())))
+  vi.stubGlobal("fetch", fetch)
+  return () =>
+    fetch.mock.calls.filter(
+      ([path, options]) =>
+        path === "/api/improvement-notes" && (options?.method ?? "GET") === "GET",
+    ).length
+}
+
 describe("useSavedNotes()", () => {
+  it.each([
+    { mode: "default", options: undefined, interval: 3000 },
+    { mode: "Windows", options: { slowIdlePolling: true, notesVisible: true }, interval: 30_000 },
+  ])(
+    "loads empty Notes immediately and polls at the $mode cadence",
+    async ({ options, interval }) => {
+      vi.useFakeTimers()
+      const state = {
+        identity: "notes",
+        revision: 1,
+        notes: [],
+        syncError: null,
+        activeBatch: null,
+      }
+      const reads = stubNotesFetch(() => state)
+      const view = renderHook(() => useSavedNotes("local", options))
+      try {
+        await act(() => vi.advanceTimersByTimeAsync(0))
+        expect(view.result.current.state).toEqual(state)
+        expect(reads()).toBe(1)
+
+        await act(() => vi.advanceTimersByTimeAsync(interval - 1))
+        expect(reads()).toBe(1)
+        await act(() => vi.advanceTimersByTimeAsync(1))
+        expect(reads()).toBe(2)
+        await act(() => vi.advanceTimersByTimeAsync(interval))
+        expect(reads()).toBe(3)
+      } finally {
+        view.unmount()
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it("polls hidden Notes quickly during a batch and slows until Notes are shown again", async () => {
+    vi.useFakeTimers()
+    let state: NonNullable<ReturnType<typeof useSavedNotes>["state"]> = {
+      identity: "notes",
+      revision: 1,
+      notes: [
+        {
+          id: 1,
+          localId: "original",
+          revision: 1,
+          kind: "improvement_note",
+          author: "local",
+          body: "Polish the save button",
+          route: "/",
+          target: "Save",
+          selector: "#save",
+          rect: { x: 1, y: 1, width: 10, height: 10 },
+          thread: { originalStatus: "sent", messages: [] },
+          status: "sent",
+          sync: "synced",
+        },
+      ],
+      syncError: null,
+      activeBatch: "batch",
+    }
+    const reads = stubNotesFetch(() => state)
+    const view = renderHook(
+      ({ notesVisible }) => useSavedNotes("local", { slowIdlePolling: true, notesVisible }),
+      { initialProps: { notesVisible: false } },
+    )
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(1)
+
+      state = { ...state, revision: 2, activeBatch: null }
+      await act(() => vi.advanceTimersByTimeAsync(2999))
+      expect(reads()).toBe(1)
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(reads()).toBe(2)
+      expect(view.result.current.state?.activeBatch).toBeNull()
+
+      await act(() => vi.advanceTimersByTimeAsync(29_999))
+      expect(reads()).toBe(2)
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(reads()).toBe(3)
+
+      view.rerender({ notesVisible: true })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(3)
+      state = { ...state, identity: "other-branch", revision: 1, notes: [] }
+      await act(() => vi.advanceTimersByTimeAsync(2999))
+      expect(reads()).toBe(3)
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(reads()).toBe(4)
+      expect(view.result.current.state).toEqual(state)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("does not expand a queued Fix all snapshot when sync discovers new open work", async () => {
     vi.useFakeTimers()
     const state = { identity: "notes", revision: 1, notes: [], syncError: null, activeBatch: null }

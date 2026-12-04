@@ -18,9 +18,11 @@ The extension uses version `1` of `/api/canvas`. It keeps the device, access, an
 
 The extension reuses an approved connection when you reopen the same repository and Hub on this device. On macOS and Linux, the credential directory and files must keep their owner-only permissions.
 
-On Windows, the default store is `%USERPROFILE%\.config\replica\canvas`. It must be on a fixed local drive with Windows access controls. Your account needs one allow rule on the directory that new files and subdirectories both inherit. Only your account, SYSTEM, and local Administrators may own or have allow rules on the directory and credential files.
+On Windows, Canvas credential storage is intended for a private local user profile on a personal PC. The permission checks protect against access by other ordinary Windows accounts, not programs running as your account.
 
-The extension refuses network paths, redirects such as junctions, and parent directories that allow other accounts to replace the store. Separate file and folder rules do not count as a combined rule. Inheritance for SYSTEM or Administrators does not replace the rule for your account, and the store directory does not support `CREATOR OWNER` allow rules. If the extension cannot verify the storage, it stops rather than changing permissions.
+The default store is `%USERPROFILE%\.config\replica\canvas`. It must be on a fixed local drive with Windows access controls. Your account needs one allow rule on the directory that new files and subdirectories both inherit. Only your account, SYSTEM, and local Administrators may own or have allow rules on the directory and credential files.
+
+The extension refuses network paths, redirects such as junctions, and parent directories that allow other accounts to replace the store. Separate file and folder rules do not count as a combined rule. Inheritance for SYSTEM or Administrators does not replace the rule for your account, and the store directory does not support `CREATOR OWNER` allow rules. Other layouts can be private too, but Canvas refuses to read or save credentials when storage fails these checks. It does not change permissions.
 
 Refresh tokens rotate on every renewal:
 
@@ -79,7 +81,9 @@ The open share page refreshes every five seconds while an export is pending, upd
 
 Users can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
 
-Notes are saved privately on the user's device. Sending them to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
+Notes are saved privately on the user's device. On Windows, the Notes folder follows the same [local drive and access rules as Canvas credentials](#connect-and-revoke). Sending notes to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
+
+On Windows, Canvas polls for Notes every 30 seconds when no saved notes are showing and no batch is active. Visible saved notes and active batches keep the regular three-second refresh. Every read still checks storage permissions.
 
 Hub keeps a backup of each note under `/api/canvas/repositories/:repositoryId/prototypes/:prototypeId/improvement_notes`:
 

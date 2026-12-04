@@ -6,11 +6,19 @@ import { createServer } from "node:http"
 import path from "node:path"
 import { it } from "node:test"
 
+import { createWindowsTestDirectory } from "../private-store/windows-test-directory.mjs"
 import { createHubClient } from "./index.mjs"
 
-it("keeps an approval readable when Hub omits its refresh token with null", async () => {
+async function createWorkspace(t) {
+  if (process.platform === "win32") return (await createWindowsTestDirectory(t)).directory
   const workspace = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
   await mkdir(workspace, { recursive: true })
+  t.after(() => rm(workspace, { recursive: true, force: true }))
+  return workspace
+}
+
+it("keeps an approval readable when Hub omits its refresh token with null", async (t) => {
+  const workspace = await createWorkspace(t)
   execFileSync("git", ["init", "-b", "prototype/new", workspace], { stdio: "ignore" })
   execFileSync("git", [
     "-C",
@@ -65,13 +73,11 @@ it("keeps an approval readable when Hub omits its refresh token with null", asyn
     assert.equal(polls, 1)
   } finally {
     await new Promise((resolve) => server.close(resolve))
-    await rm(workspace, { recursive: true, force: true })
   }
 })
 
-it("shares approval, serializes refresh, recovers lost responses and stops after revocation", async () => {
-  const workspace = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
-  await mkdir(workspace, { recursive: true })
+it("shares approval, serializes refresh, recovers lost responses and stops after revocation", async (t) => {
+  const workspace = await createWorkspace(t)
   execFileSync("git", ["init", "-b", "prototype/new", workspace], {
     stdio: "ignore",
   })
@@ -262,6 +268,5 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     await assert.rejects(readFile(file), { code: "ENOENT" })
   } finally {
     await new Promise((resolve) => server.close(resolve))
-    await rm(workspace, { recursive: true, force: true })
   }
 })
