@@ -207,18 +207,14 @@ describe("ImprovementThreads()", () => {
         retryStatus: secondStatus,
         originalPending: false,
       }
-      let finishRetry: (value: boolean) => void = () => {
-        throw new Error("The selected notes were not retried.")
-      }
+      let finishRetry: (value: boolean) => void
+      const retry = new Promise<boolean>((resolve) => {
+        finishRetry = resolve
+      })
       const onRetrySelected = vi
         .fn<(items: ImprovementThread[]) => Promise<boolean>>()
         .mockResolvedValueOnce(false)
-        .mockImplementationOnce(
-          () =>
-            new Promise<boolean>((resolve) => {
-              finishRetry = resolve
-            }),
-        )
+        .mockReturnValueOnce(retry)
       const onRetry = vi.fn().mockResolvedValue(true)
       render(
         <ImprovementThreads
@@ -257,7 +253,10 @@ describe("ImprovementThreads()", () => {
         fireEvent.click(screen.getByRole("menuitem", { name: action }))
         const filter = screen.getByRole("button", { name: filterButton })
         if (firstStatus === "sent") act(() => filter.focus())
-        await act(async () => finishRetry(true))
+        await act(() => {
+          finishRetry(true)
+          return retry
+        })
         await waitFor(() =>
           expect(screen.queryByRole("region", { name: copy.selection })).not.toBeInTheDocument(),
         )
