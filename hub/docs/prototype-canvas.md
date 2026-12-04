@@ -206,6 +206,6 @@ npm ci --ignore-scripts --omit=dev --prefix ../actions/build
 DOTENV_CONFIG_PATH=/dev/null npm run canvas:e2e
 ```
 
-The test uses Playwright's Chromium unless `REPLICA_CHROMIUM_PATH` is set. It enables Chromium's sandbox by default. Set `REPLICA_CHROMIUM_NO_SANDBOX=1` only in an isolated test environment that cannot run the sandbox. Hub CI runs the test in the Controls and extension tests job when a pull request changes Canvas inputs.
+The test uses Playwright's Chromium unless `REPLICA_CHROMIUM_PATH` is set. It enables Chromium's sandbox by default. Set `REPLICA_CHROMIUM_NO_SANDBOX=1` only in an isolated test environment that cannot run the sandbox. Hub CI runs the test in the Controls and extension tests job when a pull request changes Canvas inputs. On a GitHub-hosted runner, the loopback fixture suite may retry startup without the sandbox if Chromium reports that its sandbox is unavailable. Other startup failures stop the test.
 
 Keep generated files with the source changes that produced them. Follow the [Storybook coverage and screenshot requirements](storybook.md#ui-changes-and-pull-request-evidence) when the interface changes.

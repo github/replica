@@ -40,6 +40,31 @@ function sanitize(message) {
   return String(message).replace(/https?:\/\/\S+/g, "[local resource]")
 }
 
+async function launchChromium() {
+  const options = {
+    executablePath: process.env.REPLICA_CHROMIUM_PATH || undefined,
+    chromiumSandbox: process.env.REPLICA_CHROMIUM_NO_SANDBOX !== "1",
+  }
+  try {
+    return await chromium.launch(options)
+  } catch (error) {
+    if (
+      !options.chromiumSandbox ||
+      process.platform !== "linux" ||
+      process.env.REPLICA_CHROMIUM_ALLOW_UNSANDBOXED_FALLBACK !== "1" ||
+      !(error instanceof Error) ||
+      !/No usable sandbox!|Failed to move to new namespace:[^\r\n]*Operation not permitted/.test(
+        error.message,
+      )
+    )
+      throw error
+    console.warn(
+      "Chromium sandbox unavailable on the hosted runner. Retrying the isolated Canvas browser test without it.",
+    )
+    return chromium.launch({ ...options, chromiumSandbox: false })
+  }
+}
+
 /**
  * Runs the real packaged Canvas server against a static prototype page in Chromium.
  * Diagnostics are sanitized because Playwright errors can include capability URLs.
@@ -62,10 +87,7 @@ export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/
     await new Promise((resolve) => prototype.listen(0, "127.0.0.1", resolve))
     const address = prototype.address()
     assert.ok(address && typeof address === "object")
-    browser = await chromium.launch({
-      executablePath: process.env.REPLICA_CHROMIUM_PATH || undefined,
-      chromiumSandbox: process.env.REPLICA_CHROMIUM_NO_SANDBOX !== "1",
-    })
+    browser = await launchChromium()
     await withRepository(async (workspace) => {
       const context = await createCanvasContext({
         prototypeUrl: `http://127.0.0.1:${address.port}${route}`,

@@ -148,6 +148,7 @@ jobs:
         run: npm run canvas:e2e
         env:
           DOTENV_CONFIG_PATH: /dev/null
+          REPLICA_CHROMIUM_ALLOW_UNSANDBOXED_FALLBACK: ${{ runner.environment == 'github-hosted' && '1' || '0' }}
       - if: env.RUN_CHECKS == 'true'
         run: npm run controls:assets:check
       - if: env.RUN_CHECKS == 'true'
