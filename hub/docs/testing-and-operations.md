@@ -114,7 +114,10 @@ npm run controls:assets:check
 npm run controls:test
 npm run extension:assets:check
 npm run extension:test
+npm run canvas:e2e
 ```
+
+`npm run canvas:e2e` needs the build action's Playwright Chromium; see [the prototype canvas guide](prototype-canvas.md#contributor-workflow).
 
 Schema changes require `npm run controls:schema:generate`. Source changes that affect generated assets require `npm run controls:build` and `npm run extension:build`, followed by the freshness checks.
 

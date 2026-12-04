@@ -145,6 +145,10 @@ jobs:
           export REPLICA_CHROMIUM_PATH
           npm run extension:test
       - if: env.RUN_CHECKS == 'true'
+        run: npm run canvas:e2e
+        env:
+          DOTENV_CONFIG_PATH: /dev/null
+      - if: env.RUN_CHECKS == 'true'
         run: npm run controls:assets:check
       - if: env.RUN_CHECKS == 'true'
         run: npm run controls:schema:check

@@ -198,4 +198,14 @@ npm run extension:assets:check
 
 Browser integration tests use `/usr/bin/chromium` when available. Set `REPLICA_CHROMIUM_PATH` to use another installed executable. CI installs Chromium through the build action's pinned Playwright dependency.
 
+`npm run canvas:e2e` opens the packaged Canvas in Chromium against a static prototype page. It checks the Pick & polish renderer flow, then presses every Canvas shortcut on the Canvas and inside the preview: C, Shift+C, O, S, and Escape. It also checks that shortcuts are ignored while typing or while a dialog or menu is open. A fake Hub forces comment loading and saving failures and checks that each shows one alert. The test uses the committed Canvas assets, so run `npm run extension:build` first after changing Canvas source. Install the build action's dependencies and Chromium once:
+
+```sh
+npm ci --ignore-scripts --omit=dev --prefix ../actions/build
+../actions/build/node_modules/.bin/playwright install chromium
+DOTENV_CONFIG_PATH=/dev/null npm run canvas:e2e
+```
+
+The test uses Playwright's Chromium unless `REPLICA_CHROMIUM_PATH` is set. Hub CI runs it in the Controls and extension tests job when a pull request changes Canvas inputs.
+
 Keep generated files with the source changes that produced them. Follow the [Storybook coverage and screenshot requirements](storybook.md#ui-changes-and-pull-request-evidence) when the interface changes.

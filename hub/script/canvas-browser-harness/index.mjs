@@ -1,0 +1,141 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtemp, realpath, rm } from "node:fs/promises"
+import { createServer } from "node:http"
+import { tmpdir } from "node:os"
+import path from "node:path"
+
+import { chromium } from "../../../actions/build/node_modules/playwright/index.mjs"
+import { startCanvasServer } from "../../../.github/extensions/replica-prototype/start-canvas-server/index.mjs"
+import { createCanvasContext } from "../../../.github/extensions/replica-prototype/create-canvas-context/index.mjs"
+
+async function withRepository(run) {
+  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), "replica-canvas-e2e-")))
+  try {
+    execFileSync("git", ["init", "-q", "-b", "prototype"], { cwd: workspace })
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "Fixture",
+      ],
+      { cwd: workspace },
+    )
+    await run(workspace)
+  } finally {
+    // Source capture can still be finishing writes after the Canvas server closes.
+    await rm(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+}
+
+function sanitize(message) {
+  return String(message).replace(/https?:\/\/\S+/g, "[local resource]")
+}
+
+/**
+ * Runs the real packaged Canvas server against a static prototype page in Chromium.
+ * Diagnostics are sanitized because Playwright errors can include capability URLs.
+ */
+export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/" }, run) {
+  const prototype = createServer((request, response) => {
+    if (request.url === "/controls.replica.json") {
+      response.writeHead(404).end()
+      return
+    }
+    response.writeHead(200, { "Content-Type": "text/html" })
+    response.end(prototypeHtml)
+  })
+  let browser
+  let phase = "startup"
+  const errors = []
+  const failedAssets = []
+
+  try {
+    await new Promise((resolve) => prototype.listen(0, "127.0.0.1", resolve))
+    const address = prototype.address()
+    assert.ok(address && typeof address === "object")
+    browser = await chromium.launch({
+      executablePath: process.env.REPLICA_CHROMIUM_PATH || undefined,
+      args: ["--no-sandbox"],
+    })
+    await withRepository(async (workspace) => {
+      const context = await createCanvasContext({
+        prototypeUrl: `http://127.0.0.1:${address.port}${route}`,
+        name,
+        sessionId: name.toLowerCase().replaceAll(" ", "-"),
+        repository: "github/replica",
+        branch: "prototype",
+        repositoryPath: workspace,
+        sessionWorkspacePath: workspace,
+      })
+      const dispatched = []
+      const session = { send: async (message) => dispatched.push(message) }
+      const directory = path.join(context.sessionWorkspacePath, "notes")
+      const canvas = await startCanvasServer(context, session, {
+        improvementNotesDirectory: directory,
+        hubOptions: { directory: path.join(context.sessionWorkspacePath, "credentials") },
+      })
+      const pages = []
+      async function openPage() {
+        const page = await browser.newPage()
+        pages.push(page)
+        page.on("pageerror", (error) => errors.push(sanitize(error.message)))
+        page.on("response", (response) => {
+          const url = new URL(response.url())
+          if (url.pathname.startsWith("/assets/") && response.status() !== 200)
+            failedAssets.push({ asset: path.basename(url.pathname), status: response.status() })
+        })
+        page.on("requestfailed", (request) => {
+          const url = new URL(request.url())
+          if (url.pathname.startsWith("/assets/"))
+            failedAssets.push({ asset: path.basename(url.pathname), error: "request failed" })
+        })
+        return page
+      }
+      try {
+        await run({
+          canvas,
+          context,
+          session,
+          dispatched,
+          directory,
+          openPage,
+          setPhase: (next) => (phase = next),
+        })
+        assert.deepEqual(errors, [])
+        assert.deepEqual(failedAssets, [])
+      } finally {
+        for (const page of pages) await page.close()
+        await canvas.close()
+      }
+    })
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        phase,
+        reason: sanitize(String(error?.message).split("\n")[0]),
+        source: error?.stack?.match(
+          /(?:check-prototype-canvas-\w+\.mjs|[\w-]+\.e2e\.mjs):\d+:\d+/,
+        )?.[0],
+        runtimeErrors: errors,
+        failedAssets,
+      }),
+    )
+    // eslint-disable-next-line preserve-caught-error -- Playwright errors may include private capability URLs.
+    throw new Error(`${label} failed; see sanitized diagnostics above.`)
+  } finally {
+    await browser?.close()
+    if (prototype.listening)
+      await new Promise((resolve, reject) =>
+        prototype.close((error) => (error ? reject(error) : resolve())),
+      )
+  }
+}

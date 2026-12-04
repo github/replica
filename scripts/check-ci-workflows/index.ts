@@ -185,6 +185,7 @@ export function checkWorkflows(root: string): void {
   for (const command of [
     "controls:test",
     "extension:test",
+    "canvas:e2e",
     "controls:assets:check",
     "extension:assets:check",
   ]) {
