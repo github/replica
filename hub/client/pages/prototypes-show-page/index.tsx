@@ -155,6 +155,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       externalAddress = address
     }
   }
+  const openAddress = externalAddress
   if (!isolatedPreview) {
     address = viewerUrl ?? address
     externalAddress = viewerUrl ?? externalAddress
@@ -402,6 +403,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                 <PrototypePreview
                   address={address}
                   externalAddress={externalAddress}
+                  openAddress={openAddress}
                   copy={data}
                   iframeRef={iframeRef}
                   previewUrl={data.selectedBuild.previewUrl}
