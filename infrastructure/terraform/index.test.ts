@@ -191,6 +191,107 @@ async function scenario({
 }
 
 describe("Terraform module", () => {
+  // Resolves when the module reports each lock retry, so the fake clock advances only once the delay is waiting.
+  const lockRetries = (ui: InstallerUI) => {
+    let waiting = Promise.withResolvers<void>()
+    ui.status = vi.fn((message: string) => {
+      if (message.includes("could not take the state lock")) waiting.resolve()
+    })
+    return async (milliseconds: number) => {
+      await waiting.promise
+      waiting = Promise.withResolvers<void>()
+      await vi.advanceTimersByTimeAsync(milliseconds)
+    }
+  }
+  const lockFailure = (cause: string) =>
+    new CommandExecutionError(
+      "Apply Terraform changes failed (exit code 1).",
+      false,
+      1,
+      `\u2577\n\u2502 Error: Error acquiring the state lock\n\u2502 \n\u2502 Error message: 2 errors occurred:\n\u2502 \t* ${cause}\n\u2502 \t* blob metadata "terraformlockid" was empty\n\u2575`,
+    )
+
+  it.each(["plan", "apply"] as const)(
+    "runs %s again with the same saved plan when state storage reset the lock request",
+    async (operation) => {
+      fakeRetryTimers()
+      const test = await scenario({
+        preapproved: true,
+        failure: operation,
+        failureCount: 1,
+        error: lockFailure(
+          'Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": HTTP response was nil; connection may have been reset',
+        ),
+      })
+
+      const retried = lockRetries(test.ui)
+      const applying = test.module.apply(path.join(test.directory, "installation.tfvars"))
+      await retried(10_000)
+      await applying
+
+      expect(test.events).toEqual(
+        operation === "plan" ? ["plan", "plan", "show", "apply"] : ["plan", "show", "apply", "apply"],
+      )
+      const applies = test.calls.filter(({ args }) => args[1] === "apply").map(({ args }) => args)
+      expect(new Set(applies.map((args) => args.join(" "))).size).toBe(1)
+      expect(applies.flat()).not.toContain("-lock=false")
+      expect(test.ui.status).toHaveBeenCalledWith(expect.stringMatching(/could not take the state lock.*retry 1 of 3/))
+    },
+  )
+
+  it.each([
+    ["a lock held by another run", "Error: Error acquiring the state lock\n\nLock Info:\n  ID: 1\n  Operation: OperationTypeApply"],
+    ["a lease already present", "Error: Error acquiring the state lock\n\nError message: LeaseAlreadyPresent: There is already a lease present."],
+    ["a reset after resources changed", "Error: creating Container App: connection reset by peer"],
+  ])("does not rerun apply after %s", async (_case, details) => {
+    const test = await scenario({
+      preapproved: true,
+      failure: "apply",
+      error: new CommandExecutionError("Apply Terraform changes failed (exit code 1).", false, 1, details),
+    })
+
+    await expect(test.module.apply(path.join(test.directory, "installation.tfvars"))).rejects.toThrow(
+      "Apply Terraform changes failed",
+    )
+
+    expect(test.events.filter((event) => event === "apply")).toHaveLength(1)
+  })
+
+  it("rechecks the caller's guards before rerunning apply, and stops when they fail", async () => {
+    fakeRetryTimers()
+    const broken = new Error("The installation lease was cleared by another operator.")
+    const beforeApply = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(broken)
+    const test = await scenario({
+      preapproved: true,
+      failure: "apply",
+      error: lockFailure('Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": EOF'),
+      beforeApply,
+    })
+
+    const retried = lockRetries(test.ui)
+    const applying = test.module.apply(path.join(test.directory, "installation.tfvars"))
+    const rejected = expect(applying).rejects.toBe(broken)
+    await retried(10_000)
+    await rejected
+
+    expect(beforeApply).toHaveBeenCalledTimes(2)
+    expect(test.events.filter((event) => event === "apply")).toHaveLength(1)
+  })
+
+  it("stops after three lock retries", async () => {
+    fakeRetryTimers()
+    const error = lockFailure('Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": EOF')
+    const test = await scenario({ preapproved: true, failure: "apply", error })
+
+    const retried = lockRetries(test.ui)
+    const applying = test.module.apply(path.join(test.directory, "installation.tfvars"))
+    const rejected = expect(applying).rejects.toBe(error)
+    for (const wait of [10_000, 30_000, 60_000]) await retried(wait)
+    await rejected
+
+    expect(test.events.filter((event) => event === "apply")).toHaveLength(4)
+  })
+
   it("shows initialization details only on request and exits without repeating initialization", async () => {
     const diagnostic = "synthetic-private-backend-diagnostic"
     const error = new CommandExecutionError("Initialize Terraform failed.", false, 1, diagnostic)

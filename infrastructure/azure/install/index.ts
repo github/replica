@@ -42,6 +42,8 @@ import { operatorIdentity } from "./operator/index.ts"
 import { startDeploymentRecord } from "./deployment-record/index.ts"
 
 // Malformed command output can appear in a SyntaxError's message, so it is never repeated.
+const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
+
 const reason = (error: unknown) =>
   error instanceof SyntaxError
     ? "Terraform returned invalid output; it was not printed."
@@ -456,12 +458,17 @@ async function install(
         },
       )
     } catch (error) {
+      // The release says whether it stopped Hub and whether reactivating is safe, without resource names; this names them.
+      const target = `--subscription ${config.azure.subscriptionId} --name ${shellQuote(`${config.name}-hub`)} --resource-group ${shellQuote(config.azure.resourceGroup)}`
+      const restore = appCreated
+        ? `\nIf the release details say the previous revision is safe to reactivate, it is Hub's latest revision. Find it with az containerapp show ${target} --query properties.latestRevisionName --output tsv, then run az containerapp revision activate ${target} --revision <that revision>.`
+        : ""
       ui.notice?.(
         "error",
-        `Release failed. Review ${installation.storage_account}/releases/deployment.lock and the installation lease before retrying.`,
+        `Release failed. Review ${installation.storage_account}/releases/deployment.lock and the installation lease before retrying.${restore}`,
       )
       ui.status(
-        `Release failed. Check whether ${installation.storage_account}/releases/deployment.lock is retained; follow the release recovery procedure before retrying.`,
+        `Release failed. Check whether ${installation.storage_account}/releases/deployment.lock is retained; follow the release recovery procedure before retrying.${restore}`,
       )
       throw error
     }

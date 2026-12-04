@@ -2437,3 +2437,17 @@ it("does not repeat malformed Terraform output when verification after a release
   expect(failure.message).not.toContain("private-fr")
   expect(installerLockReleases(s.events)).toHaveLength(1)
 })
+
+it("names the installation's Hub, subscription and group for reactivating it after a failed release", async () => {
+  const s = await scenario({ existing: true, releaseFails: true })
+  const notices: string[] = []
+  s.ui.notice = (_level, message) => notices.push(message)
+
+  await expect(installAzure(s.config, s)).rejects.toThrow("Release failed")
+
+  expect(notices).toContainEqual(
+    expect.stringContaining(
+      "az containerapp revision activate --subscription 00000000-0000-0000-0000-000000000001 --name 'test-hub-hub' --resource-group 'test-hub-group' --revision <that revision>",
+    ),
+  )
+})
