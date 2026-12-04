@@ -60,6 +60,15 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(directory)).toThrow(/learning runtime/)
   })
 
+  it("rejects running the Windows credential job on Ubuntu", () => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    workflow.jobs["windows-credentials"]["runs-on"] = "ubuntu-latest"
+    writeFileSync(path, stringify(workflow))
+    expect(() => checkWorkflows(directory)).toThrow(/native Windows runner/)
+  })
+
   it("rejects an aggregate result gate", () => {
     const directory = fixture()
     const path = join(directory, ".github/workflows/hub-ci.yml")
