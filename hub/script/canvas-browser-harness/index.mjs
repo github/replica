@@ -64,7 +64,7 @@ export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/
     assert.ok(address && typeof address === "object")
     browser = await chromium.launch({
       executablePath: process.env.REPLICA_CHROMIUM_PATH || undefined,
-      args: ["--no-sandbox"],
+      chromiumSandbox: process.env.REPLICA_CHROMIUM_NO_SANDBOX !== "1",
     })
     await withRepository(async (workspace) => {
       const context = await createCanvasContext({

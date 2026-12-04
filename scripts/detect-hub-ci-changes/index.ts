@@ -34,6 +34,8 @@ export function detectHubCiChanges(base: string, head: string, cwd = process.cwd
     /^hub\/package[^/]*\.json$/,
     /^hub\/vite-aliases\.ts$/,
     /^hub\/vite\.prototype-canvas\.config\.mjs$/,
+    /^hub\/vitest\.config\.ts$/,
+    /^hub\/test\/setup\.ts$/,
     /^hub\/tsconfig\.json$/,
     /^hub\/\.(npmrc|gitattributes|prettierrc\.json)$/,
   ]
