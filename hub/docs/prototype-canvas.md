@@ -18,9 +18,11 @@ The extension uses version `1` of `/api/canvas`. It keeps the device, access, an
 
 The extension reuses an approved connection when you reopen the same repository and Hub on this device. On macOS and Linux, the credential directory and files must keep their owner-only permissions.
 
-On Windows, the default store is `%USERPROFILE%\.config\replica\canvas`. It must be on a fixed local drive with Windows access controls. Your account needs one allow rule on the directory that new files and subdirectories both inherit. Only your account, SYSTEM, and local Administrators may own or have allow rules on the directory and credential files.
+On Windows, Canvas credential storage is intended for a private local user profile on a personal PC. The permission checks protect against access by other ordinary Windows accounts, not programs running as your account.
 
-The extension refuses network paths, redirects such as junctions, and parent directories that allow other accounts to replace the store. Separate file and folder rules do not count as a combined rule. Inheritance for SYSTEM or Administrators does not replace the rule for your account, and the store directory does not support `CREATOR OWNER` allow rules. If the extension cannot verify the storage, it stops rather than changing permissions.
+The default store is `%USERPROFILE%\.config\replica\canvas`. It must be on a fixed local drive with Windows access controls. Your account needs one allow rule on the directory that new files and subdirectories both inherit. Only your account, SYSTEM, and local Administrators may own or have allow rules on the directory and credential files.
+
+The extension refuses network paths, redirects such as junctions, and parent directories that allow other accounts to replace the store. Separate file and folder rules do not count as a combined rule. Inheritance for SYSTEM or Administrators does not replace the rule for your account, and the store directory does not support `CREATOR OWNER` allow rules. Other layouts can be private too, but Canvas refuses to read or save credentials when storage fails these checks. It does not change permissions.
 
 Refresh tokens rotate on every renewal:
 
