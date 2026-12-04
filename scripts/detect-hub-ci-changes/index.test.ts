@@ -61,8 +61,14 @@ describe("detectHubCiChanges()", () => {
   it.each([
     ["hub/server/routes/example.ts", true, false],
     [".github/plugin/marketplace.json", false, true],
-    ["actions/build/package-lock.json", false, true],
-    ["actions/build/package.json", false, true],
+    ["actions/build/package-lock.json", true, true],
+    ["actions/build/package.json", true, true],
+    ["actions/build/scripts/digest-dist-package/index.mjs", true, false],
+    ["starters/minimal/package.json", true, false],
+    ["starters/catalog.tsv", true, false],
+    ["starters/shared/.agents/skills/prototype-controls/references/sets.md", true, true],
+    ["scripts/create-prototype-repo.sh", true, false],
+    ["scripts/starter-catalog.sh", true, false],
     ["hub/client/features/shared/index.tsx", true, true],
     ["hub/script/build-extension-modules.mjs", true, true],
     ["hub/script/tests/build-controls.test.mjs", true, true],
@@ -85,7 +91,7 @@ describe("detectHubCiChanges()", () => {
     [".gitattributes", true, true],
     ["eslint.config.mjs", true, false],
     ["docs/testing-and-review.md", false, false],
-    ["actions/build/screenshots/index.mjs", false, false],
+    ["scripts/check-starter.sh", false, false],
     ["hub-like/client/example.ts", false, false],
   ])("selects the consuming jobs for %s", (path, hub, canvas) => {
     const repository = fixture()
@@ -143,7 +149,7 @@ describe("detectHubCiChanges()", () => {
         encoding: "utf8",
         stdio: "pipe",
       })
-    repository.write("actions/build/package-lock.json")
+    repository.write(".github/plugin/marketplace.json")
     const head = repository.commit()
     expect(run(repository.base, head)).toBe("hub=false\ncanvas=true\n")
     expect(() => run("missing-commit", head)).toThrow()

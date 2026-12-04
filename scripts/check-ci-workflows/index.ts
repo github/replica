@@ -48,10 +48,28 @@ export function checkWorkflows(root: string): void {
       if (name === "hub-ci" && id !== "changes") {
         const output = id === "check" ? "hub" : "canvas"
         assert.equal(job.needs, "changes", `${name}/${id}: depend only on change detection`)
+        const gate = `needs.changes.result != 'success' || needs.changes.outputs.${output} == 'true'`
         assert.equal(
           expression(job.if),
-          `!cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.${output} == 'true')`,
+          "!cancelled()",
+          `${name}/${id}: keep matrix checks reporting under their required names`,
+        )
+        assert.equal(
+          expression(job.env?.RUN_CHECKS),
+          gate,
           `${name}/${id}: skip only unrelated changes and run if detection fails`,
+        )
+        for (const step of job.steps ?? []) {
+          assert(
+            step.if === "env.RUN_CHECKS == 'true'" ||
+              step.if?.startsWith("env.RUN_CHECKS == 'true' && "),
+            `${name}/${id}: gate every step on change detection`,
+          )
+        }
+        const image = job.services?.postgres?.image
+        assert(
+          image === undefined || expression(image).startsWith(`(${gate}) && `),
+          `${name}/${id}: start services only when checks run`,
         )
       } else {
         assert(!job.if, `${name}/${id}: checks must run unconditionally`)

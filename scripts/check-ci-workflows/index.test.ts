@@ -95,13 +95,38 @@ describe("checkWorkflows()", () => {
     {
       name: "Hub using the Canvas output",
       mutate(workflow: Workflow) {
-        workflow.jobs.check.if = workflow.jobs.integration.if
+        assert(workflow.jobs.check.env && workflow.jobs.integration.env)
+        workflow.jobs.check.env.RUN_CHECKS = workflow.jobs.integration.env.RUN_CHECKS
       },
     },
     {
       name: "Canvas silently skipping after detection fails",
       mutate(workflow: Workflow) {
-        workflow.jobs.integration.if = "${{ needs.changes.outputs.canvas == 'true' }}"
+        assert(workflow.jobs.integration.env)
+        workflow.jobs.integration.env.RUN_CHECKS = "${{ needs.changes.outputs.canvas == 'true' }}"
+      },
+    },
+    {
+      name: "a job-level skip that hides matrix check names",
+      mutate(workflow: Workflow) {
+        workflow.jobs.check.if = "${{ !cancelled() && needs.changes.outputs.hub == 'true' }}"
+      },
+    },
+    {
+      name: "an ungated step",
+      mutate(workflow: Workflow) {
+        const step = workflow.jobs.integration.steps?.at(-1)
+        assert(step)
+        delete step.if
+      },
+    },
+    {
+      name: "PostgreSQL starting for skipped checks",
+      mutate(workflow: Workflow) {
+        const postgres = workflow.jobs.check.services?.postgres
+        assert(postgres)
+        postgres.image =
+          "${{ matrix.command == 'test:database' && format('postgres:{0}', matrix.postgres) || '' }}"
       },
     },
     {

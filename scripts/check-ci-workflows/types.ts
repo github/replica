@@ -22,6 +22,7 @@ interface Job {
     group?: string
     "cancel-in-progress"?: boolean
   }
+  services?: Record<string, { image?: string }>
   steps?: Step[]
   strategy?: {
     matrix: Record<string, (string | number | Record<string, string>)[]>

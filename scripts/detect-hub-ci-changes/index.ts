@@ -15,12 +15,20 @@ export function detectHubCiChanges(base: string, head: string, cwd = process.cwd
     /^scripts\/detect-hub-ci-changes\//,
     /^\.gitattributes$/,
   ]
-  const hub = [...shared, /^hub\//, /^eslint\.config\.mjs$/]
+  const hub = [
+    ...shared,
+    /^hub\//,
+    /^eslint\.config\.mjs$/,
+    /^actions\/build\//,
+    /^starters\//,
+    /^scripts\/(create-prototype-repo|starter-catalog)\.sh$/,
+  ]
   const canvas = [
     ...shared,
     /^\.github\/plugin\//,
     /^actions\/build\/package[^/]*\.json$/,
     /^hub\/(client|script|public)\//,
+    /^starters\/shared\/\.agents\/skills\/prototype-controls\/references\/sets\.md$/,
     /^hub\/\.storybook\/preview-fixtures\/build-controls\//,
     /^hub\/server\/assets\/hosted-(preview|review)-bridge\.ts$/,
     /^hub\/package[^/]*\.json$/,
