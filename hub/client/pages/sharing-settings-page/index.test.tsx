@@ -6,7 +6,7 @@ import { SharingSettingsPage } from "."
 import story, { AccessRemoved } from "./stories"
 
 describe("SharingSettingsPage()", () => {
-  it("requires explicit confirmation and submits only the operation and browser CSRF proof", () => {
+  it("requires explicit confirmation and submits only the operation without a legacy authenticity token", () => {
     const data = story.args.data
     render(
       <ThemeProvider>
@@ -20,7 +20,7 @@ describe("SharingSettingsPage()", () => {
     expect(form).toHaveAttribute("action", "/settings/sharing")
     expect(form?.querySelector('[name="_method"]')).toHaveValue("patch")
     expect(form?.querySelector('[name="operation"]')).toHaveValue("enable")
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("storybook-token")
+    expect(form?.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('[name="user_id"]')).toBeNull()
     expect(screen.getByText(data.verification)).toBeInTheDocument()
     expect(screen.getByRole("alert")).toHaveTextContent("Previously revoked links stay revoked")

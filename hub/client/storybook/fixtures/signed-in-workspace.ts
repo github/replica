@@ -24,7 +24,6 @@ export const signedInRepository: NonNullable<WorkspaceNavData["repository"]> = {
 
 export const signedInWorkspace: HubWorkspaceData = {
   ...authenticatedHeaderData,
-  authenticityToken: "",
   signOutPath: "/api/auth/session/sign-out",
   collapseNavigationLabel: "Collapse sidebar",
   expandNavigationLabel: "Expand sidebar",

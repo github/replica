@@ -42,7 +42,6 @@ export function CopilotConnectionPage({ data }: { data: CopilotConnectionPageDat
                 method="post"
                 className="copilot-connection-page__form"
               >
-                <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
                 <label className="copilot-connection-page__confirmation">
                   <input type="checkbox" name="confirmed" value="1" required />
                   <span>{data.connect.confirmLabel}</span>
@@ -64,7 +63,7 @@ export function CopilotConnectionPage({ data }: { data: CopilotConnectionPageDat
                 className="copilot-connection-page__form"
               >
                 <input type="hidden" name="_method" value="delete" />
-                <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
+
                 <label className="copilot-connection-page__confirmation">
                   <input type="checkbox" name="confirmed" value="1" required />
                   <span>{data.disconnect.confirmLabel}</span>

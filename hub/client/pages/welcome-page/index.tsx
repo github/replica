@@ -170,11 +170,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
               {data.hidePath ? (
                 <form action={data.hidePath} method="post" className="welcome-page__hide">
                   <input type="hidden" name="_method" value="patch" />
-                  <input
-                    type="hidden"
-                    name="authenticity_token"
-                    value={data.workspace.authenticityToken}
-                  />
+
                   <Text
                     as="p"
                     id="welcome-hide-description"

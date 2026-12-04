@@ -1184,7 +1184,9 @@ describe("createShareLinks()", () => {
     const nextOrigin = "https://new-reader.example"
     const created = { ...link, url: `${nextOrigin}/s/${shareId}` }
     const input = { target, buildNumber: 2, label: created.label, expiration: "seven_days" }
-    const writes = () => f.calls.filter(({ method }) => method === "POST" || method === "DELETE")
+    function writes() {
+      return f.calls.filter(({ method }) => method === "POST" || method === "DELETE")
+    }
 
     f.respond(() => ({ ...created, publicShareOrigin: nextOrigin }))
     await assert.rejects(f.sharing("create", input), {

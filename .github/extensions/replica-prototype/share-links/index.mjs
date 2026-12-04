@@ -4,6 +4,7 @@ import { readHubObject } from "../read-hub-object/index.mjs"
 import { readHubError } from "../read-hub-error/index.mjs"
 const EXPIRATIONS = new Set(["one_day", "seven_days", "thirty_days", "never"])
 const SHARE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const READER_ORIGIN_CHANGED = "share_reader_origin_changed"
 function fail(statusCode, message, code) {
   throw Object.assign(new Error(message), { statusCode, code })
 }
@@ -19,6 +20,16 @@ function validDate(value) {
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
     Number.isFinite(Date.parse(value))
   )
+}
+function readerOrigin(value, hubOrigin) {
+  if (value == null) return null
+  const reader = typeof value === "string" ? URL.parse(value) : null
+  if (
+    reader?.protocol === "https:" &&
+    reader.origin === value &&
+    reader.hostname !== new URL(hubOrigin).hostname
+  )
+    return reader.origin
 }
 function publicShareUrl(value, id, origin, publicShareOrigin) {
   if (value === null) return null
@@ -108,6 +119,19 @@ export function createShareLinks(
     target.links.clear()
     target.listing = undefined
     target.authorization = null
+  }
+  function requireCurrentReaderOrigin(target, advertised) {
+    const origin = readerOrigin(advertised, target.origin)
+    if (origin === target.publicShareOrigin) return
+    forgetAuthorization(target)
+    target.publicShareOrigin = origin ?? null
+    if (origin === undefined)
+      fail(502, "Hub returned an invalid public share origin.", READER_ORIGIN_CHANGED)
+    fail(
+      409,
+      "Hub changed its public reader address. Refresh links before trying again.",
+      READER_ORIGIN_CHANGED,
+    )
   }
   async function request(target, route, options = {}) {
     const generation = target.generation
@@ -207,18 +231,9 @@ export function createShareLinks(
         target.base = `/api/canvas/repositories/${prototype.repositoryId}/prototypes/${prototype.id}/share_links`
         target.canManage = prototype.canManageShareLinks === true
         target.publicSharingEnabled = prototype.publicSharingEnabled
-        const publicShareOrigin = prototype.publicShareOrigin
-        if (publicShareOrigin != null) {
-          const reader = typeof publicShareOrigin === "string" ? URL.parse(publicShareOrigin) : null
-          if (
-            !reader ||
-            reader.protocol !== "https:" ||
-            reader.origin !== publicShareOrigin ||
-            reader.hostname === new URL(target.origin).hostname
-          )
-            fail(502, "Hub returned an invalid public share origin.")
-          target.publicShareOrigin = reader.origin
-        }
+        const origin = readerOrigin(prototype.publicShareOrigin, target.origin)
+        if (origin === undefined) fail(502, "Hub returned an invalid public share origin.")
+        target.publicShareOrigin = origin
         if (
           prototype.shareLinkExpirationOptions !== undefined &&
           (!Array.isArray(prototype.shareLinkExpirationOptions) ||
@@ -316,6 +331,8 @@ export function createShareLinks(
       requireCurrentResponse(target, generation)
       if (listing && target.listing !== listing)
         fail(409, "The share-link list changed. Refresh links before continuing.")
+      if (Object.hasOwn(page, "publicShareOrigin"))
+        requireCurrentReaderOrigin(target, page.publicShareOrigin)
       if (
         !Array.isArray(page.shareLinks) ||
         page.shareLinks.length > 25 ||
@@ -358,6 +375,7 @@ export function createShareLinks(
         forgetAuthorization(target)
         fail(403, "Sharing permission changed. Return to preview and reopen Share prototype.")
       }
+      requireCurrentReaderOrigin(target, prototype.publicShareOrigin)
       const latest = target.links.get(link.id)
       if (
         !latest ||
@@ -454,6 +472,8 @@ export function createShareLinks(
           target.links.set(toRevoke.id, { ...toRevoke, status: "revoking", viewerCanRevoke: false })
         return { status: result.status }
       }
+      if (Object.hasOwn(result, "publicShareOrigin"))
+        requireCurrentReaderOrigin(target, result.publicShareOrigin)
       const link = projectLink(result, target)
       if (link.buildNumber !== target.buildNumber)
         fail(502, "Hub did not confirm the displayed Build.")
@@ -463,6 +483,14 @@ export function createShareLinks(
       return link
     } catch (caught) {
       const error = readHubError(caught)
+      if (confirmedResponse && error.code === READER_ORIGIN_CHANGED) {
+        target.uncertain = true
+        fail(
+          error.statusCode === 409 ? 409 : 502,
+          `${error.message} The sharing request may have completed.`,
+          READER_ORIGIN_CHANGED,
+        )
+      }
       const authorization = readHubObject(readHubObject(error)?.authorization)
       if (error.code === "fresh_authorization_required" && authorization) {
         requireCurrentResponse(target, generation)

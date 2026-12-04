@@ -137,7 +137,6 @@ export const RealHistory: Story = {
     data: {
       ...data,
       ...signedInRepository,
-      authenticityToken: "",
       branchPath: pinnedBuildPath,
       builds: middleBuilds,
       buildOptions: [

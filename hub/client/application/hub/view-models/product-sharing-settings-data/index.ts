@@ -32,7 +32,6 @@ export function productSharingSettingsData(
     repositoriesPath: "/repositories",
     signOutLabel: "Sign out",
     signOutPath: "/api/auth/session/sign-out",
-    authenticityToken: "",
     notice: null,
     alert: null,
   }

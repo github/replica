@@ -218,8 +218,9 @@ describe("App()", () => {
     }
     const moved = { ...listed, url: `https://new-reader.example/s/${id}` }
     const cursor = "old-reader-page"
-    const completePage = (row: ShareLink) =>
-      Response.json({ shareLinks: [row], hasMore: false, nextCursor: null })
+    function completePage(row: ShareLink) {
+      return Response.json({ shareLinks: [row], hasMore: false, nextCursor: null })
+    }
     let finishRestart!: (response: Response) => void
     const restarting = new Promise<Response>((resolve) => {
       finishRestart = resolve
@@ -269,7 +270,7 @@ describe("App()", () => {
     const refresh = page.getByRole("button", { name: "Refresh links" })
     await waitFor(() => expect(refresh).toBeEnabled())
     fireEvent.click(refresh)
-    const expectOldCopyAbsent = () => {
+    function expectOldCopyAbsent() {
       expect(page.queryByRole("button", listedCopy)).not.toBeInTheDocument()
       expect(page.queryByRole("button", recoveryCopy)).not.toBeInTheDocument()
       expect(page.queryByDisplayValue(listed.url)).not.toBeInTheDocument()

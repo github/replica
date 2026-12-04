@@ -116,6 +116,8 @@ Use the action after an intentional change or for another selected route or view
 
 Publishing requires an explicit request. The extension checks the repository, branch, commit, and origin before asking Copilot to use the prototype repository's existing push workflow. Status messages and page content are data, not permission to push, register a prototype, or change publishing infrastructure.
 
+If uncommitted changes need a decision, the dialog shows up to four changed paths and a count of the rest. **Commit changes & publish** lets Copilot commit changes for this prototype task before publishing. **Publish without committing** publishes the current commit and excludes all uncommitted changes.
+
 A workflow success is not enough to claim publication. A compatible Hub must report the imported Build for the requested commit. Do not replace a failed or uncertain result with a success response, retry a write without checking its outcome, or return an older Build as the new publication.
 
 The [publish skill](../../.github/extensions/replica-prototype/skills/replica-publish-prototype/SKILL.md) owns that procedure. Hub completes publication only after it imports the exact pushed commit and returns the resulting Build URL.
@@ -137,6 +139,12 @@ Saved preview URLs are scoped to a Copilot session workspace and checkout. A new
 Open only an authorized, unauthenticated local prototype. Each panel uses its own local proxy to inject the preview bridge. Closing a panel stops only resources that panel owns; it must not stop a server the user started.
 
 The iframe has a separate origin from the canvas. Do not forward cookies, authorization headers, Hub credentials, or canvas tokens to the prototype. Do not copy browser storage, relax framing restrictions, bypass TLS checks, or accept messages from an unverified origin.
+
+**Open preview in browser** uses the connected local server and the address shown in the canvas, including its route, query, fragment, and Options. The system browser receives a short, single-use local link, not the full prototype address as a process argument. The resulting page keeps its own address and Options through reloads without changing the canvas. It can view only the selected preview through its existing proxy. It cannot read canvas state, publish, or access the Hub connection. Its link remains usable while the canvas and its preview proxy stay open.
+
+The browser tab saves route changes as they happen. If the route or Options make the address too long, the tab explains why it cannot save and keeps the last reloadable address. Shorten the route or Options, then retry saving.
+
+The browser tab uses the Hub prototype name if available, then an explicitly supplied canvas name, otherwise **Replica prototype**. If Hub status is still loading after three seconds, the canvas announces the delay and opens with the local fallback. This does not delay publishing.
 
 Use the existing browser workflow for rendered checks. Source and jsdom tests do not prove browser isolation or a live authenticated Hub connection.
 
