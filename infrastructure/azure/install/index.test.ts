@@ -367,6 +367,7 @@ async function scenario({
           ? args[args.indexOf("--proposed-lease-id") + 1]
           : "lease-id",
       )
+    if (operation === "containerapp revision list") return JSON.stringify(["test-hub-hub--previous"])
     if (args.slice(0, 2).join(" ") === "containerapp show") return JSON.stringify(liveImage ?? image)
     if (operation === "containerapp job list" || args.slice(0, 2).join(" ") === "containerapp list")
       return "[]"
@@ -2436,4 +2437,18 @@ it("does not repeat malformed Terraform output when verification after a release
   expect(failure.message).toMatch(/Terraform returned invalid output; it was not printed/)
   expect(failure.message).not.toContain("private-fr")
   expect(installerLockReleases(s.events)).toHaveLength(1)
+})
+
+it("names the revision that served before a failed release so the operator can reactivate it", async () => {
+  const s = await scenario({ existing: true, releaseFails: true })
+  const notices: string[] = []
+  s.ui.notice = (_level, message) => notices.push(message)
+
+  await expect(installAzure(s.config, s)).rejects.toThrow("Release failed")
+
+  expect(notices).toContainEqual(
+    expect.stringContaining(
+      "az containerapp revision activate --name test-hub-hub --resource-group test-hub-group --revision test-hub-hub--previous",
+    ),
+  )
 })

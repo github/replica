@@ -33,9 +33,12 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
       detached: process.platform !== "win32",
     })
     const chunks: Buffer[] = []
+    // Within the 64 KiB bound, keep the start and the end: tools such as Docker report their final error last.
     const diagnostics: Buffer[] = []
-    const diagnosticLimit = 64 * 1024
+    const headLimit = 48 * 1024
+    const tailLimit = 16 * 1024
     let diagnosticBytes = 0
+    let diagnosticTail = Buffer.alloc(0)
     let diagnosticTruncated = false
     let bytes = 0
     let exceeded = false
@@ -95,12 +98,18 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
       }
     })
     child.stderr.on("data", (chunk: Buffer) => {
-      const remaining = diagnosticLimit - diagnosticBytes
-      if (chunk.length > remaining) diagnosticTruncated = true
+      const remaining = headLimit - diagnosticBytes
       if (remaining > 0) {
         const kept = chunk.subarray(0, remaining)
         diagnostics.push(kept)
         diagnosticBytes += kept.length
+        chunk = chunk.subarray(kept.length)
+      }
+      if (!chunk.length) return
+      diagnosticTail = Buffer.concat([diagnosticTail, chunk])
+      if (diagnosticTail.length > tailLimit) {
+        diagnosticTruncated = true
+        diagnosticTail = diagnosticTail.subarray(diagnosticTail.length - tailLimit)
       }
     })
     let couldNotStart = false
@@ -133,15 +142,19 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
             : code === null
               ? "process terminated"
               : `exit code ${code}`
-        const detail = stripVTControlCharacters(Buffer.concat(diagnostics).toString("utf8"))
-          .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "")
-          .trim()
+        const clean = (bytes: Buffer) =>
+          stripVTControlCharacters(bytes.toString("utf8"))
+            .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "")
+            .trim()
+        const detail = diagnosticTruncated
+          ? `${clean(Buffer.concat(diagnostics))}\nError details truncated after 64 KiB. The last 16 KiB follow.\n${clean(diagnosticTail)}`
+          : clean(Buffer.concat([...diagnostics, diagnosticTail]))
         reject(
           new CommandExecutionError(
             `${operation} failed (${reason}).`,
             options.signal?.aborted,
             code ?? undefined,
-            `${detail || "The command returned no error details."}${diagnosticTruncated ? "\nError details truncated after 64 KiB." : ""}`,
+            detail || "The command returned no error details.",
           ),
         )
       } else {

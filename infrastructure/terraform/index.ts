@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises"
 
 import type { InstallerUI, RunCommand } from "../installer/types.ts"
 import { CommandExecutionError } from "../installer/command/index.ts"
+import { transientLockFailure } from "../installer/command/transient-lock-failure/index.ts"
 import { promptForRecovery } from "../installer/prompt-for-recovery/index.ts"
 import { privateDirectory } from "../installer/private-files/index.ts"
 import { applyOutcomes, type ApplyOutcome } from "./apply-outcomes/index.ts"
@@ -18,6 +19,9 @@ const uncertainKinds = new Set<ApplyOutcome["kind"]>([
   "state-not-saved",
 ])
 const stateUnsafeKinds = new Set<ApplyOutcome["kind"]>(["state-not-saved", "details-truncated"])
+
+// Waits before rerunning a plan or apply that could not reach state storage to take its lock.
+const lockRetryDelays = [10_000, 30_000, 60_000]
 
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
@@ -81,6 +85,21 @@ export function terraformModule({
       recoverable: true,
       ...(signal && { signal }),
     })
+  }
+  // Terraform takes the state lock before it reads or changes anything, so the same command can run again.
+  const locking = async (args: string[]) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await command(args)
+      } catch (error) {
+        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientLockFailure(error)) throw error
+        const wait = lockRetryDelays[attempt]!
+        ui.status(
+          `Terraform could not take the state lock because the connection to state storage failed; nothing was ${args[0] === "apply" ? "applied" : "planned"}. Retrying in ${wait / 1_000}s (retry ${attempt + 1} of ${lockRetryDelays.length}).`,
+        )
+        await delay(wait, undefined, signal && { signal })
+      }
+    }
   }
   const manualTerraform = `TF_DATA_DIR=${shellQuote(dataDirectory)} terraform ${shellQuote(`-chdir=${directory}`)}`
   const listState = async () => (await command(["state", "list"])).split("\n").filter(Boolean)
@@ -201,7 +220,7 @@ export function terraformModule({
         let failedOperation: string | undefined
         const execute = async (args: string[]) => {
           try {
-            return await command(args)
+            return await (args[0] === "plan" || args[0] === "apply" ? locking(args) : command(args))
           } catch (error) {
             commandFailure = error
             failedOperation = args[0]

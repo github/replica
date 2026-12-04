@@ -433,6 +433,7 @@ async function install(
     await lock.verify()
     await ui.phase?.("release")
     await recoverLease(context, installation.storage_account, "releases", "deployment.lock")
+    const serving = appCreated ? await servingRevisions(context) : []
     ui.status("Running the serialized maintenance-window release")
     try {
       await run(
@@ -456,12 +457,16 @@ async function install(
         },
       )
     } catch (error) {
+      // The release prints whether it stopped Hub and whether reactivating is safe, without resource names.
+      const restore = serving.length
+        ? ` If it stopped Hub, its details say whether the revision that served before is safe to reactivate:\n${serving.map((revision) => `az containerapp revision activate --name ${config.name}-hub --resource-group ${config.azure.resourceGroup} --revision ${revision}`).join("\n")}`
+        : ""
       ui.notice?.(
         "error",
-        `Release failed. Review ${installation.storage_account}/releases/deployment.lock and the installation lease before retrying.`,
+        `Release failed. Review ${installation.storage_account}/releases/deployment.lock and the installation lease before retrying.${restore}`,
       )
       ui.status(
-        `Release failed. Check whether ${installation.storage_account}/releases/deployment.lock is retained; follow the release recovery procedure before retrying.`,
+        `Release failed. Check whether ${installation.storage_account}/releases/deployment.lock is retained; follow the release recovery procedure before retrying.${restore}`,
       )
       throw error
     }
@@ -522,6 +527,25 @@ async function install(
   } finally {
     delete env.TF_VAR_postgres_admin_password
     lock.reportRetained()
+  }
+}
+
+// The Hub revisions serving before the release, so a release that stops Hub can say which one to reactivate.
+// Only the recovery message uses them, so a failed read leaves them out.
+async function servingRevisions({ azure, config, signal }: AzureInstallation): Promise<string[]> {
+  try {
+    const names: unknown = JSON.parse(
+      await azure(
+        "containerapp", "revision", "list", "--name", `${config.name}-hub`, "--resource-group", config.azure.resourceGroup,
+        "--query", "[?properties.active].name",
+      ),
+    )
+    return Array.isArray(names) && names.every((name) => typeof name === "string" && /^[a-z0-9-]+$/.test(name))
+      ? names
+      : []
+  } catch (error) {
+    if (signal?.aborted || (error instanceof CommandExecutionError && error.aborted)) throw error
+    return []
   }
 }
 

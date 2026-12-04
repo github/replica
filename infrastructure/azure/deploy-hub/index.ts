@@ -6,10 +6,18 @@ import timers from "node:timers/promises"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 
+import { CommandExecutionError } from "../../installer/command/index.ts"
 import { describeCommand } from "../../installer/command/describe/index.ts"
+import { transientLockFailure } from "../../installer/command/transient-lock-failure/index.ts"
 import { stopHub } from "../stop-hub/index.ts"
 import { keptSettingsChanged } from "./kept-settings/index.ts"
 import type { ContainerApp, DeploymentPlan, Installation, JobExecution, Revision } from "./types.ts"
+
+// Waits before rerunning a plan or apply that could not reach state storage to take its lock.
+const lockRetryDelays = [10_000, 30_000, 60_000]
+
+// Storage reset the connection while Terraform requested its state lock, so the command read and changed nothing.
+class StateLockReset extends Error {}
 
 export async function deployHub(args: string[] = process.argv.slice(2)): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -64,6 +72,10 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
   const planPath = resolve(planDirectory, `deployment-${randomUUID()}.tfplan`)
   const previousMask = process.umask(0o077)
   let lease: string | undefined
+  // How many revisions this release stopped, until the new one is ready.
+  let stopped: number | undefined
+  // Whether the setup job may have changed the database.
+  let setupStarted = false
 
   function command(executable: string, arguments_: string[], capture = false): string {
     try {
@@ -84,13 +96,32 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
           ? error.status
           : undefined
       const tool = executable === "terraform" ? "Terraform" : "Azure"
-      throw new Error(
-        `${tool} command failed: ${describeCommand(executable, arguments_).label}${exitCode === undefined ? "" : ` (exit code ${exitCode})`}. Tool output remains private; inspect the installation through authorized tooling.`,
-      )
+      const message = `${tool} command failed: ${describeCommand(executable, arguments_).label}${exitCode === undefined ? "" : ` (exit code ${exitCode})`}. Tool output remains private; inspect the installation through authorized tooling.`
+      const stderr =
+        error instanceof Error && "stderr" in error && typeof error.stderr === "string" ? error.stderr : undefined
+      if (executable === "terraform" && transientLockFailure(new CommandExecutionError(message, false, exitCode, stderr)))
+        throw new StateLockReset(message)
+      throw new Error(message)
     }
   }
   function terraform(arguments_: string[], capture = false): string {
     return command("terraform", [`-chdir=${root}`, ...arguments_], capture)
+  }
+  // Terraform takes the state lock before it reads or changes anything, so the same command can run again.
+  async function terraformLocking(arguments_: string[]): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        terraform(arguments_)
+        return
+      } catch (error) {
+        if (!(error instanceof StateLockReset) || attempt >= lockRetryDelays.length) throw error
+        const wait = lockRetryDelays[attempt]!
+        console.warn(
+          `Terraform could not take the state lock because the connection to state storage failed; nothing changed. Retrying in ${wait / 1_000}s (retry ${attempt + 1} of ${lockRetryDelays.length}).`,
+        )
+        await timers.setTimeout(wait)
+      }
+    }
   }
   function parseOutput<T>(output: string, operation: string): T {
     try {
@@ -156,11 +187,11 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       "login",
     ]
   }
-  function plan(
+  async function plan(
     deploy: boolean,
     installation?: Installation,
     target?: string,
-  ): DeploymentPlan {
+  ): Promise<DeploymentPlan> {
     const arguments_ = [
       "plan",
       "-input=false",
@@ -173,7 +204,7 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
     if (target) arguments_.push(`-target=${target}`)
     if (operation === "release")
       arguments_.push("-var=reuse_existing_postgres_admin_password=true")
-    terraform(arguments_)
+    await terraformLocking(arguments_)
     const planned = parseOutput<DeploymentPlan>(
       terraform(["show", "-json", planPath], true),
       describeCommand("terraform", ["show", "-json", planPath]).label,
@@ -191,8 +222,8 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
     }
     return planned
   }
-  function apply(): void {
-    terraform(["apply", "-input=false", "-lock-timeout=60s", planPath])
+  async function apply(): Promise<void> {
+    await terraformLocking(["apply", "-input=false", "-lock-timeout=60s", planPath])
   }
   async function setup(installation: Installation): Promise<void> {
     const execution = azure<JobExecution>(
@@ -372,8 +403,8 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
           "Infrastructure already exists. Use release; review partial bootstrap recovery separately.",
         )
       }
-      plan(false)
-      apply()
+      await plan(false)
+      await apply()
       console.log("Infrastructure is ready. Hub is not running. Run release to apply setup first.")
       return
     }
@@ -428,21 +459,29 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
     ) {
       throw new Error("A setup execution is still running; do not start another release.")
     }
-    if (installation.app_created)
+    if (installation.app_created) {
+      stopped = 0
       await stopHub({
         name: installation.app_name,
         resourceGroup: installation.resource_group,
-        command: (...args) =>
-          args[2] === "deactivate" ? azureCommand(...args) : azure<unknown>(...args),
+        command: (...args) => {
+          if (args[2] !== "deactivate") return azure<unknown>(...args)
+          // Counted first: a deactivation whose response was lost may still have stopped the revision.
+          stopped! += 1
+          return azureCommand(...args)
+        },
       })
+    }
     // Terraform must not update the app until the entire setup sequence succeeds.
-    plan(installation.app_created, installation, "azurerm_container_app_job.setup")
-    apply()
+    await plan(installation.app_created, installation, "azurerm_container_app_job.setup")
+    await apply()
+    setupStarted = true
     await setup(installation)
-    const rollout = plan(true, installation)
-    apply()
+    const rollout = await plan(true, installation)
+    await apply()
     installation = readInstallation()
     await waitReady(installation, authenticationConfigured(rollout))
+    stopped = undefined
     azureCommand(
       "storage",
       "blob",
@@ -459,6 +498,7 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       console.error(
         "The infinite release lease is retained. Verify all processes and setup executions have stopped before an operator breaks the lease.",
       )
+    if (stopped) console.error(stoppedHubRecovery(stopped, setupStarted))
     throw error
   } finally {
     try {
@@ -476,4 +516,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.error("Deployment stopped:", error instanceof Error ? error.message : "Unknown failure")
     process.exitCode = 1
   }
+}
+
+// How to bring back the Hub that a failed release stopped, without naming resources. The release doesn't reactivate it: it keeps
+// the release lease, whose recovery expects Hub stopped, and after setup starts only an operator can judge whether the old image
+// fits the schema.
+export function stoppedHubRecovery(stopped: number, setupStarted: boolean): string {
+  return [
+    `Hub is stopped: this release deactivated ${stopped === 1 ? "the revision" : `${stopped} revisions`} that served before it, and the new revision is not ready.`,
+    setupStarted
+      ? "Database setup started, so migrations may have changed the database. Reactivate the previous revision only if its image works with the current schema; otherwise fix the failure and release again."
+      : "Database setup did not start, so the previous revision still matches the database and is safe to reactivate.",
+    "To restore service, reactivate it with az containerapp revision activate. The next Update stops Hub again through its guided lock recovery before it clears the release lease and retries.",
+  ].join("\n")
 }
