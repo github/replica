@@ -64,7 +64,8 @@ export async function assertWindowsStoreAcl(
 ) {
   // Resolve the system installation without trusting environment paths or assuming a boot drive.
   const systemRoot = await realpath(String.raw`\\?\GLOBALROOT\SystemRoot`)
-  const powershell = path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0")
+  const systemDirectory = path.join(systemRoot, "System32")
+  const powershell = path.join(systemDirectory, "WindowsPowerShell", "v1.0")
 
   const result = await runCommand(
     path.join(powershell, "powershell.exe"),
@@ -74,6 +75,8 @@ export async function assertWindowsStoreAcl(
       env: {
         SystemRoot: systemRoot,
         WINDIR: systemRoot,
+        // Node on Windows inherits PATH from its parent when it is omitted.
+        PATH: systemDirectory,
         PSModulePath: path.join(powershell, "Modules"),
         REPLICA_CANVAS_ACL_DIRECTORY: path.resolve(directory),
         REPLICA_CANVAS_ACL_FILE: file ? path.resolve(file.path) : "",

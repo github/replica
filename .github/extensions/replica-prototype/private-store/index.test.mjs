@@ -162,25 +162,56 @@ for (const [layout, grants] of [
 }
 
 it(
-  "persists private Windows credentials even with a nonexistent SystemRoot",
+  "persists private Windows credentials without relying on the parent SystemRoot or PATH",
   { skip: !windows },
   async (t) => {
     const directory = await createWindowsTestDirectory(t)
     await makeWindowsDirectoryPrivate(directory)
+    const pathMarker = "unused-parent-path"
 
-    await execute(process.execPath, [
-      "--input-type=module",
-      "-e",
-      `import assert from "node:assert/strict";
-       import { randomBytes } from "node:crypto";
-       // Node's Windows entropy provider needs the real system path at initialization.
-       randomBytes(16);
-       process.env.SystemRoot = ${JSON.stringify(path.join(directory, "missing-windows-root"))};
-       const { createPrivateStore } = await import(${JSON.stringify(new URL("./index.mjs", import.meta.url).href)});
-       const store = createPrivateStore(${JSON.stringify(directory)});
-       await store.write("credential", { paired: true });
-       assert.deepEqual(await store.read("credential"), { paired: true });`,
-    ])
+    await execute(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import assert from "node:assert/strict";
+         import childProcess from "node:child_process";
+         import { randomBytes } from "node:crypto";
+         import { syncBuiltinESMExports } from "node:module";
+         import { basename, isAbsolute } from "node:path";
+         import { promisify } from "node:util";
+
+         const { execFile } = childProcess;
+         const execute = promisify(execFile);
+         let verifier;
+         childProcess.execFile = Object.assign(execFile.bind(childProcess), {
+           [promisify.custom](file, args, options) {
+             if (basename(file).toLowerCase() === "powershell.exe") verifier ??= { file, options };
+             return execute(file, args, options);
+           },
+         });
+         syncBuiltinESMExports();
+
+         // Node's Windows entropy provider needs the real system path at initialization.
+         randomBytes(16);
+         process.env.SystemRoot = ${JSON.stringify(path.join(directory, "missing-windows-root"))};
+         process.env.PATH = ${JSON.stringify(path.join(directory, pathMarker))};
+         const { createPrivateStore } = await import(${JSON.stringify(new URL("./index.mjs", import.meta.url).href)});
+         const store = createPrivateStore(${JSON.stringify(directory)});
+         await store.write("credential", { paired: true });
+         assert.deepEqual(await store.read("credential"), { paired: true });
+
+         // Inspect a real child: Windows can supply a PATH missing from the launch options.
+         assert.ok(verifier && isAbsolute(verifier.file), "No absolute PowerShell verifier launch observed.");
+         const { stdout } = await execute(
+           verifier.file,
+           ["-NoProfile", "-NonInteractive", "-Command", "[Console]::WriteLine($env:PATH)"],
+           verifier.options,
+         );
+         assert.ok(!stdout.toLowerCase().includes(${JSON.stringify(pathMarker)}), "PowerShell inherited the parent PATH.");`,
+      ],
+      { timeout: 45_000 },
+    )
   },
 )
 
