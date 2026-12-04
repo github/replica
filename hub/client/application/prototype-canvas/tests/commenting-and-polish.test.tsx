@@ -146,6 +146,7 @@ function previewBridge() {
 
 describe("App()", () => {
   it("keeps both review surfaces available and resolves only the active surface's saved pins", async () => {
+    await import("@features/prototype-canvas-improvement-notes")
     const { fetch, note, saved } = reviewFixture()
     const view = render(
       <App

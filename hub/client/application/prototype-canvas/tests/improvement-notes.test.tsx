@@ -902,9 +902,9 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: threadCopy.close }))
     const pill = screen.getByRole("button", { name: "Fix 3" })
     const address = screen.getByRole("textbox", { name: "Prototype address" })
-    pill.focus()
+    act(() => pill.focus())
     fireEvent.click(pill)
-    if (focus === "address") address.focus()
+    if (focus === "address") act(() => address.focus())
     await waitFor(() => expect(saved.activeBatch).toBe("batch"))
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /^Fix \d+$/ })).not.toBeInTheDocument(),
@@ -1191,6 +1191,7 @@ describe("App()", () => {
     await act(async () => {
       captures.get(3)?.(Response.json({ identity: "notes", sourceId: "fresh-source" }))
     })
+    ready()
     await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
     receive(frame, { type: "replica:canvas:selected", anchor: secondary })
     const second = within(screen.getByRole("dialog", { name: copy.add }))
