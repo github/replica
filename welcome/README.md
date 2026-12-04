@@ -2,7 +2,7 @@
 
 A small local page that helps people start with Replica. It offers three paths and sends a step-by-step prompt to the agent you choose:
 
-1. **Create a prototype** asks once for your design system documentation and a few screenshots, then builds a working prototype without further questions. It copies a starter into `~/replica-prototypes/`, writes the starter's design-system context from your documentation, and recreates the screenshots with the starter's `create-prototype` skill.
+1. **Create a prototype** asks once for your design system documentation, a few screenshots and, optionally, a GitHub repository with code or components to reuse, then builds a working prototype without further questions. It copies a starter into `~/replica-prototypes/`, writes the starter's design-system context from your documentation, and recreates the screenshots with the starter's `create-prototype` skill. A named repository is only read, from your local clone or a temporary shallow clone, and its components are reused where they fit.
 2. **Run Hub locally** follows [Hub development](../hub/docs/development.md) to run Hub with local developer sign-in.
 3. **Deploy Hub to Azure** follows the [Azure installation](../infrastructure/README.md) guide and its install wizard.
 

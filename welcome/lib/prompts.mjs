@@ -19,17 +19,19 @@ export function createActions({ repoRoot, baseBranch }) {
       title: "Create a prototype",
       description:
         "Share your design system and a few screenshots. Copilot builds a working prototype from them. No Hub needed.",
-      needs: "Have ready: design system docs (a link, files or package) and 1–5 screenshots.",
-      prompt: `Build me a working design prototype with Replica. Keep it quick: ask me for two things in one message, then build it without further questions.
+      needs:
+        "Have ready: design system docs (a link, files or package) and 1–5 screenshots. Optional: a GitHub repository with code or components to reuse.",
+      prompt: `Build me a working design prototype with Replica. Keep it quick: ask me for everything in one message, then build it without further questions.
 
 My Replica checkout is at: ${repoRoot}
 
 Ask me once, in a single plain chat message rather than a form, so I can attach images:
 1. My design system documentation: a link, local files or a folder, or an npm package name. "None" is fine; then use the starter's built-in components.
 2. One to five screenshots of the app or screen I want to prototype. I'll attach them or give file paths.
-I might add a sentence about what to change. After I reply, don't ask anything else.
+3. Optional: a GitHub repository with existing code or components I'd like to reuse. Say I can skip this one.
+I might add a sentence about what to change. After I reply, don't ask anything else, including about anything I skipped.
 
-Then build it without check-ins. Make reasonable choices and list them at the end instead of asking. Stop only for a blocker you can't work around, such as a missing or incompatible Node.js or a source you can't open, and tell me exactly what you need.
+Then build it without check-ins. Make reasonable choices and list them at the end instead of asking. Stop only for a blocker you can't work around, such as a missing or incompatible Node.js or design system documentation you can't open, and tell me exactly what you need.
 
 1. Source: ${
         base
@@ -38,9 +40,10 @@ Then build it without check-ins. Make reasonable choices and list them at the en
       } ${safety}
 2. Create: Pick a starter from \`starters/catalog.tsv\`: \`coreai\` if my design system is CoreAI, otherwise \`minimal\`. Name the prototype after what the screenshots show, create \`~/replica-prototypes\` if it doesn't exist, and from that checkout run \`bash scripts/create-prototype-repo.sh --starter <id> ~/replica-prototypes/<name>\`. Never reuse or overwrite an existing folder; add a number to the name instead. On native Windows, use Git Bash as \`docs/prototype-repository-setup.md\` describes.
 3. Prepare: In the new folder, check \`node --version\` against \`engines.node\` in its \`package.json\`, then run \`npm ci\` with my existing npm configuration. If I named a design system package, install it there as well.
-4. Capture the design system: Read my documentation and fill in the new folder's \`.agents/context/\` from the matching templates in \`.agents/context-templates/\`. Use only my sources, the screenshots and the starter's own files, and mark anything you inferred as \`proposed-default\`. Extend any context the starter already has rather than replacing it.
-5. Build: This session didn't load the new folder's skills, so read its \`.agents/skills/create-prototype/SKILL.md\` by path and follow the create workflow. Recreate the screenshots 1:1 with my design system's components and tokens, apart from any change I asked for. Use realistic sample data and make the main interactions work.
-6. Check: Start the dev command from the new folder's README, open the loopback URL it prints, and compare the page with my screenshots. Fix clear differences.
+4. Capture the design system: Read my documentation and fill in the new folder's \`.agents/context/\` from the matching templates in \`.agents/context-templates/\`. Use only my sources, the screenshots, the repository I named, if any, and the starter's own files, and mark anything you inferred as \`proposed-default\`. Extend any context the starter already has rather than replacing it.
+5. Reuse my code: Skip this step if I didn't name a repository. Otherwise, read it without changing it: use a local clone I point to as it is, or make a shallow clone into a temporary folder with \`gh repo clone <owner/repo> <folder> -- --depth 1\` or \`git clone --depth 1\`, and remove that temporary clone at the end. Never commit, push, open issues or pull requests, or change settings in that repository. Find the components, tokens, styles and patterns that match the screenshots, and reuse them in the prototype where sensible, preferring its package if it publishes one, otherwise copying the needed source files. Note what you reused in the new folder's \`.agents/context/\`. If you can't access the repository, continue without it and say so in your summary.
+6. Build: This session didn't load the new folder's skills, so read its \`.agents/skills/create-prototype/SKILL.md\` by path and follow the create workflow. Recreate the screenshots 1:1 with my design system's components and tokens, and my repository's components where they fit, apart from any change I asked for. Use realistic sample data and make the main interactions work.
+7. Check: Start the dev command from the new folder's README, open the loopback URL it prints, and compare the page with my screenshots. Fix clear differences.
 
 Don't commit, push, publish, create a GitHub repository or connect Hub. Apart from that fast-forward, never change my Replica checkout or any existing folder.
 
