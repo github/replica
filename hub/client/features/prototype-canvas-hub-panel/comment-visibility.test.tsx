@@ -136,7 +136,8 @@ describe("PrototypeCanvasHubPanel()", () => {
     const reply = within(dialog).getByRole("textbox", { name: "Reply" })
     fireEvent.change(reply, { target: { value: "Keep this draft." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Reply" }))
-    expect(await screen.findByText(message)).toBeVisible()
+    const replyError = `${reviewCommentsCopy.replyErrorLabel} ${message}`
+    expect(await screen.findByText(replyError)).toBeVisible()
     expect(reply).toHaveValue("Keep this draft.")
     expect(dialog).toHaveTextContent(/Please align this control/)
     expect(
@@ -154,7 +155,7 @@ describe("PrototypeCanvasHubPanel()", () => {
       },
       open: false,
     })
-    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(replyError)).not.toBeInTheDocument())
     expect(
       fetchMock.mock.calls.filter(
         ([input, options]) => input === "/api/hub/comments/1/replies" && options?.method === "POST",

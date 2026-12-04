@@ -36,6 +36,7 @@ import type {
   ReviewThread,
 } from "@utils/review-comment/types"
 import type { ReviewCommentMutation } from "@hooks/use-review-comments/types"
+import type { ReviewConversationAction } from "@features/review-thread-conversation/types"
 import { useReviewError } from "@hooks/use-review-error"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
 import { reviewThreadMatchesFilters } from "@utils/review-thread-matches-filters"
@@ -162,7 +163,7 @@ export function PrototypeCanvasHubPanel({
   const [createError, setCreateError] = useState("")
   const [commentError, setCommentError] = useState("")
   useReviewError(commentError)
-  const [rateLimitMessage, setRateLimitMessage] = useState("")
+  const [failureDetails, setFailureDetails] = useState<ReadonlyMap<string, string>>(new Map())
   const [disconnectWarning, setDisconnectWarning] = useState("")
   const [loading, setLoading] = useState(false)
   const [commentsLoadFailed, setCommentsLoadFailed] = useState(false)
@@ -536,7 +537,7 @@ export function PrototypeCanvasHubPanel({
       setSelectionFailure(null)
       setCreateError("")
       setCommentError("")
-      setRateLimitMessage("")
+      setFailureDetails(new Map())
       setCommentsLoadFailed(false)
     }, 0)
     return () => window.clearTimeout(initial)
@@ -967,8 +968,10 @@ export function PrototypeCanvasHubPanel({
     method: "POST" | "PATCH" | "DELETE",
     body?: object,
     action?: ReviewCommentMutation,
+    failure?: { action: ReviewConversationAction; commentId: number },
   ) {
     const requestedIdentity = identity
+    const failureKey = failure ? `${failure.action}:${failure.commentId}` : null
     const requestedCommentIdentity = commentIdentity
     const updatesImmediately =
       action?.kind === "add-reaction" ||
@@ -983,8 +986,14 @@ export function PrototypeCanvasHubPanel({
       commentMutationPendingRef.current = true
       commentMutationRevisionRef.current += 1
     }
-    setRateLimitMessage("")
     setCommentError("")
+    if (failureKey)
+      setFailureDetails((current) => {
+        if (!current.has(failureKey)) return current
+        const next = new Map(current)
+        next.delete(failureKey)
+        return next
+      })
     try {
       const result = await request(`/api/hub/comments/${path}`, config.token, {
         method,
@@ -1005,14 +1014,15 @@ export function PrototypeCanvasHubPanel({
         refreshTimer.current = window.setTimeout(() => void loadCommentsRef.current(), 0)
       return true
     } catch (cause) {
-      // The conversation reports each failed action itself.
+      // The conversation reports each failed action itself, with the rate limit detail.
       if (
+        failureKey &&
         identityRef.current === requestedIdentity &&
         cause instanceof Error &&
         "statusCode" in cause &&
         cause.statusCode === 429
       )
-        setRateLimitMessage(cause.message)
+        setFailureDetails((current) => new Map(current).set(failureKey, cause.message))
       return false
     } finally {
       if (action && identityRef.current === requestedIdentity) {
@@ -1034,7 +1044,6 @@ export function PrototypeCanvasHubPanel({
     const requestedCommentIdentity = commentIdentity
     mutationRef.current = true
     setMutation({ kind: "create" })
-    setRateLimitMessage("")
     setCreateError("")
     setCommentError("")
     try {
@@ -1674,9 +1683,7 @@ export function PrototypeCanvasHubPanel({
                 : reviewCommentsCopy.selectionFailedLabel
             : null
         }
-        rateLimitNotice={
-          !hubVisible ? rateLimitMessage || (!selectedAnchor && createError) || null : null
-        }
+        rateLimitNotice={!hubVisible ? (!selectedAnchor && createError) || null : null}
         composer={
           selectedAnchor && selectedAnchorPoint
             ? {
@@ -1709,6 +1716,7 @@ export function PrototypeCanvasHubPanel({
                       kind: "reply",
                       commentId: active.root.id,
                     },
+                    { action: "reply", commentId: active.root.id },
                   ),
                 onEdit: (id, body) =>
                   change(
@@ -1716,19 +1724,32 @@ export function PrototypeCanvasHubPanel({
                     "PATCH",
                     { review_comment: { body } },
                     { kind: "edit", commentId: id },
+                    { action: "edit", commentId: id },
                   ),
                 onDelete: (id) =>
-                  change(`${id}`, "DELETE", undefined, { kind: "delete", commentId: id }),
+                  change(
+                    `${id}`,
+                    "DELETE",
+                    undefined,
+                    { kind: "delete", commentId: id },
+                    { action: "delete", commentId: id },
+                  ),
                 onResolve: () =>
-                  change(`${active.root.id}/resolution`, "POST", undefined, {
-                    kind: "resolve",
-                    commentId: active.root.id,
-                  }),
+                  change(
+                    `${active.root.id}/resolution`,
+                    "POST",
+                    undefined,
+                    { kind: "resolve", commentId: active.root.id },
+                    { action: "resolution", commentId: active.root.id },
+                  ),
                 onReopen: () =>
-                  change(`${active.root.id}/resolution`, "DELETE", undefined, {
-                    kind: "reopen",
-                    commentId: active.root.id,
-                  }),
+                  change(
+                    `${active.root.id}/resolution`,
+                    "DELETE",
+                    undefined,
+                    { kind: "reopen", commentId: active.root.id },
+                    { action: "resolution", commentId: active.root.id },
+                  ),
                 onAddReaction: (id, content: ReviewReactionContent) =>
                   change(
                     `${id}/reactions`,
@@ -1740,6 +1761,7 @@ export function PrototypeCanvasHubPanel({
                       },
                     },
                     { kind: "add-reaction", commentId: id, content },
+                    { action: "reaction", commentId: id },
                   ),
                 onRemoveReaction: (id, content: ReviewReactionContent) =>
                   change(
@@ -1749,16 +1771,25 @@ export function PrototypeCanvasHubPanel({
                       review_comment_reaction: { activity_version: active.root.activityVersion },
                     },
                     { kind: "remove-reaction", commentId: id, content },
+                    { action: "reaction", commentId: id },
                   ),
                 onMarkRead: (version) =>
-                  change(`${active.root.id}/read`, "POST", {
-                    review_thread_read: { activity_version: version },
-                  }),
+                  change(
+                    `${active.root.id}/read`,
+                    "POST",
+                    { review_thread_read: { activity_version: version } },
+                    undefined,
+                    { action: "read", commentId: active.root.id },
+                  ),
                 onMarkUnread: () =>
-                  change(`${active.root.id}/read`, "DELETE", undefined, {
-                    kind: "mark-unread",
-                    commentId: active.root.id,
-                  }),
+                  change(
+                    `${active.root.id}/read`,
+                    "DELETE",
+                    undefined,
+                    { kind: "mark-unread", commentId: active.root.id },
+                    { action: "mark-unread", commentId: active.root.id },
+                  ),
+                failureDetail: (action, commentId) => failureDetails.get(`${action}:${commentId}`),
               }
             : null
         }

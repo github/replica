@@ -164,6 +164,58 @@ it("reports an ordinary reply failure externally and preserves the unsent reply"
   expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
 })
 
+it("adds the rate limit detail to a failed reply's single notification", async () => {
+  const rateLimit = "Too many requests. No changes were made. Wait 30 seconds, then try again."
+  render(<div id="canvas-review-controls" />)
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+      if (path === "/api/hub/events") throw new Error("Live connection unavailable")
+      return Promise.resolve(
+        path.endsWith("/replies")
+          ? Response.json({ error: rateLimit }, { status: 429 })
+          : Response.json({ comments: [octocatRootComment], hasMore: false, nextCursor: null }),
+      )
+    }),
+  )
+  render(
+    <ThemeProvider>
+      <CanvasReviewFeedback>
+        <PrototypeCanvasHubPanel
+          config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+          frameRef={createRef<HTMLIFrameElement>()}
+          status={{ ...publicationHub, state: "connected", prototype: importedPrototype }}
+          onStatusChange={async () => {}}
+          onSelectHub={async () => {}}
+          onConnect={() => {}}
+          onClose={() => {}}
+          open
+        />
+      </CanvasReviewFeedback>
+    </ThemeProvider>,
+  )
+  fireEvent.click(await screen.findByRole("button", { name: /^Comments, 1/ }))
+  fireEvent.click(
+    screen.getByRole("button", { name: /Please align this control with the content above it/ }),
+  )
+  const conversation = within(
+    screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading }),
+  )
+  fireEvent.change(conversation.getByRole("textbox", { name: "Reply" }), {
+    target: { value: "Keep this unsent reply." },
+  })
+  fireEvent.click(conversation.getByRole("button", { name: "Reply" }))
+  const notifications = await screen.findByRole("region", { name: "Comment notifications" })
+  await waitFor(() =>
+    expect(within(notifications).getByRole("alert")).toHaveTextContent(
+      `${reviewCommentsCopy.replyErrorLabel} ${rateLimit}`,
+    ),
+  )
+  fireEvent.click(within(notifications).getByRole("button", { name: "Dismiss notification" }))
+  expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
+})
+
 it.each(["undiscovered", "unregistered", "no-build", "disconnected"] as const)(
   "hides publishing Settings for a %s prototype",
   (state) => {
