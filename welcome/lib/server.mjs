@@ -32,6 +32,7 @@ const SECURITY_HEADERS = {
 export function createWelcomeServer({
   repoRoot,
   baseBranch = null,
+  download = null,
   system = defaultSystem,
   progressPath = progressFile(repoRoot),
   detectors = { "launch-hub": () => isHubRunning() },
@@ -51,7 +52,7 @@ export function createWelcomeServer({
       path.join(repoRoot, "hub", "client", "components", "replica-logo", "replica-mark.svg"),
     ],
   ])
-  const actions = createActions({ repoRoot, baseBranch })
+  const actions = createActions({ repoRoot, baseBranch, download })
   const actionIds = actions.map(({ id }) => id)
   // The latest prototype setup; a finished one is saved so its handoff survives a restart.
   let job = null

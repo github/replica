@@ -42,3 +42,17 @@ test("the create prompt guards against running in the wrong folder or session", 
   assert.match(prompt, /check that the new session shows the folder's name before I paste anything/)
   assert.match(prompt, /not carry over any approval to install, commit, push, or publish/)
 })
+
+test("from an npx download, prompts clone Replica first and report progress to the running copy", () => {
+  const download = { ref: "build/hub/new", cloneTo: "/home/me/replica" }
+  for (const { id, prompt } of createActions({ repoRoot: "/cache/replica", download })) {
+    assert.match(
+      prompt,
+      /git clone https:\/\/github\.com\/github\/replica\.git "\/home\/me\/replica"`.*check out `build\/hub\/new`/,
+      id,
+    )
+    assert.match(prompt, /My Replica checkout is at: \/home\/me\/replica/, id)
+    assert.match(prompt, /node "\/cache\/replica\/welcome\/mark-done\.mjs"/, id)
+    assert.doesNotMatch(prompt, /\/cache\/replica(?!\/welcome\/mark-done)/, id)
+  }
+})

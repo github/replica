@@ -18,7 +18,7 @@ npm start
 
 Running `npm start` in this folder works too. There are no dependencies to install. The server listens on `http://127.0.0.1:4310`, or the next free port, and opens your browser. Set `REPLICA_WELCOME_OPEN=0` or pass `--no-open` (for example, `npm start -- --no-open`) to skip opening the browser, and set `PORT` to choose another port. Run `npm test` in this folder for the automated checks.
 
-To try Welcome without cloning Replica, run `npx github:github/replica#<branch>`. npm downloads that branch and starts Welcome from its copy. Creating a prototype works from that copy, but the Hub steps still need a real checkout.
+To try Welcome without cloning Replica, run `npx github:github/replica#<branch>`. npm downloads that branch and starts Welcome from its copy. Creating a prototype works from that copy. The copy isn't a Git repository, so prompts that need a checkout ask the agent to clone Replica to `~/replica` and check out the same branch first. If that folder already exists, the agent asks before using it.
 
 ## Choose an agent
 

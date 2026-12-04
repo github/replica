@@ -1,5 +1,7 @@
 import path from "node:path"
 
+const COMMIT = /^[0-9a-f]{7,40}$/i
+
 function describeStep(step) {
   const detail = step.detail ? ` (${step.detail.split("\n").at(-1)})` : ""
   const outcome = { done: "done", failed: "FAILED", skipped: "skipped", pending: "not run" }
@@ -66,16 +68,29 @@ ${kickoff}`
  * The getting-started actions, each with a kickoff prompt grounded in this checkout's guides.
  * Prompts name the checkout's absolute path so an agent can act without inheriting a workspace.
  * `baseBranch` is the branch checked out when Welcome started, or null when there isn't one.
+ * `download` is set when Welcome runs from a copy npx downloaded, which isn't a Git checkout:
+ * prompts then clone `github/replica` at `download.ref` into `download.cloneTo` and use that clone.
  */
-export function createActions({ repoRoot, baseBranch }) {
-  const parent = path.dirname(repoRoot)
-  const base = baseBranch ? `\`${baseBranch}\`` : null
+export function createActions({ repoRoot, baseBranch, download = null }) {
+  const checkout = download ? download.cloneTo : repoRoot
+  const parent = path.dirname(checkout)
+  const branch = download
+    ? download.ref && !COMMIT.test(download.ref)
+      ? download.ref
+      : null
+    : baseBranch
+  const base = branch ? `\`${branch}\`` : null
   const safety =
     "Never stash, reset, discard, or commit my existing changes, and don't switch the branch of my current checkout."
-  const syncBase = `in ${repoRoot}, run \`git status\` and fetch the upstream of ${base}, if it has one. If the local branch is only behind its upstream, base new work on the upstream so it has the latest changes. If it has unpushed commits, base new work on the local branch and tell me.`
+  const syncBase = `in ${checkout}, run \`git status\` and fetch the upstream of ${base}, if it has one. If the local branch is only behind its upstream, base new work on the upstream so it has the latest changes. If it has unpushed commits, base new work on the local branch and tell me.`
   const markDone = (id) =>
     `When everything above is finished, run \`node "${path.join(repoRoot, "welcome", "mark-done.mjs")}" ${id}\` so my Replica Welcome page shows this step as done. Don't run it if the work is blocked or I stopped early.`
-  const noBase = `${repoRoot} isn't on a named branch, so use it as it is and tell me which commit it's on.`
+  const noBase = `${checkout} isn't on a named branch, so use it as it is and tell me which commit it's on.`
+  const intro = download
+    ? `Replica Welcome is running from a copy npx downloaded, which isn't a Git checkout. First, clone Replica with \`git clone https://github.com/github/replica.git "${checkout}"\`${download.ref ? ` and check out \`${download.ref}\` in it` : ""}. If ${checkout} already exists, show me what's there and ask whether to use it as my checkout. Never overwrite it.
+
+My Replica checkout is at: ${checkout}`
+    : `My Replica checkout is at: ${checkout}`
 
   return [
     {
@@ -86,9 +101,9 @@ export function createActions({ repoRoot, baseBranch }) {
       form: true,
       prompt: `I'm new to Replica and want to create my own design prototype app. Help me set it up step by step.
 
-My Replica checkout is at: ${repoRoot}
+${intro}
 
-Work only with that absolute path. If this session is open in a different folder or project, don't change anything there. If ${repoRoot} doesn't exist, stop and tell me.
+Work only with that absolute path. If this session is open in a different folder or project, don't change anything there. If ${checkout} doesn't exist, stop and tell me.
 
 First, make sure the starter comes from the latest ${base ?? "checkout"}. ${safety}
 ${
@@ -119,7 +134,7 @@ ${markDone("create-prototype")}`,
         "Try Hub's previews and reviews on this computer, with a local database and local sign‑in.",
       prompt: `Help me run Replica Hub locally so I can try it out. Work through it with me one step at a time.
 
-My Replica checkout is at: ${repoRoot}
+${intro}
 
 First, set up a separate checkout for running Hub, so my current branch stays untouched. ${safety}
 ${
@@ -128,7 +143,7 @@ ${
 - Create a worktree on a new branch from that base: \`git worktree add -b hub-local ${path.join(parent, "replica-hub-local")} <base>\`. If that path or branch already exists, show me what's there and ask whether to reuse it. Never overwrite it.`
     : `- ${noBase}`
 }
-- If ${path.join(repoRoot, "hub")} already has a \`.env\`, \`.local/\`, or \`storage/\`, tell me before continuing: a new checkout starts with its own fresh local data.
+- If ${path.join(checkout, "hub")} already has a \`.env\`, \`.local/\`, or \`storage/\`, tell me before continuing: a new checkout starts with its own fresh local data.
 - Use the chosen checkout's \`hub\` folder for every step below. Its \`hub/.local/\` and \`hub/storage/\` will hold my local prototypes and data, so never remove that checkout without asking me.
 
 Read \`hub/AGENTS.md\` and \`hub/docs/development.md\` first, and follow the "Local Node.js" and "Start with the real API" sections. Use local developer sign-in (\`npm run dev:api\`), not GitHub or Entra.
@@ -153,10 +168,10 @@ ${markDone("launch-hub")}`,
         "A guided wizard installs Hub in your Azure subscription. You pay for its resources.",
       prompt: `Help me deploy my own Replica Hub to Azure with Replica's guided install wizard. I'm doing this for the first time, so explain each decision before I make it.
 
-My Replica checkout is at: ${repoRoot}
+${intro}
 
 First, choose a checkout that can last as long as the installation. The wizard saves its configuration, drafts, and Terraform working files under \`infrastructure/.local/\` in the checkout it runs from, and later updates and recovery need them. ${safety}
-- If ${path.join(repoRoot, "infrastructure", ".local")} already contains configurations, keep using my current checkout so Update and Resume can find them. Never move or delete those files. If the checkout is behind, tell me and ask how to proceed.
+- If ${path.join(checkout, "infrastructure", ".local")} already contains configurations, keep using my current checkout so Update and Resume can find them. Never move or delete those files. If the checkout is behind, tell me and ask how to proceed.
 ${
   base
     ? `- Otherwise, ${syncBase} Then create a dedicated worktree on a new branch from that base: \`git worktree add -b hub-deploy ${path.join(parent, "replica-hub-deploy")} <base>\`. If that path or branch already exists, show me what's there and ask whether to reuse it. Never overwrite it.
