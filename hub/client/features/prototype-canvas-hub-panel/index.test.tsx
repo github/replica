@@ -1098,8 +1098,6 @@ describe("PrototypeCanvasHubPanel()", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((path: string) => {
-        if (path === "/api/hub/events")
-          return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
         if (path.startsWith("/api/hub/comments") && failedReads > 0) {
           failedReads--
           return Promise.reject(new Error("Offline"))
@@ -1131,9 +1129,7 @@ describe("PrototypeCanvasHubPanel()", () => {
     let denyAccess = false
     vi.stubGlobal(
       "fetch",
-      vi.fn((path: string) => {
-        if (path === "/api/hub/events")
-          return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
+      vi.fn(() => {
         return Promise.resolve(
           denyAccess
             ? Response.json({ error: "Access revoked." }, { status: 403 })
@@ -1161,8 +1157,6 @@ describe("PrototypeCanvasHubPanel()", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((path: string) => {
-        if (path === "/api/hub/events")
-          return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start() {} })))
         if (path.startsWith("/api/hub/comments") && failedReads > 0) {
           failedReads--
           return Promise.reject(new Error("Offline"))
