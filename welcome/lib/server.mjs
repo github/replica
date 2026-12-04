@@ -3,6 +3,7 @@ import http from "node:http"
 import path from "node:path"
 
 import { AGENT_IDS, LaunchError, defaultSystem, detectAgents, launchAgent } from "./launch.mjs"
+import { isHubRunning, progressFile, readProgress, setStepDone } from "./progress.mjs"
 import { createActions } from "./prompts.mjs"
 
 const CONTENT_TYPES = {
@@ -21,7 +22,13 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 }
 
-export function createWelcomeServer({ repoRoot, baseBranch = null, system = defaultSystem }) {
+export function createWelcomeServer({
+  repoRoot,
+  baseBranch = null,
+  system = defaultSystem,
+  progressPath = progressFile(repoRoot),
+  detectors = { "launch-hub": () => isHubRunning() },
+}) {
   const welcomeRoot = path.join(repoRoot, "welcome")
   // An explicit allowlist: request paths never become filesystem paths.
   const files = new Map([
@@ -36,6 +43,7 @@ export function createWelcomeServer({ repoRoot, baseBranch = null, system = defa
     ],
   ])
   const actions = createActions({ repoRoot, baseBranch })
+  const actionIds = actions.map(({ id }) => id)
 
   const server = http.createServer(async (request, response) => {
     try {
@@ -65,14 +73,30 @@ export function createWelcomeServer({ repoRoot, baseBranch = null, system = defa
         })
       }
 
-      if (request.method === "POST" && pathname === "/api/launch") {
+      if (request.method === "GET" && pathname === "/api/progress") {
+        return send(response, 200, { done: await readProgress(progressPath, actionIds, detectors) })
+      }
+
+      if (request.method === "POST" && pathname.startsWith("/api/")) {
         // A JSON content type forces a CORS preflight, and the Origin check refuses other sites.
         if (request.headers.origin !== `http://${request.headers.host}`) {
-          return send(response, 403, { error: "Launch requests must come from this page." })
+          return send(response, 403, { error: "Requests must come from this page." })
         }
         if (!request.headers["content-type"]?.startsWith("application/json")) {
-          return send(response, 415, { error: "Send launch requests as JSON." })
+          return send(response, 415, { error: "Send requests as JSON." })
         }
+      }
+
+      if (request.method === "POST" && pathname === "/api/progress") {
+        const { actionId, done } = JSON.parse(await readBody(request))
+        if (!actionIds.includes(actionId) || typeof done !== "boolean") {
+          return send(response, 400, { error: "Choose one of the listed actions." })
+        }
+        await setStepDone(progressPath, actionId, done)
+        return send(response, 200, { done: await readProgress(progressPath, actionIds, detectors) })
+      }
+
+      if (request.method === "POST" && pathname === "/api/launch") {
         const { actionId, agent } = JSON.parse(await readBody(request))
         const action = actions.find(({ id }) => id === actionId)
         if (!action || !AGENT_IDS.includes(agent)) {

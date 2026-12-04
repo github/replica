@@ -11,43 +11,43 @@ export function createActions({ repoRoot, baseBranch }) {
   const safety =
     "Never stash, reset, discard, or commit my existing changes, and don't switch the branch of my current checkout."
   const syncBase = `in ${repoRoot}, run \`git status\` and fetch the upstream of ${base}, if it has one. If the local branch is only behind its upstream, base new work on the upstream so it has the latest changes. If it has unpushed commits, base new work on the local branch and tell me.`
+  const markDone = (id) =>
+    `When everything above is finished, run \`node "${path.join(repoRoot, "welcome", "mark-done.mjs")}" ${id}\` so my Replica Welcome page shows this step as done. Don't run it if the work is blocked or I stopped early.`
   const noBase = `${repoRoot} isn't on a named branch, so use it as it is and tell me which commit it's on.`
 
   return [
     {
       id: "create-prototype",
-      title: "Create a prototype",
+      title: "Create your design prototype app",
       description:
-        "Share your design system and a few screenshots. Copilot builds a working prototype from them. No Hub needed.",
-      needs:
-        "Have ready: design system docs (a link, files or package) and 1–5 screenshots. Optional: a GitHub repository with code or components to reuse.",
-      prompt: `Build me a working design prototype with Replica. Keep it quick: ask me for everything in one message, then build it without further questions.
+        "Copy a starter into a new local repository, run it, and preview it beside your Copilot conversation. No Hub needed.",
+      prompt: `I'm new to Replica and want to create my own design prototype app. Help me set it up step by step.
 
 My Replica checkout is at: ${repoRoot}
 
-Ask me once, in a single plain chat message rather than a form, so I can attach images:
-1. My design system documentation: a link, local files or a folder, or an npm package name. "None" is fine; then use the starter's built-in components.
-2. One to five screenshots of the app or screen I want to prototype. I'll attach them or give file paths.
-3. Optional: a GitHub repository with existing code or components I'd like to reuse. Say I can skip this one.
-I might add a sentence about what to change. After I reply, don't ask anything else, including about anything I skipped.
+Work only with that absolute path. If this session is open in a different folder or project, don't change anything there. If ${repoRoot} doesn't exist, stop and tell me.
 
-Then build it without check-ins. Make reasonable choices and list them at the end instead of asking. Stop only for a blocker you can't work around, such as a missing or incompatible Node.js or design system documentation you can't open, and tell me exactly what you need.
+First, make sure the starter comes from the latest ${base ?? "checkout"}. ${safety}
+${
+  base
+    ? `- I${syncBase.slice(1)}
+- If my checkout is on ${base} with no uncommitted changes, fast-forward it with \`git pull --ff-only\` and use it.
+- Otherwise, make a temporary copy to read from: \`git worktree add --detach ${path.join(parent, "replica-starter-source")} <base>\`. If that path exists, pick another name. After the starter is created, remove it with \`git worktree remove\`; nothing is saved there.`
+    : `- ${noBase}`
+}
 
-1. Source: ${
-        base
-          ? `${syncBase.charAt(0).toUpperCase()}${syncBase.slice(1).replace("and tell me.", "and note it in your summary.")} If my checkout is on ${base} with no uncommitted changes, fast-forward it with \`git pull --ff-only\` and use it. Otherwise, read from a temporary copy made with \`git worktree add --detach ${path.join(parent, "replica-starter-source")} <base>\`, using another name if that path exists, and remove it with \`git worktree remove\` once the prototype is created.`
-          : noBase
-      } ${safety}
-2. Create: Pick a starter from \`starters/catalog.tsv\`: \`coreai\` if my design system is CoreAI, otherwise \`minimal\`. Name the prototype after what the screenshots show, create \`~/replica-prototypes\` if it doesn't exist, and from that checkout run \`bash scripts/create-prototype-repo.sh --starter <id> ~/replica-prototypes/<name>\`. Never reuse or overwrite an existing folder; add a number to the name instead. On native Windows, use Git Bash as \`docs/prototype-repository-setup.md\` describes.
-3. Prepare: In the new folder, check \`node --version\` against \`engines.node\` in its \`package.json\`, then run \`npm ci\` with my existing npm configuration. If I named a design system package, install it there as well.
-4. Capture the design system: Read my documentation and fill in the new folder's \`.agents/context/\` from the matching templates in \`.agents/context-templates/\`. Use only my sources, the screenshots, the repository I named, if any, and the starter's own files, and mark anything you inferred as \`proposed-default\`. Extend any context the starter already has rather than replacing it.
-5. Reuse my code: Skip this step if I didn't name a repository. Otherwise, read it without changing it: use a local clone I point to as it is, or make a shallow clone into a temporary folder with \`gh repo clone <owner/repo> <folder> -- --depth 1\` or \`git clone --depth 1\`, and remove that temporary clone at the end. Never commit, push, open issues or pull requests, or change settings in that repository. Find the components, tokens, styles and patterns that match the screenshots, and reuse them in the prototype where sensible, preferring its package if it publishes one, otherwise copying the needed source files. Note what you reused in the new folder's \`.agents/context/\`. If you can't access the repository, continue without it and say so in your summary.
-6. Build: This session didn't load the new folder's skills, so read its \`.agents/skills/create-prototype/SKILL.md\` by path and follow the create workflow. Recreate the screenshots 1:1 with my design system's components and tokens, and my repository's components where they fit, apart from any change I asked for. Use realistic sample data and make the main interactions work.
-7. Check: Start the dev command from the new folder's README, open the loopback URL it prints, and compare the page with my screenshots. Fix clear differences.
+In the checkout you chose, read \`docs/prototype-repository-setup.md\` and follow it. It owns starter selection, creation, and the fresh-session handoff. Also read \`docs/local-prototyping.md\` for what I should expect afterward.
 
-Don't commit, push, publish, create a GitHub repository or connect Hub. Apart from that fast-forward, never change my Replica checkout or any existing folder.
+1. Check prerequisites: Git, Bash (Git Bash on native Windows), Node.js, and npm. Report anything missing with how to install it, and ask before installing anything.
+2. List the starters with \`bash scripts/create-prototype-repo.sh --list\`, run from that checkout. Show me each name and description, then ask which one I want.
+3. Ask what to call the prototype and where to create it. Suggest a new folder under my home directory, outside the Replica checkout. It must not already exist.
+4. Create it with \`bash scripts/create-prototype-repo.sh --starter <id> "<destination>"\`. This makes an independent Git repository with one local commit, no remote, and nothing published.
+5. Help me open the new folder in the GitHub Copilot app and start a fresh session there, since only that session discovers the copied skills. If you have tools to add a local folder and start a session, offer to use them. Otherwise, give me the exact clicks and tell me to check that the new session shows the folder's name before I paste anything. Before I accept the folder's Copilot app configuration, summarize what its startup will install.
+6. Give me the paste-ready "Prompt 1: Continue prototype repository setup" kickoff the guide describes, so the new session can verify the local preview. It must start with a check that the session is in the new folder, link to the guide at the commit the starter came from, and not carry over any approval to install, commit, push, or publish.
 
-When you're done, reply briefly with the prototype's folder and local URL, the choices you made, and anything you couldn't match. Tell me I can open the folder in the GitHub Copilot app and use the Replica prototype canvas to keep iterating.`,
+Don't create a GitHub repository, push, or connect Hub unless I ask. Stop when the starter exists and I have the kickoff prompt, then summarize what's verified and what's next.
+
+${markDone("create-prototype")}`,
     },
     {
       id: "launch-hub",
@@ -79,7 +79,9 @@ Read \`hub/AGENTS.md\` and \`hub/docs/development.md\` first, and follow the "Lo
 7. Open http://127.0.0.1:5173 (use exactly 127.0.0.1, not localhost) and choose "Sign in as local developer". Confirm http://127.0.0.1:5173/api/health responds.
 8. Offer to add sample data with \`NODE_ENV=development npm run db:seed:index\` after I've signed in once.
 
-Local Builds need a Linux host with Docker, so don't expect them on macOS or in the devcontainer. Don't commit anything or change shared configuration. Finish with what's running, the checkout and URL, and how to stop each process.`,
+Local Builds need a Linux host with Docker, so don't expect them on macOS or in the devcontainer. Don't commit anything or change shared configuration. Finish with what's running, the checkout and URL, and how to stop each process.
+
+${markDone("launch-hub")}`,
     },
     {
       id: "deploy-hub",
@@ -108,7 +110,9 @@ In the checkout you chose, read \`infrastructure/README.md\` first, especially "
 5. The wizard is an interactive, full-screen terminal app, so I'll run \`npm run setup:server\` myself from the checkout root. Stay with me while I answer its prompts, and help me read plans, errors, and recovery steps.
 6. After it finishes, help me verify Hub's URL and walk me through post-setup configuration and the GitHub App.
 
-Never approve Terraform plans, Azure changes, or deletions on my behalf, and never ask me to paste secrets into this chat. Finish with what was created, its URL, the checkout that holds its configuration, and what's left to configure.`,
+Never approve Terraform plans, Azure changes, or deletions on my behalf, and never ask me to paste secrets into this chat. Finish with what was created, its URL, the checkout that holds its configuration, and what's left to configure.
+
+${markDone("deploy-hub")}`,
     },
   ]
 }

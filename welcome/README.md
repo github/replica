@@ -2,11 +2,9 @@
 
 A small local page that helps people start with Replica. It offers three paths and sends a step-by-step prompt to the agent you choose:
 
-1. **Create a prototype** asks once for your design system documentation, a few screenshots and, optionally, a GitHub repository with code or components to reuse, then builds a working prototype without further questions. It copies a starter into `~/replica-prototypes/`, writes the starter's design-system context from your documentation, and recreates the screenshots with the starter's `create-prototype` skill. A named repository is only read, from your local clone or a temporary shallow clone, and its components are reused where they fit.
+1. **Create your design prototype app** follows [prototype repository setup](../docs/prototype-repository-setup.md) to copy a starter into a new local repository.
 2. **Run Hub locally** follows [Hub development](../hub/docs/development.md) to run Hub with local developer sign-in.
 3. **Deploy Hub to Azure** follows the [Azure installation](../infrastructure/README.md) guide and its install wizard.
-
-The first path is deliberately quick. Its context is written straight into the prototype's `.agents/context/`, with inferred rules marked `proposed-default`, instead of going through `/setup-skills` drafts and activation. Run `/setup-skills` in the prototype later to review or replace that guidance.
 
 Each prompt names this checkout's absolute path and the guides inside it, so the agent can read them and run their commands. The page uses Replica's brand mark and follows your system's light or dark theme.
 
@@ -22,7 +20,9 @@ Running `npm start` in this folder works too. There are no dependencies to insta
 
 ## Choose an agent
 
-Pick where prompts go with the **Send prompts to** control. The page remembers your choice in this browser and says when it can't find a chosen agent on this computer. **Copy** works with any agent. Choose **Other agent** to make copying the only action. **Preview prompt** shows the full text.
+Each step has an **Open in** button for your default agent. Its arrow lists the other agents and marks any not found on this computer. Choosing one opens the prompt there and makes it the default for every step. The page remembers the default in this browser. **Copy prompt** works with any agent, and **Preview prompt** shows the full text.
+
+The first step not marked done is highlighted. **Mark as done** moves the highlight to the following step and shows a check mark on the finished one. Each prompt asks the agent to run `node welcome/mark-done.mjs <step>` when the work is finished, and the page checks for that every few seconds. **Launch Hub** is also marked done when local Hub answers at `http://127.0.0.1:5173/api/health`. Progress is saved in the ignored `welcome/.local/progress.json`; **Mark as not done** overrides any report or evidence.
 
 | Agent | How it opens | Status |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ Pick where prompts go with the **Send prompts to** control. The page remembers y
 | VS Code | Runs `code <checkout>` to open this checkout, then `code chat --reuse-window --mode agent <prompt>`. VS Code has no documented `vscode://` link that fills in a chat prompt, so this uses the `code` command instead. Chat sends the prompt right away. | Best effort. The command and its options were confirmed with `code chat --help` in VS Code 1.149. |
 | Copilot CLI | Writes the prompt to a private temporary file and opens a terminal script that runs `copilot -i <prompt>` in this checkout. The script deletes the temporary files once it reads the prompt. Copilot CLI starts working on the prompt right away. | Tests run the generated script against a stub `copilot` and confirm it receives the exact prompt in this checkout. Opens Terminal on macOS, and the first available of `x-terminal-emulator`, `gnome-terminal`, `konsole`, or `xterm` on Linux. |
 
-On native Windows, the page can open the Copilot app. For VS Code and Copilot CLI, choose **Other agent** and paste the copied prompt.
+On native Windows, the page can open the Copilot app; use **Copy prompt** for VS Code and Copilot CLI.
 
 ## Checkouts and branches
 
@@ -38,7 +38,7 @@ Welcome records the branch checked out when it starts, and each prompt bases new
 
 | Action | Where the agent works |
 | --- | --- |
-| Create a prototype | The current checkout, fast-forwarded, when it's clean and on that branch. Otherwise, a temporary detached worktree that it removes afterward. The prototype is created in a new folder under `~/replica-prototypes/`, so nothing is saved in either checkout. |
+| Create your design prototype app | The current checkout, fast-forwarded, when it's clean and on that branch. Otherwise, a temporary detached worktree that it removes afterward. The starter is copied to a new folder, so nothing is saved in either checkout. |
 | Run Hub locally | A new `hub-local` worktree beside the checkout. It keeps Hub's `.env`, local prototypes, and data, so the agent doesn't remove it. |
 | Deploy Hub to Azure | The current checkout when `infrastructure/.local/` already has saved installations. Otherwise, a new `hub-deploy` worktree. The wizard saves configuration and Terraform working files there, so it must be kept for as long as the installation exists. |
 
