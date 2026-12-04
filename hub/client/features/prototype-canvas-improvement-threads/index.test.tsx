@@ -431,6 +431,7 @@ describe("ImprovementThreads()", () => {
       onClose: vi.fn(),
       onFollowUp: vi.fn(),
       onResolve: vi.fn(),
+      onDelete: vi.fn(),
       onFix: vi.fn(),
       onFixSelected: vi.fn().mockResolvedValue(false),
     }
