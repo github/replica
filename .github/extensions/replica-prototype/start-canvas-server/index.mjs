@@ -18,6 +18,7 @@ import { readPrototypeStartPage } from "../read-prototype-start-page/index.mjs"
 import { refreshPrototypeStatus } from "../refresh-prototype-status/index.mjs"
 import { renderCanvasHtml } from "../render-canvas-html/index.mjs"
 import { requestPublish } from "../request-publish/index.mjs"
+import { requestPrototypeCreation } from "../request-prototype-creation/index.mjs"
 import { preparePublish } from "../prepare-publish/index.mjs"
 import { createPublishPreferences } from "../publish-preferences/index.mjs"
 import { samePublishTarget } from "../publish-target/index.mjs"
@@ -226,7 +227,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
     const { repository } = await readCanvasRepository(context)
     const discovery = discoveries.get(repository)
     let status = hub
-      ? await hub.status()
+      ? await hub.status({ register: Boolean(context.normalizedUrl) })
       : {
           state: "unconfigured",
           repository,
@@ -234,6 +235,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
         }
     if (
       hub &&
+      context.normalizedUrl &&
       (status.state === "connected" || status.state === "undiscovered") &&
       status.branch &&
       status.registrationReason !== "branch_not_reviewable"
@@ -529,6 +531,22 @@ async function routeRequest(
     return
   }
   requireToken(request, token)
+  if (requestUrl.pathname === "/api/prototypes/new") {
+    const hub = await hubClient()
+    if (request.method === "GET") {
+      if (!hub) throw httpError(409, "Connect to Hub to load creation templates.")
+      sendJson(response, 200, await hub.request("/api/canvas/templates"))
+      return
+    }
+    if (request.method === "POST") {
+      sendJson(
+        response,
+        200,
+        await requestPrototypeCreation(context, session, hub, await readJson(request)),
+      )
+      return
+    }
+  }
   if (request.method === "GET" && requestUrl.pathname === "/api/state" && context.normalizedUrl) {
     sendJson(response, 200, await getPrototypeState(await currentCanvasContext(context)))
     return
@@ -569,7 +587,12 @@ async function routeRequest(
     sendJson(response, 200, { connected: true })
     return
   }
-  if (!context.normalizedUrl) throw httpError(409, "Connect to a prototype server first.")
+  const connectionRoute =
+    /^\/api\/hub\/(?:open|activity|discovery|origin|status|pair|connect|poll|disconnect)$/.test(
+      requestUrl.pathname,
+    )
+  if (!context.normalizedUrl && !connectionRoute)
+    throw httpError(409, "Connect to a prototype server first.")
   if (requestUrl.pathname === "/api/hub/events" && request.method === "GET") {
     throw httpError(501, "Live review updates have not been built for the new Hub.")
   }

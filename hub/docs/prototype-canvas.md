@@ -28,6 +28,10 @@ Refresh tokens rotate on every renewal:
 
 ## Creation templates
 
+Before a preview is connected, the Canvas lets users describe a prototype, add optional Change, Audience and Outcome details, and select a team template. **Create prototype** sends the brief to Copilot in the current conversation and checkout. It does not start a server, change branches, commit, push or publish. The existing server discovery and start controls remain below the form; connecting an existing preview still works without Hub.
+
+Creation requires a paired Hub connection. Missing connections, empty catalogs and catalog failures have separate feedback and recovery controls. Default alone is a usable catalog, not an empty state. Submission reloads the authorized catalog, rejects stale checkout changes and duplicate requests, and passes form and catalog values as untrusted data. Template routes must stay on the preview origin; their query and fragment are preserved.
+
 `GET /api/canvas/templates` returns the paired repository's creation catalog before any prototype is registered or local dev server is running. It accepts only the Canvas bearer credential, never a Hub session cookie. Read access is enough. An optional `repository_github_id` must match the paired repository's Canvas ID; it cannot select another repository. Other query fields return `400`.
 
 The response contains `templates`, starting with `{ id: "default", name: "Default", route: "/" }`, followed by the entries from the latest successful default-branch Build's `templates.json`. Each entry exposes only `id`, `name`, and `route` (the manifest's `path`). The catalog also contains `promptInstructions`, `templatePageInstructions`, `templateLandingPageInstructions`, and creation-form `copy`. Both template instruction strings retain the `%{route}` placeholder; clients must insert the route as quoted data, not instructions.

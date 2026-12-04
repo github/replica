@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "replica-prototype",
-  "description": "Wrap a running prototype with Replica publish controls and repository status.",
-  "version": "1.5.0",
+  "description": "Create prototypes with Copilot and preview them with Replica controls and repository status.",
+  "version": "1.6.0",
   "author": {
     "name": "GitHub"
   },
