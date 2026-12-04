@@ -1,6 +1,6 @@
 # Hub development
 
-Use the Hub devcontainer for API, frontend, database, and worker development, or run Node.js locally with PostgreSQL 17 or 18. Local Build execution requires a Linux host with Docker because the runner starts a nested, constrained Build container; the devcontainer does not expose a Docker daemon. Hub can expose GitHub, Microsoft Entra, or both sign-in choices and reusable administrator enrollment when the shared settings and at least one provider profile are configured. See [Deployment](deployment.md) for the production runtime.
+Use the Hub devcontainer for API, frontend, database, and worker development, or run Node.js locally with PostgreSQL 17 or 18. Local Build execution requires a Linux or macOS host with Docker because the runner starts a nested, constrained Build container; the devcontainer does not expose a Docker daemon. Hub can expose GitHub, Microsoft Entra, or both sign-in choices and reusable administrator enrollment when the shared settings and at least one provider profile are configured. See [Deployment](deployment.md) for the production runtime.
 
 ## UI work without a backend
 
@@ -118,14 +118,14 @@ The command requires an active Hub member and a local development database. It a
 
 ## Build local prototype repositories
 
-Local Build discovery is development-only. It needs no GitHub App, remote repository, workflow, or GitHub authorization. Sign in once as the fixed local developer. On Linux, `npm run dev:api` uses filesystem artifact storage under `hub/storage/artifacts` when no provider is set. Set it explicitly for the `local:*` commands or another directory:
+Local Build discovery is development-only. It needs no GitHub App, remote repository, workflow, or GitHub authorization. Sign in once as the fixed local developer. When no provider is set, `npm run dev:api` and the `local:*` commands use filesystem artifact storage under `hub/storage/artifacts`. Set it explicitly to use another directory:
 
 ```sh
 ARTIFACT_STORAGE_PROVIDER=filesystem
 ARTIFACT_STORAGE_DIRECTORY=/absolute/service-owned/artifacts
 ```
 
-The filesystem provider requires the Linux protections described in [Artifact storage](artifact-storage.md). Run local Builds on a Linux host where Docker is available to the Hub process and the configured temporary Build root is visible to that Docker daemon. The standard devcontainer remains suitable for the API, frontend, database, and workers, but it does not expose a Docker daemon for nested Build execution. `npm run dev:api` and every `local:*` command run the same safe preparation first. Run one scan and Build synchronization directly:
+The filesystem provider uses the Linux protections described in [Artifact storage](artifact-storage.md); on macOS, local development uses the directory without them. Run local Builds on a Linux or macOS host where Docker is available to the Hub process and the configured temporary Build root is visible to that Docker daemon. The standard devcontainer remains suitable for the API, frontend, database, and workers, but it does not expose a Docker daemon for nested Build execution. `npm run dev:api` and every `local:*` command run the same safe preparation first. Run one scan and Build synchronization directly:
 
 ```sh
 npm run local:builds
@@ -145,6 +145,8 @@ Each scan considers committed heads for the default branch and every other local
 From a discovered repository's gallery, choose **Edit prototype listings** to add a draft branch to Hub or change a listed prototype's details. Adding a branch makes it appear in the gallery without creating or changing a Build. The default branch, replicas, deleted branches, and the reserved installation branch do not appear in the list. For a GitHub-backed repository, Hub confirms current Write, Maintain, or Admin permission and checks that a branch still exists before adding it.
 
 The runner uses an isolated detached Git worktree for the exact commit, so working-tree changes and untracked files do not enter the Build. Successful packages store validated `dist` files, screenshots, and the optional template manifest as immutable artifact bytes. Hub records failed state and a bounded error summary when validation, the prototype build, screenshots, packaging, storage, or persistence fails.
+
+Hub serves each local Build preview from its own `*.preview.localhost` host over HTTP with a secure preview cookie. Use Chrome, Edge, or Firefox to view previews and review comments locally. The Copilot app's browser canvas does not load `*.preview.localhost` hosts, so its preview frame stays blank.
 
 Run local Builds only for repositories you trust. Dependency installation runs `npm ci`, including lifecycle scripts, in a constrained container with network access. The subsequent `npm run build` runs in a separate container without network access; builds that fetch remote content must prepare it during installation instead. Both stages share a temporary home and `/tmp` directory for that Build, as well as the same execution timeout.
 
