@@ -87,6 +87,9 @@ Hub and canvas UI changes are complete only when their Storybook coverage and PR
 3. Remove stories for deleted or replaced UI, unreachable states, and duplicates with equivalent props and interactions. Remove orphaned story-only fixtures, but preserve distinct supported fallback and permission states.
 4. Render every added or changed story from the final code, reach its intended state, and inspect the result before capturing it. Follow the root browser workflow. An unintended blank, loading, or error screen is a blocker, not evidence.
 5. Use the `github-pr-media` skill to upload screenshots as GitHub attachments and embed every affected story in a final `## Storybook screenshots` PR section. Label each image with its full story title/name, theme, and viewport. Use collapsible groups for large sets rather than representative samples.
+
+   For small UI changes, annotate PR screenshots with a labeled arrow pointing to the changed element. Fit the label to its text with tight, balanced padding, and place it clear of the UI under review. Keep the original capture and add **Annotated** to the image caption so reviewers can distinguish the callout from the product UI.
+
 6. Refresh screenshots after UI revisions and reconcile coverage, removed stories, and image captions before requesting review. Name every missing story and its rendering or upload blocker, and report the evidence as incomplete.
 
 Deleted stories need no after screenshot; explain removed UI in the PR. Omit the screenshot section when no story presentation changes. A successful Storybook build does not prove state coverage or screenshot completeness.
