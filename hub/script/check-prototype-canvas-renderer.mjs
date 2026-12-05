@@ -114,8 +114,16 @@ try {
       phase = "select preview target and save locally"
       await page.goto(canvas.url)
       const picker = page.getByRole("button", { name: "Pick & polish", exact: true })
-      await picker.click()
+      assert.equal(await picker.getAttribute("aria-pressed"), "false")
+      assert.equal(await picker.getAttribute("aria-keyshortcuts"), "S")
+      const emptyNotesToggle = page.getByRole("button", {
+        name: "Open improvement notes (0)",
+        exact: true,
+      })
+      assert.equal(await emptyNotesToggle.getAttribute("aria-expanded"), "false")
+      await emptyNotesToggle.click()
       assert.ok(await fix(0).isDisabled())
+      await picker.click()
       const preview = page.frameLocator('iframe[title="Renderer smoke prototype"]')
       await preview.locator("[data-replica-canvas-bridge]").first().waitFor()
       // The bridge's selection surface receives this real pointer click over the target.
@@ -219,6 +227,12 @@ try {
 
       phase = "reload retains local history"
       await page.reload()
+      const reloadedNotesToggle = page.getByRole("button", {
+        name: /^Open improvement notes \(/,
+      })
+      assert.equal(await reloadedNotesToggle.getAttribute("aria-expanded"), "false")
+      assert.equal(await picker.getAttribute("aria-pressed"), "false")
+      await reloadedNotesToggle.click()
       await filter("Resolved")
       await cards.first().click()
       for (const body of [

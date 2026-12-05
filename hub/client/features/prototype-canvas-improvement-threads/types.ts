@@ -38,6 +38,7 @@ export type ImprovementThreadsProps = {
   onClose: () => void
   onSelect?: (id: number) => void
   onLeave?: () => void
+  onInteractionChange?: (blocked: boolean) => void
   onFollowUp: (thread: ImprovementThread, body: string) => Promise<boolean>
   onResolve: (thread: ImprovementThread) => Promise<boolean>
   onDelete: (thread: ImprovementThread) => Promise<boolean>

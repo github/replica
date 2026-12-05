@@ -41,6 +41,7 @@ type ElementMatch = Pick<ElementAnchor, "selector" | "accessibleName" | "tagName
 const BRIDGE_ATTRIBUTE = "data-replica-canvas-bridge"
 const TEXT_ENCODER = new TextEncoder()
 let parentOrigin: string | null = null
+let selectionShortcutNonce: string | null = null
 let commentShortcutNonce: string | null = null
 let pinsShortcutNonce: string | null = null
 let optionsShortcutNonce: string | null = null
@@ -746,6 +747,9 @@ function receiveCanvasMessage(event: MessageEvent<unknown>) {
   }
 
   if (data.type === "replica:canvas:request-ready") {
+    if (data.selectionShortcut === true) selectionShortcutNonce = data.nonce
+    else if (data.selectionShortcut === false && selectionShortcutNonce === data.nonce)
+      selectionShortcutNonce = null
     if (data.commentShortcut === true) commentShortcutNonce = data.nonce
     else if (data.commentShortcut === false && commentShortcutNonce === data.nonce)
       commentShortcutNonce = null
@@ -885,6 +889,7 @@ function install(origin: string) {
   if (typeof previous === "function") previous()
   selectionAccent = "light-dark(#0969da, #58a6ff)"
   parentOrigin = origin
+  selectionShortcutNonce = null
   commentShortcutNonce = null
   pinsShortcutNonce = null
   optionsShortcutNonce = null
@@ -952,7 +957,12 @@ function install(origin: string) {
           ? { type: "replica:canvas:comment-visibility-toggle-requested", nonce: pinsShortcutNonce }
           : commentShortcutNonce && isAnnotationShortcut(event, "c")
             ? { type: "replica:canvas:comment-cycle-requested", nonce: commentShortcutNonce }
-            : null
+            : selectionShortcutNonce && isAnnotationShortcut(event, "s")
+              ? {
+                  type: "replica:canvas:selection-toggle-requested",
+                  nonce: selectionShortcutNonce,
+                }
+              : null
     if (!shortcut || document.querySelector('[role="dialog"], dialog[open], [role="menu"]')) return
     event.preventDefault()
     post(origin, shortcut)
@@ -988,6 +998,7 @@ function install(origin: string) {
     window.removeEventListener("resize", handleResize)
     window.removeEventListener("keydown", handleEscape)
     window.removeEventListener("keydown", handleShortcut)
+    selectionShortcutNonce = null
     commentShortcutNonce = null
     pinsShortcutNonce = null
     optionsShortcutNonce = null

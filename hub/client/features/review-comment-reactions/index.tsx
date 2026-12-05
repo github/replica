@@ -32,6 +32,7 @@ export function ReviewCommentReactions({
   actionsDisabled,
   controlsHidden = false,
   copy,
+  failureDetail,
   onAdd,
   onRemove,
   onBurst,
@@ -142,7 +143,8 @@ export function ReviewCommentReactions({
     </ActionMenu>
   )
 
-  const showError = useReviewError(failed && copy.reactionErrorLabel)
+  const errorLabel = [copy.reactionErrorLabel, failureDetail].filter(Boolean).join(" ")
+  const showError = useReviewError(failed && errorLabel)
 
   if (controlsHidden && !failed) return null
 
@@ -218,7 +220,7 @@ export function ReviewCommentReactions({
 
       {showError ? (
         <span role="alert" className="review-comment-reactions__error">
-          {copy.reactionErrorLabel}
+          {errorLabel}
         </span>
       ) : null}
     </div>

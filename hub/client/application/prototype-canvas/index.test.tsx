@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type * as AnnotationShortcut from "@utils/is-annotation-shortcut"
@@ -35,9 +35,13 @@ describe("App()", () => {
     fireEvent.keyDown(address, { key: "o" })
     expect(toggle).toHaveAttribute("aria-expanded", "false")
 
+    toggle.focus()
     fireEvent.keyDown(window, { key: "o" })
-    await screen.findByRole("complementary", { name: "Options" })
+    const options = await screen.findByRole("complementary", { name: "Options" })
     expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(within(options).getByRole("button", { name: "Move options" })).not.toHaveFocus()
+    expect(toggle).toHaveFocus()
     fireEvent.keyDown(window, { key: "O" })
     expect(toggle).toHaveAttribute("aria-expanded", "false")
     expect(screen.queryByRole("complementary", { name: "Options" })).not.toBeInTheDocument()

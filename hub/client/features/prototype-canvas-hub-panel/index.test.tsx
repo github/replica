@@ -36,11 +36,9 @@ it("shows a comment-loading failure only in the Comments sidebar, with Retry", a
     "fetch",
     vi.fn((input: string) =>
       Promise.resolve(
-        input === "/api/hub/events"
-          ? new Response(new ReadableStream())
-          : input.startsWith("/api/hub/comments") && commentsAvailable
-            ? Response.json({ comments: [], hasMore: false, nextCursor: null })
-            : Response.json({ error: "Hub is unavailable." }, { status: 503 }),
+        input.startsWith("/api/hub/comments") && commentsAvailable
+          ? Response.json({ comments: [], hasMore: false, nextCursor: null })
+          : Response.json({ error: "Hub is unavailable." }, { status: 503 }),
       ),
     ),
   )
@@ -116,7 +114,6 @@ it("reports an ordinary reply failure externally and preserves the unsent reply"
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-      if (path === "/api/hub/events") throw new Error("Live connection unavailable")
       return Promise.resolve(
         path.endsWith("/replies")
           ? Response.json({ error: "Reply could not be saved." }, { status: 503 })
@@ -160,6 +157,59 @@ it("reports an ordinary reply failure externally and preserves the unsent reply"
   expect(conversation.getByRole("textbox", { name: "Reply" })).toHaveValue(
     "Keep this unsent reply.",
   )
+  fireEvent.click(within(notifications).getByRole("button", { name: "Dismiss notification" }))
+  expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
+})
+
+it("adds the rate limit detail to a failed reply's single notification", async () => {
+  const rateLimit = "Too many requests. No changes were made. Wait 30 seconds, then try again."
+  render(<div id="canvas-review-controls" />)
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+      return Promise.resolve(
+        path.endsWith("/replies")
+          ? Response.json({ error: rateLimit }, { status: 429 })
+          : Response.json({ comments: [octocatRootComment], hasMore: false, nextCursor: null }),
+      )
+    }),
+  )
+  render(
+    <ThemeProvider>
+      <CanvasReviewFeedback>
+        <PrototypeCanvasHubPanel
+          config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+          frameRef={createRef<HTMLIFrameElement>()}
+          status={{ ...publicationHub, state: "connected", prototype: importedPrototype }}
+          onStatusChange={async () => {}}
+          onSelectHub={async () => {}}
+          onConnect={() => {}}
+          onClose={() => {}}
+          open
+        />
+      </CanvasReviewFeedback>
+    </ThemeProvider>,
+  )
+  fireEvent.click(await screen.findByRole("button", { name: /^Comments, 1/ }))
+  fireEvent.click(
+    screen.getByRole("button", { name: /Please align this control with the content above it/ }),
+  )
+  const conversation = within(
+    screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading }),
+  )
+  fireEvent.change(conversation.getByRole("textbox", { name: "Reply" }), {
+    target: { value: "Keep this unsent reply." },
+  })
+  fireEvent.click(conversation.getByRole("button", { name: "Reply" }))
+  const notifications = await screen.findByRole("region", { name: "Comment notifications" })
+  await waitFor(() =>
+    expect(within(notifications).getByRole("alert")).toHaveTextContent(
+      `${reviewCommentsCopy.replyErrorLabel} ${rateLimit}`,
+    ),
+  )
+  fireEvent.click(within(notifications).getByRole("button", { name: "Dismiss notification" }))
+  expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
 })
 
 it.each(["undiscovered", "unregistered", "no-build", "disconnected"] as const)(
@@ -746,7 +796,6 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
     vi.fn((input: RequestInfo | URL, options?: RequestInit) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
       paths.push({ path, method: options?.method || "GET" })
-      if (path === "/api/hub/events") throw new Error("Live connection unavailable")
       if (path === "/api/hub/status")
         return Promise.resolve(
           Response.json({
@@ -1096,7 +1145,6 @@ it("discards stale comments and metadata edits when the checkout changes", async
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-      if (path === "/api/hub/events") throw new Error("Live connection unavailable")
       if (path === "/api/hub/comments") {
         requests += 1
         if (requests === 1)
@@ -1169,7 +1217,6 @@ describe("PrototypeCanvasHubPanel()", () => {
     async (staleResult) => {
       let finishOld!: (response: Response) => void
       const fetch = vi.fn((path: string) => {
-        if (path === "/api/hub/events") throw new Error("Live connection unavailable")
         if (path.includes("local_revision_id=11"))
           return new Promise<Response>((resolve) => {
             finishOld = resolve
@@ -1336,6 +1383,39 @@ describe("PrototypeCanvasHubPanel()", () => {
     }
   })
 
+  it("releases the selection lock when a refresh removes the open conversation", async () => {
+    vi.useFakeTimers()
+    let comments = [octocatRootComment]
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        return Promise.resolve(Response.json({ comments, hasMore: false, nextCursor: null }))
+      }),
+    )
+    const onInteractionChange = vi.fn()
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+      onInteractionChange,
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: /^Comments, 1/ }))
+      fireEvent.click(screen.getByRole("button", { name: /Please align this control/ }))
+      expect(screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading })).toBeVisible()
+      expect(onInteractionChange).toHaveBeenLastCalledWith(true)
+
+      comments = []
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(
+        screen.queryByRole("dialog", { name: reviewCommentsCopy.threadHeading }),
+      ).not.toBeInTheDocument()
+      expect(onInteractionChange).toHaveBeenLastCalledWith(false)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps local feedback editable before discovery when source capture fails", async () => {
     const local = {
       ...octocatRootComment,
@@ -1413,7 +1493,6 @@ describe("PrototypeCanvasHubPanel()", () => {
       const fetch = vi.fn((input: RequestInfo | URL, options?: RequestInit) => {
         const path =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-        if (path === "/api/hub/events") throw new Error("Live connection unavailable")
         if (path === "/api/hub/status")
           return target === "draft revision"
             ? new Promise<Response>((resolve) => {
@@ -1605,7 +1684,6 @@ describe("PrototypeCanvasHubPanel()", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn((path: string) => {
-          if (path === "/api/hub/events") return Promise.reject(new Error("Live unavailable"))
           if (path === "/api/hub/status")
             return new Promise<Response>((resolve) => preparations.push(resolve))
           return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
@@ -1732,7 +1810,6 @@ it("does not mix conversations from two Hubs for the same repository and branch"
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-      if (path === "/api/hub/events") throw new Error("Live connection unavailable")
       if (path === "/api/hub/comments") requests += 1
       return Promise.resolve(
         new Response(
