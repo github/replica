@@ -85,7 +85,9 @@ In **Active notes**, hover or focus the avatar of an open or ready note to revea
 
 Ordinary **Comments** remain available beside **Pick & polish** in the toolbar, even when the prototype has no comments yet. Each counter opens its own sidebar and pins without replacing or converting the other collection. Starting either selection mode activates that surface; only that surface resolves pins and receives selections. Finish or cancel a selection, composer, or open conversation before switching surfaces so unsaved work stays intact. Comments keep their Hub connection and permission requirements; Pick & polish keeps its local storage and synchronization behavior. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
 
-Notes are saved privately on the user's device. Sending them to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
+Notes are saved privately on the user's device. On Windows, the Notes folder follows the same [local drive and access rules as Canvas credentials](#connect-and-revoke). Sending notes to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
+
+On Windows, Canvas polls for Notes every 30 seconds when no saved notes are showing and no batch is active. Visible saved notes and active batches keep the regular three-second refresh. Every read still checks storage permissions.
 
 Hub keeps a backup of each note under `/api/canvas/repositories/:repositoryId/prototypes/:prototypeId/improvement_notes`:
 
@@ -105,6 +107,8 @@ Keep selection, pin placement, draft protection, and the conversation in their e
 Canvas request failures name the action that could not finish, such as loading notes, saving a reply or creating a share link. Connection failures explain that the canvas could not reach its local extension and suggest reopening the canvas. Empty or generic server errors include the failed action and HTTP status; specific server errors retain their details and recovery information. An unreadable response is an error, never successful data. These rules describe request-error wording; automatic notification timing follows the refresh policy below.
 
 The canvas reports automatic Hub status, branch and publication, comment, and note refresh failures after two consecutive failures. A successful refresh clears the warning. Initial loads, access failures, and user-triggered actions report failures immediately. One transient background failure does not replace still-usable cached status or comments. Note synchronization counts actual sync attempts, not repeated reads of the same saved error. Uncertain dispatch and access errors are shown immediately.
+
+A Notes read that started before a user edit does not replace the newer notes or count toward a refresh warning.
 
 ## Local prototype controls
 

@@ -469,8 +469,8 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
         const info = await lstat(target)
         if (
           info.isSymbolicLink() ||
-          info.mode & 0o077 ||
-          (process.getuid && info.uid !== process.getuid())
+          (process.platform !== "win32" &&
+            (info.mode & 0o077 || (process.getuid && info.uid !== process.getuid())))
         )
           fail("Pick & polish storage is not an owner-only file.", 500)
       } catch (error) {

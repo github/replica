@@ -41,13 +41,16 @@ function expectSeedDependencyInstall(directory: string, prototypesRoot: string) 
   expect(basename(directory)).toBe("minimal")
 }
 
-function testConfiguration(rootSuffix = ""): {
+function testConfiguration(
+  rootSuffix = "",
+  minimumRootLength = 0,
+): {
   configuration: LocalDevelopmentConfiguration & { enabled: true }
   browserDirectories: string[]
   npmDirectories: string[]
   runTestCommand: (options: RunCommandOptions) => Promise<void>
 } {
-  const root = resolve(`.prepare-test-${randomUUID()}${rootSuffix}`)
+  const root = resolve(`.prepare-test-${randomUUID()}${rootSuffix}`).padEnd(minimumRootLength, "x")
   const browserDirectories: string[] = []
   const npmDirectories: string[] = []
   onTestFinished(() => rm(root, { force: true, recursive: true }))
@@ -87,7 +90,8 @@ describe("prepareLocalDevelopment()", () => {
   it.runIf(process.platform === "win32")(
     "seeds through Git for Windows Bash and runs npm through a literal Node entrypoint",
     async () => {
-      const fixture = testConfiguration(" spaced")
+      // The nested Starter staging path must exceed Git for Windows' legacy path limit.
+      const fixture = testConfiguration(" spaced", 175)
       const { createPrototypeScript, root } = fixture.configuration
       expect(execFileSync("git", ["--version"], { encoding: "utf8" })).toMatch(/\.windows\./)
       const gitCore = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim()
@@ -144,9 +148,9 @@ appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "
         ["ci", "--ignore-scripts", "--omit=dev", "--engine-strict"],
         ["ci", "--engine-strict"],
       ])
-      expect(
-        Object.keys(branchRefs(resolve(fixture.configuration.root, "minimal"))).sort(),
-      ).toEqual(["main", "prototype/example"])
+      const starter = resolve(root, "minimal")
+      expect(git(starter, "config", "--local", "--get", "core.longpaths")).toBe("true")
+      expect(Object.keys(branchRefs(starter)).sort()).toEqual(["main", "prototype/example"])
     },
     seedTimeout,
   )

@@ -53,3 +53,36 @@ it.each([
 ])("accepts %s", (_kind, details) => {
   expect(transientFailure(new CommandExecutionError("Command failed.", false, 1, details))).toBe(true)
 })
+
+// Shaped like the Azure CLI's output when a pooled connection was dropped: the traceback's line numbers and
+// source include 401, 403 and Forbidden, which must not read as an access failure.
+const droppedConnection = [
+  "ERROR: The command failed with an unexpected error. Here is the traceback:",
+  "('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))",
+  "Traceback (most recent call last):",
+  '  File "/opt/az/lib/python3.12/site-packages/urllib3/connectionpool.py", line 787, in urlopen',
+  "    response = self._make_request(",
+  '  File "/opt/az/lib/python3.12/site-packages/urllib3/connectionpool.py", line 534, in _make_request',
+  "    response = conn.getresponse()",
+  '  File "/opt/az/lib/python3.12/http/client.py", line 1403, in getresponse',
+  "    response.begin()",
+  '  File "/opt/az/lib/python3.12/http/client.py", line 403, in _read_status',
+  '    raise RemoteDisconnected("Remote end closed connection without"',
+  "http.client.RemoteDisconnected: Remote end closed connection without response",
+  '  File "/opt/az/lib/python3.12/site-packages/azure/core/pipeline/policies/_authentication.py", line 401, in send',
+  "    if response.http_response.status_code == 401:  # Unauthorized, Forbidden handled below",
+  "requests.exceptions.ConnectionError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))",
+  "To check existing issues, please visit: https://github.com/Azure/azure-cli/issues",
+].join("\n")
+
+it("accepts a dropped connection whose traceback mentions 401, 403 and Forbidden", () => {
+  expect(transientFailure(new CommandExecutionError("Inspect the deployed Hub app failed (exit code 1).", false, 1, droppedConnection))).toBe(true)
+})
+
+it.each([
+  ["a 403 status", "ERROR: Operation returned an invalid status 'Forbidden'\nConnection aborted."],
+  ["a Forbidden error code", "ERROR: (Forbidden) Access to the resource is forbidden.\nConnection aborted."],
+  ["an HTTP 401 response", "ERROR: Status code: 401, connection reset"],
+])("still rejects %s beside a network error", (_kind, details) => {
+  expect(transientFailure(new CommandExecutionError("Command failed.", false, 1, details))).toBe(false)
+})
