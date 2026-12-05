@@ -63,7 +63,7 @@
     "extension:build": "npm run extension:modules:build && vite build --config vite.prototype-canvas.config.mjs && node script/build-prototype-preview-bridge.mjs",
     "extension:modules:build": "node script/build-extension-modules.mjs",
     "extension:test": "npm run controls:runtime:test && node --test \"../.github/extensions/replica-prototype/**/*.test.mjs\"",
-    "extension:test:windows": "node --test --test-concurrency=1 ../.github/extensions/replica-prototype/private-store/index.test.mjs ../.github/extensions/replica-prototype/create-hub-client/renewal.test.mjs",
+    "extension:test:windows": "node --test --test-concurrency=1 ../.github/extensions/replica-prototype/private-store/index.test.mjs ../.github/extensions/replica-prototype/create-hub-client/renewal.test.mjs ../.github/extensions/replica-prototype/improvement-notes/windows-storage.test.mjs ../.github/extensions/replica-prototype/discover-prototype-servers/windows.test.mjs ../.github/extensions/replica-prototype/render-canvas-html/index.test.mjs",
     "format": "prettier --write .",
     "lint": "react-router typegen && eslint . ../.github/extensions/replica-prototype ../packages/learning && prettier --check . \"../eslint.config.mjs\" \"../.github/extensions/replica-prototype/**/*.{mjs,mts,ts}\" \"../.github/extensions/replica-prototype/*.json\" \"../packages/learning/**/*.{mjs,mts,json}\" --config .prettierrc.json",
     "storybook": "storybook dev --disable-telemetry --host 0.0.0.0 --port 6006 --initial-path /story/hub-design-overview--taxonomy",
@@ -71,6 +71,7 @@
     "test": "vitest run --project=node --project=browser",
     "test:database": "vitest run --project=node-database --project=browser-database",
     "test:local": "vitest run --project=local-smoke --maxWorkers=1",
+    "test:local:prepare": "vitest run --project=node server/domains/local-development/prepare-local-development/index.test.ts",
     "typecheck": "react-router typegen && tsc --noEmit && tsc --project ../.github/extensions/replica-prototype/tsconfig.json"
   },
   "dependencies": {

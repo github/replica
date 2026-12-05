@@ -48,7 +48,9 @@ function allowed(permissions: Permission[], action: string, data: boolean): bool
 }
 
 // Lists access the signed-in identity lacks for an existing installation, including grants through groups and parent scopes.
-export async function findMissingAccess(context: Pick<AzureInstallation, "azure" | "config">): Promise<string[]> {
+export async function findMissingAccess(
+  context: Pick<AzureInstallation, "azure" | "config" | "imageBuild">,
+): Promise<string[]> {
   const { azure, config } = context
   const names = installationNames(config)
   const group = (name: string) => `/subscriptions/${config.azure.subscriptionId}/resourceGroups/${name}`
@@ -104,6 +106,15 @@ export async function findMissingAccess(context: Pick<AzureInstallation, "azure"
       role: appRole,
       actions: [
         "Microsoft.ContainerRegistry/registries/write",
+        // Building the Hub image in the registry, when chosen; a build on this machine doesn't use them.
+        ...(context.imageBuild !== "registry"
+          ? []
+          : [
+              "Microsoft.ContainerRegistry/registries/scheduleRun/action",
+              "Microsoft.ContainerRegistry/registries/listBuildSourceUploadUrl/action",
+              "Microsoft.ContainerRegistry/registries/runs/read",
+              "Microsoft.ContainerRegistry/registries/runs/listLogSasUrl/action",
+            ]),
         "Microsoft.KeyVault/vaults/write",
         "Microsoft.Authorization/roleAssignments/write",
       ],

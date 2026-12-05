@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { request } from "@utils/prototype-canvas-request"
 import { copy } from "../en"
@@ -17,6 +17,8 @@ type SavedNotes = {
 
 type SelectedNote = { id: number; revision: number }
 
+const idleRefreshIntervalMs = 30_000
+
 function selectedNote(value: unknown): SelectedNote | null {
   if (
     typeof value !== "object" ||
@@ -34,7 +36,13 @@ function noteKey(note: SelectedNote) {
   return `${note.id}:${note.revision}`
 }
 
-export function useSavedNotes(token: string | undefined) {
+export function useSavedNotes(
+  token: string | undefined,
+  {
+    slowIdlePolling = false,
+    notesVisible = true,
+  }: { slowIdlePolling?: boolean; notesVisible?: boolean } = {},
+) {
   const [state, setState] = useState<SavedNotes | null>(null)
   const [error, setError] = useState("")
   const [refreshErrors, setRefreshErrors] = useState({ read: "", sync: "" })
@@ -49,6 +57,13 @@ export function useSavedNotes(token: string | undefined) {
   const generation = useRef(0)
   const readFailures = useRef(0)
   const syncFailures = useRef(0)
+
+  const shouldDelayIdleRefresh = useEffectEvent(
+    () =>
+      slowIdlePolling &&
+      !current.current?.activeBatch &&
+      !(notesVisible && current.current?.notes.length),
+  )
 
   function accept(value: SavedNotes, background = false) {
     if (!mounted.current) return
@@ -74,13 +89,20 @@ export function useSavedNotes(token: string | undefined) {
     let cancelled = false
     let refreshing = false
     let lastSync = 0
+    let nextIdleRefresh = 0
     async function refresh() {
       if (pending.current || refreshing) return
+      const now = performance.now()
+      if (now < nextIdleRefresh && shouldDelayIdleRefresh()) return
+      nextIdleRefresh = now + idleRefreshIntervalMs
       refreshing = true
       const started = generation.current
+      function isCurrentRead() {
+        return !cancelled && !pending.current && started === generation.current
+      }
       try {
         const value = await request<SavedNotes>("/api/improvement-notes", token!)
-        if (pending.current || started !== generation.current || cancelled) return
+        if (!isCurrentRead()) return
         readFailures.current = 0
         setRefreshErrors((previous) => ({ ...previous, read: "" }))
         accept(value, true)
@@ -128,7 +150,7 @@ export function useSavedNotes(token: string | undefined) {
           }
         }
       } catch (problem) {
-        if (!cancelled) {
+        if (isCurrentRead()) {
           readFailures.current += 1
           const forbidden =
             problem instanceof Error &&

@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm"
 import { renderCanvasHtml } from "./index.mjs"
 
 describe("renderCanvasHtml()", () => {
-  it("only shows thread samples for an explicit sample context", () => {
+  it("bootstraps Notes for the host platform and only shows explicit thread samples", () => {
     for (const enabled of [undefined, false, true]) {
       const html = renderCanvasHtml(
         {
@@ -20,6 +20,7 @@ describe("renderCanvasHtml()", () => {
       runInNewContext(script, { window })
       assert.equal(window.__REPLICA_CANVAS__.improvementThreadsSample, enabled ? true : undefined)
       assert.equal(window.__REPLICA_CANVAS__.pickAndPolish, true)
+      assert.equal(window.__REPLICA_CANVAS__.slowIdleNotesPolling, process.platform === "win32")
     }
   })
 })

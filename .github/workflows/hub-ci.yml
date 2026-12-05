@@ -156,10 +156,10 @@ jobs:
       - if: env.RUN_CHECKS == 'true'
         run: npm run extension:assets:check
 
-  windows-credentials:
+  windows-extension:
     needs: changes
     if: ${{ !cancelled() }}
-    name: Canvas credentials (Windows)
+    name: Canvas extension (Windows)
     runs-on: windows-latest
     timeout-minutes: 5
     env:
@@ -175,3 +175,27 @@ jobs:
           node-version: 24
       - if: env.RUN_CHECKS == 'true'
         run: npm run extension:test:windows
+
+  windows-hub-setup:
+    needs: changes
+    if: ${{ !cancelled() }}
+    name: Hub local setup (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      RUN_CHECKS: ${{ needs.changes.result != 'success' || needs.changes.outputs.hub == 'true' }}
+    steps:
+      - if: env.RUN_CHECKS == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.RUN_CHECKS == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: hub/package-lock.json
+      - if: env.RUN_CHECKS == 'true'
+        run: npm ci --ignore-scripts --engine-strict
+      - if: env.RUN_CHECKS == 'true'
+        run: npm run test:local:prepare
