@@ -34,6 +34,7 @@ type Props = {
     toolbarTarget: HTMLDivElement | null
     prototypeUrl: string
     previewUrl?: string
+    slowIdleNotesPolling?: boolean
     hubOpen: boolean
     active?: boolean
     selectionDisabled?: boolean
@@ -46,8 +47,6 @@ type Source = { identity: string; sourceId: string }
 type Selection = { identity?: string; sourceId?: string; anchor: ReviewAnchor }
 
 export function ImprovementNotesPrototype({ canvas }: Props) {
-  const saved = useSavedNotes(canvas.token)
-  const notes = saved.state?.notes ?? []
   const [route, setRoute] = useState("")
   const [annotating, setAnnotating] = useState(false)
   const [capturingSource, setCapturingSource] = useState(false)
@@ -61,6 +60,13 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [message, setMessage] = useState("")
   const [routeProblem, setRouteProblem] = useState<{ id: number; identity?: string } | null>(null)
   const [threadInteraction, setThreadInteraction] = useState(false)
+  const active = canvas.active !== false
+  const notesVisible = active && (panelOpen || annotating) && !canvas.hubOpen && !selection
+  const saved = useSavedNotes(canvas.token, {
+    slowIdlePolling: canvas.slowIdleNotesPolling,
+    notesVisible,
+  })
+  const notes = saved.state?.notes ?? []
   const captureGeneration = useRef(0)
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
@@ -74,7 +80,6 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     notes.some((note) => note.id === routeProblem.id)
       ? copy.routeUnavailable
       : ""
-  const active = canvas.active !== false
   const canSave = Boolean(draft.trim()) && !submitting && !selectionChanged
   const onInteractionChange = canvas.onInteractionChange
   const syncErrorKind = saved.state?.syncErrorKind
@@ -273,7 +278,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         controls={false}
         returnFocusRef={notesToggleRef}
         open={panelOpen && active && !canvas.hubOpen && !selection}
-        active={active && (panelOpen || annotating) && !canvas.hubOpen && !selection}
+        active={notesVisible}
         onInteractionChange={setThreadInteraction}
         onOpen={openNotes}
         onClose={() => {

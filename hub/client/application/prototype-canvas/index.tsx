@@ -369,6 +369,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
                   toolbarTarget: improvementControls,
                   prototypeUrl: config.prototypeUrl,
                   previewUrl: config.previewUrl,
+                  slowIdleNotesPolling: config.slowIdleNotesPolling,
                   hubOpen,
                   active: reviewSurface === "improvements",
                   selectionDisabled: commentInteraction,

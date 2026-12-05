@@ -67,6 +67,7 @@ describe("detectHubCiChanges()", () => {
     ["starters/minimal/package.json", true, false],
     ["starters/catalog.tsv", true, false],
     ["starters/shared/.agents/skills/prototype-controls/references/sets.md", true, true],
+    ["starters/shared/scripts/register-preview-server.mts", true, true],
     ["scripts/create-prototype-repo.sh", true, false],
     ["scripts/starter-catalog.sh", true, false],
     ["hub/client/features/shared/index.tsx", true, true],
