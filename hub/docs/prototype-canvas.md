@@ -98,6 +98,14 @@ Hub keeps a backup of each note under `/api/canvas/repositories/:repositoryId/pr
 
 Keep selection, pin placement, draft protection, and the conversation in their existing shared components. Do not make a second prototype app to demonstrate them. See the [Pick & polish skill](../../.github/extensions/replica-prototype/skills/replica-pick-and-polish/SKILL.md) for the explicit Copilot handoff.
 
+## Request failures and refresh
+
+Canvas request failures name the action that could not finish, such as loading notes, saving a reply or creating a share link. Connection failures explain that the canvas could not reach its local extension and suggest reopening the canvas. Empty or generic server errors include the failed action and HTTP status; specific server errors retain their details and recovery information. An unreadable response is an error, never successful data. These rules describe request-error wording; automatic notification timing follows the refresh policy below.
+
+The canvas reports automatic Hub status, branch and publication, comment, and note refresh failures after two consecutive failures. A successful refresh clears the warning. Initial loads, access failures, and user-triggered actions report failures immediately. One transient background failure does not replace still-usable cached status or comments. Note synchronization counts actual sync attempts, not repeated reads of the same saved error. Uncertain dispatch and access errors are shown immediately.
+
+A Notes read that started before a user edit does not replace the newer notes or count toward a refresh warning.
+
 ## Local prototype controls
 
 Prototypes serve `public/controls.replica.json`. The extension injects the shared Controls code into a verified local preview. The [authoring reference](../../starters/shared/.agents/skills/prototype-controls/references/authoring.md) defines the file format and bindings.

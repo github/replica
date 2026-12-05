@@ -506,10 +506,11 @@ it("offers an explicit local switch with a warning when the selected Hub cannot 
     onSelectHub,
   })
   fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
-  expect(await screen.findByText(/The previous connection may still be active/)).toHaveAttribute(
-    "role",
-    "alert",
-  )
+  expect(
+    (await screen.findByText(/The previous connection may still be active/)).closest(
+      '[role="alert"]',
+    ),
+  ).toHaveClass("hub-alert--warning")
   expect(onSelectHub).not.toHaveBeenCalled()
   expect(screen.getByRole("link", { name: "https://hub.example.com" })).toBeInTheDocument()
   fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
@@ -517,10 +518,9 @@ it("offers an explicit local switch with a warning when the selected Hub cannot 
   })
   fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
   await waitFor(() => expect(onSelectHub).toHaveBeenCalledWith("https://other.example.com"))
-  expect(screen.getByText(/The previous connection may still be active/)).toHaveAttribute(
-    "role",
-    "alert",
-  )
+  expect(
+    screen.getByText(/The previous connection may still be active/).closest('[role="alert"]'),
+  ).toBeInTheDocument()
   view.unmount()
 })
 
@@ -1091,6 +1091,102 @@ describe("PrototypeCanvasHubPanel()", () => {
       view.unmount()
     },
   )
+
+  it("reports background comment refresh failures after two consecutive failures", async () => {
+    vi.useFakeTimers()
+    let failedReads = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (path.startsWith("/api/hub/comments") && failedReads > 0) {
+          failedReads--
+          return Promise.reject(new Error("Offline"))
+        }
+        return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+      }),
+    )
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      failedReads = 2
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(screen.getByRole("alert")).toHaveTextContent(/load comments.*extension/i)
+      expect(screen.getByRole("alert")).toHaveClass("hub-alert--critical")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("reports lost comment access on the first background refresh", async () => {
+    vi.useFakeTimers()
+    let denyAccess = false
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        return Promise.resolve(
+          denyAccess
+            ? Response.json({ error: "Access revoked." }, { status: 403 })
+            : Response.json({ comments: [], hasMore: false, nextCursor: null }),
+        )
+      }),
+    )
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      denyAccess = true
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(screen.getByRole("alert")).toHaveTextContent("Access revoked.")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("shows the Comments sidebar retry after two consecutive background failures", async () => {
+    vi.useFakeTimers()
+    let failedReads = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        if (path.startsWith("/api/hub/comments") && failedReads > 0) {
+          failedReads--
+          return Promise.reject(new Error("Offline"))
+        }
+        return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+      }),
+    )
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+    })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: /^Comments, 0/ }))
+      const sidebar = screen.getByRole("complementary", { name: reviewCommentsCopy.heading })
+      failedReads = 2
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(
+        within(sidebar).queryByRole("button", { name: reviewCommentsCopy.retryLabel }),
+      ).not.toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(
+        within(sidebar).getByRole("button", { name: reviewCommentsCopy.retryLabel }),
+      ).toBeVisible()
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
 
   it("keeps local feedback editable before discovery when source capture fails", async () => {
     const local = {
