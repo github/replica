@@ -1,8 +1,10 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { ThemeProvider } from "@primer/react-brand"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
+import { CanvasReviewFeedback } from "@components/canvas-review-feedback"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
 import {
   importedPrototype,
@@ -11,8 +13,154 @@ import {
 } from "@utils/resolve-prototype-publication/fixtures"
 import { resolvePublication } from "@utils/resolve-prototype-publication"
 import type { HubStatus } from "@utils/prototype-canvas/types"
+import type * as AnnotationShortcut from "@utils/is-annotation-shortcut"
 
+import { PrototypeCanvasHubPanel } from "."
 import { renderPrototypeCanvasHubPanel } from "./test-support/render-prototype-canvas-hub-panel"
+
+vi.mock("@utils/is-annotation-shortcut", async (importOriginal) => {
+  const actual = await importOriginal<typeof AnnotationShortcut>()
+  const { asTrustedKeyboardEvent } = await import("@/test/as-trusted-keyboard-event")
+  return {
+    ...actual,
+    isAnnotationShortcut(event: KeyboardEvent, shortcut?: "s" | "c" | "o", shift = false) {
+      return actual.isAnnotationShortcut(asTrustedKeyboardEvent(event), shortcut, shift)
+    },
+  }
+})
+
+it("shows a comment-loading failure only in the Comments sidebar, with Retry", async () => {
+  render(<div id="canvas-review-controls" />)
+  let commentsAvailable = false
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string) =>
+      Promise.resolve(
+        input === "/api/hub/events"
+          ? new Response(new ReadableStream())
+          : input.startsWith("/api/hub/comments") && commentsAvailable
+            ? Response.json({ comments: [], hasMore: false, nextCursor: null })
+            : Response.json({ error: "Hub is unavailable." }, { status: 503 }),
+      ),
+    ),
+  )
+  render(
+    <ThemeProvider>
+      <CanvasReviewFeedback>
+        <PrototypeCanvasHubPanel
+          config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+          frameRef={createRef<HTMLIFrameElement>()}
+          status={{ ...publicationHub, state: "connected", prototype: importedPrototype }}
+          onStatusChange={async () => {}}
+          onSelectHub={async () => {}}
+          onConnect={() => {}}
+          onClose={() => {}}
+          open
+        />
+      </CanvasReviewFeedback>
+    </ThemeProvider>,
+  )
+  fireEvent.click(await screen.findByRole("button", { name: /^Comments, 0/ }))
+  const sidebar = screen.getByRole("complementary", { name: reviewCommentsCopy.heading })
+  expect(await within(sidebar).findByRole("alert")).toHaveTextContent(
+    reviewCommentsCopy.loadErrorLabel,
+  )
+  expect(screen.queryByRole("region", { name: "Comment notifications" })).not.toBeInTheDocument()
+  expect(screen.getAllByRole("alert")).toEqual([within(sidebar).getByRole("alert")])
+  commentsAvailable = true
+  fireEvent.click(within(sidebar).getByRole("button", { name: reviewCommentsCopy.retryLabel }))
+  await waitFor(() => expect(within(sidebar).queryByRole("alert")).not.toBeInTheDocument())
+})
+
+it("reports a comment sync failure externally without exposing local storage details", async () => {
+  render(<div id="canvas-review-controls" />)
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))),
+  )
+  render(
+    <ThemeProvider>
+      <CanvasReviewFeedback>
+        <PrototypeCanvasHubPanel
+          config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+          frameRef={createRef<HTMLIFrameElement>()}
+          status={{
+            ...publicationHub,
+            state: "connected",
+            prototype: importedPrototype,
+            localCommentsError: "Local comments not synced: Hub is unavailable.",
+          }}
+          onStatusChange={async () => {}}
+          onSelectHub={async () => {}}
+          onConnect={() => {}}
+          onClose={() => {}}
+          open
+        />
+      </CanvasReviewFeedback>
+    </ThemeProvider>,
+  )
+  const notifications = await screen.findByRole("region", { name: "Comment notifications" })
+  expect(within(notifications).getByRole("alert")).toHaveTextContent(
+    "Comments could not be synced: Hub is unavailable.",
+  )
+  expect(notifications).not.toHaveTextContent("Local comments")
+  fireEvent.click(screen.getByRole("button", { name: /^Comments, 0/ }))
+  const sidebar = screen.getByRole("complementary", { name: reviewCommentsCopy.heading })
+  expect(sidebar).not.toContainElement(notifications)
+  expect(within(sidebar).queryByText(/Hub is unavailable/)).not.toBeInTheDocument()
+})
+
+it("reports an ordinary reply failure externally and preserves the unsent reply", async () => {
+  render(<div id="canvas-review-controls" />)
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+      if (path === "/api/hub/events") throw new Error("Live connection unavailable")
+      return Promise.resolve(
+        path.endsWith("/replies")
+          ? Response.json({ error: "Reply could not be saved." }, { status: 503 })
+          : Response.json({ comments: [octocatRootComment], hasMore: false, nextCursor: null }),
+      )
+    }),
+  )
+  render(
+    <ThemeProvider>
+      <CanvasReviewFeedback>
+        <PrototypeCanvasHubPanel
+          config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+          frameRef={createRef<HTMLIFrameElement>()}
+          status={{ ...publicationHub, state: "connected", prototype: importedPrototype }}
+          onStatusChange={async () => {}}
+          onSelectHub={async () => {}}
+          onConnect={() => {}}
+          onClose={() => {}}
+          open
+        />
+      </CanvasReviewFeedback>
+    </ThemeProvider>,
+  )
+  fireEvent.click(await screen.findByRole("button", { name: /^Comments, 1/ }))
+  fireEvent.click(
+    screen.getByRole("button", { name: /Please align this control with the content above it/ }),
+  )
+  const dialog = screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading })
+  const conversation = within(dialog)
+  fireEvent.change(conversation.getByRole("textbox", { name: "Reply" }), {
+    target: { value: "Keep this unsent reply." },
+  })
+  fireEvent.click(conversation.getByRole("button", { name: "Reply" }))
+  const notifications = await screen.findByRole("region", { name: "Comment notifications" })
+  await waitFor(() =>
+    expect(within(notifications).getByRole("alert")).toHaveTextContent(/reply could not be saved/i),
+  )
+  expect(dialog).not.toContainElement(notifications)
+  expect(conversation.queryByRole("alert")).not.toBeInTheDocument()
+  expect(conversation.queryByText(/reply could not be saved/i)).not.toBeInTheDocument()
+  expect(conversation.getByRole("textbox", { name: "Reply" })).toHaveValue(
+    "Keep this unsent reply.",
+  )
+})
 
 it.each(["undiscovered", "unregistered", "no-build", "disconnected"] as const)(
   "hides publishing Settings for a %s prototype",
@@ -1299,6 +1447,7 @@ describe("PrototypeCanvasHubPanel()", () => {
         {
           frameRef,
           onStatusChange,
+          open: false,
           status: {
             ...status,
             reviewRevision:
@@ -1325,18 +1474,12 @@ describe("PrototypeCanvasHubPanel()", () => {
           }),
         )
       })
-      fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
-      fireEvent.click(
-        await screen.findByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel }),
+      const post = vi.spyOn(frameRef.current!.contentWindow!, "postMessage")
+      fireEvent.keyDown(window, { key: "c" })
+      expect(post).toHaveBeenCalledWith(
+        { type: "replica:canvas:select", nonce, mode: "comment" },
+        "http://localhost:4321",
       )
-      if (target === "draft revision") {
-        await waitFor(() => expect(finishPreparation).toBeTypeOf("function"))
-        await act(async () => {
-          finishPreparation(Response.json(status))
-          await Promise.resolve()
-        })
-      }
-      await screen.findByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel })
       act(() => {
         window.dispatchEvent(
           new MessageEvent("message", {
@@ -1350,9 +1493,22 @@ describe("PrototypeCanvasHubPanel()", () => {
           }),
         )
       })
-      fireEvent.change(screen.getByRole("textbox", { name: reviewCommentsCopy.composerLabel }), {
-        target: { value: "Keep the comment on the source I selected." },
-      })
+      if (target === "draft revision") {
+        expect(
+          screen.queryByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+        ).not.toBeInTheDocument()
+        await waitFor(() => expect(finishPreparation).toBeTypeOf("function"))
+        await act(async () => {
+          finishPreparation(Response.json(status))
+          await Promise.resolve()
+        })
+      }
+      fireEvent.change(
+        await screen.findByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+        {
+          target: { value: "Keep the comment on the source I selected." },
+        },
+      )
       view.rerender({
         status: {
           ...status,
@@ -1429,6 +1585,142 @@ describe("PrototypeCanvasHubPanel()", () => {
           ([input, options]) => input === "/api/hub/comments" && options?.method === "POST",
         ),
       ).toHaveLength(1)
+      view.unmount()
+    },
+  )
+
+  it.each(["status failure", "source mismatch", "cancellation", "replacement"] as const)(
+    "does not open a composer from an early selection after %s",
+    async (outcome) => {
+      const nonce = "00000000-0000-4000-8000-000000000023"
+      vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+      const frameRef = createRef<HTMLIFrameElement>()
+      const onFrameLoad = vi.fn()
+      const preparations: ((response: Response) => void)[] = []
+      const status: HubStatus = {
+        ...publicationHub,
+        state: "connected",
+        prototype: importedPrototype,
+      }
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((path: string) => {
+          if (path === "/api/hub/events") return Promise.reject(new Error("Live unavailable"))
+          if (path === "/api/hub/status")
+            return new Promise<Response>((resolve) => preparations.push(resolve))
+          return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+        }),
+      )
+      const view = renderPrototypeCanvasHubPanel(
+        { frameRef, status, open: false },
+        <iframe ref={frameRef} title="Prototype" src="about:blank" onLoad={onFrameLoad} />,
+      )
+      function respond(data: Record<string, unknown>) {
+        act(() => {
+          window.dispatchEvent(
+            new MessageEvent("message", {
+              origin: "http://localhost:4321",
+              source: frameRef.current?.contentWindow,
+              data: { nonce, ...data },
+            }),
+          )
+        })
+      }
+      await waitFor(() => expect(onFrameLoad).toHaveBeenCalled())
+      respond({
+        type: "replica:canvas:ready",
+        protocolVersion: 1,
+        route: { pathname: "/", search: "", hash: "" },
+      })
+      const post = vi.spyOn(frameRef.current!.contentWindow!, "postMessage")
+      fireEvent.keyDown(window, { key: "c" })
+      expect(post).toHaveBeenCalledWith(
+        { type: "replica:canvas:select", nonce, mode: "comment" },
+        "http://localhost:4321",
+      )
+      respond({ type: "replica:canvas:selected", anchor: octocatRootComment.anchor })
+      expect(
+        screen.queryByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+      ).not.toBeInTheDocument()
+
+      if (outcome === "cancellation" || outcome === "replacement") {
+        fireEvent.keyDown(window, { key: "c" })
+        expect(post).toHaveBeenCalledWith(
+          { type: "replica:canvas:cancel-selection", nonce },
+          "http://localhost:4321",
+        )
+        expect(
+          screen.queryByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        ).not.toBeInTheDocument()
+        if (outcome === "replacement") {
+          fireEvent.keyDown(window, { key: "c" })
+          expect(preparations).toHaveLength(2)
+          respond({ type: "replica:canvas:selection-cancelled", reason: "command" })
+        }
+      }
+      await act(async () => {
+        preparations[0]!(
+          outcome === "status failure"
+            ? Response.json({ error: "Source capture failed." }, { status: 503 })
+            : Response.json({
+                ...status,
+                ...(outcome === "source mismatch" ? { branch: "prototype/other" } : {}),
+              }),
+        )
+        await Promise.resolve()
+      })
+      expect(
+        screen.queryByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+      ).not.toBeInTheDocument()
+      if (outcome === "replacement") {
+        expect(
+          screen.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        ).toBeVisible()
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+        respond({ type: "replica:canvas:selected", anchor: octocatRootComment.anchor })
+        expect(
+          screen.queryByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+        ).not.toBeInTheDocument()
+        await act(async () => {
+          preparations[1]!(Response.json(status))
+          await Promise.resolve()
+        })
+        expect(
+          screen.getByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+        ).toBeVisible()
+      } else {
+        expect(post).toHaveBeenCalledWith(
+          { type: "replica:canvas:cancel-selection", nonce },
+          "http://localhost:4321",
+        )
+        expect(post).toHaveBeenCalledWith(
+          { type: "replica:canvas:clear-selection", nonce },
+          "http://localhost:4321",
+        )
+        expect(
+          screen.queryByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        ).not.toBeInTheDocument()
+        if (outcome === "cancellation") {
+          expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+          expect(
+            post.mock.calls.filter(
+              ([data]: [unknown, ...unknown[]]) =>
+                typeof data === "object" &&
+                data !== null &&
+                "type" in data &&
+                data.type === "replica:canvas:select",
+            ),
+          ).toHaveLength(1)
+        } else {
+          expect(await screen.findByRole("alert")).toBeVisible()
+          if (outcome === "status failure")
+            expect(screen.getByRole("alert")).toHaveTextContent("Source capture failed.")
+        }
+        respond({ type: "replica:canvas:selected", anchor: octocatRootComment.anchor })
+        expect(
+          screen.queryByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+        ).not.toBeInTheDocument()
+      }
       view.unmount()
     },
   )

@@ -144,7 +144,19 @@ The [publish skill](../../.github/extensions/replica-prototype/skills/replica-pu
 
 ## Local preview comments
 
-Comments on unpublished changes stay on the user's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and explain the problem.
+Comments on unpublished changes stay on the user's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and report the problem.
+
+If comments can't load, the Comments sidebar shows the failure with Retry and the Hub panel shows the reason; the notification doesn't repeat it. Other comment failures, such as a failed save, reply or reaction, appear in one dismissible notification outside the sidebar, conversations and composers. It stays visible and reachable while a composer or confirmation dialog is open. Failed saves keep their text. Hub pages keep their inline errors.
+
+## Canvas shortcuts
+
+The canvas and the focused preview share these shortcuts. The preview forwards them through the verified bridge only when the canvas enables them for its current request.
+
+- **C** starts or cancels comment selection. Click an element or drag a region. Selection starts while the canvas checks the current source revision; a target selected first waits for that check.
+- **Shift+C**, or the comment count, opens or closes the Comments sidebar. Toggling the sidebar keeps an active selection. The comment menu's **Show comments** and **Hide comments** control the pins on the preview. Opening a pin or comment row cancels selection and opens that conversation.
+- **O** opens or closes **Options** while the Hub panel and share dialog are closed.
+
+Shortcuts ignore typing, modified or repeated keys, composition, menus and dialogs. Their tooltips show the key.
 
 The local preview never receives Hub credentials. Changing the repository, branch, account, or selected target must stop an old write from being sent to the new target.
 

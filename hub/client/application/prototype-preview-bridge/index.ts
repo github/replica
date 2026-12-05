@@ -1,5 +1,6 @@
 import { installControlsBridge } from "@utils/install-controls-bridge"
 import { targetIssue } from "@utils/prototype-controls/dom-target.mjs"
+import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
 
 type ReviewRoute = { pathname: string; search: string; hash: string }
 type AnchorRect = { x: number; y: number; width: number; height: number }
@@ -40,6 +41,9 @@ type ElementMatch = Pick<ElementAnchor, "selector" | "accessibleName" | "tagName
 const BRIDGE_ATTRIBUTE = "data-replica-canvas-bridge"
 const TEXT_ENCODER = new TextEncoder()
 let parentOrigin: string | null = null
+let commentShortcutNonce: string | null = null
+let pinsShortcutNonce: string | null = null
+let optionsShortcutNonce: string | null = null
 let cleanupActiveSelection: (() => void) | null = null
 let selectedOverlay: HTMLElement | null = null
 let selectedOverlayTarget: Element | null = null
@@ -742,6 +746,15 @@ function receiveCanvasMessage(event: MessageEvent<unknown>) {
   }
 
   if (data.type === "replica:canvas:request-ready") {
+    if (data.commentShortcut === true) commentShortcutNonce = data.nonce
+    else if (data.commentShortcut === false && commentShortcutNonce === data.nonce)
+      commentShortcutNonce = null
+    if (data.pinsShortcut === true) pinsShortcutNonce = data.nonce
+    else if (data.pinsShortcut === false && pinsShortcutNonce === data.nonce)
+      pinsShortcutNonce = null
+    if (data.optionsShortcut === true) optionsShortcutNonce = data.nonce
+    else if (data.optionsShortcut === false && optionsShortcutNonce === data.nonce)
+      optionsShortcutNonce = null
     post(event.origin, {
       type: "replica:canvas:ready",
       protocolVersion: 1,
@@ -872,6 +885,9 @@ function install(origin: string) {
   if (typeof previous === "function") previous()
   selectionAccent = "light-dark(#0969da, #58a6ff)"
   parentOrigin = origin
+  commentShortcutNonce = null
+  pinsShortcutNonce = null
+  optionsShortcutNonce = null
   resolvedRequest = null
   resolvedRoute = ""
   resolvedGeometry.clear()
@@ -928,10 +944,24 @@ function install(origin: string) {
       })
     }, 0)
   }
+  function handleShortcut(event: KeyboardEvent) {
+    const shortcut =
+      optionsShortcutNonce && isAnnotationShortcut(event, "o")
+        ? { type: "replica:canvas:options-shortcut", nonce: optionsShortcutNonce }
+        : pinsShortcutNonce && isAnnotationShortcut(event, "c", true)
+          ? { type: "replica:canvas:comment-visibility-toggle-requested", nonce: pinsShortcutNonce }
+          : commentShortcutNonce && isAnnotationShortcut(event, "c")
+            ? { type: "replica:canvas:comment-cycle-requested", nonce: commentShortcutNonce }
+            : null
+    if (!shortcut || document.querySelector('[role="dialog"], dialog[open], [role="menu"]')) return
+    event.preventDefault()
+    post(origin, shortcut)
+  }
   window.addEventListener("message", receiveCanvasMessage)
   window.addEventListener("scroll", handleScroll, { capture: true, passive: true })
   window.addEventListener("resize", handleResize)
   window.addEventListener("keydown", handleEscape)
+  window.addEventListener("keydown", handleShortcut)
   const mutations = new MutationObserver((entries) => {
     if (
       entries.some(
@@ -957,6 +987,10 @@ function install(origin: string) {
     window.removeEventListener("scroll", handleScroll, true)
     window.removeEventListener("resize", handleResize)
     window.removeEventListener("keydown", handleEscape)
+    window.removeEventListener("keydown", handleShortcut)
+    commentShortcutNonce = null
+    pinsShortcutNonce = null
+    optionsShortcutNonce = null
     mutations.disconnect()
     resize?.disconnect()
     if (geometryFrame !== null) window.cancelAnimationFrame(geometryFrame)
