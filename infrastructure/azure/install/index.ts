@@ -40,10 +40,11 @@ import { sharedBase } from "./shared-inputs/base/index.ts"
 import { findMissingAccess } from "./operator-access/index.ts"
 import { operatorIdentity } from "./operator/index.ts"
 import { startDeploymentRecord } from "./deployment-record/index.ts"
+import { registerProviders } from "./provider-registration/index.ts"
 
-// Malformed command output can appear in a SyntaxError's message, so it is never repeated.
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
+// Malformed command output can appear in a SyntaxError's message, so it is never repeated.
 const reason = (error: unknown) =>
   error instanceof SyntaxError
     ? "Terraform returned invalid output; it was not printed."
@@ -60,6 +61,7 @@ export async function installAzure(
     saveNpmRegistry,
     signal,
     availability,
+    imageBuild,
   }: {
     directory: string
     run: RunCommand
@@ -67,6 +69,7 @@ export async function installAzure(
     saveNpmRegistry?(registry: string): Promise<void>
     signal?: AbortSignal
     availability?: PostgresAvailability
+    imageBuild?: AzureInstallation["imageBuild"]
   },
 ): Promise<DeploymentResult> {
   signal?.throwIfAborted()
@@ -88,6 +91,7 @@ export async function installAzure(
       saveNpmRegistry,
       signal,
       availability,
+      imageBuild,
     })
   } finally {
     await workspace.close()
@@ -103,6 +107,7 @@ async function install(
     saveNpmRegistry,
     signal,
     availability = createPostgresAvailability(run),
+    imageBuild,
   }: {
     directory: string
     run: RunCommand
@@ -110,6 +115,7 @@ async function install(
     saveNpmRegistry?(registry: string): Promise<void>
     signal?: AbortSignal
     availability?: PostgresAvailability
+    imageBuild?: AzureInstallation["imageBuild"]
   },
 ): Promise<DeploymentResult> {
   const operatorInputs = await readInstallationInputs(directory, config)
@@ -159,6 +165,7 @@ async function install(
     env,
     saveNpmRegistry,
     signal,
+    imageBuild,
     azure: (...args) =>
       run("az", [
         ...args,
@@ -229,7 +236,7 @@ async function install(
   })
   signal?.throwIfAborted()
   await ui.phase?.("provision")
-  for (const namespace of [
+  await registerProviders(context, [
     "Microsoft.App",
     "Microsoft.OperationalInsights",
     "Microsoft.Network",
@@ -238,22 +245,7 @@ async function install(
     "Microsoft.ManagedIdentity",
     "Microsoft.ContainerRegistry",
     "Microsoft.KeyVault",
-  ]) {
-    ui.status(`Checking Azure provider ${namespace}`)
-    while (true) {
-      const provider = JSON.parse(await azure("provider", "show", "--namespace", namespace)) as {
-        registrationState: string
-      }
-      if (provider.registrationState === "Registered") break
-      try {
-        await azure("provider", "register", "--namespace", namespace, "--wait")
-      } catch {
-        await ui.wait(
-          `An administrator must register ${namespace} in subscription ${config.azure.subscriptionId}. Complete that action, then continue to recheck.`,
-        )
-      }
-    }
-  }
+  ])
   ui.status("Preparing protected Terraform state")
   const state = await prepareBackend(context)
   const lock = await acquireLease(

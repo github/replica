@@ -127,6 +127,10 @@ export async function preparePublicShare<T extends HubPreviewInputs>(
       await lock.verify()
       await releaseLock?.verify()
     },
+    verifyLeases: async () => {
+      await lock.verify()
+      await releaseLock?.verify()
+    },
   })
   await terraform.init(await writeBackendFile(context, "public-share"))
   guard.verify(await terraform.rawState())

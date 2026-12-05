@@ -509,6 +509,7 @@ export async function postSetupAzure(
               "Hub is stopped and this plan would not create a new configured revision. Review the failed rollout; no old revision was activated.",
             )
         },
+        verifyLeases: verify,
         beforeApply: async () => {
           await verify()
           changesStarted = true
