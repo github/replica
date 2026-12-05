@@ -22,6 +22,7 @@ import { ReviewConversationFrame } from "@components/review-conversation-frame"
 import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ReviewParticipantStack } from "@features/review-participant-stack"
 import { useReviewCardPosition } from "@hooks/use-review-card-position"
+import { countPendingImprovements } from "@utils/count-pending-improvements"
 import { ReviewThreadReplyForm } from "@features/review-thread-reply-form"
 import avatarPlaceholder from "@assets/avatar-placeholder.svg?raw"
 
@@ -61,7 +62,6 @@ export function ImprovementThreads({
   onRetry,
   identity,
   busy: saving = false,
-  activeBatch = false,
   error = "",
   routeError = "",
   returnFocusRef,
@@ -118,11 +118,7 @@ export function ImprovementThreads({
     anchorSelector: selected === null ? undefined : `[data-improvement-thread-id="${selected}"]`,
     layoutKey: `${selected}:${discarding}:${thread?.messages.length}:${thread?.status}`,
   })
-  const pending = threads.reduce(
-    (count, item) =>
-      count + Number(item.originalPending) + item.messages.filter((entry) => entry.pending).length,
-    0,
-  )
+  const pending = countPendingImprovements(threads)
   const tooLong = new TextEncoder().encode(draft).length > 10_000
   const filters = [
     { value: "active", label: copy.allActive },
@@ -438,7 +434,9 @@ export function ImprovementThreads({
                 variant="primary"
                 className="thread-sample__fix-all"
                 leadingVisual={<SparkleIcon size={16} />}
-                disabled={!pending || Boolean(draft.trim()) || discarding || busy || activeBatch}
+                disabled={
+                  !pending || Boolean(draft.trim()) || discarding || busy || changedIdentity
+                }
                 aria-busy={busy}
                 aria-label={copy.simulate(pending)}
                 onClick={() => {
