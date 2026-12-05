@@ -150,6 +150,15 @@ function readFixInput(value) {
 }
 function readSaveInput(value, mutation) {
   if (!isRecord(value)) fail("This improvement-note operation is not supported.")
+  if (value.operation === "delete-selected" || value.operation === "retry-selected") {
+    const selected = readFixInput(value)
+    if (!selected.noteIds) fail("Invalid selected notes.")
+    return {
+      ...mutation,
+      operation: value.operation,
+      noteIds: selected.noteIds,
+    }
+  }
   if (value.operation === "create") {
     if (value.sourceId !== undefined && typeof value.sourceId !== "string")
       fail("The selected source expired. Select the target again before saving.", 409)
@@ -282,16 +291,26 @@ function batchDigest(batch) {
     )
     .digest("hex")
 }
-function hasPickAndPolishSkill(value) {
-  if (value === null) return false
+function pickAndPolishCommand(value) {
   if (!isRecord(value) || !isUnknownArray(value.skills))
     fail("Copilot returned an invalid skill catalog.")
-  return value.skills.some(
-    (skill) =>
-      isRecord(skill) &&
-      (skill.commandName ?? skill.name) === "replica-pick-and-polish" &&
-      skill.enabled === true,
-  )
+  const commands = new Set(["replica-pick-and-polish", "replica-prototype:replica-pick-and-polish"])
+  let command = null
+  for (const skill of value.skills) {
+    if (!isRecord(skill)) fail("Copilot returned an invalid skill catalog.")
+    if (
+      !(typeof skill.name === "string" && commands.has(skill.name)) &&
+      !(typeof skill.commandName === "string" && commands.has(skill.commandName))
+    )
+      continue
+    if (skill.enabled === false)
+      fail("The Replica Pick & polish skill is unavailable in this session.", 409)
+    const invocation = skill.commandName ?? skill.name
+    if (skill.enabled !== true || typeof invocation !== "string" || !commands.has(invocation))
+      fail("Copilot returned an invalid skill catalog.")
+    command = invocation
+  }
+  return command
 }
 function checkCapturedNote(note, owner) {
   if (
@@ -717,8 +736,10 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     return { ...profile, owner: { origin, id, login } }
   }
   async function prepareInstructions() {
-    const skillCatalog = session.rpc?.skills?.list ? await session.rpc.skills.list() : null
-    return hasPickAndPolishSkill(skillCatalog) ? null : readPickAndPolishInstructions()
+    const command = session.rpc?.skills?.list
+      ? pickAndPolishCommand(await session.rpc.skills.list())
+      : null
+    return { command, instructions: command ? null : await readPickAndPolishInstructions() }
   }
   async function dispatchNext(key, record, context, prepared) {
     const batch = approvedNext(key, record, context)
@@ -733,10 +754,10 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     let prompt
     let checkingOwner = false
     try {
-      const instructions =
-        prepared?.batch === batch ? prepared.instructions : await prepareInstructions()
+      const { command, instructions } =
+        prepared?.batch === batch ? prepared : await prepareInstructions()
       prompt = [
-        `Use the /replica-pick-and-polish skill to implement the user's ${batch.scope === "selected" ? "Fix selected" : "Fix all"} request for this captured batch.`,
+        `Use the /${command ?? "replica-pick-and-polish"} skill to implement the user's ${batch.scope === "selected" ? "Fix selected" : "Fix all"} request for this captured batch.`,
         ...(instructions
           ? [
               "The skill is unavailable in this session. Follow the complete fallback procedure below.",
@@ -890,6 +911,39 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
             record.syncErrorKind = null
             record.syncErrorTransient = false
           }
+          return
+        }
+        if ("noteIds" in input) {
+          const notes = input.noteIds.map(({ id, revision }) => {
+            const note = record.notes.find((item) => item.id === id && !item.deleted)
+            if (!note || note.revision !== revision)
+              fail("A selected note changed. Reload notes and select it again.", 409)
+            if (!hasThread(note)) fail("Invalid improvement note.")
+            return note
+          })
+          if (input.operation === "retry-selected") {
+            const statuses = notes.map((note) =>
+              noteRequestIds(note, "sent").length
+                ? "sent"
+                : noteRequestIds(note, "blocked").length
+                  ? "blocked"
+                  : null,
+            )
+            if (!statuses[0] || statuses.some((status) => status !== statuses[0]))
+              fail("The selected notes no longer have the same retry action.", 409)
+          }
+          for (const note of notes) {
+            if (note.sync === "synced") note.syncedRevision ??= note.revision
+            if (input.operation === "delete-selected") note.deleted = true
+            else {
+              const retry = [...noteRequestIds(note, "sent"), ...noteRequestIds(note, "blocked")]
+              updateNoteRequests(note, retry, "open")
+            }
+            note.revision++
+            note.sync = "local"
+            checkNote(note, record.owner)
+          }
+          invalidateBatchRequests(record)
           return
         }
         const note = record.notes.find((item) => item.id === input.id && !item.deleted)
@@ -1228,9 +1282,9 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
                 return note
               })
         if (!notes.length) fail("There are no open notes to fix.", 409)
-        let instructions
+        let prepared
         try {
-          instructions = await prepareInstructions()
+          prepared = await prepareInstructions()
           await checkTarget(mutation.identity, context, checkoutChangedBeforeSend)
         } catch (error) {
           fail(unsentFixMessage(error), errorStatusCode(error) ?? 500)
@@ -1253,7 +1307,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
           notes: captured,
         }
         record.batches = pending.length ? [...record.batches, batch] : [batch]
-        return { batch, instructions }
+        return { batch, ...prepared }
       })
     },
     async batch(value) {
