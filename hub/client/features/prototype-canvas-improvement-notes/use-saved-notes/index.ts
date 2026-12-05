@@ -75,7 +75,9 @@ export function useSavedNotes(
       nextIdleRefresh = now + idleRefreshIntervalMs
       refreshing = true
       const started = generation.current
-      const isCurrentRead = () => !cancelled && !pending.current && started === generation.current
+      function isCurrentRead() {
+        return !cancelled && !pending.current && started === generation.current
+      }
       try {
         const value = await request<SavedNotes>("/api/improvement-notes", token!)
         if (!isCurrentRead()) return
