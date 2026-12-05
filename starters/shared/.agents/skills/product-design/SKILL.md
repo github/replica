@@ -25,7 +25,7 @@ Resolution order, first match wins:
 See [context-resolution.md](./references/context-resolution.md) for the full
 rules and the failure message.
 
-Select one root; never mix roots to fill a missing document. No pack manifest is required. If a required document is missing, stop and name its exact path. Offer `setup-skills` to author the missing context, reusing saved sources where complete. Do not invoke it automatically or substitute your own design opinions. Existing legacy packs require reviewed migration, not automatic filename mapping.
+Select one root; never mix roots to fill a missing document. No pack manifest is required. A missing required document stops only the decisions it owns. Name its exact path and offer `setup-skills` to author the missing context, reusing saved sources where complete. Do not invoke it automatically or substitute your own design opinions for those decisions. When a request or note names a concrete change, such as copy, spacing, color or layout on a selected element, make it as stated and follow the existing code. Report the missing documents and any assumptions with the result. Stop only if the change needs a product or design-system decision that a missing document would own, or if the request is ambiguous. Existing legacy packs require reviewed migration, not automatic filename mapping.
 
 Read the shared defaults and safety rules in the named documents plus the
 headings relevant to the current decision. Locate headings before reading a

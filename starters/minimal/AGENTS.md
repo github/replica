@@ -23,6 +23,6 @@ Read the [app guide](README.md) for routing and scaffold commands. The scaffold 
 
 ## Product guidance
 
-Minimal includes research templates, not approved product or design-system facts. When authoring work needs missing context, offer `/setup-skills`. Review and separately approve drafts before activation. No guidance setup is needed just to inspect the included app.
+Minimal includes research templates, not approved product or design-system facts. When authoring work needs missing context, offer `/setup-skills`. Concrete requested changes, such as a Pick & polish note, still proceed without it; see the `product-design` skill. Review and separately approve drafts before activation. No guidance setup is needed just to inspect the included app.
 
 `create-prototype-from-production` may copy its fixed Minimal defaults into `.agents/context/` when no context exists; its `SKILL.md` owns that rule.
