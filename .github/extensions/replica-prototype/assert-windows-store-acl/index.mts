@@ -13,8 +13,17 @@ $trustedInstaller = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478
 $unsafeAncestorRights = 0x50000000 -bor [int][Security.AccessControl.FileSystemRights](
   'DeleteSubdirectoriesAndFiles, Delete, ChangePermissions, TakeOwnership, WriteAttributes, WriteExtendedAttributes')
 $childInheritance = [int][Security.AccessControl.AceFlags]'ObjectInherit, ContainerInherit'
-function Assert-Acl($item, $private, $code) {
-  if ([int]$item.Attributes -band [int][IO.FileAttributes]::ReparsePoint) { exit $code }
+function Assert-Acl($item, $private, $code, $allowMissing = $false) {
+  # The PowerShell filesystem provider can stall in the restricted child environment.
+  try {
+    $attributes = [IO.File]::GetAttributes($item.FullName)
+  } catch [IO.FileNotFoundException] {
+    if ($allowMissing) { return }
+    throw
+  }
+  $isDirectory = $item -is [IO.DirectoryInfo]
+  if (($attributes -band [IO.FileAttributes]::ReparsePoint) -or
+      ([bool]($attributes -band [IO.FileAttributes]::Directory) -ne $isDirectory)) { exit $code }
   $security = $item.GetAccessControl()
   $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($security.GetSecurityDescriptorBinaryForm(), 0)
   $owner = $descriptor.Owner.Value
@@ -34,10 +43,9 @@ function Assert-Acl($item, $private, $code) {
     if ($private -or (-not ([int]$ace.AceFlags -band [int][Security.AccessControl.AceFlags]::InheritOnly) -and
                       ($ace.AccessMask -band $unsafeAncestorRights))) { exit $code }
   }
-  if ($private -and $item.PSIsContainer -and -not $inheritsPrivateRules) { exit $code }
+  if ($private -and $isDirectory -and -not $inheritsPrivateRules) { exit $code }
 }
-$directory = Get-Item -LiteralPath $env:REPLICA_CANVAS_ACL_DIRECTORY -Force
-if (-not $directory.PSIsContainer) { exit 3 }
+$directory = [IO.DirectoryInfo]::new($env:REPLICA_CANVAS_ACL_DIRECTORY)
 $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($directory.FullName))
 if ($drive.DriveType -ne [IO.DriveType]::Fixed) { exit 3 }
 Assert-Acl $directory $true 3
@@ -45,14 +53,8 @@ for ($parent = $directory.Parent; $parent; $parent = $parent.Parent) {
   Assert-Acl $parent $false 3
 }
 if ($env:REPLICA_CANVAS_ACL_FILE) {
-  try {
-    $item = Get-Item -LiteralPath $env:REPLICA_CANVAS_ACL_FILE -Force
-  } catch [System.Management.Automation.ItemNotFoundException] {
-    if ($env:REPLICA_CANVAS_ACL_ALLOW_MISSING -eq '1') { exit 0 }
-    throw
-  }
-  if ($item.PSIsContainer) { exit 4 }
-  Assert-Acl $item $true 4
+  $item = [IO.FileInfo]::new($env:REPLICA_CANVAS_ACL_FILE)
+  Assert-Acl $item $true 4 ($env:REPLICA_CANVAS_ACL_ALLOW_MISSING -eq '1')
 }
 `,
   "utf16le",

@@ -56,6 +56,10 @@ Project commands define the check. GitHub Actions should prepare the required en
 
 When a command gains a dependency or build prerequisite, update its local setup and affected workflow in the same change. A green local suite does not prove that CI installed the same dependencies, so inspect both paths.
 
+### Test platform differences natively
+
+When you add or change a supported Windows path that behaves differently from Unix, add or update a focused test and run it in native Windows CI. Reuse an existing test when it can exercise the real Windows behavior, and use a separate case when the expected result differs. For example, run the same save-and-reopen test with real Windows permissions instead of duplicating the full suite. Mocked platform selection can verify a decision, but it does not verify OS behavior such as filesystem permissions or process cleanup.
+
 ### Run independent CI checks
 
 CI workflows start on every pull request and push to `main`; Hub CI also runs on pushes to `build/hub/new`. Only Hub CI uses changed paths to skip check steps on pull requests. Do not add workflow-level path filters, which can leave required checks pending, or jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
@@ -66,7 +70,7 @@ The path rules live in [the change detector](../scripts/detect-hub-ci-changes/in
 
 | Job set | Inputs |
 | --- | --- |
-| Both | `.github/workflows/hub-ci.yml`, `.github/extensions/replica-prototype/**`, `packages/learning/**`, `scripts/detect-hub-ci-changes/**`, `.gitattributes` |
+| Both | `.github/workflows/hub-ci.yml`, `.github/extensions/replica-prototype/**`, `packages/learning/**`, `starters/shared/scripts/register-preview-server.mts`, `scripts/detect-hub-ci-changes/**`, `.gitattributes` |
 | Hub | `hub/**`, `eslint.config.mjs`, `actions/build/**`, `starters/**`, `scripts/create-prototype-repo.sh`, `scripts/starter-catalog.sh` |
 | Canvas | `.github/plugin/**`, `actions/build/package*.json`, `starters/shared/.agents/skills/prototype-controls/references/sets.md`, `hub/client/**`, `hub/script/**`, `hub/public/**`, `hub/.storybook/preview-fixtures/build-controls/**`, `hub/server/assets/hosted-preview-bridge.ts`, `hub/server/assets/hosted-review-bridge.ts`, `hub/package*.json`, `hub/vite-aliases.ts`, `hub/vite.prototype-canvas.config.mjs`, `hub/tsconfig.json`, `hub/.npmrc`, `hub/.gitattributes`, `hub/.prettierrc.json` |
 

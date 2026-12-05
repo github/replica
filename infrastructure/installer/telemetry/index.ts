@@ -9,6 +9,7 @@ import pino from "pino"
 
 import { CommandExecutionError } from "../command/index.ts"
 import { describeCommand } from "../command/describe/index.ts"
+import { redact } from "../command/redact/index.ts"
 import {
   wizardPhases,
   type InstallerUI,
@@ -189,10 +190,20 @@ export async function startInstallerTelemetry(configurationPath: string) {
     path,
     observe,
     command(run: RunCommand): RunCommand {
-      return (executable, args, options) =>
-        step(`installer.command.${describeCommand(executable, args).name}`, () =>
-          run(executable, args, options),
-        )
+      return (executable, args, options) => {
+        const name = describeCommand(executable, args).name
+        return step(`installer.command.${name}`, async () => {
+          try {
+            return await run(executable, args, options)
+          } catch (error) {
+            // A failed command's error output, without credentials, so the failure can be classified later.
+            const details = error instanceof CommandExecutionError && !error.aborted ? error.details() : undefined
+            if (details && !closing)
+              logger.info({ event: "command.failed", run_id: runId, name, exit_code: error instanceof CommandExecutionError ? error.exitCode : undefined, details: redact(details) })
+            throw error
+          }
+        })
+      }
     },
     close(error?: unknown): Promise<void> {
       closing ??= (async () => {

@@ -18,6 +18,8 @@ export interface AzureInstallation {
   signal?: AbortSignal
   azure(...args: string[]): Promise<string>
   saveNpmRegistry?(registry: string): Promise<void>
+  // Where the Hub image is built: on this machine with Docker (the default), or by the registry in Azure.
+  imageBuild?: "registry" | "local"
 }
 
 export interface Foundation {
