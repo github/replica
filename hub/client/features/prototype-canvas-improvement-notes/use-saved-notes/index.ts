@@ -17,6 +17,19 @@ type SavedNotes = {
 
 const idleRefreshIntervalMs = 30_000
 
+function selectedNoteKey(value: unknown): string | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value) ||
+    !("revision" in value) ||
+    typeof value.id !== "number" ||
+    typeof value.revision !== "number"
+  )
+    return null
+  return `${value.id}:${value.revision}`
+}
+
 export function useSavedNotes(
   token: string | undefined,
   {
@@ -161,8 +174,17 @@ export function useSavedNotes(
   async function change(operation: string, input: Record<string, unknown> = {}): Promise<boolean> {
     if (!token || !current.current || pending.current) return false
     const identity = current.current.identity
+    const selectedIds =
+      operation === "fix" && Array.isArray(input.noteIds)
+        ? new Set(
+            input.noteIds
+              .map((item: unknown) => selectedNoteKey(item))
+              .filter((key): key is string => key !== null),
+          )
+        : null
     const requestedWork = current.current.notes
       .filter((note) => note.status === "open")
+      .filter((note) => selectedIds === null || selectedIds.has(`${note.id}:${note.revision}`))
       .map((note) => `${note.id}:${note.revision}`)
       .sort()
       .join(",")
@@ -179,6 +201,7 @@ export function useSavedNotes(
         operation === "fix" &&
         current.current.notes
           .filter((note) => note.status === "open")
+          .filter((note) => selectedIds === null || selectedIds.has(`${note.id}:${note.revision}`))
           .map((note) => `${note.id}:${note.revision}`)
           .sort()
           .join(",") !== requestedWork

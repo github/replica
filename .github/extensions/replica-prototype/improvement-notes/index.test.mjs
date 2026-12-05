@@ -892,6 +892,63 @@ it("captures an immutable cross-screen batch while follow-ups wait for the next 
   })
 })
 
+it("captures only selected open notes and rejects stale or ineligible selections", async () => {
+  await fixture(async ({ create, anchor, directory, messages }) => {
+    const store = create()
+    let state = await store.load()
+    for (const body of ["Selected work", "Unselected work", "Deleted work"])
+      state = await store.save({ ...state, operation: "create", body, anchor })
+    const [selected, unselected, deleted] = state.notes
+    state = await store.save({
+      ...state,
+      operation: "delete",
+      id: deleted.id,
+      expectedNoteRevision: deleted.revision,
+    })
+    const filename = path.join(directory, "notes", `${state.identity}.json`)
+    const before = await readFile(filename, "utf8")
+
+    for (const [noteIds, error] of [
+      [[], /select at least one/i],
+      [[{ id: selected.id, revision: 0 }], /invalid selected notes/i],
+      [
+        [
+          { id: selected.id, revision: selected.revision },
+          { id: selected.id, revision: selected.revision },
+        ],
+        /invalid selected notes/i,
+      ],
+      [[{ id: selected.id, revision: selected.revision + 1 }], /selected note changed/i],
+      [[{ id: deleted.id, revision: deleted.revision }], /selected note changed/i],
+      [[{ id: 999, revision: 1 }], /selected note changed/i],
+    ])
+      await assert.rejects(store.fix({ ...state, noteIds }), error)
+    assert.equal(messages.length, 0)
+    assert.equal(await readFile(filename, "utf8"), before)
+
+    state = await store.fix({
+      ...state,
+      noteIds: [{ id: selected.id, revision: selected.revision }],
+    })
+    const batch = await store.batch({ batchId: state.activeBatch })
+    assert.deepEqual(
+      batch.notes.map(({ id, body }) => ({ id, body })),
+      [{ id: selected.id, body: "Selected work" }],
+    )
+    const current = await store.load()
+    assert.deepEqual(
+      current.notes.map(({ id, status }) => [id, status]),
+      [
+        [selected.id, "sent"],
+        [unselected.id, "open"],
+      ],
+    )
+    assert.equal(messages.length, 1)
+    assert.match(messages[0].prompt, /Fix selected request/)
+    assert.match(messages[0].prompt, /"noteCount":1/)
+  })
+})
+
 for (const { label, skills, fallback } of [
   {
     label: "enabled by name",
