@@ -94,6 +94,7 @@ describe("get()", () => {
         buildId,
         startPage: "/",
         artifactPath: "screenshots/desktop.png",
+        repository: { id: repositoryId, local: false },
       })
       readBuildArtifact.mockResolvedValue({ status: "ok", bytes })
 
