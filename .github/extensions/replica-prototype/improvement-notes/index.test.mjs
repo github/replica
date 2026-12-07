@@ -1747,6 +1747,61 @@ it("keeps untrusted note payloads out of dispatch and preserves them in the capt
   })
 })
 
+it("pauses a requested fix when its turn stops and resends it only on Resume", async () => {
+  await fixture(async ({ create, anchor, messages, directory }) => {
+    const store = create()
+    let state = await store.load()
+    for (const body of ["One", "Two"])
+      state = await store.save({ ...state, operation: "create", body, anchor })
+    state = await store.fix(state)
+    const interruptedBatch = state.activeBatch
+    assert.equal(messages.length, 1)
+    assert.deepEqual(state.interruptedNoteIds, [])
+
+    // The Copilot turn is stopped, then the canvas closes and reopens with a new store.
+    await store.interrupt()
+    const reopened = create()
+    state = await reopened.load()
+    assert.match(state.syncError, /interrupted when the Copilot turn stopped/)
+    assert.deepEqual(state.interruptedNoteIds, [1, 2])
+    assert.deepEqual(
+      state.notes.map(({ status }) => status),
+      ["sent", "sent"],
+    )
+    state = await reopened.sync(state)
+    assert.equal(messages.length, 1)
+    const revision = state.revision
+    await reopened.interrupt()
+    assert.equal((await reopened.load()).revision, revision)
+
+    for (const { id } of state.notes) {
+      const note = state.notes.find((item) => item.id === id)
+      state = await reopened.save({
+        ...state,
+        operation: "status",
+        id,
+        expectedNoteRevision: note.revision,
+        status: "open",
+      })
+    }
+    state = await reopened.fix({
+      ...state,
+      noteIds: state.notes.map(({ id, revision }) => ({ id, revision })),
+    })
+    assert.equal(messages.length, 2)
+    assert.deepEqual(state.interruptedNoteIds, [])
+    assert.doesNotMatch(state.syncError ?? "", /interrupted/)
+    const { batches } = JSON.parse(
+      await readFile(path.join(directory, "notes", `${state.identity}.json`), "utf8"),
+    )
+    assert.deepEqual(
+      batches.map(({ state }) => state),
+      ["requested"],
+    )
+    assert.notEqual(batches[0].id, interruptedBatch)
+  })
+})
+
 it("pauses queued fixes after uncertain dispatch without replaying on reload", async () => {
   await fixture(async ({ create, session, anchor, messages, directory }) => {
     session.rpc = {

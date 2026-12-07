@@ -1332,6 +1332,193 @@ describe("App()", () => {
     ])
   })
 
+  it("toggles the notes sidebar from its counter like Comments and keeps unsaved follow-ups", async () => {
+    vi.useFakeTimers()
+    const { saved } = savedNotesFixture()
+    saved.notes.push({
+      id: 1,
+      localId: "original",
+      kind: "improvement_note",
+      author: "local",
+      body: "Original feedback.",
+      route: "/settings",
+      target: "Save",
+      selector: "#save",
+      rect: anchor.rect,
+      thread: { originalStatus: "open", messages: [] },
+      anchor: REVIEW_ANCHOR_SCHEMA.parse(anchor),
+      status: "open",
+      sync: "local",
+      revision: 1,
+    })
+    const toolbarTarget = document.createElement("div")
+    document.body.append(toolbarTarget)
+    const view = render(
+      <ImprovementNotesPrototype
+        canvas={{
+          token: "local",
+          frameRef: { current: null },
+          toolbarTarget,
+          prototypeUrl: origin,
+          hubOpen: false,
+          onOpenNotes: vi.fn(),
+          onNavigate: vi.fn(),
+        }}
+      />,
+    )
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      const counter = screen.getByRole("button", { name: copy.openNotes(1) })
+      function sidebar() {
+        return screen.queryByRole("complementary", { name: threadCopy.title })
+      }
+      fireEvent.click(counter)
+      expect(sidebar()).toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "true")
+
+      fireEvent.click(counter)
+      expect(sidebar()).not.toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "false")
+      expect(counter).toHaveFocus()
+
+      fireEvent.click(counter)
+      fireEvent.click(screen.getByRole("button", { name: "Open improvement: Original feedback." }))
+      fireEvent.change(screen.getByRole("textbox", { name: threadCopy.comments.replyLabel }), {
+        target: { value: "Unsaved follow-up." },
+      })
+      fireEvent.click(counter)
+      expect(sidebar()).toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "true")
+      expect(
+        screen.getByText(threadCopy.comments.threadDiscardPromptLabel, { exact: false }),
+      ).toBeInTheDocument()
+    } finally {
+      view.unmount()
+      toolbarTarget.remove()
+      vi.useRealTimers()
+    }
+  })
+
+  it("saves a new note after another panel's write instead of leaving a discardable draft", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    const original = fetch.getMockImplementation()!
+    const staleWrites: string[] = []
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/improvement-notes" && options?.method === "POST") {
+        if (typeof options.body !== "string") throw new Error("Expected a JSON notes request.")
+        const input = JSON.parse(options.body) as { operation?: string; revision?: number }
+        if (input.revision !== saved.revision) {
+          staleWrites.push(String(input.operation))
+          return Response.json(
+            { error: "These notes changed in another panel. Reload before making changes." },
+            { status: 409 },
+          )
+        }
+      }
+      return original(path, options)
+    })
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    const dialog = screen.getByRole("dialog", { name: copy.add })
+    fireEvent.change(within(dialog).getByRole("textbox", { name: copy.label }), {
+      target: { value: "Keep this note" },
+    })
+    // Another panel or Copilot's results write moves the saved revision on.
+    saved.revision++
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.save }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
+    )
+    expect(staleWrites).toEqual(["create"])
+    expect(saved.notes).toEqual([expect.objectContaining({ body: "Keep this note" })])
+    expect(screen.queryByRole("dialog", { name: copy.discardTitle })).not.toBeInTheDocument()
+  })
+
+  it("offers one Resume for an interrupted Fix and sends those notes only when chosen", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    for (const body of ["First", "Second"])
+      await fetch("/api/improvement-notes", {
+        method: "POST",
+        body: JSON.stringify({ anchor, body }),
+      })
+    await fetch("/api/improvement-notes/fix", {
+      method: "POST",
+      body: JSON.stringify({ identity: saved.identity, revision: saved.revision }),
+    })
+    const stopped = "Fix was interrupted when the Copilot turn stopped."
+    Object.assign(saved, { interruptedNoteIds: [1, 2], syncError: stopped, activeBatch: null })
+    const original = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/improvement-notes" && typeof options?.body === "string") {
+        const input = JSON.parse(options.body) as {
+          operation?: string
+          id?: number
+          expectedNoteRevision?: number
+        }
+        if (input.operation === "status") {
+          const note = saved.notes.find(
+            (item) => item.id === input.id && item.revision === input.expectedNoteRevision,
+          )
+          if (!note) return Response.json({ error: "This note changed." }, { status: 409 })
+          note.status = "open"
+          note.thread.originalStatus = "open"
+          note.revision++
+          if (saved.notes.every((item) => item.status === "open"))
+            Object.assign(saved, { interruptedNoteIds: [], syncError: null })
+          saved.revision++
+          return Response.json(saved)
+        }
+      }
+      return original(path, options)
+    })
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    await pickingPreview()
+    fireEvent.click(await screen.findByRole("button", { name: copy.openNotes(2) }))
+    expect(await screen.findByText(threadCopy.interruptedTitle)).toBeInTheDocument()
+    expect(screen.getByText(threadCopy.interruptedBody(2))).toBeInTheDocument()
+    expect(screen.queryByText(stopped)).not.toBeInTheDocument()
+    function writes(): Record<string, unknown>[] {
+      return fetch.mock.calls.flatMap(([path, options]) =>
+        options?.method === "POST" && typeof options.body === "string"
+          ? [{ path, ...(JSON.parse(options.body) as Record<string, unknown>) }]
+          : [],
+      )
+    }
+    const before = writes().length
+
+    fireEvent.click(screen.getByRole("button", { name: threadCopy.resume }))
+    await waitFor(() =>
+      expect(screen.queryByText(threadCopy.interruptedTitle)).not.toBeInTheDocument(),
+    )
+    expect(
+      writes()
+        .slice(before)
+        .filter(({ path }) => path !== "/api/improvement-notes/sync"),
+    ).toMatchObject([
+      { path: "/api/improvement-notes", operation: "status", id: 1, expectedNoteRevision: 2 },
+      { path: "/api/improvement-notes", operation: "status", id: 2, expectedNoteRevision: 2 },
+      {
+        path: "/api/improvement-notes/fix",
+        noteIds: [
+          { id: 1, revision: 3 },
+          { id: 2, revision: 3 },
+        ],
+      },
+    ])
+    expect(saved.notes.map(({ status }) => status)).toEqual(["sent", "sent"])
+  })
+
   it("keeps follow-up drafts while polling and protects a deletion against later revisions", async () => {
     vi.useFakeTimers()
     const { saved, fetch } = savedNotesFixture()

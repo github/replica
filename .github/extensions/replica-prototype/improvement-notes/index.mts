@@ -138,6 +138,7 @@ type ImprovementNotesView = {
   syncErrorKind: NoteSyncErrorKind | null
   syncErrorTransient: boolean
   activeBatch: string | null
+  interruptedNoteIds: number[]
 }
 type CachedProfile = {
   author: ImprovementAuthor & { avatarUrl: string | null }
@@ -209,6 +210,7 @@ export type ImprovementNotes = {
   fix(input: unknown): Promise<ImprovementNotesView>
   batch(input: unknown): Promise<ImprovementBatch>
   results(input: unknown): Promise<ImprovementNotesResult>
+  interrupt(): Promise<void>
 }
 
 const statuses = new Set<string>([...workStatuses, "resolved"])
@@ -222,6 +224,8 @@ const missingSourceMessage =
   "This local improvement has no captured source. It cannot sync. Keep it locally or select its target again as a new improvement."
 const checkoutChangedBeforeSend =
   "The prototype checkout or branch changed before its queued fix could start."
+const stoppedFixMessage =
+  "Fix was interrupted when the Copilot turn stopped. Its notes were not sent again. Choose Resume in Pick & polish notes to fix them."
 const interruptedFixMessage =
   "Copilot dispatch may have been interrupted. The fix queue is paused. Review the conversation before retrying."
 const pickAndPolishSkillUrl = new URL("../skills/replica-pick-and-polish/SKILL.md", import.meta.url)
@@ -911,6 +915,20 @@ export function createImprovementNotes(
       syncErrorKind: deliveryError !== undefined ? null : (record.syncErrorKind ?? null),
       syncErrorTransient: deliveryError === undefined && record.syncErrorTransient === true,
       activeBatch: batch?.id ?? null,
+      interruptedNoteIds: uncertain
+        ? record.notes
+            .filter(
+              (note) =>
+                !note.deleted &&
+                note.thread &&
+                uncertain.notes.some(
+                  (captured) =>
+                    captured.localId === note.localId &&
+                    captured.requestIds.some((id) => noteRequestIds(note, "sent").includes(id)),
+                ),
+            )
+            .map((note) => note.id)
+        : [],
     }
   }
 
@@ -1105,6 +1123,22 @@ export function createImprovementNotes(
   }
 
   return {
+    // A stopped turn cannot finish its batch, so pause it instead of leaving it requested.
+    async interrupt(): Promise<void> {
+      const { key, context } = await identity()
+      await store.lock(`${key}.json`, async () => {
+        const record = await read(key)
+        const stopped = record.batches.filter(
+          (batch) => batch.state === "requested" && batch.sessionId === context.sessionId,
+        )
+        if (!stopped.length) return
+        for (const batch of stopped) {
+          batch.state = "delivery_unknown"
+          batch.deliveryError = stoppedFixMessage
+        }
+        await persist(key, record)
+      })
+    },
     async capture(): Promise<{ identity: string; sourceId: string }> {
       const { key, context } = await identity()
       const source = await captureReviewRevision(context)

@@ -33,6 +33,7 @@ export type ImprovementThreadsProps = {
   error?: string
   routeError?: string
   returnFocusRef?: RefObject<HTMLElement | null>
+  closeRef?: RefObject<(() => void) | null>
   onOpen: () => void
   onClose: () => void
   onSelect?: (id: number) => void
@@ -43,6 +44,8 @@ export type ImprovementThreadsProps = {
   onDelete: (thread: ImprovementThread) => Promise<boolean>
   onDeleteSelected?: (threads: ImprovementThread[]) => Promise<boolean>
   onRetrySelected?: (threads: ImprovementThread[]) => Promise<boolean>
+  interruptedCount?: number
+  onResume?: () => Promise<boolean>
   onFixSelected?: (threads: ImprovementThread[]) => Promise<boolean>
   onFix: () => Promise<boolean>
   onRetry?: (thread: ImprovementThread) => Promise<boolean>
