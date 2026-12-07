@@ -16,12 +16,14 @@ export default function SettingsLayout() {
   // Signed-out Canvas connection visits show sign-in without workspace chrome.
   if (!workspace) return <Outlet context={workspace} />
 
-  const section = (leaf?.handle as WorkspaceRouteHandle | undefined)?.workspaceSection ?? "settings"
+  const handleSection = (leaf?.handle as WorkspaceRouteHandle | undefined)?.workspaceSection
+  const section = handleSection ?? "settings"
   const navigation = hubWorkspace(workspace, new URLSearchParams(search), section)
+  // The index route owns the "settings" section, however its URL is cased.
   const data = settingsNavigationData(
     navigation,
     section === "settings" ? null : section,
-    /^\/settings\/?$/.test(leaf?.pathname ?? "") ? "list" : "section",
+    handleSection === "settings" ? "list" : "section",
   )
 
   return (

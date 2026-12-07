@@ -109,6 +109,17 @@ describe("SettingsLayout()", () => {
     expect(router.state.location.pathname).toBe("/welcome")
   })
 
+  it("lists the sections at /settings however the URL is cased", async () => {
+    const api = stubHubFetch(...authenticatedWorkspace([]))
+    await renderHubFlow(api, "/Settings")
+
+    const sections = screen.getByRole("navigation", { name: "Settings sections" })
+    expect(sections).toBeVisible()
+    expect(within(sections).getByRole("link", { name: "Appearance" })).toBeVisible()
+    // Role queries skip hidden content, so the closed section area offers no way back.
+    expect(screen.queryByRole("link", { name: "All settings" })).not.toBeInTheDocument()
+  })
+
   it("applies the theme chosen in Appearance", async () => {
     const api = stubHubFetch(...authenticatedWorkspace([]))
     await renderHubFlow(api, "/settings/appearance")
