@@ -39,6 +39,7 @@ import { controlsStatus } from "@utils/prototype-controls-status"
 import { CanvasPreviewFrame } from "./preview-frame"
 import { ServerConnectionShell } from "./server-connection"
 import { requestConnection } from "./server-connection/request-connection"
+import { Creation } from "./creation"
 import "./styles.css"
 
 const ImprovementNotesPrototype = lazy(() =>
@@ -96,7 +97,9 @@ export function App({ config }: { config: CanvasBootstrap }) {
       connection={connection}
       onConnected={reloadCanvas}
       healthError={healthError}
-    />
+    >
+      <Creation token={token} />
+    </ServerConnectionShell>
   ) : (
     <ConnectedCanvas config={config} healthError={healthError} />
   )

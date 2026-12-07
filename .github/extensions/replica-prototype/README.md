@@ -1,6 +1,8 @@
 # Replica prototype canvas
 
-The Replica prototype canvas puts a local prototype in the Copilot app alongside repository status and a Publish control. Open it from **+ → Canvas** to find running HTTP servers in this checkout, then select **Connect** beside the one you want. When none is running, **Start dev server** is the primary action beside **Scan again**. Opening a canvas never executes a repository script; starting requires your click and does not send a chat request.
+The Replica prototype canvas puts a local prototype in the Copilot app alongside repository status and a Publish control. Open it from **+ → Canvas** to describe a new prototype or connect a running HTTP server in this checkout. With Hub connected, choose a team template, add optional Change, Audience and Outcome details, then select **Create prototype** to send the brief to Copilot in this conversation. This does not start a server, change branches or publish.
+
+Server discovery stays below the creation form. Select **Connect** beside the server you want, or **Start dev server** when a supported script is available. These preview controls work without Hub. Opening a canvas never executes a repository script; starting requires your click and does not send a chat request.
 
 Local preview and Controls work without Hub. With a configured [Hub](../../../hub/README.md), the extension can connect a repository, publish through its existing GitHub workflow, follow the imported Build, and read or save review conversations. Hub sign-in, storage, previews, and deployment are operator-managed services; public sharing remains a separate opt-in.
 
