@@ -308,7 +308,7 @@ export function canvasRoutes(
         findBuild: (viewer, repositoryId) => templates.findBuild(viewer, repositoryId),
         isRepositoryVisible: (viewer, repositoryId) =>
           product.isRepositoryVisible(viewer, repositoryId),
-        storage: templateStorage,
+        storage: templates.storage ?? templateStorage,
       }),
     )
   }

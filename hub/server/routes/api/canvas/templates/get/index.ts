@@ -5,6 +5,7 @@ import {
   TemplateManifestUnavailable,
 } from "../../../../../domains/build-preview/read-template-manifest/index.ts"
 import { GitHubProviderRequestError } from "../../../../../integrations/github/errors.ts"
+import { authorizeCanvasReview } from "../../../../../domains/canvas/authorize-canvas-review/index.ts"
 import { authorizeCanvasRequest } from "../../authorize-canvas-request/index.ts"
 import { confirmCanvasRead } from "../../confirm-canvas-read/index.ts"
 import type { CanvasTemplateCatalog } from "../../contracts.ts"
@@ -41,6 +42,22 @@ export function get(dependencies: CanvasTemplateDependencies): RequestHandler {
       }
       const manifest = snapshot.build?.artifacts.find(({ path }) => path === "templates.json")
       const entries = await readTemplateManifest(manifest, dependencies.storage)
+      // Recheck the full Canvas authority, including ended Hub sessions, after the storage read.
+      const header = request.get("Authorization")
+      const current = await authorizeCanvasReview(
+        prisma,
+        authority,
+        header?.startsWith("Bearer ") ? header.slice(7) : "",
+        { interactive: false },
+      )
+      if (current.status === "forbidden") {
+        response.status(403).json({ error: "Repository access was denied." })
+        return
+      }
+      if (current.status !== "ok" || current.data.grantId !== scope.grantId) {
+        response.status(401).json({ error: "Canvas connection is no longer active." })
+        return
+      }
       if (!(await confirmCanvasRead(response, prisma, dependencies.isRepositoryVisible, scope)))
         return
       response.json({
