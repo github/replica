@@ -42,6 +42,34 @@ describe("App()", () => {
     view.unmount()
   })
 
+  it("labels the Hub button Connect to Hub until the Hub status loads", async () => {
+    let finishOpen!: (response: Response) => void
+    const fetch = vi.fn((input: RequestInfo | URL) =>
+      input === "/api/hub/open"
+        ? new Promise<Response>((resolve) => {
+            finishOpen = resolve
+          })
+        : Promise.resolve(
+            Response.json(isHubStatusRequest(input) ? publicationHub : publicationState),
+          ),
+    )
+    vi.stubGlobal("fetch", fetch)
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/hub/open", expect.anything()))
+    expect(screen.getByRole("button", { name: "Connect to Hub" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Hub" })).not.toBeInTheDocument()
+    await act(async () => {
+      finishOpen(
+        Response.json({ ...publicationHub, state: "connected", prototype: importedPrototype }),
+      )
+      await Promise.resolve()
+    })
+    await screen.findByRole("button", { name: "Hub" })
+    view.unmount()
+  })
+
   it("preserves the authoritative activity warning without a second status read", async () => {
     const warning = "Connection activity could not be verified: Offline"
     const fetch = vi.fn((input: RequestInfo | URL) =>
