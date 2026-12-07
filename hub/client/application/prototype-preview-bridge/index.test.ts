@@ -36,6 +36,48 @@ function boundedText(maximumBytes: number, character: string, remainingBytes: nu
   }
 }
 
+it("resolves Hub anchors saved inside a Build mount on the same local page", () => {
+  installBridge("http://127.0.0.1:1234")
+  document.body.innerHTML = '<button id="save">Save</button>'
+  vi.spyOn(document.querySelector("button")!, "getBoundingClientRect").mockReturnValue(
+    DOMRect.fromRect({ x: 20, y: 30, width: 100, height: 32 }),
+  )
+  function element(id: number, pathname: string) {
+    return {
+      id,
+      anchor: {
+        kind: "element",
+        route: { pathname, search: window.location.search, hash: window.location.hash },
+        selector: "#save",
+        accessibleName: "",
+        tagName: "button",
+        elementOffset: { x: 0.5, y: 0.5 },
+      },
+    }
+  }
+  const post = vi.spyOn(window, "postMessage")
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      source: window,
+      origin: "http://127.0.0.1:1234",
+      data: {
+        type: "replica:canvas:resolve",
+        nonce: "mounted",
+        anchors: [
+          element(1, `/previews/github/42/7${window.location.pathname}`),
+          element(2, `/previews/github/42/7${window.location.pathname}other`),
+        ],
+      },
+    }),
+  )
+  const resolved = post.mock.calls
+    .map(([data]) => data as { type?: string; results?: { id: number }[] })
+    .filter((data) => data.type === "replica:canvas:resolved")
+    .at(-1)
+  expect(resolved?.results?.map((result) => result.id)).toEqual([1])
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+})
+
 it.each(["static", "fixed", "sticky"])(
   "updates a %s-ancestor pin on scroll instead of waiting for polling",
   async (position) => {

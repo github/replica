@@ -1,4 +1,5 @@
 import type { ReviewThread } from "@utils/review-comment/types"
+import { reviewRoutesMatch } from "@utils/review-routes-match"
 
 import type { ReviewThreadFilterContext } from "./types"
 
@@ -37,9 +38,7 @@ export function reviewThreadMatchesFilters(
   if (
     filters.currentPageOnly &&
     context.route !== null &&
-    (root.anchor.route.pathname !== context.route.pathname ||
-      root.anchor.route.search !== context.route.search ||
-      root.anchor.route.hash !== context.route.hash)
+    !reviewRoutesMatch(root.anchor.route, context.route, context.mount)
   ) {
     return false
   }
