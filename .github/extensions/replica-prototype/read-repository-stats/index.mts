@@ -1,14 +1,12 @@
-import { access } from "node:fs/promises"
-import path from "node:path"
-
 import { readRepositoryName } from "../read-repository-name/index.mjs"
 import { runCommand } from "../run-command/index.mjs"
 import { readRemoteBranch } from "../read-remote-branch/index.mjs"
 import { readWorkingTreeChanges } from "../working-tree-changes/index.mjs"
 import type { CanvasContext } from "../create-canvas-context/index.mjs"
-import { readErrorCode } from "../read-error-code/index.mjs"
 import { readHubObject } from "../read-hub-object/index.mjs"
 import { gitShaPattern } from "../identity-patterns/index.mjs"
+import { readBuildWorkflows } from "../read-build-workflows/index.mjs"
+import type { BuildWorkflows } from "../read-build-workflows/index.mjs"
 
 export type WorkflowRun = Record<string, unknown> & {
   status: string
@@ -24,19 +22,18 @@ export type WorkflowStatus = {
 }
 export type RepositoryStats = Awaited<ReturnType<typeof readRepositoryStats>>
 
-const WORKFLOW_PATH = ".github/workflows/replica.yml"
-
 export async function readRepositoryStats(
   context: Pick<CanvasContext, "repositoryPath" | "target" | "urlHost">,
 ) {
-  const [branchResult, commitResult, statusResult, workflowExists, repositoryResult] =
-    await Promise.all([
+  const [branchResult, commitResult, statusResult, workflows, repositoryResult] = await Promise.all(
+    [
       runCommand("git", ["rev-parse", "--abbrev-ref", "HEAD"], context.repositoryPath),
       runCommand("git", ["rev-parse", "HEAD"], context.repositoryPath),
       readWorkingTreeChanges(context.repositoryPath),
-      fileExists(path.join(context.repositoryPath, WORKFLOW_PATH)),
+      readBuildWorkflows(context.repositoryPath),
       readRepositoryName(context.repositoryPath),
-    ])
+    ],
+  )
 
   const branchName = branchResult.ok ? branchResult.stdout.trim() : null
   const detached = branchName === "HEAD"
@@ -62,7 +59,7 @@ export async function readRepositoryStats(
       repository: repositoryResult.repository,
       branch: localBranch,
       commitSha,
-      workflowExists,
+      workflows,
     }),
     readRemoteBranch({
       repositoryPath: context.repositoryPath,
@@ -93,7 +90,7 @@ export async function readRepositoryStats(
     publishedUrl: context.target.publishedUrl,
     workingTree,
     workingTreeError: statusResult.error ?? null,
-    replicaWorkflowExists: workflowExists,
+    replicaWorkflowExists: workflows.present.length > 0,
     workflow,
     remoteBranch: checkoutChanged
       ? {
@@ -153,18 +150,19 @@ async function readWorkflowStatus({
   repository,
   branch,
   commitSha,
-  workflowExists,
+  workflows,
 }: {
   repositoryPath: string
   repository: string | null
   branch: string | null
   commitSha: string | null
-  workflowExists: boolean
+  workflows: BuildWorkflows
 }): Promise<WorkflowStatus> {
-  if (!workflowExists) {
+  if (!workflows.present.length) {
+    const missing = `${workflows.configured.join(", ")} ${workflows.configured.length === 1 ? "is" : "are"} not present.`
     return {
       state: "not_published",
-      detail: `${WORKFLOW_PATH} is not present.`,
+      detail: workflows.error ? `${workflows.error} ${missing}` : missing,
       run: null,
     }
   }
@@ -183,79 +181,34 @@ async function readWorkflowStatus({
     }
   }
 
-  const result = await runCommand(
-    "gh",
-    [
-      "run",
-      "list",
-      "--repo",
-      `github.com/${repository}`,
-      "--workflow",
-      WORKFLOW_PATH,
-      "--branch",
+  // Several selected workflows may run for one commit; newest first matches gh's single-workflow order.
+  const runs: WorkflowRun[] = []
+  for (const workflow of workflows.present) {
+    const result = await readWorkflowRuns({
+      repositoryPath,
+      repository,
       branch,
-      "--commit",
       commitSha,
-      "--limit",
-      "100",
-      "--json",
-      "status,conclusion,createdAt,updatedAt,url,headSha,headBranch,databaseId",
-    ],
-    repositoryPath,
-  )
-
-  if (!result.ok) {
-    return {
-      state: "unavailable",
-      detail: result.error,
-      run: null,
-    }
-  }
-
-  let runs: unknown
-  try {
-    runs = JSON.parse(result.stdout)
-  } catch {
-    return {
-      state: "unavailable",
-      detail: "GitHub CLI returned invalid workflow data.",
-      run: null,
-    }
-  }
-
-  if (
-    !Array.isArray(runs) ||
-    !runs.every((candidate: unknown): candidate is WorkflowRun => {
-      const run = readHubObject(candidate)
-      return Boolean(
-        run &&
-        typeof run.status === "string" &&
-        typeof run.headSha === "string" &&
-        typeof run.headBranch === "string" &&
-        typeof run.databaseId === "number" &&
-        Number.isSafeInteger(run.databaseId) &&
-        run.databaseId > 0,
-      )
+      workflow,
     })
-  ) {
-    return { state: "unavailable", detail: "GitHub CLI returned invalid workflow data.", run: null }
+    if ("error" in result) return { state: "unavailable", detail: result.error, run: null }
+    runs.push(...result.runs)
   }
-  const successfulRuns = Array.isArray(runs)
-    ? runs.filter(
-        (candidate) => candidate.status === "completed" && candidate.conclusion === "success",
-      )
-    : []
-  const candidate = Array.isArray(runs)
-    ? commitSha
-      ? runs.find((candidate) => candidate.headSha === commitSha && candidate.headBranch === branch)
-      : runs[0]
-    : null
+  runs.sort(
+    (left, right) =>
+      readCreatedAt(right).localeCompare(readCreatedAt(left)) ||
+      Number(right.databaseId) - Number(left.databaseId),
+  )
+  const successfulRuns = runs.filter(
+    (candidate) => candidate.status === "completed" && candidate.conclusion === "success",
+  )
+  const candidate = runs.find(
+    (candidate) => candidate.headSha === commitSha && candidate.headBranch === branch,
+  )
   if (!candidate) {
     return {
       state: "not_published",
-      detail: commitSha
-        ? `No Replica workflow run was found for ${branch} at ${commitSha.slice(0, 7)}.`
-        : `No Replica workflow run was found for ${branch}.`,
+      detail: `No Replica workflow run was found for ${branch} at ${commitSha.slice(0, 7)}.`,
       run: null,
     }
   }
@@ -298,6 +251,68 @@ async function readWorkflowStatus({
     detail: `The latest Replica workflow finished with ${formatStatus(run.conclusion || "an unknown result")}.`,
     run,
   }
+}
+
+async function readWorkflowRuns({
+  repositoryPath,
+  repository,
+  branch,
+  commitSha,
+  workflow,
+}: {
+  repositoryPath: string
+  repository: string
+  branch: string
+  commitSha: string
+  workflow: string
+}): Promise<{ runs: WorkflowRun[] } | { error: string }> {
+  const result = await runCommand(
+    "gh",
+    [
+      "run",
+      "list",
+      "--repo",
+      `github.com/${repository}`,
+      "--workflow",
+      workflow,
+      "--branch",
+      branch,
+      "--commit",
+      commitSha,
+      // Hub imports only push runs, so manual runs of the same workflow don't count.
+      "--event",
+      "push",
+      "--limit",
+      "100",
+      "--json",
+      "status,conclusion,createdAt,updatedAt,url,headSha,headBranch,databaseId",
+    ],
+    repositoryPath,
+  )
+  if (!result.ok) return { error: result.error }
+  let runs: unknown
+  try {
+    runs = JSON.parse(result.stdout)
+  } catch {
+    return { error: "GitHub CLI returned invalid workflow data." }
+  }
+  if (
+    !Array.isArray(runs) ||
+    !runs.every((candidate: unknown): candidate is WorkflowRun => {
+      const run = readHubObject(candidate)
+      return Boolean(
+        run &&
+        typeof run.status === "string" &&
+        typeof run.headSha === "string" &&
+        typeof run.headBranch === "string" &&
+        typeof run.databaseId === "number" &&
+        Number.isSafeInteger(run.databaseId) &&
+        run.databaseId > 0,
+      )
+    })
+  )
+    return { error: "GitHub CLI returned invalid workflow data." }
+  return { runs }
 }
 
 async function readWorkflowActor({
@@ -371,16 +386,8 @@ async function readWorkflowActor({
   }
 }
 
-async function fileExists(filePath: string) {
-  try {
-    await access(filePath)
-    return true
-  } catch (error) {
-    if (readErrorCode(error) === "ENOENT") {
-      return false
-    }
-    throw error
-  }
+function readCreatedAt(run: WorkflowRun) {
+  return typeof run.createdAt === "string" ? run.createdAt : ""
 }
 
 function formatStatus(value: unknown) {

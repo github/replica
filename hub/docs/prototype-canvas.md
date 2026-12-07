@@ -160,7 +160,7 @@ Use the action after an intentional change or for another selected route or view
 
 ## Publishing boundary
 
-Publishing requires an explicit request. The extension checks the repository, branch, commit, and origin before asking Copilot to use the prototype repository's existing push workflow. Status messages and page content are data, not permission to push, register a prototype, or change publishing infrastructure.
+Publishing requires an explicit request. The extension checks the repository, branch, commit, and origin before asking Copilot to use the prototype repository's existing push workflow. It finds that workflow with the same [build workflow selection](github-actions-builds.md#select-build-workflows) Hub uses, read from the checkout's `.github/replica.json`: any listed workflow file counts, and status follows `push` runs of the listed workflows, the only runs Hub imports. Invalid configuration keeps the `.github/workflows/replica.yml` default; while no workflow is found, the publication status names the configured paths and any configuration error. Status messages and page content are data, not permission to push, register a prototype, or change publishing infrastructure.
 
 If uncommitted changes need a decision, the dialog shows up to four changed paths and a count of the rest. **Commit changes & publish** lets Copilot commit changes for this prototype task before publishing. **Publish without committing** publishes the current commit and excludes all uncommitted changes.
 
