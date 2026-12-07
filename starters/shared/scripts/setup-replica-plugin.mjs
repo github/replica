@@ -1,6 +1,5 @@
-import { execFileSync } from "node:child_process"
-import { statSync } from "node:fs"
-import { basename, dirname, isAbsolute, join } from "node:path"
+import { execFileSync, execSync } from "node:child_process"
+import { isAbsolute, join } from "node:path"
 
 const pluginName = "replica-prototype"
 const pluginId = `${pluginName}@replica`
@@ -16,26 +15,9 @@ function cli(args, timeout = 10_000) {
   })
 }
 
-function runNpm(args, options) {
-  if (process.platform !== "win32") return execFileSync("npm", args, options)
-
-  const bundledNpm = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")
-  const entrypoint = [process.env.npm_execpath, bundledNpm].find(
-    (path) =>
-      path &&
-      isAbsolute(path) &&
-      basename(path).toLowerCase() === "npm-cli.js" &&
-      statSync(path, { throwIfNoEntry: false })?.isFile(),
-  )
-  if (!entrypoint) {
-    throw new Error("Could not find npm's JavaScript entrypoint. Use a Node.js installation that includes npm.")
-  }
-  return execFileSync(process.execPath, [entrypoint, ...args], options)
-}
-
 function installCli() {
   try {
-    const prefix = runNpm(["prefix", "--global"], {
+    const prefix = execFileSync("npm", ["prefix", "--global"], {
       encoding: "utf8",
       timeout: 10_000,
       stdio: ["ignore", "pipe", "pipe"],
@@ -50,7 +32,7 @@ function installCli() {
       if (error.code !== "ENOENT" || error.path !== cliExecutable) throw error
     }
     console.log("Copilot CLI was not found. Installing it globally with npm.")
-    runNpm(["install", "-g", "@github/copilot"], {
+    execFileSync("npm", ["install", "-g", "@github/copilot"], {
       encoding: "utf8",
       timeout: 180_000,
       stdio: ["ignore", "pipe", "pipe"],
@@ -124,6 +106,17 @@ function setup() {
   console.log(`Replica plugin enabled for future sessions. ${enableHelp}`)
 }
 
+function installAppDependencies() {
+  const options = { stdio: ["ignore", "inherit", "inherit"] }
+  try {
+    execFileSync("npm", ["ci"], options)
+  } catch (error) {
+    if (process.platform !== "win32" || error.code !== "ENOENT") throw error
+    // Windows npm.cmd needs a shell. Pass only this fixed command.
+    execSync("npm ci", options)
+  }
+}
+
 const startup = process.argv.includes("--startup")
 let pluginError
 try {
@@ -140,9 +133,7 @@ try {
 if (startup) {
   let dependencyError
   try {
-    runNpm(["ci"], {
-      stdio: ["ignore", "inherit", "inherit"],
-    })
+    installAppDependencies()
   } catch (error) {
     dependencyError = error
     console.error(`App dependency installation failed: ${error.message}`)
