@@ -462,32 +462,34 @@ export function ImprovementThreads({
                 </span>
               </Button>
             ) : null}
-            {filter === "active" && !selectedNotes.length ? (
-              <ActionMenu
-                selectionVariant="none"
-                size="small"
-                menuAlignment="end"
-                disabled={Boolean(draft.trim()) || discarding}
-              >
-                <ActionMenu.IconButton
-                  icon={KebabHorizontalIcon}
-                  aria-label={copy.moreActions}
-                  variant="secondary"
-                />
-                <ActionMenu.Overlay aria-label={copy.moreActions}>
-                  <ActionMenu.Item
-                    value="resolve-ready"
-                    className="thread-sample__menu-item"
-                    disabled={busy || changedIdentity || !readyCount}
-                    leadingVisual={<CheckCircleIcon size={16} />}
-                    onClick={() => {
-                      void resolveAll()
-                    }}
-                  >
-                    {copy.resolveReady(readyCount)}
-                  </ActionMenu.Item>
-                </ActionMenu.Overlay>
-              </ActionMenu>
+            {filter === "active" ? (
+              selectedNotes.length ? null : (
+                <ActionMenu
+                  selectionVariant="none"
+                  size="small"
+                  menuAlignment="end"
+                  disabled={Boolean(draft.trim()) || discarding}
+                >
+                  <ActionMenu.IconButton
+                    icon={KebabHorizontalIcon}
+                    aria-label={copy.moreActions}
+                    variant="secondary"
+                  />
+                  <ActionMenu.Overlay aria-label={copy.moreActions}>
+                    <ActionMenu.Item
+                      value="resolve-ready"
+                      className="thread-sample__menu-item"
+                      disabled={busy || changedIdentity || !readyCount}
+                      leadingVisual={<CheckCircleIcon size={16} />}
+                      onClick={() => {
+                        void resolveAll()
+                      }}
+                    >
+                      {copy.resolveReady(readyCount)}
+                    </ActionMenu.Item>
+                  </ActionMenu.Overlay>
+                </ActionMenu>
+              )
             ) : filter === "ready" ? (
               <Button
                 size="small"
