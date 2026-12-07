@@ -280,6 +280,7 @@ const PROTOTYPES_SHOW_PAGE_DATA: PrototypesShowPageData = {
       backToCommentsLabel: "Back to comments",
       resolvedByLabel: "Resolved by %{author}. Reopen this thread to reply.",
       editedLabel: "Edited",
+      localOnlyLabel: "Only on this device",
       deletedCommentLabel: "Comment deleted",
       addReactionLabel: "Add reaction",
       reactionCountOneLabel: "%{reaction}, 1 reaction",

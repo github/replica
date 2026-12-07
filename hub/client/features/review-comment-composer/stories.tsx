@@ -52,6 +52,13 @@ export const SubmitShortcut: Story = {
   },
 }
 
+export const UnsharedComment: Story = {
+  args: {
+    notice:
+      "This branch isn't on the Hub yet. This comment stays on this device until you publish it.",
+  },
+}
+
 export const Creating: Story = {
   args: {
     creating: true,

@@ -71,6 +71,7 @@ export interface ReviewCommentsCopy {
   backToCommentsLabel: string
   resolvedByLabel: string
   editedLabel: string
+  localOnlyLabel: string
   deletedCommentLabel: string
   addReactionLabel: string
   reactionCountOneLabel: string

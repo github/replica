@@ -25,10 +25,12 @@ export function ReviewCommentComposer({
   copy,
   creating,
   submitError,
+  notice,
   onSubmit,
   onDiscard,
 }: ReviewCommentComposerProps) {
   const headingId = useId()
+  const noticeId = useId()
   const [draft, setDraft] = useState("")
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
   const [createFailed, setCreateFailed] = useState(false)
@@ -125,9 +127,16 @@ export function ReviewCommentComposer({
             />
           </header>
 
+          {notice ? (
+            <p id={noticeId} className="review-comment-composer__notice">
+              {notice}
+            </p>
+          ) : null}
+
           <MentionInput
             autoFocus
             aria-label={copy.composerLabel}
+            aria-describedby={notice ? noticeId : undefined}
             placeholder={copy.composerPlaceholder}
             value={draft}
             rows={4}

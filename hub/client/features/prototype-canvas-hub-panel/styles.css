@@ -344,6 +344,11 @@ a.canvas-hub-publication__branch:hover {
   padding-top: 1rem;
 }
 
+.canvas-comments-local-notice {
+  flex: none;
+  margin-top: 1rem;
+}
+
 .canvas-comments-sidebar-shell .review-comment-filter-controls__filters {
   padding: 0.25rem 1rem 1rem;
   border-bottom: var(--brand-borderWidth-thin) solid var(--hub-border-muted);

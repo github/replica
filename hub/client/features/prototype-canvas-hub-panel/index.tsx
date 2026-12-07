@@ -208,6 +208,12 @@ export function PrototypeCanvasHubPanel({
   const commentIdentityRef = useRef("")
   const bridgeNonceRef = useRef("")
   const selectionRevisionRef = useRef<HubStatus["reviewRevision"]>(undefined)
+  // The composer describes the revision this comment will be saved to, not the latest status.
+  const [selectionRevision, setSelectionRevision] = useState<HubStatus["reviewRevision"]>()
+  const captureSelectionRevision = useCallback((revision: HubStatus["reviewRevision"]) => {
+    selectionRevisionRef.current = revision
+    setSelectionRevision(revision)
+  }, [])
   const pendingSelectionAnchorRef = useRef<ReviewAnchor | null>(null)
   const selectionRequestRef = useRef(0)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
@@ -573,7 +579,7 @@ export function PrototypeCanvasHubPanel({
     onActivate?.()
     const requestedIdentity = identity
     const selectionRequest = ++selectionRequestRef.current
-    selectionRevisionRef.current = undefined
+    captureSelectionRevision(undefined)
     pendingSelectionAnchorRef.current = null
     setPreparingSelection(true)
     setCreateError("")
@@ -597,7 +603,7 @@ export function PrototypeCanvasHubPanel({
         !next.reviewRevision
       )
         throw new Error(next.reviewError || copy.commentPreparationFailed)
-      selectionRevisionRef.current = next.reviewRevision
+      captureSelectionRevision(next.reviewRevision)
       if (pendingSelectionAnchorRef.current) {
         setSelectedAnchor(pendingSelectionAnchorRef.current)
         pendingSelectionAnchorRef.current = null
@@ -618,6 +624,7 @@ export function PrototypeCanvasHubPanel({
       if (selectionRequestRef.current === selectionRequest) setPreparingSelection(false)
     }
   }, [
+    captureSelectionRevision,
     onActivate,
     bridgeReady,
     canCreateComment,
@@ -633,13 +640,13 @@ export function PrototypeCanvasHubPanel({
   const cancelSelection = useCallback(() => {
     if (!selectionMode) return
     selectionRequestRef.current += 1
-    selectionRevisionRef.current = undefined
+    captureSelectionRevision(undefined)
     pendingSelectionAnchorRef.current = null
     setPreparingSelection(false)
     sendBridge("replica:canvas:cancel-selection")
     sendBridge("replica:canvas:clear-selection")
     setSelectionMode(null)
-  }, [selectionMode, sendBridge])
+  }, [captureSelectionRevision, selectionMode, sendBridge])
 
   function openThread(thread: ReviewThread) {
     cancelSelection()
@@ -737,14 +744,14 @@ export function PrototypeCanvasHubPanel({
 
   const clearSelection = useCallback(() => {
     selectionRequestRef.current += 1
-    selectionRevisionRef.current = undefined
+    captureSelectionRevision(undefined)
     pendingSelectionAnchorRef.current = null
     setPreparingSelection(false)
     sendBridge("replica:canvas:clear-selection")
     setSelectedAnchor(null)
     setSelectionFailure(null)
     setCreateError("")
-  }, [sendBridge])
+  }, [captureSelectionRevision, sendBridge])
 
   const receiveSelection = useEffectEvent((data: Record<string, unknown>) => {
     if (!reviewActive || !selectionMode) return
@@ -1666,6 +1673,24 @@ export function PrototypeCanvasHubPanel({
           showPins={showPins}
           loading={loading}
           loadFailed={commentsLoadFailed}
+          notice={
+            status?.state === "undiscovered" ? (
+              <HubAlert
+                variant="info"
+                layout="compact"
+                className="canvas-comments-local-notice"
+                title={copy.localCommentsBranchTitle}
+                description={copy.localCommentsBranchDescription}
+                action={
+                  onPublish && publication?.action === "publish" ? (
+                    <Button size="small" disabled={publicationBusy} onClick={onPublish}>
+                      {publication.label}
+                    </Button>
+                  ) : null
+                }
+              />
+            ) : null
+          }
           copy={reviewCommentsCopy}
           onClose={toggleComments}
           onFiltersChange={setFilters}
@@ -1693,6 +1718,9 @@ export function PrototypeCanvasHubPanel({
                 copy: reviewCommentsCopy,
                 creating: mutation?.kind === "create",
                 submitError: createError,
+                notice: selectionRevision?.id
+                  ? copy.localCommentNotice(selectionRevision.prototypeId !== null)
+                  : undefined,
                 onSubmit: createComment,
                 onDiscard: clearSelection,
               }
