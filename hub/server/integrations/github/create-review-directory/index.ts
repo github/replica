@@ -34,7 +34,7 @@ export function createReviewDirectory(
 ): GitHubReviewDirectory {
   const tokens = new Map<number, { value: string; expiresAt: number }>()
   const minting = new Map<number, Promise<string>>()
-  const reading = new Map<string, Promise<boolean>>()
+  const reading = new Map<string, Promise<boolean | null>>()
 
   async function send<S extends z.ZodType>(
     path: string,
@@ -115,7 +115,7 @@ export function createReviewDirectory(
   async function verifyRead(repositoryId: bigint, login: string, githubId: number) {
     const signal = AbortSignal.timeout(6000)
     const repository = await scope(repositoryId, signal)
-    if (!repository) return false
+    if (!repository) return null
     const { bearer, path } = repository
     function readPermission(name: string) {
       return send(
@@ -133,30 +133,36 @@ export function createReviewDirectory(
     // The session login can outlive a rename. Never accept a permission for a different ID.
     const profile = await send(`/user/${githubId}`, profileSchema, bearer, signal)
     if (profile?.id !== githubId || profile.login.toLowerCase() === login.toLowerCase()) {
-      return false
+      return null
     }
     const current = await readPermission(profile.login)
-    return current?.user?.id === githubId && current.permission !== "none"
+    return current?.user?.id === githubId ? current.permission !== "none" : null
   }
 
   return {
-    async canRead(repositoryId, login, githubId, cancellation) {
+    async canRead(repositoryId, login, githubId, cancellation, onDenied, verificationKey) {
       cancellation?.throwIfAborted()
       if (!Number.isSafeInteger(githubId) || githubId <= 0) return false
-      const key = `${repositoryId}:${githubId}`
+      const key = JSON.stringify([String(repositoryId), githubId, verificationKey ?? null])
       let pending = reading.get(key)
       if (!pending) {
         pending = verifyRead(repositoryId, login, githubId).finally(() => reading.delete(key))
         reading.set(key, pending)
       }
-      if (!cancellation) return pending
       // Share the in-progress check, not a completed permission or any caller's timeout.
-      return new Promise<boolean>((resolve, reject) => {
-        const abort = addAbortListener(cancellation, () => {
-          reject(new Error("Review permission check was canceled.", { cause: cancellation.reason }))
-        })
-        void pending.then(resolve, reject).finally(() => abort[Symbol.dispose]())
-      })
+      const readable = cancellation
+        ? await new Promise<boolean | null>((resolve, reject) => {
+            const abort = addAbortListener(cancellation, () => {
+              reject(
+                new Error("Review permission check was canceled.", { cause: cancellation.reason }),
+              )
+            })
+            void pending.then(resolve, reject).finally(() => abort[Symbol.dispose]())
+          })
+        : await pending
+      cancellation?.throwIfAborted()
+      if (readable === false) await onDenied?.()
+      return readable === true
     },
     async find(repositoryId, login, githubId, cancellation) {
       cancellation?.throwIfAborted()
