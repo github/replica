@@ -654,6 +654,7 @@ describe("ImprovementThreads()", () => {
       expect(selection()).toBeInTheDocument()
       // Only the selection's actions remain while notes are selected.
       expect(screen.queryByRole("button", { name: copy.moreActions })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: copy.deleteAll })).not.toBeInTheDocument()
     }
     function chooseFilter(label: string) {
       fireEvent.click(screen.getByRole("button", { name: filterButton }))
