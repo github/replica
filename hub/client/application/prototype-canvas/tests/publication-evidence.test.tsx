@@ -86,7 +86,7 @@ describe("App()", () => {
       await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
     })
     expect(screen.getByRole("button", { name: "Awaiting Hub" })).toBeDisabled()
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     expect(screen.getByRole("link", { name: "Build #1" })).toHaveAttribute(
       "href",
       "https://hub.example.com/build/1",
@@ -174,7 +174,7 @@ describe("App()", () => {
       <App config={{ name: "First", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry publish" })).toBeEnabled())
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     expect(screen.getByRole("link", { name: "Build #1" })).toHaveAttribute(
       "href",
       "https://hub.example.com/build/1",

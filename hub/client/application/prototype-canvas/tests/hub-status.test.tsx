@@ -28,7 +28,7 @@ describe("App()", () => {
     fireEvent.click(commentsButton)
     expect(commentsButton).toHaveAttribute("aria-expanded", "true")
 
-    const hubButton = screen.getByRole("button", { name: "Edit details" })
+    const hubButton = screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ })
     fireEvent.click(hubButton)
     view.rerender(<App config={{ ...config }} />)
     await act(() => vi.advanceTimersByTimeAsync(0))
@@ -62,7 +62,7 @@ describe("App()", () => {
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/hub/open", expect.anything()))
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     await screen.findByText(warning)
     expect(fetch.mock.calls.filter(([path]) => path === "/api/hub/status")).toHaveLength(0)
     view.unmount()

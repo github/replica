@@ -54,7 +54,7 @@ describe("App()", () => {
       overlay.remove()
     }
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     await screen.findByRole("complementary", { name: "Hub" })
     fireEvent.keyDown(window, { key: "o" })
     expect(toggle).toHaveAttribute("aria-expanded", "false")

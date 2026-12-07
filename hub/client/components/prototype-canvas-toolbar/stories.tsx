@@ -55,7 +55,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Neutral toolbar toggles use the standard Brand hover fill when selected, and the darker pressed fill when a selected button is hovered or pressed. Unselected and disabled styling stays with the original components. Edit details includes a pencil icon. Below 1024px, Edit details and the live canvas Pick & polish control retain their icons, accessible names, and tooltips while hiding their labels.",
+          "Neutral toolbar toggles use the standard Brand hover fill when selected, and the darker pressed fill when a selected button is hovered or pressed. Unselected and disabled styling stays with the original components. The Hub toggle reads **Connect to Hub** with a plug icon until a Hub is connected, then **Hub** with a server icon. Below 1024px, the Hub toggle and the live canvas Pick & polish control retain their icons, accessible names, and tooltips while hiding their labels.",
       },
     },
   },
@@ -157,6 +157,7 @@ export const Unavailable: Story = {
 }
 export const Publishing: Story = { args: { publishing: true } }
 export const HubOpen: Story = { args: { hubOpen: true } }
+export const HubDisconnected: Story = { args: { hubDisconnected: true } }
 
 export const DisabledCounters: Story = {
   args: { config: { ...config, pickAndPolish: true } },

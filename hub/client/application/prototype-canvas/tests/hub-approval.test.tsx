@@ -40,7 +40,7 @@ describe("App()", () => {
       const frame = screen.getByTitle("Demo prototype")
       if (open) {
         fireEvent.click(screen.getByRole("button", { name: "Close connection dialog" }))
-        fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+        fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
         fireEvent.click(
           within(screen.getByRole("complementary", { name: "Hub" })).getByRole("button", {
             name: "Connect to the Hub",
@@ -60,7 +60,7 @@ describe("App()", () => {
           screen.queryByRole("dialog", { name: "Connect to the Hub" }),
         ).not.toBeInTheDocument(),
       )
-      expect(screen.getByRole("button", { name: "Edit details" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ })).toHaveAttribute(
         "aria-expanded",
         String(open),
       )
@@ -130,7 +130,7 @@ describe("App()", () => {
     )
     expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole("button", { name: "Close connection dialog" }))
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
     fireEvent.click(within(sidebar).getByRole("button", { name: "Connect to the Hub" }))
     await waitFor(() => expect(connections).toBe(2))
@@ -239,7 +239,7 @@ describe("App()", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Connect to the Hub" })).not.toBeInTheDocument(),
     )
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     fireEvent.click(await screen.findByRole("button", { name: "Disconnect Hub" }))
     const reopened = await screen.findByRole("dialog", { name: "Connect to the Hub" })
     expect(connections).toBe(1)

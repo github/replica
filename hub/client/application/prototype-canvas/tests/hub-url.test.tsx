@@ -56,7 +56,7 @@ describe("App()", () => {
     )
     await screen.findByRole("dialog", { name: "Connect to the Hub" })
     fireEvent.click(screen.getByRole("button", { name: "Close connection dialog" }))
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
     expect(within(sidebar).queryByRole("textbox")).not.toBeInTheDocument()
     fireEvent.click(within(sidebar).getByRole("button", { name: "Connect to the Hub" }))
@@ -198,7 +198,7 @@ describe("App()", () => {
       <App config={{ name: "First", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await waitFor(() => expect(statusReads).toBe(1))
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Latest Build" })).toBeVisible())
     await waitFor(() => expect(statusReads).toBe(2))
     fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
