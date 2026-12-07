@@ -132,6 +132,20 @@ export const MoreActions: Story = {
   },
 }
 
+export const InterruptedFix: Story = {
+  args: {
+    open: true,
+    threads: selectionNotes.slice(0, 2).map((item) => ({
+      ...item,
+      status: "sent",
+      retryStatus: "sent",
+      originalPending: false,
+    })),
+    interruptedCount: 2,
+    onResume: () => Promise.resolve(true),
+  },
+}
+
 export const ResolvedNotes: Story = {
   args: { open: true, threads: selectionNotes },
   render: (args) => <ResolvableNotes {...args} />,

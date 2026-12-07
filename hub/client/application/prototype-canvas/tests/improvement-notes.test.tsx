@@ -11,6 +11,7 @@ import { ImprovementNotesPrototype } from "@features/prototype-canvas-improvemen
 
 const nonce = "00000000-0000-4000-8000-000000000003"
 const origin = "http://localhost:4321"
+const selectImprovement = { type: "replica:canvas:select", nonce, mode: "improvement" }
 const anchor = {
   schemaVersion: 1,
   kind: "element",
@@ -40,6 +41,25 @@ function receive(
   })
 }
 
+async function pickingPreview() {
+  const element = screen.getByTitle("Demo prototype")
+  if (!(element instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
+  const frame = element
+  const picker = await screen.findByRole("button", { name: copy.annotate })
+  const post = vi.spyOn(frame.contentWindow!, "postMessage")
+  function ready() {
+    receive(frame, {
+      type: "replica:canvas:ready",
+      protocolVersion: 1,
+      improvementSelection: true,
+      route: anchor.route,
+    })
+  }
+  ready()
+  await waitFor(() => expect(picker).toBeEnabled())
+  return { frame, picker, post, ready }
+}
+
 function savedNotesFixture(captureFails = false) {
   const { fetch } = sharingFixture()
   const original = fetch.getMockImplementation()!
@@ -48,7 +68,7 @@ function savedNotesFixture(captureFails = false) {
     revision: 0,
     notes: [] as Note[],
     syncError: null as string | null,
-    syncErrorKind: null as "branch-undiscovered" | null | undefined,
+    syncErrorKind: null as "branch-undiscovered" | "local-only" | null | undefined,
     activeBatch: null as string | null,
   }
   fetch.mockImplementation(async (path, options) => {
@@ -61,12 +81,33 @@ function savedNotesFixture(captureFails = false) {
       if (typeof options.body !== "string") throw new Error("Expected a JSON notes request.")
       const input: unknown = JSON.parse(options.body)
       if (path.endsWith("/fix")) {
-        saved.activeBatch = "batch"
-        saved.notes.forEach((note) => {
+        if (!input || typeof input !== "object") throw new Error("Expected a fix request.")
+        if (
+          !("identity" in input) ||
+          input.identity !== saved.identity ||
+          !("revision" in input) ||
+          input.revision !== saved.revision
+        )
+          return Response.json({ error: "The notes changed." }, { status: 409 })
+        const ids = "noteIds" in input && Array.isArray(input.noteIds) ? input.noteIds : null
+        const selected = saved.notes.filter(
+          (note) =>
+            note.status === "open" &&
+            (ids === null ||
+              ids.some(
+                (entry: { id: number; revision: number }) =>
+                  entry.id === note.id && entry.revision === note.revision,
+              )),
+        )
+        if (ids !== null && selected.length !== ids.length)
+          return Response.json({ error: "This note changed while it was open." }, { status: 409 })
+        saved.activeBatch ??= "batch"
+        selected.forEach((note) => {
           note.status = "sent"
-          note.thread.originalStatus = "sent"
+          if (note.thread.originalStatus === "open") note.thread.originalStatus = "sent"
           for (const message of note.thread.messages)
             if (message.role === "author" && message.status === "open") message.status = "sent"
+          note.revision++
         })
       } else if (!path.endsWith("/sync")) {
         if (!input || typeof input !== "object") throw new Error("Expected a notes request.")
@@ -240,51 +281,123 @@ describe("App()", () => {
     view.unmount()
   })
 
-  it("keeps a failed save visible in the composer with the draft intact", async () => {
-    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
-    const { fetch, saved } = savedNotesFixture()
-    const original = fetch.getMockImplementation()!
-    fetch.mockImplementation((path, options) =>
-      path === "/api/improvement-notes" && options?.method === "POST"
-        ? Promise.resolve(Response.json({ error: "Notes could not be saved." }, { status: 503 }))
-        : original(path, options),
-    )
-    render(
-      <App
-        config={{
-          name: "Demo",
-          prototypeUrl: `${origin}/settings?tab=account#profile`,
-          token: "local",
-          pickAndPolish: true,
-        }}
-      />,
-    )
-    const frame = screen.getByTitle("Demo prototype")
-    if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
-    const annotate = await screen.findByRole("button", { name: copy.annotate })
-    receive(frame, {
-      type: "replica:canvas:ready",
-      protocolVersion: 1,
-      improvementSelection: true,
-      route: anchor.route,
-    })
-    await waitFor(() => expect(annotate).toBeEnabled())
-    fireEvent.click(annotate)
-    await waitFor(() => expect(annotate).toHaveAttribute("aria-pressed", "true"))
-    receive(frame, { type: "replica:canvas:selected", anchor })
-    const composer = within(screen.getByRole("dialog", { name: copy.add }))
-    fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
-      target: { value: "Keep the save action visible." },
-    })
-    fireEvent.click(composer.getByRole("button", { name: copy.save }))
-    const alert = await composer.findByRole("alert")
-    expect(alert).toBeVisible()
-    expect(alert).toHaveTextContent("Notes could not be saved.")
-    expect(composer.getByRole("textbox", { name: copy.label })).toHaveValue(
-      "Keep the save action visible.",
-    )
-    expect(saved.notes).toHaveLength(0)
-  })
+  it.each([copy.save, "Fix now"])(
+    "keeps a failed %s visible with the draft intact",
+    async (action) => {
+      vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+      const { fetch, saved } = savedNotesFixture()
+      const original = fetch.getMockImplementation()!
+      fetch.mockImplementation((path, options) =>
+        path === "/api/improvement-notes" && options?.method === "POST"
+          ? Promise.resolve(Response.json({ error: "Notes could not be saved." }, { status: 503 }))
+          : original(path, options),
+      )
+      render(
+        <App
+          config={{
+            name: "Demo",
+            prototypeUrl: `${origin}/settings?tab=account#profile`,
+            token: "local",
+            pickAndPolish: true,
+          }}
+        />,
+      )
+      const frame = screen.getByTitle("Demo prototype")
+      if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
+      const annotate = await screen.findByRole("button", { name: copy.annotate })
+      receive(frame, {
+        type: "replica:canvas:ready",
+        protocolVersion: 1,
+        improvementSelection: true,
+        route: anchor.route,
+      })
+      await waitFor(() => expect(annotate).toBeEnabled())
+      fireEvent.click(annotate)
+      await waitFor(() => expect(annotate).toHaveAttribute("aria-pressed", "true"))
+      receive(frame, { type: "replica:canvas:selected", anchor })
+      const composer = within(screen.getByRole("dialog", { name: copy.add }))
+      fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
+        target: { value: "Keep the save action visible." },
+      })
+      fireEvent.click(composer.getByRole("button", { name: action }))
+      const alert = await composer.findByRole("alert")
+      expect(alert).toBeVisible()
+      expect(alert).toHaveTextContent("Notes could not be saved.")
+      expect(composer.getByRole("textbox", { name: copy.label })).toHaveValue(
+        "Keep the save action visible.",
+      )
+      expect(saved.notes).toHaveLength(0)
+    },
+  )
+
+  it.each([copy.save, "Fix now"])(
+    "protects the submitted draft while %s is saving",
+    async (action) => {
+      vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+      const { fetch, saved } = savedNotesFixture()
+      let releaseSave: (() => void) | undefined
+      const pendingSave = new Promise<void>((resolve) => {
+        releaseSave = resolve
+      })
+      const original = fetch.getMockImplementation()!
+      fetch.mockImplementation(async (path, options) => {
+        if (path === "/api/improvement-notes" && options?.method === "POST") await pendingSave
+        return original(path, options)
+      })
+      render(
+        <App
+          config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }}
+        />,
+      )
+      const frame = screen.getByTitle("Demo prototype")
+      if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
+      const picker = await screen.findByRole("button", { name: copy.annotate })
+      receive(frame, {
+        type: "replica:canvas:ready",
+        protocolVersion: 1,
+        improvementSelection: true,
+        route: anchor.route,
+      })
+      await waitFor(() => expect(picker).toBeEnabled())
+      fireEvent.click(picker)
+      await waitFor(() => expect(picker).toHaveAttribute("aria-pressed", "true"))
+      receive(frame, { type: "replica:canvas:selected", anchor })
+      const composer = within(await screen.findByRole("dialog", { name: copy.add }))
+      const textbox = composer.getByRole("textbox", { name: copy.label })
+      fireEvent.change(textbox, { target: { value: "Submitted draft" } })
+      fireEvent.click(composer.getByRole("button", { name: action }))
+      await waitFor(() =>
+        expect(
+          fetch.mock.calls.filter(
+            ([path, options]) => path === "/api/improvement-notes" && options?.method === "POST",
+          ),
+        ).toHaveLength(1),
+      )
+      const locked =
+        textbox.hasAttribute("disabled") ||
+        textbox.hasAttribute("readonly") ||
+        textbox.getAttribute("aria-disabled") === "true"
+      if (!locked) fireEvent.change(textbox, { target: { value: "Edited while saving" } })
+      await act(async () => {
+        releaseSave?.()
+        await pendingSave
+      })
+      await waitFor(() => {
+        expect(saved.notes).toHaveLength(1)
+        if (action === "Fix now")
+          expect(fetch.mock.calls.filter(([path]) => path.endsWith("/fix"))).toHaveLength(1)
+      })
+      expect(saved.notes[0]?.body).toBe("Submitted draft")
+      if (!locked) {
+        await waitFor(() =>
+          expect(screen.getByRole("textbox", { name: copy.label })).toHaveValue(
+            "Edited while saving",
+          ),
+        )
+        expect(screen.getByRole("button", { name: copy.save })).toBeEnabled()
+      }
+    },
+  )
 
   it("keeps saved pins and their protected conversation available in selection mode without a sidebar", async () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
@@ -390,6 +503,11 @@ describe("App()", () => {
       visible: false,
     },
     {
+      syncError: "Notes are saved locally because the source has unpublished changes.",
+      kind: "local-only" as const,
+      visible: false,
+    },
+    {
       syncError: "Hub sync failed: Connection refused. Your notes remain saved locally.",
       kind: null,
       visible: true,
@@ -407,21 +525,12 @@ describe("App()", () => {
         />,
       )
       await waitFor(() => expect(saved.revision).toBeGreaterThan(0))
-      const frame = screen.getByTitle("Demo prototype")
-      if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
-      receive(frame, {
-        type: "replica:canvas:ready",
-        protocolVersion: 1,
-        improvementSelection: true,
-        route: { pathname: "/", search: "", hash: "" },
-      })
-      await waitFor(() => expect(screen.getByRole("button", { name: copy.annotate })).toBeEnabled())
-      if (visible) {
-        const alert = await screen.findByText(syncError)
-        expect(alert).toHaveAttribute("role", "alert")
-      } else {
-        expect(screen.queryByText(syncError)).not.toBeInTheDocument()
-      }
+      const { picker, post, ready } = await pickingPreview()
+      fireEvent.click(picker)
+      ready()
+      await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+      if (visible) expect(await screen.findByRole("alert")).toHaveTextContent(syncError)
+      else expect(screen.queryByRole("alert")).not.toBeInTheDocument()
       expect(saved.syncError).toBe(syncError)
       view.unmount()
     },
@@ -681,11 +790,10 @@ describe("App()", () => {
       const composer = within(dialog)
       expect(composer.queryByRole("img")).not.toBeInTheDocument()
       expect(composer.queryByRole("status")).not.toBeInTheDocument()
-      expect(composer.queryByText(anchor.accessibleName, { exact: true })).not.toBeInTheDocument()
       expect(composer.queryByText("/settings?tab=account#profile")).not.toBeInTheDocument()
       expect(dialog.querySelector("code")).toBeNull()
       expect(composer.queryByRole("button", { name: copy.cancel })).not.toBeInTheDocument()
-      expect(composer.getAllByRole("button")).toHaveLength(2)
+      expect(composer.getByRole("button", { name: "Fix now" })).toBeDisabled()
       expect(composer.getByRole("button", { name: copy.closeComposer })).toBeEnabled()
       expect(composer.getByRole("textbox", { name: copy.label })).toHaveFocus()
       fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
@@ -716,8 +824,14 @@ describe("App()", () => {
       )
       fireEvent.click(composer.getByRole("button", { name: copy.save }))
       await waitFor(() =>
-        expect(screen.getByRole("complementary", { name: copy.notes })).toBeVisible(),
+        expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
       )
+      expect(annotate).toHaveAttribute("aria-pressed", "true")
+      expect(screen.queryByRole("complementary", { name: copy.notes })).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Fix 1" })).toBeVisible()
+      expect(fetch.mock.calls.filter(([path]) => path.endsWith("/fix"))).toHaveLength(0)
+      fireEvent.click(screen.getByRole("button", { name: copy.openNotes(1) }))
+      expect(screen.getByRole("complementary", { name: copy.notes })).toBeVisible()
 
       fireEvent.click(
         screen.getByRole("button", {
@@ -750,6 +864,7 @@ describe("App()", () => {
       expect(writes.map(([path]) => path)).toEqual([
         "/api/improvement-notes/capture",
         "/api/improvement-notes",
+        "/api/improvement-notes/capture",
         "/api/improvement-notes/fix",
       ])
       const savedBody = writes.find(([path]) => path === "/api/improvement-notes")?.[1]?.body
@@ -761,9 +876,65 @@ describe("App()", () => {
     },
   )
 
-  it("explains capture failure while still allowing an improvement to be saved privately", async () => {
+  it.each(["pill", "address"])("handles focus when the Fix pill disappears: %s", async (focus) => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
-    const { fetch, saved } = savedNotesFixture(true)
+    const { fetch, saved } = savedNotesFixture()
+    await fetch("/api/improvement-notes", {
+      method: "POST",
+      body: JSON.stringify({ anchor, body: "Original request" }),
+    })
+    saved.notes[0]!.thread.messages.push(
+      { id: "follow-up-1", role: "author", body: "First follow-up", status: "open" },
+      { id: "follow-up-2", role: "author", body: "Second follow-up", status: "open" },
+      { id: "history", role: "author", body: "Already handled", status: "ready" },
+      { id: "answer", role: "copilot", body: "Earlier result", status: "ready", requestIds: [] },
+    )
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { picker, ready } = await pickingPreview()
+    expect(screen.queryByRole("button", { name: /^Fix \d+$/ })).not.toBeInTheDocument()
+    fireEvent.click(picker)
+    ready()
+    expect(await screen.findByRole("button", { name: "Fix 3" })).toBeEnabled()
+    fireEvent.click(screen.getByRole("button", { name: copy.openNotes(1) }))
+    expect(screen.getByRole("button", { name: threadCopy.simulate(3) })).toBeEnabled()
+    fireEvent.click(screen.getByRole("button", { name: threadCopy.close }))
+    const pill = screen.getByRole("button", { name: "Fix 3" })
+    const address = screen.getByRole("textbox", { name: "Prototype address" })
+    act(() => pill.focus())
+    fireEvent.click(pill)
+    if (focus === "address") act(() => address.focus())
+    await waitFor(() => expect(saved.activeBatch).toBe("batch"))
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Fix \d+$/ })).not.toBeInTheDocument(),
+    )
+    expect(picker).toHaveAttribute("aria-pressed", "true")
+    expect(focus === "address" ? address : picker).toHaveFocus()
+    const body = fetch.mock.calls.find(([path]) => path.endsWith("/fix"))?.[1]?.body
+    if (typeof body !== "string") throw new Error("Expected a serialized Fix all request.")
+    expect(JSON.parse(body)).toMatchObject({
+      scope: "all",
+      noteIds: [{ id: 1, revision: 1 }],
+    })
+  })
+
+  it("keeps fix controls enabled in flight and queues later fixes in click order", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    await fetch("/api/improvement-notes", {
+      method: "POST",
+      body: JSON.stringify({ anchor, body: "Existing request" }),
+    })
+    let releaseFix: (() => void) | undefined
+    const pendingFix = new Promise<void>((resolve) => {
+      releaseFix = resolve
+    })
+    const original = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (path, options) => {
+      if (path.endsWith("/fix")) await pendingFix
+      return original(path, options)
+    })
     render(
       <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
     )
@@ -778,7 +949,183 @@ describe("App()", () => {
     })
     await waitFor(() => expect(picker).toBeEnabled())
     fireEvent.click(picker)
-    await waitFor(() => expect(picker).toHaveAttribute("aria-pressed", "true"))
+    const pill = await screen.findByRole("button", { name: "Fix 1" })
+    fireEvent.click(pill)
+    function mutations(): [string, Record<string, unknown>][] {
+      return fetch.mock.calls
+        .filter(
+          ([path, options]) =>
+            options?.method === "POST" &&
+            (path === "/api/improvement-notes" || path.endsWith("/fix")),
+        )
+        .map(([path, options]) => {
+          if (typeof options?.body !== "string") throw new Error("Expected a serialized mutation.")
+          return [path, JSON.parse(options.body) as Record<string, unknown>]
+        })
+    }
+    await waitFor(() => expect(mutations()).toHaveLength(2))
+    expect(pill).toBeEnabled()
+    fireEvent.click(pill)
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    const composer = within(await screen.findByRole("dialog", { name: copy.add }))
+    fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
+      target: { value: "Queued request" },
+    })
+    const fixNow = composer.getByRole("button", { name: "Fix now" })
+    expect(fixNow).toBeEnabled()
+    fireEvent.click(fixNow)
+    expect(mutations()).toHaveLength(2)
+    act(() => releaseFix?.())
+    await waitFor(() => expect(saved.notes[1]?.status).toBe("sent"))
+    const sent = mutations().slice(1)
+    expect(sent).toHaveLength(3)
+    expect(sent[0]?.[0]).toMatch(/\/fix$/)
+    expect(sent[0]?.[1]).toMatchObject({ scope: "all", noteIds: [{ id: 1, revision: 1 }] })
+    expect(sent[1]?.[1]).toMatchObject({ body: "Queued request" })
+    expect(sent[2]?.[0]).toMatch(/\/fix$/)
+    expect(sent[2]?.[1]).toMatchObject({ noteIds: [{ id: 2, revision: 1 }] })
+    expect(saved.notes[0]?.status).toBe("sent")
+  })
+
+  it("keeps a failed Fix visible after a queued Save and its automatic capture", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    await fetch("/api/improvement-notes", {
+      method: "POST",
+      body: JSON.stringify({ anchor, body: "Existing request" }),
+    })
+    let finishFix!: (response: Response) => void
+    const original = fetch.getMockImplementation()!
+    fetch.mockImplementation((path, options) =>
+      path.endsWith("/fix")
+        ? new Promise<Response>((resolve) => {
+            finishFix = resolve
+          })
+        : original(path, options),
+    )
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    fireEvent.click(screen.getByRole("button", { name: "Fix 1" }))
+    await waitFor(() => expect(finishFix).toBeTypeOf("function"))
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    const composer = within(screen.getByRole("dialog", { name: copy.add }))
+    fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
+      target: { value: "Save this while Fix is pending" },
+    })
+    fireEvent.click(composer.getByRole("button", { name: copy.save }))
+    expect(saved.notes).toHaveLength(1)
+    post.mockClear()
+    await act(() => {
+      finishFix(Response.json({ error: "Fix could not start." }, { status: 409 }))
+      return Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
+    )
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    expect(saved.notes[1]).toMatchObject({ body: "Save this while Fix is pending", status: "open" })
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fix could not start.")
+  })
+
+  it.each(["success", "rejected", "uncertain", "undiscovered"])(
+    "Fix now retains the new note and reports dispatch errors with closed panels: %s",
+    async (delivery) => {
+      vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+      const { fetch, saved } = savedNotesFixture()
+      await fetch("/api/improvement-notes", {
+        method: "POST",
+        body: JSON.stringify({ anchor, body: "Existing request" }),
+      })
+      const untouched = structuredClone(saved.notes[0])
+      const original = fetch.getMockImplementation()!
+      const syncError =
+        delivery === "uncertain"
+          ? "Copilot dispatch failed or its outcome is unknown. The fix queue is paused."
+          : delivery === "undiscovered"
+            ? "Notes are saved locally until Hub discovers this branch."
+            : null
+      fetch.mockImplementation(async (path, options) => {
+        if (delivery === "rejected" && path.endsWith("/fix"))
+          return Response.json({ error: "Fix could not start." }, { status: 409 })
+        const response = await original(path, options)
+        if (path.endsWith("/fix") && syncError) {
+          saved.syncError = syncError
+          if (delivery === "undiscovered") saved.syncErrorKind = "branch-undiscovered"
+          return Response.json(saved)
+        }
+        return response
+      })
+      render(
+        <App
+          config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }}
+        />,
+      )
+      const frame = screen.getByTitle("Demo prototype")
+      if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
+      const picker = await screen.findByRole("button", { name: copy.annotate })
+      receive(frame, {
+        type: "replica:canvas:ready",
+        protocolVersion: 1,
+        improvementSelection: true,
+        route: anchor.route,
+      })
+      await waitFor(() => expect(picker).toBeEnabled())
+      fireEvent.click(picker)
+      await waitFor(() => expect(picker).toHaveAttribute("aria-pressed", "true"))
+      receive(frame, { type: "replica:canvas:selected", anchor })
+      const composer = within(await screen.findByRole("dialog", { name: copy.add }))
+      fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
+        target: { value: "Only fix this new request" },
+      })
+      fireEvent.click(composer.getByRole("button", { name: "Fix now" }))
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
+      )
+      expect(saved.notes).toHaveLength(2)
+      expect(saved.notes[0]).toEqual(untouched)
+      expect(saved.notes[1]).toMatchObject({
+        body: "Only fix this new request",
+        status: delivery === "rejected" ? "open" : "sent",
+      })
+      expect(picker).toHaveAttribute("aria-pressed", "false")
+      expect(screen.queryByRole("complementary", { name: copy.notes })).not.toBeInTheDocument()
+      const fixes = fetch.mock.calls.filter(([path]) => path.endsWith("/fix"))
+      expect(fixes).toHaveLength(1)
+      const body = fixes[0]?.[1]?.body
+      if (typeof body !== "string") throw new Error("Expected a serialized scoped fix.")
+      expect(JSON.parse(body)).toMatchObject({
+        identity: saved.identity,
+        noteIds: [{ id: 2, revision: 1 }],
+      })
+      if (delivery === "uncertain") {
+        expect(await screen.findByRole("alert")).toHaveTextContent(syncError!)
+        expect(saved.activeBatch).toBe("batch")
+      } else if (delivery === "undiscovered") {
+        expect(screen.queryByText(syncError!)).not.toBeInTheDocument()
+      } else if (delivery === "rejected") {
+        expect(await screen.findByRole("alert")).toHaveTextContent("Fix could not start.")
+        fireEvent.click(screen.getByRole("button", { name: copy.openNotes(2) }))
+        expect(screen.getByRole("button", { name: threadCopy.simulate(2) })).toBeEnabled()
+      }
+    },
+  )
+
+  it("explains capture failure while still allowing an improvement to be saved privately", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture(true)
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
     receive(frame, { type: "replica:canvas:selected", anchor })
     const composer = within(screen.getByRole("dialog", { name: copy.add }))
     expect(composer.getByRole("alert")).toHaveTextContent(copy.sourceUnavailable)
@@ -792,6 +1139,82 @@ describe("App()", () => {
     )
     if (typeof write?.[1]?.body !== "string") throw new Error("Expected a local save.")
     expect(JSON.parse(write[1].body)).not.toHaveProperty("sourceId")
+  })
+
+  it("uses only the current source when selecting successive improvements", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch } = savedNotesFixture()
+    const original = fetch.getMockImplementation()!
+    let attempts = 0
+    const captures = new Map<number, (response: Response) => void>()
+    fetch.mockImplementation((path, options) => {
+      if (path !== "/api/improvement-notes/capture") return original(path, options)
+      const attempt = ++attempts
+      if (attempt === 1 || attempt === 3)
+        return new Promise<Response>((resolve) => {
+          captures.set(attempt, resolve)
+        })
+      return original(path, options)
+    })
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(captures.get(1)).toBeTypeOf("function"))
+    fireEvent.click(picker)
+    fireEvent.click(picker)
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    await act(() => {
+      captures.get(1)?.(Response.json({ error: "Cancelled capture failed." }, { status: 409 }))
+      return Promise.resolve()
+    })
+
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    const first = within(screen.getByRole("dialog", { name: copy.add }))
+    expect(first.queryByRole("alert")).not.toBeInTheDocument()
+    fireEvent.change(first.getByRole("textbox", { name: copy.label }), {
+      target: { value: "First request" },
+    })
+    post.mockClear()
+    fireEvent.click(first.getByRole("button", { name: copy.save }))
+    await waitFor(() => {
+      expect(captures.get(3)).toBeTypeOf("function")
+      expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument()
+    })
+    ready()
+    expect(picker).toHaveAttribute("aria-pressed", "true")
+    expect(post).not.toHaveBeenCalledWith(selectImprovement, origin)
+    const secondary = { ...anchor, accessibleName: "Preview changes", selector: "#preview" }
+    receive(frame, { type: "replica:canvas:selected", anchor: secondary })
+    expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument()
+
+    await act(() => {
+      captures.get(3)?.(Response.json({ identity: "notes", sourceId: "fresh-source" }))
+      return Promise.resolve()
+    })
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    receive(frame, { type: "replica:canvas:selected", anchor: secondary })
+    const second = within(screen.getByRole("dialog", { name: copy.add }))
+    fireEvent.change(second.getByRole("textbox", { name: copy.label }), {
+      target: { value: "Second request" },
+    })
+    fireEvent.click(second.getByRole("button", { name: copy.save }))
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
+    )
+    const writes = fetch.mock.calls
+      .filter(([path, options]) => path === "/api/improvement-notes" && options?.method === "POST")
+      .map(([, options]) => {
+        if (typeof options?.body !== "string") throw new Error("Expected a serialized note.")
+        return JSON.parse(options.body) as unknown
+      })
+    expect(writes).toMatchObject([
+      { body: "First request", sourceId: "selected-source" },
+      { body: "Second request", sourceId: "fresh-source", anchor: secondary },
+    ])
   })
 
   it("toggles the notes sidebar from its counter like Comments and keeps unsaved follow-ups", async () => {
@@ -859,6 +1282,126 @@ describe("App()", () => {
       toolbarTarget.remove()
       vi.useRealTimers()
     }
+  })
+
+  it("saves a new note after another panel's write instead of leaving a discardable draft", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    const original = fetch.getMockImplementation()!
+    const staleWrites: string[] = []
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/improvement-notes" && options?.method === "POST") {
+        if (typeof options.body !== "string") throw new Error("Expected a JSON notes request.")
+        const input = JSON.parse(options.body) as { operation?: string; revision?: number }
+        if (input.revision !== saved.revision) {
+          staleWrites.push(String(input.operation))
+          return Response.json(
+            { error: "These notes changed in another panel. Reload before making changes." },
+            { status: 409 },
+          )
+        }
+      }
+      return original(path, options)
+    })
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    const dialog = screen.getByRole("dialog", { name: copy.add })
+    fireEvent.change(within(dialog).getByRole("textbox", { name: copy.label }), {
+      target: { value: "Keep this note" },
+    })
+    // Another panel or Copilot's results write moves the saved revision on.
+    saved.revision++
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.save }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
+    )
+    expect(staleWrites).toEqual(["create"])
+    expect(saved.notes).toEqual([expect.objectContaining({ body: "Keep this note" })])
+    expect(screen.queryByRole("dialog", { name: copy.discardTitle })).not.toBeInTheDocument()
+  })
+
+  it("offers one Resume for an interrupted Fix and sends those notes only when chosen", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    for (const body of ["First", "Second"])
+      await fetch("/api/improvement-notes", {
+        method: "POST",
+        body: JSON.stringify({ anchor, body }),
+      })
+    await fetch("/api/improvement-notes/fix", {
+      method: "POST",
+      body: JSON.stringify({ identity: saved.identity, revision: saved.revision }),
+    })
+    const stopped = "Fix was interrupted when the Copilot turn stopped."
+    Object.assign(saved, { interruptedNoteIds: [1, 2], syncError: stopped, activeBatch: null })
+    const original = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/improvement-notes" && typeof options?.body === "string") {
+        const input = JSON.parse(options.body) as {
+          operation?: string
+          id?: number
+          expectedNoteRevision?: number
+        }
+        if (input.operation === "status") {
+          const note = saved.notes.find(
+            (item) => item.id === input.id && item.revision === input.expectedNoteRevision,
+          )
+          if (!note) return Response.json({ error: "This note changed." }, { status: 409 })
+          note.status = "open"
+          note.thread.originalStatus = "open"
+          note.revision++
+          if (saved.notes.every((item) => item.status === "open"))
+            Object.assign(saved, { interruptedNoteIds: [], syncError: null })
+          saved.revision++
+          return Response.json(saved)
+        }
+      }
+      return original(path, options)
+    })
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    await pickingPreview()
+    fireEvent.click(await screen.findByRole("button", { name: copy.openNotes(2) }))
+    expect(await screen.findByText(threadCopy.interruptedTitle)).toBeInTheDocument()
+    expect(screen.getByText(threadCopy.interruptedBody(2))).toBeInTheDocument()
+    expect(screen.queryByText(stopped)).not.toBeInTheDocument()
+    function writes(): Record<string, unknown>[] {
+      return fetch.mock.calls.flatMap(([path, options]) =>
+        options?.method === "POST" && typeof options.body === "string"
+          ? [{ path, ...(JSON.parse(options.body) as Record<string, unknown>) }]
+          : [],
+      )
+    }
+    const before = writes().length
+
+    fireEvent.click(screen.getByRole("button", { name: threadCopy.resume }))
+    await waitFor(() =>
+      expect(screen.queryByText(threadCopy.interruptedTitle)).not.toBeInTheDocument(),
+    )
+    expect(
+      writes()
+        .slice(before)
+        .filter(({ path }) => path !== "/api/improvement-notes/sync"),
+    ).toMatchObject([
+      { path: "/api/improvement-notes", operation: "status", id: 1, expectedNoteRevision: 2 },
+      { path: "/api/improvement-notes", operation: "status", id: 2, expectedNoteRevision: 2 },
+      {
+        path: "/api/improvement-notes/fix",
+        noteIds: [
+          { id: 1, revision: 3 },
+          { id: 2, revision: 3 },
+        ],
+      },
+    ])
+    expect(saved.notes.map(({ status }) => status)).toEqual(["sent", "sent"])
   })
 
   it("keeps follow-up drafts while polling and protects a deletion against later revisions", async () => {
