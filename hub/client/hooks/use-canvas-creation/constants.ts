@@ -2,9 +2,6 @@ import { z } from "zod"
 
 export const catalogSchema = z.object({
   templates: z.array(z.object({ id: z.string(), name: z.string(), route: z.string() })),
-  promptInstructions: z.string(),
-  templatePageInstructions: z.string(),
-  templateLandingPageInstructions: z.string(),
   copy: z.object({
     heading: z.string(),
     descriptionPlaceholder: z.string(),

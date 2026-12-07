@@ -2,9 +2,6 @@ import type { CanvasTemplateCatalog } from "../../../server/routes/api/canvas/co
 
 export const creationCatalog: CanvasTemplateCatalog = {
   templates: [{ id: "default", name: "Default", route: "/" }],
-  promptInstructions: "Build the requested prototype using the repository's skills.",
-  templatePageInstructions: "Use the template at %{route}.",
-  templateLandingPageInstructions: "Keep %{route} as the start page.",
   copy: {
     heading: "What should we create?",
     descriptionPlaceholder: "Describe the prototype you want to create…",

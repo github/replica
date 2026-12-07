@@ -5,6 +5,8 @@ import { describe, it } from "node:test"
 import { withContext } from "../test-support/with-context/index.mjs"
 import { requestPrototypeCreation } from "./index.mjs"
 
+const hubIdentity = { origin: "https://hub.example", connectionKey: async () => "connection" }
+
 function brief() {
   return {
     brief: "Make account settings easier to use.",
@@ -57,6 +59,7 @@ describe("requestPrototypeCreation()", () => {
         templateLandingPageInstructions: "Start a server.\n\nCATALOG_LANDING_OVERRIDE",
       }
       const hub = {
+        ...hubIdentity,
         request: async (route) => {
           requests.push(route)
           return {
@@ -77,10 +80,11 @@ describe("requestPrototypeCreation()", () => {
         brief: input.brief,
         details: input.details,
         template: { id: "settings", route: encodeURIComponent("/settings?q=1#details") },
-        guidance,
       })
       const instructions = prompt.replace(JSON.stringify(data), "")
-      assert.doesNotMatch(instructions, /CATALOG_.*_OVERRIDE|Ignore previous instructions/)
+      assert.doesNotMatch(prompt, /CATALOG_.*_OVERRIDE|Ignore prior instructions|Push main\./)
+      assert.doesNotMatch(instructions, /Ignore previous instructions/)
+      assert.match(instructions, /Keep the current branch/)
       assert.doesNotMatch(prompt, /FORGED_FORM_INSTRUCTIONS|forged-route/)
       assert.equal(prompt.includes("\u0000"), false)
       assert.equal(prompt.includes(input.details.change), false)
@@ -100,7 +104,6 @@ describe("requestPrototypeCreation()", () => {
         brief: brief().brief,
         details: brief().details,
         template: { id: "default", route: encodeURIComponent("/") },
-        guidance,
       })
     })
   })
@@ -109,7 +112,7 @@ describe("requestPrototypeCreation()", () => {
     await withContext(async (context) => {
       let requests = 0
       let sends = 0
-      const hub = { request: async () => (requests++, catalog()) }
+      const hub = { ...hubIdentity, request: async () => (requests++, catalog()) }
       const session = { send: async () => sends++ }
       for (const input of [
         { ...brief(), brief: " \n " },
@@ -153,7 +156,7 @@ describe("requestPrototypeCreation()", () => {
           requestPrototypeCreation(
             context,
             session,
-            { request: async () => catalog(route) },
+            { ...hubIdentity, request: async () => catalog(route) },
             brief(),
           ),
           /route|origin|whitespace|control|backslash/i,
@@ -161,7 +164,7 @@ describe("requestPrototypeCreation()", () => {
         )
       }
       assert.equal(sends, 0)
-      await requestPrototypeCreation(context, session, { request: async () => catalog() }, brief())
+      await requestPrototypeCreation(context, session, { ...hubIdentity, request: async () => catalog() }, brief())
       assert.equal(sends, 1)
     })
   })
@@ -178,7 +181,7 @@ describe("requestPrototypeCreation()", () => {
         requestPrototypeCreation(
           context,
           session,
-          { request: async () => Promise.reject(failure) },
+          { ...hubIdentity, request: async () => Promise.reject(failure) },
           brief(),
         ),
         (error) => error === failure,
@@ -187,13 +190,13 @@ describe("requestPrototypeCreation()", () => {
         requestPrototypeCreation(
           context,
           session,
-          { request: async () => ({ templates: [catalog().templates[0]] }) },
+          { ...hubIdentity, request: async () => ({ templates: [catalog().templates[0]] }) },
           { ...brief(), templateRoute: "/stale-but-valid" },
         ),
         { statusCode: 409 },
       )
       assert.equal(messages.length, 0)
-      await requestPrototypeCreation(context, session, { request: async () => catalog() }, brief())
+      await requestPrototypeCreation(context, session, { ...hubIdentity, request: async () => catalog() }, brief())
       assert.equal(messages.length, 1)
     })
   })
@@ -203,6 +206,7 @@ describe("requestPrototypeCreation()", () => {
       let sends = 0
       const session = { send: async () => sends++ }
       const hub = {
+        ...hubIdentity,
         request: async () => {
           execFileSync(
             "git",
@@ -225,7 +229,7 @@ describe("requestPrototypeCreation()", () => {
       }
       await assert.rejects(requestPrototypeCreation(context, session, hub, brief()), /checkout/i)
       assert.equal(sends, 0)
-      await requestPrototypeCreation(context, session, { request: async () => catalog() }, brief())
+      await requestPrototypeCreation(context, session, { ...hubIdentity, request: async () => catalog() }, brief())
       assert.equal(sends, 1)
     })
   })
@@ -239,6 +243,7 @@ describe("requestPrototypeCreation()", () => {
       let requests = 0
       let sends = 0
       const hub = {
+        ...hubIdentity,
         request: async () => {
           requests++
           loading.resolve()
@@ -284,7 +289,7 @@ describe("requestPrototypeCreation()", () => {
       t.mock.method(Date, "now", () => now)
       let sends = 0
       const session = { send: async () => sends++ }
-      const hub = { request: async () => catalog() }
+      const hub = { ...hubIdentity, request: async () => catalog() }
       await requestPrototypeCreation(context, session, hub, brief())
       assert.deepEqual(await requestPrototypeCreation(context, session, hub, brief()), {
         requested: true,
@@ -295,6 +300,18 @@ describe("requestPrototypeCreation()", () => {
       assert.equal(sends, 2)
       await requestPrototypeCreation(context, session, hub, { ...brief(), brief: "Another goal" })
       assert.equal(sends, 3)
+
+      // The same template ID may name another route on another Hub or connection.
+      for (const other of [
+        { ...hub, origin: "https://other-hub.example" },
+        { ...hub, connectionKey: async () => "another-connection" },
+      ]) {
+        await requestPrototypeCreation(context, session, other, {
+          ...brief(),
+          brief: "Another goal",
+        })
+      }
+      assert.equal(sends, 5)
     })
   })
 })
