@@ -1,4 +1,5 @@
 import { reactRouter } from "@react-router/dev/vite"
+import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite"
 
 import { viteAliases } from "./vite-aliases.ts"
@@ -28,6 +29,12 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: apiProxy,
+    // Local prototypes and artifacts are separate apps and data, not Hub source.
+    watch: {
+      ignored: [".local", "storage"].map(
+        (directory) => `${fileURLToPath(new URL(directory, import.meta.url))}/**`,
+      ),
+    },
   },
   preview: {
     port: 5173,
