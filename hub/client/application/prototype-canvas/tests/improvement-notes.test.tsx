@@ -794,6 +794,73 @@ describe("App()", () => {
     expect(JSON.parse(write[1].body)).not.toHaveProperty("sourceId")
   })
 
+  it("toggles the notes sidebar from its counter like Comments and keeps unsaved follow-ups", async () => {
+    vi.useFakeTimers()
+    const { saved } = savedNotesFixture()
+    saved.notes.push({
+      id: 1,
+      localId: "original",
+      kind: "improvement_note",
+      author: "local",
+      body: "Original feedback.",
+      route: "/settings",
+      target: "Save",
+      selector: "#save",
+      rect: anchor.rect,
+      thread: { originalStatus: "open", messages: [] },
+      anchor: REVIEW_ANCHOR_SCHEMA.parse(anchor),
+      status: "open",
+      sync: "local",
+      revision: 1,
+    })
+    const toolbarTarget = document.createElement("div")
+    document.body.append(toolbarTarget)
+    const view = render(
+      <ImprovementNotesPrototype
+        canvas={{
+          token: "local",
+          frameRef: { current: null },
+          toolbarTarget,
+          prototypeUrl: origin,
+          hubOpen: false,
+          onOpenNotes: vi.fn(),
+          onNavigate: vi.fn(),
+        }}
+      />,
+    )
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      const counter = screen.getByRole("button", { name: copy.openNotes(1) })
+      function sidebar() {
+        return screen.queryByRole("complementary", { name: threadCopy.title })
+      }
+      fireEvent.click(counter)
+      expect(sidebar()).toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "true")
+
+      fireEvent.click(counter)
+      expect(sidebar()).not.toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "false")
+      expect(counter).toHaveFocus()
+
+      fireEvent.click(counter)
+      fireEvent.click(screen.getByRole("button", { name: "Open improvement: Original feedback." }))
+      fireEvent.change(screen.getByRole("textbox", { name: threadCopy.comments.replyLabel }), {
+        target: { value: "Unsaved follow-up." },
+      })
+      fireEvent.click(counter)
+      expect(sidebar()).toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "true")
+      expect(
+        screen.getByText(threadCopy.comments.threadDiscardPromptLabel, { exact: false }),
+      ).toBeInTheDocument()
+    } finally {
+      view.unmount()
+      toolbarTarget.remove()
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps follow-up drafts while polling and protects a deletion against later revisions", async () => {
     vi.useFakeTimers()
     const { saved, fetch } = savedNotesFixture()
