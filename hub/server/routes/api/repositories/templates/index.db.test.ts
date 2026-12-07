@@ -5,6 +5,10 @@ import type { IncomingHttpHeaders } from "node:http"
 import type { AddressInfo } from "node:net"
 import { expect, it, vi } from "vitest"
 
+import {
+  productCatalogResponseSchema,
+  productTemplateResponseSchema,
+} from "../../../../../client/application/hub/product-contracts"
 import { createApp } from "../../../../create-app"
 import { hubSessionCookieName } from "../../../../integrations/express/hub-session-cookie-name"
 import { prisma } from "../../../../integrations/prisma"
@@ -32,6 +36,7 @@ async function withRepository(
     endSession: () => void
   }) => Promise<void>,
   provider: "github" | "entra" = "github",
+  hosting: "build-preview" | "artifact-storage" = "build-preview",
 ) {
   const { id: repositoryId } = await prisma.repository.create({
     data: { nameWithOwner: "example/templates", defaultBranch: "main", githubRepositoryId: 456 },
@@ -46,6 +51,17 @@ async function withRepository(
   const permission = vi
     .fn<NonNullable<WorkspaceProductRouteDependencies["getRepositoryPermission"]>>()
     .mockResolvedValue("read")
+  const storage = {
+    isReady: () => Promise.resolve(true),
+    read: (key: string) => {
+      const bytes = files.get(key)
+      return Promise.resolve(
+        bytes ? { status: "ok" as const, bytes } : { status: "not-found" as const },
+      )
+    },
+    write: vi.fn(),
+    delete: vi.fn(),
+  }
   let sessionActive = true
   function restore() {
     if (!sessionActive) return Promise.resolve(null)
@@ -68,24 +84,21 @@ async function withRepository(
       product: createProductRouteDependencies({
         scopeGitHubMembers: true,
         getRepositoryPermission: permission,
+        ...(hosting === "artifact-storage" ? { artifactStorage: storage } : {}),
       }),
-      preview: {
-        applicationOrigin: origin,
-        previewBaseOrigin: "http://preview.localhost:3001",
-        encryptionKey: randomBytes(32),
-        bridgeSource: "",
-        findTargetById: (buildId, target) => findBuildPreviewTarget(prisma, { buildId, target }),
-        findArtifact: (buildId, path) => findBuildArtifact(prisma, buildId, path),
-        storage: {
-          isReady: () => Promise.resolve(true),
-          read: (key) => {
-            const bytes = files.get(key)
-            return Promise.resolve(bytes ? { status: "ok", bytes } : { status: "not-found" })
-          },
-          write: vi.fn(),
-          delete: vi.fn(),
-        },
-      },
+      preview:
+        hosting === "artifact-storage"
+          ? undefined
+          : {
+              applicationOrigin: origin,
+              previewBaseOrigin: "http://preview.localhost:3001",
+              encryptionKey: randomBytes(32),
+              bridgeSource: "",
+              findTargetById: (buildId, target) =>
+                findBuildPreviewTarget(prisma, { buildId, target }),
+              findArtifact: (buildId, path) => findBuildArtifact(prisma, buildId, path),
+              storage,
+            },
     }),
   )
   server.listen(0, "127.0.0.1")
@@ -399,3 +412,101 @@ it.each(["one repository grant is removed", "the Hub session ends"] as const)(
     })
   },
 )
+
+it("lists and shows saved templates with Hub-served screenshots when Build previews are not hosted", async () => {
+  await withRepository(
+    async ({ repositoryId, read, files }) => {
+      const { id: prototypeId } = await prisma.prototype.create({
+        data: { repositoryId, branchName: "main", replica: true },
+      })
+      const manifest = Buffer.from(
+        JSON.stringify({
+          version: 1,
+          templates: [
+            {
+              id: "settings",
+              name: "Settings",
+              category: "Administration",
+              description: "Edit preferences.",
+              path: "/settings",
+            },
+          ],
+        }),
+      )
+      const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+      const manifestKey = randomUUID()
+      const screenshotKey = randomUUID()
+      files.set(manifestKey, manifest)
+      files.set(screenshotKey, png)
+      const build = await prisma.build.create({
+        data: {
+          prototypeId,
+          number: 3,
+          state: "successful",
+          artifacts: {
+            create: [
+              {
+                path: "templates.json",
+                kind: "manifest",
+                storageKey: manifestKey,
+                byteLength: manifest.byteLength,
+              },
+              {
+                path: "dist/index.html",
+                kind: "dist",
+                storageKey: randomUUID(),
+                byteLength: 1,
+              },
+              {
+                path: "screenshots/templates/settings/desktop.png",
+                kind: "screenshot",
+                storageKey: screenshotKey,
+                byteLength: png.byteLength,
+              },
+            ],
+          },
+        },
+      })
+      const screenshotPath = `/template-builds/${build.id}/screenshots/settings/light`
+
+      const list = await read()
+      expect(list.status).toBe(200)
+      const catalog: unknown = await list.json()
+      expect(productCatalogResponseSchema.safeParse(catalog).success).toBe(true)
+      expect(catalog).toMatchObject({
+        templates: [
+          { id: "default", previewUrl: null, screenshotUrl: null },
+          {
+            id: "settings",
+            buildNumber: 3,
+            previewUrl: null,
+            screenshotUrl: `http://localhost:5173/api/repositories/${repositoryId}${screenshotPath}`,
+            darkScreenshotUrl: null,
+          },
+        ],
+      })
+      const detail = await read("/templates/settings")
+      expect(detail.status).toBe(200)
+      const saved: unknown = await detail.json()
+      expect(productTemplateResponseSchema.safeParse(saved).success).toBe(true)
+      expect(saved).toMatchObject({
+        template: { id: "settings", previewUrl: null },
+        initialRoute: "/settings",
+      })
+
+      const screenshot = await read(screenshotPath)
+      expect(screenshot.status).toBe(200)
+      expect(screenshot.headers.get("content-type")).toBe("image/png")
+      expect(Buffer.from(await screenshot.arrayBuffer())).toEqual(png)
+      expect((await read(`/template-builds/${build.id}/screenshots/settings/dark`)).status).toBe(
+        404,
+      )
+      expect((await read(`/template-builds/${build.id}/screenshots/missing/light`)).status).toBe(
+        404,
+      )
+      expect((await read(`/template-builds/${build.id}/access?target=desktop`)).status).toBe(404)
+    },
+    "github",
+    "artifact-storage",
+  )
+})
