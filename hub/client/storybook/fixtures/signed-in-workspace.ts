@@ -33,4 +33,6 @@ export const signedInWorkspace: HubWorkspaceData = {
   repositoriesPath: "/repositories",
   repository: signedInRepository,
   canvasConnectionsPath: `/canvas/connections?repositoryId=${repositoryId}`,
+  hubSettingsLabel: "Settings",
+  hubSettingsPath: `/settings?repositoryId=${repositoryId}`,
 }

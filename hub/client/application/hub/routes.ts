@@ -1,7 +1,11 @@
 import { index, layout, prefix, route } from "@react-router/dev/routes"
 import type { RouteConfig } from "@react-router/dev/routes"
 import { repositoryProductRoutes, workspaceProductRoutes } from "./routes/product-routes"
-import { standaloneSetupRoutes, workspaceSettingsRoutes } from "./routes/settings-routes"
+import {
+  settingsPageRoutes,
+  standaloneSetupRoutes,
+  workspaceSettingsRoutes,
+} from "./routes/settings-routes"
 
 export default [
   route("admin-enrollment", "routes/admin-enrollment/index.tsx"),
@@ -18,7 +22,7 @@ export default [
       ...prefix("repositories/:repositoryId", repositoryProductRoutes),
       route("notifications", "routes/settings-notifications/index.tsx"),
       route("welcome", "routes/settings-welcome/index.tsx"),
-      route("canvas/connections", "routes/canvas-connections/index.tsx"),
+      layout("routes/settings-layout/index.tsx", settingsPageRoutes),
       ...workspaceProductRoutes,
       ...workspaceSettingsRoutes,
       route("*", "routes/not-found/index.tsx"),

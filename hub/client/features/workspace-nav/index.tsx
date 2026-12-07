@@ -3,16 +3,12 @@ import type { MouseEventHandler, ReactNode } from "react"
 
 import {
   BeakerIcon,
-  CopilotIcon,
+  GearIcon,
   GraphIcon,
   HomeIcon,
   LightBulbIcon,
-  LinkIcon,
-  PeopleIcon,
   PlusIcon,
   RepoIcon,
-  ShieldCheckIcon,
-  SignOutIcon,
 } from "@primer/octicons-react"
 import { Tooltip } from "@primer/react-brand"
 
@@ -24,12 +20,17 @@ import { WorkspaceNavigation } from "@components/workspace-navigation"
 import type { WorkspaceNavData } from "./types"
 import { WorkspaceInbox } from "./inbox"
 
-const administrationIcons = {
-  copilot: CopilotIcon,
-  admins: PeopleIcon,
-  sharing: LinkIcon,
-  sessions: SignOutIcon,
-}
+const settingsSections = new Set<WorkspaceNavData["selectedSection"]>([
+  "settings",
+  "appearance",
+  "canvas",
+  "admins",
+  "sharing",
+  "sessions",
+  "copilot",
+  "audit",
+  "security",
+])
 
 /** Keeps repository and Hub navigation permissions independent. */
 export function WorkspaceNav({
@@ -87,26 +88,15 @@ export function WorkspaceNav({
     { label: data.welcomeLabel, path: data.welcomePath, section: "welcome", icon: HomeIcon },
     ...repositoryLinks,
   ]
-  const settingsLinks = [
-    {
-      label: "Canvas connections",
-      path: data.canvasConnectionsPath,
-      section: "canvas",
-      icon: LinkIcon,
-    },
-    ...(data.administrationLinks ?? []).map((link) => ({
-      ...link,
-      icon: administrationIcons[link.section],
-    })),
-    {
-      label: data.securityAuditLabel,
-      path: data.securityAuditPath,
-      section: "security",
-      icon: ShieldCheckIcon,
-    },
-  ].flatMap((link) =>
-    link.path && link.label ? [{ ...link, path: link.path, label: link.label }] : [],
-  )
+  const settingsItem =
+    data.hubSettingsPath && data.hubSettingsLabel ? (
+      <RepositoryNavigationItem
+        href={data.hubSettingsPath}
+        icon={GearIcon}
+        label={data.hubSettingsLabel}
+        selected={settingsSections.has(data.selectedSection)}
+      />
+    ) : null
 
   return (
     <WorkspaceNavigation
@@ -135,33 +125,18 @@ export function WorkspaceNav({
         ) : null
       }
       secondaryNavigation={
-        settingsLinks.length ? (
+        settingsItem ? (
           <nav aria-label={data.settingsNavigationLabel ?? data.navigationLabel}>
             <ul className="repository-navigation__list">
-              {settingsLinks.map((link) => {
-                const item = (
-                  <RepositoryNavigationItem
-                    href={link.path}
-                    icon={link.icon}
-                    label={link.label}
-                    selected={
-                      data.selectedSection === link.section ||
-                      (link.section === "security" && data.selectedSection === "audit")
-                    }
-                  />
-                )
-                return (
-                  <li key={link.section}>
-                    {collapsed ? (
-                      <Tooltip text={link.label} type="label" direction="e">
-                        {item}
-                      </Tooltip>
-                    ) : (
-                      item
-                    )}
-                  </li>
-                )
-              })}
+              <li>
+                {collapsed ? (
+                  <Tooltip text={data.hubSettingsLabel ?? ""} type="label" direction="e">
+                    {settingsItem}
+                  </Tooltip>
+                ) : (
+                  settingsItem
+                )}
+              </li>
             </ul>
           </nav>
         ) : null

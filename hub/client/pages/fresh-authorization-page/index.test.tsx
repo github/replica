@@ -26,12 +26,9 @@ describe("FreshAuthorizationPage()", () => {
       </ThemeProvider>,
     )
     expect(screen.getByRole("navigation", { name: "Security and settings" })).toContainElement(
-      screen.getByRole("link", { name: "Hub administrators" }),
+      screen.getByRole("link", { name: "Settings" }),
     )
-    expect(screen.getByRole("link", { name: "Hub administrators" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    )
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page")
     expect(
       screen.getByRole("button", { name: "Verify with GitHub" }).closest("form"),
     ).toHaveAttribute("action", "/authorization/example")

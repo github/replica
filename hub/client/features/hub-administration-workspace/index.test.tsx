@@ -18,7 +18,7 @@ describe("HubAdministrationWorkspace()", () => {
   })
 
   it.each([false, true])(
-    "uses repository navigation and lower Hub links without scope headings, collapsed %s",
+    "uses repository navigation and a lower Settings link without scope headings, collapsed %s",
     (collapsed) => {
       const { container } = render(
         <HubAdministrationWorkspace
@@ -31,16 +31,10 @@ describe("HubAdministrationWorkspace()", () => {
       expect(screen.queryByText("Replica Hub")).not.toBeInTheDocument()
       expect(screen.queryByText("Hub administration")).not.toBeInTheDocument()
       expect(screen.getByRole("navigation", { name: "Security and settings" })).toContainElement(
-        screen.getByRole("link", { name: "Hub administrators" }),
+        screen.getByRole("link", { name: "Settings" }),
       )
-      expect(container.querySelector(".octicon-gear")).toBeNull()
-      expect(screen.getByRole("link", { name: "Hub administrators" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      )
-      expect(screen.getByRole("link", { name: "Security audit" })).not.toHaveAttribute(
-        "aria-current",
-      )
+      expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page")
+      expect(screen.queryByRole("link", { name: "Hub administrators" })).not.toBeInTheDocument()
       expect(screen.getByRole("button", { name: /Choose repository/ })).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "Account menu for @octocat" })).toBeInTheDocument()
       fireEvent.click(
@@ -71,6 +65,6 @@ describe("HubAdministrationWorkspace()", () => {
       "href",
       "/repositories",
     )
-    expect(screen.getByRole("link", { name: "Hub administrators" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument()
   })
 })

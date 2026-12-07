@@ -50,6 +50,8 @@ const data: AnalyticsPageData = {
   analyticsPath: "/repositories/2001/analytics",
   securityAuditLabel: "Security audit",
   securityAuditPath: "/repositories/2001/security_audit",
+  hubSettingsLabel: "Settings",
+  hubSettingsPath: "/settings?repositoryId=2001",
   alert: null,
   notice: null,
   collapseNavigationLabel: "Collapse sidebar",
