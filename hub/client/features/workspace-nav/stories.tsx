@@ -49,6 +49,8 @@ const administrator: WorkspaceNavData = {
   })),
   securityAuditLabel: "Security audit",
   securityAuditPath: "/settings/audit?repositoryId=2001&scope=hub",
+  hubSettingsLabel: "Settings",
+  hubSettingsPath: "/settings?repositoryId=2001",
   selectedSection: "prototypes",
 }
 

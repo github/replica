@@ -31,6 +31,8 @@ export const prototypeWorkspaceData = {
   moreActionsLabel: "More actions",
   navigationLabel: "Repository navigation",
   settingsNavigationLabel: "Security and settings",
+  hubSettingsLabel: "Settings",
+  hubSettingsPath: "/settings?repositoryId=2001",
   newPrototypeLabel: "Create",
   newPrototypePath: "/repositories/2001/new",
   prototypesLabel: "Prototypes",

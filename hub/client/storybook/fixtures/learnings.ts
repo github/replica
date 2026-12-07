@@ -314,6 +314,8 @@ export const learningsPageData: Extract<LearningsPageData, { accessDenied: false
   learningsPath: "/repositories/2001/learnings",
   securityAuditLabel: "Security audit",
   securityAuditPath: "/repositories/2001/security_audit",
+  hubSettingsLabel: "Settings",
+  hubSettingsPath: "/settings?repositoryId=2001",
   alert: null,
   notice: null,
   accessDenied: false,

@@ -17,6 +17,5 @@ export const repositoryProductRoutes: RouteConfigEntry[] = [
 ]
 
 export const workspaceProductRoutes: RouteConfigEntry[] = [
-  route("settings/sharing", "routes/product-sharing-settings/index.tsx"),
   route("admin/sharing", "routes/legacy-sharing/index.tsx"),
 ]

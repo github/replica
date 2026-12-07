@@ -62,9 +62,9 @@ describe("SharingSettingsPage()", () => {
     expect(
       screen.queryByRole("button", { name: story.args.data.submitLabel }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Security audit" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
       "href",
-      "/settings/audit?scope=repository&repositoryId=00000000-0000-4000-8000-000000000101",
+      "/settings?repositoryId=00000000-0000-4000-8000-000000000101",
     )
     expect(screen.getByRole("link", { name: "Analytics" })).toHaveAttribute(
       "href",
