@@ -10,8 +10,10 @@ import {
   templateIdSchema,
   templateReturnPath,
 } from "../../../../domains/build-preview/read-template-manifest/index.ts"
+import { reserveBuildPreviewBytes } from "../../../../domains/build-preview/reserve-build-preview-bytes/index.ts"
 import { templateScreenshotPath } from "../../../../domains/build-preview/template-screenshot-path/index.ts"
 import { readHubSessionCookie } from "../../../../integrations/express/read-hub-session-cookie/index.ts"
+import { trackResponseReservations } from "../../../../integrations/express/track-response-reservations/index.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
 import type { BuildPreviewRouteDependencies } from "../../../build-preview/types.ts"
 import type { CurrentSessionDependencies } from "../../auth/types.ts"
@@ -32,6 +34,8 @@ const defaultTemplate = {
 type TemplateDependencies = NonNullable<WorkspaceProductRouteDependencies["templates"]>
 type Snapshot = NonNullable<Awaited<ReturnType<TemplateDependencies["findBuild"]>>>
 type Build = NonNullable<Snapshot["build"]>
+type ReadBuildArtifact = NonNullable<WorkspaceProductRouteDependencies["readBuildArtifact"]>
+const themeSchema = z.enum(["light", "dark"])
 const accessQuery = z.discriminatedUnion("target", [
   z.strictObject({
     target: z.literal("preview"),
@@ -42,7 +46,7 @@ const accessQuery = z.discriminatedUnion("target", [
   z.strictObject({
     target: z.literal("desktop"),
     template: templateIdSchema,
-    theme: z.enum(["light", "dark"]),
+    theme: themeSchema,
   }),
 ])
 
@@ -65,14 +69,23 @@ function presentTemplate(
   repositoryId: string,
   build: Build | null,
   preview: BuildPreviewRouteDependencies | undefined,
+  hubScreenshots: boolean,
   initialRoute: string,
   logicalRoute = false,
 ) {
   const previewable = preview && build?.artifacts.some(({ path }) => path === "dist/index.html")
   function screenshot(theme: "light" | "dark") {
-    return previewable &&
-      build?.artifacts.some(({ path }) => path === templateScreenshotPath(entry.id, theme))
-      ? accessUrl(preview, repositoryId, build.id, { target: "desktop", template: entry.id, theme })
+    if (!build?.artifacts.some(({ path }) => path === templateScreenshotPath(entry.id, theme)))
+      return null
+    if (previewable)
+      return accessUrl(preview, repositoryId, build.id, {
+        target: "desktop",
+        template: entry.id,
+        theme,
+      })
+    // Without a Build preview origin, Hub serves the saved screenshot from its own origin.
+    return hubScreenshots
+      ? `/api/repositories/${repositoryId}/template-builds/${build.id}/screenshots/${entry.id}/${theme}`
       : null
   }
   return {
@@ -101,6 +114,9 @@ export function templateRoutes(
   product: WorkspaceProductRouteDependencies & { templates: TemplateDependencies },
   preview: BuildPreviewRouteDependencies | undefined,
 ) {
+  // Hosted Hubs may serve previews elsewhere, so the manifest must not depend on Build previews.
+  const storage = product.templates.storage ?? preview?.storage
+  const hubScreenshots = Boolean(product.readBuildArtifact)
   function authorized<Result>(
     read: (
       request: Request,
@@ -150,7 +166,7 @@ export function templateRoutes(
       repository: { localPath, ...repository },
     } = snapshot
     const manifest = build?.artifacts.find(({ path }) => path === "templates.json")
-    const templates = [defaultTemplate, ...(await readTemplateManifest(manifest, preview?.storage))]
+    const templates = [defaultTemplate, ...(await readTemplateManifest(manifest, storage))]
     return { repository, build, templates, local: Boolean(localPath) }
   }
 
@@ -174,7 +190,7 @@ export function templateRoutes(
           return {
             ...context,
             templates: templates.map((entry) =>
-              presentTemplate(entry, repositoryId, build, preview, entry.path),
+              presentTemplate(entry, repositoryId, build, preview, hubScreenshots, entry.path),
             ),
           }
         }
@@ -186,6 +202,7 @@ export function templateRoutes(
           repositoryId,
           build,
           preview,
+          hubScreenshots,
           route,
           initialRoute !== null && request.query.return_path_kind === "logical",
         )
@@ -208,7 +225,56 @@ export function templateRoutes(
     )
   }
 
+  /** Serves a template's saved screenshot from the Hub origin to members who can browse it. */
+  function screenshot(readBuildArtifact: ReadBuildArtifact): RequestHandler {
+    return async (request, response, next) => {
+      const reservations = trackResponseReservations(response, reserveBuildPreviewBytes)
+      try {
+        await authorized(
+          async (_request, viewer, repositoryId) => {
+            const buildId = z.uuid().safeParse(request.params.buildId)
+            const template = templateIdSchema.safeParse(request.params.templateId)
+            const theme = themeSchema.safeParse(request.params.theme)
+            if (!buildId.success || !template.success || !theme.success) return null
+            const snapshot = await load(viewer, repositoryId, buildId.data)
+            if (!snapshot?.templates.some(({ id }) => id === template.data)) return null
+            const path = templateScreenshotPath(template.data, theme.data)
+            if (!snapshot.build?.artifacts.some((artifact) => artifact.path === path)) return null
+            const stored = await readBuildArtifact(buildId.data, path, (byteLength) =>
+              Boolean(reservations.reserve(byteLength)),
+            )
+            if (stored.status === "unavailable") return stored
+            // Access can be revoked while storage is read, without ending the session.
+            return stored.status === "ok" &&
+              (await product.isRepositoryVisible(viewer, repositoryId))
+              ? stored
+              : null
+          },
+          (response, stored) => {
+            if (response.destroyed) return
+            if (stored.status !== "ok") {
+              response
+                .status(503)
+                .json({ error: "The template screenshot is temporarily unavailable." })
+              return
+            }
+            response.setHeader("Cache-Control", "private, no-store")
+            response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox")
+            response.setHeader("Cross-Origin-Resource-Policy", "same-origin")
+            response.setHeader("X-Content-Type-Options", "nosniff")
+            response.setHeader("Content-Type", "image/png")
+            response.setHeader("Content-Length", stored.bytes.byteLength)
+            response.end(stored.bytes)
+          },
+        )(request, response, next)
+      } finally {
+        reservations.settle()
+      }
+    }
+  }
+
   return {
+    screenshot: product.readBuildArtifact && screenshot(product.readBuildArtifact),
     catalog: read(false),
     detail: read(true),
     permission: authorized(

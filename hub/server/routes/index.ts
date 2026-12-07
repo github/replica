@@ -226,6 +226,12 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
             templates.access,
           )
         }
+        if (templates.screenshot) {
+          app.get(
+            "/api/repositories/:repositoryId/template-builds/:buildId/screenshots/:templateId/:theme",
+            templates.screenshot,
+          )
+        }
       }
       app.get(
         "/api/repositories/:repositoryId",
