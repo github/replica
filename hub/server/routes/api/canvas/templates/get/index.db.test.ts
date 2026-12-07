@@ -22,6 +22,7 @@ async function withCatalog(
     >
     read: (query?: string, headers?: Record<string, string>) => Promise<Response>
   }) => Promise<void>,
+  { previewHosting = true }: { previewHosting?: boolean } = {},
 ) {
   const provider = await prisma.authenticationProvider.create({
     data: { key: "github", enabled: false },
@@ -107,6 +108,16 @@ async function withCatalog(
     return Promise.resolve(viewer)
   }
   const origin = "http://localhost:5173"
+  const storage = {
+    isReady: () => Promise.resolve(true),
+    read: async (key: string) => {
+      await beforeRead.run()
+      const bytes = files.get(key)
+      return bytes ? ({ status: "ok", bytes } as const) : ({ status: "not-found" } as const)
+    },
+    write: vi.fn(),
+    delete: vi.fn(),
+  }
   const server = createServer(
     createApp({
       authentication: {
@@ -116,26 +127,20 @@ async function withCatalog(
       product: createProductRouteDependencies({
         scopeGitHubMembers: true,
         getRepositoryPermission: permission,
+        ...(previewHosting ? {} : { artifactStorage: storage }),
       }),
-      preview: {
-        applicationOrigin: origin,
-        previewBaseOrigin: "http://preview.localhost:3001",
-        encryptionKey: randomBytes(32),
-        bridgeSource: "",
-        restoreSession: restore,
-        findTargetById: vi.fn().mockResolvedValue(null),
-        findArtifact: vi.fn().mockResolvedValue(null),
-        storage: {
-          isReady: () => Promise.resolve(true),
-          read: async (key) => {
-            await beforeRead.run()
-            const bytes = files.get(key)
-            return bytes ? { status: "ok", bytes } : { status: "not-found" }
-          },
-          write: vi.fn(),
-          delete: vi.fn(),
-        },
-      },
+      preview: previewHosting
+        ? {
+            applicationOrigin: origin,
+            previewBaseOrigin: "http://preview.localhost:3001",
+            encryptionKey: randomBytes(32),
+            bridgeSource: "",
+            restoreSession: restore,
+            findTargetById: vi.fn().mockResolvedValue(null),
+            findArtifact: vi.fn().mockResolvedValue(null),
+            storage,
+          }
+        : undefined,
     }),
   )
   server.listen(0, "127.0.0.1")
@@ -162,6 +167,52 @@ async function withCatalog(
 }
 
 describe("GET /api/canvas/templates", () => {
+  it("reads saved templates from artifact storage when Build previews are not hosted", async () => {
+    await withCatalog(
+      async ({ repositoryId, files, read }) => {
+        const prototype = await prisma.prototype.create({
+          data: { repositoryId, branchName: "main", replica: true },
+        })
+        const bytes = Buffer.from(
+          JSON.stringify({
+            version: 1,
+            templates: [
+              {
+                id: "settings",
+                name: "Settings",
+                category: "Account",
+                description: "Edit your profile.",
+                path: "/settings",
+              },
+            ],
+          }),
+        )
+        files.set("storage-only-manifest", bytes)
+        await prisma.build.create({
+          data: {
+            prototypeId: prototype.id,
+            number: 1,
+            state: "successful",
+            artifacts: {
+              create: {
+                kind: "manifest",
+                path: "templates.json",
+                storageKey: "storage-only-manifest",
+                byteLength: bytes.length,
+              },
+            },
+          },
+        })
+        const response = await read()
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+          templates: [{ id: "default" }, { id: "settings", route: "/settings" }],
+        })
+      },
+      { previewHosting: false },
+    )
+  })
+
   it("works before any prototype exists and selects the latest successful default-branch Build", async () => {
     await withCatalog(async ({ repositoryId, files, read }) => {
       const empty = await read()
@@ -317,7 +368,7 @@ describe("GET /api/canvas/templates", () => {
     })
   })
 
-  it.each(["connection revocation", "repository access loss"] as const)(
+  it.each(["connection revocation", "repository access loss", "ending all Hub sessions"] as const)(
     "withholds manifest data after %s during storage access",
     async (change) => {
       await withCatalog(async ({ repositoryId, grantId, files, beforeRead, read }) => {
@@ -347,8 +398,13 @@ describe("GET /api/canvas/templates", () => {
               where: { id: grantId },
               data: { revokedAt: new Date() },
             })
-          } else {
+          } else if (change === "repository access loss") {
             await prisma.repositoryAccessGrant.deleteMany({ where: { repositoryId } })
+          } else {
+            await prisma.sessionRevocationState.update({
+              where: { key: "global" },
+              data: { revision: { increment: 1 } },
+            })
           }
         }
         const response = await read()
