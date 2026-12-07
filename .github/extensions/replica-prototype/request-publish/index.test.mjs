@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { describe, it } from "node:test"
 import { execFileSync } from "node:child_process"
-import { readFile, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { getPrototypeState } from "../get-prototype-state/index.mjs"
@@ -192,6 +192,39 @@ describe("requestPublish()", () => {
         await writeFile(file, publishSkill.replaceAll("\n", newline))
         assert.equal(await readPublishInstructions(file), publishInstructions)
       }
+    })
+  })
+
+  it("names the configured build workflow in the publish request", async () => {
+    await withContext(async (context) => {
+      await mkdir(path.join(context.repositoryPath, ".github/workflows"), { recursive: true })
+      await writeFile(
+        path.join(context.repositoryPath, ".github/replica.json"),
+        JSON.stringify({
+          version: 1,
+          builds: { workflows: [".github/workflows/publish-proto.yml"] },
+        }),
+      )
+      await writeFile(
+        path.join(context.repositoryPath, ".github/workflows/publish-proto.yml"),
+        "name: Publish\n",
+      )
+      let prompt
+      await requestPublish(
+        context,
+        {
+          send(message) {
+            prompt = message.prompt
+            return "configured-workflow"
+          },
+        },
+        { instanceId: "demo-preview" },
+      )
+      const [request] = prompt.split("\n\n")
+      assert.match(
+        request,
+        /through the repository's existing \.github\/workflows\/publish-proto\.yml push workflow\.$/,
+      )
     })
   })
 

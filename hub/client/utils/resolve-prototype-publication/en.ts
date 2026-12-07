@@ -33,7 +33,7 @@ export const publicationCopy = {
   hubUnavailableTitle: "Hub verification unavailable",
   staleHub: "The Hub status belongs to a different checkout. Refresh to continue.",
   workflowMissing:
-    "This checkout has no .github/workflows/replica.yml. Set up the repository's Replica build workflow before publishing.",
+    "This checkout has no Replica build workflow. Add .github/workflows/replica.yml, or list the repository's build workflow under builds.workflows in .github/replica.json, before publishing.",
   dispatchFailed: "Copilot could not receive the publish request.",
   absent: "This branch won't appear in Hub until you publish.",
   needsPush:

@@ -272,4 +272,63 @@ esac
       await rm(workspace, { recursive: true, force: true })
     }
   })
+
+  it("detects and follows runs of the configured build workflow", async () => {
+    const workspace = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
+    await mkdir(path.join(workspace, ".github/workflows"), { recursive: true })
+    const originalPath = process.env.PATH
+    try {
+      await writeFile(
+        path.join(workspace, ".github/replica.json"),
+        JSON.stringify({
+          version: 1,
+          builds: { workflows: [".github/workflows/publish-proto.yml"] },
+        }),
+      )
+      await writeFile(
+        path.join(workspace, "git"),
+        `#!/bin/sh\ncase "$1:$2" in\n  remote:*) echo git@github.com:github/replica.git ;;\n  rev-parse:HEAD) printf '%s\\n' "${"a".repeat(40)}" ;;\n  rev-parse:*) echo prototype ;;\nesac\n`,
+        { mode: 0o755 },
+      )
+      await writeFile(
+        path.join(workspace, "gh"),
+        `#!/bin/sh
+case "$1:$2" in
+  run:list) printf '%s\\n' "$@" > gh-run-args; printf '%s\\n' '[{"status":"in_progress","conclusion":"","headSha":"${"a".repeat(40)}","headBranch":"prototype","databaseId":7}]' ;;
+esac
+`,
+        { mode: 0o755 },
+      )
+      process.env.PATH = `${workspace}:${originalPath}`
+      const context = {
+        repositoryPath: workspace,
+        target: {
+          repository: "github/replica",
+          branch: null,
+          commitSha: null,
+          publishedUrl: null,
+        },
+        urlHost: "localhost:3000",
+      }
+
+      const missing = await readRepositoryStats(context)
+      assert.equal(missing.replicaWorkflowExists, false)
+      assert.equal(missing.workflow.detail, ".github/workflows/publish-proto.yml is not present.")
+
+      await writeFile(
+        path.join(workspace, ".github/workflows/publish-proto.yml"),
+        "name: Publish\n",
+      )
+      const stats = await readRepositoryStats(context)
+      assert.equal(stats.replicaWorkflowExists, true)
+      assert.equal(stats.workflow.state, "in_progress")
+      assert.match(
+        await readFile(path.join(workspace, "gh-run-args"), "utf8"),
+        /--workflow\n\.github\/workflows\/publish-proto\.yml\n/,
+      )
+    } finally {
+      process.env.PATH = originalPath
+      await rm(workspace, { recursive: true, force: true })
+    }
+  })
 })
