@@ -10,6 +10,7 @@ import { ReviewMessageHeading } from "@components/review-message-heading"
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { ReviewCommentReactions } from "@features/review-comment-reactions"
 import { ReviewRelativeTime } from "@features/review-relative-time"
+import { useReviewError } from "@hooks/use-review-error"
 
 import type { ReviewThreadMessageProps } from "./types"
 
@@ -29,6 +30,9 @@ export function ReviewThreadMessage({
   confirmingDelete,
   deleting,
   deleteFailed,
+  editFailureDetail,
+  deleteFailureDetail,
+  reactionFailureDetail,
   actionsDisabled,
   onStartEdit,
   onEditDraftChange,
@@ -49,6 +53,11 @@ export function ReviewThreadMessage({
   const editFormRef = useRef<HTMLFormElement>(null)
   const wasConfirmingEditDiscard = useRef(false)
   const [menuSide, setMenuSide] = useState<"outside-bottom" | "outside-top">("outside-bottom")
+  const showLengthError = useReviewError(editBodyTooLong && copy.bodyTooLongLabel)
+  const editError = [copy.editErrorLabel, editFailureDetail].filter(Boolean).join(" ")
+  const deleteError = [copy.deleteErrorLabel, deleteFailureDetail].filter(Boolean).join(" ")
+  const showEditError = useReviewError(editFailed && editError)
+  const showDeleteError = useReviewError(deleteFailed && deleteError)
   const author = comment.author.name || `@${comment.author.login}`
   const actionLabel = copy.commentActionsLabel.replace("%{author}", `@${comment.author.login}`)
   const menuDisabled = actionsDisabled && (!onMarkUnread || markUnreadDisabled)
@@ -216,15 +225,15 @@ export function ReviewThreadMessage({
             onValueChange={onEditDraftChange}
           />
 
-          {editBodyTooLong ? (
+          {showLengthError ? (
             <span role="alert" className="review-thread-message__error">
               {copy.bodyTooLongLabel}
             </span>
           ) : null}
 
-          {editFailed ? (
+          {showEditError ? (
             <span role="alert" className="review-thread-message__error">
-              {copy.editErrorLabel}
+              {editError}
             </span>
           ) : null}
 
@@ -263,7 +272,7 @@ export function ReviewThreadMessage({
         <ReviewConfirmationPanel
           heading={copy.deleteHeading}
           description={copy.deletePromptLabel}
-          errorLabel={deleteFailed ? copy.deleteErrorLabel : undefined}
+          errorLabel={showDeleteError ? deleteError : undefined}
           cancelLabel={copy.cancelEditLabel}
           confirmLabel={copy.confirmDeleteLabel}
           loading={deleting}
@@ -294,6 +303,7 @@ export function ReviewThreadMessage({
           actionsDisabled={actionsDisabled}
           controlsHidden={editing || confirmingDelete}
           copy={copy}
+          failureDetail={reactionFailureDetail}
           onAdd={onAddReaction}
           onRemove={onRemoveReaction}
           onBurst={onBurstReaction}

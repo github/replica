@@ -79,6 +79,8 @@ describe("detectHubCiChanges()", () => {
     ["hub/server/assets/hosted-review-bridge.ts", true, true],
     ["hub/package-lock.json", true, true],
     ["hub/package.json", true, true],
+    ["hub/vitest.config.ts", true, true],
+    ["hub/test/setup.ts", true, true],
     ["hub/vite-aliases.ts", true, true],
     ["hub/vite.prototype-canvas.config.mjs", true, true],
     ["hub/tsconfig.json", true, true],

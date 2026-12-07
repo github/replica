@@ -165,6 +165,61 @@ describe("startCanvasServer()", () => {
     })
   })
 
+  it("pauses a requested Pick & polish fix when the Copilot turn is aborted", async () => {
+    await withContext(async (workspaceContext) => {
+      const context = { ...workspaceContext, sessionId: "conversation" }
+      const sent = []
+      const listeners = new Set()
+      const session = {
+        send: async (message) => sent.push(message),
+        on(eventType, handler) {
+          assert.equal(eventType, "abort")
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      }
+      const canvas = await startCanvasServer(context, session, {
+        improvementNotesDirectory: path.join(context.sessionWorkspacePath, "notes"),
+        hubOptions: { directory: path.join(context.sessionWorkspacePath, "credentials") },
+      })
+      try {
+        const notes = canvas.improvementNotes
+        let state = await notes.load()
+        state = await notes.save({
+          ...state,
+          operation: "create",
+          body: "Improve the selected button.",
+          anchor: {
+            schemaVersion: 1,
+            kind: "element",
+            route: { pathname: "/", search: "", hash: "" },
+            selector: "#save",
+            accessibleName: "Save",
+            tagName: "button",
+            selectedText: "",
+            rect: { x: 20, y: 30, width: 100, height: 32 },
+            viewport: { width: 960, height: 560, scrollX: 0, scrollY: 0 },
+            elementOffset: { x: 0.5, y: 0.5 },
+          },
+        })
+        await notes.fix(state)
+        assert.equal(sent.length, 1)
+        assert.equal(listeners.size, 1)
+        for (const listener of listeners) listener()
+        let interrupted = []
+        for (let attempt = 0; attempt < 50 && !interrupted.length; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 20))
+          interrupted = (await notes.load()).interruptedNoteIds
+        }
+        assert.deepEqual(interrupted, [1])
+        assert.equal(sent.length, 1)
+      } finally {
+        await canvas.close()
+      }
+      assert.equal(listeners.size, 0)
+    })
+  })
+
   it("requires an explicit committed-only choice after a failed check even with saved commit permission", async () => {
     await withContext(async (context) => {
       const directory = path.join(context.sessionWorkspacePath, "publish-settings")

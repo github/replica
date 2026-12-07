@@ -57,6 +57,7 @@ const ASSET_PATHS = new Map([
     "renderer-vendor.js",
     "renderer-rolldown-runtime.js",
     "renderer-improvement-notes-prototype.js",
+    "renderer-prototype-canvas-improvement-notes.js",
     "renderer-improvement-notes-vendor.js",
     "renderer-prototype-canvas-thread-sample.js",
     "renderer-prototype-canvas-improvement-threads.js",
@@ -87,6 +88,9 @@ export async function startCanvasServer(initialContext, session, options = {}) {
   const { hubClient, refreshDiscovery, selectHubOrigin, discoveries } = hubConnection
   const improvementNotes = createImprovementNotes(() => context, session, hubClient, {
     directory: options.improvementNotesDirectory,
+  })
+  const stopWatchingAborts = session.on?.("abort", () => {
+    void improvementNotes.interrupt().catch(() => {})
   })
   const localComments = createLocalReviewComments(initialContext, {
     directory: options.localCommentsDirectory,
@@ -465,6 +469,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
     updateMetadata,
     improvementNotes,
     close: async () => {
+      stopWatchingAborts?.()
       browserPreview.close()
       options.agentCommands?.close()
       try {

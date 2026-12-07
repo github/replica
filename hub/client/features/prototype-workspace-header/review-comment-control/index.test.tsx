@@ -48,6 +48,33 @@ describe("ReviewCommentControl()", () => {
     expect(onCancelSelection).toHaveBeenCalledOnce()
   })
 
+  it("adds a visibility toggle and keeps the menu usable without comment creation", () => {
+    const onToggle = vi.fn()
+    const onStartSelection = vi.fn()
+    render(
+      <ReviewCommentControl
+        bridgeReady
+        canCreateComment={false}
+        copy={reviewCommentsCopy}
+        selectionBlocked={false}
+        selecting={false}
+        visibilityAction={{ label: "Hide comments", onToggle }}
+        onCancelSelection={vi.fn()}
+        onStartSelection={onStartSelection}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
+    const comment = screen.getByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel })
+    expect(comment).toHaveAttribute("aria-disabled", "true")
+    fireEvent.keyDown(comment, { key: "Enter" })
+    expect(onStartSelection).not.toHaveBeenCalled()
+    const visibility = screen.getByRole("menuitem", { name: "Hide comments" })
+    expect(visibility).not.toHaveAttribute("aria-keyshortcuts")
+    fireEvent.click(visibility)
+    expect(onToggle).toHaveBeenCalledOnce()
+  })
+
   it("omits C hints where the host does not handle the shortcut", () => {
     const props = {
       bridgeReady: true,
