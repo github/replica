@@ -143,6 +143,9 @@ export async function startCanvasServer(
   const improvementNotes = createImprovementNotes(() => context, session, hubClient, {
     directory: options.improvementNotesDirectory,
   })
+  const stopWatchingAborts = session.on?.("abort", () => {
+    void improvementNotes.interrupt().catch(() => {})
+  })
   const localComments = createLocalReviewComments(initialContext, {
     directory: options.localCommentsDirectory,
   })
@@ -531,6 +534,7 @@ export async function startCanvasServer(
     updateMetadata,
     improvementNotes,
     close: async () => {
+      stopWatchingAborts?.()
       browserPreview.close()
       options.agentCommands?.close()
       try {

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 
+import { HubAlert } from "@components/hub-alert"
 import { HubSidebar } from "@components/hub-sidebar"
 import { HubCounter } from "@components/hub-counter"
 import { HubIconButton } from "@components/hub-icon-button"
@@ -54,6 +55,8 @@ export function ImprovementThreads({
   onFollowUp,
   onResolve,
   onDelete,
+  interruptedCount = 0,
+  onResume,
   onFixSelected,
   onFix,
   onSelect,
@@ -69,6 +72,7 @@ export function ImprovementThreads({
   controls = true,
 }: ImprovementThreadsProps) {
   const [selected, setSelected] = useState<number | null>(null)
+  const [resuming, setResuming] = useState(false)
   const [openedThread, setOpenedThread] = useState<ImprovementThread | null>(null)
   const [draft, setDraft] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -404,6 +408,27 @@ export function ImprovementThreads({
           <p role="alert" className="thread-sample__error">
             {routeError}
           </p>
+        ) : null}
+        {interruptedCount > 0 && onResume ? (
+          <HubAlert
+            variant="warning"
+            layout="compact"
+            title={copy.interruptedTitle}
+            description={copy.interruptedBody(interruptedCount)}
+            action={
+              <Button
+                size="small"
+                variant="secondary"
+                disabled={saving || resuming}
+                onClick={() => {
+                  setResuming(true)
+                  void onResume().finally(() => setResuming(false))
+                }}
+              >
+                {copy.resume}
+              </Button>
+            }
+          />
         ) : null}
         <div className="thread-sample__toolbar">
           <div className="thread-sample__filters">

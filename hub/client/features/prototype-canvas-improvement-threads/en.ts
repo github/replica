@@ -19,6 +19,10 @@ export const copy = {
   clearSelection: "clear selection",
   retry: "Retry",
   returnToActive: "Return to active",
+  interruptedTitle: "Fix was interrupted",
+  interruptedBody: (count: number) =>
+    `${count === 1 ? "1 note was" : `${count} notes were`} not fixed because the Copilot turn stopped. Resume sends ${count === 1 ? "it" : "them"} to Copilot again.`,
+  resume: "Resume",
   followUps: (count: number) => `${count} ${count === 1 ? "follow-up" : "follow-ups"}`,
   actions: "Improvement actions",
   ready: "Ready to review",

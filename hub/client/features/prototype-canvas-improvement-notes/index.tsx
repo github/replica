@@ -91,6 +91,11 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       : saved.state?.syncError
   const composerError = [saved.error, captureError].filter(Boolean).join(" ")
   const reviewError = [saved.error || syncError, captureError].filter(Boolean).join(" ")
+  const interruptedCount = saved.state?.interruptedNoteIds?.length ?? 0
+  // The sidebar's Resume notice replaces the interrupted batch's sync message there.
+  const sidebarError = interruptedCount
+    ? [saved.error, captureError].filter(Boolean).join(" ")
+    : reviewError
   const showDetachedError = useReviewError(active && !composerOpen && !panelOpen && reviewError)
 
   useLayoutEffect(() => {
@@ -292,8 +297,10 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         busy={saved.busy || !saved.state}
         routeError={routeError}
         onLeave={() => setRouteProblem(null)}
+        interruptedCount={interruptedCount}
+        onResume={saved.resume}
         error={
-          reviewError ||
+          sidebarError ||
           saved.state?.profileError ||
           (!saved.state ? copy.storageLoading : !preview.ready ? copy.bridgeUnavailable : "")
         }

@@ -13,6 +13,7 @@ type SavedNotes = {
   syncErrorTransient?: boolean
   activeBatch: string | null
   profileError?: string | null
+  interruptedNoteIds?: number[]
 }
 
 type SelectedNote = { id: number; revision: number }
@@ -333,6 +334,28 @@ export function useSavedNotes(
     return (await performChange(operation, input)).changed
   }
 
+  // Return the interrupted notes to active, then fix exactly those notes as a new, approved batch.
+  async function resume() {
+    const ids = current.current?.interruptedNoteIds ?? []
+    if (!ids.length) return false
+    for (const id of ids) {
+      const note = current.current?.notes.find((item) => item.id === id)
+      if (!note) continue
+      const returned = await performChange("status", {
+        id: note.id,
+        expectedNoteRevision: note.revision,
+        status: "open",
+      })
+      if (!returned.changed) return false
+    }
+    const reopened = ids.flatMap((id) => {
+      const note = current.current?.notes.find((item) => item.id === id && item.status === "open")
+      return note ? [{ id: note.id, revision: note.revision }] : []
+    })
+    if (!reopened.length) return false
+    return (await performChange("fix", { noteIds: reopened })).changed
+  }
+
   async function createAndFix(input: Record<string, unknown>) {
     return performChange("create", input, true)
   }
@@ -358,6 +381,7 @@ export function useSavedNotes(
     busy,
     change,
     createAndFix,
+    resume,
     capture,
   }
 }
