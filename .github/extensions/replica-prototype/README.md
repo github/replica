@@ -1,6 +1,8 @@
 # Replica prototype canvas
 
-The Replica prototype canvas puts a local prototype in the Copilot app alongside repository status and a Publish control. Open it from **+ → Canvas** to find running HTTP servers in this checkout, then select **Connect** beside the one you want. When none is running, **Start dev server** is the primary action beside **Scan again**. Opening a canvas never executes a repository script; starting requires your click and does not send a chat request.
+The Replica prototype canvas puts a local prototype in the Copilot app alongside repository status and a Publish control. Open it from **+ → Canvas** to describe a new prototype or connect a running HTTP server in this checkout. With Hub connected, choose a team template, add optional Change, Audience and Outcome details, then select **Create prototype** to send the brief to Copilot in this conversation. This does not start a server, change branches or publish.
+
+Server discovery stays below the creation form. Select **Connect** beside the server you want, or **Start dev server** when a supported script is available. These preview controls work without Hub. Opening a canvas never executes a repository script; starting requires your click and does not send a chat request.
 
 Local preview and Controls work without Hub. With a configured [Hub](../../../hub/README.md), the extension can connect a repository, publish through its existing GitHub workflow, follow the imported Build, and read or save review conversations. Hub sign-in, storage, previews, and deployment are operator-managed services; public sharing remains a separate opt-in.
 
@@ -78,7 +80,9 @@ Contributors can load uncommitted changes from a local Replica checkout with `co
 
 New improvements remain local until their captured source matches a successful published Build, including on branches with an older Build. Target selection captures the source without changing the real Git index. Capture failures or missing provenance still allow local use but prevent synchronization. Once uploaded, later changes retain the original Build identity and remain tied to their creator.
 
-**Fix all** invokes the bundled, model-discoverable [`/replica-pick-and-polish` skill](skills/replica-pick-and-polish/SKILL.md) with the verified checkout, branch, batch ID, and thread count. The agent retrieves all notes and conversation history from that immutable batch in one response. Notes contain saved target metadata, not screenshots. When the skill is missing or disabled, or the runtime has no skill catalog, the request includes the same bundled procedure inline. Catalog or fallback-file errors stop preparation without sending work or leaving a batch awaiting results. See the [Pick & polish guide](../../../hub/docs/prototype-canvas.md#pick--polish) for saved-note and recovery behavior.
+**Fix all**, **Fix selected**, the floating **Fix N** button, and **Fix now** approve one immutable batch of requests in the live Copilot session. Before sending, the extension matches the approved snapshot and checks the conversation, checkout, repository, branch, and current Hub ownership. A saved batch or matching conversation ID is not approval. The prompt identifies the batch only by ID and note count, not by local path; the agent retrieves the notes and conversation history separately. Notes contain saved target metadata, not screenshots.
+
+The queue can continue after a preview reload in the same live session. The extension invokes the bare or plugin-qualified command returned by the runtime. If the skill is absent or the runtime has no skill catalog, it includes the bundled [`/replica-pick-and-polish` procedure](skills/replica-pick-and-polish/SKILL.md) inline. An explicitly disabled skill or other preparation error leaves the batch unsent. The extension records uncertain delivery before it sends and never replays that attempt automatically. See [Pick & polish recovery](../../../hub/docs/prototype-canvas.md#pick--polish) for what to do after a restart or failure.
 
 ## Learnings
 

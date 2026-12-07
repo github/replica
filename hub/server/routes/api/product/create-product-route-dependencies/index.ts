@@ -368,6 +368,7 @@ export function createProductRouteDependencies({
         readScoped(viewer, (repositoryScope) =>
           findDefaultTemplateBuild(prisma, repositoryId, repositoryScope, buildId),
         ),
+      ...(artifactStorage ? { storage: artifactStorage } : {}),
     },
     welcome: {
       isHidden: (userId) => isWelcomeHidden(prisma, userId),

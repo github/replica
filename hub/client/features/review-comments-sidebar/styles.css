@@ -73,6 +73,10 @@
   color: var(--hub-fg-muted);
 }
 
+.review-comments-sidebar__error {
+  padding-top: var(--hub-space-8);
+}
+
 .review-comments-sidebar__threads {
   display: flex;
   padding: var(--hub-space-8) 0 0;
@@ -80,7 +84,8 @@
   gap: 0.25rem;
 }
 
-.review-comments-sidebar > .review-comments-sidebar__body .review-comments-sidebar__threads {
+.review-comments-sidebar > .review-comments-sidebar__body .review-comments-sidebar__threads,
+.review-comments-sidebar > .review-comments-sidebar__body .review-comments-sidebar__error {
   padding-inline: var(--hub-space-16);
 }
 

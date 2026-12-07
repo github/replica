@@ -14,6 +14,7 @@ import { writeState } from "../write-state/index.mjs"
 
 export type PublishSession = {
   send(message: { prompt: string }): string | Promise<string>
+  on?(eventType: "abort", handler: () => void): () => void
   rpc?: { skills?: { list(): Promise<unknown> } }
 }
 export type PublishOptions = {

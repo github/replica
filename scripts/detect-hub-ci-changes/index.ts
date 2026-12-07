@@ -12,6 +12,7 @@ export function detectHubCiChanges(base: string, head: string, cwd = process.cwd
     /^\.github\/workflows\/hub-ci\.yml$/,
     /^\.github\/extensions\/replica-prototype\//,
     /^packages\/learning\//,
+    /^starters\/shared\/scripts\/register-preview-server\.mts$/,
     /^scripts\/detect-hub-ci-changes\//,
     /^\.gitattributes$/,
   ]
@@ -34,6 +35,8 @@ export function detectHubCiChanges(base: string, head: string, cwd = process.cwd
     /^hub\/package[^/]*\.json$/,
     /^hub\/vite-aliases\.ts$/,
     /^hub\/vite\.prototype-canvas\.config\.mjs$/,
+    /^hub\/vitest\.config\.ts$/,
+    /^hub\/test\/setup\.ts$/,
     /^hub\/tsconfig\.json$/,
     /^hub\/\.(npmrc|gitattributes|prettierrc\.json)$/,
   ]

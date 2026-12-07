@@ -1,6 +1,7 @@
 import { XIcon } from "@primer/octicons-react"
 import { Button, Heading } from "@primer/react-brand"
 
+import { HubAlert } from "@components/hub-alert"
 import { HubCounter } from "@components/hub-counter"
 import { HubIconButton } from "@components/hub-icon-button"
 import { HubSpinner } from "@components/hub-spinner"
@@ -25,6 +26,7 @@ export function ReviewCommentsSidebar({
   selectedThreadId,
   selectionBlocked,
   closeBlocked,
+  closeShortcut = "Shift+C",
   showPins,
   supportsReadState,
   loading,
@@ -56,12 +58,17 @@ export function ReviewCommentsSidebar({
 
       <div className="review-comments-sidebar__body" aria-live="polite">
         {loadFailed ? (
-          <div className="review-comments-sidebar__state" role="alert">
-            <span>{copy.loadErrorLabel}</span>
-
-            <Button size="small" onClick={onRetry}>
-              {copy.retryLabel}
-            </Button>
+          <div className="review-comments-sidebar__error">
+            <HubAlert
+              variant="critical"
+              layout="compact"
+              title={copy.loadErrorLabel}
+              action={
+                <Button size="small" onClick={onRetry}>
+                  {copy.retryLabel}
+                </Button>
+              }
+            />
           </div>
         ) : threads.length === 0 && !loading ? (
           <div className="review-comments-sidebar__state">{emptyLabel}</div>
@@ -105,7 +112,7 @@ export function ReviewCommentsSidebar({
         title={copy.heading}
         closeLabel={copy.closeLabel}
         closeDisabled={closeBlocked}
-        closeShortcut="Shift+C"
+        closeShortcut={closeShortcut ?? undefined}
         onClose={onClose}
         headerAccessory={<HubCounter>{totalCount}</HubCounter>}
       >
@@ -125,7 +132,7 @@ export function ReviewCommentsSidebar({
         <HubIconButton
           icon={XIcon}
           aria-label={copy.closeLabel}
-          aria-keyshortcuts="Shift+C"
+          aria-keyshortcuts={closeShortcut ?? undefined}
           description={copy.closeLabel}
           size="small"
           variant="invisible"

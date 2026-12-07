@@ -20,6 +20,8 @@ import { readPrototypeStartPage } from "../read-prototype-start-page/index.mjs"
 import { refreshPrototypeStatus } from "../refresh-prototype-status/index.mjs"
 import { renderCanvasHtml } from "../render-canvas-html/index.mjs"
 import { requestPublish } from "../request-publish/index.mjs"
+import { requestPrototypeCreation } from "../request-prototype-creation/index.mjs"
+import { MAXIMUM_CREATION_REQUEST_BYTES } from "../request-prototype-creation/constants.mjs"
 import { preparePublish } from "../prepare-publish/index.mjs"
 import { createPublishPreferences } from "../publish-preferences/index.mjs"
 import { samePublishTarget } from "../publish-target/index.mjs"
@@ -106,6 +108,7 @@ const ASSET_PATHS = new Map<string, Asset>([
     "renderer-vendor.js",
     "renderer-rolldown-runtime.js",
     "renderer-improvement-notes-prototype.js",
+    "renderer-prototype-canvas-improvement-notes.js",
     "renderer-improvement-notes-vendor.js",
     "renderer-prototype-canvas-thread-sample.js",
     "renderer-prototype-canvas-improvement-threads.js",
@@ -141,6 +144,9 @@ export async function startCanvasServer(
   const { hubClient, refreshDiscovery, selectHubOrigin, discoveries } = hubConnection
   const improvementNotes = createImprovementNotes(() => context, session, hubClient, {
     directory: options.improvementNotesDirectory,
+  })
+  const stopWatchingAborts = session.on?.("abort", () => {
+    void improvementNotes.interrupt().catch(() => {})
   })
   const localComments = createLocalReviewComments(initialContext, {
     directory: options.localCommentsDirectory,
@@ -287,7 +293,7 @@ export async function startCanvasServer(
     const discovery = discoveries.get(repository)
     let status:
       ExtendedStatus | { state: "unconfigured"; repository: string | null; message: string } = hub
-      ? await hub.status()
+      ? await hub.status({ register: Boolean(context.normalizedUrl) })
       : {
           state: "unconfigured",
           repository,
@@ -295,6 +301,7 @@ export async function startCanvasServer(
         }
     if (
       hub &&
+      context.normalizedUrl &&
       (status.state === "connected" || status.state === "undiscovered") &&
       status.branch &&
       status.registrationReason !== "branch_not_reviewable"
@@ -530,6 +537,7 @@ export async function startCanvasServer(
     updateMetadata,
     improvementNotes,
     close: async () => {
+      stopWatchingAborts?.()
       browserPreview.close()
       options.agentCommands?.close()
       try {
@@ -599,6 +607,27 @@ async function routeRequest(
     return
   }
   requireToken(request, token)
+  if (requestUrl.pathname === "/api/prototypes/new") {
+    const hub = await hubClient()
+    if (request.method === "GET") {
+      if (!hub) throw httpError(409, "Connect to Hub to load creation templates.")
+      sendJson(response, 200, await hub.request("/api/canvas/templates"))
+      return
+    }
+    if (request.method === "POST") {
+      sendJson(
+        response,
+        200,
+        await requestPrototypeCreation(
+          await currentCanvasContext(context),
+          session,
+          hub,
+          await readJson(request, MAXIMUM_CREATION_REQUEST_BYTES),
+        ),
+      )
+      return
+    }
+  }
   if (request.method === "GET" && requestUrl.pathname === "/api/state" && context.normalizedUrl) {
     sendJson(response, 200, await getPrototypeState(await currentCanvasContext(context)))
     return
@@ -640,7 +669,12 @@ async function routeRequest(
     sendJson(response, 200, { connected: true })
     return
   }
-  if (!context.normalizedUrl) throw httpError(409, "Connect to a prototype server first.")
+  const connectionRoute =
+    /^\/api\/hub\/(?:open|activity|discovery|origin|status|pair|connect|poll|disconnect)$/.test(
+      requestUrl.pathname,
+    )
+  if (!context.normalizedUrl && !connectionRoute)
+    throw httpError(409, "Connect to a prototype server first.")
 
   if (requestUrl.pathname === "/api/hub/events" && request.method === "GET") {
     throw httpError(501, "Live review updates have not been built for the new Hub.")

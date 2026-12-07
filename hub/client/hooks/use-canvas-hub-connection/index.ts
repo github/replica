@@ -9,9 +9,16 @@ type Props = {
   status: HubStatus | null
   onStatusChange: () => Promise<void>
   onSelectHub: (origin: string) => Promise<void>
+  offerOnOpen?: boolean
 }
 
-export function useHubConnection({ token, status, onStatusChange, onSelectHub }: Props) {
+export function useHubConnection({
+  token,
+  status,
+  onStatusChange,
+  onSelectHub,
+  offerOnOpen = true,
+}: Props) {
   const [open, setOpen] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState("")
@@ -42,13 +49,13 @@ export function useHubConnection({ token, status, onStatusChange, onSelectHub }:
         setOpen(false)
         setStarted(null)
         setError("")
-      } else if (needsConnection && status?.repository && !offered.current) {
+      } else if (offerOnOpen && needsConnection && status?.repository && !offered.current) {
         offered.current = true
         setOpen(true)
       }
     }, 0)
     return () => window.clearTimeout(timeout)
-  }, [connected, needsConnection, status?.repository])
+  }, [connected, needsConnection, status?.repository, offerOnOpen])
 
   useEffect(() => {
     if (!verificationUrl || pollFailed) return

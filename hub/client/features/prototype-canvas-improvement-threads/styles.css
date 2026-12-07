@@ -28,6 +28,10 @@
   gap: var(--base-size-8);
 }
 
+.thread-sample__fix-all {
+  margin-inline-start: auto;
+}
+
 .thread-sample__empty {
   padding: var(--base-size-8);
   color: var(--hub-fg-muted);
@@ -59,6 +63,106 @@
   margin-inline-start: 0;
   margin-bottom: 0.5rem;
   padding-inline: var(--hub-space-8);
+}
+
+.thread-sample__select {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: var(--hub-space-8);
+  top: var(--hub-space-8);
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  cursor: pointer;
+}
+
+.thread-sample__select > * {
+  grid-area: 1 / 1;
+}
+
+.thread-sample__checkbox {
+  display: flex;
+  align-items: center;
+  opacity: 0;
+}
+
+.thread-sample__card:is(:hover, :focus-within) .thread-sample__checkbox,
+.thread-sample__select[data-selecting="true"] .thread-sample__checkbox {
+  opacity: 1;
+}
+
+.thread-sample__card:has(.thread-sample__select):is(:hover, :focus-within)
+  .thread-sample__card-button
+  .hub-user-avatar,
+.thread-sample__select[data-selecting="true"] + .thread-sample__card-button .hub-user-avatar {
+  visibility: hidden;
+}
+
+.thread-sample__selection {
+  flex: none;
+  padding: var(--hub-space-12) var(--hub-space-16);
+  border-top: 1px solid var(--hub-border-muted);
+  background: var(--hub-canvas-muted);
+  animation: thread-sample-selection-slide-in 180ms ease-out;
+}
+
+.thread-sample__selection-summary {
+  margin-bottom: var(--hub-space-16);
+  font-size: var(--brand-text-size-100);
+}
+
+.thread-sample__clear-group {
+  color: var(--hub-fg-muted);
+}
+
+.thread-sample__clear-selection {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.thread-sample__clear-selection:hover {
+  text-decoration: underline;
+}
+
+.thread-sample__clear-selection:focus-visible {
+  outline: 2px solid var(--hub-focus);
+  outline-offset: 2px;
+}
+
+.thread-sample__selection-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hub-space-4);
+}
+
+.thread-sample__selection-actions > button {
+  min-width: 0;
+  padding-inline: var(--hub-space-8);
+}
+
+.thread-sample__selection-actions .thread-sample__fix-label {
+  white-space: nowrap;
+}
+
+.thread-sample__selection-menu {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+@keyframes thread-sample-selection-slide-in {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: translateY(0);
+  }
 }
 
 /* Shared rows isolate their hover layer; lift the open menu's entire row above siblings. */
@@ -157,6 +261,22 @@
 
 .thread-sample__menu-item + .thread-sample__menu-item {
   margin-block-start: var(--base-size-4);
+}
+
+@media (hover: none) {
+  .thread-sample__checkbox {
+    opacity: 1;
+  }
+
+  .thread-sample__select + .thread-sample__card-button .hub-user-avatar {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-sample__selection {
+    animation: none;
+  }
 }
 
 .thread-sample__surface {

@@ -1,13 +1,168 @@
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import type * as AnnotationShortcut from "@utils/is-annotation-shortcut"
 import { controlsProtocol, controlsProtocolVersion } from "@utils/prototype-controls-protocol"
 import { publicationState } from "@utils/resolve-prototype-publication/fixtures"
 import { sharingFixture } from "./tests/sharing-fixture"
 import { isHubStatusRequest } from "./tests/is-hub-status-request"
 import { App } from "."
 
+vi.mock("@utils/is-annotation-shortcut", async (importOriginal) => {
+  const actual = await importOriginal<typeof AnnotationShortcut>()
+  const { asTrustedKeyboardEvent } = await import("@/test/as-trusted-keyboard-event")
+  return {
+    ...actual,
+    isAnnotationShortcut(event: KeyboardEvent, shortcut?: "s" | "c" | "o", shiftKey = false) {
+      return actual.isAnnotationShortcut(asTrustedKeyboardEvent(event), shortcut, shiftKey)
+    },
+  }
+})
+
 describe("App()", () => {
+  it("toggles Options with O without navigating the preview or taking over typing and overlays", async () => {
+    sharingFixture()
+    const view = render(
+      <App
+        config={{ name: "Demo", prototypeUrl: "http://localhost:4321/#/dashboard", token: "local" }}
+      />,
+    )
+    const frame = screen.getByTitle("Demo prototype")
+    const toggle = screen.getByRole("button", { name: "Options" })
+    expect(toggle).toHaveAttribute("aria-keyshortcuts", "O")
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    const address = screen.getByRole("textbox", { name: "Prototype address" })
+    fireEvent.keyDown(address, { key: "o" })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+
+    toggle.focus()
+    fireEvent.keyDown(window, { key: "o" })
+    const options = await screen.findByRole("complementary", { name: "Options" })
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(within(options).getByRole("button", { name: "Move options" })).not.toHaveFocus()
+    expect(toggle).toHaveFocus()
+    fireEvent.keyDown(window, { key: "O" })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByRole("complementary", { name: "Options" })).not.toBeInTheDocument()
+    for (const role of ["menu", "dialog"]) {
+      const overlay = document.createElement("div")
+      overlay.setAttribute("role", role)
+      document.body.append(overlay)
+      fireEvent.keyDown(window, { key: "o" })
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      overlay.remove()
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    await screen.findByRole("complementary", { name: "Hub" })
+    fireEvent.keyDown(window, { key: "o" })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    fireEvent.click(screen.getByRole("button", { name: "Close Hub" }))
+    fireEvent.keyDown(window, { key: "o" })
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByTitle("Demo prototype")).toBe(frame)
+    expect(frame).toHaveAttribute("src", "http://localhost:4321/#/dashboard")
+    view.unmount()
+  })
+
+  it("accepts Options messages only from the focused current preview during user activation", async () => {
+    const nonce = "00000000-0000-4000-8000-000000000003"
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    sharingFixture()
+    const view = render(
+      <App
+        config={{
+          name: "Demo",
+          prototypeUrl: "http://localhost:4321/",
+          previewUrl: "http://127.0.0.1:6789/",
+          token: "local",
+        }}
+      />,
+    )
+    const toggle = screen.getByRole("button", { name: "Options" })
+    const element = screen.getByTitle("Demo prototype")
+    if (!(element instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
+    const frame = element
+    const origin = new URL(frame.src).origin
+    const post = vi.spyOn(frame.contentWindow!, "postMessage")
+    fireEvent.load(frame)
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "replica:canvas:request-ready",
+          nonce,
+          optionsShortcut: true,
+        }),
+        origin,
+      ),
+    )
+    function receive(
+      eventOrigin = origin,
+      eventNonce = nonce,
+      source: Window | null = frame.contentWindow,
+    ) {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source,
+            origin: eventOrigin,
+            data: { type: "replica:canvas:options-shortcut", nonce: eventNonce },
+          }),
+        )
+      })
+    }
+    const activation = { hasBeenActive: true, isActive: false }
+    Object.defineProperty(navigator, "userActivation", { configurable: true, value: activation })
+    try {
+      activation.isActive = true
+      act(() => frame.focus())
+      receive()
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source: frame.contentWindow,
+            origin,
+            data: { type: "replica:canvas:ready", nonce, protocolVersion: 1 },
+          }),
+        )
+      })
+      activation.isActive = false
+      receive()
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      activation.isActive = true
+      act(() => toggle.focus())
+      receive()
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      act(() => frame.focus())
+      receive("http://localhost:4321")
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      receive(origin, "stale")
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      receive(origin, nonce, window)
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+
+      receive()
+      expect(toggle).toHaveAttribute("aria-expanded", "true")
+      act(() => frame.focus())
+      receive()
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      view.unmount()
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "replica:canvas:request-ready",
+          nonce,
+          optionsShortcut: false,
+        }),
+        origin,
+      )
+    } finally {
+      Reflect.deleteProperty(navigator, "userActivation")
+      view.unmount()
+    }
+  })
+
   it("dispatches local controls failure evidence to the current chat without saving values or repairing", async () => {
     vi.useFakeTimers()
     const epoch = "e6a1f4e0-45af-4da8-a66c-538d52e355f9"

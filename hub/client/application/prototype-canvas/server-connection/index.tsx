@@ -1,4 +1,5 @@
 import { ThemeProvider } from "@primer/react-brand"
+import type { ReactNode } from "react"
 
 import { HubAlert } from "@components/hub-alert"
 import { BrowserBar } from "@components/prototype-browser-bar"
@@ -13,6 +14,7 @@ type Props = {
   onConnected: () => void
   initialAppearance?: "light" | "dark"
   healthError?: string
+  children?: ReactNode
 }
 
 export function ServerConnectionShell({
@@ -20,6 +22,7 @@ export function ServerConnectionShell({
   onConnected,
   initialAppearance,
   healthError,
+  children,
 }: Props) {
   const { appearance, setAppearance } = useCanvasAppearance(initialAppearance)
 
@@ -31,6 +34,7 @@ export function ServerConnectionShell({
           {healthError ? (
             <HubAlert variant="critical" layout="compact" title={healthError} />
           ) : null}
+          {children}
           <CanvasServerConnection connection={connection} onConnected={onConnected} />
         </div>
       </main>

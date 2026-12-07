@@ -16,7 +16,9 @@ import { DecisionModelError } from "../../../domains/decision-model/errors.ts"
 import { reserveAuthenticationRateLimit } from "../../../repositories/authentication-rate-limits/reserve-authentication-rate-limit/index.ts"
 import { post as handleAgentVisualCriticPost } from "./decision-model/evaluations/post/index.ts"
 import type { AgentVisualCriticRouteDependencies } from "./decision-model/types.ts"
-import type { ProductRouteDependencies } from "../product/types.ts"
+import type { WorkspaceProductRouteDependencies } from "../product/types.ts"
+import type { ArtifactStorage } from "../../../domains/artifacts/create-artifact-storage/types.ts"
+import { get as handleTemplatesGet } from "./templates/get/index.ts"
 import { canvasReviewRoutes } from "./review-comments/index.ts"
 import { canvasShareLinkRoutes } from "./share-links/index.ts"
 import { canvasImprovementNoteRoutes } from "./improvement-notes/index.ts"
@@ -124,10 +126,13 @@ function learningsOff(response: Response) {
 
 export function canvasRoutes(
   applicationOrigin: string,
-  product: ProductRouteDependencies & { getRepositoryPermission?: GetCanvasRepositoryPermission },
+  product: WorkspaceProductRouteDependencies & {
+    getRepositoryPermission?: GetCanvasRepositoryPermission
+  },
   agentVisualCritic?: AgentVisualCriticRouteDependencies,
   publicSharing?: PublicSharingService,
   learning?: Pick<AgentConnectionRouteDependencies, "databaseUrl" | "learning">,
+  templateStorage?: Pick<ArtifactStorage, "read">,
 ) {
   const router = express.Router()
   const browserMutation = requireOrigin(applicationOrigin)
@@ -292,6 +297,20 @@ export function canvasRoutes(
         next(error)
       }
     }
+  }
+
+  const { templates } = product
+  if (templates) {
+    router.get(
+      "/templates",
+      handleTemplatesGet({
+        load: dependencies,
+        findBuild: (viewer, repositoryId) => templates.findBuild(viewer, repositoryId),
+        isRepositoryVisible: (viewer, repositoryId) =>
+          product.isRepositoryVisible(viewer, repositoryId),
+        storage: templates.storage ?? templateStorage,
+      }),
+    )
   }
 
   const { canvasReviewComments } = product

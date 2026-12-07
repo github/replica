@@ -34,6 +34,20 @@ Refresh tokens rotate on every renewal:
 - A connection can retain at most 1,000 replaced token digests. Hub temporarily limits renewals that would exceed this bound, and the extension waits for the returned `Retry-After` delay. Wait or reconnect in Copilot if this limit is reached.
 - Hub issues renewable connections only to extensions that send `X-Replica-Canvas-Refresh-Rotation: 1`, which declares that they store each new refresh token. Renewal without that header fails; update the extension before reconnecting.
 
+## Creation templates
+
+Before a preview is connected, the Canvas lets users describe a prototype, add optional Change, Audience and Outcome details, and select a team template. **Create prototype** sends the brief to Copilot in the current conversation and checkout. It does not start a server, change branches, commit, push or publish. The existing server discovery and start controls remain below the form; connecting an existing preview still works without Hub.
+
+Creation requires a paired Hub connection. Missing connections, empty catalogs and catalog failures have separate feedback and recovery controls. Default alone is a usable catalog, not an empty state. Submission reloads the authorized catalog, rejects stale checkout changes and duplicate requests, and passes form and catalog values as untrusted data. Template routes must stay on the preview origin; their query and fragment are preserved.
+
+`GET /api/canvas/templates` returns the paired repository's creation catalog before any prototype is registered or local dev server is running. It accepts only the Canvas bearer credential, never a Hub session cookie. Read access is enough. An optional `repository_github_id` must match the paired repository's Canvas ID; it cannot select another repository. Other query fields return `400`.
+
+The response contains `templates`, starting with `{ id: "default", name: "Default", route: "/" }`, followed by the entries from the latest successful default-branch Build's `templates.json`. Each entry exposes only `id`, `name`, and `route` (the manifest's `path`). The catalog also contains creation-form `copy`. It carries no prompt instructions: the Canvas extension owns the fixed instructions it sends to Copilot, so catalog text never reaches the conversation as guidance. Canvas creation works in the current Copilot session's branch, as Hub's Create page does when it sends to a session.
+
+The `copy` fields are `heading`, `descriptionPlaceholder`, `templateLabel`, `previewUnavailable`, `addDetails`, `editDetails`, `detailsHeading`, `detailsDescription`, `changeLabel`, `changePlaceholder`, `audienceLabel`, `audiencePlaceholder`, `outcomeLabel`, `outcomePlaceholder`, `closeDetails`, `saveDetails`, and `submitLabel`. The response type is `CanvasTemplateCatalog` in [`contracts.ts`](../server/routes/api/canvas/contracts.ts).
+
+No successful Build or no manifest returns the Default template alone. A saved manifest that cannot be read or fails validation returns `503`, not an empty catalog. Invalid or inactive credentials return `401`, denied repository permission returns `403`, and a mismatched repository returns `404`. Hub rechecks the connection and stored repository access after loading the manifest and sends `Cache-Control: private, no-store`. This endpoint does not change local preview or require Hub for local prototyping.
+
 ## Review comments
 
 The extension reads and saves review conversations with its connection token, under `/api/canvas/repositories/:repositoryId/`. Paths use the integer repository and prototype IDs from `GET /api/canvas/prototype`, and comment IDs are the public message IDs.
@@ -79,9 +93,23 @@ The open share page refreshes every five seconds while an export is pending, upd
 
 ## Pick & polish
 
-Users can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
+Users can select an element or draw a region, save a note, and ask Copilot to work on every open note through **Fix all** or on chosen notes through **Fix selected**. **Save** keeps target selection active without starting Copilot or opening the sidebar. The floating **Fix N** button counts open requests, including follow-ups. **Fix now** saves and sends only the note being composed. An open note's action menu also offers **Fix now**, which queues only that note's open requests at its captured revision. Pick & polish starts with its Notes sidebar closed and selection off on every load or refresh. Click the note counter to open saved notes, or the crosshair button to start selecting a target. The **S** shortcut also starts or cancels selection; see [Canvas shortcuts](#canvas-shortcuts).
 
-Notes are saved privately on the user's device. Sending them to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
+Fix requests persist in a queue while another batch runs. Copilot receives one approved batch at a time, in the order you requested them, while you stay in the same live Copilot session on the same checkout, repository, and branch. Reloading the preview in that session does not require another approval. The canvas rechecks Hub ownership before sending and does not return the previous owner's notes when access is denied. A completed batch's results stay saved even if the next batch cannot start.
+
+After restarting Copilot, an already requested batch can still report results in its original conversation and checkout, but saved queued batches cannot start on their own. Review the saved notes, choose **Return to active**, then choose a Fix action again. If a batch could not be prepared, the canvas explains that it was not sent. Correct the problem and reload the preview in the same session, or return the notes to active and request a new fix. Uncertain delivery pauses the queue and is never retried automatically; review the conversation before requesting another fix. Stopping the Copilot turn that is working on a batch pauses it the same way. The Pick & polish notes sidebar then shows **Fix was interrupted** with **Resume**, which returns exactly those notes to active and asks Copilot to fix them again as a new batch. Nothing is sent until you choose **Resume**. Changing a queued request cancels its batch and reopens its remaining requests.
+
+In any note filter, hover or focus an avatar to reveal a checkbox and select several notes. A note leaves the selection if its status or available retry action changes. The footer offers **Fix selected** for selected open notes and **Mark as resolved** for selected ready notes, each with its count. Both use the revisions you selected. Review and reselect any note that changed before sending work. Resolution saves the selected ready notes one by one and stops on a failed save or branch change. Changing filters, closing the sidebar or changing branches clears the selection.
+
+The **Actions for selected notes** menu in the selection footer offers **Delete improvement** for the whole selection, with confirmation. When every selected note has blocked work it also offers **Retry**; when all have in-progress work it offers **Return to active** instead. Both return the affected requests to open without starting Copilot. Delete and retry validate every selected revision and save the entire selection together. A failed save changes no notes and keeps the selection; failed deletion also keeps its confirmation open. The delete confirmation cannot be dismissed while its save is running.
+
+In **Ready to review**, **Mark all as resolved** resolves every ready note one by one; in **Active notes**, the **Actions for all notes** menu beside **Fix all** offers the same action as **Resolve all ready to review**, with its count. That menu is hidden while notes are selected, so only the selection actions are shown. In **Resolved**, **Delete all** asks for confirmation, then deletes the resolved notes shown when it opened, at their captured revisions. It deletes one note at a time and cannot be cancelled once started; it stops on a failed deletion or branch change, keeping the dialog open with the error.
+
+Ordinary **Comments** remain available beside **Pick & polish** in the toolbar, even when the prototype has no comments yet. Each counter opens or closes its own sidebar and pins without replacing or converting the other collection. Starting either selection mode activates that surface; only that surface resolves pins and receives selections. Finish or cancel a selection, composer, or open conversation before switching surfaces so unsaved work stays intact. Comments keep their Hub connection and permission requirements; Pick & polish keeps its local storage and synchronization behavior. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
+
+Notes are saved privately on the user's device. On Windows, the Notes folder follows the same [local drive and access rules as Canvas credentials](#connect-and-revoke). Sending notes to Hub requires a verified connection and a published Build matching the source captured when the note was created. Notes that are simply offline, connecting, or waiting for a matching Build stay local without a sync error. A branch that Hub has not discovered has its own notice. Unavailable Hub status, access problems, and failed reads or writes are errors, not local-only notices. Changing the branch or account must not expose another user's notes.
+
+On Windows, Canvas polls for Notes every 30 seconds when no saved notes are showing and no batch is active. Visible saved notes and active batches keep the regular three-second refresh. Every read still checks storage permissions.
 
 Hub keeps a backup of each note under `/api/canvas/repositories/:repositoryId/prototypes/:prototypeId/improvement_notes`:
 
@@ -95,6 +123,14 @@ Hub keeps a backup of each note under `/api/canvas/repositories/:repositoryId/pr
 - **Comment feeds.** The review-comment feeds add everyone's notes with `improvement_notes=include`, or return only notes with `only`. Each feed includes the 200 newest notes.
 
 Keep selection, pin placement, draft protection, and the conversation in their existing shared components. Do not make a second prototype app to demonstrate them. See the [Pick & polish skill](../../.github/extensions/replica-prototype/skills/replica-pick-and-polish/SKILL.md) for the explicit Copilot handoff.
+
+## Request failures and refresh
+
+Canvas request failures name the action that could not finish, such as loading notes, saving a reply or creating a share link. Connection failures explain that the canvas could not reach its local extension and suggest reopening the canvas. Empty or generic server errors include the failed action and HTTP status; specific server errors retain their details and recovery information. An unreadable response is an error, never successful data. These rules describe request-error wording; automatic notification timing follows the refresh policy below.
+
+The canvas reports automatic Hub status, branch and publication, comment, and note refresh failures after two consecutive failures. A successful refresh clears the warning. Initial loads, access failures, and user-triggered actions report failures immediately. One transient background failure does not replace still-usable cached status or comments. Note synchronization counts actual sync attempts, not repeated reads of the same saved error. Uncertain dispatch and access errors are shown immediately.
+
+A Notes read that started before a user edit does not replace the newer notes or count toward a refresh warning.
 
 ## Local prototype controls
 
@@ -134,7 +170,20 @@ The [publish skill](../../.github/extensions/replica-prototype/skills/replica-pu
 
 ## Local preview comments
 
-Comments on unpublished changes stay on the user's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and explain the problem.
+Comments on unpublished changes stay on the user's device until a matching Build is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and report the problem.
+
+If comments can't load, the Comments sidebar shows the failure with Retry and the Hub panel shows the reason; the notification doesn't repeat it. Other comment failures, such as a failed save, reply or reaction, appear in one dismissible notification outside the sidebar, conversations and composers. It stays visible and reachable while a composer or confirmation dialog is open. Failed saves keep their text. Hub pages keep their inline errors.
+
+## Canvas shortcuts
+
+The canvas and the focused preview share these shortcuts. The preview forwards them through the verified bridge only when the canvas enables them for its current request.
+
+- **C** starts or cancels comment selection. Click an element or drag a region. Selection starts while the canvas checks the current source revision; a target selected first waits for that check.
+- **Shift+C**, or the comment count, opens or closes the Comments sidebar. Toggling the sidebar keeps an active selection. The comment menu's **Show comments** and **Hide comments** control the pins on the preview. Opening a pin or comment row cancels selection and opens that conversation.
+- **S** starts or cancels Pick & polish selection while no comment selection, composer or conversation is active.
+- **O** opens or closes **Options** while the Hub panel and share dialog are closed. Opening Options leaves keyboard focus where it was.
+
+Shortcuts ignore typing, modified or repeated keys, composition, menus and dialogs. Their tooltips show the key.
 
 The local preview never receives Hub credentials. Changing the repository, branch, account, or selected target must stop an old write from being sent to the new target.
 
@@ -178,5 +227,15 @@ npm run extension:assets:check
 ```
 
 Browser integration tests use `/usr/bin/chromium` when available. Set `REPLICA_CHROMIUM_PATH` to use another installed executable. CI installs Chromium through the build action's pinned Playwright dependency.
+
+`npm run canvas:e2e` opens the packaged Canvas in Chromium against a static prototype page. It checks the Pick & polish renderer flow, then presses every Canvas shortcut on the Canvas and inside the preview: C, Shift+C, O, S, and Escape. It also checks that shortcuts are ignored while typing or while a dialog or menu is open. A fake Hub forces comment loading and saving failures and checks that each shows one alert. The test uses the committed Canvas assets, so run `npm run extension:build` first after changing Canvas source. Install the build action's dependencies and Chromium once:
+
+```sh
+npm ci --ignore-scripts --omit=dev --prefix ../actions/build
+../actions/build/node_modules/.bin/playwright install chromium
+DOTENV_CONFIG_PATH=/dev/null npm run canvas:e2e
+```
+
+The test uses Playwright's Chromium unless `REPLICA_CHROMIUM_PATH` is set. It enables Chromium's sandbox by default. Set `REPLICA_CHROMIUM_NO_SANDBOX=1` only in an isolated test environment that cannot run the sandbox. Hub CI runs the test in the Controls and extension tests job when a pull request changes Canvas inputs. On a GitHub-hosted runner, the loopback fixture suite may retry startup without the sandbox if Chromium reports that its sandbox is unavailable. Other startup failures stop the test.
 
 Keep generated files with the source changes that produced them. Follow the [Storybook coverage and screenshot requirements](storybook.md#ui-changes-and-pull-request-evidence) when the interface changes.

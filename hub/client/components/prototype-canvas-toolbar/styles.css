@@ -87,6 +87,21 @@
   flex-shrink: 0;
 }
 
+.canvas-toolbar .hub-counter {
+  background: color-mix(in srgb, var(--hub-fg-default) 14%, transparent);
+  color: var(--hub-fg-default);
+}
+
+/* Brand only dims the border, which is barely visible in dark mode. */
+.canvas-toolbar button:is(:disabled, [aria-disabled="true"]):has(.hub-counter) {
+  border-style: dashed;
+}
+
+.canvas-toolbar button:is(:disabled, [aria-disabled="true"]) .hub-counter {
+  background: color-mix(in srgb, var(--hub-fg-muted) 10%, transparent);
+  color: var(--hub-fg-muted);
+}
+
 .canvas-toolbar
   button:is([aria-pressed="true"], [aria-expanded="true"]):not(
     .canvas-title,

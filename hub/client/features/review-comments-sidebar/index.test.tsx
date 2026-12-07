@@ -30,6 +30,17 @@ const props: ReviewCommentsSidebarProps = {
 }
 
 describe("ReviewCommentsSidebar()", () => {
+  it("shows a load failure as a critical banner with a working Retry", () => {
+    const onRetry = vi.fn()
+    render(<ReviewCommentsSidebar {...props} loadFailed onRetry={onRetry} />)
+
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveClass("hub-alert--critical")
+    expect(alert).toHaveTextContent(reviewCommentsCopy.loadErrorLabel)
+    fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.retryLabel }))
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
   it("uses the shared animated frame in the canvas without nesting sidebars", () => {
     const onClose = vi.fn()
     const { container } = render(
