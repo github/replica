@@ -1654,9 +1654,11 @@ describe("PrototypeCanvasHubPanel()", () => {
         },
       })
       fireEvent.load(frameRef.current!)
-      expect(screen.getByRole("textbox", { name: reviewCommentsCopy.composerLabel })).toHaveValue(
-        "Keep the comment on the source I selected.",
-      )
+      const composer = screen.getByRole("textbox", { name: reviewCommentsCopy.composerLabel })
+      expect(composer).toHaveValue("Keep the comment on the source I selected.")
+      // The notice follows the revision captured for this save, not the newer local status.
+      if (target === "published Build") expect(composer).not.toHaveAccessibleDescription()
+      else expect(composer).toHaveAccessibleDescription(copy.localCommentNotice(true))
       const submit = screen.getByRole("button", { name: reviewCommentsCopy.submitLabel })
       fireEvent.click(submit)
       await waitFor(() => expect(finishSave).toBeTypeOf("function"))
