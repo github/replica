@@ -64,12 +64,25 @@ function accessUrl(
   return url.toString()
 }
 
+/** Sends 503 for dependencies that may recover, and reports whether it did. */
+function sendUnavailable(response: Parameters<RequestHandler>[1], error: unknown) {
+  if (error instanceof TemplateManifestUnavailable) {
+    response.status(503).json({ error: error.message })
+    return true
+  }
+  if (error instanceof GitHubProviderRequestError) {
+    response.status(503).json({ error: "Hub could not check GitHub repository permissions." })
+    return true
+  }
+  return false
+}
+
 function presentTemplate(
   entry: typeof defaultTemplate,
   repositoryId: string,
   build: Build | null,
   preview: BuildPreviewRouteDependencies | undefined,
-  hubScreenshots: boolean,
+  hubOrigin: string | undefined,
   initialRoute: string,
   logicalRoute = false,
 ) {
@@ -84,8 +97,11 @@ function presentTemplate(
         theme,
       })
     // Without a Build preview origin, Hub serves the saved screenshot from its own origin.
-    return hubScreenshots
-      ? `/api/repositories/${repositoryId}/template-builds/${build.id}/screenshots/${entry.id}/${theme}`
+    return hubOrigin
+      ? new URL(
+          `/api/repositories/${repositoryId}/template-builds/${build.id}/screenshots/${entry.id}/${theme}`,
+          hubOrigin,
+        ).toString()
       : null
   }
   return {
@@ -113,10 +129,11 @@ export function templateRoutes(
   session: CurrentSessionDependencies,
   product: WorkspaceProductRouteDependencies & { templates: TemplateDependencies },
   preview: BuildPreviewRouteDependencies | undefined,
+  applicationOrigin: string,
 ) {
   // Hosted Hubs may serve previews elsewhere, so the manifest must not depend on Build previews.
   const storage = product.templates.storage ?? preview?.storage
-  const hubScreenshots = Boolean(product.readBuildArtifact)
+  const hubOrigin = product.readBuildArtifact ? applicationOrigin : undefined
   function authorized<Result>(
     read: (
       request: Request,
@@ -144,15 +161,7 @@ export function templateRoutes(
           response.status(404).json({ error: "Template or repository not found." })
         else send(response, snapshot.result, cookie)
       } catch (error) {
-        if (error instanceof TemplateManifestUnavailable) {
-          response.status(503).json({ error: error.message })
-          return
-        }
-        if (error instanceof GitHubProviderRequestError) {
-          response.status(503).json({ error: "Hub could not check GitHub repository permissions." })
-          return
-        }
-        next(error)
+        if (!sendUnavailable(response, error)) next(error)
       }
     }
   }
@@ -190,7 +199,7 @@ export function templateRoutes(
           return {
             ...context,
             templates: templates.map((entry) =>
-              presentTemplate(entry, repositoryId, build, preview, hubScreenshots, entry.path),
+              presentTemplate(entry, repositoryId, build, preview, hubOrigin, entry.path),
             ),
           }
         }
@@ -202,7 +211,7 @@ export function templateRoutes(
           repositoryId,
           build,
           preview,
-          hubScreenshots,
+          hubOrigin,
           route,
           initialRoute !== null && request.query.return_path_kind === "logical",
         )
@@ -230,43 +239,67 @@ export function templateRoutes(
     return async (request, response, next) => {
       const reservations = trackResponseReservations(response, reserveBuildPreviewBytes)
       try {
-        await authorized(
-          async (_request, viewer, repositoryId) => {
-            const buildId = z.uuid().safeParse(request.params.buildId)
-            const template = templateIdSchema.safeParse(request.params.templateId)
-            const theme = themeSchema.safeParse(request.params.theme)
-            if (!buildId.success || !template.success || !theme.success) return null
-            const snapshot = await load(viewer, repositoryId, buildId.data)
-            if (!snapshot?.templates.some(({ id }) => id === template.data)) return null
-            const path = templateScreenshotPath(template.data, theme.data)
-            if (!snapshot.build?.artifacts.some((artifact) => artifact.path === path)) return null
-            const stored = await readBuildArtifact(buildId.data, path, (byteLength) =>
+        const cookie = readHubSessionCookie(request)
+        const initial = await readProductSession(cookie, session)
+        if (!cookie || !initial) {
+          response.status(401).json({ error: "Sign in to continue." })
+          return
+        }
+        const repositoryId = z.uuid().safeParse(request.params.repositoryId)
+        const buildId = z.uuid().safeParse(request.params.buildId)
+        const template = templateIdSchema.safeParse(request.params.templateId)
+        const theme = themeSchema.safeParse(request.params.theme)
+        if (!repositoryId.success || !buildId.success || !template.success || !theme.success) {
+          response.status(404).json({ error: "Template screenshot not found." })
+          return
+        }
+        const path = templateScreenshotPath(template.data, theme.data)
+        const read = await readProductWithCurrentAuthority(
+          initial,
+          cookie,
+          session,
+          async (viewer) => {
+            const snapshot = await load(viewer, repositoryId.data, buildId.data)
+            if (
+              !snapshot?.templates.some(({ id }) => id === template.data) ||
+              !snapshot.build?.artifacts.some((artifact) => artifact.path === path)
+            )
+              return null
+            return readBuildArtifact(buildId.data, path, (byteLength) =>
               Boolean(reservations.reserve(byteLength)),
             )
-            if (stored.status === "unavailable") return stored
-            // Access can be revoked while storage is read, without ending the session.
-            return stored.status === "ok" &&
-              (await product.isRepositoryVisible(viewer, repositoryId))
-              ? stored
-              : null
           },
-          (response, stored) => {
-            if (response.destroyed) return
-            if (stored.status !== "ok") {
-              response
-                .status(503)
-                .json({ error: "The template screenshot is temporarily unavailable." })
-              return
-            }
-            response.setHeader("Cache-Control", "private, no-store")
-            response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox")
-            response.setHeader("Cross-Origin-Resource-Policy", "same-origin")
-            response.setHeader("X-Content-Type-Options", "nosniff")
-            response.setHeader("Content-Type", "image/png")
-            response.setHeader("Content-Length", stored.bytes.byteLength)
-            response.end(stored.bytes)
-          },
-        )(request, response, next)
+        )
+        if (response.destroyed) return
+        if (!read) {
+          response.status(401).json({ error: "Sign in to continue." })
+          return
+        }
+        const stored = read.result
+        if (stored?.status === "unavailable") {
+          response
+            .status(503)
+            .json({ error: "The template screenshot is temporarily unavailable." })
+          return
+        }
+        // Access can be revoked while storage is read, without ending the session.
+        if (
+          stored?.status !== "ok" ||
+          !(await product.isRepositoryVisible(read.current, repositoryId.data))
+        ) {
+          response.status(404).json({ error: "Template screenshot not found." })
+          return
+        }
+        if (response.destroyed) return
+        response.setHeader("Cache-Control", "private, no-store")
+        response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox")
+        response.setHeader("Cross-Origin-Resource-Policy", "same-origin")
+        response.setHeader("X-Content-Type-Options", "nosniff")
+        response.setHeader("Content-Type", "image/png")
+        response.setHeader("Content-Length", stored.bytes.byteLength)
+        response.end(stored.bytes)
+      } catch (error) {
+        if (!sendUnavailable(response, error)) next(error)
       } finally {
         reservations.settle()
       }

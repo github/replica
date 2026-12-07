@@ -5,6 +5,10 @@ import type { IncomingHttpHeaders } from "node:http"
 import type { AddressInfo } from "node:net"
 import { expect, it, vi } from "vitest"
 
+import {
+  productCatalogResponseSchema,
+  productTemplateResponseSchema,
+} from "../../../../../client/application/hub/product-contracts"
 import { createApp } from "../../../../create-app"
 import { hubSessionCookieName } from "../../../../integrations/express/hub-session-cookie-name"
 import { prisma } from "../../../../integrations/prisma"
@@ -388,21 +392,25 @@ it("lists and shows saved templates with Hub-served screenshots when Build previ
 
       const list = await read()
       expect(list.status).toBe(200)
-      expect(await list.json()).toMatchObject({
+      const catalog: unknown = await list.json()
+      expect(productCatalogResponseSchema.safeParse(catalog).success).toBe(true)
+      expect(catalog).toMatchObject({
         templates: [
           { id: "default", previewUrl: null, screenshotUrl: null },
           {
             id: "settings",
             buildNumber: 3,
             previewUrl: null,
-            screenshotUrl: `/api/repositories/${repositoryId}${screenshotPath}`,
+            screenshotUrl: `http://localhost:5173/api/repositories/${repositoryId}${screenshotPath}`,
             darkScreenshotUrl: null,
           },
         ],
       })
       const detail = await read("/templates/settings")
       expect(detail.status).toBe(200)
-      expect(await detail.json()).toMatchObject({
+      const saved: unknown = await detail.json()
+      expect(productTemplateResponseSchema.safeParse(saved).success).toBe(true)
+      expect(saved).toMatchObject({
         template: { id: "settings", previewUrl: null },
         initialRoute: "/settings",
       })

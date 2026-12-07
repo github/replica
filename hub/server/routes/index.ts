@@ -216,6 +216,7 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           authentication.currentSession,
           { ...product, templates: product.templates },
           preview,
+          authentication.signOut.applicationOrigin,
         )
         app.get("/api/repositories/:repositoryId/templates", templates.catalog)
         app.get("/api/repositories/:repositoryId/templates/:templateId", templates.detail)
