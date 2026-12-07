@@ -47,6 +47,22 @@ describe("App()", () => {
     expect(screen.getByTitle("Demo prototype")).toBe(frame)
     view.unmount()
   })
+  it("keeps comment notifications reachable inside canvas dialogs", async () => {
+    sharingFixture(undefined, {
+      ...publicationHub,
+      localCommentsError: "Local comments not synced: Hub is unavailable.",
+    })
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    const notifications = await screen.findByRole("region", { name: "Comment notifications" })
+    expect(notifications.closest("main")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
+    const dialog = screen.getByRole("dialog", { name: "Publish before sharing" })
+    const moved = await within(dialog).findByRole("region", { name: "Comment notifications" })
+    expect(within(moved).getByRole("button", { name: "Dismiss notification" })).toBeEnabled()
+    view.unmount()
+  })
   it("offers Connect for the server's unconfigured status without branch metadata", async () => {
     const { fetch } = sharingFixture(undefined, {
       state: "unconfigured",
@@ -106,9 +122,7 @@ describe("App()", () => {
     await screen.findByRole("button", { name: "Retry status" })
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const panel = screen.getByRole("complementary", { name: "Hub" })
-    expect(within(panel).getByRole("alert")).toHaveTextContent(
-      "Hub status unavailable: Load failed",
-    )
+    expect(within(panel).getByRole("alert")).toHaveTextContent(/Hub connection.*HTTP 503/)
     expect(within(panel).queryByText(/Remote branch status is unknown/)).not.toBeInTheDocument()
     expect(
       within(panel).queryByRole("button", { name: "Retry connection" }),

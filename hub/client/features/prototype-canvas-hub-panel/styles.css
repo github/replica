@@ -20,6 +20,10 @@
   gap: var(--hub-space-16);
 }
 
+.canvas-hub-alert {
+  margin-bottom: var(--hub-space-16);
+}
+
 .canvas-hub-status > .hub-alert {
   justify-self: stretch;
 }
@@ -344,21 +348,6 @@ a.canvas-hub-publication__branch:hover {
   padding: 0.25rem 1rem 1rem;
   border-bottom: var(--brand-borderWidth-thin) solid var(--hub-border-muted);
   margin-inline: -1rem;
-}
-
-.canvas-comments-live-notices {
-  padding-top: 0.75rem;
-}
-
-.canvas-comments-live-status {
-  margin: 0;
-  padding: 0;
-  color: var(--hub-fg-muted);
-  font-size: var(--brand-text-size-100);
-}
-
-.canvas-comments-live-status + .canvas-comments-live-status {
-  margin-top: 0.5rem;
 }
 
 .canvas-conversation-shell {

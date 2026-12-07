@@ -1,8 +1,9 @@
 import { GitBranchIcon, SyncIcon } from "@primer/octicons-react"
-import { Button, Heading, Tooltip } from "@primer/react-brand"
+import { Button, Heading } from "@primer/react-brand"
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,6 +16,7 @@ import { HubCounter } from "@components/hub-counter"
 import { HubAlert } from "@components/hub-alert"
 import { MentionProvider } from "@components/mention-provider"
 import { HubSidebar } from "@components/hub-sidebar"
+import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ReviewCommentMarkers } from "@features/review-comment-markers"
 import { ReviewCommentsSidebar } from "@features/review-comments-sidebar"
 import { ReviewCommentControl } from "@features/prototype-workspace-header/review-comment-control"
@@ -28,8 +30,15 @@ import {
   REVIEW_COMMENT_MUTATION_SCHEMA,
   REVIEW_COMMENTS_SCHEMA,
 } from "@utils/review-comment/schemas"
-import type { ReviewComment, ReviewReactionContent } from "@utils/review-comment/types"
+import type {
+  ReviewComment,
+  ReviewReactionContent,
+  ReviewThread,
+} from "@utils/review-comment/types"
 import type { ReviewCommentMutation } from "@hooks/use-review-comments/types"
+import type { ReviewConversationAction } from "@features/review-thread-conversation/types"
+import { useReviewError } from "@hooks/use-review-error"
+import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
 import { reviewThreadMatchesFilters } from "@utils/review-thread-matches-filters"
 import { githubLoginPattern } from "@utils/github/constants"
 import { MENTION_CANDIDATES_SCHEMA } from "@utils/mention-candidate/schemas"
@@ -67,6 +76,10 @@ type Props = {
   publishPreference?: ReturnType<typeof usePublishPreference>
   open: boolean
   onClose: () => void
+  active?: boolean
+  onActivate?: () => void
+  selectionDisabled?: boolean
+  onInteractionChange?: (blocked: boolean) => void
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -103,6 +116,10 @@ export function PrototypeCanvasHubPanel({
   publishPreference,
   open,
   onClose,
+  active: reviewActive = true,
+  onActivate,
+  selectionDisabled = false,
+  onInteractionChange,
 }: Props) {
   const [commentState, setCommentState] = useState<{ identity: string; items: ReviewComment[] }>({
     identity: "",
@@ -144,7 +161,9 @@ export function PrototypeCanvasHubPanel({
   const [selected, setSelected] = useState<number | null>(null)
   const [error, setError] = useState("")
   const [createError, setCreateError] = useState("")
-  const [rateLimitMessage, setRateLimitMessage] = useState("")
+  const [commentError, setCommentError] = useState("")
+  useReviewError(commentError)
+  const [failureDetails, setFailureDetails] = useState<ReadonlyMap<string, string>>(new Map())
   const [disconnectWarning, setDisconnectWarning] = useState("")
   const [loading, setLoading] = useState(false)
   const [commentsLoadFailed, setCommentsLoadFailed] = useState(false)
@@ -178,14 +197,18 @@ export function PrototypeCanvasHubPanel({
   const [selectionFailure, setSelectionFailure] = useState<
     "element-unavailable" | "area-too-small" | "area-unavailable" | null
   >(null)
+  useReviewError(status?.reviewError || status?.localCommentsError)
   const [mutation, setMutation] = useState<ReviewCommentMutation | null>(null)
   const mutationRef = useRef(false)
   const commentMutationRevisionRef = useRef(0)
   const commentMutationPendingRef = useRef(false)
   const commentLoadRevisionRef = useRef(0)
+  const commentRefreshFailuresRef = useRef(0)
+  const commentsLoadedRef = useRef(false)
   const commentIdentityRef = useRef("")
   const bridgeNonceRef = useRef("")
   const selectionRevisionRef = useRef<HubStatus["reviewRevision"]>(undefined)
+  const pendingSelectionAnchorRef = useRef<ReviewAnchor | null>(null)
   const selectionRequestRef = useRef(0)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const commentsButtonRef = useRef<HTMLButtonElement>(null)
@@ -315,8 +338,27 @@ export function PrototypeCanvasHubPanel({
   const canLoadComments =
     Boolean(status?.repositoryAuthorized && status.branch && status.viewerLogin) ||
     Boolean(prototype)
-  const selectionBlocked =
-    selectedAnchor !== null || draftActive || mutation !== null || preparingSelection
+  const selectionUnavailable =
+    selectedAnchor !== null || draftActive || mutation !== null || selectionDisabled
+  const selectionBlocked = selectionUnavailable || preparingSelection
+  useLayoutEffect(() => {
+    onInteractionChange?.(
+      selectedAnchor !== null ||
+        draftActive ||
+        mutation !== null ||
+        preparingSelection ||
+        selectionMode !== null ||
+        active !== undefined,
+    )
+  }, [
+    selectedAnchor,
+    draftActive,
+    mutation,
+    preparingSelection,
+    selectionMode,
+    active,
+    onInteractionChange,
+  ])
   const hubVisible = open && !commentsOpen
   const reviewControlsTarget =
     typeof document === "undefined" ? null : document.getElementById("canvas-review-controls")
@@ -348,6 +390,8 @@ export function PrototypeCanvasHubPanel({
   useLayoutEffect(() => {
     commentIdentityRef.current = commentIdentity
     commentLoadRevisionRef.current += 1
+    commentRefreshFailuresRef.current = 0
+    commentsLoadedRef.current = false
   }, [commentIdentity])
   useLayoutEffect(() => {
     if (open) closeButtonRef.current?.focus({ preventScroll: true })
@@ -390,60 +434,79 @@ export function PrototypeCanvasHubPanel({
   }, [open, onClose])
   const editingCurrent = editing && draftIdentity === identity
   const anchorKey = JSON.stringify(
-    config.pickAndPolish ? [] : threads.map(({ root }) => ({ id: root.id, anchor: root.anchor })),
+    reviewActive ? threads.map(({ root }) => ({ id: root.id, anchor: root.anchor })) : [],
   )
 
-  const loadComments = useCallback(async () => {
-    if (
-      !canLoadComments ||
-      commentMutationPendingRef.current ||
-      commentIdentityRef.current !== commentIdentity
-    )
-      return
-    const requestedIdentity = commentIdentity
-    const loadRevision = ++commentLoadRevisionRef.current
-    const commentMutationRevision = commentMutationRevisionRef.current
-    setLoading(true)
-    setCommentsLoadFailed(false)
-    try {
-      const collection = REVIEW_COMMENTS_SCHEMA.parse(
-        await request(
-          `/api/hub/comments${
-            draftRevisionId
-              ? `?${new URLSearchParams({ local_revision_id: String(draftRevisionId) })}`
-              : ""
-          }`,
-          config.token,
-        ),
-      )
+  const loadComments = useCallback(
+    async (background = false) => {
       if (
-        commentIdentityRef.current !== requestedIdentity ||
-        commentLoadRevisionRef.current !== loadRevision ||
-        commentMutationRevisionRef.current !== commentMutationRevision
+        !canLoadComments ||
+        commentMutationPendingRef.current ||
+        commentIdentityRef.current !== commentIdentity
       )
         return
-      setCommentState({ identity: requestedIdentity, items: collection.comments })
-      setCommentsLoadFailed(false)
-      setError("")
-    } catch (cause) {
-      if (
-        commentIdentityRef.current === requestedIdentity &&
-        commentLoadRevisionRef.current === loadRevision &&
-        commentMutationRevisionRef.current === commentMutationRevision
-      ) {
-        setCommentsLoadFailed(true)
-        setError(cause instanceof Error ? cause.message : String(cause))
+      const requestedIdentity = commentIdentity
+      const loadRevision = ++commentLoadRevisionRef.current
+      const commentMutationRevision = commentMutationRevisionRef.current
+      if (!background) {
+        setLoading(true)
+        setCommentsLoadFailed(false)
       }
-    } finally {
-      if (
-        commentIdentityRef.current === requestedIdentity &&
-        commentLoadRevisionRef.current === loadRevision &&
-        commentMutationRevisionRef.current === commentMutationRevision
-      ) {
-        setLoading(false)
+      try {
+        const collection = REVIEW_COMMENTS_SCHEMA.parse(
+          await request(
+            `/api/hub/comments${
+              draftRevisionId
+                ? `?${new URLSearchParams({ local_revision_id: String(draftRevisionId) })}`
+                : ""
+            }`,
+            config.token,
+          ),
+        )
+        if (
+          commentIdentityRef.current !== requestedIdentity ||
+          commentLoadRevisionRef.current !== loadRevision ||
+          commentMutationRevisionRef.current !== commentMutationRevision
+        )
+          return
+        setCommentState({ identity: requestedIdentity, items: collection.comments })
+        commentsLoadedRef.current = true
+        commentRefreshFailuresRef.current = 0
+        setCommentsLoadFailed(false)
+        setError("")
+      } catch (cause) {
+        if (
+          commentIdentityRef.current === requestedIdentity &&
+          commentLoadRevisionRef.current === loadRevision &&
+          commentMutationRevisionRef.current === commentMutationRevision
+        ) {
+          const accessDenied =
+            cause instanceof Error &&
+            "statusCode" in cause &&
+            (cause.statusCode === 401 || cause.statusCode === 403)
+          commentRefreshFailuresRef.current += 1
+          if (
+            !background ||
+            accessDenied ||
+            !commentsLoadedRef.current ||
+            commentRefreshFailuresRef.current >= 2
+          ) {
+            setCommentsLoadFailed(true)
+            setError(cause instanceof Error ? cause.message : String(cause))
+          }
+        }
+      } finally {
+        if (
+          commentIdentityRef.current === requestedIdentity &&
+          commentLoadRevisionRef.current === loadRevision &&
+          commentMutationRevisionRef.current === commentMutationRevision
+        ) {
+          setLoading(false)
+        }
       }
-    }
-  }, [config.token, draftRevisionId, canLoadComments, commentIdentity])
+    },
+    [config.token, draftRevisionId, canLoadComments, commentIdentity],
+  )
   const loadCommentsRef = useRef(loadComments)
   useLayoutEffect(() => {
     loadCommentsRef.current = loadComments
@@ -473,7 +536,8 @@ export function PrototypeCanvasHubPanel({
       setSelectedAnchor(null)
       setSelectionFailure(null)
       setCreateError("")
-      setRateLimitMessage("")
+      setCommentError("")
+      setFailureDetails(new Map())
       setCommentsLoadFailed(false)
     }, 0)
     return () => window.clearTimeout(initial)
@@ -487,7 +551,7 @@ export function PrototypeCanvasHubPanel({
 
   useEffect(() => {
     if (!canLoadComments) return
-    const interval = window.setInterval(() => void loadComments(), 30_000)
+    const interval = window.setInterval(() => void loadComments(true), 30_000)
     return () => window.clearInterval(interval)
   }, [canLoadComments, loadComments])
 
@@ -505,10 +569,12 @@ export function PrototypeCanvasHubPanel({
   )
 
   const startSelection = useCallback(async () => {
-    if (config.pickAndPolish || !bridgeReady || !canCreateComment || selectionBlocked) return
+    if (!bridgeReady || !canCreateComment || selectionUnavailable) return
+    onActivate?.()
     const requestedIdentity = identity
     const selectionRequest = ++selectionRequestRef.current
     selectionRevisionRef.current = undefined
+    pendingSelectionAnchorRef.current = null
     setPreparingSelection(true)
     setCreateError("")
     setSelected(null)
@@ -532,12 +598,19 @@ export function PrototypeCanvasHubPanel({
       )
         throw new Error(next.reviewError || copy.commentPreparationFailed)
       selectionRevisionRef.current = next.reviewRevision
-      sendBridge("replica:canvas:select", { mode: "comment" })
+      if (pendingSelectionAnchorRef.current) {
+        setSelectedAnchor(pendingSelectionAnchorRef.current)
+        pendingSelectionAnchorRef.current = null
+        setSelectionMode(null)
+      }
     } catch (cause) {
       if (
         identityRef.current === requestedIdentity &&
         selectionRequestRef.current === selectionRequest
       ) {
+        pendingSelectionAnchorRef.current = null
+        sendBridge("replica:canvas:cancel-selection")
+        sendBridge("replica:canvas:clear-selection")
         setSelectionMode(null)
         setCreateError(cause instanceof Error ? cause.message : String(cause))
       }
@@ -545,14 +618,14 @@ export function PrototypeCanvasHubPanel({
       if (selectionRequestRef.current === selectionRequest) setPreparingSelection(false)
     }
   }, [
-    config.pickAndPolish,
+    onActivate,
     bridgeReady,
     canCreateComment,
     config.token,
     identity,
     onClose,
     prototypeId,
-    selectionBlocked,
+    selectionUnavailable,
     sendBridge,
     status,
   ])
@@ -561,19 +634,149 @@ export function PrototypeCanvasHubPanel({
     if (!selectionMode) return
     selectionRequestRef.current += 1
     selectionRevisionRef.current = undefined
+    pendingSelectionAnchorRef.current = null
     setPreparingSelection(false)
     sendBridge("replica:canvas:cancel-selection")
+    sendBridge("replica:canvas:clear-selection")
     setSelectionMode(null)
   }, [selectionMode, sendBridge])
+
+  function openThread(thread: ReviewThread) {
+    cancelSelection()
+    setSelected(thread.root.id)
+  }
+
+  const toggleCommentSelection = useEffectEvent(() => {
+    if (
+      !bridgeReady ||
+      !canCreateComment ||
+      selectionUnavailable ||
+      open ||
+      document.querySelector('[role="dialog"], dialog[open], [role="menu"]')
+    )
+      return false
+    if (selectionMode) cancelSelection()
+    else void startSelection()
+    return true
+  })
+
+  const toggleCommentVisibility = useCallback(() => {
+    if (
+      !canLoadComments ||
+      !bridgeReady ||
+      selectionBlocked ||
+      selectionMode !== null ||
+      document.querySelector('[role="dialog"], dialog[open]')
+    )
+      return
+    if (reviewActive) setShowPins((visible) => !visible)
+    else {
+      setShowPins(true)
+      onActivate?.()
+    }
+  }, [bridgeReady, canLoadComments, onActivate, reviewActive, selectionBlocked, selectionMode])
+
+  const handleCommentsShortcut = useEffectEvent(() => {
+    if (
+      !canLoadComments ||
+      !reviewControlsTarget ||
+      selectionUnavailable ||
+      document.querySelector('[role="dialog"], dialog[open]')
+    )
+      return false
+    toggleComments()
+    return true
+  })
+
+  useEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      if (
+        (isAnnotationShortcut(event, "c") && toggleCommentSelection()) ||
+        (isAnnotationShortcut(event, "c", true) &&
+          !document.querySelector('[role="menu"]') &&
+          handleCommentsShortcut())
+      )
+        event.preventDefault()
+    }
+    window.addEventListener("keydown", keydown)
+    return () => window.removeEventListener("keydown", keydown)
+  }, [])
+
+  useEffect(() => {
+    if (!bridgeReady) return
+    const frame = frameRef.current
+    const nonce = bridgeNonceRef.current
+    const origin = new URL(config.previewUrl ?? config.prototypeUrl).origin
+    const commentShortcut = canCreateComment && !selectionUnavailable && !open
+    const pinsShortcut = canLoadComments && !selectionUnavailable
+    frame?.contentWindow?.postMessage(
+      { type: "replica:canvas:request-ready", nonce, commentShortcut, pinsShortcut },
+      origin,
+    )
+    return () => {
+      frame?.contentWindow?.postMessage(
+        {
+          type: "replica:canvas:request-ready",
+          nonce,
+          commentShortcut: false,
+          pinsShortcut: false,
+        },
+        origin,
+      )
+    }
+  }, [
+    bridgeReady,
+    canCreateComment,
+    canLoadComments,
+    config.previewUrl,
+    config.prototypeUrl,
+    frameRef,
+    open,
+    selectionUnavailable,
+  ])
 
   const clearSelection = useCallback(() => {
     selectionRequestRef.current += 1
     selectionRevisionRef.current = undefined
+    pendingSelectionAnchorRef.current = null
+    setPreparingSelection(false)
     sendBridge("replica:canvas:clear-selection")
     setSelectedAnchor(null)
     setSelectionFailure(null)
     setCreateError("")
   }, [sendBridge])
+
+  const receiveSelection = useEffectEvent((data: Record<string, unknown>) => {
+    if (!reviewActive || !selectionMode) return
+    if (data.type === "replica:canvas:selected") {
+      const parsed = REVIEW_ANCHOR_SCHEMA.safeParse(data.anchor)
+      if (!parsed.success) {
+        cancelSelection()
+        setSelectionFailure(
+          isRecord(data.anchor) && data.anchor.kind === "area"
+            ? "area-unavailable"
+            : "element-unavailable",
+        )
+        return
+      }
+      if (preparingSelection) pendingSelectionAnchorRef.current = parsed.data
+      else {
+        setSelectedAnchor(parsed.data)
+        setSelectionMode(null)
+      }
+      setSelectionFailure(null)
+    } else if (
+      data.type === "replica:canvas:selection-failed" &&
+      (data.reason === "element-unavailable" ||
+        data.reason === "area-too-small" ||
+        data.reason === "area-unavailable")
+    ) {
+      cancelSelection()
+      setSelectionFailure(data.reason)
+    } else if (data.type === "replica:canvas:selection-cancelled" && data.reason !== "command") {
+      cancelSelection()
+    }
+  })
 
   useEffect(() => {
     const frame = frameRef.current
@@ -642,6 +845,20 @@ export function PrototypeCanvasHubPanel({
         return
       }
       if (incompatible) return
+      if (data.type === "replica:canvas:comment-cycle-requested") {
+        if (document.activeElement === frame && navigator.userActivation?.isActive === true)
+          toggleCommentSelection()
+        return
+      }
+      if (data.type === "replica:canvas:comment-visibility-toggle-requested") {
+        if (
+          document.activeElement === frame &&
+          navigator.userActivation?.isActive === true &&
+          !document.querySelector('[role="menu"]')
+        )
+          handleCommentsShortcut()
+        return
+      }
       if (data.type === "replica:canvas:conversation-dismiss-requested") {
         window.dispatchEvent(new Event("replica:review-dismiss"))
         return
@@ -701,42 +918,11 @@ export function PrototypeCanvasHubPanel({
         setMarkers(next)
         return
       }
-      if (data.type === "replica:canvas:selected") {
-        if (config.pickAndPolish) return
-        const parsed = REVIEW_ANCHOR_SCHEMA.safeParse(data.anchor)
-        if (!parsed.success) {
-          sendBridge("replica:canvas:cancel-selection")
-          sendBridge("replica:canvas:clear-selection")
-          setSelectionMode(null)
-          setSelectionFailure(
-            isRecord(data.anchor) && data.anchor.kind === "area"
-              ? "area-unavailable"
-              : "element-unavailable",
-          )
-          return
-        }
-        setSelectedAnchor(parsed.data)
-        setSelectionMode(null)
-        setSelectionFailure(null)
-        return
-      }
-      if (
-        data.type === "replica:canvas:selection-failed" &&
-        (data.reason === "element-unavailable" ||
-          data.reason === "area-too-small" ||
-          data.reason === "area-unavailable")
-      ) {
-        setSelectionMode(null)
-        setSelectionFailure(data.reason)
-        return
-      }
-      if (data.type === "replica:canvas:selection-cancelled") {
-        setSelectionMode(null)
-        return
-      }
+      receiveSelection(data)
     }
     function onFrameLoad() {
       selectionRequestRef.current += 1
+      pendingSelectionAnchorRef.current = null
       setPreparingSelection(false)
       setSelectionMode(null)
       setSelectionFailure(null)
@@ -766,20 +952,26 @@ export function PrototypeCanvasHubPanel({
     identity,
     anchorKey,
     config.prototypeUrl,
-    config.pickAndPolish,
     config.previewUrl,
     frameRef,
     onRouteChange,
     sendBridge,
   ])
 
+  useEffect(() => {
+    if (selectionMode && reviewActive && !pendingSelectionAnchorRef.current)
+      sendBridge("replica:canvas:select", { mode: "comment" })
+  }, [selectionMode, reviewActive, sendBridge])
+
   async function change(
     path: string,
     method: "POST" | "PATCH" | "DELETE",
     body?: object,
     action?: ReviewCommentMutation,
+    failure?: { action: ReviewConversationAction; commentId: number },
   ) {
     const requestedIdentity = identity
+    const failureKey = failure ? `${failure.action}:${failure.commentId}` : null
     const requestedCommentIdentity = commentIdentity
     const updatesImmediately =
       action?.kind === "add-reaction" ||
@@ -794,7 +986,14 @@ export function PrototypeCanvasHubPanel({
       commentMutationPendingRef.current = true
       commentMutationRevisionRef.current += 1
     }
-    setRateLimitMessage("")
+    setCommentError("")
+    if (failureKey)
+      setFailureDetails((current) => {
+        if (!current.has(failureKey)) return current
+        const next = new Map(current)
+        next.delete(failureKey)
+        return next
+      })
     try {
       const result = await request(`/api/hub/comments/${path}`, config.token, {
         method,
@@ -815,11 +1014,15 @@ export function PrototypeCanvasHubPanel({
         refreshTimer.current = window.setTimeout(() => void loadCommentsRef.current(), 0)
       return true
     } catch (cause) {
-      if (identityRef.current === requestedIdentity) {
-        setError(cause instanceof Error ? cause.message : String(cause))
-        if (cause instanceof Error && "statusCode" in cause && cause.statusCode === 429)
-          setRateLimitMessage(cause.message)
-      }
+      // The conversation reports each failed action itself, with the rate limit detail.
+      if (
+        failureKey &&
+        identityRef.current === requestedIdentity &&
+        cause instanceof Error &&
+        "statusCode" in cause &&
+        cause.statusCode === 429
+      )
+        setFailureDetails((current) => new Map(current).set(failureKey, cause.message))
       return false
     } finally {
       if (action && identityRef.current === requestedIdentity) {
@@ -841,8 +1044,8 @@ export function PrototypeCanvasHubPanel({
     const requestedCommentIdentity = commentIdentity
     mutationRef.current = true
     setMutation({ kind: "create" })
-    setRateLimitMessage("")
     setCreateError("")
+    setCommentError("")
     try {
       const result = REVIEW_COMMENT_MUTATION_SCHEMA.parse(
         await request("/api/hub/comments", config.token, {
@@ -879,17 +1082,14 @@ export function PrototypeCanvasHubPanel({
         .catch((cause: unknown) => {
           if (identityRef.current === requestedIdentity) {
             const message = cause instanceof Error ? cause.message : String(cause)
-            setError(copy.commentRefreshFailed(message))
+            setCommentError(copy.commentRefreshFailed(message))
           }
         })
       return true
     } catch (cause) {
       if (identityRef.current === requestedIdentity) {
-        const message = cause instanceof Error ? cause.message : String(cause)
-        setError(message)
-        setCreateError(message)
-        if (cause instanceof Error && "statusCode" in cause && cause.statusCode === 429)
-          setRateLimitMessage(cause.message)
+        // The composer reports the failure with this message.
+        setCreateError(cause instanceof Error ? cause.message : String(cause))
       }
       return false
     } finally {
@@ -901,12 +1101,13 @@ export function PrototypeCanvasHubPanel({
   }
 
   function toggleComments() {
-    if (selectionBlocked) return
-    if (commentsOpen) {
+    if (selectionUnavailable) return
+    if (commentsOpen && reviewActive) {
       setSelected(null)
       setCommentsOpen(false)
       return
     }
+    onActivate?.()
     setCommentsOpen(true)
     if (open) onClose()
   }
@@ -1050,7 +1251,7 @@ export function PrototypeCanvasHubPanel({
   return (
     <MentionProvider source={mentionSource}>
       {commentingRecovery.visible ? <CommentingRecovery {...commentingRecovery} /> : null}
-      {canLoadComments && reviewControlsTarget && !config.pickAndPolish
+      {canLoadComments && reviewControlsTarget
         ? createPortal(
             <div
               className="canvas-review-controls review-shell__comment-actions"
@@ -1058,21 +1259,26 @@ export function PrototypeCanvasHubPanel({
               aria-label={reviewCommentsCopy.heading}
             >
               <ReviewCommentControl
-                bridgeReady={bridgeReady && canCreateComment}
+                bridgeReady={bridgeReady}
+                canCreateComment={canCreateComment}
                 copy={reviewCommentsCopy}
                 selectionBlocked={selectionBlocked}
                 selecting={selectionMode !== null}
+                visibilityAction={{
+                  label: reviewActive && showPins ? copy.hideComments : copy.showComments,
+                  onToggle: toggleCommentVisibility,
+                }}
                 onCancelSelection={cancelSelection}
-                shortcuts={false}
                 onStartSelection={() => void startSelection()}
               />
-              <Tooltip
+              <ShortcutTooltip
                 ref={commentsButtonRef}
                 text={
-                  selectionBlocked
+                  selectionUnavailable
                     ? reviewCommentsCopy.selectionBlockedLabel
-                    : `${reviewCommentsCopy.heading} (${reviewCommentsCopy.sidebarShortcutLabel})`
+                    : reviewCommentsCopy.heading
                 }
+                shortcut="Shift C"
                 type="description"
               >
                 <Button
@@ -1080,9 +1286,9 @@ export function PrototypeCanvasHubPanel({
                   variant="secondary"
                   size="small"
                   aria-label={`${reviewCommentsCopy.heading}, ${visibleThreadCount}${hasUnreadVisibleThreads ? `, ${reviewCommentsCopy.unreadLabel}` : ""}`}
-                  aria-expanded={commentsOpen}
+                  aria-expanded={commentsOpen && reviewActive}
                   aria-keyshortcuts="Shift+C"
-                  disabled={selectionBlocked}
+                  disabled={selectionUnavailable}
                   onClick={toggleComments}
                 >
                   <HubCounter>{visibleThreadCount}</HubCounter>
@@ -1093,12 +1299,12 @@ export function PrototypeCanvasHubPanel({
                     />
                   ) : null}
                 </Button>
-              </Tooltip>
+              </ShortcutTooltip>
             </div>,
             reviewControlsTarget,
           )
         : null}
-      {showPins && visibleThreads.length && bridgeReady && !selectionMode ? (
+      {reviewActive && showPins && visibleThreads.length && bridgeReady ? (
         <div className="canvas-marker-layer">
           <ReviewCommentMarkers
             threads={visibleThreads}
@@ -1108,7 +1314,7 @@ export function PrototypeCanvasHubPanel({
             focusSelectedMarker={false}
             showAreaHighlightsOnlyWhenSelected
             copy={reviewCommentsCopy}
-            onSelect={(thread) => setSelected(thread.root.id)}
+            onSelect={openThread}
           />
         </div>
       ) : null}
@@ -1122,8 +1328,22 @@ export function PrototypeCanvasHubPanel({
         closeRef={closeButtonRef}
         onClose={onClose}
       >
-        {error ? <p role="alert">{error}</p> : null}
-        {disconnectWarning ? <p role="alert">{disconnectWarning}</p> : null}
+        {error ? (
+          <HubAlert
+            className="canvas-hub-alert"
+            variant="critical"
+            layout="compact"
+            title={error}
+          />
+        ) : null}
+        {disconnectWarning ? (
+          <HubAlert
+            className="canvas-hub-alert"
+            variant="warning"
+            layout="compact"
+            title={disconnectWarning}
+          />
+        ) : null}
         {!status ? <p>Checking Hub connection…</p> : null}
         {!needsConnection && !hubStatusFailed && status?.message ? (
           <p role="status">{status.message}</p>
@@ -1426,7 +1646,7 @@ export function PrototypeCanvasHubPanel({
       {canLoadComments ? (
         <ReviewCommentsSidebar
           frame={{
-            open: commentsOpen,
+            open: commentsOpen && reviewActive,
             className: "canvas-comments-sidebar-shell",
             contentClassName: "canvas-comments-sidebar-content",
           }}
@@ -1441,32 +1661,16 @@ export function PrototypeCanvasHubPanel({
           selectedThreadId={selected}
           selectionBlocked={selectionBlocked}
           closeBlocked={draftActive}
+          closeShortcut={null}
           showPins={showPins}
           loading={loading}
           loadFailed={commentsLoadFailed}
-          notice={
-            status?.reviewError || status?.localCommentsError || draftRevisionId ? (
-              <div className="canvas-comments-live-notices">
-                {status?.reviewError ? (
-                  <p className="canvas-comments-live-status">{status.reviewError}</p>
-                ) : null}
-                {status?.localCommentsError ? (
-                  <p className="canvas-comments-live-status" role="alert">
-                    {status.localCommentsError}
-                  </p>
-                ) : null}
-                {draftRevisionId ? (
-                  <p className="canvas-comments-live-status">{copy.localCommentsSaved}</p>
-                ) : null}
-              </div>
-            ) : null
-          }
           copy={reviewCommentsCopy}
           onClose={toggleComments}
           onFiltersChange={setFilters}
           onShowPinsChange={setShowPins}
           onRetry={() => void loadComments()}
-          onSelect={(thread) => setSelected(thread.root.id)}
+          onSelect={openThread}
         />
       ) : null}
       <CanvasReviewOverlays
@@ -1479,9 +1683,7 @@ export function PrototypeCanvasHubPanel({
                 : reviewCommentsCopy.selectionFailedLabel
             : null
         }
-        rateLimitNotice={
-          !hubVisible ? rateLimitMessage || (!selectedAnchor && createError) || null : null
-        }
+        rateLimitNotice={!hubVisible ? (!selectedAnchor && createError) || null : null}
         composer={
           selectedAnchor && selectedAnchorPoint
             ? {
@@ -1514,6 +1716,7 @@ export function PrototypeCanvasHubPanel({
                       kind: "reply",
                       commentId: active.root.id,
                     },
+                    { action: "reply", commentId: active.root.id },
                   ),
                 onEdit: (id, body) =>
                   change(
@@ -1521,19 +1724,32 @@ export function PrototypeCanvasHubPanel({
                     "PATCH",
                     { review_comment: { body } },
                     { kind: "edit", commentId: id },
+                    { action: "edit", commentId: id },
                   ),
                 onDelete: (id) =>
-                  change(`${id}`, "DELETE", undefined, { kind: "delete", commentId: id }),
+                  change(
+                    `${id}`,
+                    "DELETE",
+                    undefined,
+                    { kind: "delete", commentId: id },
+                    { action: "delete", commentId: id },
+                  ),
                 onResolve: () =>
-                  change(`${active.root.id}/resolution`, "POST", undefined, {
-                    kind: "resolve",
-                    commentId: active.root.id,
-                  }),
+                  change(
+                    `${active.root.id}/resolution`,
+                    "POST",
+                    undefined,
+                    { kind: "resolve", commentId: active.root.id },
+                    { action: "resolution", commentId: active.root.id },
+                  ),
                 onReopen: () =>
-                  change(`${active.root.id}/resolution`, "DELETE", undefined, {
-                    kind: "reopen",
-                    commentId: active.root.id,
-                  }),
+                  change(
+                    `${active.root.id}/resolution`,
+                    "DELETE",
+                    undefined,
+                    { kind: "reopen", commentId: active.root.id },
+                    { action: "resolution", commentId: active.root.id },
+                  ),
                 onAddReaction: (id, content: ReviewReactionContent) =>
                   change(
                     `${id}/reactions`,
@@ -1545,6 +1761,7 @@ export function PrototypeCanvasHubPanel({
                       },
                     },
                     { kind: "add-reaction", commentId: id, content },
+                    { action: "reaction", commentId: id },
                   ),
                 onRemoveReaction: (id, content: ReviewReactionContent) =>
                   change(
@@ -1554,16 +1771,25 @@ export function PrototypeCanvasHubPanel({
                       review_comment_reaction: { activity_version: active.root.activityVersion },
                     },
                     { kind: "remove-reaction", commentId: id, content },
+                    { action: "reaction", commentId: id },
                   ),
                 onMarkRead: (version) =>
-                  change(`${active.root.id}/read`, "POST", {
-                    review_thread_read: { activity_version: version },
-                  }),
+                  change(
+                    `${active.root.id}/read`,
+                    "POST",
+                    { review_thread_read: { activity_version: version } },
+                    undefined,
+                    { action: "read", commentId: active.root.id },
+                  ),
                 onMarkUnread: () =>
-                  change(`${active.root.id}/read`, "DELETE", undefined, {
-                    kind: "mark-unread",
-                    commentId: active.root.id,
-                  }),
+                  change(
+                    `${active.root.id}/read`,
+                    "DELETE",
+                    undefined,
+                    { kind: "mark-unread", commentId: active.root.id },
+                    { action: "mark-unread", commentId: active.root.id },
+                  ),
+                failureDetail: (action, commentId) => failureDetails.get(`${action}:${commentId}`),
               }
             : null
         }

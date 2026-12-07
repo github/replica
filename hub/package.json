@@ -40,6 +40,7 @@
     "start:private-preview:replay": "node dist/server/scripts/replay-private-preview/index.js",
     "controls:build": "node script/build-controls-bridge.mjs",
     "controls:assets:check": "node script/build-controls-bridge.mjs --check",
+    "canvas:e2e": "node script/check-prototype-canvas-renderer.mjs && vitest run --project=canvas-e2e",
     "controls:test": "node --test script/tests/build-controls.test.mjs",
     "controls:runtime:test": "node --test client/utils/prototype-controls/*.test.mjs",
     "controls:schema:generate": "node client/utils/prototype-controls/generate-controls-validator.mjs",
