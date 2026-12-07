@@ -65,13 +65,14 @@ afterEach(async () => {
 })
 
 describe("private installer telemetry", () => {
-  it("records only safe command status when real diagnostic details are explicitly displayed", async () => {
+  it("records a failed command's error output without its credentials", async () => {
     const telemetry = await start(await target())
-    const secret = "synthetic-explicit-diagnostic-secret"
+    const secret = "Sup3rS3cretPassw0rd"
+    const diagnostic = `Remote end closed connection without response; password=${secret}`
     const run = telemetry.command(runCommand)
     const failure: unknown = await run(
       process.execPath,
-      ["-e", `process.stderr.write(${JSON.stringify(secret)}, () => process.exit(29))`],
+      ["-e", `process.stderr.write(${JSON.stringify(diagnostic)}, () => process.exit(29))`],
       { label: "Synthetic diagnostic step" },
     ).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(CommandExecutionError)
@@ -90,11 +91,15 @@ describe("private installer telemetry", () => {
     await observed.wait(details)
     await telemetry.close(error)
 
-    expect(displayed).toEqual([secret])
+    expect(displayed).toEqual([diagnostic])
     expect(error.message).toContain("Synthetic diagnostic step")
     expect(error.message).not.toContain(secret)
     const saved = await readFile(telemetry.path, "utf8")
     expect(saved).not.toContain(secret)
+    expect((await records(telemetry.path)).find((entry) => entry.event === "command.failed")).toMatchObject({
+      exit_code: 29,
+      details: "Remote end closed connection without response; password=[redacted]",
+    })
     const commands = (await records(telemetry.path)).filter(
       (entry) => entry.event === "span.completed" && entry.name.startsWith("installer.command."),
     )

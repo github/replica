@@ -28,6 +28,20 @@ const unreadInboxUrl = new URL(
 )
 
 describe("useNotificationInbox()", () => {
+  it("reports a missing notification without throwing or sending a request", () => {
+    const fetch = vi.fn()
+    vi.stubGlobal("fetch", fetch)
+    const { result } = renderHook(() =>
+      useNotificationInbox({ path: "/notifications/inbox", autoLoad: false }),
+    )
+
+    expect(() => act(() => result.current.onToggleRead(999))).not.toThrow()
+
+    expect(result.current.failed).toBe(true)
+    expect(result.current.loading).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it("keeps cached unread notifications visible on reopen and adds new arrivals first without duplicates", async () => {
     let finish!: (response: Response) => void
     const refresh = new Promise<Response>((resolve) => {

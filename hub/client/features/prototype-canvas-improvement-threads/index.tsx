@@ -55,11 +55,13 @@ export function ImprovementThreads({
   onDelete,
   onFix,
   onSelect,
+  onLeave,
   onRetry,
   identity,
   busy = false,
   activeBatch = false,
   error = "",
+  routeError = "",
   returnFocusRef,
   controls = true,
 }: ImprovementThreadsProps) {
@@ -135,12 +137,13 @@ export function ImprovementThreads({
     setOpenedThread(null)
     setDraft("")
     setDiscarding(false)
+    onLeave?.()
     if (closingSidebar.current) {
       onClose()
       fallbackFocus.current?.focus()
       closingSidebar.current = false
     }
-  }, [selected, onClose, fallbackFocus])
+  }, [selected, onClose, onLeave, fallbackFocus])
 
   const requestClose = useCallback(() => {
     if (draft.trim()) setDiscarding(true)
@@ -273,6 +276,11 @@ export function ImprovementThreads({
             {error}
           </p>
         ) : null}
+        {routeError ? (
+          <p role="alert" className="thread-sample__error">
+            {routeError}
+          </p>
+        ) : null}
         <div className="thread-sample__toolbar">
           <div className="thread-sample__filters">
             <ActionMenu
@@ -392,6 +400,11 @@ export function ImprovementThreads({
                   {error ? (
                     <p role="alert" className="thread-sample__error">
                       {error}
+                    </p>
+                  ) : null}
+                  {routeError ? (
+                    <p role="alert" className="thread-sample__error">
+                      {routeError}
                     </p>
                   ) : null}
                   {!thread.point ? (

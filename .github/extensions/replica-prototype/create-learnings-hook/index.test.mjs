@@ -193,12 +193,14 @@ esac
 
   it("treats Learnings being off as no learnings, and other failures as no change", async () => {
     await connect()
-    const hook = createLearningsHook({ origin, directory, timeoutMs: 1_000 })
+    const hook = createLearningsHook({ origin, directory })
     assert.deepEqual(await prompt(hook), { additionalContext: CONTEXT })
+    let answerLate
     for (const answer of [
       { status: 503 },
       { status: 404 },
-      { status: 200, body: recalled(), delay: 1_500 },
+      // Hub answers only after the prompt has given up waiting.
+      new Promise((resolve) => (answerLate = resolve)),
     ]) {
       reply = () => answer
       assert.equal(
@@ -207,6 +209,7 @@ esac
         "an error or a timeout keeps the session's learnings",
       )
     }
+    answerLate({ status: 200, body: recalled() })
     reply = () => ({ status: 404, body: { code: "learnings_off" } })
 
     assert.deepEqual(await prompt(hook), { additionalContext: NONE })

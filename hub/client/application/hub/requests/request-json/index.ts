@@ -15,7 +15,6 @@ export async function requestJson<T>(
   init: JsonRequestInit = {},
 ): Promise<T> {
   init.signal?.throwIfAborted()
-  init.signal?.throwIfAborted()
 
   const headers = new Headers(init.headers)
   headers.set("Accept", "application/json")
@@ -44,6 +43,13 @@ export async function requestJson<T>(
       payload = await response.json()
     } catch (error) {
       if (error instanceof SyntaxError) {
+        // An unstructured failure may come from a proxy, so callers must not read it as a Hub
+        // decision such as signed out or denied.
+        if (!response.ok)
+          throw new ApiContractError(
+            `The Hub API request failed (HTTP ${response.status}).`,
+            response.status,
+          )
         throw new ApiContractError("The API returned invalid JSON.", response.status)
       }
       throw error
@@ -53,7 +59,11 @@ export async function requestJson<T>(
   if (!response.ok) {
     const result = apiErrorSchema.safeParse(payload)
     if (!result.success) {
-      throw new ApiContractError("The API returned an invalid error response.", response.status)
+      throw new ApiContractError(
+        "The API returned an invalid error response.",
+        response.status,
+        payload,
+      )
     }
     throw new ApiRequestError(response.status, result.data.error, payload)
   }

@@ -20,7 +20,7 @@ export const handle = { workspaceSection: "learnings" } satisfies WorkspaceRoute
 function repositoryId(value: string | undefined) {
   const parsed = recordIdentifierSchema.safeParse(value)
   if (!parsed.success) throw new Response("Invalid repository identifier.", { status: 400 })
-  return parsed.data
+  return parsed.data.toLowerCase()
 }
 
 function dateLabel(value: string) {
@@ -35,6 +35,7 @@ export async function clientLoader({ request, params }: Route.ClientLoaderArgs) 
     { signal: request.signal },
   )
   return {
+    repositoryId: id,
     mcpUrl: new URL(`/mcp/repositories/${id}`, request.url).href,
     connections: connections.map((connection) => ({
       id: connection.id,
@@ -75,12 +76,14 @@ export function meta() {
   return [{ title: "Connect an agent - Replica Hub" }]
 }
 
-export default function LearningAgents({ loaderData, params }: Route.ComponentProps) {
+export default function LearningAgents({ loaderData }: Route.ComponentProps) {
   const workspace = useOutletContext<WorkspaceResponse | null>()
   const fetcher = useFetcher<{ error?: string; notice?: string }>()
   const { pathname } = useLocation()
   const busy = fetcher.state !== "idle"
-  const repository = workspace?.repositories.find(({ id }) => id === params.repositoryId)
+  const repository = workspace?.repositories.find(
+    ({ id }) => id.toLowerCase() === loaderData.repositoryId,
+  )
   return (
     <FormBoundary
       busy={busy}
@@ -91,7 +94,7 @@ export default function LearningAgents({ loaderData, params }: Route.ComponentPr
         busy={busy}
         data={{
           view: "connections",
-          learningsPath: `/repositories/${params.repositoryId}/learnings`,
+          learningsPath: `/repositories/${loaderData.repositoryId}/learnings`,
           repositoryName: repository?.nameWithOwner ?? "this repository",
           mcpUrl: repository && !repository.capabilities?.local ? loaderData.mcpUrl : null,
           signedInAs: workspace?.viewer.login ?? "",

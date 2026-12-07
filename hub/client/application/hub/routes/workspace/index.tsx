@@ -63,8 +63,9 @@ export async function clientLoader({
   } catch (error) {
     if (!(error instanceof ApiRequestError || error instanceof ApiContractError)) throw error
     // Signed-out visitors sign in on the requested page so they can return to it.
-    if (error.status === 401) return null
-    if (error.status === 403) throw error
+    // Only Hub's structured answers mean signed out or denied; other failures keep the page open.
+    if (error instanceof ApiRequestError && error.status === 401) return null
+    if (error instanceof ApiRequestError && error.status === 403) throw error
 
     // An independently authorized Hub page can still open when repository navigation fails.
     const current = session ?? (await restoreWorkspaceSession(request))

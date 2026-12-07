@@ -28,7 +28,7 @@ export function checkWorkflows(root: string): void {
   const workflow = (name: string): Workflow =>
     parse(readFileSync(resolve(root, `.github/workflows/${name}.yml`), "utf8")) as Workflow
   for (const [name, ids] of [
-    ["hub-ci", ["check", "integration"]],
+    ["hub-ci", ["changes", "check", "integration", "windows-extension", "windows-hub-setup"]],
     ["actions-ci", ["test", "publish", "screenshots"]],
     ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
@@ -38,13 +38,45 @@ export function checkWorkflows(root: string): void {
     assert(triggers, `${name}: missing workflow triggers`)
     assert("pull_request" in triggers, `${name}: run on every pull request`)
     assert.equal(triggers.pull_request, null, `${name}: pull requests must not filter changes`)
-    assert.deepEqual(triggers.push, { branches: ["main"] }, `${name}: run on every main push`)
+    assert.deepEqual(
+      triggers.push,
+      { branches: name === "hub-ci" ? ["main", "build/hub/new"] : ["main"] },
+      `${name}: run on every configured branch push`,
+    )
     assert.deepEqual(Object.keys(jobs).sort(), [...ids].sort(), `${name}: individual checks only`)
     for (const [id, job] of Object.entries(jobs)) {
-      assert(!job.if, `${name}/${id}: checks must run unconditionally`)
+      if (name === "hub-ci" && id !== "changes") {
+        const output = id === "check" || id === "windows-hub-setup" ? "hub" : "canvas"
+        assert.equal(job.needs, "changes", `${name}/${id}: depend only on change detection`)
+        const gate = `needs.changes.result != 'success' || needs.changes.outputs.${output} == 'true'`
+        assert.equal(
+          expression(job.if),
+          "!cancelled()",
+          `${name}/${id}: keep matrix checks reporting under their required names`,
+        )
+        assert.equal(
+          expression(job.env?.RUN_CHECKS),
+          gate,
+          `${name}/${id}: skip only unrelated changes and run if detection fails`,
+        )
+        for (const step of job.steps ?? []) {
+          assert(
+            step.if === "env.RUN_CHECKS == 'true'" ||
+              step.if?.startsWith("env.RUN_CHECKS == 'true' && "),
+            `${name}/${id}: gate every step on change detection`,
+          )
+        }
+        const image = job.services?.postgres?.image
+        assert(
+          image === undefined || expression(image).startsWith(`(${gate}) && `),
+          `${name}/${id}: start services only when checks run`,
+        )
+      } else {
+        assert(!job.if, `${name}/${id}: checks must run unconditionally`)
+      }
       if (name === "actions-ci" && id === "screenshots") {
         assert.equal(job.needs, "publish", `${name}/${id}: consume the publish job's artifact`)
-      } else {
+      } else if (name !== "hub-ci" || id === "changes") {
         assert(!job.needs, `${name}/${id}: checks must run independently`)
       }
       assert(!job.uses && job.steps?.length, `${name}/${id}: run checks, not an aggregate gate`)
@@ -106,6 +138,33 @@ export function checkWorkflows(root: string): void {
     "starter-ci/test: run scripts/check-starter.sh for each catalog starter",
   )
   const hub = workflow("hub-ci").jobs
+  assert.deepEqual(hub.changes.outputs, {
+    hub: "${{ steps.changes.outputs.hub }}",
+    canvas: "${{ steps.changes.outputs.canvas }}",
+  })
+  const changesCheckout = hub.changes.steps?.find((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  )
+  assert.equal(changesCheckout?.with?.["fetch-depth"], 0, "Change detection needs the merge base")
+  assert.equal(changesCheckout?.with?.["persist-credentials"], false)
+  const detect = hub.changes.steps?.find((step) => step.id === "changes")
+  assert.equal(detect?.["working-directory"], ".", "Detect repository-relative changes")
+  assert.deepEqual(detect?.env, {
+    EVENT_NAME: "${{ github.event_name }}",
+    BASE_SHA: "${{ github.event.pull_request.base.sha }}",
+    HEAD_SHA: "${{ github.event.pull_request.head.sha }}",
+  })
+  assert.equal(
+    detect?.run?.trim(),
+    [
+      'if [ "$EVENT_NAME" = pull_request ]; then',
+      '  node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"',
+      "else",
+      "  printf 'hub=true\\ncanvas=true\\n' >> \"$GITHUB_OUTPUT\"",
+      "fi",
+    ].join("\n"),
+    "Change detection must compare the PR commits and run everything on pushes",
+  )
   assert.deepEqual(hub.check.strategy?.matrix.command, [
     "lint",
     "typecheck",
@@ -132,6 +191,16 @@ export function checkWorkflows(root: string): void {
     assert(
       hub.integration.steps?.some((step) => step.run?.includes(`npm run ${command}`)),
       `Hub integration must run ${command}`,
+    )
+  }
+  for (const [id, command] of [
+    ["windows-extension", "extension:test:windows"],
+    ["windows-hub-setup", "test:local:prepare"],
+  ] as const) {
+    assert.equal(hub[id]["runs-on"], "windows-latest", `${id} needs a native Windows runner`)
+    assert(
+      hub[id].steps?.some((step) => step.run === `npm run ${command}`),
+      `${id} must run ${command}`,
     )
   }
   const actionJobs = workflow("actions-ci").jobs

@@ -100,7 +100,6 @@ export function RepositoriesShowPage({
                   ? ` (${data.listing.copy.shown})`
                   : ""}
               </Text>
-
               <PrototypeAuthorFilter
                 key={data.listing.authorsPath}
                 listing={data.listing}
@@ -163,13 +162,11 @@ export function RepositoriesShowPage({
                           {data.declineBranchLabel}
                         </Button>
                       </form>
-
                       <form action={branch.registrationPath} method="post">
                         <input type="hidden" name="_method" value="patch" />
                         <input type="hidden" name="intent" value="register_only" />
                         <input type="hidden" name="return_to" value="repository" />
                         <input type="hidden" name="prototype[name]" value={branch.branchName} />
-
                         <Button type="submit" variant="secondary" size="small">
                           {data.addToHubLabel}
                         </Button>

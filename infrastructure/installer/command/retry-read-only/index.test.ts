@@ -193,3 +193,25 @@ it("rethrows the last transient error after using every retry delay", async () =
   ).rejects.toBe(last)
   expect(run).toHaveBeenCalledTimes(3)
 })
+
+it.each([
+  ["the deployed Hub app read", ["containerapp", "show", "--name", "hub"]],
+  ["an image build status read", ["acr", "task", "show-run", "--registry", "registry", "--run-id", "ca1"]],
+  ["a renewal of a lease this run holds", ["storage", "blob", "lease", "renew", "--blob-name", "lock", "--lease-id", "id"]],
+])("retries %s after the connection closed without a response", async (_case, args) => {
+  const run = vi
+    .fn<RunCommand>()
+    .mockRejectedValueOnce(failure("ERROR: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"))
+    .mockResolvedValueOnce("{}")
+
+  await expect(retryReadOnly(run, { delays: [0] })("az", args)).resolves.toBe("{}")
+  expect(run).toHaveBeenCalledTimes(2)
+})
+
+it("does not retry an image build after the connection closed, since it may have been queued", async () => {
+  const error = failure("ERROR: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))")
+  const run = vi.fn<RunCommand>().mockRejectedValueOnce(error)
+
+  await expect(retryReadOnly(run, { delays: [0] })("az", ["acr", "run", "--registry", "registry", "."])).rejects.toBe(error)
+  expect(run).toHaveBeenCalledOnce()
+})
