@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parse } from "yaml"
 
+import { checkReleaseWorkflow } from "./release.ts"
 import type { Workflow } from "./types.ts"
 
 const expression = (value: unknown) =>
@@ -393,6 +394,8 @@ export function checkWorkflows(root: string): void {
       release.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}",
     "Deployment must use the serialized Hub release path and recheck the settings it kept",
   )
+
+  checkReleaseWorkflow(workflow("hub-release"))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

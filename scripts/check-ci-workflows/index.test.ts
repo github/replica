@@ -503,6 +503,32 @@ describe("checkWorkflows()", () => {
 
     expect(() => checkWorkflows(directory)).toThrow()
   })
+
+  it("rejects a release image built differently from Hub deployments", () => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-release.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    const build = workflow.jobs.build.steps?.find((step) => step.id === "build")
+    assert(build?.with)
+    build.with.context = "hub"
+    writeFileSync(path, stringify(workflow))
+
+    expect(() => checkWorkflows(directory)).toThrow(/repository root context/)
+  })
+
+  it("rejects a release version check that accepts tags without semantic versions", () => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-release.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    const version = workflow.jobs.prepare.steps?.find(
+      (step) => step.name === "Read release version",
+    )
+    assert(version?.run)
+    version.run = version.run.replace('pattern="^hub-v', 'pattern="^(hub-)?v')
+    writeFileSync(path, stringify(workflow))
+
+    expect(() => checkWorkflows(directory)).toThrow(/Release version v1\.2\.3/)
+  })
 })
 
 describe("documented prototype workflow", () => {

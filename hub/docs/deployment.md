@@ -10,6 +10,22 @@ Host npm configuration is not inherited by the image build. Without `NPM_REGISTR
 
 Publishing is an explicit operator step, not a side effect of CI. From the approved checkout, authenticate to an authorized registry, then run `docker buildx build --file hub/Dockerfile --platform linux/amd64 --tag YOUR_REGISTRY/replica-hub:YOUR_COMMIT --push .`. Resolve the published digest with `docker buildx imagetools inspect YOUR_REGISTRY/replica-hub:YOUR_COMMIT` and give deployment the `registry/repository@sha256:...` reference, never the mutable tag.
 
+### Release images
+
+Maintainers publish a release image by publishing a GitHub Release tagged `hub-vX.Y.Z`. The [Hub release workflow](../../.github/workflows/hub-release.yml) then builds the image the same way as deployments, from the repository root with `hub/Dockerfile`, for `linux/amd64` and `linux/arm64`. It publishes one multi-architecture image to `ghcr.io/github/replica-hub`:
+
+| Release | Image tags |
+| --- | --- |
+| Stable, such as `hub-v2.1.0` | `2.1.0`, `2.1`, `2` and `latest` |
+| Prerelease, such as `hub-v2.1.0-rc.1` | `2.1.0-rc.1` only |
+
+- The tag must be a semantic version with the `hub-v` prefix.
+- The release's prerelease setting must match the tag.
+- The workflow builds the tagged commit, so the workflow must exist at that commit.
+- Image labels record the source, revision and version.
+
+Deploy a release by its digest, as above, not by a tag. Tags such as `2` and `latest` move to newer releases.
+
 The guided Azure setup stores each installation's inputs and deployment history in Azure, so another authorized operator can update it from a clean checkout. See [Deploying someone else's installation](../../infrastructure/README.md#deploying-someone-elses-installation).
 
 | Setting                                                  | Contract                                                                                                                                       |
