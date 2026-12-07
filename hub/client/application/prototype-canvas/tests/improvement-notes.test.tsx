@@ -243,7 +243,7 @@ describe("App()", () => {
         fireEvent.click(await screen.findByRole("button", { name: copy.openNotes(3) }))
         for (const body of ["First selected request", "Second selected request"])
           fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${body}` }))
-        fireEvent.click(screen.getByRole("button", { name: "Selected note actions" }))
+        fireEvent.click(screen.getByRole("button", { name: "Actions for selected notes" }))
         fireEvent.click(
           screen.getByRole("menuitem", {
             name: operation === "delete-selected" ? threadCopy.delete : threadCopy.returnToActive,

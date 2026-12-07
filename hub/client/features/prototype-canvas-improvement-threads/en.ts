@@ -17,7 +17,7 @@ export const copy = {
   select: (body: string) => `Select note: ${body}`,
   selected: (count: number) => `${count} selected`,
   selection: "Selected notes",
-  selectedActions: "Selected note actions",
+  selectedActions: "Actions for selected notes",
   clearSelection: "clear selection",
   retry: "Retry",
   returnToActive: "Return to active",

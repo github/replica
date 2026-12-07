@@ -49,7 +49,7 @@ describe("ImprovementThreads()", () => {
       for (const thread of threads)
         fireEvent.click(screen.getByRole("checkbox", { name: copy.select(thread.body) }))
       expect(screen.getByText(copy.selected(threads.length))).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Selected note actions" })).toBeEnabled()
+      expect(screen.getByRole("button", { name: "Actions for selected notes" })).toBeEnabled()
       expect(screen.queryByRole("button", { name: "Fix selected 1" }) !== null).toBe(
         statuses.some((status) => status === "open"),
       )
@@ -100,7 +100,7 @@ describe("ImprovementThreads()", () => {
     )
     for (const thread of [first, second])
       fireEvent.click(screen.getByRole("checkbox", { name: copy.select(thread.body) }))
-    fireEvent.click(screen.getByRole("button", { name: "Selected note actions" }))
+    fireEvent.click(screen.getByRole("button", { name: "Actions for selected notes" }))
     fireEvent.click(screen.getByRole("menuitem", { name: copy.delete }))
     const dialog = screen.getByRole("dialog", { name: "Delete selected notes?" })
     expect(onDeleteSelected).not.toHaveBeenCalled()
@@ -163,7 +163,7 @@ describe("ImprovementThreads()", () => {
       }
       const view = render(<ImprovementThreads {...props} />)
       fireEvent.click(screen.getByRole("checkbox", { name: copy.select(thread.body) }))
-      fireEvent.click(screen.getByRole("button", { name: "Selected note actions" }))
+      fireEvent.click(screen.getByRole("button", { name: "Actions for selected notes" }))
       fireEvent.click(screen.getByRole("menuitem", { name: copy.delete }))
       if (change === "revision")
         view.rerender(<ImprovementThreads {...props} threads={[{ ...thread, revision: 2 }]} />)
@@ -234,8 +234,8 @@ describe("ImprovementThreads()", () => {
       )
       for (const thread of [first, second])
         fireEvent.click(screen.getByRole("checkbox", { name: copy.select(thread.body) }))
-      fireEvent.click(screen.getByRole("button", { name: "Selected note actions" }))
-      const menu = screen.getByRole("menu", { name: "Selected note actions" })
+      fireEvent.click(screen.getByRole("button", { name: "Actions for selected notes" }))
+      const menu = screen.getByRole("menu", { name: "Actions for selected notes" })
       for (const label of [copy.retry, copy.returnToActive])
         if (label === action)
           expect(within(menu).getByRole("menuitem", { name: label })).toBeEnabled()
@@ -247,7 +247,7 @@ describe("ImprovementThreads()", () => {
         )
         for (const thread of [first, second])
           expect(screen.getByRole("checkbox", { name: copy.select(thread.body) })).toBeChecked()
-        const selectedActions = screen.getByRole("button", { name: "Selected note actions" })
+        const selectedActions = screen.getByRole("button", { name: "Actions for selected notes" })
         act(() => selectedActions.focus())
         fireEvent.click(selectedActions)
         fireEvent.click(screen.getByRole("menuitem", { name: action }))
@@ -598,7 +598,7 @@ describe("ImprovementThreads()", () => {
       expect(fix).toBeVisible()
       expect(resolve).toBeVisible()
       expect(
-        screen.queryByRole("button", { name: "Selected note actions" }),
+        screen.queryByRole("button", { name: "Actions for selected notes" }),
       ).not.toBeInTheDocument()
       expect(screen.getByRole("button", { name: copy.clearSelection })).toBeVisible()
 
