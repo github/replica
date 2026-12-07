@@ -25,6 +25,59 @@ const MAX_TEXT = 1000
 const PACKAGE_SPEC =
   /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*(@[0-9A-Za-z.^~<>=*+-]{1,40})?$/
 
+// Query parameter names that carry credentials, such as access_token, api_key, sig or X-Amz-Signature.
+const SECRET_NAME =
+  /(^|[-_.])(access[-_]?)?(token|secret|password|passwd|pwd|api[-_]?key|key|auth|sig|signature|credentials?|session)($|[-_.])/i
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>`]+/gi
+// Config-style assignments such as _authToken=… or password=…; prose like "design token: blue" isn't one.
+const SECRET_ASSIGNMENT =
+  /((?<![A-Za-z0-9])(?:_authToken|_auth|_password|password|passwd|secret|api[-_]?key|access[-_]?token|auth[-_]?token|token)\s*=\s*)("[^"]+"|'[^']+'|[^\s"',;&]{8,})/gi
+const AUTHORIZATION = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/g
+
+function urlHasCredentials(value) {
+  try {
+    const url = new URL(value)
+    return Boolean(
+      url.username ||
+      url.password ||
+      [...url.searchParams.keys()].some((key) => SECRET_NAME.test(key)),
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Whether text holds a credential: a URL sign-in, a secret query value or a token assignment. */
+export function containsCredential(value) {
+  return (
+    (value.match(URL_PATTERN) ?? []).some(urlHasCredentials) ||
+    new RegExp(SECRET_ASSIGNMENT.source, "i").test(value) ||
+    new RegExp(AUTHORIZATION.source).test(value)
+  )
+}
+
+/** Masks credentials in command output before it is shown or saved. */
+export function redactCredentials(value) {
+  return value
+    .replace(URL_PATTERN, (match) => {
+      try {
+        const url = new URL(match)
+        if (url.username || url.password) {
+          url.username = "***"
+          url.password = ""
+        }
+        for (const key of [...url.searchParams.keys()]) {
+          if (SECRET_NAME.test(key)) url.searchParams.set(key, "***")
+        }
+        return url.href
+      } catch {
+        return match
+      }
+    })
+    .replace(SECRET_ASSIGNMENT, "$1***")
+    .replace(AUTHORIZATION, "$1 ***")
+}
+
 export class ValidationError extends Error {
   constructor(message, field) {
     super(message)
@@ -41,6 +94,18 @@ export async function readStarters(repoRoot) {
       const [id, , name, description] = line.split("\t")
       return { id, name, description }
     })
+}
+
+// Answers are saved in the prototype and read by agents, so they must never hold credentials.
+function answerText(value, field, label) {
+  const cleaned = text(value, field, label)
+  if (containsCredential(cleaned)) {
+    throw new ValidationError(
+      `${label} includes a password, token or key. Remove it; saved answers can't include credentials.`,
+      field,
+    )
+  }
+  return cleaned
 }
 
 function text(value, field, label) {
@@ -105,7 +170,7 @@ export async function validateSetupRequest(body, { repoRoot, home, starters, exi
   const intake = {}
   // The form asks for packages and tokens in one field, so tokens is derived from packages.
   for (const key of INTAKE_KEYS.filter((key) => key !== "tokens")) {
-    intake[key] = text(rawIntake[key], `intake.${key}`, "This answer")
+    intake[key] = answerText(rawIntake[key], `intake.${key}`, "This answer")
   }
 
   const installPackages = body.installPackages === true
@@ -121,7 +186,7 @@ export async function validateSetupRequest(body, { repoRoot, home, starters, exi
   }
 
   const page = body.page ?? {}
-  const pageUrl = text(page.url, "page.url", "Page URL")
+  const pageUrl = answerText(page.url, "page.url", "Page URL")
   if (pageUrl) {
     let parsed
     try {
@@ -133,8 +198,8 @@ export async function validateSetupRequest(body, { repoRoot, home, starters, exi
       throw new ValidationError("Enter a web page URL without a sign-in.", "page.url")
     }
   }
-  const pageDescription = text(page.description, "page.description", "Page description")
-  const reuse = text(page.reuse, "page.reuse", "Code to reuse")
+  const pageDescription = answerText(page.description, "page.description", "Page description")
+  const reuse = answerText(page.reuse, "page.reuse", "Code to reuse")
   const screenshots = (Array.isArray(page.screenshots) ? page.screenshots : []).map(decodeImage)
   if (screenshots.length > MAX_SCREENSHOTS) {
     throw new ValidationError(`Add at most ${MAX_SCREENSHOTS} screenshots.`, "page.screenshots")
@@ -259,7 +324,7 @@ export const defaultRunner = (command, args, { cwd, timeout }) =>
       (error, stdout, stderr) => {
         if (error) {
           const output = `${stderr}\n${stdout}`.trim().split("\n").slice(-6).join("\n")
-          reject(new Error(output || error.message))
+          reject(new Error(redactCredentials(output || error.message)))
         } else resolve(stdout)
       },
     )

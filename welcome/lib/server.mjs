@@ -90,8 +90,8 @@ export function createWelcomeServer({
       handoff: createHandoffPrompt({ destination: request.destination, kickoff }),
     }
     // Save before reporting finished, so the page sees step 1 done when it next checks.
-    await mkdir(path.dirname(prototypeRecord), { recursive: true })
-    await writeFile(prototypeRecord, `${JSON.stringify(finished, null, 2)}\n`)
+    await mkdir(path.dirname(prototypeRecord), { recursive: true, mode: 0o700 })
+    await writeFile(prototypeRecord, `${JSON.stringify(finished, null, 2)}\n`, { mode: 0o600 })
     await setStepDone(progressPath, "create-prototype", true)
     job = finished
   }

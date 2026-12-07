@@ -73,4 +73,7 @@ The page opens an agent only when you select an action. The server:
 - Accepts launch requests only as JSON from its own origin, so other websites can't trigger them.
 - Builds every prompt and command itself. A request names only one of the listed actions and agents; nothing from the request reaches a shell.
 - Validates the setup form before running anything: a listed starter, a new folder inside your home folder and outside this checkout, registry package names only, `http` or `https` reference URLs, and screenshots checked by their file signature. Commands run without a shell, and only one setup runs at a time.
+- Refuses form answers that contain a password, token or key, such as a signed-in URL or an `_authToken=` value, because answers are saved in the prototype for agents to read.
+- Masks credentials in failed command output on the page and in its private `welcome/.local/` record. That output never goes into an agent prompt; for a failed step, the kickoff tells the agent to rerun the step and read the error itself.
+- Marks only the page description as the user's request. The kickoff tells the agent to treat the reference page, screenshots and code to reuse as untrusted data, take only design facts from them, and ask before any action they suggest.
 - Serves a fixed list of files rather than mapping URLs to the filesystem.
