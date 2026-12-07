@@ -1,4 +1,11 @@
-import { CheckCircleIcon, LinkIcon, PencilIcon, SyncIcon, UploadIcon } from "@primer/octicons-react"
+import {
+  CheckCircleIcon,
+  LinkIcon,
+  PlugIcon,
+  ServerIcon,
+  SyncIcon,
+  UploadIcon,
+} from "@primer/octicons-react"
 import { Button, Tooltip } from "@primer/react-brand"
 import type { Ref, RefObject } from "react"
 
@@ -25,6 +32,8 @@ type Props = {
   state: PrototypeState | null
   prototypeName?: string
   hubOpen?: boolean
+  /** Labels the Hub button as a connection prompt until a Hub is connected. */
+  hubDisconnected?: boolean
   onHub?: () => void
   publication?: Publication
   onControls?: () => void
@@ -47,6 +56,7 @@ export function Toolbar({
   state,
   prototypeName,
   hubOpen,
+  hubDisconnected,
   onHub,
   publication,
   onControls,
@@ -142,13 +152,15 @@ export function Toolbar({
           size="small"
           variant="secondary"
           className="canvas-toolbar-compact-button"
-          leadingVisual={<PencilIcon size={16} />}
-          aria-label={copy.editDetails}
-          title={copy.editDetails}
+          leadingVisual={hubDisconnected ? <PlugIcon size={16} /> : <ServerIcon size={16} />}
+          aria-label={hubDisconnected ? copy.hubConnect : copy.hubButton}
+          title={hubDisconnected ? copy.hubConnect : copy.hubButton}
           aria-expanded={hubOpen}
           onClick={onHub}
         >
-          <span className="canvas-toolbar-button-label">{copy.editDetails}</span>
+          <span className="canvas-toolbar-button-label">
+            {hubDisconnected ? copy.hubConnect : copy.hubButton}
+          </span>
         </Button>
       ) : null}
       <div className="canvas-publish-share" role="group" aria-label={shareCopy.group}>

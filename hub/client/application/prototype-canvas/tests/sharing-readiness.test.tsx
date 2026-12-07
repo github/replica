@@ -83,7 +83,11 @@ describe("App()", () => {
     expect(
       fetch.mock.calls.some(([path]) => path === "/api/hub/connect" || path === "/api/publish"),
     ).toBe(false)
-    fireEvent.click(screen.getByRole("button", { name: "Connect to Hub" }))
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Connect before sharing" })).getByRole("button", {
+        name: "Connect to Hub",
+      }),
+    )
     expect(screen.getByRole("dialog", { name: "Connect to the Hub" })).toBeInTheDocument()
     expect(screen.queryByRole("dialog", { name: "Connect before sharing" })).not.toBeInTheDocument()
     expect(
@@ -120,7 +124,7 @@ describe("App()", () => {
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await screen.findByRole("button", { name: "Retry status" })
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const panel = screen.getByRole("complementary", { name: "Hub" })
     expect(within(panel).getByRole("alert")).toHaveTextContent(/Hub connection.*HTTP 503/)
     expect(within(panel).queryByText(/Remote branch status is unknown/)).not.toBeInTheDocument()

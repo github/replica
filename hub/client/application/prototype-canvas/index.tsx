@@ -313,6 +313,10 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
             onShare={handleShare}
             shareButtonRef={shareButtonRef}
             hubOpen={hubOpen}
+            // Until the first status arrives, don't suggest that a Hub is connected.
+            hubDisconnected={
+              !hub.status || ["disconnected", "pairing", "unconfigured"].includes(hub.status.state)
+            }
             onHub={() => {
               setHubOpen(!hubOpen)
               void hub.refresh("interaction")

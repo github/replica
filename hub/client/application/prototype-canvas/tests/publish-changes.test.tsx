@@ -266,7 +266,7 @@ it("saves publishing permission from the bottom Settings toggle without publishi
     <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
   )
   await screen.findByRole("button", { name: "Publish changes" })
-  fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+  fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   const sidebar = screen.getByRole("complementary", { name: "Hub" })
   const settings = within(sidebar).getByRole("region", { name: "Settings" })
   const toggle = within(settings).getByRole("switch", {
@@ -303,7 +303,7 @@ it("keeps Settings unavailable for an undiscovered prototype", async () => {
     <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
   )
   await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/hub/open", expect.anything()))
-  fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+  fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   expect(screen.queryByRole("region", { name: "Settings" })).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Publishing preferences" })).not.toBeInTheDocument()
   view.unmount()
@@ -338,7 +338,7 @@ it.each(["toolbar", "sidebar", "sharing"] as const)(
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await screen.findByRole("button", { name: "Publish changes" })
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
     const toggle = within(sidebar).getByRole("switch")
     await waitFor(() => expect(toggle).toBeChecked())
@@ -389,12 +389,12 @@ it("reloads the saved permission after closing and reopening Edit details during
     <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
   )
   await screen.findByRole("button", { name: "Published" })
-  fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+  fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   const toggle = screen.getByRole("switch")
   await waitFor(() => expect(toggle).toBeEnabled())
   fireEvent.click(toggle)
   fireEvent.click(screen.getByRole("button", { name: "Close Hub" }))
-  fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+  fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   await act(async () => {
     await new Promise((resolve) => window.setTimeout(resolve, 0))
   })
@@ -422,7 +422,7 @@ it("retains the saved toggle value after a failed save and retries the read with
     <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
   )
   await screen.findByRole("button", { name: "Published" })
-  fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+  fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   const settings = screen.getByRole("region", { name: "Settings" })
   const toggle = within(settings).getByRole("switch")
   await waitFor(() => expect(toggle).toBeEnabled())

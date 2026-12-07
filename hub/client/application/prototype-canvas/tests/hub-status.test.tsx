@@ -28,7 +28,7 @@ describe("App()", () => {
     fireEvent.click(commentsButton)
     expect(commentsButton).toHaveAttribute("aria-expanded", "true")
 
-    const hubButton = screen.getByRole("button", { name: "Edit details" })
+    const hubButton = screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ })
     fireEvent.click(hubButton)
     view.rerender(<App config={{ ...config }} />)
     await act(() => vi.advanceTimersByTimeAsync(0))
@@ -39,6 +39,34 @@ describe("App()", () => {
     fireEvent.keyDown(document, { key: "Escape" })
     expect(hubButton).toHaveFocus()
     expect(screen.queryByRole("complementary", { name: "Hub" })).not.toBeInTheDocument()
+    view.unmount()
+  })
+
+  it("labels the Hub button Connect to Hub until the Hub status loads", async () => {
+    let finishOpen!: (response: Response) => void
+    const fetch = vi.fn((input: RequestInfo | URL) =>
+      input === "/api/hub/open"
+        ? new Promise<Response>((resolve) => {
+            finishOpen = resolve
+          })
+        : Promise.resolve(
+            Response.json(isHubStatusRequest(input) ? publicationHub : publicationState),
+          ),
+    )
+    vi.stubGlobal("fetch", fetch)
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/hub/open", expect.anything()))
+    expect(screen.getByRole("button", { name: "Connect to Hub" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Hub" })).not.toBeInTheDocument()
+    await act(async () => {
+      finishOpen(
+        Response.json({ ...publicationHub, state: "connected", prototype: importedPrototype }),
+      )
+      await Promise.resolve()
+    })
+    await screen.findByRole("button", { name: "Hub" })
     view.unmount()
   })
 
@@ -62,7 +90,7 @@ describe("App()", () => {
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/hub/open", expect.anything()))
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     await screen.findByText(warning)
     expect(fetch.mock.calls.filter(([path]) => path === "/api/hub/status")).toHaveLength(0)
     view.unmount()

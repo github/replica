@@ -54,21 +54,36 @@ describe("Toolbar()", () => {
     fireEvent.click(share)
     expect(onShare).toHaveBeenCalledOnce()
   })
-  it("names the Hub toggle Edit details and preserves its ref and action", () => {
+  it("labels the Hub toggle by connection state and preserves its ref and action", () => {
     const onHub = vi.fn()
     const hubButtonRef = createRef<HTMLButtonElement>()
-    render(
+    const view = render(
       <ThemeProvider>
-        <Toolbar {...props} state={null} onHub={onHub} hubButtonRef={hubButtonRef} hubOpen />
+        <Toolbar
+          {...props}
+          state={null}
+          onHub={onHub}
+          hubButtonRef={hubButtonRef}
+          hubOpen
+          hubDisconnected
+        />
       </ThemeProvider>,
     )
-    const button = screen.getByRole("button", { name: "Edit details" })
+    const button = screen.getByRole("button", { name: "Connect to Hub" })
     expect(hubButtonRef.current).toBe(button)
     expect(button).toHaveAttribute("aria-expanded", "true")
-    expect(button).toHaveAttribute("title", "Edit details")
+    expect(button).toHaveAttribute("title", "Connect to Hub")
+    expect(button).toHaveTextContent("Connect to Hub")
     fireEvent.click(button)
     expect(onHub).toHaveBeenCalledOnce()
-    expect(screen.queryByRole("button", { name: "Hub" })).not.toBeInTheDocument()
+
+    view.rerender(
+      <ThemeProvider>
+        <Toolbar {...props} state={null} onHub={onHub} hubButtonRef={hubButtonRef} />
+      </ThemeProvider>,
+    )
+    expect(screen.getByRole("button", { name: "Hub" })).toBe(hubButtonRef.current)
+    expect(screen.queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument()
   })
   it("shows the pending publish action as disabled and busy after dispatch has finished", () => {
     render(

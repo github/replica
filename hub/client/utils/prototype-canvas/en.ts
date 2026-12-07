@@ -115,6 +115,8 @@ export const copy = {
   hubBuildMissing: "Hub has not imported a successful registered Build.",
   hubPublicationUnavailable: "Connect to Hub to verify publication.",
   editDetails: "Edit details",
+  hubButton: "Hub",
+  hubConnect: "Connect to Hub",
   startPageHint: "Paste a prototype URL or route. Leave blank to start at /.",
   requestFailed: "The request failed.",
   statusUnavailable: "Publish status unavailable.",
