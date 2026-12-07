@@ -65,6 +65,7 @@ export function ImprovementThreads({
   error = "",
   routeError = "",
   returnFocusRef,
+  closeRef,
   controls = true,
 }: ImprovementThreadsProps) {
   const [selected, setSelected] = useState<number | null>(null)
@@ -364,6 +365,24 @@ export function ImprovementThreads({
     </Button>
   )
 
+  function closeSidebar() {
+    if (discarding) return
+    if (selected !== null) {
+      closingSidebar.current = true
+      requestClose()
+    } else {
+      onClose()
+      fallbackFocus.current?.focus()
+    }
+  }
+  useLayoutEffect(() => {
+    if (!closeRef) return
+    closeRef.current = closeSidebar
+    return () => {
+      closeRef.current = null
+    }
+  })
+
   return (
     <>
       {controls ? (slot ? createPortal(toolbarControl, slot) : toolbarControl) : null}
@@ -371,15 +390,7 @@ export function ImprovementThreads({
         title={copy.title}
         open={open}
         closeLabel={copy.close}
-        onClose={() => {
-          if (selected !== null) {
-            closingSidebar.current = true
-            requestClose()
-          } else {
-            onClose()
-            fallbackFocus.current?.focus()
-          }
-        }}
+        onClose={closeSidebar}
         closeDisabled={discarding}
         className="thread-sample"
         contentClassName="thread-sample__content"
@@ -449,7 +460,7 @@ export function ImprovementThreads({
                 </span>
               </Button>
             ) : null}
-            {filter === "active" ? (
+            {filter === "active" && !selectedNotes.length ? (
               <ActionMenu
                 selectionVariant="none"
                 size="small"
@@ -471,7 +482,7 @@ export function ImprovementThreads({
                       void resolveAll()
                     }}
                   >
-                    {copy.resolveReady}
+                    {copy.resolveReady(readyCount)}
                   </ActionMenu.Item>
                 </ActionMenu.Overlay>
               </ActionMenu>

@@ -113,7 +113,7 @@ describe("ImprovementThreads()", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: copy.moreActions }))
-    fireEvent.click(screen.getByRole("menuitem", { name: copy.resolveReady }))
+    fireEvent.click(screen.getByRole("menuitem", { name: copy.resolveReady(2) }))
     await waitFor(() => expect(onResolve.mock.calls.map(([item]) => item.id)).toEqual([1, 4]))
     expect(props.onFix).not.toHaveBeenCalled()
 
@@ -124,7 +124,7 @@ describe("ImprovementThreads()", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: copy.moreActions }))
-    expect(screen.getByRole("menuitem", { name: copy.resolveReady })).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: copy.resolveReady(0) })).toHaveAttribute(
       "aria-disabled",
       "true",
     )
@@ -387,8 +387,11 @@ describe("ImprovementThreads()", () => {
       return screen.queryByRole("region", { name: copy.selection })
     }
     function selectNote() {
+      expect(screen.getByRole("button", { name: copy.moreActions })).toBeInTheDocument()
       fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${thread.body}` }))
       expect(selection()).toBeInTheDocument()
+      // Only the selection's actions remain while notes are selected.
+      expect(screen.queryByRole("button", { name: copy.moreActions })).not.toBeInTheDocument()
     }
     function chooseFilter(label: string) {
       fireEvent.click(screen.getByRole("button", { name: filterButton }))

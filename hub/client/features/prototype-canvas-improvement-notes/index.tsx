@@ -62,6 +62,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [threadInteraction, setThreadInteraction] = useState(false)
   const active = canvas.active !== false
   const notesVisible = active && (panelOpen || annotating) && !canvas.hubOpen && !selection
+  const notesOpen = panelOpen && active && !canvas.hubOpen
   const saved = useSavedNotes(canvas.token, {
     slowIdlePolling: canvas.slowIdleNotesPolling,
     notesVisible,
@@ -71,6 +72,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
   const notesToggleRef = useRef<HTMLButtonElement>(null)
+  const closeNotesRef = useRef<(() => void) | null>(null)
   const selectionChanged = selection !== null && selection.identity !== saved.state?.identity
   const composerOpen = selection !== null && !discarding && saved.state !== null
   const notesCount = notes.filter((note) => note.status !== "resolved").length
@@ -264,9 +266,9 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
               size="small"
               variant="secondary"
               aria-label={copy.openNotes(notesCount)}
-              aria-expanded={panelOpen && active && !canvas.hubOpen}
+              aria-expanded={notesOpen}
               disabled={canvas.selectionDisabled}
-              onClick={openNotes}
+              onClick={() => (notesOpen ? closeNotesRef.current?.() : openNotes())}
             >
               <HubCounter>{notesCount}</HubCounter>
             </Button>
@@ -277,7 +279,8 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         identity={saved.state?.identity ?? ""}
         controls={false}
         returnFocusRef={notesToggleRef}
-        open={panelOpen && active && !canvas.hubOpen && !selection}
+        closeRef={closeNotesRef}
+        open={notesOpen && !selection}
         active={notesVisible}
         onInteractionChange={setThreadInteraction}
         onOpen={openNotes}
