@@ -76,6 +76,7 @@ export function productManagementData(
         name: prototype.name,
         description: prototype.description,
         startPage: prototype.startPage,
+        startPageImportError: prototype.startPageImportError,
         readOnly: !prototype.canEdit,
         path: `${base}/prototypes/${prototype.id}/registration`,
       })),

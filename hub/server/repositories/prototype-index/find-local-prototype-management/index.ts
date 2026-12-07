@@ -30,6 +30,7 @@ export async function findLocalPrototypeManagement(
           name: true,
           description: true,
           startPage: true,
+          startPageImportError: true,
           registeredAt: true,
         },
       },

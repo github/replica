@@ -39,3 +39,10 @@ export interface GitHubWorkflowArtifact {
   expired: boolean
   createdAt?: Date
 }
+
+/** The repository-root `.prototype` file at one commit; symbolic links are never followed. */
+export type GitHubPrototypeFile =
+  | { status: "absent" }
+  | { status: "not-file" }
+  | { status: "too-large" }
+  | { status: "found"; content: Buffer }

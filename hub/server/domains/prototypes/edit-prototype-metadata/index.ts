@@ -115,6 +115,10 @@ export async function editPrototypeMetadata(
       name: savedName,
       description,
       startPage,
+      // Saving or clearing the start page here owns it; `.prototype` imports never replace it.
+      ...(startPage === undefined
+        ? {}
+        : { startPageSetAt: new Date(), startPageImportError: null }),
       ...(prototype.registeredAt ? {} : { authorId: viewer.userId, registeredAt: new Date() }),
     })
     const detail = await repositories.findDetail(input.repositoryId, input.prototypeId, viewer)

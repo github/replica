@@ -6,6 +6,7 @@ import { GitHubCommitLookupError, GitHubProviderRequestError } from "../errors.t
 import type {
   GitHubActionsClientInput,
   GitHubActionsClientOptions,
+  GitHubPrototypeFile,
   GitHubWorkflowArtifact,
   GitHubWorkflowRun,
 } from "./types.ts"
@@ -90,9 +91,17 @@ const treeSchema = z.looseObject({
         mode: z.string(),
         type: z.string(),
         sha: z.string().regex(/^[0-9a-f]{40}$/),
+        size: z.number().int().nonnegative().optional(),
       }),
     )
     .max(2_000),
+})
+const maximumPrototypeFileBytes = 4_096
+const blobSchema = z.looseObject({
+  sha: z.string().regex(/^[0-9a-f]{40}$/),
+  encoding: z.literal("base64"),
+  size: z.number().int().nonnegative(),
+  content: z.string(),
 })
 
 function mapRun(run: z.infer<typeof runSchema>): GitHubWorkflowRun {
@@ -216,6 +225,23 @@ export function createGitHubActionsClient(
     return token
   }
 
+  /** Lists one directory, reporting a listing beyond Hub's limits instead of returning part of it. */
+  async function readTree(sha: string, authorization: string) {
+    const response = await send(`${repositoryPath}/git/trees/${sha}`, authorization)
+    if (!response.ok) throw new GitHubProviderRequestError()
+    const bytes = await readBounded(response, 1_048_576)
+    if (!bytes) return { status: "too-large" as const }
+    let value: unknown
+    try {
+      value = JSON.parse(bytes.toString("utf8"))
+    } catch (error) {
+      throw new GitHubProviderRequestError({ cause: error })
+    }
+    const tree = treeSchema.safeParse(value)
+    if (!tree.success) return { status: "incomplete" as const, error: tree.error }
+    return { status: "ok" as const, entries: tree.data.tree }
+  }
+
   async function getBuildWorkflowPaths(): Promise<string[]> {
     workflowPaths ??= (async () => {
       const authorization = await installationToken()
@@ -228,38 +254,31 @@ export function createGitHubActionsClient(
           authorization,
         ),
       )
-      async function readTree(sha: string) {
-        const response = await send(`${repositoryPath}/git/trees/${sha}`, authorization)
-        if (!response.ok) throw new GitHubProviderRequestError()
-        const bytes = await readBounded(response, 1_048_576)
-        if (!bytes) {
+      async function readConfigurationTree(sha: string) {
+        const tree = await readTree(sha, authorization)
+        if (tree.status === "too-large") {
           throw new Error(
             "Cannot read .github/replica.json: its configuration directory exceeds the 1 MiB discovery limit.",
           )
         }
-        let value: unknown
-        try {
-          value = JSON.parse(bytes.toString("utf8"))
-        } catch (error) {
-          throw new GitHubProviderRequestError({ cause: error })
-        }
-        const tree = treeSchema.safeParse(value)
-        if (!tree.success) {
+        if (tree.status === "incomplete") {
           throw new Error(
             "Cannot read .github/replica.json: GitHub must return a complete configuration directory with at most 2,000 entries.",
             { cause: tree.error },
           )
         }
-        return tree.data.tree
+        return tree.entries
       }
-      const directory = (await readTree(reference.object.sha)).find(
+      const directory = (await readConfigurationTree(reference.object.sha)).find(
         (entry) => entry.path === ".github",
       )
       if (!directory) return readBuildWorkflowPaths({ version: 1 })
       if (directory.type !== "tree" || directory.mode !== "040000") {
         throw new Error(".github must be a directory without symbolic links.")
       }
-      const entry = (await readTree(directory.sha)).find((entry) => entry.path === "replica.json")
+      const entry = (await readConfigurationTree(directory.sha)).find(
+        (entry) => entry.path === "replica.json",
+      )
       if (!entry) return readBuildWorkflowPaths({ version: 1 })
       if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode)) {
         throw new Error(".github/replica.json must be a regular file without symbolic links.")
@@ -347,6 +366,48 @@ export function createGitHubActionsClient(
       if (!response.ok) throw new GitHubCommitLookupError(response.status)
       const bytes = await readBounded(response, 2_097_152)
       return bytes === undefined ? null : bytes.toString("utf8")
+    },
+
+    /**
+     * Reads the repository-root `.prototype` blob at an exact commit. The tree entry is checked
+     * before the blob is read, so a symbolic link or directory is never followed.
+     */
+    async readPrototypeFile(commitSha: string): Promise<GitHubPrototypeFile> {
+      if (!/^[0-9a-f]{40}$/.test(commitSha)) {
+        throw new GitHubProviderRequestError({ cause: new Error("Invalid commit SHA.") })
+      }
+      const authorization = await installationToken()
+      const tree = await readTree(commitSha, authorization)
+      if (tree.status !== "ok") {
+        throw new Error("Cannot read .prototype: the repository root exceeds Hub's listing limits.")
+      }
+      const entry = tree.entries.find((entry) => entry.path === ".prototype")
+      if (!entry) return { status: "absent" }
+      if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode)) {
+        return { status: "not-file" }
+      }
+      if (entry.size !== undefined && entry.size > maximumPrototypeFileBytes) {
+        return { status: "too-large" }
+      }
+      const response = await send(`${repositoryPath}/git/blobs/${entry.sha}`, authorization)
+      if (!response.ok) throw new GitHubProviderRequestError()
+      // Base64 and the JSON envelope add about a third to the file's size.
+      const bytes = await readBounded(response, maximumPrototypeFileBytes * 2)
+      if (!bytes) return { status: "too-large" }
+      let value: unknown
+      try {
+        value = JSON.parse(bytes.toString("utf8"))
+      } catch (error) {
+        throw new GitHubProviderRequestError({ cause: error })
+      }
+      const blob = blobSchema.safeParse(value)
+      if (!blob.success || blob.data.sha !== entry.sha) {
+        throw new GitHubProviderRequestError({ cause: blob.error })
+      }
+      if (blob.data.size > maximumPrototypeFileBytes) return { status: "too-large" }
+      const content = Buffer.from(blob.data.content, "base64")
+      if (content.length !== blob.data.size) throw new GitHubProviderRequestError()
+      return { status: "found", content }
     },
 
     /** Lists branch heads without assuming a truncated response is a complete snapshot. */

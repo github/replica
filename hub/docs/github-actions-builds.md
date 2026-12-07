@@ -183,6 +183,23 @@ Deletion events are still recorded when received, rather than confirmed synchron
 
 `registeredAt !== null` remains the registration contract, alongside existing repository, branch, and visibility checks. Gallery search also includes the displayed Build author when the Prototype has no owner.
 
+## Start page from `.prototype`
+
+Designers can commit a [repository-root `.prototype` file](../../starters/shared/REPLICA.md#set-the-start-page) such as `{"startPage": "/settings"}` so that a new Prototype opens on that route. Hub imports the first valid route, then leaves the start page to people editing it in Hub.
+
+Each import pass for a branch's current Build reads the file at that Build's exact commit, using the import's installation token with Contents read access. Hub checks the commit's root tree entry before reading the blob, so it never follows a symbolic link or reads a directory. The file must be a regular file of at most 4 KiB containing strict UTF-8 JSON. Hub ignores other fields. The route must start with `/` and pass the same local path checks as a start page edited in Hub.
+
+| File at the Build's commit                                                    | Result                                                          |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Valid                                                                         | Sets the start page and records it as Hub's setting.            |
+| Missing                                                                       | Leaves the start page unset and clears an earlier import error. |
+| Symbolic link, directory, larger than 4 KiB, invalid JSON, or an unsafe route | Leaves the start page unset and records an import error.        |
+| Unreadable because GitHub failed                                              | Logs a warning and changes nothing.                             |
+
+The Replica canvas and the prototype listing editor show the import error until a later commit fixes the file or someone sets the start page in Hub. A later import pass or push reads the file again after a GitHub failure. `.prototype` never fails a Build or causes its import job to retry.
+
+Saving or clearing the start page in Hub, including a blank value or `/`, also records Hub's setting. Once a setting exists, Hub stops reading the file and later pushes cannot replace it. Only the current Build writes, and each write rechecks both conditions in one update, so a concurrent edit or newer Build wins.
+
 ## Artifact contracts
 
 `replica-build-v1` contains `dist/**` and an optional `templates.json` (version 1, at most 12 entries, at most 16 KiB). Hub extracts and validates templates with the dist; the templates API is separate.
@@ -263,4 +280,4 @@ For end-to-end testing, use a dedicated test installation/repository and a norma
 
 ## Not yet implemented
 
-Workflow-installation UI, Build start pages, and the templates API are later increments.
+Workflow-installation UI and the templates API are later increments.

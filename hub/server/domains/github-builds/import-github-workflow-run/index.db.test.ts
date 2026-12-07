@@ -142,6 +142,9 @@ async function createFixture() {
         ? { status: "ok" as const, bytes: Buffer.from(bytes) }
         : { status: "gone" as const }
     },
+    readPrototypeFile: vi
+      .fn<ImportGitHubWorkflowRunDependencies["client"]["readPrototypeFile"]>()
+      .mockResolvedValue({ status: "absent" }),
   }
   function importRun(
     job = { githubRepositoryId, runId: run.id },
@@ -2313,6 +2316,40 @@ describe("importGitHubWorkflowRun", () => {
       },
     })
     expect(build.prototype.registeredAt).toBeInstanceOf(Date)
+  })
+
+  it("seeds the start page from .prototype at the imported commit", async () => {
+    const fixture = await createPrototypeFixture()
+    fixture.packages.set(distArtifactName, distPackage())
+    fixture.client.readPrototypeFile.mockResolvedValue({
+      status: "found",
+      content: Buffer.from(JSON.stringify({ startPage: "/settings" })),
+    })
+
+    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+
+    const build = await fixture.findBuild()
+    expect(fixture.client.readPrototypeFile).toHaveBeenCalledWith(fixture.run.headSha)
+    expect(build.prototype).toMatchObject({ startPage: "/settings", startPageImportError: null })
+    expect(build.prototype.startPageSetAt).toBeInstanceOf(Date)
+  })
+
+  it("imports the Build when .prototype cannot be read", async () => {
+    const fixture = await createPrototypeFixture()
+    fixture.packages.set(distArtifactName, distPackage())
+    fixture.client.readPrototypeFile.mockRejectedValue(new Error("GitHub is unavailable"))
+
+    await expect(fixture.importRun()).resolves.toEqual({
+      dist: "imported",
+      screenshots: "absent",
+    })
+
+    const build = await fixture.findBuild()
+    expect(fixture.client.readPrototypeFile).toHaveBeenCalled()
+    expect(build.state).toBe("successful")
+    expect(build.prototype.currentBuildId).toBe(build.id)
+    expect(build.prototype.registeredAt).toBeInstanceOf(Date)
+    expect(build.prototype).toMatchObject({ startPage: null, startPageSetAt: null })
   })
 
   it("keeps the default branch owner marked as Replica even when its name starts with proto/", async () => {
