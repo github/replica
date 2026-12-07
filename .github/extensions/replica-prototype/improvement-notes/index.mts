@@ -123,6 +123,7 @@ type ImprovementNotesRecord = {
   owner: NoteOwner | null
   syncError?: string | null
   syncErrorKind?: "branch-undiscovered" | null
+  syncErrorTransient?: boolean
 }
 type ImprovementNotesView = {
   identity: string
@@ -132,6 +133,7 @@ type ImprovementNotesView = {
   currentAuthor: (NoteOwner & { avatarUrl: string | null }) | null
   syncError: string | null
   syncErrorKind: "branch-undiscovered" | null
+  syncErrorTransient: boolean
   activeBatch: string | null
 }
 type CachedProfile = {
@@ -386,6 +388,11 @@ function errorStatusCode(error: unknown): number | undefined {
   return typeof error.statusCode === "number" ? error.statusCode : undefined
 }
 
+function transientSyncError(error: unknown): boolean {
+  const status = errorStatusCode(error)
+  return status === undefined || status === 408 || status === 429 || status >= 500
+}
+
 function hasPickAndPolishSkill(value: unknown): boolean {
   if (value === null) return false
   if (!isRecord(value) || !isUnknownArray(value.skills))
@@ -467,6 +474,8 @@ function checkRecord(value: unknown): ImprovementNotesRecord {
     typeof value.syncError !== "string"
   )
     fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
+  if (value.syncErrorTransient !== undefined && typeof value.syncErrorTransient !== "boolean")
+    fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
   const syncError = value.syncError
   const syncErrorKind =
     value.syncErrorKind === undefined && syncError === branchDiscoveryNotice
@@ -486,6 +495,9 @@ function checkRecord(value: unknown): ImprovementNotesRecord {
     owner,
     ...(syncError !== undefined ? { syncError } : {}),
     ...(syncErrorKind !== undefined ? { syncErrorKind } : {}),
+    ...(value.syncErrorTransient !== undefined
+      ? { syncErrorTransient: value.syncErrorTransient }
+      : {}),
   }
 }
 
@@ -687,6 +699,9 @@ export function createImprovementNotes(
     record: ImprovementNotesRecord,
     profile?: NoteProfile,
   ): ImprovementNotesView {
+    const deliveryError = record.batches.find(
+      (batch) => batch.state === "delivery_unknown",
+    )?.deliveryError
     return {
       identity: key,
       revision: record.revision,
@@ -695,13 +710,11 @@ export function createImprovementNotes(
       currentAuthor: profile?.author
         ? { ...profile.owner, avatarUrl: profile.author.avatarUrl }
         : null,
-      syncError:
-        record.batches.find((batch) => batch.state === "delivery_unknown")?.deliveryError ??
-        record.syncError ??
-        null,
+      syncError: deliveryError ?? record.syncError ?? null,
       syncErrorKind: record.batches.some((batch) => batch.state === "delivery_unknown")
         ? null
         : (record.syncErrorKind ?? null),
+      syncErrorTransient: deliveryError === undefined && record.syncErrorTransient === true,
       activeBatch:
         record.batches.find((batch) => ["requested", "delivery_unknown"].includes(batch.state))
           ?.id ?? null,
@@ -876,6 +889,7 @@ export function createImprovementNotes(
           if (!selected) {
             record.syncError = missingSourceMessage
             record.syncErrorKind = null
+            record.syncErrorTransient = false
           }
           return
         }
@@ -933,6 +947,7 @@ export function createImprovementNotes(
       const mutation = readMutationInput(value)
       return mutate(mutation, async (record, context) => {
         record.syncErrorKind = null
+        record.syncErrorTransient = false
         const hub = await getHub()
         if (!hub) {
           record.syncError = record.notes.length
@@ -963,6 +978,7 @@ export function createImprovementNotes(
                   ? "Notes are saved locally. Finish connecting to Hub to sync."
                   : "Notes are saved locally. Connect to Hub to sync.")
             : null
+          record.syncErrorTransient = status.state === "unavailable" && record.syncError !== null
           return
         }
         if (
@@ -1084,6 +1100,7 @@ export function createImprovementNotes(
           record.nextId = nextId
         } catch (error) {
           record.syncError = `Hub sync failed: ${errorMessage(error)}. Your notes remain saved locally.`
+          record.syncErrorTransient = transientSyncError(error)
           return
         }
         invalidateBatchRequests(record)
@@ -1172,6 +1189,7 @@ export function createImprovementNotes(
           } catch (error) {
             note.sync = "failed"
             record.syncError = `Hub sync failed: ${errorMessage(error)}. Your notes remain saved locally.`
+            record.syncErrorTransient = transientSyncError(error)
             if (![409, 422].includes(errorStatusCode(error) ?? 0)) break
           }
         }
@@ -1314,7 +1332,11 @@ export function createImprovementNotes(
               },
               thread: {
                 ...(captured.thread.originalAuthor
-                  ? { originalAuthor: { login: captured.thread.originalAuthor.login } }
+                  ? {
+                      originalAuthor: {
+                        login: captured.thread.originalAuthor.login,
+                      },
+                    }
                   : {}),
                 // The live thread keeps a follow-up sent during the fix ahead of this
                 // reply, so learning saves messages in the order people saw them.

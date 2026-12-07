@@ -445,15 +445,8 @@ describe("App()", () => {
   ])(
     "only navigates to a safe same-origin saved note route: $route",
     async ({ route, destination, refreshError }) => {
-      const { saved, fetch } = savedNotesFixture()
-      if (refreshError) {
-        const request = fetch.getMockImplementation()!
-        fetch.mockImplementation((path, options) =>
-          path === "/api/improvement-notes/sync"
-            ? Promise.resolve(Response.json({ error: refreshError }, { status: 503 }))
-            : request(path, options),
-        )
-      }
+      const { saved } = savedNotesFixture()
+      if (refreshError) saved.syncError = refreshError
       saved.notes.push({
         id: 1,
         localId: "original",

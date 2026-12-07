@@ -20,6 +20,10 @@
   gap: var(--hub-space-16);
 }
 
+.canvas-hub-alert {
+  margin-bottom: var(--hub-space-16);
+}
+
 .canvas-hub-status > .hub-alert {
   justify-self: stretch;
 }

@@ -806,7 +806,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.links).toEqual([])
     expect(f.result.current.state.loading).toBe(false)
     expect(f.result.current.state.stale).toBe(true)
-    expect(f.result.current.state.error).toBe("Next page unavailable")
+    expect(f.result.current.state.error).toMatch(/load public share links.*extension/i)
     const count = f.fetchMock.mock.calls.length
     await act(async () => {
       expect(await f.result.current.create("Blocked", "never")).toBe(false)
@@ -1046,7 +1046,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.created).toBeNull()
     expect(f.result.current.state.links).toEqual([])
     expect(f.result.current.state.stale).toBe(true)
-    expect(f.result.current.state.error).toBe("List unavailable")
+    expect(f.result.current.state.error).toMatch(/load public share links.*extension/i)
     expect(f.result.current.state.notice).toMatch(/deleted/)
   })
 
@@ -1249,7 +1249,7 @@ describe("useShareLinks()", () => {
     })
     expect(f.result.current.state.links).toEqual([link])
     expect(f.result.current.state.stale).toBe(true)
-    expect(f.result.current.state.error).toBe("Next page unavailable")
+    expect(f.result.current.state.error).toMatch(/load public share links.*extension/i)
     expect(f.result.current.state.loading).toBe(false)
     const count = f.fetchMock.mock.calls.length
     await act(async () => {

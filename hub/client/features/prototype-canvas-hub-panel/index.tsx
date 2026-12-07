@@ -183,6 +183,8 @@ export function PrototypeCanvasHubPanel({
   const commentMutationRevisionRef = useRef(0)
   const commentMutationPendingRef = useRef(false)
   const commentLoadRevisionRef = useRef(0)
+  const commentRefreshFailuresRef = useRef(0)
+  const commentsLoadedRef = useRef(false)
   const commentIdentityRef = useRef("")
   const bridgeNonceRef = useRef("")
   const selectionRevisionRef = useRef<HubStatus["reviewRevision"]>(undefined)
@@ -348,6 +350,8 @@ export function PrototypeCanvasHubPanel({
   useLayoutEffect(() => {
     commentIdentityRef.current = commentIdentity
     commentLoadRevisionRef.current += 1
+    commentRefreshFailuresRef.current = 0
+    commentsLoadedRef.current = false
   }, [commentIdentity])
   useLayoutEffect(() => {
     if (open) closeButtonRef.current?.focus({ preventScroll: true })
@@ -393,57 +397,76 @@ export function PrototypeCanvasHubPanel({
     config.pickAndPolish ? [] : threads.map(({ root }) => ({ id: root.id, anchor: root.anchor })),
   )
 
-  const loadComments = useCallback(async () => {
-    if (
-      !canLoadComments ||
-      commentMutationPendingRef.current ||
-      commentIdentityRef.current !== commentIdentity
-    )
-      return
-    const requestedIdentity = commentIdentity
-    const loadRevision = ++commentLoadRevisionRef.current
-    const commentMutationRevision = commentMutationRevisionRef.current
-    setLoading(true)
-    setCommentsLoadFailed(false)
-    try {
-      const collection = REVIEW_COMMENTS_SCHEMA.parse(
-        await request(
-          `/api/hub/comments${
-            draftRevisionId
-              ? `?${new URLSearchParams({ local_revision_id: String(draftRevisionId) })}`
-              : ""
-          }`,
-          config.token,
-        ),
-      )
+  const loadComments = useCallback(
+    async (background = false) => {
       if (
-        commentIdentityRef.current !== requestedIdentity ||
-        commentLoadRevisionRef.current !== loadRevision ||
-        commentMutationRevisionRef.current !== commentMutationRevision
+        !canLoadComments ||
+        commentMutationPendingRef.current ||
+        commentIdentityRef.current !== commentIdentity
       )
         return
-      setCommentState({ identity: requestedIdentity, items: collection.comments })
-      setCommentsLoadFailed(false)
-      setError("")
-    } catch (cause) {
-      if (
-        commentIdentityRef.current === requestedIdentity &&
-        commentLoadRevisionRef.current === loadRevision &&
-        commentMutationRevisionRef.current === commentMutationRevision
-      ) {
-        setCommentsLoadFailed(true)
-        setError(cause instanceof Error ? cause.message : String(cause))
+      const requestedIdentity = commentIdentity
+      const loadRevision = ++commentLoadRevisionRef.current
+      const commentMutationRevision = commentMutationRevisionRef.current
+      if (!background) {
+        setLoading(true)
+        setCommentsLoadFailed(false)
       }
-    } finally {
-      if (
-        commentIdentityRef.current === requestedIdentity &&
-        commentLoadRevisionRef.current === loadRevision &&
-        commentMutationRevisionRef.current === commentMutationRevision
-      ) {
-        setLoading(false)
+      try {
+        const collection = REVIEW_COMMENTS_SCHEMA.parse(
+          await request(
+            `/api/hub/comments${
+              draftRevisionId
+                ? `?${new URLSearchParams({ local_revision_id: String(draftRevisionId) })}`
+                : ""
+            }`,
+            config.token,
+          ),
+        )
+        if (
+          commentIdentityRef.current !== requestedIdentity ||
+          commentLoadRevisionRef.current !== loadRevision ||
+          commentMutationRevisionRef.current !== commentMutationRevision
+        )
+          return
+        setCommentState({ identity: requestedIdentity, items: collection.comments })
+        commentsLoadedRef.current = true
+        commentRefreshFailuresRef.current = 0
+        setCommentsLoadFailed(false)
+        setError("")
+      } catch (cause) {
+        if (
+          commentIdentityRef.current === requestedIdentity &&
+          commentLoadRevisionRef.current === loadRevision &&
+          commentMutationRevisionRef.current === commentMutationRevision
+        ) {
+          const accessDenied =
+            cause instanceof Error &&
+            "statusCode" in cause &&
+            (cause.statusCode === 401 || cause.statusCode === 403)
+          commentRefreshFailuresRef.current += 1
+          if (
+            !background ||
+            accessDenied ||
+            !commentsLoadedRef.current ||
+            commentRefreshFailuresRef.current >= 2
+          ) {
+            setCommentsLoadFailed(true)
+            setError(cause instanceof Error ? cause.message : String(cause))
+          }
+        }
+      } finally {
+        if (
+          commentIdentityRef.current === requestedIdentity &&
+          commentLoadRevisionRef.current === loadRevision &&
+          commentMutationRevisionRef.current === commentMutationRevision
+        ) {
+          setLoading(false)
+        }
       }
-    }
-  }, [config.token, draftRevisionId, canLoadComments, commentIdentity])
+    },
+    [config.token, draftRevisionId, canLoadComments, commentIdentity],
+  )
   const loadCommentsRef = useRef(loadComments)
   useLayoutEffect(() => {
     loadCommentsRef.current = loadComments
@@ -487,7 +510,7 @@ export function PrototypeCanvasHubPanel({
 
   useEffect(() => {
     if (!canLoadComments) return
-    const interval = window.setInterval(() => void loadComments(), 30_000)
+    const interval = window.setInterval(() => void loadComments(true), 30_000)
     return () => window.clearInterval(interval)
   }, [canLoadComments, loadComments])
 
@@ -1122,8 +1145,22 @@ export function PrototypeCanvasHubPanel({
         closeRef={closeButtonRef}
         onClose={onClose}
       >
-        {error ? <p role="alert">{error}</p> : null}
-        {disconnectWarning ? <p role="alert">{disconnectWarning}</p> : null}
+        {error ? (
+          <HubAlert
+            className="canvas-hub-alert"
+            variant="critical"
+            layout="compact"
+            title={error}
+          />
+        ) : null}
+        {disconnectWarning ? (
+          <HubAlert
+            className="canvas-hub-alert"
+            variant="warning"
+            layout="compact"
+            title={disconnectWarning}
+          />
+        ) : null}
         {!status ? <p>Checking Hub connection…</p> : null}
         {!needsConnection && !hubStatusFailed && status?.message ? (
           <p role="status">{status.message}</p>
