@@ -614,7 +614,7 @@ async function routeRequest(
         response,
         200,
         await requestPrototypeCreation(
-          context,
+          await currentCanvasContext(context),
           session,
           hub,
           await readJson(request, MAXIMUM_CREATION_REQUEST_BYTES),

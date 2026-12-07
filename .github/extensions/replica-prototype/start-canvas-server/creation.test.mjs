@@ -210,6 +210,19 @@ describe("Canvas creation HTTP flow", () => {
             assert.equal(messages.length, count)
           })
         }
+        await t.test("creates on the branch checked out after the panel opened", async () => {
+          execFileSync("git", ["switch", "-q", "-c", "prototype-after-open"], {
+            cwd: initialContext.repositoryPath,
+          })
+          const count = messages.length
+          const result = await send("/api/prototypes/new", "POST", {
+            brief: "Help pet owners book a stay after switching.",
+            details: { change: "", audience: "", outcome: "" },
+            templateId: "default",
+          })
+          assert.equal(result.status, 200, await result.text())
+          assert.equal(messages.length, count + 1)
+        })
       } finally {
         await canvas.close()
         await new Promise((resolve) => hub.close(resolve))
