@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
 import { CanvasReviewFeedback } from "@components/canvas-review-feedback"
+import { copy } from "@utils/prototype-canvas/en"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
 import {
   importedPrototype,
@@ -1414,6 +1415,52 @@ describe("PrototypeCanvasHubPanel()", () => {
       view.unmount()
       vi.useRealTimers()
     }
+  })
+
+  it("explains that comments stay local until an undiscovered branch is published", async () => {
+    const local = {
+      ...octocatRootComment,
+      body: "Local feedback on a branch Hub has not discovered.",
+      buildNumber: null,
+      buildPath: null,
+      draftRevisionId: 11,
+      viewerLastSeenActivityVersion: octocatRootComment.activityVersion,
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(Response.json({ comments: [local], hasMore: false, nextCursor: null })),
+      ),
+    )
+    const onPublish = vi.fn()
+    const view = renderPrototypeCanvasHubPanel({
+      status: {
+        ...publicationHub,
+        state: "undiscovered",
+        repositoryAuthorized: true,
+        viewerLogin: "octocat",
+        prototype: undefined,
+        reviewRevision: { ...publicationHub.reviewRevision!, id: 11, prototypeId: null },
+      },
+      publication: { kind: "unpublished", detail: "", label: "Publish", action: "publish" },
+      onPublish,
+      onRetryPublication: vi.fn(),
+    })
+    fireEvent.click(await screen.findByRole("button", { name: /^Comments, 1/ }))
+    const notice = (await screen.findByText(copy.localCommentsBranchTitle)).closest<HTMLElement>(
+      "[role=status]",
+    )
+    if (!notice) throw new Error("Expected the local comments notice")
+    expect(notice).toHaveTextContent(copy.localCommentsBranchDescription)
+    fireEvent.click(within(notice).getByRole("button", { name: "Publish" }))
+    expect(onPublish).toHaveBeenCalledOnce()
+
+    fireEvent.click(await screen.findByRole("button", { name: /Local feedback on a branch/ }))
+    const conversation = await screen.findByRole("dialog", {
+      name: reviewCommentsCopy.threadHeading,
+    })
+    expect(within(conversation).getByText(reviewCommentsCopy.localOnlyLabel)).toBeVisible()
+    view.unmount()
   })
 
   it("keeps local feedback editable before discovery when source capture fails", async () => {

@@ -90,6 +90,9 @@ export function ReviewThreadMessage({
           <>
             <ReviewRelativeTime value={comment.createdAt} />
             {comment.editedAt ? <span>{copy.editedLabel}</span> : null}
+            {comment.kind === "root" && comment.buildNumber === null ? (
+              <span>{copy.localOnlyLabel}</span>
+            ) : null}
           </>
         }
       >

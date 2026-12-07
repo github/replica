@@ -652,6 +652,20 @@ export const LocalCommentsBeforeFirstPublish: Story = {
         prototypeId: null,
       },
     },
+    publication: {
+      kind: "unpublished",
+      detail: publicationCopy.absent,
+      label: publicationCopy.publishBranch,
+      action: "publish",
+    },
+    onPublish: () => {},
+    onRetryPublication: () => {},
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 1/ }))
+    await canvas.findByText(copy.localCommentsBranchTitle)
+    await userEvent.click(canvas.getByRole("button", { name: "Thread started by @octocat" }))
+    await canvas.findByText(reviewCommentsCopy.localOnlyLabel)
   },
 }
 

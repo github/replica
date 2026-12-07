@@ -80,6 +80,13 @@ export const copy = {
   connectionDescription:
     "Connecting to the Hub lets you share the prototype with others and enables commenting.",
   connectionBeforePublishing: "Connect to the Hub before publishing this prototype.",
+  localCommentsBranchTitle: "This branch isn't on the Hub yet.",
+  localCommentsBranchDescription:
+    "Comments stay on this device until you publish it, then Hub shares them with the matching Build.",
+  localCommentNotice: (branchOnHub: boolean) =>
+    branchOnHub
+      ? "This comment stays on this device until these changes are published."
+      : "This branch isn't on the Hub yet. This comment stays on this device until you publish it.",
   connectionRepositoryRequired: "Open a repository with a GitHub origin before connecting.",
   connectionHubRequired: "Enter and save a Hub URL before connecting.",
   connectionOpeningBrowser: "Opening browser…",

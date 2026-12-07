@@ -1665,6 +1665,24 @@ export function PrototypeCanvasHubPanel({
           showPins={showPins}
           loading={loading}
           loadFailed={commentsLoadFailed}
+          notice={
+            status?.state === "undiscovered" ? (
+              <HubAlert
+                variant="info"
+                layout="compact"
+                className="canvas-comments-local-notice"
+                title={copy.localCommentsBranchTitle}
+                description={copy.localCommentsBranchDescription}
+                action={
+                  onPublish && publication?.action === "publish" ? (
+                    <Button size="small" disabled={publicationBusy} onClick={onPublish}>
+                      {publication.label}
+                    </Button>
+                  ) : null
+                }
+              />
+            ) : null
+          }
           copy={reviewCommentsCopy}
           onClose={toggleComments}
           onFiltersChange={setFilters}
@@ -1692,6 +1710,9 @@ export function PrototypeCanvasHubPanel({
                 copy: reviewCommentsCopy,
                 creating: mutation?.kind === "create",
                 submitError: createError,
+                notice: draftRevisionId
+                  ? copy.localCommentNotice(status?.state === "connected")
+                  : undefined,
                 onSubmit: createComment,
                 onDiscard: clearSelection,
               }
