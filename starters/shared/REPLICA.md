@@ -24,7 +24,7 @@ Session startup runs `node scripts/setup-replica-plugin.mjs --startup`. It alway
 
 After `npm ci` finishes, the script prints a final summary of dependency installation and Replica plugin setup, including failure reasons and recovery commands. Plugin installation success does not prove that the current session loaded the canvas; the summary includes the separate activation steps.
 
-On native Windows, Copilot Startup uses the app's command runner, not the Git Bash session used to create the repository. Check the app's setup output for the result of `npm ci`. Successful creation or dependency installation in a separate terminal does not verify Startup or canvas availability.
+On native Windows, Copilot Startup uses the app's command runner, not the Git Bash session used to create the repository. If Startup cannot find npm, use a Node.js installation that includes npm. Check the app's setup output for the result of `npm ci`. Successful creation or dependency installation in a separate terminal does not verify Startup or canvas availability.
 
 Agents do not automatically receive this output. Open the app's setup output to diagnose failures, then rerun `node scripts/setup-replica-plugin.mjs` after resolving them. Running that script without `--startup` only sets up the plugin and still exits nonzero on failure. For manual installation, updates or source changes, follow the [plugin guide](https://github.com/github/replica/blob/main/.github/extensions/replica-prototype/README.md#install). Keep only one Replica provider active.
 

@@ -55,7 +55,7 @@ Update shared skills, context templates and Replica instructions directly under 
 Run the setup checks from the repository root:
 
 - On Linux, run `node --test scripts/create-prototype-repo.test.mjs scripts/setup-replica-plugin.test.mjs` to check starter creation, the context library, and plugin setup.
-- On native Windows, install the full Git for Windows with Git Bash and run `node --test scripts/create-prototype-repo.test.mjs` for the starter setup checks. The Windows suite does not include plugin setup.
+- On native Windows, install the full Git for Windows with Git Bash and run `node --test scripts/create-prototype-repo.test.mjs scripts/setup-replica-plugin.windows.test.mjs` for starter creation and the native npm launch in Startup. These tests do not install the Copilot CLI or plugin.
 
 These checks do not verify agent authoring, semantic preservation or activation behavior; use the setup skill's real-host evaluation protocol for that evidence.
 

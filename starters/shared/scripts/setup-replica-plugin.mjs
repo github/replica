@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
-import { isAbsolute, join } from "node:path"
+import { statSync } from "node:fs"
+import { basename, dirname, isAbsolute, join } from "node:path"
 
 const pluginName = "replica-prototype"
 const pluginId = `${pluginName}@replica`
@@ -15,9 +16,26 @@ function cli(args, timeout = 10_000) {
   })
 }
 
+function runNpm(args, options) {
+  if (process.platform !== "win32") return execFileSync("npm", args, options)
+
+  const bundledNpm = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")
+  const entrypoint = [process.env.npm_execpath, bundledNpm].find(
+    (path) =>
+      path &&
+      isAbsolute(path) &&
+      basename(path).toLowerCase() === "npm-cli.js" &&
+      statSync(path, { throwIfNoEntry: false })?.isFile(),
+  )
+  if (!entrypoint) {
+    throw new Error("Could not find npm's JavaScript entrypoint. Use a Node.js installation that includes npm.")
+  }
+  return execFileSync(process.execPath, [entrypoint, ...args], options)
+}
+
 function installCli() {
   try {
-    const prefix = execFileSync("npm", ["prefix", "--global"], {
+    const prefix = runNpm(["prefix", "--global"], {
       encoding: "utf8",
       timeout: 10_000,
       stdio: ["ignore", "pipe", "pipe"],
@@ -32,7 +50,7 @@ function installCli() {
       if (error.code !== "ENOENT" || error.path !== cliExecutable) throw error
     }
     console.log("Copilot CLI was not found. Installing it globally with npm.")
-    execFileSync("npm", ["install", "-g", "@github/copilot"], {
+    runNpm(["install", "-g", "@github/copilot"], {
       encoding: "utf8",
       timeout: 180_000,
       stdio: ["ignore", "pipe", "pipe"],
@@ -122,7 +140,7 @@ try {
 if (startup) {
   let dependencyError
   try {
-    execFileSync("npm", ["ci"], {
+    runNpm(["ci"], {
       stdio: ["ignore", "inherit", "inherit"],
     })
   } catch (error) {
