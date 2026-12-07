@@ -108,9 +108,10 @@ export function usePrototypeReview({
           viewerLogin,
           selectedBuildNumber: selectedBuild?.number,
           route: bridge.route,
+          mount: bridge.previewMount,
         }),
       ),
-    [bridge.route, filters, selectedBuild?.number, threads, viewerLogin],
+    [bridge.previewMount, bridge.route, filters, selectedBuild?.number, threads, viewerLogin],
   )
   const selectedThread = useMemo(
     () => threads.find((thread) => thread.root.id === selectedThreadId) ?? null,

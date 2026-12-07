@@ -1,6 +1,7 @@
 import { installControlsBridge } from "@utils/install-controls-bridge"
 import { targetIssue } from "@utils/prototype-controls/dom-target.mjs"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
+import { reviewRoutesMatch } from "@utils/review-routes-match"
 
 type ReviewRoute = { pathname: string; search: string; hash: string }
 type AnchorRect = { x: number; y: number; width: number; height: number }
@@ -624,9 +625,13 @@ function resolveAnchor(anchor: unknown) {
   if (
     !isRecord(anchor) ||
     !isRecord(anchor.route) ||
-    anchor.route.pathname !== route.pathname ||
-    anchor.route.search !== route.search ||
-    anchor.route.hash !== route.hash
+    typeof anchor.route.pathname !== "string" ||
+    typeof anchor.route.search !== "string" ||
+    typeof anchor.route.hash !== "string" ||
+    !reviewRoutesMatch(
+      { pathname: anchor.route.pathname, search: anchor.route.search, hash: anchor.route.hash },
+      route,
+    )
   ) {
     return null
   }
