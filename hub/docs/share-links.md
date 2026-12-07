@@ -19,7 +19,7 @@ Everyone who can view a prototype can open its **Share links** page for the [int
 
 Users with read or triage access see only the internal link and an explanation; the public-link API refuses them. A Hub administrator role or an Entra session doesn't substitute for GitHub write access. The API rechecks permission for each list, create, password change and revoke request. The browser lists only active hosted links, plus export links whose revocation is still finishing.
 
-An explicit `none` result for the expected GitHub identity permanently revokes only that creator's links in that repository. Confirmed GitHub App disconnection revokes all hosted links for the affected repositories. Unavailable or ambiguous evidence denies management without revoking links. Public visits do not call GitHub, and some webhook events narrow signed-in access without proving a creator lost all access. Sharing does not promise immediate detection of creator access loss.
+An explicit `none` result for the expected GitHub identity, observed while checking sharing, review, or Inbox access, permanently revokes only that creator's links in that repository. The change invalidates earlier sharing approvals; export recovery propagates the revocation to copied Builds. Confirmed GitHub App disconnection revokes all hosted links for the affected repositories. Unavailable or ambiguous evidence denies access without revoking links. Public visits do not call GitHub, and some webhook events narrow signed-in access without proving a creator lost all access. Sharing does not promise immediate detection of creator access loss.
 
 ## Public share exports
 
