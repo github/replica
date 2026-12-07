@@ -8,7 +8,7 @@ import {
   TrashIcon,
   XIcon,
 } from "@primer/octicons-react"
-import { ActionMenu, Button, Heading } from "@primer/react-brand"
+import { ActionMenu, Button, Checkbox, Heading } from "@primer/react-brand"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -53,13 +53,14 @@ export function ImprovementThreads({
   onFollowUp,
   onResolve,
   onDelete,
+  onFixSelected,
   onFix,
   onSelect,
   onLeave,
   onInteractionChange,
   onRetry,
   identity,
-  busy = false,
+  busy: saving = false,
   activeBatch = false,
   error = "",
   routeError = "",
@@ -71,14 +72,33 @@ export function ImprovementThreads({
   const [openedThread, setOpenedThread] = useState<ImprovementThread | null>(null)
   const [draft, setDraft] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const [resolvingAll, setResolvingAll] = useState(false)
+  const [filter, setFilter] = useState("active")
+  const [noteSelection, setNoteSelection] = useState<{
+    identity: string
+    open: boolean
+    filter: string
+    notes: ImprovementThread[]
+  }>({ identity, open, filter, notes: [] })
+  const [selectedAction, setSelectedAction] = useState<"fix" | "resolve" | "delete" | null>(null)
+  const resolving = useRef(false)
+  const resolutionToken = useRef({})
+  const busy = saving || resolvingAll || selectedAction !== null
+  useLayoutEffect(() => {
+    resolutionToken.current = {}
+    return () => {
+      resolutionToken.current = {}
+    }
+  }, [identity])
   const [discarding, setDiscarding] = useState(false)
   const [deleting, setDeleting] = useState<ImprovementThread | null>(null)
+  const [deletingAll, setDeletingAll] = useState<ImprovementThread[] | null>(null)
+  const deleteAllButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
-    onInteractionChange?.(selected !== null || deleting !== null)
-  }, [selected, deleting, onInteractionChange])
+    onInteractionChange?.(selected !== null || deleting !== null || deletingAll !== null)
+  }, [selected, deleting, deletingAll, onInteractionChange])
   const [openedIdentity, setOpenedIdentity] = useState(identity)
   const [message, setMessage] = useState("")
-  const [filter, setFilter] = useState("active")
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [slot] = useState(() => document.querySelector("#canvas-improvement-controls"))
   const trigger = useRef<HTMLButtonElement>(null)
@@ -89,7 +109,8 @@ export function ImprovementThreads({
   const returnTo = useRef<number | null>(null)
   const closingSidebar = useRef(false)
   const currentThread = threads.find((item) => item.id === selected)
-  const changedIdentity = (selected !== null || deleting !== null) && identity !== openedIdentity
+  const changedIdentity =
+    (selected !== null || deleting !== null || deletingAll !== null) && identity !== openedIdentity
   const thread = identity !== openedIdentity ? openedThread : (currentThread ?? openedThread)
   const removed = selected !== null && !currentThread
   const deletionRemoved = deleting !== null && !threads.some((item) => item.id === deleting.id)
@@ -117,6 +138,22 @@ export function ImprovementThreads({
         ? item.status === "ready"
         : item.status !== "resolved",
   )
+  const sameSelection =
+    noteSelection.identity === identity &&
+    noteSelection.open === open &&
+    noteSelection.filter === filter
+  const checkedNotes = new Map(
+    sameSelection ? noteSelection.notes.map((note) => [note.id, note]) : [],
+  )
+  const selectedNotes = visible.flatMap((note) => {
+    const checked = checkedNotes.get(note.id)
+    return checked?.status === note.status ? [checked] : []
+  })
+  if (!sameSelection || selectedNotes.length !== noteSelection.notes.length)
+    setNoteSelection({ identity, open, filter, notes: selectedNotes })
+  const selectedOpen = selectedNotes.filter((note) => note.status === "open")
+  const selectedReady = selectedNotes.filter((note) => note.status === "ready")
+  const readyCount = threads.filter((item) => item.status === "ready").length
 
   useLayoutEffect(() => {
     if (selected !== null) {
@@ -162,7 +199,7 @@ export function ImprovementThreads({
   useEffect(() => {
     if (selected === null) return
     function dismiss() {
-      if (document.querySelector('[role="menu"]') || deleting) return
+      if (document.querySelector('[role="menu"]') || deleting || deletingAll) return
       if (discarding) {
         closingSidebar.current = false
         setDiscarding(false)
@@ -185,7 +222,7 @@ export function ImprovementThreads({
       document.removeEventListener("keydown", escape)
       window.removeEventListener("replica:review-dismiss", dismiss)
     }
-  }, [selected, discarding, deleting, requestClose])
+  }, [selected, discarding, deleting, deletingAll, requestClose])
 
   function show(id: number, element: HTMLElement) {
     if (draft.trim() || discarding) return
@@ -223,6 +260,82 @@ export function ImprovementThreads({
       return
     const returnFocus = opener.current
     if ((await onResolve(item)) && !returnFocus?.isConnected) fallbackFocus.current?.focus()
+  }
+
+  async function resolveAll() {
+    if (busy || resolving.current || draft.trim() || discarding || changedIdentity) return
+    const ready = threads.filter((item) => item.status === "ready")
+    if (!ready.length) return
+    const targetToken = resolutionToken.current
+    resolving.current = true
+    setResolvingAll(true)
+    try {
+      for (const item of ready) {
+        if (resolutionToken.current !== targetToken || !(await onResolve(item))) break
+      }
+    } finally {
+      resolving.current = false
+      setResolvingAll(false)
+    }
+  }
+
+  async function fixSelected() {
+    if (
+      !onFixSelected ||
+      !selectedOpen.length ||
+      busy ||
+      draft.trim() ||
+      discarding ||
+      changedIdentity
+    )
+      return
+    const fixing = selectedOpen
+    setSelectedAction("fix")
+    try {
+      if (await onFixSelected(fixing))
+        setNoteSelection((selection) => ({
+          ...selection,
+          notes: selection.notes.filter((note) => !fixing.includes(note)),
+        }))
+    } finally {
+      setSelectedAction(null)
+    }
+  }
+
+  async function resolveSelected() {
+    if (!selectedReady.length || busy || draft.trim() || discarding || changedIdentity) return
+    const resolvingNotes = selectedReady
+    const targetToken = resolutionToken.current
+    setSelectedAction("resolve")
+    try {
+      for (const item of resolvingNotes) {
+        if (resolutionToken.current !== targetToken || !(await onResolve(item))) break
+        setNoteSelection((selection) => ({
+          ...selection,
+          notes: selection.notes.filter((note) => note !== item),
+        }))
+      }
+    } finally {
+      setSelectedAction(null)
+    }
+  }
+
+  async function deleteAll() {
+    if (!deletingAll || busy || changedIdentity) return
+    const targetToken = resolutionToken.current
+    setSelectedAction("delete")
+    try {
+      // Each deletion keeps the revision captured when the dialog opened.
+      for (const item of deletingAll) {
+        if (!threads.some((current) => current.id === item.id)) continue
+        if (resolutionToken.current !== targetToken || !(await onDelete(item))) return
+        if (selected === item.id) leave()
+      }
+      opener.current = fallbackFocus.current
+      setDeletingAll(null)
+    } finally {
+      setSelectedAction(null)
+    }
   }
 
   async function retryFromMenu(item: ImprovementThread) {
@@ -349,6 +462,68 @@ export function ImprovementThreads({
                 </span>
               </Button>
             ) : null}
+            {filter === "active" ? (
+              selectedNotes.length ? null : (
+                <ActionMenu
+                  selectionVariant="none"
+                  size="small"
+                  menuAlignment="end"
+                  disabled={Boolean(draft.trim()) || discarding}
+                >
+                  <ActionMenu.IconButton
+                    icon={KebabHorizontalIcon}
+                    aria-label={copy.moreActions}
+                    variant="secondary"
+                  />
+                  <ActionMenu.Overlay aria-label={copy.moreActions}>
+                    <ActionMenu.Item
+                      value="resolve-ready"
+                      className="thread-sample__menu-item"
+                      disabled={busy || changedIdentity || !readyCount}
+                      leadingVisual={<CheckCircleIcon size={16} />}
+                      onClick={() => {
+                        void resolveAll()
+                      }}
+                    >
+                      {copy.resolveReady(readyCount)}
+                    </ActionMenu.Item>
+                  </ActionMenu.Overlay>
+                </ActionMenu>
+              )
+            ) : filter === "ready" ? (
+              <Button
+                size="small"
+                variant="secondary"
+                disabled={
+                  !visible.length || Boolean(draft.trim()) || discarding || busy || changedIdentity
+                }
+                aria-busy={resolvingAll}
+                onClick={() => {
+                  void resolveAll()
+                }}
+              >
+                {copy.resolveAll}
+              </Button>
+            ) : (
+              <Button
+                ref={deleteAllButton}
+                size="small"
+                variant="secondary"
+                className="thread-sample__delete"
+                leadingVisual={<TrashIcon size={16} />}
+                disabled={
+                  !visible.length || Boolean(draft.trim()) || discarding || busy || changedIdentity
+                }
+                onClick={() => {
+                  if (!visible.length || busy || draft.trim() || discarding) return
+                  opener.current = deleteAllButton.current
+                  setOpenedIdentity(identity)
+                  setDeletingAll(visible)
+                }}
+              >
+                {copy.deleteAll}
+              </Button>
+            )}
           </div>
         </div>
         {thread && surface
@@ -504,11 +679,32 @@ export function ImprovementThreads({
           {visible.length === 0 ? <p className="thread-sample__empty">{copy.empty}</p> : null}
           {visible.map((item) => {
             const count = item.messages.filter((entry) => entry.role === "author").length
+            const isSelected = checkedNotes.get(item.id)?.status === item.status
             return (
               <article
-                className={`review-comment-row thread-sample__card${item.status === "resolved" ? " thread-sample__card--resolved" : ""}`}
+                className={`review-comment-row thread-sample__card${item.status === "resolved" ? " thread-sample__card--resolved" : ""}${isSelected ? " review-comment-row--selected" : ""}`}
                 key={item.id}
               >
+                {filter === "active" && (item.status === "open" || item.status === "ready") ? (
+                  <span className="thread-sample__select" data-selecting={selectedNotes.length > 0}>
+                    <span className="thread-sample__checkbox">
+                      <Checkbox
+                        aria-label={copy.select(item.body)}
+                        checked={isSelected}
+                        disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
+                        onChange={(event) => {
+                          const checked = event.target.checked
+                          setNoteSelection((selection) => ({
+                            ...selection,
+                            notes: checked
+                              ? [...selection.notes, item]
+                              : selection.notes.filter((note) => note.id !== item.id),
+                          }))
+                        }}
+                      />
+                    </span>
+                  </span>
+                ) : null}
                 <button
                   ref={(element) => {
                     if (element) cardButtons.current.set(item.id, element)
@@ -612,6 +808,58 @@ export function ImprovementThreads({
             )
           })}
         </div>
+        {selectedNotes.length > 0 && filter === "active" ? (
+          <section className="thread-sample__selection" aria-label={copy.selection}>
+            <div className="thread-sample__selection-summary">
+              <span role="status">{copy.selected(selectedNotes.length)}</span>{" "}
+              <span className="thread-sample__clear-group">
+                (
+                <button
+                  type="button"
+                  className="thread-sample__clear-selection"
+                  onClick={() => setNoteSelection((selection) => ({ ...selection, notes: [] }))}
+                >
+                  {copy.clearSelection}
+                </button>
+                )
+              </span>
+            </div>
+            <div className="thread-sample__selection-actions">
+              {onFixSelected && selectedOpen.length > 0 ? (
+                <Button
+                  size="small"
+                  variant="primary"
+                  disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
+                  aria-busy={selectedAction === "fix"}
+                  onClick={() => {
+                    void fixSelected()
+                  }}
+                >
+                  <span className="thread-sample__fix-label">
+                    {copy.fixSelected}
+                    <HubCounter>{selectedOpen.length}</HubCounter>
+                  </span>
+                </Button>
+              ) : null}
+              {selectedReady.length > 0 ? (
+                <Button
+                  size="small"
+                  variant="secondary"
+                  disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
+                  aria-busy={selectedAction === "resolve"}
+                  onClick={() => {
+                    void resolveSelected()
+                  }}
+                >
+                  <span className="thread-sample__fix-label">
+                    {copy.markResolved}
+                    <HubCounter>{selectedReady.length}</HubCounter>
+                  </span>
+                </Button>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
       </HubSidebar>
       <div
         ref={setSurface}
@@ -693,6 +941,51 @@ export function ImprovementThreads({
               }}
             >
               {copy.delete}
+            </Button>
+          </div>
+        </CanvasDialog>
+      ) : null}
+      {deletingAll ? (
+        <CanvasDialog
+          title={copy.deleteAllTitle}
+          closeLabel={copy.comments.cancelEditLabel}
+          onClose={() => {
+            // Deletions already started cannot be undone, so the run finishes or stops first.
+            if (selectedAction !== "delete") setDeletingAll(null)
+          }}
+          returnFocusRef={opener}
+        >
+          {changedIdentity ? (
+            <p role="alert" className="thread-sample__error">
+              {copy.changedIdentity}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="thread-sample__error">
+              {error}
+            </p>
+          ) : null}
+          <p>{copy.deleteAllBody(deletingAll.length)}</p>
+          <div className="thread-sample__delete-actions">
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={selectedAction === "delete"}
+              onClick={() => setDeletingAll(null)}
+            >
+              {copy.comments.cancelEditLabel}
+            </Button>
+            <Button
+              size="small"
+              variant="primary"
+              className="thread-sample__delete-confirm"
+              disabled={busy || changedIdentity}
+              aria-busy={selectedAction === "delete"}
+              onClick={() => {
+                void deleteAll()
+              }}
+            >
+              {copy.deleteAll}
             </Button>
           </div>
         </CanvasDialog>
