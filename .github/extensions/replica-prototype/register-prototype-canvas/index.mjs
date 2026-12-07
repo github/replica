@@ -1031,7 +1031,7 @@ export async function registerPrototypeCanvas(
               throw failure
             }
           }
-          let rejectedSavedConnection = false
+          let rejectedSavedConnection = null
           if (restoringConnection && input.prototypeUrl) {
             const repository =
               suppliedInput.repository ??
@@ -1039,15 +1039,17 @@ export async function registerPrototypeCanvas(
             if (repository !== undefined) shellInput = { ...suppliedInput, repository }
             const origin = new URL(input.prototypeUrl).origin
             let matches = false
+            let scanFailed = false
             try {
               const result = await discover(contextOptions.repositoryPath)
               matches = result.servers.some(({ url }) => URL.parse(url)?.origin === origin)
             } catch {
+              scanFailed = true
               console.error("Could not verify the saved prototype server.")
             }
             if (!matches) {
               input = shellInput
-              rejectedSavedConnection = true
+              rejectedSavedConnection = { origin, scanFailed }
             }
           }
           if (restoringConnection) {
@@ -1129,7 +1131,11 @@ export async function registerPrototypeCanvas(
           try {
             if (restoringConnection && entry.kind === "missing")
               entry.input = input.prototypeUrl ? shellInput : input
-            if (rejectedSavedConnection) entry.rejectSavedConnection()
+            if (rejectedSavedConnection)
+              entry.rejectSavedConnection(
+                rejectedSavedConnection.origin,
+                rejectedSavedConnection.scanFailed,
+              )
             if (input.prototypeUrl) {
               await activatePrototype(entry, input, false, restoringConnection)
             }

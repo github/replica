@@ -17,8 +17,12 @@ const CONNECT_ERROR =
   "Could not connect to that server. Make sure it is running, then scan again or choose another server."
 const DISCONNECTED_MESSAGE =
   "Prototype server unavailable. Start it again or choose another server."
-const UNVERIFIED_SAVED_MESSAGE =
-  "Could not verify that the saved preview belongs to this checkout. Choose a server or start one here."
+function savedPreviewMissingMessage(origin: string, scanFailed: boolean) {
+  // A failed scan says nothing about whether the preview is still running.
+  return scanFailed
+    ? `Could not check whether the previous preview at ${origin} is still running. Scan again, or open its address in the canvas.`
+    : `The previous preview at ${origin} isn't running in this checkout anymore. Start it again or choose another server.`
+}
 
 export type MissingPrototypeServer = Awaited<ReturnType<typeof startMissingPrototypeServer>>
 export type MissingPrototypeServerOptions = {
@@ -38,6 +42,7 @@ export async function startMissingPrototypeServer({
   let scan: Promise<PrototypeServers> | undefined
   let prototypeUrl: string | null = null
   let message = ""
+  let savedPreviewMissing = false
   function status() {
     return {
       message,
@@ -131,7 +136,7 @@ export async function startMissingPrototypeServer({
           JSON.stringify({
             servers: result.servers.map(({ url, command, pid }) => ({ url, command, pid })),
             warnings: [
-              ...(message === UNVERIFIED_SAVED_MESSAGE ? [message] : []),
+              ...(savedPreviewMissing ? [message] : []),
               ...result.warnings.map(publicWarning),
             ],
             ...(devServer
@@ -193,15 +198,18 @@ export async function startMissingPrototypeServer({
     },
     connect(url: string) {
       prototypeUrl = url
+      savedPreviewMissing = false
       message = ""
     },
     disconnect() {
       prototypeUrl = null
+      savedPreviewMissing = false
       message = DISCONNECTED_MESSAGE
     },
-    rejectSavedConnection() {
+    rejectSavedConnection(origin: string, scanFailed = false) {
       prototypeUrl = null
-      message = UNVERIFIED_SAVED_MESSAGE
+      savedPreviewMissing = true
+      message = savedPreviewMissingMessage(origin, scanFailed)
     },
     close: () => closeServer(server),
   }

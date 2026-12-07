@@ -10,6 +10,7 @@ export async function discoverPrototypeServers(repositoryPath, options = {}) {
   const root = await realpath(repositoryPath)
   const { registrations, warnings } = await discoverRegisteredPrototypeServers(root, request)
   const candidates = new Map(registrations.map(({ server }) => [server.url, server]))
+  const registered = new Set(candidates.keys())
   if ((options.platform ?? process.platform) !== "win32") {
     const unix = await discoverUnixListeners(root, options.runCommand || runCommand)
     if ("error" in unix) {
@@ -47,6 +48,8 @@ export async function discoverPrototypeServers(repositoryPath, options = {}) {
   const servers = []
   await Promise.all(
     [...candidates.values()].map(async (candidate) => {
+      // Unregistered listeners include helpers like language and agent servers; only pages matter.
+      const report = registered.has(candidate.url)
       try {
         const response = await request(candidate.url, {
           signal: AbortSignal.timeout(2000),
@@ -55,11 +58,13 @@ export async function discoverPrototypeServers(repositoryPath, options = {}) {
         })
         await response.body?.cancel()
         if (!response.ok || !/\btext\/html\b/i.test(response.headers.get("content-type") || "")) {
-          warnings.push(`${candidate.url} did not return an HTML page (HTTP ${response.status}).`)
+          if (report)
+            warnings.push(`${candidate.url} did not return an HTML page (HTTP ${response.status}).`)
           return
         }
         servers.push(candidate)
       } catch (error) {
+        if (!report) return
         warnings.push(
           `${candidate.url} could not be checked: ${error instanceof Error ? error.message : String(error)}`,
         )

@@ -2109,7 +2109,10 @@ esac
           headers: shell.headers,
         })
         assert.equal(available.status, 200)
-        assert.match((await available.json()).warnings.join(" "), /saved preview.*checkout/i)
+        assert.match(
+          (await available.json()).warnings.join(" "),
+          /previous preview at http:\/\/\S+ isn.t running in this checkout anymore/,
+        )
 
         const authorized = await restored.open({ ...restoreContext, input: replacement })
         assert.equal(authorized.status, "Prototype connected")
@@ -2189,7 +2192,11 @@ esac
         assert.deepEqual(checkedUrls, [])
         const status = await fetch(new URL("/api/server/status", opened.url), { headers })
         assert.equal(status.status, 200)
-        assert.match((await status.json()).message, /saved preview.*checkout/i)
+        // A failed scan can't tell whether the saved preview stopped.
+        assert.match(
+          (await status.json()).message,
+          /^Could not check whether the previous preview at http:\/\/127\.0\.0\.1:5173 is still running\. Scan again/,
+        )
         assert.equal((await connection.read()).prototypeUrl, prototypeUrl)
         const serversUrl = new URL("/api/servers", opened.url)
         const scanFailure = await fetch(serversUrl, { headers })
