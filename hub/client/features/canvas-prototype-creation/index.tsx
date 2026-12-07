@@ -22,11 +22,17 @@ export function CanvasPrototypeCreation({
   const headingId = useId()
   const detailsId = useId()
   const sending = useRef(false)
+  const detailsOpener = useRef<HTMLButtonElement>(null)
   const [brief, setBrief] = useState("")
   const [templateId, setTemplateId] = useState("default")
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [details, setDetails] = useState({ change: "", audience: "", outcome: "" })
   const data = catalog.kind === "ready" ? catalog.data : null
+  // After a catalog refresh, a removed template falls back without losing the brief or details.
+  const selectedTemplateId = data?.templates.some((template) => template.id === templateId)
+    ? templateId
+    : ((data?.templates.find((template) => template.id === "default") ?? data?.templates[0])?.id ??
+      templateId)
   const labels = data?.copy
 
   return (
@@ -62,7 +68,7 @@ export function CanvasPrototypeCreation({
             event.preventDefault()
             if (sending.current || busy || !brief.trim()) return
             sending.current = true
-            void onSubmit({ brief, templateId, details }).finally(() => {
+            void onSubmit({ brief, templateId: selectedTemplateId, details }).finally(() => {
               sending.current = false
             })
           }}
@@ -81,10 +87,11 @@ export function CanvasPrototypeCreation({
               addDetails={detailsOpen ? labels.editDetails : labels.addDetails}
               hasSavedDetails={Object.values(details).some((value) => value.trim())}
               onAddDetails={() => setDetailsOpen(!detailsOpen)}
+              addDetailsButtonRef={detailsOpener}
               templatePicker={
                 <TemplatePicker
                   templates={data.templates}
-                  selectedId={templateId}
+                  selectedId={selectedTemplateId}
                   onChange={(id) => {
                     setTemplateId(id)
                     onChange()
@@ -121,7 +128,14 @@ export function CanvasPrototypeCreation({
                     />
                   </label>
                 ))}
-                <Button type="button" size="small" onClick={() => setDetailsOpen(false)}>
+                <Button
+                  type="button"
+                  size="small"
+                  onClick={() => {
+                    setDetailsOpen(false)
+                    detailsOpener.current?.focus()
+                  }}
+                >
                   {labels.closeDetails}
                 </Button>
               </section>

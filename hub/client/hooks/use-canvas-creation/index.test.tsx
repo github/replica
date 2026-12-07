@@ -92,4 +92,38 @@ describe("useCanvasCreation()", () => {
       expect(result.current.busy).toBe(false)
     },
   )
+
+  it.each([200, 409])(
+    "clears a completed submission result with status %s when the Hub changes",
+    async (status) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_path: string, options?: RequestInit) =>
+          Promise.resolve(
+            options?.method === "POST"
+              ? Response.json(status === 200 ? { requested: true } : { error: "Access denied" }, {
+                  status,
+                })
+              : Response.json(creationCatalog),
+          ),
+        ),
+      )
+      const { result, rerender } = renderHook((hub: HubStatus) => useCanvasCreation("local", hub), {
+        initialProps: connected,
+      })
+      await waitFor(() => expect(result.current.catalog.kind).toBe("ready"))
+      await act(() =>
+        result.current.onSubmit({
+          brief: "Help pet owners book a stay.",
+          templateId: "default",
+          details: { change: "", audience: "", outcome: "" },
+        }),
+      )
+      expect(result.current.sent || Boolean(result.current.error)).toBe(true)
+      rerender({ ...connected, hubOrigin: "https://new.example.com" })
+      await waitFor(() => expect(result.current.catalog.kind).toBe("ready"))
+      expect(result.current.sent).toBe(false)
+      expect(result.current.error).toBe("")
+    },
+  )
 })

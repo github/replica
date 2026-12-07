@@ -16,6 +16,13 @@ export function useCanvasCreation(token: string, status: HubStatus | null) {
   const connected = status?.state === "connected" || status?.state === "undiscovered"
   const identity = `${token}:${status?.hubOrigin}:${status?.repository}:${status?.branch}`
   const currentIdentity = useRef(identity)
+  const [feedbackIdentity, setFeedbackIdentity] = useState(identity)
+  // A new Hub or checkout must not show the previous checkout's submission result.
+  if (feedbackIdentity !== identity) {
+    setFeedbackIdentity(identity)
+    setSent(false)
+    setError("")
+  }
   const state = status?.state
   const message = status?.message
 

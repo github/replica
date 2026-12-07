@@ -39,6 +39,53 @@ describe("CanvasPrototypeCreation()", () => {
     })
   })
 
+  it("falls back from a removed template and returns focus when details close", () => {
+    const submit = vi.fn(() => Promise.resolve())
+    const team = { id: "team", name: "Team page", route: "/team" }
+    const props = {
+      busy: false,
+      sent: false,
+      error: "",
+      onSubmit: submit,
+      onChange: () => {},
+      onRetry: () => {},
+      onConnect: () => {},
+    }
+    const view = render(
+      <CanvasPrototypeCreation
+        {...props}
+        catalog={{
+          kind: "ready",
+          data: { ...creationCatalog, templates: [...creationCatalog.templates, team] },
+        }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    fireEvent.change(screen.getByRole("textbox", { name: creationCatalog.copy.heading }), {
+      target: { value: "Keep this brief." },
+    })
+    const label = creationCatalog.copy.templateLabel
+    fireEvent.click(screen.getByRole("button", { name: `${label}: Default` }))
+    fireEvent.click(screen.getByRole("option", { name: `${team.name} ${team.route}` }))
+    expect(screen.getByRole("button", { name: `${label}: ${team.name}` })).toBeInTheDocument()
+    const opener = screen.getByRole("button", { name: "Add details" })
+    fireEvent.click(opener)
+    fireEvent.click(screen.getByRole("button", { name: creationCatalog.copy.closeDetails }))
+    expect(screen.getByRole("button", { name: "Add details" })).toHaveFocus()
+
+    view.rerender(
+      <CanvasPrototypeCreation {...props} catalog={{ kind: "ready", data: creationCatalog }} />,
+    )
+    expect(screen.getByRole("textbox", { name: creationCatalog.copy.heading })).toHaveValue(
+      "Keep this brief.",
+    )
+    expect(screen.getByRole("button", { name: `${label}: Default` })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Create prototype" }))
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ brief: "Keep this brief.", templateId: "default" }),
+    )
+  })
+
   it("distinguishes no connection, empty catalog and catalog failure while keeping recovery available", () => {
     const connect = vi.fn()
     const retry = vi.fn()
