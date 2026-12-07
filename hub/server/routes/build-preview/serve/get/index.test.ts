@@ -18,7 +18,7 @@ import { extractDistPackage } from "../../../../domains/build-artifacts/extract-
 import { createPreviewSession } from "../../../../domains/build-preview/create-preview-session"
 import { createSharePreviewSession } from "../../../../domains/public-sharing/create-share-preview-session"
 import { createZipArchive } from "../../../../test/create-zip-archive"
-import type { BuildPreviewRouteDependencies } from "../../types"
+import type { BuildPreviewAuthorization, BuildPreviewRouteDependencies } from "../../types"
 import { get } from "."
 
 interface RouteResponse {
@@ -90,9 +90,9 @@ async function withServeRoute(
     readAvailableShareLink: Mock<
       NonNullable<BuildPreviewRouteDependencies["readAvailableShareLink"]>
     >
-    restoreSession: Mock<NonNullable<BuildPreviewRouteDependencies["restoreSession"]>>
     shareCookie: string
     templateCookie: string
+    authorize: Mock<BuildPreviewAuthorization>
   }) => Promise<void>,
   observeResponse?: (response: ServerResponse, requestPath: string) => void,
 ) {
@@ -112,9 +112,7 @@ async function withServeRoute(
       expiresAt: new Date(Date.now() + 60 * 60_000),
       startPage: "/",
     })
-  const restoreSession = vi
-    .fn<NonNullable<BuildPreviewRouteDependencies["restoreSession"]>>()
-    .mockResolvedValue({ userId: randomUUID() })
+  const authorize = vi.fn<BuildPreviewAuthorization>().mockResolvedValue(true)
   const dependencies: BuildPreviewRouteDependencies = {
     applicationOrigin: "https://hub.example.com",
     previewBaseOrigin: `http://preview.localhost:${port}`,
@@ -132,20 +130,16 @@ async function withServeRoute(
       buildId,
       startPage: "/",
       artifactPath: "dist/index.html",
-      templateRepository: { id: randomUUID(), local: true },
+      repository: { id: randomUUID(), local: true },
     }),
     findArtifact,
     readAvailableShareLink,
-    restoreSession,
   }
   app.use((request, response, next) => {
     observeResponse?.(response, request.path)
     next()
   })
-  app.get(
-    "/{*path}",
-    get(dependencies, () => Promise.resolve(true)),
-  )
+  app.get("/{*path}", get(dependencies, authorize))
   function handleError(
     error: unknown,
     _request: Parameters<ErrorRequestHandler>[1],
@@ -189,9 +183,9 @@ async function withServeRoute(
       findArtifact,
       read,
       readAvailableShareLink,
-      restoreSession,
       shareCookie: `__Host-replica_share_preview=${encodeURIComponent(shareSession)}`,
       templateCookie: `__Host-replica_preview=${encodeURIComponent(templateSession)}`,
+      authorize,
     })
   } finally {
     await new Promise<void>((resolve, reject) => {
@@ -208,6 +202,24 @@ function requestHeaders(buildId: string, origin: string, cookie: string) {
 }
 
 describe("get()", () => {
+  it("does not serve a private target whose repository metadata is missing", async () => {
+    await withServeRoute(async ({ origin, buildId, cookie, dependencies, read }) => {
+      const target = {
+        buildId,
+        startPage: "/",
+        artifactPath: "dist/index.html",
+        repository: { id: randomUUID(), local: false },
+      }
+      Reflect.deleteProperty(target, "repository")
+      vi.spyOn(dependencies, "findTargetById").mockResolvedValue(target)
+
+      const response = await request(origin, "/index.html", requestHeaders(buildId, origin, cookie))
+
+      expect(response.status).toBe(404)
+      expect(read).not.toHaveBeenCalled()
+    })
+  })
+
   it("keeps a preview session isolated to its Build origin", async () => {
     await withServeRoute(async ({ origin, cookie, findArtifact }) => {
       const response = await request(
@@ -277,58 +289,56 @@ describe("get()", () => {
   })
 
   it("serves revalidated assets and both named screenshots with path-derived content types", async () => {
-    await withServeRoute(
-      async ({ origin, buildId, cookie, findArtifact, read, restoreSession }) => {
-        findArtifact.mockImplementation((_buildId, path) =>
-          Promise.resolve({
-            storageKey: path,
-            byteLength: 2,
-          }),
-        )
-        read.mockResolvedValue({
-          status: "ok",
-          bytes: Uint8Array.of(7, 8),
-        })
-        const headers = requestHeaders(buildId, origin, cookie)
+    await withServeRoute(async ({ origin, buildId, cookie, findArtifact, read, authorize }) => {
+      findArtifact.mockImplementation((_buildId, path) =>
+        Promise.resolve({
+          storageKey: path,
+          byteLength: 2,
+        }),
+      )
+      read.mockResolvedValue({
+        status: "ok",
+        bytes: Uint8Array.of(7, 8),
+      })
+      const headers = requestHeaders(buildId, origin, cookie)
 
-        const asset = await request(origin, "/assets/app.css", headers)
-        const desktop = await request(origin, "/__replica/screenshots/desktop.png", headers)
-        const narrow = await request(origin, "/__replica/screenshots/narrow.png", headers)
+      const asset = await request(origin, "/assets/app.css", headers)
+      const desktop = await request(origin, "/__replica/screenshots/desktop.png", headers)
+      const narrow = await request(origin, "/__replica/screenshots/narrow.png", headers)
 
-        expect(findArtifact).toHaveBeenNthCalledWith(1, buildId, "dist/assets/app.css")
-        expect(findArtifact).toHaveBeenNthCalledWith(2, buildId, "screenshots/desktop.png")
-        expect(findArtifact).toHaveBeenNthCalledWith(3, buildId, "screenshots/narrow.png")
-        expect(asset.headers["content-type"]).toBe("text/css; charset=utf-8")
-        expect(desktop.headers["content-type"]).toBe("image/png")
-        expect(narrow.headers["content-type"]).toBe("image/png")
-        for (const response of [asset, desktop, narrow]) {
-          expect(response.status).toBe(200)
-          expect(response.headers["cache-control"]).toBe("private, no-cache")
-          expect(response.body).toEqual(Buffer.from([7, 8]))
-        }
-        expect(asset.headers["cross-origin-resource-policy"]).toBe("same-origin")
-        expect(desktop.headers["cross-origin-resource-policy"]).toBe("cross-origin")
+      expect(findArtifact).toHaveBeenNthCalledWith(1, buildId, "dist/assets/app.css")
+      expect(findArtifact).toHaveBeenNthCalledWith(2, buildId, "screenshots/desktop.png")
+      expect(findArtifact).toHaveBeenNthCalledWith(3, buildId, "screenshots/narrow.png")
+      expect(asset.headers["content-type"]).toBe("text/css; charset=utf-8")
+      expect(desktop.headers["content-type"]).toBe("image/png")
+      expect(narrow.headers["content-type"]).toBe("image/png")
+      for (const response of [asset, desktop, narrow]) {
+        expect(response.status).toBe(200)
+        expect(response.headers["cache-control"]).toBe("private, no-cache")
+        expect(response.body).toEqual(Buffer.from([7, 8]))
+      }
+      expect(asset.headers["cross-origin-resource-policy"]).toBe("same-origin")
+      expect(desktop.headers["cross-origin-resource-policy"]).toBe("cross-origin")
 
-        // Each revalidation still checks the viewer's authority, but answers 304 from artifact
-        // metadata without reading or reserving the file again.
-        read.mockClear()
-        const revalidated = await request(origin, "/assets/app.css", {
-          ...headers,
-          "if-none-match": asset.headers.etag!,
-        })
-        expect(revalidated.status).toBe(304)
-        expect(revalidated.headers.etag).toBe(asset.headers.etag)
-        expect(revalidated.body.byteLength).toBe(0)
-        expect(read).not.toHaveBeenCalled()
-        restoreSession.mockResolvedValueOnce(null)
-        const revoked = await request(origin, "/assets/app.css", {
-          ...headers,
-          "if-none-match": asset.headers.etag!,
-        })
-        expect(revoked.status).toBe(404)
-        expect(narrow.headers["cross-origin-resource-policy"]).toBe("cross-origin")
-      },
-    )
+      // Each revalidation still checks the viewer's authority, but answers 304 from artifact
+      // metadata without reading or reserving the file again.
+      read.mockClear()
+      const revalidated = await request(origin, "/assets/app.css", {
+        ...headers,
+        "if-none-match": asset.headers.etag!,
+      })
+      expect(revalidated.status).toBe(304)
+      expect(revalidated.headers.etag).toBe(asset.headers.etag)
+      expect(revalidated.body.byteLength).toBe(0)
+      expect(read).not.toHaveBeenCalled()
+      authorize.mockResolvedValueOnce(false)
+      const revoked = await request(origin, "/assets/app.css", {
+        ...headers,
+        "if-none-match": asset.headers.etag!,
+      })
+      expect(revoked.status).toBe(404)
+      expect(narrow.headers["cross-origin-resource-policy"]).toBe("cross-origin")
+    })
   })
 
   it("serves a packaged 100 MiB asset through ZIP import and immutable Azure artifact storage", async () => {
@@ -566,7 +576,7 @@ describe("get()", () => {
       const proceed = deferred<void>()
       const disconnected = deferred<void>()
       await withServeRoute(
-        async ({ origin, buildId, cookie, findArtifact, read, restoreSession }) => {
+        async ({ origin, buildId, cookie, findArtifact, read, authorize }) => {
           findArtifact.mockResolvedValue({
             storageKey: "asset-key",
             byteLength: 100 * 1024 * 1024,
@@ -580,13 +590,11 @@ describe("get()", () => {
             })
           }
           if (pendingOperation === "authorization recheck") {
-            restoreSession
-              .mockResolvedValueOnce({ userId: randomUUID() })
-              .mockImplementationOnce(async () => {
-                pendingStarted.resolve()
-                await proceed.promise
-                return { userId: randomUUID() }
-              })
+            authorize.mockResolvedValueOnce(true).mockImplementationOnce(async () => {
+              pendingStarted.resolve()
+              await proceed.promise
+              return true
+            })
           }
           const headers = requestHeaders(buildId, origin, cookie)
           const abort = new AbortController()
@@ -652,25 +660,30 @@ describe("get()", () => {
   })
 
   it.each(BRIDGE_PATHS)("serves %s to a private preview with review and Controls", async (path) => {
-    await withServeRoute(async ({ origin, buildId, cookie, dependencies, findArtifact, read }) => {
-      const response = await request(origin, path, requestHeaders(buildId, origin, cookie))
+    await withServeRoute(
+      async ({ origin, buildId, cookie, dependencies, findArtifact, read, authorize }) => {
+        const response = await request(origin, path, requestHeaders(buildId, origin, cookie))
 
-      expect(response.status).toBe(200)
-      expect(response.headers["content-type"]).toMatch(/^text\/javascript/)
-      expect(response.headers["cache-control"]).toBe("private, no-store")
-      expect(response.body.toString()).toBe(
-        `globalThis.reviewBridge={origin:"https://hub.example.com",enabled:"true" !== "false"};\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge("https://hub.example.com");`,
-      )
-      expect(findArtifact).not.toHaveBeenCalled()
-      expect(read).not.toHaveBeenCalled()
-    })
+        expect(response.status).toBe(200)
+        expect(response.headers["content-type"]).toMatch(/^text\/javascript/)
+        expect(response.headers["cache-control"]).toBe("private, no-store")
+        expect(response.body.toString()).toBe(
+          `globalThis.reviewBridge={origin:"https://hub.example.com",enabled:"true" !== "false"};\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge("https://hub.example.com");`,
+        )
+        expect(findArtifact).not.toHaveBeenCalled()
+        expect(read).not.toHaveBeenCalled()
+        expect(authorize.mock.lastCall?.[0]).toBe("a".repeat(64))
+        expect(authorize.mock.lastCall?.[1].local).toBe(true)
+        expect(authorize.mock.lastCall?.[2]).toBe(false)
+      },
+    )
   })
 
   it.each(BRIDGE_PATHS)(
     "serves %s without review and without caching for public shares and templates",
     async (path) => {
       await withServeRoute(
-        async ({ origin, buildId, shareCookie, templateCookie, dependencies }) => {
+        async ({ origin, buildId, shareCookie, templateCookie, dependencies, authorize }) => {
           const browseSource = `globalThis.reviewBridge={origin:"https://hub.example.com",enabled:"false" !== "false"};\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge("https://hub.example.com");`
           for (const cookie of [shareCookie, templateCookie]) {
             const response = await request(origin, path, requestHeaders(buildId, origin, cookie))
@@ -678,6 +691,9 @@ describe("get()", () => {
             expect(response.headers["cache-control"]).toBe("private, no-store")
             expect(response.body.toString()).toBe(browseSource)
           }
+          expect(authorize.mock.lastCall?.[0]).toBe("b".repeat(64))
+          expect(authorize.mock.lastCall?.[1].local).toBe(true)
+          expect(authorize.mock.lastCall?.[2]).toBe(true)
         },
       )
     },
@@ -685,8 +701,8 @@ describe("get()", () => {
 
   it.each(BRIDGE_PATHS)("denies %s without live preview authority", async (path) => {
     await withServeRoute(
-      async ({ origin, buildId, cookie, shareCookie, restoreSession, readAvailableShareLink }) => {
-        restoreSession.mockResolvedValue(null)
+      async ({ origin, buildId, cookie, shareCookie, authorize, readAvailableShareLink }) => {
+        authorize.mockResolvedValue(false)
         readAvailableShareLink.mockResolvedValue(null)
 
         for (const sessionCookie of ["", cookie, shareCookie]) {
@@ -726,19 +742,19 @@ describe("get()", () => {
     )
   })
 
-  it("falls back to a public session when a valid private cookie lost live authority", async () => {
+  it("falls back to a public session when a valid private cookie lost authority", async () => {
     await withServeRoute(
       async ({
         origin,
         buildId,
         cookie,
         shareCookie,
-        restoreSession,
+        authorize,
         findArtifact,
         read,
         readAvailableShareLink,
       }) => {
-        restoreSession.mockResolvedValue(null)
+        authorize.mockResolvedValue(false)
         findArtifact.mockResolvedValue({
           storageKey: "asset-key",
           byteLength: 2,
@@ -794,9 +810,10 @@ describe("get()", () => {
     )
   })
 
-  it("rechecks private session and repository authority after reading artifact bytes", async () => {
-    await withServeRoute(
-      async ({ origin, buildId, cookie, restoreSession, findArtifact, read }) => {
+  it.each(["/asset.bin", "/__replica/screenshots/desktop.png"])(
+    "rechecks private session and repository authority after reading %s",
+    async (assetPath) => {
+      await withServeRoute(async ({ origin, buildId, cookie, authorize, findArtifact, read }) => {
         findArtifact.mockResolvedValue({
           storageKey: "asset-key",
           byteLength: 2,
@@ -805,19 +822,15 @@ describe("get()", () => {
           status: "ok",
           bytes: Uint8Array.of(7, 8),
         })
-        restoreSession.mockResolvedValueOnce({ userId: randomUUID() }).mockResolvedValueOnce(null)
+        authorize.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
 
-        const response = await request(
-          origin,
-          "/asset.bin",
-          requestHeaders(buildId, origin, cookie),
-        )
+        const response = await request(origin, assetPath, requestHeaders(buildId, origin, cookie))
 
         expect(response.status).toBe(404)
         expect(read).toHaveBeenCalledOnce()
-      },
-    )
-  })
+      })
+    },
+  )
 
   it.each(["not-found", "unavailable", "error"] as const)(
     "releases the source-byte reservation after storage returns %s",

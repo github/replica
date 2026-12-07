@@ -110,8 +110,8 @@ Preview access follows these steps:
 1. The browser requests the access URL on the Hub origin with its Hub session.
 2. Hub checks the live session again after locating the requested successful Build artifact.
 3. Hub issues a 30-second encrypted grant and redirects to that Build's wildcard preview origin.
-4. The preview origin exchanges the grant for a 15-minute, host-only, HTTP-only cookie. It is named `__Host-replica_preview`, marked `Secure`, and sent cross-site so the Hub frame can use it. Browsers accept these attributes from HTTPS origins and from `localhost` names over HTTP, the only preview origins Hub accepts.
-5. Preview files are read by opaque storage key. Hub session cookies and provider credentials never enter the Build origin.
+4. The preview origin checks the current Hub session and repository visibility before exchanging the grant for a 15-minute, host-only, HTTP-only cookie. It is named `__Host-replica_preview`, marked `Secure`, and sent cross-site so the Hub frame can use it. Browsers accept these attributes from HTTPS origins and from `localhost` names over HTTP, the only preview origins Hub accepts.
+5. Preview files are read by opaque storage key. Grant exchange and file serving recheck the session and repository visibility after asynchronous reads, so a surviving session for another repository does not preserve revoked access. Hub session cookies and provider credentials never enter the Build origin.
 
 `HUB_PREVIEW_ORIGIN` is the wildcard base. For example, `https://preview.example.net` serves one Build from `https://<build-uuid>.preview.example.net` while Hub runs on `https://hub.example.com`. Outside local development, the preview and Hub origins must use separate registrable domains so untrusted preview content cannot shadow Hub cookies through a parent domain. Operators must configure wildcard DNS and TLS. Local development uses `http://preview.localhost:3001`.
 

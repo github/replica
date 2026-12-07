@@ -116,22 +116,24 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
     publicSharing && (!publicSharing.hosted || publicSharing.publicShareOrigin),
   )
   if (preview) {
-    app.get("/__replica/authorize", handleBuildPreviewAuthorizeGet(preview))
+    async function authorizePreview(
+      digest: string,
+      repository: { id: string; local: boolean },
+      template: boolean,
+    ) {
+      const current = await authentication?.currentSession.restore(digest)
+      return Boolean(
+        current &&
+        product &&
+        (!template || canBrowseTemplates(current, repository.local)) &&
+        (await product.isRepositoryVisible(current, repository.id)),
+      )
+    }
+    app.get("/__replica/authorize", handleBuildPreviewAuthorizeGet(preview, authorizePreview))
     if (publicSharing) {
       app.get("/__replica/share/authorize", handleSharePreviewAuthorizeGet(preview, publicSharing))
     }
-    app.get(
-      "/{*path}",
-      handleBuildPreviewServeGet(preview, async (digest, repository) => {
-        const current = await authentication?.currentSession.restore(digest)
-        return Boolean(
-          current &&
-          product &&
-          canBrowseTemplates(current, repository.local) &&
-          (await product.isRepositoryVisible(current, repository.id)),
-        )
-      }),
-    )
+    app.get("/{*path}", handleBuildPreviewServeGet(preview, authorizePreview))
     // Every host under the preview base, including unknown names, serves only the preview routes
     // above, never Hub's API or pages.
     app.use((request, response, next) => {

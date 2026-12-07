@@ -135,7 +135,6 @@ async function withCatalog(
             previewBaseOrigin: "http://preview.localhost:3001",
             encryptionKey: randomBytes(32),
             bridgeSource: "",
-            restoreSession: restore,
             findTargetById: vi.fn().mockResolvedValue(null),
             findArtifact: vi.fn().mockResolvedValue(null),
             storage,
