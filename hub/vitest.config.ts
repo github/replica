@@ -101,6 +101,18 @@ export default defineConfig({
           ...databaseSetup,
         },
       },
+      {
+        extends: true,
+        test: {
+          name: "canvas-e2e",
+          environment: "node",
+          include: ["script/**/*.e2e.mjs"],
+          exclude: configDefaults.exclude,
+          fileParallelism: false,
+          testTimeout: 60_000,
+          expect: { poll: { timeout: 10_000 } },
+        },
+      },
     ],
   },
 })
