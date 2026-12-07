@@ -103,8 +103,13 @@ describe("discoverPrototypeServers()", () => {
       await t.test(name, async () => {
         mode = name
         requests.length = 0
-        assert.deepEqual((await discoverPrototypeServers(checkout, windows)).servers, [])
+        const result = await discoverPrototypeServers(checkout, windows)
+        assert.deepEqual(result.servers, [])
         assert.deepEqual(requests, expectedRequests)
+        if (name === "non-HTML app")
+          assert.deepEqual(result.warnings, [
+            `${origin}${appPath} did not return an HTML page (HTTP 200).`,
+          ])
       })
     }
   })
@@ -218,7 +223,7 @@ describe("discoverPrototypeServers()", () => {
     })
   })
 
-  it("reports unavailable tools and failed probes without guessing or following redirects", async () => {
+  it("reports unavailable tools and skips unregistered listeners that do not serve a page", async () => {
     await withContext(async (context) => {
       await assert.rejects(
         discoverPrototypeServers(context.repositoryPath, {
@@ -246,10 +251,8 @@ describe("discoverPrototypeServers()", () => {
           })
         },
       })
-      assert.deepEqual(result.servers, [])
-      assert.equal(result.warnings.length, 3)
-      assert.match(result.warnings[0], /Connection refused/)
-      assert.match(result.warnings[2], /HTTP 302/)
+      // Helper servers in the checkout aren't prototypes, so they add no scan warnings.
+      assert.deepEqual(result, { servers: [], warnings: [] })
     })
   })
 

@@ -3,7 +3,7 @@ import type { ServerConnection, ServerDiscovery } from "@features/canvas-server-
 export function fixtureConnection(scenario: string): ServerConnection {
   let starting = false
   const savedPreview = scenario.startsWith("saved-preview-")
-    ? "Could not verify that the saved preview belongs to this checkout. Choose a server or start one here."
+    ? "The previous preview at http://127.0.0.1:5180 isn't running in this checkout anymore. Start it again or choose another server."
     : ""
 
   return {

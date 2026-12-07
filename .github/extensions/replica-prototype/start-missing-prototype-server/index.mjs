@@ -12,8 +12,9 @@ const CONNECT_ERROR =
   "Could not connect to that server. Make sure it is running, then scan again or choose another server."
 const DISCONNECTED_MESSAGE =
   "Prototype server unavailable. Start it again or choose another server."
-const UNVERIFIED_SAVED_MESSAGE =
-  "Could not verify that the saved preview belongs to this checkout. Choose a server or start one here."
+function savedPreviewMissingMessage(origin) {
+  return `The previous preview at ${origin} isn't running in this checkout anymore. Start it again or choose another server.`
+}
 export async function startMissingPrototypeServer({
   discover,
   connect,
@@ -24,6 +25,7 @@ export async function startMissingPrototypeServer({
   let scan
   let prototypeUrl = null
   let message = ""
+  let savedPreviewMissing = false
   function status() {
     return {
       message,
@@ -117,7 +119,7 @@ export async function startMissingPrototypeServer({
           JSON.stringify({
             servers: result.servers.map(({ url, command, pid }) => ({ url, command, pid })),
             warnings: [
-              ...(message === UNVERIFIED_SAVED_MESSAGE ? [message] : []),
+              ...(savedPreviewMissing ? [message] : []),
               ...result.warnings.map(publicWarning),
             ],
             ...(devServer
@@ -176,15 +178,18 @@ export async function startMissingPrototypeServer({
     },
     connect(url) {
       prototypeUrl = url
+      savedPreviewMissing = false
       message = ""
     },
     disconnect() {
       prototypeUrl = null
+      savedPreviewMissing = false
       message = DISCONNECTED_MESSAGE
     },
-    rejectSavedConnection() {
+    rejectSavedConnection(origin) {
       prototypeUrl = null
-      message = UNVERIFIED_SAVED_MESSAGE
+      savedPreviewMissing = true
+      message = savedPreviewMissingMessage(origin)
     },
     close: () => closeServer(server),
   }

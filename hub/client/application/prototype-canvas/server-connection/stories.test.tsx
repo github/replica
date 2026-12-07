@@ -41,7 +41,7 @@ describe("ServerConnection stories", () => {
       if (scenario === "startup-unavailable")
         expect(screen.getByText(/Start the server manually/)).toBeVisible()
       if (scenario.startsWith("saved-preview-"))
-        expect(await screen.findByText(/saved preview.*checkout/i)).toBeVisible()
+        expect(await screen.findByText(/previous preview at .* isn't running/i)).toBeVisible()
       expect(unexpectedFetch).not.toHaveBeenCalled()
     },
   )
