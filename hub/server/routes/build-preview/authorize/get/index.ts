@@ -47,7 +47,7 @@ export function get(
       }
       response.setHeader("Cache-Control", "no-store")
       response.setHeader("Referrer-Policy", "no-referrer")
-      let destination: string
+      let destination: string | null
       if (grant.screenshotPath) {
         destination = `/__replica/${grant.screenshotPath}`
       } else if (documentLaunch) {
@@ -58,11 +58,7 @@ export function get(
           dependencies,
           normalizedRoute && request.query.route_kind === "logical" ? "logical" : undefined,
         )
-        if (launch.status === "unavailable") {
-          response.status(503).end()
-          return
-        }
-        destination = launch.destination
+        destination = launch.status === "ok" ? launch.destination : null
       } else {
         destination = `/__replica/screenshots/${grant.target}.png`
       }
@@ -78,6 +74,10 @@ export function get(
         grant.expiresAt.getTime() <= Date.now()
       ) {
         response.status(404).end()
+        return
+      }
+      if (destination === null) {
+        response.status(503).end()
         return
       }
 

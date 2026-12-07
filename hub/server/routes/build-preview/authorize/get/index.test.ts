@@ -126,11 +126,12 @@ describe("get()", () => {
     async (target) => {
       await withAuthorizeRoute(async (origin, { authorize, findArtifact }, key, findTargetById) => {
         const buildId = randomUUID()
+        const repositoryId = randomUUID()
         findTargetById.mockResolvedValue({
           buildId,
           startPage: "/",
           artifactPath: "dist/index.html",
-          repository: { id: randomUUID(), local: false },
+          repository: { id: repositoryId, local: false },
         })
         authorize.mockResolvedValue(false)
         const grant = createPreviewGrant(
@@ -152,11 +153,16 @@ describe("get()", () => {
         expect(response.status).toBe(404)
         expect(response.headers["set-cookie"]).toBeUndefined()
         expect(findArtifact).not.toHaveBeenCalled()
+        expect(authorize).toHaveBeenCalledWith(
+          "a".repeat(64),
+          { id: repositoryId, local: false },
+          target === "template",
+        )
       })
     },
   )
 
-  it.each(["document", "screenshot"] as const)(
+  it.each(["document", "unavailable document", "screenshot"] as const)(
     "rechecks repository access after asynchronous %s launch reads before setting a cookie",
     async (kind) => {
       await withAuthorizeRoute(
@@ -175,7 +181,9 @@ describe("get()", () => {
           })
           read.mockImplementation(() => {
             authorize.mockResolvedValue(false)
-            return Promise.resolve({ status: "ok", bytes })
+            return Promise.resolve(
+              kind === "unavailable document" ? { status: "unavailable" } : { status: "ok", bytes },
+            )
           })
           const expiresAt = new Date(Date.now() + 30_000)
           const sessionDigest = "a".repeat(64)

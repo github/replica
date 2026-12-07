@@ -220,41 +220,6 @@ describe("get()", () => {
     })
   })
 
-  it.each(["/index.html", "/__replica/screenshots/desktop.png"])(
-    "denies %s when repository access is lost but the Hub session is still active",
-    async (assetPath) => {
-      await withServeRoute(async ({ origin, buildId, cookie, authorize, findArtifact, read }) => {
-        authorize.mockResolvedValue(false)
-        findArtifact.mockResolvedValue({ storageKey: "private-artifact", byteLength: 6 })
-        read.mockResolvedValue({ status: "ok", bytes: Buffer.from("secret") })
-
-        const response = await request(origin, assetPath, requestHeaders(buildId, origin, cookie))
-
-        expect(response.status).toBe(404)
-        expect(response.body.toString()).not.toContain("secret")
-        expect(read).not.toHaveBeenCalled()
-      })
-    },
-  )
-
-  it.each(["/index.html", "/__replica/screenshots/desktop.png"])(
-    "does not return %s if repository access is lost during its storage read",
-    async (assetPath) => {
-      await withServeRoute(async ({ origin, buildId, cookie, authorize, findArtifact, read }) => {
-        findArtifact.mockResolvedValue({ storageKey: "private-artifact", byteLength: 6 })
-        read.mockImplementation(() => {
-          authorize.mockResolvedValue(false)
-          return Promise.resolve({ status: "ok", bytes: Buffer.from("secret") })
-        })
-
-        const response = await request(origin, assetPath, requestHeaders(buildId, origin, cookie))
-
-        expect(response.status).toBe(404)
-        expect(response.body.toString()).not.toContain("secret")
-      })
-    },
-  )
-
   it("keeps a preview session isolated to its Build origin", async () => {
     await withServeRoute(async ({ origin, cookie, findArtifact }) => {
       const response = await request(
@@ -695,25 +660,30 @@ describe("get()", () => {
   })
 
   it.each(BRIDGE_PATHS)("serves %s to a private preview with review and Controls", async (path) => {
-    await withServeRoute(async ({ origin, buildId, cookie, dependencies, findArtifact, read }) => {
-      const response = await request(origin, path, requestHeaders(buildId, origin, cookie))
+    await withServeRoute(
+      async ({ origin, buildId, cookie, dependencies, findArtifact, read, authorize }) => {
+        const response = await request(origin, path, requestHeaders(buildId, origin, cookie))
 
-      expect(response.status).toBe(200)
-      expect(response.headers["content-type"]).toMatch(/^text\/javascript/)
-      expect(response.headers["cache-control"]).toBe("private, no-store")
-      expect(response.body.toString()).toBe(
-        `globalThis.reviewBridge={origin:"https://hub.example.com",enabled:"true" !== "false"};\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge("https://hub.example.com");`,
-      )
-      expect(findArtifact).not.toHaveBeenCalled()
-      expect(read).not.toHaveBeenCalled()
-    })
+        expect(response.status).toBe(200)
+        expect(response.headers["content-type"]).toMatch(/^text\/javascript/)
+        expect(response.headers["cache-control"]).toBe("private, no-store")
+        expect(response.body.toString()).toBe(
+          `globalThis.reviewBridge={origin:"https://hub.example.com",enabled:"true" !== "false"};\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge("https://hub.example.com");`,
+        )
+        expect(findArtifact).not.toHaveBeenCalled()
+        expect(read).not.toHaveBeenCalled()
+        expect(authorize.mock.lastCall?.[0]).toBe("a".repeat(64))
+        expect(authorize.mock.lastCall?.[1].local).toBe(true)
+        expect(authorize.mock.lastCall?.[2]).toBe(false)
+      },
+    )
   })
 
   it.each(BRIDGE_PATHS)(
     "serves %s without review and without caching for public shares and templates",
     async (path) => {
       await withServeRoute(
-        async ({ origin, buildId, shareCookie, templateCookie, dependencies }) => {
+        async ({ origin, buildId, shareCookie, templateCookie, dependencies, authorize }) => {
           const browseSource = `globalThis.reviewBridge={origin:"https://hub.example.com",enabled:"false" !== "false"};\n${dependencies.bridgeSource};ReplicaHostedPreviewBridge.installHostedBridge("https://hub.example.com");`
           for (const cookie of [shareCookie, templateCookie]) {
             const response = await request(origin, path, requestHeaders(buildId, origin, cookie))
@@ -721,6 +691,9 @@ describe("get()", () => {
             expect(response.headers["cache-control"]).toBe("private, no-store")
             expect(response.body.toString()).toBe(browseSource)
           }
+          expect(authorize.mock.lastCall?.[0]).toBe("b".repeat(64))
+          expect(authorize.mock.lastCall?.[1].local).toBe(true)
+          expect(authorize.mock.lastCall?.[2]).toBe(true)
         },
       )
     },
@@ -837,24 +810,27 @@ describe("get()", () => {
     )
   })
 
-  it("rechecks private session and repository authority after reading artifact bytes", async () => {
-    await withServeRoute(async ({ origin, buildId, cookie, authorize, findArtifact, read }) => {
-      findArtifact.mockResolvedValue({
-        storageKey: "asset-key",
-        byteLength: 2,
-      })
-      read.mockResolvedValue({
-        status: "ok",
-        bytes: Uint8Array.of(7, 8),
-      })
-      authorize.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+  it.each(["/asset.bin", "/__replica/screenshots/desktop.png"])(
+    "rechecks private session and repository authority after reading %s",
+    async (assetPath) => {
+      await withServeRoute(async ({ origin, buildId, cookie, authorize, findArtifact, read }) => {
+        findArtifact.mockResolvedValue({
+          storageKey: "asset-key",
+          byteLength: 2,
+        })
+        read.mockResolvedValue({
+          status: "ok",
+          bytes: Uint8Array.of(7, 8),
+        })
+        authorize.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
 
-      const response = await request(origin, "/asset.bin", requestHeaders(buildId, origin, cookie))
+        const response = await request(origin, assetPath, requestHeaders(buildId, origin, cookie))
 
-      expect(response.status).toBe(404)
-      expect(read).toHaveBeenCalledOnce()
-    })
-  })
+        expect(response.status).toBe(404)
+        expect(read).toHaveBeenCalledOnce()
+      })
+    },
+  )
 
   it.each(["not-found", "unavailable", "error"] as const)(
     "releases the source-byte reservation after storage returns %s",
