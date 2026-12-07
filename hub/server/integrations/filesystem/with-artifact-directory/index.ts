@@ -2,19 +2,15 @@ import { constants } from "node:fs"
 import { lstat, open } from "node:fs/promises"
 import { isAbsolute, sep } from "node:path"
 
-function isLocalDevelopment() {
-  const localMode = process.env.HUB_LOCAL_MODE
-  return (localMode === "true" || localMode === "1") && process.env.NODE_ENV === "development"
-}
-
 export async function withArtifactDirectory<T>(
   directory: string,
   operation: (path: string) => Promise<T>,
+  { allowUnpinned = false }: { allowUnpinned?: boolean } = {},
 ): Promise<T> {
   if (process.platform !== "linux") {
-    // Without /proc/self/fd, local development trusts the configured directory instead.
+    // Without /proc/self/fd, only a caller that trusts the directory may use its path.
     if (
-      !isLocalDevelopment() ||
+      !allowUnpinned ||
       !isAbsolute(directory) ||
       directory.includes("\0") ||
       directory.split(/[\\/]/).some((part) => part === "." || part === "..")

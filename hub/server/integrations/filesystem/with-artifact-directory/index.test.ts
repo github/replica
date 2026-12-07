@@ -21,28 +21,32 @@ describe("withArtifactDirectory()", () => {
     })
   }
 
-  it("uses the configured directory on other platforms during local development", async () => {
+  it("uses a trusted directory by path on other platforms", async () => {
     const directory = await createDirectory()
     useNonLinuxPlatform()
-    vi.stubEnv("HUB_LOCAL_MODE", "true")
-    vi.stubEnv("NODE_ENV", "development")
+    const options = { allowUnpinned: true }
 
-    expect(await withArtifactDirectory(directory, (path) => Promise.resolve(path))).toBe(directory)
+    expect(await withArtifactDirectory(directory, (path) => Promise.resolve(path), options)).toBe(
+      directory,
+    )
     await expect(
-      withArtifactDirectory(`${directory}/missing`, () => Promise.resolve()),
+      withArtifactDirectory(`${directory}/missing`, () => Promise.resolve(), options),
     ).rejects.toThrow("Artifact directory is unavailable.")
   })
 
-  it("refuses other platforms outside local development", async () => {
+  it("refuses other platforms unless the caller trusts the directory", async () => {
     const directory = await createDirectory()
     useNonLinuxPlatform()
+    // Ambient local-development settings must not enable the unprotected fallback.
     vi.stubEnv("HUB_LOCAL_MODE", "true")
-    vi.stubEnv("NODE_ENV", "production")
+    vi.stubEnv("NODE_ENV", "development")
     const operation = vi.fn()
 
-    await expect(withArtifactDirectory(directory, operation)).rejects.toThrow(
-      "Artifact directory is unavailable.",
-    )
+    for (const options of [undefined, { allowUnpinned: false }]) {
+      await expect(withArtifactDirectory(directory, operation, options)).rejects.toThrow(
+        "Artifact directory is unavailable.",
+      )
+    }
     expect(operation).not.toHaveBeenCalled()
   })
 })
