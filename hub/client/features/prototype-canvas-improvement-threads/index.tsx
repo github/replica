@@ -462,7 +462,7 @@ export function ImprovementThreads({
                 </span>
               </Button>
             ) : null}
-            {filter === "active" ? (
+            {filter === "active" && !selectedNotes.length ? (
               <ActionMenu
                 selectionVariant="none"
                 size="small"
@@ -484,7 +484,7 @@ export function ImprovementThreads({
                       void resolveAll()
                     }}
                   >
-                    {copy.resolveReady}
+                    {copy.resolveReady(readyCount)}
                   </ActionMenu.Item>
                 </ActionMenu.Overlay>
               </ActionMenu>
