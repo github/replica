@@ -17,7 +17,7 @@ async function withRepository(
   run: (fixture: {
     repositoryId: string
     files: Map<string, Uint8Array>
-    read: (path?: string) => Promise<Response>
+    read: (path?: string, repositoryId?: string) => Promise<Response>
     readPreview: (
       url: URL,
       cookie?: string,
@@ -94,8 +94,8 @@ async function withRepository(
       repositoryId,
       files,
       permission,
-      read: (path = "/templates") =>
-        fetch(`http://127.0.0.1:${port}/api/repositories/${repositoryId}${path}`, {
+      read: (path = "/templates", targetRepositoryId = repositoryId) =>
+        fetch(`http://127.0.0.1:${port}/api/repositories/${targetRepositoryId}${path}`, {
           headers: { Cookie: `${hubSessionCookieName}=template-test` },
           redirect: "manual",
         }),
@@ -318,5 +318,73 @@ it("conceals the composer and Copilot handoff from a viewer outside repository s
     const denied = await read("/create/permission")
     expect(denied.status).toBe(404)
     expect(await denied.json()).not.toHaveProperty("canCopy")
+  })
+})
+
+it("blocks minted private grants and existing preview assets after one repository grant is removed", async () => {
+  await withRepository(async ({ repositoryId, files, read, readPreview }) => {
+    const grant = await prisma.repositoryAccessGrant.findFirstOrThrow({ where: { repositoryId } })
+    const other = await prisma.repository.create({
+      data: { nameWithOwner: "example/retained", defaultBranch: "main", githubRepositoryId: 457 },
+    })
+    await prisma.repositoryAccessGrant.create({
+      data: { membershipId: grant.membershipId, repositoryId: other.id, observedAt: new Date() },
+    })
+    const prototype = await prisma.prototype.create({
+      data: { repositoryId, branchName: "prototype/private" },
+    })
+    const html = Buffer.from("<main>Private document</main>")
+    const screenshot = Buffer.from("private screenshot")
+    files.set("private-document", html)
+    files.set("private-screenshot", screenshot)
+    await prisma.build.create({
+      data: {
+        prototypeId: prototype.id,
+        number: 1,
+        state: "successful",
+        artifacts: {
+          create: [
+            {
+              kind: "dist",
+              path: "dist/index.html",
+              storageKey: "private-document",
+              byteLength: html.length,
+            },
+            {
+              kind: "screenshot",
+              path: "screenshots/desktop.png",
+              storageKey: "private-screenshot",
+              byteLength: screenshot.length,
+            },
+          ],
+        },
+      },
+    })
+    async function mint(target: "preview" | "desktop") {
+      const response = await read(`/prototypes/${prototype.id}/builds/1/access?target=${target}`)
+      expect(response.status).toBe(302)
+      return new URL(response.headers.get("location")!)
+    }
+    const preview = await mint("preview")
+    const desktop = await mint("desktop")
+    const exchanged = await readPreview(preview)
+    expect(exchanged.status).toBe(303)
+    const cookie = exchanged.headers["set-cookie"]![0]!.split(";", 1)[0]
+    const documentUrl = new URL("/index.html", preview)
+    const screenshotUrl = new URL("/__replica/screenshots/desktop.png", preview)
+    expect((await readPreview(documentUrl, cookie)).status).toBe(200)
+    expect((await readPreview(screenshotUrl, cookie)).bytes).toEqual(screenshot)
+
+    await prisma.repositoryAccessGrant.delete({ where: { id: grant.id } })
+
+    expect((await read("/templates/default", other.id)).status).toBe(200)
+    for (const handoff of [preview, desktop]) {
+      const denied = await readPreview(handoff)
+      expect(denied.status).toBe(404)
+      expect(denied.headers["set-cookie"]).toBeUndefined()
+    }
+    for (const asset of [documentUrl, screenshotUrl]) {
+      expect((await readPreview(asset, cookie)).status).toBe(404)
+    }
   })
 })

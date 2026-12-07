@@ -75,13 +75,9 @@ export async function findBuildPreviewTarget(
     buildId: artifact.buildId,
     startPage: input.target === "template" ? "/" : prototype.startPage || "/",
     artifactPath,
-    ...(input.target === "template"
-      ? {
-          templateRepository: {
-            id: prototype.repositoryId,
-            local: Boolean(prototype.repository.localPath),
-          },
-        }
-      : {}),
+    repository: {
+      id: prototype.repositoryId,
+      local: Boolean(prototype.repository.localPath),
+    },
   }
 }

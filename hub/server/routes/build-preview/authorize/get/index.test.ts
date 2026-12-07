@@ -7,7 +7,7 @@ import { describe, expect, it, vi, type Mock } from "vitest"
 
 import { createPreviewGrant } from "../../../../domains/build-preview/create-preview-grant"
 import { privatePreviewManifestPath } from "../../../../domains/private-preview/types"
-import type { BuildPreviewRouteDependencies } from "../../types"
+import type { BuildPreviewAuthorization, BuildPreviewRouteDependencies } from "../../types"
 import { get } from "."
 
 async function request(origin: string, path: string, host: string) {
@@ -37,6 +37,7 @@ async function withAuthorizeRoute(
       findArtifact: Mock<BuildPreviewRouteDependencies["findArtifact"]>
       read: Mock<BuildPreviewRouteDependencies["storage"]["read"]>
       restoreSession: Mock<NonNullable<BuildPreviewRouteDependencies["restoreSession"]>>
+      authorize: Mock<BuildPreviewAuthorization>
     },
     key: Buffer,
     findTargetById: Mock<BuildPreviewRouteDependencies["findTargetById"]>,
@@ -56,6 +57,7 @@ async function withAuthorizeRoute(
   const restoreSession = vi
     .fn<NonNullable<BuildPreviewRouteDependencies["restoreSession"]>>()
     .mockResolvedValue({})
+  const authorize = vi.fn<BuildPreviewAuthorization>().mockResolvedValue(true)
   const dependencies: BuildPreviewRouteDependencies = {
     applicationOrigin: "https://hub.example.com",
     previewBaseOrigin: `http://preview.localhost:${port}`,
@@ -71,15 +73,16 @@ async function withAuthorizeRoute(
       buildId: randomUUID(),
       startPage: "/checkout?step=shipping#address",
       artifactPath: "dist/index.html",
+      repository: { id: randomUUID(), local: false },
     }),
     findArtifact,
     restoreSession,
   }
-  app.get("/__replica/authorize", get(dependencies))
+  app.get("/__replica/authorize", get(dependencies, authorize))
   try {
     await operation(
       `http://127.0.0.1:${port}`,
-      { findArtifact, read, restoreSession },
+      { findArtifact, read, restoreSession, authorize },
       key,
       findTargetById,
     )
@@ -91,6 +94,118 @@ async function withAuthorizeRoute(
 }
 
 describe("get()", () => {
+  it("does not exchange a grant when the target's repository metadata is missing", async () => {
+    await withAuthorizeRoute(async (origin, _mocks, key, findTargetById) => {
+      const buildId = randomUUID()
+      const target = {
+        buildId,
+        startPage: "/",
+        artifactPath: "dist/index.html",
+        repository: { id: randomUUID(), local: false },
+      }
+      Reflect.deleteProperty(target, "repository")
+      findTargetById.mockResolvedValue(target)
+      const grant = createPreviewGrant(
+        {
+          buildId,
+          target: "preview",
+          expiresAt: new Date(Date.now() + 30_000),
+          sessionDigest: "a".repeat(64),
+        },
+        key,
+      )
+
+      const response = await request(
+        origin,
+        `/__replica/authorize?grant=${encodeURIComponent(grant)}`,
+        `${buildId}.preview.localhost:${new URL(origin).port}`,
+      )
+
+      expect(response.status).toBe(404)
+      expect(response.headers["set-cookie"]).toBeUndefined()
+    })
+  })
+
+  it.each(["preview", "template", "desktop", "narrow"] as const)(
+    "does not exchange a %s grant after repository access is lost while the Hub session survives",
+    async (target) => {
+      await withAuthorizeRoute(async (origin, { authorize, findArtifact }, key, findTargetById) => {
+        const buildId = randomUUID()
+        findTargetById.mockResolvedValue({
+          buildId,
+          startPage: "/",
+          artifactPath: "dist/index.html",
+          repository: { id: randomUUID(), local: false },
+        })
+        authorize.mockResolvedValue(false)
+        const grant = createPreviewGrant(
+          {
+            buildId,
+            target,
+            expiresAt: new Date(Date.now() + 30_000),
+            sessionDigest: "a".repeat(64),
+          },
+          key,
+        )
+
+        const response = await request(
+          origin,
+          `/__replica/authorize?grant=${encodeURIComponent(grant)}`,
+          `${buildId}.preview.localhost:${new URL(origin).port}`,
+        )
+
+        expect(response.status).toBe(404)
+        expect(response.headers["set-cookie"]).toBeUndefined()
+        expect(findArtifact).not.toHaveBeenCalled()
+      })
+    },
+  )
+
+  it.each(["document", "screenshot"] as const)(
+    "rechecks repository access after asynchronous %s launch reads before setting a cookie",
+    async (kind) => {
+      await withAuthorizeRoute(
+        async (origin, { authorize, findArtifact, read }, key, findTargetById) => {
+          const buildId = randomUUID()
+          findTargetById.mockResolvedValue({
+            buildId,
+            startPage: "/",
+            artifactPath: "dist/index.html",
+            repository: { id: randomUUID(), local: false },
+          })
+          const bytes = Buffer.from('{"basePath":"/previews/github/901/1201/"}')
+          findArtifact.mockImplementation(() => {
+            if (kind === "screenshot") authorize.mockResolvedValue(false)
+            return Promise.resolve({ storageKey: "launch-artifact", byteLength: bytes.length })
+          })
+          read.mockImplementation(() => {
+            authorize.mockResolvedValue(false)
+            return Promise.resolve({ status: "ok", bytes })
+          })
+          const grant = createPreviewGrant(
+            {
+              buildId,
+              target: "preview",
+              ...(kind === "screenshot" ? { screenshotPath: "screenshots/desktop.png" } : {}),
+              expiresAt: new Date(Date.now() + 30_000),
+              sessionDigest: "a".repeat(64),
+            },
+            key,
+          )
+
+          const response = await request(
+            origin,
+            `/__replica/authorize?grant=${encodeURIComponent(grant)}`,
+            `${buildId}.preview.localhost:${new URL(origin).port}`,
+          )
+
+          expect(response.status).toBe(404)
+          expect(response.headers["set-cookie"]).toBeUndefined()
+        },
+      )
+    },
+  )
+
   it("exchanges a matching grant for an isolated preview session and start-page redirect", async () => {
     await withAuthorizeRoute(async (origin, _dependencies, key, findTargetById) => {
       const buildId = randomUUID()
@@ -98,6 +213,7 @@ describe("get()", () => {
         buildId,
         startPage: "/checkout?step=shipping#address",
         artifactPath: "dist/index.html",
+        repository: { id: randomUUID(), local: false },
       })
       const grant = createPreviewGrant(
         {
@@ -157,6 +273,7 @@ describe("get()", () => {
         buildId,
         startPage: "/",
         artifactPath: "dist/index.html",
+        repository: { id: randomUUID(), local: false },
       })
       const grant = createPreviewGrant(
         {
@@ -218,6 +335,7 @@ describe("get()", () => {
           buildId,
           startPage: "/",
           artifactPath: "dist/index.html",
+          repository: { id: randomUUID(), local: false },
         })
         const bytes = Buffer.from(JSON.stringify({ basePath: "/previews/github/901/1201/" }))
         findArtifact.mockResolvedValue({
@@ -261,7 +379,12 @@ describe("get()", () => {
       await withAuthorizeRoute(async (origin, { findArtifact, read }, key, findTargetById) => {
         const buildId = randomUUID()
         const startPage = "/checkout?step=shipping#address"
-        findTargetById.mockResolvedValue({ buildId, startPage, artifactPath: "dist/index.html" })
+        findTargetById.mockResolvedValue({
+          buildId,
+          startPage,
+          artifactPath: "dist/index.html",
+          repository: { id: randomUUID(), local: false },
+        })
         const bytes = Buffer.from(JSON.stringify({ basePath }))
         findArtifact.mockResolvedValue({
           storageKey: "base-marker",
@@ -304,7 +427,12 @@ describe("get()", () => {
       await withAuthorizeRoute(
         async (origin, { findArtifact, read, restoreSession }, key, findTargetById) => {
           const buildId = randomUUID()
-          findTargetById.mockResolvedValue({ buildId, startPage: "/", artifactPath: destination })
+          findTargetById.mockResolvedValue({
+            buildId,
+            startPage: "/",
+            artifactPath: destination,
+            repository: { id: randomUUID(), local: false },
+          })
           findArtifact.mockResolvedValue({
             storageKey: "screenshot",
             byteLength: 10,
@@ -346,6 +474,7 @@ describe("get()", () => {
             buildId,
             startPage: "/",
             artifactPath: "dist/index.html",
+            repository: { id: randomUUID(), local: false },
           })
           const bytes = Buffer.from(JSON.stringify({ basePath: "/previews/github/901/1201/" }))
           findArtifact.mockResolvedValue({ storageKey: "base-marker", byteLength: bytes.length })

@@ -7,9 +7,12 @@ import { readPreviewGrant } from "../../../../domains/build-preview/read-preview
 import { resolveBuildPreviewLaunch } from "../../../../domains/build-preview/resolve-build-preview-launch/index.ts"
 import { createPreviewCookie } from "../../../../integrations/express/create-preview-cookie/index.ts"
 import { normalizeStartPage } from "../../../../utils/normalize-start-page/index.ts"
-import type { BuildPreviewRouteDependencies } from "../../types.ts"
+import type { BuildPreviewAuthorization, BuildPreviewRouteDependencies } from "../../types.ts"
 
-export function get(dependencies: BuildPreviewRouteDependencies): RequestHandler {
+export function get(
+  dependencies: BuildPreviewRouteDependencies,
+  authorizeRepository?: BuildPreviewAuthorization,
+): RequestHandler {
   return async (request, response, next) => {
     try {
       const buildId = readPreviewBuildId(request.get("host"), dependencies.previewBaseOrigin)
@@ -35,7 +38,12 @@ export function get(dependencies: BuildPreviewRouteDependencies): RequestHandler
       }
       const target = await dependencies.findTargetById(buildId, grant.target)
       if (
-        !target ||
+        !target?.repository ||
+        !(await authorizeRepository?.(
+          grant.sessionDigest,
+          target.repository,
+          grant.target === "template",
+        )) ||
         (grant.screenshotPath && !(await dependencies.findArtifact(buildId, grant.screenshotPath)))
       ) {
         response.status(404).end()
@@ -54,14 +62,6 @@ export function get(dependencies: BuildPreviewRouteDependencies): RequestHandler
           dependencies,
           normalizedRoute && request.query.route_kind === "logical" ? "logical" : undefined,
         )
-        if (
-          !(await dependencies.findTargetById(buildId, grant.target)) ||
-          !(await dependencies.restoreSession?.(grant.sessionDigest)) ||
-          grant.expiresAt.getTime() <= Date.now()
-        ) {
-          response.status(404).end()
-          return
-        }
         if (launch.status === "unavailable") {
           response.status(503).end()
           return
@@ -69,6 +69,21 @@ export function get(dependencies: BuildPreviewRouteDependencies): RequestHandler
         destination = launch.destination
       } else {
         destination = `/__replica/screenshots/${grant.target}.png`
+      }
+
+      const currentTarget = await dependencies.findTargetById(buildId, grant.target)
+      if (
+        !currentTarget?.repository ||
+        !(await authorizeRepository?.(
+          grant.sessionDigest,
+          currentTarget.repository,
+          grant.target === "template",
+        )) ||
+        (documentLaunch && !(await dependencies.restoreSession?.(grant.sessionDigest))) ||
+        grant.expiresAt.getTime() <= Date.now()
+      ) {
+        response.status(404).end()
+        return
       }
 
       const expiresAt = new Date(Date.now() + 15 * 60_000)

@@ -18,7 +18,7 @@ import { extractDistPackage } from "../../../../domains/build-artifacts/extract-
 import { createPreviewSession } from "../../../../domains/build-preview/create-preview-session"
 import { createSharePreviewSession } from "../../../../domains/public-sharing/create-share-preview-session"
 import { createZipArchive } from "../../../../test/create-zip-archive"
-import type { BuildPreviewRouteDependencies } from "../../types"
+import type { BuildPreviewAuthorization, BuildPreviewRouteDependencies } from "../../types"
 import { get } from "."
 
 interface RouteResponse {
@@ -93,6 +93,7 @@ async function withServeRoute(
     restoreSession: Mock<NonNullable<BuildPreviewRouteDependencies["restoreSession"]>>
     shareCookie: string
     templateCookie: string
+    authorize: Mock<BuildPreviewAuthorization>
   }) => Promise<void>,
   observeResponse?: (response: ServerResponse, requestPath: string) => void,
 ) {
@@ -115,6 +116,7 @@ async function withServeRoute(
   const restoreSession = vi
     .fn<NonNullable<BuildPreviewRouteDependencies["restoreSession"]>>()
     .mockResolvedValue({ userId: randomUUID() })
+  const authorize = vi.fn<BuildPreviewAuthorization>().mockResolvedValue(true)
   const dependencies: BuildPreviewRouteDependencies = {
     applicationOrigin: "https://hub.example.com",
     previewBaseOrigin: `http://preview.localhost:${port}`,
@@ -132,7 +134,7 @@ async function withServeRoute(
       buildId,
       startPage: "/",
       artifactPath: "dist/index.html",
-      templateRepository: { id: randomUUID(), local: true },
+      repository: { id: randomUUID(), local: true },
     }),
     findArtifact,
     readAvailableShareLink,
@@ -142,10 +144,7 @@ async function withServeRoute(
     observeResponse?.(response, request.path)
     next()
   })
-  app.get(
-    "/{*path}",
-    get(dependencies, () => Promise.resolve(true)),
-  )
+  app.get("/{*path}", get(dependencies, authorize))
   function handleError(
     error: unknown,
     _request: Parameters<ErrorRequestHandler>[1],
@@ -192,6 +191,7 @@ async function withServeRoute(
       restoreSession,
       shareCookie: `__Host-replica_share_preview=${encodeURIComponent(shareSession)}`,
       templateCookie: `__Host-replica_preview=${encodeURIComponent(templateSession)}`,
+      authorize,
     })
   } finally {
     await new Promise<void>((resolve, reject) => {
@@ -208,6 +208,59 @@ function requestHeaders(buildId: string, origin: string, cookie: string) {
 }
 
 describe("get()", () => {
+  it("does not serve a private target whose repository metadata is missing", async () => {
+    await withServeRoute(async ({ origin, buildId, cookie, dependencies, read }) => {
+      const target = {
+        buildId,
+        startPage: "/",
+        artifactPath: "dist/index.html",
+        repository: { id: randomUUID(), local: false },
+      }
+      Reflect.deleteProperty(target, "repository")
+      vi.spyOn(dependencies, "findTargetById").mockResolvedValue(target)
+
+      const response = await request(origin, "/index.html", requestHeaders(buildId, origin, cookie))
+
+      expect(response.status).toBe(404)
+      expect(read).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each(["/index.html", "/__replica/screenshots/desktop.png"])(
+    "denies %s when repository access is lost but the Hub session is still active",
+    async (assetPath) => {
+      await withServeRoute(async ({ origin, buildId, cookie, authorize, findArtifact, read }) => {
+        authorize.mockResolvedValue(false)
+        findArtifact.mockResolvedValue({ storageKey: "private-artifact", byteLength: 6 })
+        read.mockResolvedValue({ status: "ok", bytes: Buffer.from("secret") })
+
+        const response = await request(origin, assetPath, requestHeaders(buildId, origin, cookie))
+
+        expect(response.status).toBe(404)
+        expect(response.body.toString()).not.toContain("secret")
+        expect(read).not.toHaveBeenCalled()
+      })
+    },
+  )
+
+  it.each(["/index.html", "/__replica/screenshots/desktop.png"])(
+    "does not return %s if repository access is lost during its storage read",
+    async (assetPath) => {
+      await withServeRoute(async ({ origin, buildId, cookie, authorize, findArtifact, read }) => {
+        findArtifact.mockResolvedValue({ storageKey: "private-artifact", byteLength: 6 })
+        read.mockImplementation(() => {
+          authorize.mockResolvedValue(false)
+          return Promise.resolve({ status: "ok", bytes: Buffer.from("secret") })
+        })
+
+        const response = await request(origin, assetPath, requestHeaders(buildId, origin, cookie))
+
+        expect(response.status).toBe(404)
+        expect(response.body.toString()).not.toContain("secret")
+      })
+    },
+  )
+
   it("keeps a preview session isolated to its Build origin", async () => {
     await withServeRoute(async ({ origin, cookie, findArtifact }) => {
       const response = await request(
@@ -726,40 +779,45 @@ describe("get()", () => {
     )
   })
 
-  it("falls back to a public session when a valid private cookie lost live authority", async () => {
-    await withServeRoute(
-      async ({
-        origin,
-        buildId,
-        cookie,
-        shareCookie,
-        restoreSession,
-        findArtifact,
-        read,
-        readAvailableShareLink,
-      }) => {
-        restoreSession.mockResolvedValue(null)
-        findArtifact.mockResolvedValue({
-          storageKey: "asset-key",
-          byteLength: 2,
-        })
-        read.mockResolvedValue({
-          status: "ok",
-          bytes: Uint8Array.of(7, 8),
-        })
-
-        const response = await request(
+  it.each(["session", "repository"])(
+    "falls back to a public session when a valid private cookie lost %s authority",
+    async (lost) => {
+      await withServeRoute(
+        async ({
           origin,
-          "/asset.bin",
-          requestHeaders(buildId, origin, `${cookie}; ${shareCookie}`),
-        )
+          buildId,
+          cookie,
+          shareCookie,
+          restoreSession,
+          authorize,
+          findArtifact,
+          read,
+          readAvailableShareLink,
+        }) => {
+          if (lost === "session") restoreSession.mockResolvedValue(null)
+          else authorize.mockResolvedValue(false)
+          findArtifact.mockResolvedValue({
+            storageKey: "asset-key",
+            byteLength: 2,
+          })
+          read.mockResolvedValue({
+            status: "ok",
+            bytes: Uint8Array.of(7, 8),
+          })
 
-        expect(response.status).toBe(200)
-        expect(response.headers["cache-control"]).toBe("private, no-store")
-        expect(readAvailableShareLink).toHaveBeenCalledTimes(2)
-      },
-    )
-  })
+          const response = await request(
+            origin,
+            "/asset.bin",
+            requestHeaders(buildId, origin, `${cookie}; ${shareCookie}`),
+          )
+
+          expect(response.status).toBe(200)
+          expect(response.headers["cache-control"]).toBe("private, no-store")
+          expect(readAvailableShareLink).toHaveBeenCalledTimes(2)
+        },
+      )
+    },
+  )
 
   it("rechecks public availability after reading artifact bytes", async () => {
     await withServeRoute(
