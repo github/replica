@@ -2,14 +2,30 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyLiveCount, changeOver, chartGeometry, dailyTotals } from "./stars.mjs";
 
-test("dailyTotals fills quiet days with running UTC totals through the end date", () => {
-  const daily = dailyTotals(["2026-12-02T23:59:00Z", "2026-12-01T10:00:00Z", "2026-12-03T00:01:00Z"], "2026-12-05");
+test("dailyTotals combines GitHub's newest-first weeks and fills quiet days through today", () => {
+  const daily = dailyTotals([
+    { week: Date.parse("2026-12-06") / 1000, days: [3, 0, 5, 0, 0, 0, 0] },
+    { week: Date.parse("2026-11-29") / 1000, days: [0, 0, 0, 0, 0, 0, 2] },
+  ], "2026-12-09");
   assert.deepEqual(daily, [
-    { date: "2026-12-01", stars: 1 },
-    { date: "2026-12-02", stars: 2 },
-    { date: "2026-12-03", stars: 3 },
-    { date: "2026-12-04", stars: 3 },
-    { date: "2026-12-05", stars: 3 }
+    { date: "2026-12-05", stars: 2 },
+    { date: "2026-12-06", stars: 5 },
+    { date: "2026-12-07", stars: 5 },
+    { date: "2026-12-08", stars: 10 },
+    { date: "2026-12-09", stars: 10 }
+  ]);
+});
+
+test("dailyTotals returns no history when all of GitHub's buckets are empty", () => {
+  const weeks = [{ week: Date.parse("2026-12-06") / 1000, days: [0, 0, 0, 0, 0, 0, 0] }];
+  assert.deepEqual(dailyTotals(weeks, "2026-12-07"), []);
+});
+
+test("dailyTotals keeps a GitHub bucket ahead of UTC in today's total", () => {
+  const weeks = [{ week: Date.parse("2026-12-06") / 1000, days: [2, 4, 3, 0, 0, 0, 0] }];
+  assert.deepEqual(dailyTotals(weeks, "2026-12-07"), [
+    { date: "2026-12-06", stars: 2 },
+    { date: "2026-12-07", stars: 9 }
   ]);
 });
 

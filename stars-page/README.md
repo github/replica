@@ -7,7 +7,7 @@ Each deployment shows one repository. The page uses the repository recorded in `
 ## How it stays current
 
 - **Live count:** the open page asks the public GitHub API for the star count every 5 minutes and moves today's point on the chart. It doesn't reload the screen or need a token. Five-minute checks use 12 of the 60 unauthenticated requests GitHub allows each network address per hour.
-- **History:** the [Stars page workflow](../.github/workflows/stars-page.yml) runs every hour. It reads when each current stargazer starred the repository, rebuilds the daily running totals in `stars.json`, and redeploys the page. Stars that were later removed don't appear in the history.
+- **History:** the [Stars page workflow](../.github/workflows/stars-page.yml) runs every hour. It uses [GitHub's public star history API](https://docs.github.com/en/rest/activity/starring#get-repository-star-history) to rebuild daily running totals in `stars.json` and redeploy the page. GitHub's history days may not align with UTC, and the totals are not snapshots of past star counts.
 - **Freshness:** the footer shows the last successful refresh. It turns yellow and says "Not updating" if 20 minutes pass without one.
 
 ## Turn it on
@@ -27,4 +27,4 @@ node stars-page/build.mjs _site
 npx serve _site
 ```
 
-Set `GITHUB_TOKEN` to avoid unauthenticated rate limits when building locally.
+No token is required for a public repository. Set `GITHUB_TOKEN` locally if you need a higher API rate limit.

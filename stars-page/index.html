@@ -34,7 +34,7 @@
       <div class="count" aria-live="polite"><span id="count">…</span><span class="unit">stars</span></div>
     </div>
     <div class="deltas">
-      <div><strong id="today">–</strong>today (UTC)</div>
+      <div><strong id="today">–</strong>today</div>
       <div><strong id="week">–</strong>last 7 days</div>
       <div><strong id="month">–</strong>last 30 days</div>
     </div>
@@ -53,7 +53,7 @@
   </figure>
   <footer>
     <span id="status">Loading…</span>
-    <span>Count checks GitHub every 5 minutes. History rebuilds hourly. Daily totals use UTC.</span>
+    <span>Count checks GitHub every 5 minutes. History rebuilds hourly using GitHub's daily star counts.</span>
   </footer>
   <script type="module">
     import { applyLiveCount, changeOver, chartGeometry, utcDate } from "./stars.mjs";
