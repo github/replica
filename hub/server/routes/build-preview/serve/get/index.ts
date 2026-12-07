@@ -55,7 +55,6 @@ export function get(
     session: NonNullable<ReturnType<typeof readPreviewSession>>,
     buildId: string,
   ) {
-    if (!session.t && !(await dependencies.restoreSession?.(session.s))) return false
     const target = await dependencies.findTargetById(buildId, session.t ? "template" : "preview")
     return Boolean(
       target?.repository &&

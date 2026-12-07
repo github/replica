@@ -32,10 +32,6 @@ export function get(
       }
       const documentLaunch =
         !grant.screenshotPath && (grant.target === "preview" || grant.target === "template")
-      if (documentLaunch && !(await dependencies.restoreSession?.(grant.sessionDigest))) {
-        response.status(404).end()
-        return
-      }
       const target = await dependencies.findTargetById(buildId, grant.target)
       if (
         !target?.repository ||
@@ -79,7 +75,6 @@ export function get(
           currentTarget.repository,
           grant.target === "template",
         )) ||
-        (documentLaunch && !(await dependencies.restoreSession?.(grant.sessionDigest))) ||
         grant.expiresAt.getTime() <= Date.now()
       ) {
         response.status(404).end()

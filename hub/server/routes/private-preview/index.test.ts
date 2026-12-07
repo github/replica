@@ -527,7 +527,6 @@ describe("private preview Hub routes", () => {
         repository: { id: randomUUID(), local: false },
       }),
       findArtifact,
-      restoreSession: vi.fn().mockResolvedValue({ userId: randomUUID() }),
       readAvailableShareLink: vi
         .fn()
         .mockResolvedValue({ expiresAt, startPage: "/", hosted: true }),

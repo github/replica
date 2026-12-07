@@ -36,7 +36,6 @@ async function withAuthorizeRoute(
     mocks: {
       findArtifact: Mock<BuildPreviewRouteDependencies["findArtifact"]>
       read: Mock<BuildPreviewRouteDependencies["storage"]["read"]>
-      restoreSession: Mock<NonNullable<BuildPreviewRouteDependencies["restoreSession"]>>
       authorize: Mock<BuildPreviewAuthorization>
     },
     key: Buffer,
@@ -54,9 +53,6 @@ async function withAuthorizeRoute(
     .fn<BuildPreviewRouteDependencies["findArtifact"]>()
     .mockResolvedValue(null)
   const read = vi.fn<BuildPreviewRouteDependencies["storage"]["read"]>()
-  const restoreSession = vi
-    .fn<NonNullable<BuildPreviewRouteDependencies["restoreSession"]>>()
-    .mockResolvedValue({})
   const authorize = vi.fn<BuildPreviewAuthorization>().mockResolvedValue(true)
   const dependencies: BuildPreviewRouteDependencies = {
     applicationOrigin: "https://hub.example.com",
@@ -76,13 +72,12 @@ async function withAuthorizeRoute(
       repository: { id: randomUUID(), local: false },
     }),
     findArtifact,
-    restoreSession,
   }
   app.get("/__replica/authorize", get(dependencies, authorize))
   try {
     await operation(
       `http://127.0.0.1:${port}`,
-      { findArtifact, read, restoreSession, authorize },
+      { findArtifact, read, authorize },
       key,
       findTargetById,
     )
@@ -182,14 +177,18 @@ describe("get()", () => {
             authorize.mockResolvedValue(false)
             return Promise.resolve({ status: "ok", bytes })
           })
+          const expiresAt = new Date(Date.now() + 30_000)
+          const sessionDigest = "a".repeat(64)
           const grant = createPreviewGrant(
-            {
-              buildId,
-              target: "preview",
-              ...(kind === "screenshot" ? { screenshotPath: "screenshots/desktop.png" } : {}),
-              expiresAt: new Date(Date.now() + 30_000),
-              sessionDigest: "a".repeat(64),
-            },
+            kind === "screenshot"
+              ? {
+                  buildId,
+                  target: "template",
+                  screenshotPath: "screenshots/templates/checkout/desktop.png",
+                  expiresAt,
+                  sessionDigest,
+                }
+              : { buildId, target: "preview", expiresAt, sessionDigest },
             key,
           )
 
@@ -424,43 +423,40 @@ describe("get()", () => {
   ] as const)(
     "keeps %s screenshots off the mount lookup",
     async (target, screenshotPath, destination) => {
-      await withAuthorizeRoute(
-        async (origin, { findArtifact, read, restoreSession }, key, findTargetById) => {
-          const buildId = randomUUID()
-          findTargetById.mockResolvedValue({
+      await withAuthorizeRoute(async (origin, { findArtifact, read }, key, findTargetById) => {
+        const buildId = randomUUID()
+        findTargetById.mockResolvedValue({
+          buildId,
+          startPage: "/",
+          artifactPath: destination,
+          repository: { id: randomUUID(), local: false },
+        })
+        findArtifact.mockResolvedValue({
+          storageKey: "screenshot",
+          byteLength: 10,
+        })
+        const grant = createPreviewGrant(
+          {
             buildId,
-            startPage: "/",
-            artifactPath: destination,
-            repository: { id: randomUUID(), local: false },
-          })
-          findArtifact.mockResolvedValue({
-            storageKey: "screenshot",
-            byteLength: 10,
-          })
-          const grant = createPreviewGrant(
-            {
-              buildId,
-              target,
-              ...(screenshotPath ? { screenshotPath } : {}),
-              expiresAt: new Date(Date.now() + 30_000),
-              sessionDigest: "a".repeat(64),
-            },
-            key,
-          )
+            target,
+            ...(screenshotPath ? { screenshotPath } : {}),
+            expiresAt: new Date(Date.now() + 30_000),
+            sessionDigest: "a".repeat(64),
+          },
+          key,
+        )
 
-          const response = await request(
-            origin,
-            `/__replica/authorize?${new URLSearchParams({ grant })}`,
-            `${buildId}.preview.localhost:${new URL(origin).port}`,
-          )
+        const response = await request(
+          origin,
+          `/__replica/authorize?${new URLSearchParams({ grant })}`,
+          `${buildId}.preview.localhost:${new URL(origin).port}`,
+        )
 
-          expect(response.status).toBe(303)
-          expect(response.headers.location).toBe(`/__replica/${destination}`)
-          expect(findArtifact).not.toHaveBeenCalledWith(buildId, privatePreviewManifestPath)
-          expect(read).not.toHaveBeenCalled()
-          expect(restoreSession).not.toHaveBeenCalled()
-        },
-      )
+        expect(response.status).toBe(303)
+        expect(response.headers.location).toBe(`/__replica/${destination}`)
+        expect(findArtifact).not.toHaveBeenCalledWith(buildId, privatePreviewManifestPath)
+        expect(read).not.toHaveBeenCalled()
+      })
     },
   )
 
@@ -468,7 +464,7 @@ describe("get()", () => {
     "does not issue a preview session when %s during the marker lookup",
     async (change) => {
       await withAuthorizeRoute(
-        async (origin, { findArtifact, read, restoreSession }, key, findTargetById) => {
+        async (origin, { authorize, findArtifact, read }, key, findTargetById) => {
           const buildId = randomUUID()
           findTargetById.mockResolvedValue({
             buildId,
@@ -479,7 +475,7 @@ describe("get()", () => {
           const bytes = Buffer.from(JSON.stringify({ basePath: "/previews/github/901/1201/" }))
           findArtifact.mockResolvedValue({ storageKey: "base-marker", byteLength: bytes.length })
           read.mockImplementation(() => {
-            if (change === "session revoked") restoreSession.mockResolvedValue(null)
+            if (change === "session revoked") authorize.mockResolvedValue(false)
             else findTargetById.mockResolvedValue(null)
             return Promise.resolve({ status: "ok", bytes })
           })
