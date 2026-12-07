@@ -2,6 +2,8 @@
 
 A full-screen page that shows the current star count for this repository and its history. It's built for an always-on office screen.
 
+Each deployment shows one repository. The page uses the repository recorded in `stars.json` for both the chart and the live count.
+
 ## How it stays current
 
 - **Live count:** the open page asks the public GitHub API for the star count every 5 minutes and moves today's point on the chart. It doesn't reload the screen or need a token. Five-minute checks use 12 of the 60 unauthenticated requests GitHub allows each network address per hour.

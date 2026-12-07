@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GitHub Replica stars</title>
+  <title>GitHub stars</title>
   <style>
     :root { color-scheme: dark; --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; --green: #3fb950; --warn: #d29922; }
     * { box-sizing: border-box; }
@@ -30,7 +30,7 @@
 <body>
   <header>
     <div>
-      <h1><a id="repo-link" href="https://github.com/github/replica">★ github/replica</a></h1>
+      <h1><a id="repo-link">★ GitHub stars</a></h1>
       <div class="count" aria-live="polite"><span id="count">…</span><span class="unit">stars</span></div>
     </div>
     <div class="deltas">
@@ -41,7 +41,7 @@
   </header>
   <figure>
     <svg id="chart" role="img" aria-labelledby="chart-title">
-      <title id="chart-title">Stars over time for github/replica</title>
+      <title id="chart-title">Stars over time</title>
       <defs>
         <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="#3fb950" stop-opacity="0.35"/>
@@ -62,7 +62,7 @@
     const HISTORY_INTERVAL_MS = 60 * 60 * 1000;
     const STALE_AFTER_MS = 20 * 60 * 1000;
     const SVG = "http://www.w3.org/2000/svg";
-    const state = { repo: new URLSearchParams(location.search).get("repo") ?? "github/replica", history: [], live: null, lastSuccess: null, error: null };
+    const state = { repo: null, history: [], live: null, lastSuccess: null, error: null };
     const format = new Intl.NumberFormat("en-US");
     const signed = (n) => `${n > 0 ? "+" : ""}${format.format(n)}`;
     const shortDate = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -116,26 +116,37 @@
         const response = await fetch(`stars.json?t=${Date.now()}`, { cache: "no-store" });
         if (!response.ok) throw new Error(`history ${response.status}`);
         const data = await response.json();
-        if (!new URLSearchParams(location.search).has("repo")) state.repo = data.repo;
+        if (state.repo !== data.repo) {
+          state.repo = data.repo;
+          state.live = null;
+          state.lastSuccess = null;
+          state.error = null;
+          document.title = `${state.repo} stars`;
+          document.getElementById("repo-link").href = `https://github.com/${state.repo}`;
+          document.getElementById("repo-link").textContent = `★ ${state.repo}`;
+          document.getElementById("chart-title").textContent = `Stars over time for ${state.repo}`;
+        }
         state.history = data.daily;
         state.lastSuccess ??= Date.parse(data.generatedAt);
       } catch (error) {
         state.error = `History unavailable: ${error.message}`;
       }
-      document.getElementById("repo-link").href = `https://github.com/${state.repo}`;
-      document.getElementById("repo-link").textContent = `★ ${state.repo}`;
-      document.getElementById("chart-title").textContent = `Stars over time for ${state.repo}`;
       render();
     }
 
     async function loadLive() {
+      const { repo } = state;
+      if (!repo) return;
       try {
-        const response = await fetch(`https://api.github.com/repos/${state.repo}`, { headers: { Accept: "application/vnd.github+json" } });
+        const response = await fetch(`https://api.github.com/repos/${repo}`, { headers: { Accept: "application/vnd.github+json" } });
         if (!response.ok) throw new Error(response.status === 403 || response.status === 429 ? "GitHub rate limit reached" : `GitHub returned ${response.status}`);
-        state.live = (await response.json()).stargazers_count;
+        const { stargazers_count: count } = await response.json();
+        if (repo !== state.repo) return;
+        state.live = count;
         state.lastSuccess = Date.now();
         state.error = null;
       } catch (error) {
+        if (repo !== state.repo) return;
         state.error = error.message;
       }
       render();
