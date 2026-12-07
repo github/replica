@@ -12,7 +12,7 @@ For application work, read the applicable sections of these owners and follow re
 - `REPOSITORY.md`: `Where UI lives`, `Commands` and `Constraints`.
 - `DESIGN-SYSTEM.md`: shared defaults and task-relevant sections before component, token or pattern decisions.
 - `PRODUCT-DESIGN.md`: when creating or changing behavior, states, flows, messaging or product decisions.
-- `BROWSER-VALIDATION.md`: before starting a preview or performing rendered validation. When it is missing, use the [browser-canvas-validation](../../browser-canvas-validation/SKILL.md#required-reads-and-dependencies) fallback to the open canvas preview or the declared preview.
+- `BROWSER-VALIDATION.md`: before starting a preview or performing rendered validation. When it is missing, use the [browser-canvas-validation](../../browser-canvas-validation/SKILL.md#required-reads-and-dependencies) fallback: take the address from the open canvas preview or the declared preview, then check it in the browser canvas.
 - `SEED-DATA.md`: for new or changed fixtures; `RESPONSIVE-DESIGN.md`: for responsive decisions; `ACCESSIBILITY.md`: for product accessibility environments.
 
 If a consumer uses different headings, select the equivalent sections by owner rather than reading the entire file.
