@@ -55,6 +55,8 @@ export function ImprovementThreads({
   onFollowUp,
   onResolve,
   onDelete,
+  onDeleteSelected,
+  onRetrySelected,
   interruptedCount = 0,
   onResume,
   onFixSelected,
@@ -84,7 +86,9 @@ export function ImprovementThreads({
     filter: string
     notes: ImprovementThread[]
   }>({ identity, open, filter, notes: [] })
-  const [selectedAction, setSelectedAction] = useState<"fix" | "resolve" | "delete" | null>(null)
+  const [selectedAction, setSelectedAction] = useState<
+    "fix" | "resolve" | "delete" | "retry" | null
+  >(null)
   const resolving = useRef(false)
   const resolutionToken = useRef({})
   const busy = saving || resolvingAll || selectedAction !== null
@@ -97,24 +101,44 @@ export function ImprovementThreads({
   const [discarding, setDiscarding] = useState(false)
   const [deleting, setDeleting] = useState<ImprovementThread | null>(null)
   const [deletingAll, setDeletingAll] = useState<ImprovementThread[] | null>(null)
+  const [deletingSelected, setDeletingSelected] = useState<{
+    items: ImprovementThread[]
+    token: object
+    identityChanged?: boolean
+  } | null>(null)
+  const deletingSelection = useRef(false)
   const deleteAllButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
-    onInteractionChange?.(selected !== null || deleting !== null || deletingAll !== null)
-  }, [selected, deleting, deletingAll, onInteractionChange])
+    onInteractionChange?.(
+      selected !== null || deleting !== null || deletingAll !== null || deletingSelected !== null,
+    )
+  }, [selected, deleting, deletingAll, deletingSelected, onInteractionChange])
   const [openedIdentity, setOpenedIdentity] = useState(identity)
+  if (deletingSelected && identity !== openedIdentity && !deletingSelected.identityChanged)
+    setDeletingSelected({ ...deletingSelected, identityChanged: true })
   const [message, setMessage] = useState("")
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [slot] = useState(() => document.querySelector("#canvas-improvement-controls"))
   const trigger = useRef<HTMLButtonElement>(null)
   const fallbackFocus = returnFocusRef ?? trigger
   const opener = useRef<HTMLElement | null>(null)
+  const retryFocus = useRef<HTMLElement | null>(null)
   const menuThread = useRef<{ identity: string; id: number; revision: number } | null>(null)
+  const menuSelection = useRef<{
+    items: ImprovementThread[]
+    token: object
+  } | null>(null)
   const cardButtons = useRef(new Map<number, HTMLButtonElement>())
   const returnTo = useRef<number | null>(null)
   const closingSidebar = useRef(false)
   const currentThread = threads.find((item) => item.id === selected)
   const changedIdentity =
-    (selected !== null || deleting !== null || deletingAll !== null) && identity !== openedIdentity
+    ((selected !== null ||
+      deleting !== null ||
+      deletingAll !== null ||
+      deletingSelected !== null) &&
+      identity !== openedIdentity) ||
+    Boolean(deletingSelected?.identityChanged)
   const thread = identity !== openedIdentity ? openedThread : (currentThread ?? openedThread)
   const removed = selected !== null && !currentThread
   const deletionRemoved = deleting !== null && !threads.some((item) => item.id === deleting.id)
@@ -145,15 +169,43 @@ export function ImprovementThreads({
   const checkedNotes = new Map(
     sameSelection ? noteSelection.notes.map((note) => [note.id, note]) : [],
   )
-  const selectedNotes = visible.flatMap((note) => {
+  function canSelect(item: ImprovementThread) {
+    return (
+      Boolean(onDeleteSelected || onRetrySelected) ||
+      (filter === "active" && (item.status === "open" || item.status === "ready"))
+    )
+  }
+  const selectedItems = visible.flatMap((note) => {
     const checked = checkedNotes.get(note.id)
-    return checked?.status === note.status ? [checked] : []
+    return checked?.status === note.status &&
+      checked.retryStatus === note.retryStatus &&
+      canSelect(note)
+      ? [checked]
+      : []
   })
-  if (!sameSelection || selectedNotes.length !== noteSelection.notes.length)
-    setNoteSelection({ identity, open, filter, notes: selectedNotes })
-  const selectedOpen = selectedNotes.filter((note) => note.status === "open")
-  const selectedReady = selectedNotes.filter((note) => note.status === "ready")
+  if (!sameSelection || selectedItems.length !== noteSelection.notes.length)
+    setNoteSelection({ identity, open, filter, notes: selectedItems })
+  const selectedNotes = selectedItems.map((item) => item.id)
+  const selectedOpen = selectedItems.filter((item) => item.status === "open")
+  const selectedReady = selectedItems.filter((item) => item.status === "ready")
+  const selectedRetryStatus =
+    selectedItems.length && selectedItems.every((item) => item.retryStatus === "blocked")
+      ? "blocked"
+      : selectedItems.length && selectedItems.every((item) => item.retryStatus === "sent")
+        ? "sent"
+        : null
+  const deletionChanged = deletingSelected?.items.some(
+    (item) =>
+      !threads.some((current) => current.id === item.id && current.revision === item.revision),
+  )
   const readyCount = threads.filter((item) => item.status === "ready").length
+
+  useLayoutEffect(() => {
+    const button = retryFocus.current
+    retryFocus.current = null
+    if (button && !button.isConnected && document.activeElement === document.body)
+      fallbackFocus.current?.focus()
+  })
 
   useLayoutEffect(() => {
     if (selected !== null) {
@@ -199,7 +251,8 @@ export function ImprovementThreads({
   useEffect(() => {
     if (selected === null) return
     function dismiss() {
-      if (document.querySelector('[role="menu"]') || deleting || deletingAll) return
+      if (document.querySelector('[role="menu"]') || deleting || deletingAll || deletingSelected)
+        return
       if (discarding) {
         closingSidebar.current = false
         setDiscarding(false)
@@ -222,7 +275,7 @@ export function ImprovementThreads({
       document.removeEventListener("keydown", escape)
       window.removeEventListener("replica:review-dismiss", dismiss)
     }
-  }, [selected, discarding, deleting, deletingAll, requestClose])
+  }, [selected, discarding, deleting, deletingAll, deletingSelected, requestClose])
 
   function show(id: number, element: HTMLElement) {
     if (draft.trim() || discarding) return
@@ -338,6 +391,31 @@ export function ImprovementThreads({
     }
   }
 
+  async function fixFromMenu(item: ImprovementThread) {
+    if (
+      menuThread.current?.identity !== identity ||
+      menuThread.current.id !== item.id ||
+      menuThread.current.revision !== item.revision ||
+      !onFixSelected ||
+      item.status !== "open" ||
+      busy ||
+      draft.trim() ||
+      discarding
+    )
+      return
+    const checked = checkedNotes.get(item.id)
+    setSelectedAction("fix")
+    try {
+      if ((await onFixSelected([item])) && checked)
+        setNoteSelection((selection) => ({
+          ...selection,
+          notes: selection.notes.filter((note) => note !== checked),
+        }))
+    } finally {
+      setSelectedAction(null)
+    }
+  }
+
   async function retryFromMenu(item: ImprovementThread) {
     if (
       menuThread.current?.identity !== identity ||
@@ -351,6 +429,75 @@ export function ImprovementThreads({
     )
       return
     await onRetry(item)
+  }
+
+  function selectedFromMenu() {
+    const captured = menuSelection.current
+    if (
+      !captured ||
+      captured.token !== resolutionToken.current ||
+      captured.items.length !== selectedItems.length ||
+      captured.items.some(
+        (item) =>
+          !selectedItems.includes(item) ||
+          !visible.some((current) => current.id === item.id && current.revision === item.revision),
+      ) ||
+      busy ||
+      draft.trim() ||
+      discarding ||
+      changedIdentity
+    )
+      return null
+    return captured
+  }
+
+  async function retrySelected() {
+    const captured = selectedFromMenu()
+    if (!captured || !onRetrySelected || !selectedRetryStatus) return
+    const returnFocus = opener.current
+    setSelectedAction("retry")
+    try {
+      if ((await onRetrySelected(captured.items)) && captured.token === resolutionToken.current) {
+        retryFocus.current = returnFocus
+        setNoteSelection((selection) => ({
+          ...selection,
+          notes: selection.notes.filter((note) => !captured.items.includes(note)),
+        }))
+      }
+    } finally {
+      setSelectedAction(null)
+    }
+  }
+
+  async function deleteSelected() {
+    if (
+      !deletingSelected ||
+      !onDeleteSelected ||
+      deletingSelection.current ||
+      busy ||
+      changedIdentity ||
+      deletionChanged ||
+      deletingSelected.token !== resolutionToken.current
+    )
+      return
+    const captured = deletingSelected
+    deletingSelection.current = true
+    setSelectedAction("delete")
+    try {
+      if (!(await onDeleteSelected(captured.items)) || captured.token !== resolutionToken.current)
+        return
+      const next = visible.find((item) => !captured.items.some((deleted) => deleted.id === item.id))
+      opener.current = (next ? cardButtons.current.get(next.id) : null) ?? fallbackFocus.current
+      if (captured.items.some((item) => item.id === selected)) leave()
+      setNoteSelection((selection) => ({
+        ...selection,
+        notes: selection.notes.filter((note) => !captured.items.includes(note)),
+      }))
+      setDeletingSelected(null)
+    } finally {
+      deletingSelection.current = false
+      setSelectedAction(null)
+    }
   }
 
   const toolbarControl = (
@@ -702,13 +849,13 @@ export function ImprovementThreads({
           {visible.length === 0 ? <p className="thread-sample__empty">{copy.empty}</p> : null}
           {visible.map((item) => {
             const count = item.messages.filter((entry) => entry.role === "author").length
-            const isSelected = checkedNotes.get(item.id)?.status === item.status
+            const isSelected = selectedNotes.includes(item.id)
             return (
               <article
                 className={`review-comment-row thread-sample__card${item.status === "resolved" ? " thread-sample__card--resolved" : ""}${isSelected ? " review-comment-row--selected" : ""}`}
                 key={item.id}
               >
-                {filter === "active" && (item.status === "open" || item.status === "ready") ? (
+                {canSelect(item) ? (
                   <span className="thread-sample__select" data-selecting={selectedNotes.length > 0}>
                     <span className="thread-sample__checkbox">
                       <Checkbox
@@ -786,6 +933,19 @@ export function ImprovementThreads({
                       }}
                     />
                     <ActionMenu.Overlay aria-label={`${copy.actions}: ${item.id}`}>
+                      {onFixSelected && item.status === "open" ? (
+                        <ActionMenu.Item
+                          value="fix"
+                          className="thread-sample__menu-item"
+                          disabled={busy}
+                          leadingVisual={<SparkleIcon size={16} />}
+                          onClick={() => {
+                            void fixFromMenu(item)
+                          }}
+                        >
+                          {copy.fixNow}
+                        </ActionMenu.Item>
+                      ) : null}
                       {onRetry && item.retryStatus ? (
                         <ActionMenu.Item
                           value="retry"
@@ -831,7 +991,7 @@ export function ImprovementThreads({
             )
           })}
         </div>
-        {selectedNotes.length > 0 && filter === "active" ? (
+        {selectedNotes.length > 0 ? (
           <section className="thread-sample__selection" aria-label={copy.selection}>
             <div className="thread-sample__selection-summary">
               <span role="status">{copy.selected(selectedNotes.length)}</span>{" "}
@@ -840,6 +1000,7 @@ export function ImprovementThreads({
                 <button
                   type="button"
                   className="thread-sample__clear-selection"
+                  disabled={busy}
                   onClick={() => setNoteSelection((selection) => ({ ...selection, notes: [] }))}
                 >
                   {copy.clearSelection}
@@ -879,6 +1040,57 @@ export function ImprovementThreads({
                     <HubCounter>{selectedReady.length}</HubCounter>
                   </span>
                 </Button>
+              ) : null}
+              {onDeleteSelected || onRetrySelected ? (
+                <div className="thread-sample__selection-menu">
+                  <ActionMenu
+                    selectionVariant="none"
+                    size="small"
+                    menuAlignment="end"
+                    disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
+                  >
+                    <ActionMenu.IconButton
+                      icon={KebabHorizontalIcon}
+                      aria-label={copy.selectedActions}
+                      variant="secondary"
+                      onClick={(event) => {
+                        opener.current = event.currentTarget
+                        menuSelection.current = {
+                          items: selectedItems,
+                          token: resolutionToken.current,
+                        }
+                      }}
+                    />
+                    <ActionMenu.Overlay aria-label={copy.selectedActions}>
+                      {onRetrySelected && selectedRetryStatus ? (
+                        <ActionMenu.Item
+                          value="retry"
+                          className="thread-sample__menu-item"
+                          onClick={() => {
+                            void retrySelected()
+                          }}
+                        >
+                          {selectedRetryStatus === "sent" ? copy.returnToActive : copy.retry}
+                        </ActionMenu.Item>
+                      ) : null}
+                      {onDeleteSelected ? (
+                        <ActionMenu.Item
+                          value="delete"
+                          className="thread-sample__menu-item thread-sample__delete"
+                          leadingVisual={<TrashIcon size={16} />}
+                          onClick={() => {
+                            const captured = selectedFromMenu()
+                            if (!captured) return
+                            setOpenedIdentity(identity)
+                            setDeletingSelected(captured)
+                          }}
+                        >
+                          {copy.delete}
+                        </ActionMenu.Item>
+                      ) : null}
+                    </ActionMenu.Overlay>
+                  </ActionMenu>
+                </div>
               ) : null}
             </div>
           </section>
@@ -961,6 +1173,53 @@ export function ImprovementThreads({
                   if (selected === deleting.id) leave()
                   setDeleting(null)
                 }
+              }}
+            >
+              {copy.delete}
+            </Button>
+          </div>
+        </CanvasDialog>
+      ) : null}
+      {deletingSelected ? (
+        <CanvasDialog
+          title={copy.deleteSelectedTitle}
+          closeLabel={copy.comments.cancelEditLabel}
+          closeDisabled={selectedAction === "delete"}
+          onClose={() => {
+            if (!deletingSelection.current) setDeletingSelected(null)
+          }}
+          returnFocusRef={opener}
+        >
+          {changedIdentity || deletionChanged ? (
+            <p role="alert" className="thread-sample__error">
+              {changedIdentity ? copy.changedIdentity : copy.removed}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="thread-sample__error">
+              {error}
+            </p>
+          ) : null}
+          <p>{copy.deleteSelectedBody(deletingSelected.items.length)}</p>
+          <div className="thread-sample__delete-actions">
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={selectedAction === "delete"}
+              onClick={() => {
+                if (!deletingSelection.current) setDeletingSelected(null)
+              }}
+            >
+              {copy.comments.cancelEditLabel}
+            </Button>
+            <Button
+              size="small"
+              variant="primary"
+              className="thread-sample__delete-confirm"
+              disabled={busy || changedIdentity || deletionChanged}
+              aria-busy={selectedAction === "delete"}
+              onClick={() => {
+                void deleteSelected()
               }}
             >
               {copy.delete}

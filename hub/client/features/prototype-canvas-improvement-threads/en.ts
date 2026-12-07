@@ -13,9 +13,11 @@ export const copy = {
   resolveReady: (count: number) => `Resolve all ready to review (${count})`,
   moreActions: "Actions for all notes",
   fixSelected: "Fix selected",
+  fixNow: "Fix now",
   select: (body: string) => `Select note: ${body}`,
   selected: (count: number) => `${count} selected`,
   selection: "Selected notes",
+  selectedActions: "Actions for selected notes",
   clearSelection: "clear selection",
   retry: "Retry",
   returnToActive: "Return to active",
@@ -51,6 +53,9 @@ export const copy = {
   added: "Follow-up added.",
   delete: "Delete improvement",
   deleteTitle: "Delete this improvement?",
+  deleteSelectedTitle: "Delete selected notes?",
+  deleteSelectedBody: (count: number) =>
+    `This permanently deletes ${count} selected ${count === 1 ? "note" : "notes"}.`,
   deleteAll: "Delete all",
   deleteAllTitle: "Delete all resolved improvements?",
   deleteAllBody: (count: number) =>

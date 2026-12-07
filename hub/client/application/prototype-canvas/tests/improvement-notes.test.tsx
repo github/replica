@@ -168,6 +168,121 @@ function savedNotesFixture(captureFails = false) {
 }
 
 describe("App()", () => {
+  it.each(["delete-selected", "retry-selected"] as const)(
+    "sends one revision-checked %s request through the saved-notes adapter",
+    async (operation) => {
+      const { fetch, saved } = savedNotesFixture()
+      for (const body of [
+        "First selected request",
+        "Second selected request",
+        "Unselected request",
+      ])
+        await fetch("/api/improvement-notes", {
+          method: "POST",
+          body: JSON.stringify({ anchor, body }),
+        })
+      for (const note of saved.notes) {
+        note.status = "sent"
+        note.thread.originalStatus = "sent"
+        note.revision++
+      }
+      saved.revision++
+      const selected = saved.notes.slice(0, 2).map(({ id, revision }) => ({ id, revision }))
+      const sibling = structuredClone(saved.notes[2])
+      if (!sibling) throw new Error("Expected an unselected sibling note.")
+      let collectionRevision: number | undefined
+      const original = fetch.getMockImplementation()!
+      fetch.mockImplementation(async (path, options) => {
+        if (path === "/api/improvement-notes" && options?.method === "POST") {
+          if (typeof options.body !== "string") throw new Error("Expected a notes request.")
+          const input = JSON.parse(options.body) as {
+            operation: string
+            noteIds?: { id: number; revision: number }[]
+          }
+          if (input.operation === operation) {
+            collectionRevision = saved.revision
+            if (
+              !input.noteIds ||
+              input.noteIds.some(
+                ({ id, revision }) =>
+                  !saved.notes.some((note) => note.id === id && note.revision === revision),
+              )
+            )
+              return Response.json({ error: "The notes changed." }, { status: 409 })
+            const ids = input.noteIds.map(({ id }) => id)
+            if (operation === "delete-selected")
+              saved.notes = saved.notes.filter((note) => !ids.includes(note.id))
+            else
+              for (const note of saved.notes.filter((note) => ids.includes(note.id))) {
+                note.status = "open"
+                note.thread.originalStatus = "open"
+                note.revision++
+              }
+            saved.revision++
+            return Response.json(saved)
+          }
+        }
+        return original(path, options)
+      })
+      const toolbarTarget = document.createElement("div")
+      document.body.append(toolbarTarget)
+      const view = render(
+        <ImprovementNotesPrototype
+          canvas={{
+            token: "local",
+            frameRef: { current: null },
+            toolbarTarget,
+            prototypeUrl: origin,
+            hubOpen: false,
+            onOpenNotes: vi.fn(),
+            onNavigate: vi.fn(),
+          }}
+        />,
+      )
+      try {
+        fireEvent.click(await screen.findByRole("button", { name: copy.openNotes(3) }))
+        for (const body of ["First selected request", "Second selected request"])
+          fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${body}` }))
+        fireEvent.click(screen.getByRole("button", { name: "Actions for selected notes" }))
+        fireEvent.click(
+          screen.getByRole("menuitem", {
+            name: operation === "delete-selected" ? threadCopy.delete : threadCopy.returnToActive,
+          }),
+        )
+        if (operation === "delete-selected")
+          fireEvent.click(
+            within(screen.getByRole("dialog", { name: "Delete selected notes?" })).getByRole(
+              "button",
+              { name: threadCopy.delete },
+            ),
+          )
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("region", { name: threadCopy.selection }),
+          ).not.toBeInTheDocument(),
+        )
+        const writes = fetch.mock.calls.filter(([path, options]) => {
+          if (path !== "/api/improvement-notes" || options?.method !== "POST") return false
+          if (typeof options.body !== "string") return false
+          return (JSON.parse(options.body) as { operation?: string }).operation === operation
+        })
+        expect(writes).toHaveLength(1)
+        const body = writes[0]?.[1]?.body
+        if (typeof body !== "string") throw new Error("Expected a selected notes request.")
+        expect(JSON.parse(body)).toEqual({
+          identity: saved.identity,
+          revision: collectionRevision,
+          operation,
+          noteIds: selected,
+        })
+        expect(saved.notes.find((note) => note.id === sibling.id)).toEqual(sibling)
+      } finally {
+        view.unmount()
+        toolbarTarget.remove()
+      }
+    },
+  )
+
   it("only dismisses saved conversations through the current authenticated preview connection and protects drafts", async () => {
     const { saved } = savedNotesFixture()
     saved.notes.push({

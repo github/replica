@@ -1305,6 +1305,170 @@ it("captures only selected open notes and rejects stale or ineligible selections
   })
 })
 
+for (const operation of ["delete-selected", "retry-selected"]) {
+  it(`${operation} persists the whole selection and ignores its delayed results without losing sibling work`, async () => {
+    await fixture(async ({ create, anchor, messages }) => {
+      const store = create()
+      let state = await store.load()
+      for (const body of ["First selected", "Second selected", "Unselected sibling"])
+        state = await store.save({
+          ...state,
+          operation: "create",
+          body,
+          anchor,
+        })
+      state = await store.fix(state)
+      const batch = await store.batch({ batchId: state.activeBatch })
+      state = await store.save({
+        ...state,
+        operation: "follow-up",
+        id: 1,
+        expectedNoteRevision: state.notes[0].revision,
+        body: "Newer unsent work",
+      })
+      const sibling = structuredClone(state.notes[2])
+      const selected = state.notes.slice(0, 2).map(({ id, revision }) => ({ id, revision }))
+      const saved = await store.save({
+        ...state,
+        operation,
+        noteIds: selected,
+      })
+      assert.equal(messages.length, 1)
+      assert.deepEqual((await create().load()).notes, saved.notes)
+      assert.deepEqual(
+        saved.notes.find(({ id }) => id === 3),
+        sibling,
+      )
+      if (operation === "delete-selected")
+        assert.deepEqual(
+          saved.notes.map(({ id }) => id),
+          [3],
+        )
+      else {
+        assert.deepEqual(
+          saved.notes.slice(0, 2).map((note) => [note.status, note.thread.originalStatus]),
+          [
+            ["open", "open"],
+            ["open", "open"],
+          ],
+        )
+        assert.equal(saved.notes[0].thread.messages[0].body, "Newer unsent work")
+      }
+      await store.results({
+        batchId: batch.id,
+        results: batch.notes.map(({ localId, revision }) => ({
+          localId,
+          revision,
+          status: "ready",
+          message: "Delayed answer",
+        })),
+      })
+      const completed = await create().load()
+      assert.deepEqual(
+        completed.notes.filter(({ id }) => id !== 3),
+        saved.notes.filter(({ id }) => id !== 3),
+      )
+      assert.equal(completed.notes.find(({ id }) => id === 3).status, "ready")
+      assert.equal(completed.activeBatch, null)
+    })
+  })
+
+  it(`${operation} validates every selected revision and rolls back a failed save`, async () => {
+    await fixture(async ({ create, anchor, directory, messages }) => {
+      const store = create()
+      let state = await store.load()
+      for (const body of ["First selected", "Second selected", "Blocked", "Ineligible", "Deleted"])
+        state = await store.save({
+          ...state,
+          operation: "create",
+          body,
+          anchor,
+        })
+      if (operation === "retry-selected") {
+        state = await store.fix({
+          ...state,
+          noteIds: [{ id: 3, revision: state.notes[2].revision }],
+        })
+        const batch = await store.batch({ batchId: state.activeBatch })
+        await store.results({
+          batchId: batch.id,
+          results: batch.notes.map(({ localId, revision }) => ({
+            localId,
+            revision,
+            status: "blocked",
+            message: "Target unavailable",
+          })),
+        })
+        state = await store.load()
+      }
+      state = await store.fix({
+        ...state,
+        noteIds: state.notes.slice(0, 2).map(({ id, revision }) => ({ id, revision })),
+      })
+      state = await store.save({
+        ...state,
+        operation: "delete",
+        id: 5,
+        expectedNoteRevision: state.notes[4].revision,
+      })
+      const selected = state.notes.slice(0, 2).map(({ id, revision }) => ({ id, revision }))
+      const filename = path.join(directory, "notes", `${state.identity}.json`)
+      const before = await readFile(filename, "utf8")
+      const invalid = [
+        [],
+        null,
+        [selected[0], null],
+        [selected[0], selected[0]],
+        [selected[0], { id: 2, revision: 0 }],
+        [selected[0], { id: 2, revision: selected[1].revision + 1 }],
+        [selected[0], { id: 5, revision: 1 }],
+        [selected[0], { id: 999, revision: 1 }],
+        ...(operation === "retry-selected"
+          ? [
+              [selected[0], { id: 3, revision: state.notes[2].revision }],
+              [selected[0], { id: 4, revision: state.notes[3].revision }],
+            ]
+          : []),
+      ]
+      for (const noteIds of invalid) {
+        await assert.rejects(store.save({ ...state, operation, noteIds }))
+        assert.equal(await readFile(filename, "utf8"), before)
+        assert.deepEqual(await create().load(), state)
+      }
+      const originalRename = fs.rename
+      const failingSave = mock.method(fs, "rename", async (source, destination) => {
+        if (String(destination) === filename) throw new Error("Selected notes save failed")
+        return originalRename(source, destination)
+      })
+      syncBuiltinESMExports()
+      try {
+        await assert.rejects(store.save({ ...state, operation, noteIds: selected }), /save failed/)
+        assert.equal(await readFile(filename, "utf8"), before)
+        assert.deepEqual(await create().load(), state)
+      } finally {
+        failingSave.mock.restore()
+        syncBuiltinESMExports()
+      }
+      const saved = await store.save({
+        ...state,
+        operation,
+        noteIds: selected,
+      })
+      assert.deepEqual(await create().load(), saved)
+      assert.equal(messages.length, operation === "retry-selected" ? 2 : 1)
+      if (operation === "retry-selected") {
+        const blocked = saved.notes.find(({ id }) => id === 3)
+        const retried = await store.save({
+          ...saved,
+          operation,
+          noteIds: [{ id: blocked.id, revision: blocked.revision }],
+        })
+        assert.equal(retried.notes.find(({ id }) => id === 3).status, "open")
+      }
+    })
+  })
+}
+
 for (const { label, skills, fallback } of [
   {
     label: "enabled by name",
@@ -1323,9 +1487,20 @@ for (const { label, skills, fallback } of [
     fallback: false,
   },
   {
-    label: "disabled",
-    skills: [{ name: "replica-pick-and-polish", enabled: false }],
-    fallback: true,
+    label: "enabled by qualified name",
+    skills: [{ name: "replica-prototype:replica-pick-and-polish", enabled: true }],
+    fallback: false,
+  },
+  {
+    label: "enabled by qualified command name",
+    skills: [
+      {
+        name: "replica-pick-and-polish",
+        commandName: "replica-prototype:replica-pick-and-polish",
+        enabled: true,
+      },
+    ],
+    fallback: false,
   },
   { label: "unavailable", skills: [], fallback: true },
 ]) {
@@ -1374,7 +1549,8 @@ for (const { label, skills, fallback } of [
         state.notes[0].thread.messages[0].id,
       ])
       assert.equal(discoveries, 1)
-      assert.match(prompt, /\/replica-pick-and-polish\b/)
+      const command = skills[0]?.commandName ?? skills[0]?.name ?? "replica-pick-and-polish"
+      assert.ok(prompt.includes(`Use the /${command} skill`))
       const data = prompt.split("\n\n").flatMap((paragraph) => {
         try {
           const value = JSON.parse(paragraph)
@@ -1402,7 +1578,17 @@ for (const { label, skills, fallback } of [
   })
 }
 
-for (const failure of ["catalog", "missing file", "invalid frontmatter", "empty instructions"]) {
+for (const failure of [
+  "catalog",
+  "disabled bare skill",
+  "disabled qualified skill",
+  "null catalog",
+  "malformed catalog",
+  "unknown enabled policy",
+  "missing file",
+  "invalid frontmatter",
+  "empty instructions",
+]) {
   it(`keeps notes retryable without persisting a batch after ${failure} failure`, async () => {
     await fixture(async ({ create, session, anchor, directory }) => {
       const store = create()
@@ -1424,6 +1610,38 @@ for (const failure of ["catalog", "missing file", "invalid frontmatter", "empty 
             },
           },
         }
+      } else if (failure.includes("disabled")) {
+        session.rpc = {
+          skills: {
+            list: async () => ({
+              skills: [
+                {
+                  name:
+                    failure === "disabled bare skill"
+                      ? "replica-pick-and-polish"
+                      : "replica-prototype:replica-pick-and-polish",
+                  enabled: false,
+                },
+              ],
+            }),
+          },
+        }
+      } else if (
+        ["null catalog", "malformed catalog", "unknown enabled policy"].includes(failure)
+      ) {
+        session.rpc = {
+          skills: {
+            list: async () =>
+              failure === "null catalog"
+                ? null
+                : {
+                    skills:
+                      failure === "malformed catalog"
+                        ? [null]
+                        : [{ name: "replica-pick-and-polish" }],
+                  },
+          },
+        }
       } else {
         const originalReadFile = fs.readFile
         mockedRead = mock.method(fs, "readFile", async (file, ...args) => {
@@ -1441,11 +1659,15 @@ for (const failure of ["catalog", "missing file", "invalid frontmatter", "empty 
           store.fix(state),
           failure === "catalog"
             ? /Skill catalog unavailable/
-            : failure === "missing file"
-              ? /ENOENT/
-              : failure === "invalid frontmatter"
-                ? /frontmatter/i
-                : /instructions/i,
+            : failure.includes("disabled")
+              ? /skill is unavailable/i
+              : ["null catalog", "malformed catalog", "unknown enabled policy"].includes(failure)
+                ? /invalid skill catalog/i
+                : failure === "missing file"
+                  ? /ENOENT/
+                  : failure === "invalid frontmatter"
+                    ? /frontmatter/i
+                    : /instructions/i,
         )
         assert.equal(await readFile(file, "utf8"), before)
         assert.deepEqual(await create().load(), state)

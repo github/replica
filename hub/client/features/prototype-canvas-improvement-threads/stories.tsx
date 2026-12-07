@@ -33,6 +33,9 @@ const meta = {
     onFollowUp: () => Promise.resolve(false),
     onResolve: () => Promise.resolve(false),
     onDelete: () => Promise.resolve(false),
+    onDeleteSelected: () => Promise.resolve(false),
+    onRetrySelected: () => Promise.resolve(false),
+    onFixSelected: () => Promise.resolve(false),
     onFix: () => Promise.resolve(false),
   },
   decorators: [
@@ -70,6 +73,26 @@ function ResolvableNotes(props: ComponentProps<typeof ImprovementThreads>) {
         setThreads((items) => items.filter((item) => item.id !== thread.id))
         return Promise.resolve(true)
       }}
+      onDeleteSelected={(selected) => {
+        setThreads((items) => items.filter((item) => !selected.some((note) => note.id === item.id)))
+        return Promise.resolve(true)
+      }}
+      onRetrySelected={(selected) => {
+        setThreads((items) =>
+          items.map((item) =>
+            selected.some((note) => note.id === item.id)
+              ? {
+                  ...item,
+                  status: "open",
+                  originalPending: true,
+                  retryStatus: undefined,
+                  revision: item.revision + 1,
+                }
+              : item,
+          ),
+        )
+        return Promise.resolve(true)
+      }}
       onFixSelected={(selected) => {
         const ids = new Set(selected.map((item) => item.id))
         setThreads((items) =>
@@ -104,11 +127,32 @@ function FailedResolution(props: ComponentProps<typeof ImprovementThreads>) {
   )
 }
 
+function FailedDeletion(props: ComponentProps<typeof ImprovementThreads>) {
+  const [error, setError] = useState("")
+  return (
+    <ImprovementThreads
+      {...props}
+      error={error}
+      onDeleteSelected={() => {
+        setError("The selected notes could not be deleted. Try again.")
+        return Promise.resolve(false)
+      }}
+    />
+  )
+}
+
 export const PinsWithoutSidebar: Story = {}
 
 export const ActiveNotes: Story = {
   args: { open: true },
   render: (args) => <ResolvableNotes {...args} />,
+}
+
+export const OpenNoteActions: Story = {
+  ...ActiveNotes,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: `${copy.actions}: 1` }))
+  },
 }
 
 export const SelectNotes: Story = {
@@ -122,6 +166,82 @@ export const SelectNotes: Story = {
       canvas.getByRole("checkbox", { name: copy.select(selectionNotes[1]!.body) }),
     )
   },
+}
+
+export const SelectedActionsMenu: Story = {
+  ...SelectNotes,
+  play: async (context) => {
+    await SelectNotes.play!(context)
+    await context.userEvent.click(
+      context.canvas.getByRole("button", { name: copy.selectedActions }),
+    )
+  },
+}
+
+export const SelectedDoubleDigitCounts: Story = {
+  ...SelectedActionsMenu,
+  args: {
+    open: true,
+    threads: Array.from({ length: 20 }, (_, index) => ({
+      ...selectionNotes[index % 2]!,
+      id: index + 1,
+      body: `Keep project ${index + 1} details visible while editing.`,
+    })),
+  },
+  play: async ({ canvas, userEvent }) => {
+    for (const checkbox of canvas.getAllByRole("checkbox")) await userEvent.click(checkbox)
+    await userEvent.click(canvas.getByRole("button", { name: copy.selectedActions }))
+  },
+}
+
+export const SelectedRetryMenu: Story = {
+  args: {
+    open: true,
+    threads: selectionNotes.slice(0, 2).map((item) => ({
+      ...item,
+      status: "blocked",
+      retryStatus: "blocked",
+      originalPending: false,
+    })),
+  },
+  render: (args) => <ResolvableNotes {...args} />,
+  play: SelectedActionsMenu.play,
+}
+
+export const SelectedReturnToActiveMenu: Story = {
+  ...SelectedRetryMenu,
+  args: {
+    open: true,
+    threads: selectionNotes.slice(0, 2).map((item) => ({
+      ...item,
+      status: "sent",
+      retryStatus: "sent",
+      originalPending: false,
+    })),
+  },
+}
+
+export const SelectedDeleteConfirmation: Story = {
+  ...SelectNotes,
+  play: async (context) => {
+    await SelectedActionsMenu.play!(context)
+    await context.userEvent.click(context.canvas.getByRole("menuitem", { name: copy.delete }))
+  },
+}
+
+export const SelectedDeleteFailure: Story = {
+  ...SelectedDeleteConfirmation,
+  render: (args) => <FailedDeletion {...args} />,
+  play: async (context) => {
+    await SelectedDeleteConfirmation.play!(context)
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.delete }))
+  },
+}
+
+export const SelectedDeletePending: Story = {
+  ...SelectedDeleteConfirmation,
+  render: (args) => <ImprovementThreads {...args} onDeleteSelected={() => new Promise(() => {})} />,
+  play: SelectedDeleteFailure.play,
 }
 
 export const MoreActions: Story = {
