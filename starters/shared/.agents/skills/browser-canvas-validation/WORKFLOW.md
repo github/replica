@@ -18,6 +18,7 @@ retain their configured drivers because they run without the Copilot host.
 ## Resolve the target
 
 Read the consumer repository's declared server/readiness, URL and route rules.
+Without `BROWSER-VALIDATION.md`, take the target address from the open Replica prototype canvas first, as [SKILL.md](./SKILL.md#required-reads-and-dependencies) describes, then check it in the browser canvas.
 Use its own worktree's confirmed target, preserving base paths and routing. If no preview is running, follow the routine local preview policy in `REPLICA-AGENTS.md`: a request to create or modify a prototype normally includes starting the declared local command for validation. A standalone check does not grant that permission. Use the actual URL the command prints.
 
 Do not scan ports, assume hash routing, install dependencies, restart servers to find the target, or derive branch instance IDs from another repository's scripts. Never start a second infrastructure project to supply validation.

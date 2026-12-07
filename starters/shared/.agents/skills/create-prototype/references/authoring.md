@@ -12,7 +12,7 @@ For application work, read the applicable sections of these owners and follow re
 - `REPOSITORY.md`: `Where UI lives`, `Commands` and `Constraints`.
 - `DESIGN-SYSTEM.md`: shared defaults and task-relevant sections before component, token or pattern decisions.
 - `PRODUCT-DESIGN.md`: when creating or changing behavior, states, flows, messaging or product decisions.
-- `BROWSER-VALIDATION.md`: before starting a preview or performing rendered validation.
+- `BROWSER-VALIDATION.md`: before starting a preview or performing rendered validation. When it is missing, use the [browser-canvas-validation](../../browser-canvas-validation/SKILL.md#required-reads-and-dependencies) fallback: take the address from the open canvas preview or the declared preview, then check it in the browser canvas.
 - `SEED-DATA.md`: for new or changed fixtures; `RESPONSIVE-DESIGN.md`: for responsive decisions; `ACCESSIBILITY.md`: for product accessibility environments.
 
 If a consumer uses different headings, select the equivalent sections by owner rather than reading the entire file.
@@ -27,7 +27,7 @@ For loading, empty, degraded and failure presentation, read
 the feedback and messaging guidance in `DESIGN-SYSTEM.md` or its directly linked
 applicable topic. Review-only context is not a build dependency.
 
-Missing required context stops implementation. Name the selected root and missing document. Offer `setup-skills` to author or refresh it, reusing complete saved intake. Do not invoke it automatically or use clarification as a replacement context setup. Missing installed files, including this reference or [product-design](../../product-design/SKILL.md), stop affected work with the exact path. Do not install dependencies or invent fallback policy.
+Missing required context stops only the decisions it owns, as [product-design](../../product-design/SKILL.md) describes; concrete, unambiguous changes proceed with the gap reported. Name the selected root and missing document. Offer `setup-skills` to author or refresh it, reusing complete saved intake. Do not invoke it automatically or use clarification as a replacement context setup. Missing installed files, including this reference or [product-design](../../product-design/SKILL.md), stop affected work with the exact path. Do not install dependencies or invent fallback policy.
 
 Use product-design's workflow for relevant UI decisions and convert its context-backed behavior into implementation checks. Reuse unchanged decisions already established for the task rather than repeating a design pass. Select additional audit or review skills only when the user requests them or their applicable skill/repository instructions require them. Loading a skill is not evidence that its review was completed; preserve required accessibility checks and visual-approval boundaries, and report incomplete reviews as incomplete. Unrelated known gaps do not block supported work. Consequential contradictions or missing rules remain unresolved and return to the selected workflow's conditional clarification.
 
