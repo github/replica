@@ -17,6 +17,17 @@ type SavedNotes = {
 
 type SelectedNote = { id: number; revision: number }
 
+const stalePanelMessage = "These notes changed in another panel. Reload before making changes."
+
+function isStalePanel(problem: unknown) {
+  return (
+    problem instanceof Error &&
+    "statusCode" in problem &&
+    problem.statusCode === 409 &&
+    problem.message === stalePanelMessage
+  )
+}
+
 const idleRefreshIntervalMs = 30_000
 
 function selectedNote(value: unknown): SelectedNote | null {
@@ -259,20 +270,34 @@ export function useSavedNotes(
           scope: Array.isArray(input.noteIds) ? "selected" : "all",
         }
       }
-      const previousIds = new Set(current.current.notes.map((note) => note.id))
-      const value = await request<SavedNotes>(
-        operation === "fix" ? "/api/improvement-notes/fix" : "/api/improvement-notes",
-        token,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            identity: current.current.identity,
-            revision: current.current.revision,
-            operation,
-            ...fixInput,
-          }),
-        },
-      )
+      let previousIds = new Set(current.current.notes.map((note) => note.id))
+      function send() {
+        return request<SavedNotes>(
+          operation === "fix" ? "/api/improvement-notes/fix" : "/api/improvement-notes",
+          token!,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              identity: current.current!.identity,
+              revision: current.current!.revision,
+              operation,
+              ...fixInput,
+            }),
+          },
+        )
+      }
+      let value: SavedNotes
+      try {
+        value = await send()
+      } catch (problem) {
+        if (operation !== "create" || !isStalePanel(problem)) throw problem
+        // A new note only appends, so another panel's write must not discard it.
+        accept(await request<SavedNotes>("/api/improvement-notes", token))
+        if (!current.current || current.current.identity !== identity)
+          throw new Error(copy.branchChanged, { cause: problem })
+        previousIds = new Set(current.current.notes.map((note) => note.id))
+        value = await send()
+      }
       accept(value)
       changed = true
       if (operation === "fix")
@@ -296,8 +321,7 @@ export function useSavedNotes(
       const message = problem instanceof Error ? problem.message : String(problem)
       if (mounted.current)
         setError(
-          (operation === "fix" || fixCreated) &&
-            message === "These notes changed in another panel. Reload before making changes."
+          (operation === "fix" || fixCreated) && message === stalePanelMessage
             ? copy.workChanged
             : message,
         )

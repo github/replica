@@ -1284,6 +1284,49 @@ describe("App()", () => {
     }
   })
 
+  it("saves a new note after another panel's write instead of leaving a discardable draft", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    const original = fetch.getMockImplementation()!
+    const staleWrites: string[] = []
+    fetch.mockImplementation(async (path, options) => {
+      if (path === "/api/improvement-notes" && options?.method === "POST") {
+        if (typeof options.body !== "string") throw new Error("Expected a JSON notes request.")
+        const input = JSON.parse(options.body) as { operation?: string; revision?: number }
+        if (input.revision !== saved.revision) {
+          staleWrites.push(String(input.operation))
+          return Response.json(
+            { error: "These notes changed in another panel. Reload before making changes." },
+            { status: 409 },
+          )
+        }
+      }
+      return original(path, options)
+    })
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    const dialog = screen.getByRole("dialog", { name: copy.add })
+    fireEvent.change(within(dialog).getByRole("textbox", { name: copy.label }), {
+      target: { value: "Keep this note" },
+    })
+    // Another panel or Copilot's results write moves the saved revision on.
+    saved.revision++
+    fireEvent.click(within(dialog).getByRole("button", { name: copy.save }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
+    )
+    expect(staleWrites).toEqual(["create"])
+    expect(saved.notes).toEqual([expect.objectContaining({ body: "Keep this note" })])
+    expect(screen.queryByRole("dialog", { name: copy.discardTitle })).not.toBeInTheDocument()
+  })
+
   it("keeps follow-up drafts while polling and protects a deletion against later revisions", async () => {
     vi.useFakeTimers()
     const { saved, fetch } = savedNotesFixture()
