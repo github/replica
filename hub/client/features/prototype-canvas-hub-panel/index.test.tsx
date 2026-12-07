@@ -554,6 +554,7 @@ it("shows a local repository branch without linking to GitHub", async () => {
       ...publicationHub,
       state: "connected",
       repository: "local/minimal",
+      discovery: { state: "local" },
       prototype: importedPrototype,
     },
   })
@@ -561,6 +562,34 @@ it("shows a local repository branch without linking to GitHub", async () => {
   const hubPanel = screen.getByRole("complementary", { name: "Hub" })
   expect(within(hubPanel).getByText(publicationHub.branch!)).toBeInTheDocument()
   expect(within(hubPanel).queryByRole("link", { name: /on GitHub$/ })).not.toBeInTheDocument()
+  await screen.findByRole("button", { name: /^Comments, 0/ })
+  view.unmount()
+})
+
+it("links the branch of a GitHub repository owned by local", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))),
+  )
+
+  const view = renderPrototypeCanvasHubPanel({
+    status: {
+      ...publicationHub,
+      state: "connected",
+      repository: "local/project",
+      discovery: { state: "valid", origin: "https://hub.example.com" },
+      prototype: importedPrototype,
+    },
+  })
+
+  expect(
+    within(screen.getByRole("complementary", { name: "Hub" })).getByRole("link", {
+      name: `Open ${publicationHub.branch} on GitHub`,
+    }),
+  ).toHaveAttribute(
+    "href",
+    `https://github.com/local/project/tree/${encodeURIComponent(publicationHub.branch!)}`,
+  )
   await screen.findByRole("button", { name: /^Comments, 0/ })
   view.unmount()
 })

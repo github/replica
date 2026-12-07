@@ -1113,8 +1113,8 @@ export function PrototypeCanvasHubPanel({
   }
 
   const branchUrl =
-    // Local repositories registered by local Hub development have no GitHub page.
-    status?.repository && status.branch && !status.repository.startsWith("local/")
+    // Local Hub development repositories have no GitHub page.
+    status?.repository && status.branch && status.discovery?.state !== "local"
       ? `https://github.com/${status.repository
           .split("/")
           .map((segment) => encodeURIComponent(segment))
