@@ -258,6 +258,38 @@ describe("createReviewSharingDirectory()", () => {
     })
   })
 
+  it("rechecks permission and revokes links if sharing is enabled during the provider check", async () => {
+    const policy = await enableSharing()
+    await prisma.sharingSetting.update({
+      where: { id: policy.id },
+      data: { publicSharingEnabled: false },
+    })
+    const identity = await createIdentity("501")
+    const target = await createTarget(42n)
+    const link = await createLink(identity, target)
+    const canRead = vi.fn<GitHubReviewDirectory["canRead"]>(
+      async (_repository, _login, _githubId, _signal, onDenied) => {
+        if (canRead.mock.calls.length === 1) {
+          await prisma.sharingSetting.update({
+            where: { id: policy.id },
+            data: { publicSharingEnabled: true, revision: { increment: 1 } },
+          })
+        }
+        await onDenied!()
+        return false
+      },
+    )
+    const directory = directoryWith(canRead)
+
+    await expect(directory.canRead(42n, "same-login", 501)).resolves.toBe(false)
+    expect(canRead).toHaveBeenCalledTimes(2)
+    const [staleKey, freshKey] = canRead.mock.calls.map((call) => call[5])
+    expect(freshKey).not.toEqual(staleKey)
+    expect(
+      (await prisma.shareLink.findUniqueOrThrow({ where: { id: link.id } })).revokedAt,
+    ).not.toBeNull()
+  })
+
   it("stops without retrying when sharing is disabled during the provider check", async () => {
     const policy = await enableSharing()
     const identity = await createIdentity("501")
@@ -298,22 +330,82 @@ describe("createReviewSharingDirectory()", () => {
           where: { id: policy.id },
           data: { revision: { increment: 1 } },
         })
-        controller.abort(cancellation)
-        await onDenied!()
+        await onDenied!().catch((error: unknown) => {
+          controller.abort(cancellation)
+          throw error
+        })
         return false
       })
-      .mockImplementation((_repository, _login, _githubId, signal) => {
-        signal?.throwIfAborted()
-        return Promise.resolve(true)
-      })
+      .mockResolvedValue(true)
     const directory = directoryWith(canRead)
 
     await expect(directory.canRead(42n, "same-login", 501, controller.signal)).rejects.toBe(
       cancellation,
     )
+    expect(canRead).toHaveBeenCalledTimes(1)
     expect(await prisma.shareLink.findUniqueOrThrow({ where: { id: link.id } })).toMatchObject({
       revokedAt: null,
     })
+  })
+
+  it("stops waiting for earlier conflict retries when canceled without letting later retries skip them", async () => {
+    const policy = await enableSharing()
+    const cancellation = new Error("Permission check canceled.")
+    const controller = new AbortController()
+    let releaseFirst!: () => void
+    const firstReleased = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    let firstRetrying!: () => void
+    const firstRetryStarted = new Promise<void>((resolve) => {
+      firstRetrying = resolve
+    })
+    const conflicted = new Map<bigint, () => void>()
+    function conflictOf(repository: bigint) {
+      return new Promise<void>((resolve) => conflicted.set(repository, resolve))
+    }
+    function callsFor(repository: bigint) {
+      return canRead.mock.calls.filter((call) => call[0] === repository).length
+    }
+    const canRead = vi.fn<GitHubReviewDirectory["canRead"]>(
+      async (repository, _login, _githubId, _signal, onDenied) => {
+        if (callsFor(repository) > 1) {
+          if (repository === 42n) {
+            firstRetrying()
+            await firstReleased
+          }
+          return true
+        }
+        await prisma.sharingSetting.update({
+          where: { id: policy.id },
+          data: { revision: { increment: 1 } },
+        })
+        await onDenied!().finally(() => conflicted.get(repository)?.())
+        return false
+      },
+    )
+    const directory = directoryWith(canRead)
+
+    const first = directory.canRead(42n, "first", 501)
+    await firstRetryStarted
+    const canceledConflict = conflictOf(43n)
+    const canceled = directory.canRead(43n, "canceled", 502, controller.signal)
+    await canceledConflict
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    controller.abort(cancellation)
+    await expect(canceled).rejects.toBe(cancellation)
+
+    const laterConflict = conflictOf(44n)
+    const later = directory.canRead(44n, "later", 503)
+    await laterConflict
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(callsFor(44n)).toBe(1)
+
+    releaseFirst()
+    await expect(first).resolves.toBe(true)
+    await expect(later).resolves.toBe(true)
+    expect(callsFor(43n)).toBe(1)
+    expect(callsFor(44n)).toBe(2)
   })
 
   it("fails explicitly after bounded contention without revoking from stale evidence", async () => {

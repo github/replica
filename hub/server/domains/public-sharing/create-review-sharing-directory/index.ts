@@ -43,6 +43,14 @@ export function createReviewSharingDirectory(
                   revokedAt: new Date(),
                 })
               })
+            } else if (
+              (await getSharingSetting(database, hostedPublicSharingSettingKey))
+                ?.publicSharingEnabled
+            ) {
+              throw new PublicSharingError(
+                "policy_changed",
+                "Sharing access changed. Refresh and try again.",
+              )
             }
             await onDenied?.()
           },
@@ -70,10 +78,12 @@ export function createReviewSharingDirectory(
             // Inbox checks start in parallel; serialize fresh checks after a revocation conflict.
             if (!release) {
               const previous = retrying
-              retrying = new Promise<void>((resolve) => {
+              const turn = new Promise<void>((resolve) => {
                 release = resolve
               })
-              await previous
+              // A canceled waiter releases its turn early, but later retries still wait for earlier ones.
+              retrying = previous.then(() => turn)
+              await untilSettled(previous, signal)
             }
           }
         }
@@ -82,4 +92,19 @@ export function createReviewSharingDirectory(
       }
     },
   }
+}
+
+function untilSettled(promise: Promise<void>, signal?: AbortSignal) {
+  if (!signal) return promise
+  signal.throwIfAborted()
+  return new Promise<void>((resolve, reject) => {
+    function abort() {
+      reject(signal!.reason as Error)
+    }
+    signal.addEventListener("abort", abort, { once: true })
+    void promise.then(() => {
+      signal.removeEventListener("abort", abort)
+      resolve()
+    })
+  })
 }
