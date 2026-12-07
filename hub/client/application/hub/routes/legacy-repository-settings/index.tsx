@@ -19,7 +19,7 @@ export async function clientLoader({
   }
   const workspace = await getWorkspace(request, "navigation")
   const repository = parsed?.success
-    ? workspace.repositories.find(({ id }) => id === parsed.data)
+    ? workspace.repositories.find(({ id }) => id.toLowerCase() === parsed.data.toLowerCase())
     : workspace.repositories[0]
   if (!repository) {
     throw new Response("Choose an available repository before using this page.", { status: 404 })

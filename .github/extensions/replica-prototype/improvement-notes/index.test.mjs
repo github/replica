@@ -1326,6 +1326,97 @@ it("retains local notes when Hub cannot sync and rejects malformed note input", 
   })
 })
 
+for (const connectionState of ["disconnected", "pairing"]) {
+  it(`explains that ${connectionState} notes need a Hub connection`, async () => {
+    await fixture(async ({ create, anchor }) => {
+      const hub = {
+        origin: "https://hub.example.com",
+        status: async () => ({ state: connectionState }),
+      }
+      const store = create(async () => hub)
+      let state = await store.save({
+        ...(await store.load()),
+        operation: "create",
+        body: "Keep this improvement local.",
+        anchor,
+      })
+
+      state = await store.sync(state)
+
+      assert.equal(state.notes.length, 1)
+      assert.equal(state.syncErrorKind, null)
+      assert.match(state.syncError, /connect/i)
+      assert.doesNotMatch(state.syncError, /discover/i)
+    })
+  })
+}
+
+it("classifies only untyped legacy branch discovery notices when loading saved notes", async () => {
+  await fixture(async ({ create, anchor, directory }) => {
+    const store = create()
+    const saved = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Keep this improvement local.",
+      anchor,
+    })
+    const filename = path.join(directory, "notes", `${saved.identity}.json`)
+    const record = JSON.parse(await readFile(filename, "utf8"))
+    const notice = "Notes are saved locally until Hub discovers this branch."
+
+    for (const [syncError, syncErrorKind, expectedKind] of [
+      [notice, undefined, "branch-undiscovered"],
+      [notice, null, null],
+      ["Repository access could not be checked.", undefined, null],
+    ]) {
+      await writeFile(filename, JSON.stringify({ ...record, syncError, syncErrorKind }))
+      const loaded = await create().load()
+      assert.equal(loaded.syncError, syncError)
+      assert.equal(loaded.syncErrorKind, expectedKind)
+    }
+  })
+})
+
+it("distinguishes branch discovery notices from sync failures after reloading notes", async () => {
+  await fixture(async ({ create, anchor }) => {
+    let message
+    const hub = {
+      origin: "https://hub.example.com",
+      status: async () => ({
+        state: "undiscovered",
+        repository: "example/prototype",
+        branch: "prototype/demo",
+        message,
+      }),
+    }
+    const store = create(async () => hub)
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Keep this improvement local until the branch is available.",
+      anchor,
+    })
+    state = await store.sync(state)
+    assert.equal(state.syncErrorKind, "branch-undiscovered")
+    assert.equal((await create(async () => hub).load()).syncErrorKind, "branch-undiscovered")
+
+    state = await store.save({
+      ...state,
+      operation: "follow-up",
+      id: state.notes[0].id,
+      expectedNoteRevision: state.notes[0].revision,
+      body: "Also check the empty state.",
+    })
+    assert.equal(state.syncErrorKind, "branch-undiscovered")
+    assert.match(state.syncError, /until Hub discovers this branch/)
+
+    message = "Repository access could not be checked."
+    state = await store.sync(state)
+    assert.equal(state.syncErrorKind, null)
+    assert.equal(state.syncError, message)
+  })
+})
+
 it("cancels a pending batch after Hub reopens its captured requests", async () => {
   await fixture(async ({ createPublished: create, anchor, messages }) => {
     let remote

@@ -112,10 +112,7 @@ export default function SettingsAdministratorAuthorization({
       try {
         session = await getCurrentHubSession(request)
       } catch (error) {
-        if (
-          (error instanceof ApiRequestError || error instanceof ApiContractError) &&
-          error.status === 401
-        ) {
+        if (error instanceof ApiRequestError && error.status === 401) {
           complete?.(<AdministratorAccessRemoved sessionEnded />)
           return
         }

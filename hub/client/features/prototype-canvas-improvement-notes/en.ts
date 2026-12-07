@@ -22,6 +22,7 @@ export const copy = {
   discardBody: "Your saved notes will stay unchanged.",
   editAction: "Edit",
   previewUnavailable: "The preview selection is unavailable. Try selecting the target again.",
+  routeUnavailable: "This note's saved route cannot be opened in this preview.",
   saved: "Note added.",
   storageLoading: "Loading your notes…",
   branchChanged: "The prototype branch changed. Close this draft and select the target again.",

@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
 
-import { readFormField } from "../read-form-field"
+import { readFormField } from "../../read-form-field"
 
 function parseJson(value: string) {
   try {

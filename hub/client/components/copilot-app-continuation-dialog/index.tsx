@@ -26,7 +26,17 @@ export function CopilotAppContinuationDialog({
   const dialog = useRef<HTMLDivElement>(null)
   const headingId = useId()
   useEffect(() => {
-    dialog.current?.focus()
+    const trigger = document.activeElement
+    const panel = dialog.current
+    panel?.focus()
+    return () => {
+      if (
+        trigger instanceof HTMLElement &&
+        trigger.isConnected &&
+        (document.activeElement === document.body || panel?.contains(document.activeElement))
+      )
+        trigger.focus()
+    }
   }, [])
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {

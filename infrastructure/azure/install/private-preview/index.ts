@@ -134,6 +134,10 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
       await lock.verify()
       await releaseLock?.verify()
     },
+    verifyLeases: async () => {
+      await lock.verify()
+      await releaseLock?.verify()
+    },
   })
   await terraform.init(await writeBackendFile(context, "private-preview"))
   guard.verify(await terraform.rawState())

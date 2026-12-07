@@ -159,7 +159,7 @@ describe("Real authentication route integration", () => {
                 name: "The Octocat",
                 role: "ADMINISTRATOR",
               })
-            : new Response(null, { status: 401 }),
+            : Response.json({ authenticated: false }, { status: 401 }),
         ),
         http.get(`${window.location.origin}/api/workspace`, () => {
           if (!authenticated)

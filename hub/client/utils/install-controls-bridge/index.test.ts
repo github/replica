@@ -4,7 +4,7 @@ import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
 import { getControlsRuntime } from "@utils/prototype-controls/controls.mjs"
 import { controlsEnvelope, type ControlsEnvelope } from "@utils/prototype-controls-protocol"
 
-import { installControlsBridge } from "./controls"
+import { installControlsBridge } from "."
 
 const origin = "http://127.0.0.1:1234"
 let dispose: (() => void) | undefined

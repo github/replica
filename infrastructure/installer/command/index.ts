@@ -158,6 +158,11 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
           ),
         )
       } else {
+        options.onStderr?.(
+          stripVTControlCharacters(Buffer.concat([...diagnostics, diagnosticTail]).toString("utf8"))
+            .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "")
+            .trim(),
+        )
         resolve(Buffer.concat(chunks).toString("utf8").trim())
       }
     })

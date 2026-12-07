@@ -122,6 +122,7 @@ type ImprovementNotesRecord = {
   batches: ImprovementBatch[]
   owner: NoteOwner | null
   syncError?: string | null
+  syncErrorKind?: "branch-undiscovered" | null
 }
 type ImprovementNotesView = {
   identity: string
@@ -130,6 +131,7 @@ type ImprovementNotesView = {
   profileError: string | null
   currentAuthor: (NoteOwner & { avatarUrl: string | null }) | null
   syncError: string | null
+  syncErrorKind: "branch-undiscovered" | null
   activeBatch: string | null
 }
 type CachedProfile = {
@@ -195,6 +197,7 @@ export type ImprovementNotes = {
 }
 
 const statuses = new Set<string>([...workStatuses, "resolved"])
+const branchDiscoveryNotice = "Notes are saved locally until Hub discovers this branch."
 const missingSourceMessage =
   "This local improvement has no captured source. It cannot sync. Keep it locally or select its target again as a new improvement."
 const pickAndPolishSkillUrl = new URL("../skills/replica-pick-and-polish/SKILL.md", import.meta.url)
@@ -465,6 +468,16 @@ function checkRecord(value: unknown): ImprovementNotesRecord {
   )
     fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
   const syncError = value.syncError
+  const syncErrorKind =
+    value.syncErrorKind === undefined && syncError === branchDiscoveryNotice
+      ? "branch-undiscovered"
+      : value.syncErrorKind
+  if (
+    syncErrorKind !== undefined &&
+    syncErrorKind !== null &&
+    syncErrorKind !== "branch-undiscovered"
+  )
+    fail("Saved Pick & polish notes are corrupt. They have not been overwritten.", 500)
   return {
     revision: value.revision,
     nextId: value.nextId,
@@ -472,6 +485,7 @@ function checkRecord(value: unknown): ImprovementNotesRecord {
     batches,
     owner,
     ...(syncError !== undefined ? { syncError } : {}),
+    ...(syncErrorKind !== undefined ? { syncErrorKind } : {}),
   }
 }
 
@@ -648,8 +662,8 @@ export function createImprovementNotes(
         const info = await lstat(target)
         if (
           info.isSymbolicLink() ||
-          info.mode & 0o077 ||
-          (process.getuid && info.uid !== process.getuid())
+          (process.platform !== "win32" &&
+            (info.mode & 0o077 || (process.getuid && info.uid !== process.getuid())))
         )
           fail("Pick & polish storage is not an owner-only file.", 500)
       } catch (error) {
@@ -685,6 +699,9 @@ export function createImprovementNotes(
         record.batches.find((batch) => batch.state === "delivery_unknown")?.deliveryError ??
         record.syncError ??
         null,
+      syncErrorKind: record.batches.some((batch) => batch.state === "delivery_unknown")
+        ? null
+        : (record.syncErrorKind ?? null),
       activeBatch:
         record.batches.find((batch) => ["requested", "delivery_unknown"].includes(batch.state))
           ?.id ?? null,
@@ -856,7 +873,10 @@ export function createImprovementNotes(
           checkNote(note, profile?.owner ?? record.owner)
           if (profile?.owner) record.owner = profile.owner
           record.notes.push(note)
-          if (!selected) record.syncError = missingSourceMessage
+          if (!selected) {
+            record.syncError = missingSourceMessage
+            record.syncErrorKind = null
+          }
           return
         }
         const note = record.notes.find((item) => item.id === input.id && !item.deleted)
@@ -912,6 +932,7 @@ export function createImprovementNotes(
     async sync(value: unknown): Promise<ImprovementNotesView> {
       const mutation = readMutationInput(value)
       return mutate(mutation, async (record, context) => {
+        record.syncErrorKind = null
         const hub = await getHub()
         if (!hub) {
           record.syncError = record.notes.length
@@ -930,8 +951,17 @@ export function createImprovementNotes(
         }
         const status = await hub.status({ register: false, ...requestOptions })
         if (status.state !== "connected") {
+          record.syncErrorKind =
+            record.notes.length && status.state === "undiscovered" && !status.message
+              ? "branch-undiscovered"
+              : null
           record.syncError = record.notes.length
-            ? status.message || "Notes are saved locally until Hub discovers this branch."
+            ? status.message ||
+              (status.state === "undiscovered"
+                ? branchDiscoveryNotice
+                : status.state === "pairing"
+                  ? "Notes are saved locally. Finish connecting to Hub to sync."
+                  : "Notes are saved locally. Connect to Hub to sync.")
             : null
           return
         }

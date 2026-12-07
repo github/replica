@@ -23,11 +23,11 @@ vi.mock("ink", async (importOriginal) => {
   }
 })
 
-it("keeps synthetic command diagnostics out of unattended CLI output and local telemetry", async () => {
+it("keeps command diagnostics out of unattended CLI output and their credentials out of local telemetry", async () => {
   const directory = resolve(`.installer-cli-test-${randomUUID()}`)
   await mkdir(directory, { mode: 0o700 })
   const configPath = join(directory, "installation.json")
-  const secret = "synthetic-unattended-stderr-secret"
+  const secret = "Sup3rS3cretUnattendedPassw0rd"
   await writeFile(
     configPath,
     JSON.stringify({
@@ -52,7 +52,7 @@ it("keeps synthetic command diagnostics out of unattended CLI output and local t
     const childProcess = createRequire(import.meta.url)("node:child_process");
     const spawn = childProcess.spawn;
     const programs = ${JSON.stringify({
-      az: `process.stderr.write(${JSON.stringify(secret)}, () => process.exit(37))`,
+      az: `process.stderr.write(${JSON.stringify(`synthetic failure; password=${secret}`)}, () => process.exit(37))`,
       terraform: 'process.stdout.write(JSON.stringify({ terraform_version: "1.17.1" }))',
       docker: "process.exit(0)",
     })};
@@ -111,6 +111,7 @@ it("keeps synthetic command diagnostics out of unattended CLI output and local t
           JSON.parse(line) as {
             event: string
             status?: string
+            details?: string
             attributes?: { exit_code?: number }
           },
       )
@@ -120,6 +121,9 @@ it("keeps synthetic command diagnostics out of unattended CLI output and local t
         status: "error",
         attributes: expect.objectContaining({ exit_code: 37 }),
       }),
+    )
+    expect(records).toContainEqual(
+      expect.objectContaining({ event: "command.failed", details: "synthetic failure; password=[redacted]" }),
     )
     expect(await readFile(draft, "utf8")).toBe(draftContents)
     expect(await readdir(directory)).not.toContain("installation.json.draft.json.lock")
