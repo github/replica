@@ -42,6 +42,8 @@ export interface WorkspaceNavData extends WorkspaceAccountData {
     | "sharing"
     | "sessions"
     | "copilot"
+    | "appearance"
+    | "settings"
   repository?: RepositoryNavigationContext | null
   repositoriesLabel?: string
   repositoriesPath?: string
@@ -53,4 +55,10 @@ export interface WorkspaceNavData extends WorkspaceAccountData {
   securityAuditLabel?: string
   securityAuditPath?: string | null
   canvasConnectionsPath?: string
+  appearanceLabel?: string
+  appearancePath?: string
+  githubAppLabel?: string
+  githubAppPath?: string | null
+  hubSettingsLabel?: string
+  hubSettingsPath?: string
 }

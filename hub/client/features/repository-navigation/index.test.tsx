@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { hubAdministrationWorkspaceData } from "@/storybook/fixtures/hub-administration"
@@ -52,7 +52,7 @@ describe("RepositoryNavigation()", () => {
   })
 
   it.each([false, true])(
-    "groups one audit with Hub links above collapse and account, collapsed %s",
+    "groups Settings in place of Hub links above collapse and account, collapsed %s",
     (collapsed) => {
       const { container } = render(
         <RepositoryNavigation
@@ -70,17 +70,7 @@ describe("RepositoryNavigation()", () => {
       const links = [...container.querySelectorAll("aside a")].map((link) =>
         link.textContent?.trim(),
       )
-      expect(links).toEqual([
-        "Create",
-        "Prototypes",
-        "Analytics",
-        "Hub administrators",
-        "Public sharing",
-        "End all Hub sessions",
-        "Copilot connection",
-        "Security audit",
-        "Feedback",
-      ])
+      expect(links).toEqual(["Create", "Prototypes", "Analytics", "Settings", "Feedback"])
       const feedback = screen.getByRole("link", { name: "Feedback" })
       expect(feedback).toHaveAttribute("href", "https://gh.io/replica-feedback")
       expect(feedback).toHaveAttribute("target", "_blank")
@@ -97,11 +87,11 @@ describe("RepositoryNavigation()", () => {
         prototypeWorkspaceData.newPrototypePath,
       )
       expect(screen.queryByRole("link", { name: "Templates" })).not.toBeInTheDocument()
-      expect(screen.getAllByRole("link", { name: "Security audit" })).toHaveLength(1)
-      expect(screen.getByRole("link", { name: "Security audit" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      )
+      const settings = within(
+        screen.getByRole("navigation", { name: "Security and settings" }),
+      ).getByRole("link", { name: "Settings" })
+      expect(settings).toHaveAttribute("href", prototypeWorkspaceData.hubSettingsPath)
+      expect(settings).toHaveAttribute("aria-current", "page")
       const repositorySelector = screen
         .getByRole("button", { name: prototypeWorkspaceData.repositorySelectorLabel })
         .closest<HTMLElement>(".repository-selector")
@@ -119,17 +109,4 @@ describe("RepositoryNavigation()", () => {
       expect(screen.queryByRole("menuitem", { name: "Hub administration" })).not.toBeInTheDocument()
     },
   )
-
-  it("does not infer Hub links from repository audit permission", () => {
-    render(
-      <RepositoryNavigation
-        collapsed={false}
-        onCollapsedChange={() => undefined}
-        data={prototypeWorkspaceData}
-      />,
-    )
-    expect(screen.getByRole("link", { name: "Security audit" })).toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: "Hub administrators" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: "Analytics" })).not.toBeInTheDocument()
-  })
 })

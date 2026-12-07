@@ -70,29 +70,7 @@ describe("SecurityAuditPage()", () => {
     )
   })
 
-  it("links deployment administrators to the session cutoff confirmation", () => {
-    render(
-      <ThemeProvider>
-        <SecurityAuditPage
-          data={{
-            ...data,
-            administrationWorkspace: {
-              ...hubAdministrationWorkspaceData,
-              selectedSection: "audit",
-            },
-            sessionRevocationLabel: "End all Hub sessions",
-            sessionRevocationPath: "/session_revocation",
-          }}
-        />
-      </ThemeProvider>,
-    )
-    expect(screen.getByRole("link", { name: "End all Hub sessions" })).toHaveAttribute(
-      "href",
-      "/settings/sessions?repositoryId=00000000-0000-4000-8000-000000000101",
-    )
-  })
-
-  it("links deployment administrators to role management", () => {
+  it("marks Settings as current for deployment administrators on the audit page", () => {
     render(
       <ThemeProvider>
         <SecurityAuditPage
@@ -106,10 +84,12 @@ describe("SecurityAuditPage()", () => {
         />
       </ThemeProvider>,
     )
-    expect(screen.getByRole("link", { name: "Hub administrators" })).toHaveAttribute(
+    const settings = screen.getByRole("link", { name: "Settings" })
+    expect(settings).toHaveAttribute(
       "href",
-      "/settings/administrators?repositoryId=00000000-0000-4000-8000-000000000101",
+      "/settings?repositoryId=00000000-0000-4000-8000-000000000101",
     )
+    expect(settings).toHaveAttribute("aria-current", "page")
   })
 
   it("explains an empty retained scope without offering export or role changes", () => {

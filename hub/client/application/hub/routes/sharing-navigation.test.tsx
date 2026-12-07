@@ -38,29 +38,41 @@ describe("Public sharing navigation", () => {
       http.get("/api/product/sharing-settings", () => Response.json(settings)),
     )
     const router = await renderHubFlow(api, galleryPath)
-    const navigation = screen.getByRole("navigation", { name: "Security and settings" })
+    const settingsLink = within(
+      screen.getByRole("navigation", { name: "Security and settings" }),
+    ).getByRole("link", { name: "Settings" })
+    expect(settingsLink).toHaveAttribute("href", `/settings?repositoryId=${second.id}`)
+    await router.settle(() => fireEvent.click(settingsLink))
+
+    const sections = screen.getByRole("navigation", { name: "Settings sections" })
     expect(
-      within(navigation)
+      within(sections)
         .getAllByRole("link")
         .map((link) => link.textContent?.trim()),
     ).toEqual([
+      "Appearance",
       "Canvas connections",
       "Hub administrators",
       "Public sharing",
       "End all Hub sessions",
       "Copilot connection",
+      "GitHub App",
       "Security audit",
     ])
-    const sharing = within(navigation).getByRole("link", { name: "Public sharing" })
+    const sharing = within(sections).getByRole("link", { name: "Public sharing" })
     expect(sharing).toHaveAttribute("href", `/settings/sharing?repositoryId=${second.id}`)
     await router.settle(() => fireEvent.click(sharing))
 
+    expect(router.state.location.pathname + router.state.location.search).toBe(
+      `/settings/sharing?repositoryId=${second.id}`,
+    )
     expect(sharing).toHaveAttribute("aria-current", "page")
+    expect(settingsLink).toHaveAttribute("aria-current", "page")
     expect(
       screen.getByRole("button", { name: "Choose repository. team/beta selected" }),
     ).toBeVisible()
     expect(screen.getByRole("link", { name: "Prototypes" })).toHaveAttribute("href", galleryPath)
-    await router.go(-1)
+    await router.go(-2)
     expect(router.state.location.pathname).toBe(galleryPath)
     expect(
       screen.getByRole("button", { name: "Choose repository. team/beta selected" }),

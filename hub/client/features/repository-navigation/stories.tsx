@@ -82,6 +82,8 @@ export const HubAdministrator: Story = {
       ...meta.args.data,
       securityAuditLabel: "Security audit",
       securityAuditPath: "/repositories/2001/security_audit",
+      hubSettingsLabel: "Settings",
+      hubSettingsPath: "/settings?repositoryId=2001",
     },
   },
   play: async ({ canvas, userEvent }) => {
