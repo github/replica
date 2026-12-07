@@ -1,11 +1,34 @@
 /**
- * Response and request shapes of the canvas review endpoints under `/api/canvas`. Presenters are
+ * Response and request shapes of the canvas endpoints under `/api/canvas`. Presenters are
  * typed against these, and canvas client code may import them as types only.
  */
 
 import type { ReviewAnchor } from "../../../domains/review-comments/types.ts"
 
 export type IsoTimestamp = string
+
+export interface CanvasTemplateCatalog {
+  templates: { id: string; name: string; route: string }[]
+  copy: {
+    heading: string
+    descriptionPlaceholder: string
+    templateLabel: string
+    previewUnavailable: string
+    addDetails: string
+    editDetails: string
+    detailsHeading: string
+    detailsDescription: string
+    changeLabel: string
+    changePlaceholder: string
+    audienceLabel: string
+    audiencePlaceholder: string
+    outcomeLabel: string
+    outcomePlaceholder: string
+    closeDetails: string
+    saveDetails: string
+    submitLabel: string
+  }
+}
 
 export interface CanvasAuthor {
   login: string

@@ -1,4 +1,5 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import type { ArtifactStorage } from "../../../domains/artifacts/create-artifact-storage/types.ts"
 import type { PrototypeMetadataChanges } from "../../../domains/prototypes/edit-prototype-metadata/index.ts"
 import type { readPrototypeWithIntroduction } from "../../../domains/prototypes/read-prototype-with-introduction/index.ts"
 import type {
@@ -153,6 +154,8 @@ export interface WorkspaceProductRouteDependencies extends ProductRouteDependenc
       repositoryId: string,
       buildId?: string,
     ): ReturnType<typeof findDefaultTemplateBuild>
+    /** Configured artifact storage, available even when Build previews are not hosted. */
+    storage?: Pick<ArtifactStorage, "read">
   }
   welcome?: {
     isHidden(userId: string): Promise<boolean>

@@ -176,6 +176,11 @@ describe("validateTemplates()", () => {
       "/#/issues?filter[state]=open",
       "/#a^b",
       "/#%invalid",
+      "/search?path=C%3A%5CUsers",
+      "/search?path=C%253A%255CUsers",
+      "/?q=%01",
+      "/#a%5Cb",
+      "/__REPLICA/preview",
     ]) {
       assert.throws(() => validateTemplates({ version: 1, templates: [{ ...template, path }] }))
     }

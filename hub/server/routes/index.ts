@@ -175,6 +175,7 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
             databaseUrl: agentConnections.databaseUrl,
             learning: agentConnections.learning,
           },
+          preview?.storage,
         ),
       )
       if (agentConnections) {
