@@ -10,6 +10,12 @@ const repositoryPath = "/repositories/42"
 const oldPermissionPath = "/repos/sandbox/renamed/collaborators/old-login/permission"
 const permissionPath = "/repos/sandbox/renamed/collaborators/reviewer/permission"
 
+function signal() {
+  let resolve!: () => void
+  const promise = new Promise<void>((complete) => (resolve = complete))
+  return { promise, resolve }
+}
+
 function directoryWith(
   responseFor: (path: string, query: URLSearchParams) => Response | Promise<Response>,
 ) {
@@ -250,4 +256,115 @@ it.each([
   await expect(directory.canRead(42n, "old-login", 501)).resolves.toBe(true)
   currentOwner = 502
   await expect(directory.canRead(42n, "old-login", 501)).resolves.toBe(false)
+})
+
+it.each(["reviewer", "old-login"])(
+  "reports an explicit identity-matched denial for session login %s",
+  async (login) => {
+    const denied = vi.fn<() => Promise<void>>().mockResolvedValue()
+    const { directory } = directoryWith((path) => {
+      if (path === oldPermissionPath) return new Response(null, { status: 404 })
+      if (path === "/user/501") return Response.json({ id: 501, login: "reviewer" })
+      if (path === permissionPath) return Response.json({ user: { id: 501 }, permission: "none" })
+      throw new Error(`Unexpected request: ${path}`)
+    })
+
+    await expect(directory.canRead(42n, login, 501, undefined, denied)).resolves.toBe(false)
+    expect(denied).toHaveBeenCalledOnce()
+  },
+)
+
+it.each([
+  { reason: "a missing permission record", response: () => new Response(null, { status: 404 }) },
+  {
+    reason: "a missing collaborator identity",
+    response: () => Response.json({ user: null, permission: "none" }),
+  },
+  {
+    reason: "a reused login",
+    response: () => Response.json({ user: { id: 502 }, permission: "none" }),
+  },
+  {
+    reason: "an allowed collaborator",
+    response: () => Response.json({ user: { id: 501 }, permission: "read" }),
+  },
+])("does not report destructive denial for $reason", async ({ response, reason }) => {
+  const denied = vi.fn<() => Promise<void>>().mockResolvedValue()
+  const { directory } = directoryWith((path) => {
+    if (path === permissionPath) return response()
+    if (path === "/user/501") return Response.json({ id: 501, login: "reviewer" })
+    throw new Error(`Unexpected request: ${path}`)
+  })
+
+  await expect(directory.canRead(42n, "reviewer", 501, undefined, denied)).resolves.toBe(
+    reason === "an allowed collaborator",
+  )
+  expect(denied).not.toHaveBeenCalled()
+})
+
+it("does not report destructive denial when GitHub is unavailable", async () => {
+  const denied = vi.fn<() => Promise<void>>().mockResolvedValue()
+  const { directory } = directoryWith(() => new Response(null, { status: 503 }))
+
+  await expect(directory.canRead(42n, "reviewer", 501, undefined, denied)).rejects.toBeInstanceOf(
+    GitHubProviderRequestError,
+  )
+  expect(denied).not.toHaveBeenCalled()
+})
+
+it("shares a pending denial but runs only the callbacks of callers that were not canceled", async () => {
+  const started = signal()
+  const release = signal()
+  const { directory, request } = directoryWith(async (path) => {
+    if (path !== permissionPath) throw new Error(`Unexpected request: ${path}`)
+    started.resolve()
+    await release.promise
+    return Response.json({ user: { id: 501 }, permission: "none" })
+  })
+  const canceled = new AbortController()
+  const canceledDenied = vi.fn<() => Promise<void>>().mockResolvedValue()
+  const firstDenied = vi.fn<() => Promise<void>>().mockResolvedValue()
+  const secondDenied = vi.fn<() => Promise<void>>().mockResolvedValue()
+  const first = directory.canRead(42n, "reviewer", 501, undefined, firstDenied)
+  await started.promise
+  const second = directory.canRead(42n, "reviewer", 501, undefined, secondDenied)
+  const withdrawn = directory.canRead(42n, "reviewer", 501, canceled.signal, canceledDenied)
+  const rejected = expect(withdrawn).rejects.toThrow()
+  canceled.abort()
+  release.resolve()
+
+  await rejected
+  await expect(Promise.all([first, second])).resolves.toEqual([false, false])
+  expect(firstDenied).toHaveBeenCalledOnce()
+  expect(secondDenied).toHaveBeenCalledOnce()
+  expect(canceledDenied).not.toHaveBeenCalled()
+  expect(
+    request.mock.calls.filter(
+      ([input]) =>
+        new URL(input instanceof Request ? input.url : input).pathname === permissionPath,
+    ),
+  ).toHaveLength(1)
+})
+
+it("does not share pending permission evidence across authority revisions", async () => {
+  const started = signal()
+  const release = signal()
+  let permissionReads = 0
+  const { directory } = directoryWith(async (path) => {
+    if (path !== permissionPath) throw new Error(`Unexpected request: ${path}`)
+    permissionReads++
+    if (permissionReads === 1) {
+      started.resolve()
+      await release.promise
+      return Response.json({ user: { id: 501 }, permission: "none" })
+    }
+    return Response.json({ user: { id: 501 }, permission: "read" })
+  })
+
+  const stale = directory.canRead(42n, "reviewer", 501, undefined, undefined, "1:1")
+  await started.promise
+  const current = directory.canRead(42n, "reviewer", 501, undefined, undefined, "2:1")
+  release.resolve()
+
+  await expect(Promise.all([stale, current])).resolves.toEqual([false, true])
 })

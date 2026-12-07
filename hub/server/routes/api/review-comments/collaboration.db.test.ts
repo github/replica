@@ -12,6 +12,7 @@ import { captureRepositoryReviewSnapshot } from "../../../domains/review-comment
 import { createReviewDirectory } from "../../../integrations/github/create-review-directory"
 import type { GitHubReviewDirectory } from "../../../integrations/github/create-review-directory/types"
 import { prisma } from "../../../integrations/prisma"
+import { hostedPublicSharingSettingKey } from "../../../utils/public-sharing-setting-key"
 import { createAuthenticationRouteDependencies } from "../auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../product/create-product-route-dependencies"
 
@@ -387,6 +388,30 @@ describe("saved review collaboration", () => {
       (await inboxPage(await request(base, recipient.token, inbox))).notifications,
     )
     expect(notice).toMatchObject({ kind: "mention", read: false })
+    await prisma.sharingSetting.create({
+      data: { key: hostedPublicSharingSettingKey, publicSharingEnabled: true },
+    })
+    const identity = await prisma.externalIdentity.findFirstOrThrow({
+      where: { userId: recipient.userId },
+    })
+    const build = await prisma.build.findFirstOrThrow({
+      where: { prototype: { repositoryId } },
+    })
+    function createRecipientLink() {
+      return prisma.shareLink.create({
+        data: {
+          prototypeId: build.prototypeId,
+          buildId: build.id,
+          createdById: recipient.userId,
+          createdByExternalIdentityId: identity.id,
+          createdByLogin: "renamed-collaborator_corp",
+          publicId: randomUUID(),
+          label: "Review",
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      })
+    }
+    const inboxLink = await createRecipientLink()
     collaboratorCanRead = false
     expect(await (await request(base, recipient.token, inbox)).json()).toEqual({
       notifications: [],
@@ -394,13 +419,20 @@ describe("saved review collaboration", () => {
       nextBefore: null,
     })
     expect(
+      (await prisma.shareLink.findUniqueOrThrow({ where: { id: inboxLink.id } })).revokedAt,
+    ).not.toBeNull()
+    expect(
       (
         await request(base, recipient.token, notice.updatePath, "PATCH", {
           notification: { read: true, version: notice.version },
         })
       ).status,
     ).toBe(404)
+    const reviewLink = await createRecipientLink()
     expect((await request(base, recipient.token, path)).status).toBe(404)
+    expect(
+      (await prisma.shareLink.findUniqueOrThrow({ where: { id: reviewLink.id } })).revokedAt,
+    ).not.toBeNull()
     const destination = new URL(notice.path, base)
     expect(
       (await request(base, recipient.token, `/api${destination.pathname}?from=inbox`)).status,

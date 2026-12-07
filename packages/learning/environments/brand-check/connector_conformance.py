@@ -1198,7 +1198,7 @@ def _execution_context(create_fixture):
                 )
                 prediction = fixture.connectors.inference[connector.name].predict(
                     adapter,
-                    {"questions": {}, "expectedGeneration": 1},
+                    {"questions": {}},
                     context=inference_context,
                     credential=inference_credential,
                 )

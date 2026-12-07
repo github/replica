@@ -12,6 +12,7 @@ import { createBuildPreviewOrigin } from "../../../../domains/build-preview/crea
 import { editPrototypeMetadata } from "../../../../domains/prototypes/edit-prototype-metadata/index.ts"
 import { PrototypeMetadataError } from "../../../../domains/prototypes/errors.ts"
 import { readPrototypeWithIntroduction } from "../../../../domains/prototypes/read-prototype-with-introduction/index.ts"
+import { createReviewSharingDirectory } from "../../../../domains/public-sharing/create-review-sharing-directory/index.ts"
 import { authorizeRepositoryReview } from "../../../../domains/review-comments/authorize-repository-review/index.ts"
 import { createReviewCommentService } from "../../../../domains/review-comments/create-review-comment-service/index.ts"
 import { createReviewInbox } from "../../../../domains/review-comments/create-review-inbox/index.ts"
@@ -325,7 +326,9 @@ export function createProductRouteDependencies({
           return url.toString()
         }
       : undefined
-  const mentions = createReviewMentionDirectory(prisma, githubReviewDirectory)
+  const reviewDirectory =
+    githubReviewDirectory && createReviewSharingDirectory(prisma, githubReviewDirectory)
+  const mentions = createReviewMentionDirectory(prisma, reviewDirectory)
   const reviewOptions = {
     deploymentReviewConsent,
     redaction: onReviewCommentDeleted ? { onDeleted: onReviewCommentDeleted, logger } : undefined,
@@ -437,7 +440,7 @@ export function createProductRouteDependencies({
       },
       repositoryScope: async (database, viewer) =>
         visibleRepositoryWhere(await scope(viewer, database)),
-      github: githubReviewDirectory,
+      github: reviewDirectory,
     }),
     authorizeReviewAccess: async (repositoryId, actor, signal) => {
       const repository = await findRepositoryReviewAccess(prisma, repositoryId)
@@ -450,7 +453,7 @@ export function createProductRouteDependencies({
       ) {
         return denied
       }
-      if (!repository.localPath && actor.sessionProvider === "github" && githubReviewDirectory) {
+      if (!repository.localPath && actor.sessionProvider === "github" && reviewDirectory) {
         if (!actor.sessionDigest || !repository.githubRepositoryId) return denied
         const session = await findSessionGitHubSubject(prisma, actor.sessionDigest)
         const identity = session?.externalIdentity
@@ -461,7 +464,7 @@ export function createProductRouteDependencies({
         if (!githubId) return denied
         try {
           if (
-            !(await githubReviewDirectory.canRead(
+            !(await reviewDirectory.canRead(
               repository.githubRepositoryId,
               actor.login,
               githubId,
