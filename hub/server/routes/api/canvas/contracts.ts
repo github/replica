@@ -9,9 +9,6 @@ export type IsoTimestamp = string
 
 export interface CanvasTemplateCatalog {
   templates: { id: string; name: string; route: string }[]
-  promptInstructions: string
-  templatePageInstructions: string
-  templateLandingPageInstructions: string
   copy: {
     heading: string
     descriptionPlaceholder: string
