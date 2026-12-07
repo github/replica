@@ -164,7 +164,12 @@ describe("requestPrototypeCreation()", () => {
         )
       }
       assert.equal(sends, 0)
-      await requestPrototypeCreation(context, session, { ...hubIdentity, request: async () => catalog() }, brief())
+      await requestPrototypeCreation(
+        context,
+        session,
+        { ...hubIdentity, request: async () => catalog() },
+        brief(),
+      )
       assert.equal(sends, 1)
     })
   })
@@ -196,7 +201,12 @@ describe("requestPrototypeCreation()", () => {
         { statusCode: 409 },
       )
       assert.equal(messages.length, 0)
-      await requestPrototypeCreation(context, session, { ...hubIdentity, request: async () => catalog() }, brief())
+      await requestPrototypeCreation(
+        context,
+        session,
+        { ...hubIdentity, request: async () => catalog() },
+        brief(),
+      )
       assert.equal(messages.length, 1)
     })
   })
@@ -229,7 +239,12 @@ describe("requestPrototypeCreation()", () => {
       }
       await assert.rejects(requestPrototypeCreation(context, session, hub, brief()), /checkout/i)
       assert.equal(sends, 0)
-      await requestPrototypeCreation(context, session, { ...hubIdentity, request: async () => catalog() }, brief())
+      await requestPrototypeCreation(
+        context,
+        session,
+        { ...hubIdentity, request: async () => catalog() },
+        brief(),
+      )
       assert.equal(sends, 1)
     })
   })
