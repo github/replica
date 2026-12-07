@@ -157,7 +157,11 @@ async function readWorkflowStatus({ repositoryPath, repository, branch, commitSh
     if ("error" in result) return { state: "unavailable", detail: result.error, run: null }
     runs.push(...result.runs)
   }
-  runs.sort((left, right) => readCreatedAt(right).localeCompare(readCreatedAt(left)))
+  runs.sort(
+    (left, right) =>
+      readCreatedAt(right).localeCompare(readCreatedAt(left)) ||
+      Number(right.databaseId) - Number(left.databaseId),
+  )
   const successfulRuns = runs.filter(
     (candidate) => candidate.status === "completed" && candidate.conclusion === "success",
   )
@@ -221,6 +225,9 @@ async function readWorkflowRuns({ repositoryPath, repository, branch, commitSha,
       branch,
       "--commit",
       commitSha,
+      // Hub imports only push runs, so manual runs of the same workflow don't count.
+      "--event",
+      "push",
       "--limit",
       "100",
       "--json",
