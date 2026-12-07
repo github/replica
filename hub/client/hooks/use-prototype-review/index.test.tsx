@@ -27,11 +27,13 @@ async function openReview({
   selectedThreadId,
   deferResolution = false,
   buildNumber = 1,
+  comment = octocatRootComment,
 }: {
   reviewReadOnly?: boolean
   selectedThreadId?: number
   deferResolution?: boolean
   buildNumber?: number
+  comment?: typeof octocatRootComment
 } = {}) {
   const fetchMock = vi
     .fn<typeof fetch>()
@@ -40,7 +42,7 @@ async function openReview({
         Response.json(
           options?.method === "POST"
             ? { comments: [createdComment] }
-            : { comments: [octocatRootComment], hasMore: false, nextCursor: null },
+            : { comments: [comment], hasMore: false, nextCursor: null },
         ),
       ),
     )
@@ -96,6 +98,21 @@ async function openReview({
 }
 
 describe("usePrototypeReview()", () => {
+  it("keeps another Build's mounted pages out of Current page only in a root-based preview", async () => {
+    const { result } = await openReview({
+      comment: {
+        ...octocatRootComment,
+        anchor: {
+          ...octocatRootComment.anchor,
+          route: { pathname: "/previews/github/42/8/", search: "", hash: "" },
+        },
+      },
+    })
+    expect(result.current.bridge.route).toEqual({ pathname: "/", search: "", hash: "" })
+    act(() => result.current.setFilters({ ...result.current.filters, currentPageOnly: true }))
+    expect(result.current.visibleThreads).toHaveLength(0)
+  })
+
   it("opens existing comments by shortcut in read-only review and protects an active draft", async () => {
     const { result, commands, receive } = await openReview({ reviewReadOnly: true })
     function hostShortcut() {

@@ -17,8 +17,11 @@ const CONNECT_ERROR =
   "Could not connect to that server. Make sure it is running, then scan again or choose another server."
 const DISCONNECTED_MESSAGE =
   "Prototype server unavailable. Start it again or choose another server."
-function savedPreviewMissingMessage(origin: string) {
-  return `The previous preview at ${origin} isn't running in this checkout anymore. Start it again or choose another server.`
+function savedPreviewMissingMessage(origin: string, scanFailed: boolean) {
+  // A failed scan says nothing about whether the preview is still running.
+  return scanFailed
+    ? `Could not check whether the previous preview at ${origin} is still running. Scan again, or open its address in the canvas.`
+    : `The previous preview at ${origin} isn't running in this checkout anymore. Start it again or choose another server.`
 }
 
 export type MissingPrototypeServer = Awaited<ReturnType<typeof startMissingPrototypeServer>>
@@ -203,10 +206,10 @@ export async function startMissingPrototypeServer({
       savedPreviewMissing = false
       message = DISCONNECTED_MESSAGE
     },
-    rejectSavedConnection(origin: string) {
+    rejectSavedConnection(origin: string, scanFailed = false) {
       prototypeUrl = null
       savedPreviewMissing = true
-      message = savedPreviewMissingMessage(origin)
+      message = savedPreviewMissingMessage(origin, scanFailed)
     },
     close: () => closeServer(server),
   }

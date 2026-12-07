@@ -2192,9 +2192,10 @@ esac
         assert.deepEqual(checkedUrls, [])
         const status = await fetch(new URL("/api/server/status", opened.url), { headers })
         assert.equal(status.status, 200)
+        // A failed scan can't tell whether the saved preview stopped.
         assert.match(
           (await status.json()).message,
-          /previous preview at http:\/\/\S+ isn.t running in this checkout anymore/,
+          /^Could not check whether the previous preview at http:\/\/127\.0\.0\.1:5173 is still running\. Scan again/,
         )
         assert.equal((await connection.read()).prototypeUrl, prototypeUrl)
         const serversUrl = new URL("/api/servers", opened.url)

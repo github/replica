@@ -322,10 +322,35 @@ esac
       const stats = await readRepositoryStats(context)
       assert.equal(stats.replicaWorkflowExists, true)
       assert.equal(stats.workflow.state, "in_progress")
-      assert.match(
-        await readFile(path.join(workspace, "gh-run-args"), "utf8"),
-        /--workflow\n\.github\/workflows\/publish-proto\.yml\n/,
+      const args = await readFile(path.join(workspace, "gh-run-args"), "utf8")
+      assert.match(args, /--workflow\n\.github\/workflows\/publish-proto\.yml\n/)
+      assert.match(args, /--event\npush\n/)
+
+      // Runs from several workflows can share a createdAt second; the newer run ID wins.
+      await writeFile(
+        path.join(workspace, ".github/replica.json"),
+        JSON.stringify({
+          version: 1,
+          builds: {
+            workflows: [".github/workflows/publish-proto.yml", ".github/workflows/replica.yml"],
+          },
+        }),
       )
+      await writeFile(path.join(workspace, ".github/workflows/replica.yml"), "name: Replica\n")
+      await writeFile(
+        path.join(workspace, "gh"),
+        `#!/bin/sh
+run() { printf '%s\\n' "[{\\"status\\":\\"$1\\",\\"conclusion\\":\\"$2\\",\\"createdAt\\":\\"2026-12-07T08:00:00Z\\",\\"headSha\\":\\"${"a".repeat(40)}\\",\\"headBranch\\":\\"prototype\\",\\"databaseId\\":$3}]"; }
+case "$1:$2:$6" in
+  run:list:.github/workflows/publish-proto.yml) run completed failure 8 ;;
+  run:list:.github/workflows/replica.yml) run in_progress "" 9 ;;
+esac
+`,
+        { mode: 0o755 },
+      )
+      const tied = await readRepositoryStats(context)
+      assert.equal(tied.workflow.state, "in_progress", tied.workflow.detail)
+      assert.equal(tied.workflow.run.databaseId, 9)
     } finally {
       process.env.PATH = originalPath
       await rm(workspace, { recursive: true, force: true })

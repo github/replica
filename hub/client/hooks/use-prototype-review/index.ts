@@ -108,7 +108,8 @@ export function usePrototypeReview({
           viewerLogin,
           selectedBuildNumber: selectedBuild?.number,
           route: bridge.route,
-          mount: bridge.previewMount,
+          // A root-based preview has no mount; keep exact paths so other Builds' pages differ.
+          mount: bridge.previewMount ?? "/",
         }),
       ),
     [bridge.previewMount, bridge.route, filters, selectedBuild?.number, threads, viewerLogin],
