@@ -10,6 +10,10 @@ export interface GitHubReviewDirectory {
     login: string,
     githubId: number,
     signal?: AbortSignal,
+    /** Runs only when GitHub explicitly denies the expected immutable identity. */
+    onDenied?: () => Promise<void>,
+    /** In-flight evidence may be shared only within the same authority revision. */
+    verificationKey?: string,
   ): Promise<boolean>
   find(
     repositoryId: bigint,
