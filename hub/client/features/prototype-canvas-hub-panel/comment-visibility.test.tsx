@@ -24,8 +24,7 @@ describe("PrototypeCanvasHubPanel()", () => {
   it("opens an earlier comment Build on the selected Hub rather than the loopback canvas", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn<typeof fetch>().mockImplementation((input) => {
-        if (input === "/api/hub/events") return Promise.reject(new Error("Offline"))
+      vi.fn<typeof fetch>().mockImplementation(() => {
         return Promise.resolve(
           Response.json({ comments: [octocatRootComment], hasMore: false, nextCursor: null }),
         )
@@ -57,7 +56,6 @@ describe("PrototypeCanvasHubPanel()", () => {
   it("persists unread through the canvas proxy, keeps the draft open, and reads on reopening", async () => {
     let lastSeen: number | null = octocatRootComment.activityVersion
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, options) => {
-      if (input === "/api/hub/events") return Promise.reject(new Error("Offline"))
       if (input === "/api/hub/comments/1/read") {
         lastSeen = options?.method === "DELETE" ? null : octocatRootComment.activityVersion
       }
@@ -117,7 +115,6 @@ describe("PrototypeCanvasHubPanel()", () => {
   it("keeps throttled comments and the draft until the Hub changes", async () => {
     const message = "Too many requests. No changes were made. Wait 60 seconds, then try again."
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, options) => {
-      if (input === "/api/hub/events") return Promise.reject(new Error("Offline"))
       if (input === "/api/hub/comments/1/replies" && options?.method === "POST")
         return Promise.resolve(Response.json({ error: message }, { status: 429 }))
       return Promise.resolve(
@@ -136,7 +133,8 @@ describe("PrototypeCanvasHubPanel()", () => {
     const reply = within(dialog).getByRole("textbox", { name: "Reply" })
     fireEvent.change(reply, { target: { value: "Keep this draft." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Reply" }))
-    expect(await screen.findByText(message)).toBeVisible()
+    const replyError = `${reviewCommentsCopy.replyErrorLabel} ${message}`
+    expect(await screen.findByText(replyError)).toBeVisible()
     expect(reply).toHaveValue("Keep this draft.")
     expect(dialog).toHaveTextContent(/Please align this control/)
     expect(
@@ -154,7 +152,7 @@ describe("PrototypeCanvasHubPanel()", () => {
       },
       open: false,
     })
-    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(replyError)).not.toBeInTheDocument())
     expect(
       fetchMock.mock.calls.filter(
         ([input, options]) => input === "/api/hub/comments/1/replies" && options?.method === "POST",
@@ -178,7 +176,6 @@ describe("PrototypeCanvasHubPanel()", () => {
       }
       let commentCreated = false
       const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, options) => {
-        if (input === "/api/hub/events") return Promise.reject(new Error("Offline"))
         if (input === "/api/hub/status")
           return Promise.resolve(
             Response.json({ ...publicationHub, state: "connected", prototype: importedPrototype }),
@@ -365,7 +362,6 @@ describe("PrototypeCanvasHubPanel()", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>().mockImplementation((input) => {
-        if (input === "/api/hub/events") return Promise.reject(new Error("Offline"))
         if (input === "/api/hub/status") return Promise.resolve(Response.json(status))
         return Promise.resolve(
           Response.json({
@@ -480,7 +476,6 @@ describe("PrototypeCanvasHubPanel()", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn<typeof fetch>().mockImplementation((input) => {
-          if (input === "/api/hub/events") return Promise.reject(new Error("Offline"))
           if (input === "/api/hub/status")
             return new Promise<Response>((resolve) => {
               finishStatus = resolve
@@ -577,7 +572,6 @@ describe("PrototypeCanvasHubPanel()", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>().mockImplementation((input) => {
-        if (input === "/api/hub/events") return Promise.reject(new Error("Offline"))
         if (input === "/api/hub/status")
           return new Promise<Response>((resolve) => {
             finishStatus = resolve

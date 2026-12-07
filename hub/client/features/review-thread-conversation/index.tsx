@@ -58,6 +58,7 @@ export function ReviewThreadConversation({
   onRemoveReaction,
   onMarkRead,
   onMarkUnread,
+  failureDetail,
 }: ReviewThreadConversationProps) {
   const headingId = useId()
   const previousFocusRef = useRef<HTMLElement | null>(null)
@@ -87,9 +88,19 @@ export function ReviewThreadConversation({
     onReopen,
   })
   const { state, actions } = conversation
-  const showResolutionError = useReviewError(state.resolutionFailed && copy.resolutionErrorLabel)
-  const showReadError = useReviewError(readFailed && copy.readErrorLabel)
-  const showUnreadError = useReviewError(unreadFailed && copy.markUnreadErrorLabel)
+  const resolutionDetail = failureDetail?.("resolution", thread.root.id)
+  const readDetail = failureDetail?.("read", thread.root.id)
+  const unreadDetail = failureDetail?.("mark-unread", thread.root.id)
+  const showResolutionError = useReviewError(
+    state.resolutionFailed &&
+      [copy.resolutionErrorLabel, resolutionDetail].filter(Boolean).join(" "),
+  )
+  const showReadError = useReviewError(
+    readFailed && [copy.readErrorLabel, readDetail].filter(Boolean).join(" "),
+  )
+  const showUnreadError = useReviewError(
+    unreadFailed && [copy.markUnreadErrorLabel, unreadDetail].filter(Boolean).join(" "),
+  )
   const fallbackPoint = { x: 12, y: 12 }
   const comments = [thread.root, ...thread.replies]
   const { cardRef, position } = useReviewCardPosition({
@@ -338,6 +349,7 @@ export function ReviewThreadConversation({
           <HubAlert
             variant="critical"
             title={copy.resolutionErrorLabel}
+            description={resolutionDetail}
             className="review-thread-conversation__banner"
           />
         ) : null}
@@ -346,6 +358,7 @@ export function ReviewThreadConversation({
           <HubAlert
             variant="critical"
             title={copy.readErrorLabel}
+            description={readDetail}
             className="review-thread-conversation__banner"
           />
         ) : null}
@@ -354,6 +367,7 @@ export function ReviewThreadConversation({
           <HubAlert
             variant="critical"
             title={copy.markUnreadErrorLabel}
+            description={unreadDetail}
             className="review-thread-conversation__banner"
           />
         ) : null}
@@ -422,6 +436,9 @@ export function ReviewThreadConversation({
               confirmingDelete={state.confirmingDeleteId === comment.id}
               deleting={mutation?.kind === "delete" && mutation.commentId === comment.id}
               deleteFailed={state.confirmingDeleteId === comment.id && state.deleteFailed}
+              editFailureDetail={failureDetail?.("edit", comment.id)}
+              deleteFailureDetail={failureDetail?.("delete", comment.id)}
+              reactionFailureDetail={failureDetail?.("reaction", comment.id)}
               actionsDisabled={
                 readOnly ||
                 (mutation !== null &&
@@ -476,6 +493,7 @@ export function ReviewThreadConversation({
               replyDraft={state.replyDraft}
               replyBodyTooLong={state.replyBodyTooLong}
               replyFailed={state.replyFailed}
+              replyFailureDetail={failureDetail?.("reply", thread.root.id)}
               replyDisabled={readOnly || mutation !== null || state.editingCommentId !== null}
               replying={mutation?.kind === "reply" && mutation.commentId === thread.root.id}
               copy={copy}

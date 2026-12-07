@@ -34,6 +34,8 @@ describe("usePreviewSelection()", () => {
         onRoute,
         onCancel,
         onProblem,
+        selectionShortcut: false,
+        onToggle: vi.fn(),
       }),
     )
 
@@ -122,6 +124,8 @@ describe("usePreviewSelection()", () => {
           onRoute,
           onCancel,
           onProblem,
+          selectionShortcut: false,
+          onToggle: vi.fn(),
         }),
       { initialProps: { notes: [] as Note[] } },
     )
@@ -227,6 +231,8 @@ describe("usePreviewSelection()", () => {
           onRoute,
           onCancel,
           onProblem,
+          selectionShortcut: false,
+          onToggle: vi.fn(),
         }),
       )
       function receive(

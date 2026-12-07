@@ -160,6 +160,7 @@ describe("App()", () => {
       await vi.dynamicImportSettled()
       return view
     })
+    fireEvent.click(await screen.findByRole("button", { name: copy.openNotes(1) }))
     const card = await screen.findByRole("button", {
       name: "Open improvement: Make the save action clearer.",
     })
@@ -317,6 +318,7 @@ describe("App()", () => {
     const frame = screen.getByTitle("Demo prototype")
     if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
     const picker = await screen.findByRole("button", { name: copy.annotate })
+    fireEvent.click(await screen.findByRole("button", { name: copy.openNotes(1) }))
     await screen.findByRole("button", {
       name: "Open improvement: Make the save action clearer.",
     })
@@ -473,12 +475,13 @@ describe("App()", () => {
         })
       }
       const onNavigate = vi.fn()
+      const toolbar = document.body.appendChild(document.createElement("div"))
       const view = render(
         <ImprovementNotesPrototype
           canvas={{
             token: "local",
             frameRef: { current: null },
-            toolbarTarget: null,
+            toolbarTarget: toolbar,
             prototypeUrl: `${origin}/projects`,
             hubOpen: false,
             onOpenNotes: vi.fn(),
@@ -487,6 +490,9 @@ describe("App()", () => {
         />,
       )
 
+      fireEvent.click(
+        await screen.findByRole("button", { name: copy.openNotes(saved.notes.length) }),
+      )
       if (refreshError) expect(await screen.findByText(refreshError)).toBeVisible()
       fireEvent.click(
         await screen.findByRole("button", {
@@ -517,6 +523,7 @@ describe("App()", () => {
         ).toBe(false)
       }
       view.unmount()
+      toolbar.remove()
     },
   )
 
@@ -549,12 +556,13 @@ describe("App()", () => {
         screen.getByRole("button", { name: "Open improvement: Make the save action clearer." }),
       )
     }
+    const toolbar = document.body.appendChild(document.createElement("div"))
     const view = render(
       <ImprovementNotesPrototype
         canvas={{
           token: "local",
           frameRef: { current: null },
-          toolbarTarget: null,
+          toolbarTarget: toolbar,
           prototypeUrl: `${origin}/projects`,
           hubOpen: false,
           onOpenNotes: vi.fn(),
@@ -564,6 +572,7 @@ describe("App()", () => {
     )
     try {
       await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: copy.openNotes(1) }))
       open()
       expect(routeAlert()).toBe(true)
       fireEvent.click(screen.getByRole("button", { name: threadCopy.back }))
@@ -577,6 +586,7 @@ describe("App()", () => {
       expect(routeAlert()).toBe(false)
     } finally {
       view.unmount()
+      toolbar.remove()
       vi.useRealTimers()
     }
   })
@@ -635,6 +645,7 @@ describe("App()", () => {
       const controls = within(await screen.findByRole("group", { name: copy.title }))
       const annotate = controls.getByRole("button", { name: copy.annotate })
       expect(annotate).toBeDisabled()
+      fireEvent.click(controls.getByRole("button", { name: copy.openNotes(0) }))
       expect(screen.getByRole("complementary", { name: copy.notes })).toBeVisible()
       expect(screen.getByRole("button", { name: threadCopy.simulate(0) })).toBeDisabled()
       expect(view.container.querySelector(".canvas-review-controls")).toBeNull()
@@ -783,6 +794,73 @@ describe("App()", () => {
     expect(JSON.parse(write[1].body)).not.toHaveProperty("sourceId")
   })
 
+  it("toggles the notes sidebar from its counter like Comments and keeps unsaved follow-ups", async () => {
+    vi.useFakeTimers()
+    const { saved } = savedNotesFixture()
+    saved.notes.push({
+      id: 1,
+      localId: "original",
+      kind: "improvement_note",
+      author: "local",
+      body: "Original feedback.",
+      route: "/settings",
+      target: "Save",
+      selector: "#save",
+      rect: anchor.rect,
+      thread: { originalStatus: "open", messages: [] },
+      anchor: REVIEW_ANCHOR_SCHEMA.parse(anchor),
+      status: "open",
+      sync: "local",
+      revision: 1,
+    })
+    const toolbarTarget = document.createElement("div")
+    document.body.append(toolbarTarget)
+    const view = render(
+      <ImprovementNotesPrototype
+        canvas={{
+          token: "local",
+          frameRef: { current: null },
+          toolbarTarget,
+          prototypeUrl: origin,
+          hubOpen: false,
+          onOpenNotes: vi.fn(),
+          onNavigate: vi.fn(),
+        }}
+      />,
+    )
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      const counter = screen.getByRole("button", { name: copy.openNotes(1) })
+      function sidebar() {
+        return screen.queryByRole("complementary", { name: threadCopy.title })
+      }
+      fireEvent.click(counter)
+      expect(sidebar()).toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "true")
+
+      fireEvent.click(counter)
+      expect(sidebar()).not.toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "false")
+      expect(counter).toHaveFocus()
+
+      fireEvent.click(counter)
+      fireEvent.click(screen.getByRole("button", { name: "Open improvement: Original feedback." }))
+      fireEvent.change(screen.getByRole("textbox", { name: threadCopy.comments.replyLabel }), {
+        target: { value: "Unsaved follow-up." },
+      })
+      fireEvent.click(counter)
+      expect(sidebar()).toBeInTheDocument()
+      expect(counter).toHaveAttribute("aria-expanded", "true")
+      expect(
+        screen.getByText(threadCopy.comments.threadDiscardPromptLabel, { exact: false }),
+      ).toBeInTheDocument()
+    } finally {
+      view.unmount()
+      toolbarTarget.remove()
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps follow-up drafts while polling and protects a deletion against later revisions", async () => {
     vi.useFakeTimers()
     const { saved, fetch } = savedNotesFixture()
@@ -802,12 +880,14 @@ describe("App()", () => {
       sync: "local",
       revision: 1,
     })
+    const toolbarTarget = document.createElement("div")
+    document.body.append(toolbarTarget)
     const view = render(
       <ImprovementNotesPrototype
         canvas={{
           token: "local",
           frameRef: { current: null },
-          toolbarTarget: null,
+          toolbarTarget,
           prototypeUrl: origin,
           hubOpen: false,
           onOpenNotes: vi.fn(),
@@ -817,6 +897,7 @@ describe("App()", () => {
     )
     try {
       await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: copy.openNotes(1) }))
       fireEvent.click(screen.getByRole("button", { name: "Improvement actions: 1" }))
       expect(screen.queryByRole("menuitem", { name: copy.editAction })).not.toBeInTheDocument()
       expect(screen.queryByRole("menuitem", { name: "Add follow-up" })).not.toBeInTheDocument()
@@ -862,6 +943,7 @@ describe("App()", () => {
       expect(fetch.mock.calls.at(-1)?.[1]?.body).toContain('"expectedNoteRevision":3')
     } finally {
       view.unmount()
+      toolbarTarget.remove()
       vi.useRealTimers()
     }
   })
@@ -884,12 +966,14 @@ describe("App()", () => {
       sync: "local",
       revision: 1,
     })
+    const toolbarTarget = document.createElement("div")
+    document.body.append(toolbarTarget)
     const view = render(
       <ImprovementNotesPrototype
         canvas={{
           token: "local",
           frameRef: { current: null },
-          toolbarTarget: null,
+          toolbarTarget,
           prototypeUrl: origin,
           hubOpen: false,
           onOpenNotes: vi.fn(),
@@ -899,6 +983,7 @@ describe("App()", () => {
     )
     try {
       await act(() => vi.advanceTimersByTimeAsync(0))
+      fireEvent.click(screen.getByRole("button", { name: copy.openNotes(1) }))
       fireEvent.click(screen.getByRole("button", { name: "Open improvement: Original feedback." }))
       fireEvent.change(screen.getByRole("textbox", { name: threadCopy.comments.replyLabel }), {
         target: { value: "Unsaved request." },
@@ -941,6 +1026,7 @@ describe("App()", () => {
       expect(screen.getByRole("complementary", { name: copy.notes })).toBeVisible()
     } finally {
       view.unmount()
+      toolbarTarget.remove()
       vi.useRealTimers()
     }
   })

@@ -79,7 +79,9 @@ The open share page refreshes every five seconds while an export is pending, upd
 
 ## Pick & polish
 
-Users can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
+Users can select an element or draw a region, save a note, and ask Copilot to work on selected notes through **Fix all**. Saving a note does not start Copilot. Pick & polish starts with its Notes sidebar closed and selection off on every load or refresh. Click the note counter to open saved notes, or the crosshair button to start selecting a target. The **S** shortcut also starts or cancels selection; see [Canvas shortcuts](#canvas-shortcuts).
+
+Ordinary **Comments** remain available beside **Pick & polish** in the toolbar, even when the prototype has no comments yet. Each counter opens or closes its own sidebar and pins without replacing or converting the other collection. Starting either selection mode activates that surface; only that surface resolves pins and receives selections. Finish or cancel a selection, composer, or open conversation before switching surfaces so unsaved work stays intact. Comments keep their Hub connection and permission requirements; Pick & polish keeps its local storage and synchronization behavior. Replies and completion results stay attached to the requests they answer. A newer follow-up must not be marked complete by an older result.
 
 Notes are saved privately on the user's device. On Windows, the Notes folder follows the same [local drive and access rules as Canvas credentials](#connect-and-revoke). Sending notes to Hub requires a verified connection and a published Build matching the source captured when the note was created. If that check fails, keep the note local and explain why it cannot be sent. Changing the branch or account must not expose another user's notes.
 
@@ -154,7 +156,8 @@ The canvas and the focused preview share these shortcuts. The preview forwards t
 
 - **C** starts or cancels comment selection. Click an element or drag a region. Selection starts while the canvas checks the current source revision; a target selected first waits for that check.
 - **Shift+C**, or the comment count, opens or closes the Comments sidebar. Toggling the sidebar keeps an active selection. The comment menu's **Show comments** and **Hide comments** control the pins on the preview. Opening a pin or comment row cancels selection and opens that conversation.
-- **O** opens or closes **Options** while the Hub panel and share dialog are closed.
+- **S** starts or cancels Pick & polish selection while no comment selection, composer or conversation is active.
+- **O** opens or closes **Options** while the Hub panel and share dialog are closed. Opening Options leaves keyboard focus where it was.
 
 Shortcuts ignore typing, modified or repeated keys, composition, menus and dialogs. Their tooltips show the key.
 

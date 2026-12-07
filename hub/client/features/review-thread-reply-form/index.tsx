@@ -20,6 +20,7 @@ export function ReviewThreadReplyForm({
   replyDraft,
   replyBodyTooLong,
   replyFailed,
+  replyFailureDetail,
   replyDisabled,
   replying,
   submitDisabled = false,
@@ -31,7 +32,8 @@ export function ReviewThreadReplyForm({
 }: ReviewThreadReplyFormProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const showLengthError = useReviewError(replyBodyTooLong && copy.bodyTooLongLabel)
-  const showReplyError = useReviewError(replyFailed && copy.replyErrorLabel)
+  const replyError = [copy.replyErrorLabel, replyFailureDetail].filter(Boolean).join(" ")
+  const showReplyError = useReviewError(replyFailed && replyError)
   const canSubmit =
     replyDraft.trim() !== "" &&
     !replyBodyTooLong &&
@@ -118,7 +120,7 @@ export function ReviewThreadReplyForm({
 
       {showReplyError ? (
         <span role="alert" className="review-thread-reply-form__error">
-          {copy.replyErrorLabel}
+          {replyError}
         </span>
       ) : null}
 

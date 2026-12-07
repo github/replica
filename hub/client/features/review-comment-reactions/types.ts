@@ -18,6 +18,7 @@ export interface ReviewCommentReactionsProps {
     | "reactionErrorLabel"
     | "reactionLabels"
   >
+  failureDetail?: string
   onAdd: (content: ReviewReactionContent) => Promise<boolean>
   onRemove: (content: ReviewReactionContent) => Promise<boolean>
   onBurst: (emoji: string, x: number, y: number) => void

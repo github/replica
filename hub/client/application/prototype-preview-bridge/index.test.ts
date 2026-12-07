@@ -204,7 +204,7 @@ it.each(["element", "area"])(
   },
 )
 
-it("forwards only the review and Options shortcuts the parent enabled for its current request", () => {
+it("forwards only the review, Pick & polish and Options shortcuts the parent enabled for its current request", () => {
   const post = vi.spyOn(window, "postMessage")
   function send(nonce: string, payload: object = {}) {
     window.dispatchEvent(
@@ -240,14 +240,23 @@ it("forwards only the review and Options shortcuts the parent enabled for its cu
   ])
   press("o")
   expect(forwarded()).toEqual([{ type: "replica:canvas:options-shortcut", nonce: "canvas" }])
+  expect(press("s").defaultPrevented).toBe(false)
+  expect(forwarded()).toEqual([])
+  send("notes", { selectionShortcut: true })
+  expect(press("s").defaultPrevented).toBe(true)
+  expect(forwarded()).toEqual([
+    { type: "replica:canvas:selection-toggle-requested", nonce: "notes" },
+  ])
 
   document.body.innerHTML = '<input aria-label="Name" />'
   expect(press("c", false, document.querySelector("input")!).defaultPrevented).toBe(false)
+  expect(press("s", false, document.querySelector("input")!).defaultPrevented).toBe(false)
   expect(forwarded()).toEqual([])
   document.body.innerHTML = '<button aria-expanded="true">Sort</button><div role="menu"></div>'
   expect(press("c", false, document.querySelector("button")!).defaultPrevented).toBe(false)
   press("C", true, document.querySelector("button")!)
   press("o", false, document.querySelector("button")!)
+  press("s", false, document.querySelector("button")!)
   expect(forwarded()).toEqual([])
   document.body.innerHTML = ""
 
@@ -259,8 +268,10 @@ it("forwards only the review and Options shortcuts the parent enabled for its cu
   expect(forwarded()).toEqual([{ type: "replica:canvas:comment-cycle-requested", nonce: "hub" }])
   send("hub", { commentShortcut: false })
   send("canvas", { optionsShortcut: false })
+  send("notes", { selectionShortcut: false })
   press("c")
   press("o")
+  press("s")
   expect(forwarded()).toEqual([])
   press("C", true)
   expect(forwarded()).toEqual([
