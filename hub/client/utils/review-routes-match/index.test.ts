@@ -21,6 +21,11 @@ describe("reviewRoutesMatch()", () => {
     expect(reviewRoutesMatch(route("/", "", "?tab=1"), route(mount), mount)).toBe(false)
   })
 
+  it("compares exact paths in a root-based preview", () => {
+    expect(reviewRoutesMatch(route("/settings"), route("/settings"), "/")).toBe(true)
+    expect(reviewRoutesMatch(route(`${mount}settings`), route("/settings"), "/")).toBe(false)
+  })
+
   it("keeps routes from another Build's mount on that Build", () => {
     expect(reviewRoutesMatch(route("/previews/github/42/8/"), route(mount), mount)).toBe(false)
     expect(reviewRoutesMatch(route(`${mount}models`), route(`${mount}models`), mount)).toBe(true)
