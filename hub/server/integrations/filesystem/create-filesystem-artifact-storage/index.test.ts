@@ -12,29 +12,53 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
 
 import { createFilesystemArtifactStorage } from "."
 
-// Filesystem artifact storage needs Linux's /proc/self/fd, so it refuses other
-// platforms.
-const itOnLinux = it.runIf(process.platform === "linux")
-
 describe("createFilesystemArtifactStorage()", () => {
-  itOnLinux(
-    "preserves committed writes and publication failures when staging cleanup fails",
-    async () => {
-      const directory = resolve(`server/integrations/filesystem/.storage-test-${randomUUID()}`)
-      await mkdir(directory)
-      onTestFinished(() => rm(directory, { recursive: true, force: true }))
-      const reportCleanupFailure = vi.fn()
-      const storage = await createFilesystemArtifactStorage(directory, 3, reportCleanupFailure)
-      mocks.unlink.mockRejectedValue(new Error("Private filesystem diagnostics"))
+  async function createDirectory() {
+    const directory = resolve(`server/integrations/filesystem/.storage-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { recursive: true, force: true }))
+    return directory
+  }
 
-      expect(await storage.write("key", Uint8Array.of(1, 2))).toEqual({ status: "ok" })
-      expect(await readFile(`${directory}/key`)).toEqual(Buffer.from([1, 2]))
-      expect(reportCleanupFailure).toHaveBeenCalledTimes(1)
+  it("preserves committed writes and publication failures when staging cleanup fails", async () => {
+    const directory = await createDirectory()
+    const reportCleanupFailure = vi.fn()
+    // Other platforms lack /proc/self/fd and need a directory the caller trusts.
+    const storage = await createFilesystemArtifactStorage(directory, 3, reportCleanupFailure, {
+      allowUnpinnedDirectory: true,
+    })
+    mocks.unlink.mockRejectedValue(new Error("Private filesystem diagnostics"))
 
-      expect(await storage.write("key", Uint8Array.of(3))).toEqual({ status: "already-exists" })
-      expect(await readFile(`${directory}/key`)).toEqual(Buffer.from([1, 2]))
-      expect(reportCleanupFailure).toHaveBeenCalledTimes(2)
-      expect(reportCleanupFailure.mock.calls).toEqual([[], []])
-    },
-  )
+    expect(await storage.write("key", Uint8Array.of(1, 2))).toEqual({ status: "ok" })
+    expect(await readFile(`${directory}/key`)).toEqual(Buffer.from([1, 2]))
+    expect(reportCleanupFailure).toHaveBeenCalledTimes(1)
+
+    expect(await storage.write("key", Uint8Array.of(3))).toEqual({ status: "already-exists" })
+    expect(await readFile(`${directory}/key`)).toEqual(Buffer.from([1, 2]))
+    expect(reportCleanupFailure).toHaveBeenCalledTimes(2)
+    expect(reportCleanupFailure.mock.calls).toEqual([[], []])
+  })
+
+  it("keeps keys that differ only by case separate on other platforms", async () => {
+    const directory = await createDirectory()
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!
+    Object.defineProperty(process, "platform", { value: "darwin" })
+    onTestFinished(() => {
+      Object.defineProperty(process, "platform", platform)
+    })
+    const { unlink } = await vi.importActual<typeof fs>("node:fs/promises")
+    mocks.unlink.mockImplementation(unlink)
+    const storage = await createFilesystemArtifactStorage(directory, 3, vi.fn(), {
+      allowUnpinnedDirectory: true,
+    })
+
+    expect(await storage.write("key", Uint8Array.of(1))).toEqual({ status: "ok" })
+    expect(await storage.write("KEY", Uint8Array.of(2))).toEqual({ status: "ok" })
+    expect(await storage.read("key")).toEqual({ status: "ok", bytes: Uint8Array.of(1) })
+    expect(await storage.read("KEY")).toEqual({ status: "ok", bytes: Uint8Array.of(2) })
+
+    expect(await storage.delete("KEY")).toEqual({ status: "ok" })
+    expect(await storage.read("KEY")).toEqual({ status: "not-found" })
+    expect(await storage.read("key")).toEqual({ status: "ok", bytes: Uint8Array.of(1) })
+  })
 })

@@ -483,6 +483,7 @@ export const Connected: Story = {
     status: {
       state: "connected",
       repository: "local/example",
+      discovery: { state: "local" },
       branch: "prototype/welcome",
       commitSha: "a".repeat(40),
       reviewRevision: publicationHub.reviewRevision,
