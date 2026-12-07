@@ -1,12 +1,27 @@
 import { constants } from "node:fs"
-import { open } from "node:fs/promises"
+import { lstat, open } from "node:fs/promises"
+import { isAbsolute, sep } from "node:path"
 
 export async function withArtifactDirectory<T>(
   directory: string,
   operation: (path: string) => Promise<T>,
+  { allowUnpinned = false }: { allowUnpinned?: boolean } = {},
 ): Promise<T> {
+  if (process.platform !== "linux") {
+    // Without /proc/self/fd, only a caller that trusts the directory may use its path.
+    if (
+      !allowUnpinned ||
+      !isAbsolute(directory) ||
+      directory.includes("\0") ||
+      directory.split(/[\\/]/).some((part) => part === "." || part === "..")
+    ) {
+      throw new Error("Artifact directory is unavailable.")
+    }
+    const stats = await lstat(directory).catch(() => undefined)
+    if (!stats?.isDirectory()) throw new Error("Artifact directory is unavailable.")
+    return await operation(directory.endsWith(sep) ? directory.slice(0, -1) : directory)
+  }
   if (
-    process.platform !== "linux" ||
     !directory.startsWith("/") ||
     directory.includes("\0") ||
     directory.split("/").some((part) => part === "." || part === "..")
