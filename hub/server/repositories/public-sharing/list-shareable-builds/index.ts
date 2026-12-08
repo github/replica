@@ -1,5 +1,5 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
-import { shareableBuildFilter } from "../shareable-build-filter/index.ts"
+import { shareableBuildFilter } from "../../../utils/shareable-build-filter/index.ts"
 
 export async function listShareableBuilds(
   database: PrismaClient,

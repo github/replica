@@ -284,6 +284,29 @@ describe("ShareLinksIndexPage()", () => {
     expect(container.querySelectorAll('input[name="management_build"]')).toHaveLength(0)
   })
 
+  it("defaults to the new prototype's latest Build when switching prototypes", () => {
+    const { rerender } = render(<ShareLinksIndexPage data={PAGE_DATA} />, {
+      wrapper: HubThemeProvider,
+    })
+    fireEvent.change(screen.getByRole("combobox", { name: "Version" }), {
+      target: { value: "1" },
+    })
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveValue("1")
+
+    rerender(
+      <ShareLinksIndexPage
+        data={{
+          ...PAGE_DATA,
+          form: {
+            ...PAGE_DATA.form,
+            createPath: "/repositories/2001/prototypes/2/share-links",
+          },
+        }}
+      />,
+    )
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveDisplayValue("Build 2 (latest)")
+  })
+
   it("shows verification success and leaves creation to the user", () => {
     const notice =
       "GitHub authorization succeeded for this connection only. Return to the action and submit it again within five minutes."

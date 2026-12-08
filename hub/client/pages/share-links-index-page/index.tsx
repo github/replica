@@ -139,6 +139,7 @@ export function ShareLinksIndexPage({
           data.canManage !== false &&
           !data.unshareableHeading ? (
             <ShareLinksForm
+              key={data.form.createPath}
               data={data.form}
               action={data.form.createPath}
               busy={busy}

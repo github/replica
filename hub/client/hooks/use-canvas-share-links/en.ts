@@ -1,5 +1,8 @@
 export const shareCopy = {
   title: "Share prototype",
+  noShareableBuilds: "No shareable Builds",
+  noShareableBuild: "Publish a successful Build with a preview before creating an external link.",
+  noExportableBuild: "Publish a Build that Hub can open in its private preview before sharing.",
   internal: "Internal link",
   internalDescription:
     "Viewers need access to the Hub and the prototyping repository to view and comment.",

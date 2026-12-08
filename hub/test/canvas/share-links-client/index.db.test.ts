@@ -44,7 +44,10 @@ it("shares the displayed Build through the connected Canvas client after a newer
         nextCursor: null,
         shareLinkPasswordRequirement: null,
       }
-      await expect(share("list", target)).resolves.toEqual(emptyPage)
+      await expect(share("list", target)).resolves.toEqual({
+        ...emptyPage,
+        shareableBuilds: [build.number],
+      })
 
       const newerBuild = await prisma.build.create({
         data: {
@@ -60,6 +63,7 @@ it("shares the displayed Build through the connected Canvas client after a newer
       await expect(
         extension.request("/api/canvas/prototype?branch=prototype%2Fexample"),
       ).resolves.toMatchObject({ build: { number: newerBuild.number } })
+      const refreshedPage = { ...emptyPage, shareableBuilds: [newerBuild.number, build.number] }
 
       const created = await share("create", {
         ...target,
@@ -77,13 +81,16 @@ it("shares the displayed Build through the connected Canvas client after a newer
         viewerCanRevoke: true,
         createdBy: { login: "local-developer", name: null },
       })
-      await expect(share("list", target)).resolves.toEqual({ ...emptyPage, shareLinks: [created] })
+      await expect(share("list", target)).resolves.toEqual({
+        ...refreshedPage,
+        shareLinks: [created],
+      })
 
       const selected = { ...target, id: created.id }
       await expect(share("open", selected)).resolves.toEqual({ opened: true })
       expect(launchBrowser).toHaveBeenCalledExactlyOnceWith(publicUrl)
       await expect(share("delete", selected)).resolves.toEqual({ status: "revoked" })
-      await expect(share("list", target)).resolves.toEqual(emptyPage)
+      await expect(share("list", target)).resolves.toEqual(refreshedPage)
     },
     { publicSharing },
   )

@@ -200,8 +200,9 @@ export function productShareLinksData(
     ...(selected && !shareableBuilds.length
       ? {
           unshareableHeading: "This Build can't be shared publicly",
-          unshareableLabel:
-            "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
+          unshareableLabel: exports
+            ? "Publish a Build that Hub can open in its private preview before sharing."
+            : "Publish a successful Build with a preview before creating an external link.",
         }
       : {}),
     heading: "Share prototype",

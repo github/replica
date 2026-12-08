@@ -819,6 +819,17 @@ describe("ShareLinksPage()", () => {
     expect(f.props.onClose).toHaveBeenCalledOnce()
   })
 
+  it("keeps the internal link even when the published Builds cannot be shared externally", () => {
+    fixture({
+      ...state,
+      context: { ...state.context!, shareableBuilds: [] },
+    })
+
+    expect(screen.getByRole("link", { name: shareCopy.internalOpen })).toBeInTheDocument()
+    expect(screen.getByText(shareCopy.noShareableBuild)).toBeInTheDocument()
+    expect(screen.queryByRole("combobox", { name: "Version" })).not.toBeInTheDocument()
+  })
+
   it("distinguishes no Build and insufficient permission from an empty list", () => {
     const f = fixture({
       ...state,

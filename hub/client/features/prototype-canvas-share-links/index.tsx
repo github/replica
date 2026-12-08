@@ -91,6 +91,7 @@ export function ShareLinksPage({
       "")
   const build = prototype?.published ? prototype.build : null
   const buildNumbers = state.context?.shareableBuilds ?? (build ? [build.number] : [])
+  const noShareableBuilds = Boolean(build && !buildNumbers.length)
   const publishedVersionDiffers =
     Boolean(build && currentCommit && currentCommit !== build.commitSha) || hasLocalChanges
   const candidateUrl = build?.url
@@ -206,8 +207,14 @@ export function ShareLinksPage({
         <ShareLinksContent
           labels={{
             heading: shareCopy.title,
-            noBuildHeading: shareCopy.noBuildHeading,
-            noBuildLabel: shareCopy.noBuild,
+            noBuildHeading: noShareableBuilds
+              ? shareCopy.noShareableBuilds
+              : shareCopy.noBuildHeading,
+            noBuildLabel: noShareableBuilds
+              ? passwordRequirement
+                ? shareCopy.noExportableBuild
+                : shareCopy.noShareableBuild
+              : shareCopy.noBuild,
             emptyHeading: shareCopy.emptyHeading,
             emptyLabel: shareCopy.empty,
           }}

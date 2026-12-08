@@ -314,10 +314,14 @@ export const NoBuild: Story = {
       ...state,
       context: {
         ...state.context!,
+        shareableBuilds: [],
         prototype: { ...state.context!.prototype, published: false, build: null },
       },
     },
   },
+}
+export const NoShareableBuilds: Story = {
+  args: { state: { ...state, context: { ...state.context!, shareableBuilds: [] } } },
 }
 export const InsufficientPermission: Story = {
   args: {

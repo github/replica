@@ -26,7 +26,8 @@ export function ShareLinksForm({
   const labelId = useId()
   const expirationId = useId()
   const versionId = useId()
-  const [version, setVersion] = useState(() => data.buildNumbers[0])
+  const [chosenVersion, setChosenVersion] = useState<number>()
+  const version = chosenVersion ?? data.buildNumbers[0]
   const versionAvailable = version !== undefined && data.buildNumbers.includes(version)
   const actions = (
     <div className="share-links__form-actions">
@@ -81,7 +82,7 @@ export function ShareLinksForm({
                 aria-label="Version"
                 name="share_link[build_number]"
                 value={versionAvailable ? String(version) : ""}
-                onChange={(event) => setVersion(Number(event.target.value))}
+                onChange={(event) => setChosenVersion(Number(event.target.value))}
                 disabled={fieldsDisabled}
                 required
                 fullWidth
