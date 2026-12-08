@@ -97,6 +97,7 @@ export const copy = {
     `Could not open your browser. Open or copy the approval link below. ${detail}`,
   hubUrl: "Hub URL",
   editHubUrl: "Edit Hub URL",
+  cancelHubApproval: "Cancel and change Hub",
   saveHub: "Save Hub",
   disconnectFailed: (origin: string, detail: string) =>
     `Could not disconnect from ${origin}: ${detail} The previous connection may still be active. Save another Hub URL to switch this canvas locally, or retry Disconnect Hub.`,

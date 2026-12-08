@@ -28,23 +28,34 @@ export function useHubConnection({
     hubOrigin: string
     pairing: NonNullable<HubStatus["pairing"]>
   } | null>(null)
+  const [cancelledUrls, setCancelledUrls] = useState<string[]>([])
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelTarget, setCancelTarget] = useState<NonNullable<HubStatus["pairing"]> | null>(null)
   const offered = useRef(false)
   const connectingRef = useRef(false)
+  const generation = useRef(0)
+  const connectRequest = useRef<Promise<NonNullable<HubStatus["pairing"]> | null> | null>(null)
   const connected = status?.state === "connected" || status?.state === "undiscovered"
   const needsConnection =
     status?.state === "disconnected" ||
     status?.state === "pairing" ||
     status?.state === "unconfigured"
-  const pairing = connected
-    ? null
-    : status?.pairing ||
-      (started?.repository === status?.repository && started?.hubOrigin === status?.hubOrigin
-        ? started?.pairing
-        : null)
+  // While cancelling, the abandoned approval stays visible even if a late poll connected it.
+  const candidate =
+    cancelling && cancelTarget
+      ? cancelTarget
+      : connected && !cancelling
+        ? null
+        : status?.pairing ||
+          (started?.repository === status?.repository && started?.hubOrigin === status?.hubOrigin
+            ? started?.pairing
+            : null)
+  const pairing = candidate && cancelledUrls.includes(candidate.verificationUrl) ? null : candidate
   const verificationUrl = pairing?.verificationUrl
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
+      if (cancelling) return
       if (connected) {
         setOpen(false)
         setStarted(null)
@@ -55,10 +66,10 @@ export function useHubConnection({
       }
     }, 0)
     return () => window.clearTimeout(timeout)
-  }, [connected, needsConnection, status?.repository, offerOnOpen])
+  }, [cancelling, connected, needsConnection, status?.repository, offerOnOpen])
 
   useEffect(() => {
-    if (!verificationUrl || pollFailed) return
+    if (!verificationUrl || pollFailed || cancelling) return
     let disposed = false
     let polling = false
     async function poll() {
@@ -89,7 +100,15 @@ export function useHubConnection({
       disposed = true
       window.clearInterval(interval)
     }
-  }, [verificationUrl, pollFailed, token, onStatusChange, status?.repository, status?.hubOrigin])
+  }, [
+    verificationUrl,
+    pollFailed,
+    cancelling,
+    token,
+    onStatusChange,
+    status?.repository,
+    status?.hubOrigin,
+  ])
 
   async function connect(origin?: string) {
     offered.current = true
@@ -103,9 +122,13 @@ export function useHubConnection({
       return
     }
     connectingRef.current = true
+    const current = ++generation.current
     setConnecting(true)
     setError("")
     setPollFailed(false)
+    setCancelledUrls([])
+    let settle: ((value: NonNullable<HubStatus["pairing"]> | null) => void) | undefined
+    connectRequest.current = new Promise((resolve) => (settle = resolve))
     try {
       if (!status.hubOrigin && origin) await onSelectHub(origin)
       const result = await request<NonNullable<HubStatus["pairing"]> & { browserError?: string }>(
@@ -113,6 +136,10 @@ export function useHubConnection({
         token,
         { method: "POST", body: "{}" },
       )
+      settle?.(result)
+      // A request that finishes after cancel() may still have created an approval; cancel()
+      // abandons it, so it must not be shown or polled.
+      if (current !== generation.current) return
       setStarted({
         repository: status.repository,
         hubOrigin: new URL(result.verificationUrl).origin,
@@ -121,10 +148,74 @@ export function useHubConnection({
       if (result.browserError) setError(copy.connectionBrowserFailed(result.browserError))
       await onStatusChange()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      if (current === generation.current)
+        setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
+      settle?.(null)
+      if (current === generation.current) {
+        connectingRef.current = false
+        setConnecting(false)
+      }
+    }
+  }
+
+  /**
+   * Abandons the pending approval so the Hub URL can change. Polling and late connect or status
+   * results are ignored while it runs, and the approval stays visible until the extension confirms
+   * removal. Both the visible approval and one an in-flight connect created are cancelled by code,
+   * so unrelated approvals are kept. On failure the approval stays visible and status refreshes.
+   */
+  async function cancel() {
+    if (cancelling) return
+    const visible = pairing
+    const inFlight = connectingRef.current ? connectRequest.current : null
+    const repository = status?.repository
+    generation.current += 1
+    setCancelTarget(visible ?? null)
+    setCancelling(true)
+    setError("")
+    setPollFailed(false)
+    let requested: NonNullable<HubStatus["pairing"]> | null = null
+    try {
+      requested = inFlight ? await inFlight : null
+      const codes = [...new Set([visible?.userCode, requested?.userCode])].filter(
+        (code): code is string => Boolean(code),
+      )
+      for (const userCode of codes.length ? codes : [undefined])
+        await request("/api/hub/pair/cancel", token, {
+          method: "POST",
+          body: JSON.stringify(userCode ? { userCode } : {}),
+        })
+    } catch (cause) {
+      if (requested && repository)
+        setStarted({
+          repository,
+          hubOrigin: new URL(requested.verificationUrl).origin,
+          pairing: requested,
+        })
       connectingRef.current = false
       setConnecting(false)
+      setError(cause instanceof Error ? cause.message : String(cause))
+      setCancelTarget(null)
+      setCancelling(false)
+      await onStatusChange().catch(() => undefined)
+      throw cause
+    }
+    connectingRef.current = false
+    setConnecting(false)
+    setStarted(null)
+    setCancelledUrls(
+      [visible?.verificationUrl, requested?.verificationUrl].filter((url): url is string =>
+        Boolean(url),
+      ),
+    )
+    try {
+      await onStatusChange()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setCancelTarget(null)
+      setCancelling(false)
     }
   }
 
@@ -139,6 +230,8 @@ export function useHubConnection({
     show: () => setOpen(true),
     showAndConnect,
     connect,
+    cancel,
+    cancelling,
     connecting,
     error,
     pairing,

@@ -109,6 +109,38 @@ describe("useSavedNotes()", () => {
     }
   })
 
+  it("reloads hidden Notes as soon as the selected Hub changes", async () => {
+    vi.useFakeTimers()
+    let state = {
+      identity: "first-hub-notes",
+      revision: 1,
+      notes: [],
+      syncError: null,
+      activeBatch: null,
+    }
+    const reads = stubNotesFetch(() => state)
+    const view = renderHook(
+      ({ hub }: { hub?: string }) =>
+        useSavedNotes("local", { slowIdlePolling: true, notesVisible: false, scope: hub }),
+      { initialProps: {} },
+    )
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(1)
+      view.rerender({ hub: "https://first.example.com" })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(1)
+      state = { ...state, identity: "second-hub-notes" }
+      view.rerender({ hub: "https://second.example.com" })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(2)
+      expect(view.result.current.state?.identity).toBe("second-hub-notes")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("saves before fixing only the new note and queues later mutations behind both requests", async () => {
     vi.useFakeTimers()
     const note = { id: 99, revision: 1, status: "open", body: "Existing request" }
@@ -1070,6 +1102,79 @@ describe("useSavedNotes()", () => {
     const view = renderHook(() => useSavedNotes("local"))
     try {
       await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(view.result.current.state).toBeNull()
+      expect(view.result.current.error).toBe("Access revoked.")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("confirms the branch only after background sync, so lost access is not undone", async () => {
+    vi.useFakeTimers()
+    const state = { identity: "notes", revision: 1, notes: [], syncError: null, activeBatch: null }
+    let revoked = false
+    let releaseSync: ((response: Response) => void) | undefined
+    const fetch = vi.fn((path: string) =>
+      path.endsWith("/sync")
+        ? new Promise<Response>((resolve) => {
+            releaseSync = resolve
+          })
+        : Promise.resolve(
+            revoked
+              ? Response.json({ error: "Access revoked." }, { status: 403 })
+              : Response.json(state),
+          ),
+    )
+    vi.stubGlobal("fetch", fetch)
+    const view = renderHook(() => useSavedNotes("local"))
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      const reads = fetch.mock.calls.length
+      let confirmed: Promise<string | undefined> | undefined
+      act(() => {
+        confirmed = view.result.current.confirmIdentity()
+      })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(fetch.mock.calls.length).toBe(reads)
+
+      revoked = true
+      await act(async () => {
+        if (!releaseSync) throw new Error("Expected pending background sync.")
+        releaseSync(Response.json({ error: "Access revoked." }, { status: 403 }))
+        expect(await confirmed).toBeUndefined()
+      })
+      expect(fetch.mock.calls.length).toBe(reads + 1)
+      expect(view.result.current.state).toBeNull()
+      expect(view.result.current.error).toBe("Access revoked.")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("clears notes when the branch confirmation loses access", async () => {
+    vi.useFakeTimers()
+    const state = { identity: "notes", revision: 1, notes: [], syncError: null, activeBatch: null }
+    let revoked = false
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          revoked
+            ? Response.json({ error: "Access revoked." }, { status: 403 })
+            : Response.json(state),
+        ),
+      ),
+    )
+    const view = renderHook(() => useSavedNotes("local"))
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(view.result.current.state).toEqual(state)
+      revoked = true
+      await act(async () => {
+        expect(await view.result.current.confirmIdentity()).toBeUndefined()
+      })
       expect(view.result.current.state).toBeNull()
       expect(view.result.current.error).toBe("Access revoked.")
     } finally {

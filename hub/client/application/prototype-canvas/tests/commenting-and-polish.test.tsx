@@ -556,26 +556,30 @@ describe("App()", () => {
     await screen.findByRole("button", { name: notesCopy.openNotes(1) })
     const bridge = previewBridge()
     const picker = screen.getByRole("button", { name: notesCopy.annotate })
+    function selects() {
+      return bridge
+        .messages()
+        .filter((data) => data.type === "replica:canvas:select" && data.mode === "improvement")
+    }
     fireEvent.keyDown(window, { key: "s" })
     bridge.ready()
     await waitFor(() => expect(completeCapture).toBeTypeOf("function"))
     expect(picker).toHaveAttribute("aria-pressed", "true")
     expect(picker).toBeEnabled()
     expect(comments).toBeDisabled()
+    await waitFor(() => expect(selects()).not.toEqual([]))
 
     fireEvent.keyDown(window, { key: "s" })
     expect(picker).toHaveAttribute("aria-pressed", "false")
     expect(comments).toBeEnabled()
+    const selectsBeforeCapture = selects().length
     act(() => {
-      completeCapture(Response.json({ identity: "review-notes", sourceId: "selected-source" }))
+      completeCapture(Response.json({ error: "Late capture failed." }, { status: 409 }))
     })
-    await act(async () => {})
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     expect(picker).toHaveAttribute("aria-pressed", "false")
-    expect(
-      bridge
-        .messages()
-        .filter((data) => data.type === "replica:canvas:select" && data.mode === "improvement"),
-    ).toEqual([])
+    expect(selects()).toHaveLength(selectsBeforeCapture)
+    expect(screen.queryByText(/Late capture failed/)).not.toBeInTheDocument()
     view.unmount()
   })
 
