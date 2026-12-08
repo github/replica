@@ -4,6 +4,36 @@ export function utcDate(value) {
   return new Date(value).toISOString().slice(0, 10);
 }
 
+export function pacificDate(value) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date(value));
+  const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${date.year}-${date.month}-${date.day}`;
+}
+
+export function pacificBaseline(previous, date, count, generatedAt) {
+  if (
+    previous?.pacificDate === date &&
+    Number.isSafeInteger(previous.pacificStartCount) &&
+    Number.isFinite(Date.parse(previous.pacificStartAt))
+  ) {
+    return {
+      pacificDate: date,
+      pacificStartCount: previous.pacificStartCount,
+      pacificStartAt: previous.pacificStartAt
+    };
+  }
+  return { pacificDate: date, pacificStartCount: count, pacificStartAt: generatedAt };
+}
+
+export function netChange(currentCount, startCount) {
+  return currentCount - startCount;
+}
+
 function nextDate(date) {
   return utcDate(Date.parse(`${date}T00:00:00Z`) + DAY_MS);
 }
