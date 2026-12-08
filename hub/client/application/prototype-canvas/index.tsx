@@ -134,6 +134,12 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
   const activateComments = useCallback(() => setReviewSurface("comments"), [])
   const [improvementControls, setImprovementControls] = useState<HTMLDivElement | null>(null)
   const [buildDetailsOpen, setBuildDetailsOpen] = useState(false)
+  const feedbackInFlight = useRef(false)
+  const [improvingContext, setImprovingContext] = useState(false)
+  const [feedbackMessage, setFeedbackMessage] = useState<{
+    target: string
+    message: string
+  } | null>(null)
   const closeHub = useCallback(() => {
     if (!hubOpen) return
     setHubOpen(false)
@@ -186,6 +192,15 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     onStatusChange: hub.refresh,
     onSelectHub: hub.select,
   })
+  const feedbackTarget = JSON.stringify([
+    hub.status?.hubOrigin,
+    hub.status?.repository,
+    hub.status?.branch,
+  ])
+  const canReviewFeedback =
+    hub.status?.repositoryAuthorized === true &&
+    (hub.status.state === "connected" || hub.status.state === "undiscovered") &&
+    Boolean(hub.status.repository && hub.status.branch && hub.status.hubOrigin)
   const sharing = useShareLinks({
     token: config.token,
     hubStatus: hub.status,
@@ -267,6 +282,38 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     shareIntent.begin()
   }
 
+  async function handleImproveContext() {
+    if (!canReviewFeedback || feedbackInFlight.current) return
+
+    feedbackInFlight.current = true
+    setImprovingContext(true)
+    setFeedbackMessage(null)
+    try {
+      const result = await request<{ requested: boolean }>(
+        "/api/hub/feedback-review",
+        config.token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            repository: hub.status?.repository,
+            branch: hub.status?.branch,
+            hubOrigin: hub.status?.hubOrigin,
+          }),
+        },
+      )
+      if (result.requested !== true) throw new Error(copy.invalidResponse)
+    } catch (cause) {
+      setFeedbackMessage({
+        target: feedbackTarget,
+        message: copy.feedbackReviewFailed(cause instanceof Error ? cause.message : String(cause)),
+      })
+      await hub.refresh()
+    } finally {
+      feedbackInFlight.current = false
+      setImprovingContext(false)
+    }
+  }
+
   return (
     <ThemeProvider colorMode={appearance} className="canvas-base">
       <CanvasReviewFeedback>
@@ -311,6 +358,11 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
             onControls={() => setControlsOpen(!controlsOpen)}
             onPublish={() => void publication.publish()}
             onShare={handleShare}
+            onImproveContext={canReviewFeedback ? () => void handleImproveContext() : undefined}
+            improvingContext={improvingContext}
+            feedbackMessage={
+              feedbackMessage?.target === feedbackTarget ? feedbackMessage : undefined
+            }
             shareButtonRef={shareButtonRef}
             hubOpen={hubOpen}
             // Until the first status arrives, don't suggest that a Hub is connected.

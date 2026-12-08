@@ -1,12 +1,14 @@
 import {
   CheckCircleIcon,
+  KebabHorizontalIcon,
   LinkIcon,
   PlugIcon,
   ServerIcon,
+  SparkleIcon,
   SyncIcon,
   UploadIcon,
 } from "@primer/octicons-react"
-import { Button, Tooltip } from "@primer/react-brand"
+import { ActionMenu, Button, Tooltip } from "@primer/react-brand"
 import type { Ref, RefObject } from "react"
 
 import { ControlsToggle } from "../prototype-controls-toggle"
@@ -41,6 +43,9 @@ type Props = {
   controlsButtonRef?: RefObject<HTMLButtonElement | null>
   onShare?: () => void
   shareButtonRef?: RefObject<HTMLButtonElement | null>
+  onImproveContext?: () => void
+  improvingContext?: boolean
+  feedbackMessage?: { message: string }
 }
 
 export function Toolbar({
@@ -64,6 +69,9 @@ export function Toolbar({
   controlsButtonRef,
   onShare,
   shareButtonRef,
+  onImproveContext,
+  improvingContext = false,
+  feedbackMessage,
 }: Props) {
   const status = state?.publishStatus ?? {
     state: "unavailable" as const,
@@ -186,6 +194,45 @@ export function Toolbar({
           />
         ) : null}
       </div>
+      {onImproveContext ? (
+        <ActionMenu
+          size="small"
+          selectionVariant="none"
+          menuAlignment="end"
+          disabled={improvingContext}
+        >
+          <ActionMenu.IconButton
+            icon={KebabHorizontalIcon}
+            variant="secondary"
+            aria-label={copy.moreActions}
+            aria-busy={improvingContext}
+          />
+          <ActionMenu.Overlay aria-label={copy.moreActions}>
+            <ActionMenu.Item
+              leadingVisual={<SparkleIcon size={16} />}
+              onClick={onImproveContext}
+              onKeyDown={(event) => {
+                if (event.key === " " || event.key === "Enter") {
+                  event.preventDefault()
+                  event.currentTarget.click()
+                }
+              }}
+            >
+              {copy.improveContext}
+            </ActionMenu.Item>
+          </ActionMenu.Overlay>
+        </ActionMenu>
+      ) : null}
+      {improvingContext ? (
+        <span className="visually-hidden" role="status">
+          {copy.feedbackReviewRequesting}
+        </span>
+      ) : null}
+      {feedbackMessage ? (
+        <p className="canvas-feedback-message" role="alert">
+          {feedbackMessage.message}
+        </p>
+      ) : null}
     </header>
   )
 }

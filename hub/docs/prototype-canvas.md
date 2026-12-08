@@ -71,6 +71,12 @@ Comment authors on GitHub repositories carry their GitHub avatar address, derive
 
 [`server/routes/api/canvas/contracts.ts`](../server/routes/api/canvas/contracts.ts) defines the response shapes. Canvas code can import them as types only.
 
+## Feedback reviews
+
+Connected users with verified repository read access can select **More actions → Improve context** in the canvas toolbar. Read and Triage access are enough; the action does not require a registered prototype or published Build. It requests the bundled `/review-hub-feedback` skill in the current conversation, using the repository's existing Hub feedback. It does not edit context, propose fixes, publish, or change Hub data.
+
+The extension checks the current repository, branch, Hub connection and enabled skill before sending. Access, connection and skill failures are reported in the canvas. A send failure may still have reached chat; check the conversation before deliberately requesting another review. The Hub's existing `/api/canvas/connection` endpoint verifies repository access.
+
 ## Share links
 
 When [public sharing](share-links.md) is on, the extension manages a prototype's share links under `/api/canvas/repositories/:repositoryId/prototypes/:prototypeId/share_links`. It uses the same rules and service as Hub's **Share links** page.

@@ -21,6 +21,7 @@ function PublicationDemo({
   withComments = false,
   withPickAndPolish = false,
   withPendingFix = false,
+  feedbackReview,
 }: {
   scenario: string
   prototypeUrl: string
@@ -28,6 +29,7 @@ function PublicationDemo({
   withComments?: boolean
   withPickAndPolish?: boolean
   withPendingFix?: boolean
+  feedbackReview?: "available" | "requesting" | "failed"
 }) {
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -35,6 +37,7 @@ function PublicationDemo({
     if (!fixture) throw new Error(`Unknown publication example: ${scenario}`)
     let state: PrototypeState | null = structuredClone(fixture.state)
     let hub: HubStatus | null = structuredClone(fixture.hub)
+    if (feedbackReview && hub) hub.repositoryAuthorized = true
     let remember = false
     if (withShareLinks && hub?.prototype)
       hub.prototype = {
@@ -151,7 +154,18 @@ function PublicationDemo({
       let data: unknown
       if (path === "/api/state" || path === "/api/refresh") data = state
       else if (path === "/api/hub/status") data = hub
-      else if (path === "/api/hub/open" || path === "/api/hub/activity") data = hub
+      else if (path === "/api/hub/feedback-review" && init?.method === "POST") {
+        if (feedbackReview === "requesting") return new Promise<Response>(() => undefined)
+        if (feedbackReview === "failed")
+          return new Response(
+            JSON.stringify({
+              error:
+                "The feedback review request may have reached chat. Check this conversation before trying again.",
+            }),
+            { status: 503, headers: { "Content-Type": "application/json" } },
+          )
+        data = { requested: true }
+      } else if (path === "/api/hub/open" || path === "/api/hub/activity") data = hub
       else if (path === "/api/hub/discovery") data = hub
       else if (
         path === "/api/publish/prepare" &&
@@ -318,7 +332,7 @@ function PublicationDemo({
       window.clearTimeout(timer)
       window.fetch = originalFetch
     }
-  }, [scenario, withShareLinks, withComments, withPickAndPolish, withPendingFix])
+  }, [scenario, withShareLinks, withComments, withPickAndPolish, withPendingFix, feedbackReview])
   return (
     <div className="publication-demo">
       <div className="publication-demo-canvas">
@@ -360,7 +374,7 @@ const meta = {
   argTypes: { scenario: { control: "select", options: Object.keys(publicationExamples) } },
   render: (args) => (
     <PublicationDemo
-      key={`${args.scenario}/${args.withShareLinks}/${args.withComments}/${args.withPickAndPolish}`}
+      key={`${args.scenario}/${args.withShareLinks}/${args.withComments}/${args.withPickAndPolish}/${args.feedbackReview}`}
       {...args}
     />
   ),
@@ -422,6 +436,37 @@ export const UnknownRegistrationReason: Story = {
 }
 export const Failed: Story = { args: { scenario: "Build failed" } }
 export const Ready: Story = { args: { scenario: "Published" } }
+export const FeedbackReviewAvailable: Story = {
+  args: { scenario: "Unpublished branch", feedbackReview: "available" },
+  play: async ({ canvas, userEvent }) => {
+    const moreActions = await canvas.findByRole("button", { name: "More actions" })
+    await userEvent.click(moreActions)
+    await canvas.findByRole("menuitem", { name: "Improve context" })
+  },
+}
+export const FeedbackReviewRequesting: Story = {
+  ...FeedbackReviewAvailable,
+  args: { scenario: "Unpublished branch", feedbackReview: "requesting" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "More actions" }))
+    await userEvent.click(await canvas.findByRole("menuitem", { name: "Improve context" }))
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "More actions" })).toHaveAttribute(
+        "aria-busy",
+        "true",
+      ),
+    )
+  },
+}
+export const FeedbackReviewFailed: Story = {
+  ...FeedbackReviewAvailable,
+  args: { scenario: "Unpublished branch", feedbackReview: "failed" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "More actions" }))
+    await userEvent.click(await canvas.findByRole("menuitem", { name: "Improve context" }))
+    await canvas.findByRole("alert")
+  },
+}
 export const CommentsSidebar: Story = {
   args: {
     scenario: "Published",
