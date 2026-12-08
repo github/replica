@@ -18,7 +18,6 @@ type ShareLinksFormFields = {
   data: ShareLinksFormData
   hiddenFields?: ReactNode
   details?: ReactNode
-  afterFields?: ReactNode
   label?: string
   onLabelChange?: ChangeEventHandler<HTMLInputElement>
   expiration?: string

@@ -13,7 +13,6 @@ export function ShareLinksForm({
   action,
   hiddenFields,
   details,
-  afterFields,
   onSubmit,
   label,
   onLabelChange,
@@ -110,7 +109,6 @@ export function ShareLinksForm({
             {actions}
           </SharePasswordFields>
         ) : null}
-        {afterFields ? <div className="share-links__form-options">{afterFields}</div> : null}
       </form>
     </div>
   )

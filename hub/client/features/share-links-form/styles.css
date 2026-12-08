@@ -19,11 +19,6 @@
   margin-block-start: var(--hub-space-16);
 }
 
-.share-links__form-options {
-  margin-block-start: var(--hub-space-8);
-  max-width: 48rem;
-}
-
 @container (min-width: 48rem) {
   .share-links__form-row {
     grid-template-columns: minmax(12rem, 1fr) minmax(10rem, 12rem) auto;

@@ -83,7 +83,11 @@ const data: ShareLinksIndexPageData = {
 const meta = {
   title: "Hub/Pages/Share Links",
   component: ShareLinksIndexPage,
-  args: { data, previewPreference: { fullScreenPreview: true, error: "", onChange: fn() } },
+  args: {
+    data,
+    previewPreference: { fullScreenPreview: true, error: "", onChange: fn() },
+    controlSettings: { included: false, query: "", error: "", blocked: false, onChange: fn() },
+  },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof ShareLinksIndexPage>
 
@@ -397,5 +401,17 @@ export const PublicExportsWithOptionSettings: Story = {
       shareLinks: [{ ...exportLink, id: 1, label: "Customer interview" }],
     },
     controlSettings: { included: true, query: "", error: "", blocked: false, onChange: fn() },
+  },
+}
+
+export const OptionSettingsError: Story = {
+  args: {
+    controlSettings: {
+      included: true,
+      query: "",
+      error: "This preference could not be saved. It will only apply while this page is open.",
+      blocked: false,
+      onChange: fn(),
+    },
   },
 }
