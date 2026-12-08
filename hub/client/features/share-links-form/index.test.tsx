@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import type { SubmitEvent } from "react"
 
@@ -20,23 +20,23 @@ describe("ShareLinksForm()", () => {
       />,
       { wrapper: HubThemeProvider },
     )
-    expect(screen.getAllByRole("option")).toHaveLength(1)
-    expect(screen.getByRole("combobox")).toHaveValue("one_day")
+    const expiry = screen.getByRole("combobox", { name: "Expires after" })
+    expect(within(expiry).getAllByRole("option")).toHaveLength(1)
+    expect(expiry).toHaveValue("one_day")
     expect(screen.queryByRole("option", { name: "Never" })).not.toBeInTheDocument()
   })
 
-  it("omits the Build heading when the caller supplies the target in its details", () => {
-    render(
-      <ShareLinksForm
-        data={{ ...data, buildLabel: null }}
-        onSubmit={(event) => event.preventDefault()}
-        details={<p>New links share Build 2.</p>}
-      />,
-      { wrapper: HubThemeProvider },
-    )
-    expect(screen.queryByRole("heading")).not.toBeInTheDocument()
-    expect(screen.getByText("New links share Build 2.")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Create share link" })).toBeInTheDocument()
+  it("defaults to the latest Build and submits the exact version selected", () => {
+    const { rerender } = render(<ShareLinksForm data={data} action="/share-links" />, {
+      wrapper: HubThemeProvider,
+    })
+    const version = screen.getByRole<HTMLSelectElement>("combobox", { name: "Version" })
+    expect(version).toHaveDisplayValue("Build 2 (latest)")
+    fireEvent.change(version, { target: { value: "1" } })
+    expect(new FormData(version.form!).get("share_link[build_number]")).toBe("1")
+    rerender(<ShareLinksForm data={{ ...data, buildNumbers: [3, 2] }} action="/share-links" />)
+    expect(version).toHaveValue("")
+    expect(screen.getByRole("button", { name: "Create share link" })).toBeDisabled()
   })
 
   it("preserves native browser form submission and caller-owned hidden fields", () => {
@@ -54,7 +54,7 @@ describe("ShareLinksForm()", () => {
     expect(container.querySelector('input[name="context"]')).toHaveValue("review")
     expect(screen.getByRole("textbox")).toHaveAttribute("name", "share_link[label]")
     expect(screen.getByRole("textbox")).toHaveAttribute("maxlength", "100")
-    expect(screen.getByRole("combobox")).toHaveValue("seven_days")
+    expect(screen.getByRole("combobox", { name: "Expires after" })).toHaveValue("seven_days")
   })
 
   it("uses controlled fields and callbacks without a browser action or CSRF token", () => {
@@ -76,7 +76,7 @@ describe("ShareLinksForm()", () => {
     expect(input).toHaveValue("Review")
     expect(input).toHaveAttribute("aria-invalid", "true")
     expect(screen.getByRole("alert")).toHaveTextContent("Invalid label")
-    expect(screen.getByRole("combobox")).toHaveValue("never")
+    expect(screen.getByRole("combobox", { name: "Expires after" })).toHaveValue("never")
     expect(input.closest("form")).not.toHaveAttribute("action")
     expect(container.querySelector('input[name="authenticity_token"]')).toBeNull()
     expect(submit).not.toHaveBeenCalled()
@@ -98,7 +98,7 @@ describe("ShareLinksForm()", () => {
       { wrapper: HubThemeProvider },
     )
     expect(screen.getByRole("textbox")).toBeDisabled()
-    expect(screen.getByRole("combobox")).toBeDisabled()
+    for (const field of screen.getAllByRole("combobox")) expect(field).toBeDisabled()
     expect(screen.getByRole("button", { name: "Create share link" })).toBeDisabled()
     expect(screen.getByRole("textbox").closest("form")).toHaveAttribute("aria-busy", "true")
   })
@@ -113,14 +113,15 @@ describe("ShareLinksForm()", () => {
       { wrapper: HubThemeProvider },
     )
     const fields = container.querySelectorAll(".share-links__field")
-    expect(fields).toHaveLength(2)
+    expect(fields).toHaveLength(3)
     expect(fields[0]?.firstElementChild).toBe(screen.getByText(/^Label/))
     expect(fields[0]?.firstElementChild).toHaveTextContent("Label *")
     expect(fields[0]?.children[1]).toContainElement(screen.getByRole("textbox"))
     expect(screen.getByRole("textbox")).toBeRequired()
     expect(screen.queryByText("Required. Up to 100 UTF-8 bytes.")).not.toBeInTheDocument()
     expect(fields[0]?.querySelector(".share-links__validation")).toHaveTextContent("Invalid label")
-    expect(fields[1]).toContainElement(screen.getByRole("combobox"))
+    expect(fields[1]).toContainElement(screen.getByRole("combobox", { name: "Version" }))
+    expect(fields[2]).toContainElement(screen.getByRole("combobox", { name: "Expires after" }))
     expect(screen.getByRole("button").closest(".share-links__form-actions")).not.toBeNull()
   })
 })

@@ -128,6 +128,7 @@ describe("Hub Build share links", () => {
           links: link ? [link] : [],
           enabled: true,
           canManage: true,
+          shareableBuilds: [latest.number, historical.number],
           expirationOptions: ["seven_days"],
         }),
       ),
@@ -157,7 +158,10 @@ describe("Hub Build share links", () => {
     const first = within(within(menu).getByRole("menuitem", { name: /v1/i })).getByRole("link")
     expect(first).toHaveAttribute("href", `${sharePath}?build=1`)
     await router.settle(() => fireEvent.click(first))
-    expect(screen.getByRole("heading", { name: "Build 1" })).toBeVisible()
+    const version = screen.getByRole("combobox", { name: "Version" })
+    expect(version).toHaveDisplayValue(`Build ${latest.number} (latest)`)
+    expect(within(version).getAllByRole("option")).toHaveLength(2)
+    fireEvent.change(version, { target: { value: "1" } })
 
     fireEvent.change(screen.getByRole("textbox", { name: "Label" }), {
       target: { value: "Stakeholder review" },

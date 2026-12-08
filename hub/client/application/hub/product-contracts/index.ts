@@ -138,6 +138,7 @@ export const productSharingResponseSchema = z.object({
   // Export links only: false while an administrator allows links without a password.
   passwordRequired: z.boolean().optional(),
   selectedBuildShareable: z.boolean().optional(),
+  shareableBuilds: z.array(identifier).optional(),
 })
 
 export const productSharingSettingsSchema = z.object({

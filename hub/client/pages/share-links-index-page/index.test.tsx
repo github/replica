@@ -15,7 +15,7 @@ const PAGE_DATA: ShareLinksIndexPageData = {
   branchPath: "/repositories/2001/prototypes/1?build=2",
   form: {
     ...story.args.data.form,
-    buildLabel: "Build 2",
+    buildNumbers: [2, 1],
   },
   managementBuildNumber: 2,
   internalPath: "/repositories/2001/prototypes/1?build=2",
@@ -51,8 +51,8 @@ describe("ShareLinksIndexPage()", () => {
     render(<ShareLinksIndexPage data={PAGE_DATA} />, { wrapper: HubThemeProvider })
     const external = screen.getByRole("region", { name: "External links" })
     expect(
-      within(external).getByText(/Anyone with a link can view its Build without signing in/),
-    ).toHaveTextContent(/cannot view or add comments.*sensitive or customer information/)
+      within(external).getByText(/Anyone with a link can view the build without signing in/),
+    ).toHaveTextContent("Local and uncommitted changes are not included.")
     expect(within(external).getByRole("button", { name: "Create share link" })).toBeInTheDocument()
     expect(within(external).getByRole("link", { name: "Open" })).toBeInTheDocument()
   })
@@ -72,7 +72,9 @@ describe("ShareLinksIndexPage()", () => {
       window.location.href,
     ).href
 
-    expect(within(internal).getByText(/can view and comment/)).toBeVisible()
+    expect(
+      within(internal).getByText(/access to the Hub and the prototyping repository/),
+    ).toBeVisible()
     expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(expected)
     expect(
       within(internal).getByRole("link", { name: "Open internal prototype link" }),
@@ -257,14 +259,14 @@ describe("ShareLinksIndexPage()", () => {
   })
 
   it("creates a seven-day share link for the selected Build", () => {
-    const { container } = render(<ShareLinksIndexPage data={PAGE_DATA} />, {
+    render(<ShareLinksIndexPage data={PAGE_DATA} />, {
       wrapper: HubThemeProvider,
     })
 
     expect(screen.getByRole("heading", { name: "Share prototype" })).toBeInTheDocument()
     expect(screen.getByLabelText("Label")).toHaveAttribute("maxlength", "100")
     expect(screen.getByLabelText("Expires after")).toHaveValue("seven_days")
-    expect(container.querySelector('input[name="share_link[build_number]"]')).toHaveValue("2")
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveValue("2")
     const form = screen.getByLabelText("Label").closest("form")
     expect(form).toHaveAttribute("action", PAGE_DATA.form.createPath)
     expect(form).toHaveAttribute("method", "post")
@@ -319,6 +321,7 @@ describe("ShareLinksIndexPage()", () => {
         data={{
           ...PAGE_DATA,
           buildOptions: [],
+          form: { ...PAGE_DATA.form, buildNumbers: [] },
           closePath: "/repositories/2001/prototypes/1",
           selectedBuild: undefined,
           shareLinks: [],

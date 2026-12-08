@@ -2,7 +2,7 @@ export const shareCopy = {
   title: "Share prototype",
   internal: "Internal link",
   internalDescription:
-    "People who can sign in to this Hub and see this repository can view and comment on the latest successful Build.",
+    "Viewers need access to the Hub and the prototyping repository to view and comment.",
   internalUnavailable: "Internal prototype link unavailable.",
   internalCopy: "Copy internal prototype link",
   internalOpen: "Open internal prototype link",
@@ -12,14 +12,12 @@ export const shareCopy = {
   group: "Publish and share",
   back: "Back to preview",
   warning:
-    "Anyone with a link can view its Build without signing in. The prototype may expose sensitive or customer information. Check its content before sharing. Local and uncommitted changes are not included.",
+    "Anyone with a link can view the build without signing in. Local and uncommitted changes are not included.",
   exportWarning:
     "Anyone with the link and its password can view the published Build, including people outside your company. Check your company's guidance and data policies before sharing. Local and uncommitted changes are not included.",
-  target: "New links share this published Build:",
-  oldBuild: "This is the last published Build, not the current local preview.",
   includeControlSettings: "Include current option settings",
   controlSettingsDescription:
-    "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants. Saved share links stay unchanged.",
+    "Adds your current Options panel values to new links. Existing links stay unchanged.",
   exportControlSettingsUnavailable:
     "Public export links do not include your current option settings.",
   controlSettingsWarning:
@@ -66,6 +64,7 @@ export const shareCopy = {
     "Hub changed its public reader address. Review the links and open it again.",
   noBuild: "A successful published Build is required before creating a share link.",
   noBuildHeading: "No successful Build",
+  invalidBuild: "Choose an available Build.",
   build: (number: number) => `Build ${number}`,
   buildDetails: (commit: string, author: string, published: string) =>
     `Commit: ${commit}\nCommitted by: @${author}\nPublished: ${published}`,

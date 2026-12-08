@@ -177,6 +177,7 @@ export interface CanvasShareLinkPage extends CanvasPage {
   /** The public reader origin used to project this page, or null without a reader. */
   publicShareOrigin: string | null
   shareLinkPasswordRequirement?: "required" | "optional" | null
+  shareableBuilds?: number[]
   shareLinks: CanvasShareLink[]
 }
 

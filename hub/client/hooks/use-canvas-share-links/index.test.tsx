@@ -147,7 +147,7 @@ describe("useShareLinks()", () => {
       expect(f.result.current.state.stale).toBe(false)
       await act(async () => {
         await f.result.current.refresh()
-        expect(await f.result.current.create("Review", "never")).toBe(false)
+        expect(await f.result.current.create("Review", "never", 1)).toBe(false)
         expect(await f.result.current.remove(link.id)).toBe(false)
       })
       expect(f.calls.filter((call) => call.action !== "context")).toEqual([])
@@ -169,7 +169,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.links).toEqual([])
     expect(f.result.current.state.context?.prototype.canManageShareLinks).toBe(false)
     await act(async () => {
-      expect(await f.result.current.create("Review", "never")).toBe(false)
+      expect(await f.result.current.create("Review", "never", 1)).toBe(false)
     })
   })
 
@@ -194,7 +194,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.links).toEqual([])
     expect(f.result.current.state.created).toBeNull()
     await act(async () => {
-      expect(await f.result.current.create("Review", "seven_days")).toBe(false)
+      expect(await f.result.current.create("Review", "seven_days", 1)).toBe(false)
       expect(await f.result.current.remove(link.id)).toBe(false)
     })
     expect(f.fetchMock).toHaveBeenCalledTimes(calls)
@@ -213,7 +213,7 @@ describe("useShareLinks()", () => {
       ),
     )
     await act(async () => {
-      expect(await f.result.current.create("Review", "seven_days")).toBe(false)
+      expect(await f.result.current.create("Review", "seven_days", 1)).toBe(false)
     })
     expect(f.result.current.state.sharingDisabled).toBe(true)
     expect(f.result.current.state.links).toEqual([])
@@ -242,7 +242,7 @@ describe("useShareLinks()", () => {
       await f.result.current.open()
     })
     await act(async () => {
-      await f.result.current.create("Review", "seven_days")
+      await f.result.current.create("Review", "seven_days", 1)
     })
     f.fetchMock.mockResolvedValueOnce(
       new Response(
@@ -257,7 +257,7 @@ describe("useShareLinks()", () => {
       ),
     )
     await act(async () => {
-      await f.result.current.create("Review", "never")
+      await f.result.current.create("Review", "never", 1)
     })
     await act(async () => {
       await f.result.current.refresh()
@@ -315,7 +315,7 @@ describe("useShareLinks()", () => {
     )
     await act(async () => {
       await f.result.current.open()
-      expect(await f.result.current.create("Review", "seven_days")).toBe(false)
+      expect(await f.result.current.create("Review", "seven_days", 1)).toBe(false)
     })
     expect(f.calls).toEqual([])
     expect(f.fetchMock).toHaveBeenCalledTimes(1)
@@ -348,7 +348,7 @@ describe("useShareLinks()", () => {
         ),
       )
       await act(async () => {
-        await f.result.current.create("Review", "never")
+        await f.result.current.create("Review", "never", 1)
       })
       expect(f.result.current.state.authorization).toBeDefined()
     }
@@ -445,7 +445,7 @@ describe("useShareLinks()", () => {
     expect(f.fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/hub/share-links/controls-preference")
     expect(f.result.current.state.stale).toBe(true)
     await act(async () => {
-      expect(await f.result.current.create("Review", "seven_days")).toBe(false)
+      expect(await f.result.current.create("Review", "seven_days", 1)).toBe(false)
     })
   })
 
@@ -486,7 +486,7 @@ describe("useShareLinks()", () => {
       ),
     )
     await act(async () => {
-      expect(await f.result.current.create("Review", "never")).toBe(false)
+      expect(await f.result.current.create("Review", "never", 1)).toBe(false)
     })
     expect(f.result.current.state.authorization).toEqual(authorization)
     expect(f.result.current.state.created).toBeNull()
@@ -501,7 +501,7 @@ describe("useShareLinks()", () => {
     })
     expect(f.fetchMock.mock.calls.filter(([url]) => url.endsWith("create"))).toHaveLength(1)
     await act(async () => {
-      expect(await f.result.current.create("Review", "never")).toBe(true)
+      expect(await f.result.current.create("Review", "never", 1)).toBe(true)
     })
     expect(f.fetchMock.mock.calls.filter(([url]) => url.endsWith("create"))).toHaveLength(2)
     expect(f.result.current.state.authorization).toBeUndefined()
@@ -527,7 +527,7 @@ describe("useShareLinks()", () => {
               ? f.result.current.refresh()
               : phase === "delete"
                 ? f.result.current.remove(link.id)
-                : f.result.current.create("Review", "never")
+                : f.result.current.create("Review", "never", 1)
       })
       act(() => f.result.current.close())
       const nextContext: ShareContext = {
@@ -557,7 +557,7 @@ describe("useShareLinks()", () => {
       expect(f.result.current.state.stale).toBe(true)
       const before = f.fetchMock.mock.calls.length
       await act(async () => {
-        expect(await f.result.current.create("Blocked", "never")).toBe(false)
+        expect(await f.result.current.create("Blocked", "never", 1)).toBe(false)
         expect(await f.result.current.remove(link.id)).toBe(false)
       })
       expect(f.fetchMock).toHaveBeenCalledTimes(before)
@@ -589,7 +589,7 @@ describe("useShareLinks()", () => {
       expect(f.result.current.state.loading).toBe(true)
       expect(f.result.current.state.stale).toBe(true)
       await act(async () => {
-        expect(await f.result.current.create("Still blocked", "never")).toBe(false)
+        expect(await f.result.current.create("Still blocked", "never", 1)).toBe(false)
       })
       act(() => {
         listRead.finish(
@@ -611,7 +611,7 @@ describe("useShareLinks()", () => {
           new Response(JSON.stringify({ shareLinks: [newLink], hasMore: false, nextCursor: null })),
         )
       await act(async () => {
-        expect(await f.result.current.create("New Build", "never")).toBe(true)
+        expect(await f.result.current.create("New Build", "never", 2)).toBe(true)
       })
       const creation = f.fetchMock.mock.calls.filter(([path]) => path.endsWith("create")).at(-1)
       expect(creation?.[1].body).toBe(
@@ -672,7 +672,7 @@ describe("useShareLinks()", () => {
             ? f.result.current.open()
             : phase === "list"
               ? f.result.current.refresh()
-              : f.result.current.create("Review", "never")
+              : f.result.current.create("Review", "never", 1)
       })
       act(() => f.result.current.close())
       await act(async () => {
@@ -703,7 +703,7 @@ describe("useShareLinks()", () => {
       )
       const count = f.fetchMock.mock.calls.length
       await act(async () => {
-        expect(await f.result.current.create("Blocked", "never")).toBe(false)
+        expect(await f.result.current.create("Blocked", "never", 1)).toBe(false)
         expect(await f.result.current.remove(link.id)).toBe(false)
       })
       expect(f.fetchMock).toHaveBeenCalledTimes(count)
@@ -734,7 +734,7 @@ describe("useShareLinks()", () => {
       await waitFor(() => expect(f.result.current.state.context).toEqual(nextContext))
       expect(f.result.current.state.stale).toBe(true)
       await act(async () => {
-        expect(await f.result.current.create("Still blocked", "never")).toBe(false)
+        expect(await f.result.current.create("Still blocked", "never", 1)).toBe(false)
         expect(await f.result.current.remove(link.id)).toBe(false)
       })
       expect(f.fetchMock.mock.calls.at(-1)?.[1].body).toBe(
@@ -800,7 +800,7 @@ describe("useShareLinks()", () => {
       )
       .mockRejectedValueOnce(new Error("Next page unavailable"))
     await act(async () => {
-      expect(await f.result.current.create("Review", "never")).toBe(true)
+      expect(await f.result.current.create("Review", "never", 1)).toBe(true)
     })
     expect(f.result.current.state.created).toEqual(link)
     expect(f.result.current.state.links).toEqual([])
@@ -809,7 +809,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.error).toMatch(/load public share links.*extension/i)
     const count = f.fetchMock.mock.calls.length
     await act(async () => {
-      expect(await f.result.current.create("Blocked", "never")).toBe(false)
+      expect(await f.result.current.create("Blocked", "never", 1)).toBe(false)
     })
     expect(f.fetchMock).toHaveBeenCalledTimes(count)
     await act(async () => {
@@ -827,7 +827,7 @@ describe("useShareLinks()", () => {
       .mockResolvedValueOnce(Response.json(otherLink))
       .mockRejectedValueOnce(new Error("List unavailable"))
     await act(async () => {
-      await f.result.current.create(otherLink.label, "seven_days")
+      await f.result.current.create(otherLink.label, "seven_days", 1)
     })
     expect(f.result.current.state.links).toEqual([link])
     expect(f.result.current.state.created).toEqual(otherLink)
@@ -844,7 +844,7 @@ describe("useShareLinks()", () => {
     const calls = f.fetchMock.mock.calls.length
     await act(async () => {
       await f.result.current.openLink(link.id)
-      expect(await f.result.current.create("Blocked", "seven_days")).toBe(false)
+      expect(await f.result.current.create("Blocked", "seven_days", 1)).toBe(false)
     })
     expect(f.fetchMock).toHaveBeenCalledTimes(calls)
   })
@@ -856,7 +856,7 @@ describe("useShareLinks()", () => {
       .mockResolvedValueOnce(Response.json(link))
       .mockResolvedValueOnce(sharePageResponse([link, otherLink]))
     await act(async () => {
-      await f.result.current.create(link.label, "seven_days")
+      await f.result.current.create(link.label, "seven_days", 1)
     })
     expect(f.result.current.state.links).toEqual([link, otherLink])
     expect(f.result.current.state.created).toEqual(link)
@@ -881,7 +881,7 @@ describe("useShareLinks()", () => {
       await f.result.current.open()
     })
     await act(async () => {
-      await f.result.current.create("Review", "never")
+      await f.result.current.create("Review", "never", 1)
     })
     expect(f.result.current.state.created).toEqual(link)
     f.fetchMock.mockResolvedValueOnce(
@@ -920,7 +920,7 @@ describe("useShareLinks()", () => {
     })
     expect(f.result.current.state.context?.prototype.build?.number).toBe(1)
     await act(async () => {
-      await f.result.current.create("Review", "never")
+      await f.result.current.create("Review", "never", 1)
     })
     expect(f.calls.find((call) => call.action === "create")?.input).toEqual({
       target: context.target,
@@ -959,7 +959,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.stale).toBe(true)
     expect(f.result.current.state.error).toBe("Unavailable")
     await act(async () => {
-      await f.result.current.create("Review", "seven_days")
+      await f.result.current.create("Review", "seven_days", 1)
     })
     expect(f.fetchMock).toHaveBeenCalledTimes(2)
   })
@@ -981,10 +981,10 @@ describe("useShareLinks()", () => {
     )
     let pending: Promise<boolean> = Promise.resolve(false)
     act(() => {
-      pending = f.result.current.create("Review", "seven_days")
+      pending = f.result.current.create("Review", "seven_days", 1)
     })
     await act(async () => {
-      expect(await f.result.current.create("Review", "seven_days")).toBe(false)
+      expect(await f.result.current.create("Review", "seven_days", 1)).toBe(false)
     })
     act(() => f.result.current.close())
     await act(async () => {
@@ -1012,13 +1012,13 @@ describe("useShareLinks()", () => {
       }),
     )
     await act(async () => {
-      await f.result.current.create("Review", "never")
+      await f.result.current.create("Review", "never", 1)
     })
     expect(f.result.current.state.error).toMatch(/may have completed/)
     expect(f.result.current.state.stale).toBe(true)
     const count = f.fetchMock.mock.calls.length
     await act(async () => {
-      await f.result.current.create("Review", "never")
+      await f.result.current.create("Review", "never", 1)
     })
     expect(f.fetchMock).toHaveBeenCalledTimes(count)
     await act(async () => {
@@ -1034,7 +1034,7 @@ describe("useShareLinks()", () => {
       await f.result.current.open()
     })
     await act(async () => {
-      await f.result.current.create("Review", "never")
+      await f.result.current.create("Review", "never", 1)
     })
     expect(f.result.current.state.created).toEqual(link)
     f.fetchMock
@@ -1062,7 +1062,7 @@ describe("useShareLinks()", () => {
       .mockResolvedValueOnce(Response.json(pending))
       .mockResolvedValueOnce(sharePageResponse([pending]))
     await act(async () => {
-      await f.result.current.create("Review", "seven_days")
+      await f.result.current.create("Review", "seven_days", 1)
     })
     expect(f.result.current.state.links).toEqual([pending])
     expect(f.result.current.state.notice).toBe("")
@@ -1253,7 +1253,7 @@ describe("useShareLinks()", () => {
     expect(f.result.current.state.loading).toBe(false)
     const count = f.fetchMock.mock.calls.length
     await act(async () => {
-      expect(await f.result.current.create("Review", "never")).toBe(false)
+      expect(await f.result.current.create("Review", "never", 1)).toBe(false)
     })
     expect(f.fetchMock).toHaveBeenCalledTimes(count)
   })
@@ -1272,7 +1272,7 @@ describe("useShareLinks()", () => {
       .mockResolvedValueOnce(Response.json(recovery))
       .mockResolvedValueOnce(Response.json({ error: "List unavailable" }, { status: 503 }))
     await act(async () => {
-      await f.result.current.create(recovery.label, "seven_days")
+      await f.result.current.create(recovery.label, "seven_days", 1)
     })
     expect(f.result.current.state).toMatchObject({ links: cached, created: recovery, stale: true })
 

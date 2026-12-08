@@ -189,6 +189,18 @@ export function useShareLinks({
               })
               if (version !== generation.current || targetIdentity !== liveIdentity.current) return
               const { shareLinkPasswordRequirement } = page
+              if (page.shareableBuilds !== undefined) {
+                const shareableBuilds = page.shareableBuilds
+                setState((previous) =>
+                  previous.context?.target === captured.target &&
+                  (previous.context.shareableBuilds?.length !== shareableBuilds.length ||
+                    shareableBuilds.some(
+                      (number, index) => previous.context?.shareableBuilds?.[index] !== number,
+                    ))
+                    ? { ...previous, context: { ...previous.context, shareableBuilds } }
+                    : previous,
+                )
+              }
               if (shareLinkPasswordRequirement !== undefined) {
                 setState((previous) => {
                   const context = previous.context
@@ -307,7 +319,7 @@ export function useShareLinks({
   const mutate = useCallback(
     async (
       input:
-        | { label: string; expiration: string; buildNumber?: number; password?: string }
+        | { label: string; expiration: string; buildNumber: number; password?: string }
         | { id: string },
     ) => {
       const snapshot = current.current
@@ -533,8 +545,8 @@ export function useShareLinks({
       state.context.prototype.publicSharingEnabled !== false
         ? refresh()
         : open(),
-    create: (label: string, expiration: string, password?: string) =>
-      mutate({ label, expiration, buildNumber: state.context?.prototype.build?.number, password }),
+    create: (label: string, expiration: string, buildNumber: number, password?: string) =>
+      mutate({ label, expiration, buildNumber, password }),
     remove: (id: string) => mutate({ id }),
     openLink,
     setControlPreference,

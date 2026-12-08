@@ -3,7 +3,7 @@ import type { ChangeEventHandler, ReactNode, SubmitEventHandler } from "react"
 import type { SharePasswordFormData } from "@features/share-password-fields/types"
 
 export interface ShareLinksFormData {
-  buildLabel: string | null
+  buildNumbers: number[]
   expirationLabel: string
   expirationOptions: Array<{ label: string; value: string }>
   labelLabel: string
@@ -17,7 +17,6 @@ export interface ShareLinksFormData {
 type ShareLinksFormFields = {
   data: ShareLinksFormData
   hiddenFields?: ReactNode
-  details?: ReactNode
   label?: string
   onLabelChange?: ChangeEventHandler<HTMLInputElement>
   expiration?: string

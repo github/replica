@@ -1,6 +1,6 @@
 import { LinkIcon } from "@primer/octicons-react"
-import { Button, FormControl, Heading, Select, TextInput } from "@primer/react-brand"
-import { useId } from "react"
+import { Button, FormControl, Select, TextInput } from "@primer/react-brand"
+import { useId, useState } from "react"
 
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { SharePasswordFields } from "@features/share-password-fields"
@@ -12,7 +12,6 @@ export function ShareLinksForm({
   data,
   action,
   hiddenFields,
-  details,
   onSubmit,
   label,
   onLabelChange,
@@ -26,9 +25,17 @@ export function ShareLinksForm({
 }: ShareLinksFormProps) {
   const labelId = useId()
   const expirationId = useId()
+  const versionId = useId()
+  const [version, setVersion] = useState(() => data.buildNumbers[0])
+  const versionAvailable = version !== undefined && data.buildNumbers.includes(version)
   const actions = (
     <div className="share-links__form-actions">
-      <Button type="submit" variant="primary" leadingVisual={LinkIcon} disabled={disabled}>
+      <Button
+        type="submit"
+        variant="primary"
+        leadingVisual={LinkIcon}
+        disabled={disabled || !versionAvailable}
+      >
         {data.submitLabel}
       </Button>
     </div>
@@ -36,13 +43,6 @@ export function ShareLinksForm({
 
   return (
     <div className="share-links-form">
-      {data.buildLabel ? (
-        <Heading as="h2" size="5">
-          {data.buildLabel}
-        </Heading>
-      ) : null}
-      {details}
-
       <form
         action={action}
         method="post"
@@ -74,29 +74,54 @@ export function ShareLinksForm({
           </FormControl>
           {error ? <HubVisuallyHidden role="alert">{error}</HubVisuallyHidden> : null}
 
-          <FormControl id={expirationId} fullWidth className="share-links__field">
-            <FormControl.Label>{data.expirationLabel}</FormControl.Label>
-            <Select
-              aria-label={data.expirationLabel}
-              name="share_link[expiration]"
-              defaultValue={
-                expiration === undefined
-                  ? (data.expirationOptions.find((option) => option.value === "seven_days")
-                      ?.value ?? data.expirationOptions[0]?.value)
-                  : undefined
-              }
-              value={expiration}
-              onChange={onExpirationChange}
-              disabled={fieldsDisabled}
-              fullWidth
-            >
-              {data.expirationOptions.map((option) => (
-                <Select.Option key={option.value} value={option.value}>
-                  {option.label}
-                </Select.Option>
-              ))}
-            </Select>
-          </FormControl>
+          <div className="share-links__form-options">
+            <FormControl id={versionId} fullWidth className="share-links__field">
+              <FormControl.Label>Version</FormControl.Label>
+              <Select
+                aria-label="Version"
+                name="share_link[build_number]"
+                value={versionAvailable ? String(version) : ""}
+                onChange={(event) => setVersion(Number(event.target.value))}
+                disabled={fieldsDisabled}
+                required
+                fullWidth
+              >
+                {!versionAvailable ? (
+                  <Select.Option value="" disabled>
+                    Choose a Build
+                  </Select.Option>
+                ) : null}
+                {data.buildNumbers.map((number, index) => (
+                  <Select.Option key={number} value={String(number)}>
+                    {`Build ${number}${index === 0 ? " (latest)" : ""}`}
+                  </Select.Option>
+                ))}
+              </Select>
+            </FormControl>
+            <FormControl id={expirationId} fullWidth className="share-links__field">
+              <FormControl.Label>{data.expirationLabel}</FormControl.Label>
+              <Select
+                aria-label={data.expirationLabel}
+                name="share_link[expiration]"
+                defaultValue={
+                  expiration === undefined
+                    ? (data.expirationOptions.find((option) => option.value === "seven_days")
+                        ?.value ?? data.expirationOptions[0]?.value)
+                    : undefined
+                }
+                value={expiration}
+                onChange={onExpirationChange}
+                disabled={fieldsDisabled}
+                fullWidth
+              >
+                {data.expirationOptions.map((option) => (
+                  <Select.Option key={option.value} value={option.value}>
+                    {option.label}
+                  </Select.Option>
+                ))}
+              </Select>
+            </FormControl>
+          </div>
 
           {data.password ? null : actions}
         </div>

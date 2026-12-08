@@ -37,7 +37,7 @@ const data: ShareLinksIndexPageData = {
   description: "Share a published Build.",
   internalHeading: "Internal link",
   internalDescription:
-    "People who can sign in to this Hub and see this repository can view and comment on the prototype.",
+    "Viewers need access to the Hub and the prototyping repository to view and comment.",
   internalCopyLabel: "Copy internal prototype link",
   internalOpenLabel: "Open internal prototype link",
   internalUnavailableLabel: "Internal prototype link unavailable.",
@@ -45,16 +45,16 @@ const data: ShareLinksIndexPageData = {
   controlSettingsCopy: {
     label: "Include current option settings",
     description:
-      "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants.",
+      "Adds your current Options panel values to new links. Existing links stay unchanged.",
   },
   fullScreenPreviewLabel: "Full screen preview",
   externalHeading: "External links",
   externalDescription:
-    "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
+    "Anyone with a link can view the build without signing in. Local and uncommitted changes are not included.",
   emptyHeading: "No active share links",
   emptyLabel: "Create a link when someone needs signed-out access.",
   form: {
-    buildLabel: "Build 1",
+    buildNumbers: [2, 1],
     createPath: "/repositories/2001/prototypes/1/share_links",
     expirationLabel: "Expires after",
     expirationOptions: [
@@ -98,6 +98,7 @@ export const NoBuild: Story = {
   args: {
     data: {
       ...data,
+      form: { ...data.form, buildNumbers: [] },
       buildOptions: [],
       closePath: "/repositories/2001/prototypes/1",
       selectedBuild: undefined,
@@ -158,6 +159,7 @@ export const WithoutPublicLinks: Story = {
   args: {
     data: {
       ...data,
+      form: { ...data.form, buildNumbers: [] },
       buildOptions: [],
       selectedBuild: undefined,
       internalPath: "/repositories/2001/prototypes/1",

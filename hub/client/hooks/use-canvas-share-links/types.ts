@@ -17,6 +17,7 @@ export type ShareContext = {
   controlSettingsError?: string
   fullScreenPreview?: boolean
   fullScreenPreviewError?: string
+  shareableBuilds?: number[]
 }
 
 export type SharePage = Omit<CanvasShareLinkPage, "publicShareOrigin">

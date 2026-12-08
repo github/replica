@@ -154,9 +154,15 @@ export function canvasShareLinkRoutes(input: {
         after = { createdAt: new Date(time.data), id: id! }
       }
       // The database reads only active links after the cursor, one more than a page.
-      const [links, shareLinkPasswordRequirement] = await Promise.all([
+      const [links, shareLinkPasswordRequirement, shareableBuilds] = await Promise.all([
         sharing.listLinks(prototype.id, approval, { after, take: pageSize + 1 }),
         sharing.getPasswordRequirement(),
+        after
+          ? undefined
+          : sharing.listShareableBuilds({
+              repositoryId: scope.repository.id,
+              prototypeId: prototype.id,
+            }),
       ])
       const page = links.slice(0, pageSize)
       const last = page.at(-1)
@@ -167,6 +173,7 @@ export function canvasShareLinkRoutes(input: {
       response.json({
         publicShareOrigin: publicShare ?? null,
         shareLinkPasswordRequirement,
+        ...(shareableBuilds === undefined ? {} : { shareableBuilds }),
         shareLinks: page.map((link) => present(link, publicShare)),
         hasMore,
         nextCursor: hasMore

@@ -32,6 +32,7 @@ const state: SharingState = {
     repository: "github/prototype",
     branch: "prototype/welcome",
     hubOrigin: "https://replica.example",
+    shareableBuilds: [2, 1],
     prototype: {
       id: 1,
       repositoryId: 2001,

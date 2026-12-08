@@ -502,6 +502,7 @@ describe("createApp()", () => {
       revokeLink: vi.fn(),
       changePassword: vi.fn(),
       isShareableBuild: vi.fn(),
+      listShareableBuilds: vi.fn().mockResolvedValue([]),
       readPublicLink,
       readAvailableLink,
     }

@@ -97,6 +97,9 @@ export function productShareLinksData(
     return build.state === "successful" && (exports || Boolean(build.previewUrl))
   }
   const selected = selectedBuild && hasPreview(selectedBuild) ? selectedBuild : null
+  const shareableBuilds =
+    response.shareableBuilds ??
+    (selected && response.selectedBuildShareable !== false ? [selected.number] : [])
   const now = Date.now()
   const active = response.links.filter(
     (link) =>
@@ -131,7 +134,7 @@ export function productShareLinksData(
     description: "Share a published Build.",
     internalHeading: "Internal link",
     internalDescription:
-      "People who can sign in to this Hub and see this repository can view and comment on the prototype.",
+      "Viewers need access to the Hub and the prototyping repository to view and comment.",
     internalCopyLabel: "Copy internal prototype link",
     internalOpenLabel: "Open internal prototype link",
     internalUnavailableLabel: "Internal prototype link unavailable.",
@@ -141,17 +144,17 @@ export function productShareLinksData(
     controlSettingsCopy: {
       label: "Include current option settings",
       description:
-        "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants.",
+        "Adds your current Options panel values to new links. Existing links stay unchanged.",
     },
     fullScreenPreviewLabel: "Full screen preview",
     externalHeading: "External links",
     ...(exports ? { publicLinkWarning } : {}),
     externalDescription:
-      "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
+      "Anyone with a link can view the build without signing in. Local and uncommitted changes are not included.",
     emptyHeading: "No active share links",
     emptyLabel: "Create a link when someone needs signed-out access.",
     form: {
-      buildLabel: selected ? `Build ${selected.number}` : null,
+      buildNumbers: shareableBuilds,
       createPath: `${base}/share-links`,
       expirationLabel: "Expires after",
       expirationOptions: [
@@ -194,7 +197,7 @@ export function productShareLinksData(
           },
         }
       : {}),
-    ...(exports && selected && response.selectedBuildShareable === false
+    ...(selected && !shareableBuilds.length
       ? {
           unshareableHeading: "This Build can't be shared publicly",
           unshareableLabel:

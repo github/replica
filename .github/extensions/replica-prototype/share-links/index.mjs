@@ -214,6 +214,7 @@ export function createShareLinks(
           generation: 0,
           publicShareOrigin: null,
           expirations: new Set(),
+          buildNumbers: new Set(),
         }
         current = target
         const prototype = await request(
@@ -255,7 +256,8 @@ export function createShareLinks(
             ? prototype.shareLinkExpirationOptions
             : EXPIRATIONS,
         )
-        target.buildNumber = prototype.published && readHubObject(prototype.build)?.number
+        const buildNumber = prototype.published && readHubObject(prototype.build)?.number
+        if (positive(buildNumber)) target.buildNumbers.add(buildNumber)
         target.preferenceIdentity = JSON.stringify([
           target.origin,
           prototype.repositoryId,
@@ -375,6 +377,19 @@ export function createShareLinks(
         fail(502, "Hub returned an invalid share-link list.")
       const shareLinks = page.shareLinks.map((link) => projectLink(link, target))
       const requirement = sharePasswordRequirement(page.shareLinkPasswordRequirement)
+      const { shareableBuilds } = page
+      if (shareableBuilds !== undefined) {
+        if (
+          input.cursor ||
+          !Array.isArray(shareableBuilds) ||
+          !shareableBuilds.every(positive) ||
+          shareableBuilds.some(
+            (number, index) => index > 0 && number >= (shareableBuilds[index - 1] ?? 0),
+          )
+        )
+          fail(502, "Hub returned an invalid list of shareable Builds.")
+        target.buildNumbers = new Set(shareableBuilds)
+      }
       const ids = listing?.ids ?? new Set()
       for (const link of shareLinks) {
         target.links.set(link.id, link)
@@ -394,6 +409,7 @@ export function createShareLinks(
         shareLinks,
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,
+        ...(shareableBuilds === undefined ? {} : { shareableBuilds }),
         ...(requirement === undefined ? {} : { shareLinkPasswordRequirement: requirement }),
       }
     }
@@ -470,8 +486,8 @@ export function createShareLinks(
     let label
     if (action === "create") {
       if (
-        !positive(target.buildNumber) ||
-        input.buildNumber !== target.buildNumber ||
+        !positive(input.buildNumber) ||
+        !target.buildNumbers.has(input.buildNumber) ||
         typeof input.label !== "string" ||
         !input.label.trim() ||
         Buffer.byteLength(input.label.trim()) > 100 ||
@@ -500,7 +516,7 @@ export function createShareLinks(
             ? {
                 body: {
                   share_link: {
-                    build_number: target.buildNumber,
+                    build_number: input.buildNumber,
                     label,
                     expiration: input.expiration,
                     ...(input.password ? { password: input.password } : {}),
@@ -527,7 +543,7 @@ export function createShareLinks(
       if (Object.hasOwn(result, "publicShareOrigin"))
         requireCurrentReaderOrigin(target, result.publicShareOrigin)
       const link = projectLink(result, target)
-      if (link.buildNumber !== target.buildNumber)
+      if (link.buildNumber !== input.buildNumber)
         fail(502, "Hub did not confirm the displayed Build.")
       target.generation += 1
       target.listing = undefined

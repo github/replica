@@ -897,6 +897,21 @@ describe("createShareLinks()", () => {
     assert.equal(create.connectionScope.identity, "test-connection")
   })
 
+  it("creates a link for the chosen listed Build and rejects it after it becomes unavailable", async () => {
+    const f = fixture()
+    const { target } = await f.sharing("context")
+    const page = { shareLinks: [], hasMore: false, nextCursor: null, shareableBuilds: [2, 1] }
+    f.respond((_route, options) => (options.method === "POST" ? { ...link, buildNumber: 1 } : page))
+    assert.deepEqual((await f.sharing("list", { target })).shareableBuilds, [2, 1])
+    const input = { target, buildNumber: 1, label: "Review", expiration: "seven_days" }
+    await f.sharing("create", input)
+    assert.equal(f.calls.at(-1).body.share_link.build_number, 1)
+    f.respond(() => ({ ...page, shareableBuilds: [] }))
+    await f.sharing("list", { target })
+    await assert.rejects(f.sharing("create", input), { statusCode: 422 })
+    assert.equal(f.calls.filter(({ method }) => method === "POST").length, 1)
+  })
+
   it("forwards opaque cursors and opens and revokes retrieved UUIDs on the scoped routes", async () => {
     const f = fixture()
     const { target } = await f.sharing("context")

@@ -135,7 +135,7 @@ export function ShareLinksIndexPage({
         }
         form={
           data.publicSharingEnabled &&
-          data.selectedBuild &&
+          data.form.buildNumbers.length > 0 &&
           data.canManage !== false &&
           !data.unshareableHeading ? (
             <ShareLinksForm
@@ -155,11 +155,6 @@ export function ShareLinksIndexPage({
                       value={data.managementBuildNumber}
                     />
                   ) : null}
-                  <input
-                    type="hidden"
-                    name="share_link[build_number]"
-                    value={data.selectedBuild.number}
-                  />
                 </>
               }
             />

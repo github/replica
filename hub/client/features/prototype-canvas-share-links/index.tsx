@@ -28,7 +28,12 @@ type Props = {
   onClose: () => void
   onConnect?: () => void
   onRefresh: () => void
-  onCreate: (label: string, expiration: string, password?: string) => Promise<boolean>
+  onCreate: (
+    label: string,
+    expiration: string,
+    buildNumber: number,
+    password?: string,
+  ) => Promise<boolean>
   onDelete: (id: string) => Promise<boolean>
   onOpen: (id: string, controlsQuery?: string) => void
   onAuthorize?: () => void
@@ -85,6 +90,9 @@ export function ShareLinksPage({
       expirationOptions[0]?.value ??
       "")
   const build = prototype?.published ? prototype.build : null
+  const buildNumbers = state.context?.shareableBuilds ?? (build ? [build.number] : [])
+  const publishedVersionDiffers =
+    Boolean(build && currentCommit && currentCommit !== build.commitSha) || hasLocalChanges
   const candidateUrl = build?.url
   const internalDestination =
     candidateUrl && URL.canParse(candidateUrl) ? new URL(candidateUrl) : null
@@ -98,8 +106,6 @@ export function ShareLinksPage({
     !internalDestination.password
       ? internalDestination.toString()
       : null
-  const publishedVersionDiffers =
-    Boolean(build && currentCommit && currentCommit !== build.commitSha) || hasLocalChanges
   const canManage = prototype?.canManageShareLinks === true
   const sharingEnabled = !state.sharingDisabled && prototype?.publicSharingEnabled !== false
   const disabled = state.busy || state.loading || state.stale || !canManage || !sharingEnabled
@@ -151,10 +157,10 @@ export function ShareLinksPage({
     ;(next || headingRef.current)?.focus()
   }, [state.busy, state.links])
 
-  async function create(password: string | null) {
+  async function create(buildNumber: number, password: string | null) {
     const saved = password
-      ? await onCreate(label, selectedExpiration, password)
-      : await onCreate(label, selectedExpiration)
+      ? await onCreate(label, selectedExpiration, buildNumber, password)
+      : await onCreate(label, selectedExpiration, buildNumber)
     if (saved) setPasswordDraftKey((previous) => previous + 1)
   }
 
@@ -305,10 +311,11 @@ export function ShareLinksPage({
             </>
           }
           form={
-            build && canManage && sharingEnabled ? (
+            buildNumbers.length > 0 && canManage && sharingEnabled ? (
               <ShareLinksForm
+                key={`${state.context?.target}:${state.context?.shareableBuilds === undefined ? "legacy" : "listed"}`}
                 data={{
-                  buildLabel: null,
+                  buildNumbers,
                   labelLabel: shareCopy.label,
                   labelPlaceholder: shareCopy.labelPlaceholder,
                   labelMaximumBytes: 100,
@@ -345,36 +352,28 @@ export function ShareLinksPage({
                     setValidation(shareCopy.labelInvalid)
                     return
                   }
-                  const password = passwordRequirement
-                    ? new FormData(event.currentTarget).get("share_link[password]")
-                    : null
+                  const fields = new FormData(event.currentTarget)
+                  const buildNumber = Number(fields.get("share_link[build_number]"))
+                  if (!buildNumbers.includes(buildNumber)) {
+                    setValidation(shareCopy.invalidBuild)
+                    return
+                  }
+                  const password = passwordRequirement ? fields.get("share_link[password]") : null
                   if (password !== null && typeof password !== "string") {
                     setValidation(shareCopy.invalidPassword)
                     return
                   }
                   setValidation("")
-                  void create(password)
+                  void create(buildNumber, password)
                 }}
                 disabled={disabled}
                 fieldsDisabled={state.busy}
                 busy={state.busy}
                 error={validation}
-                details={
-                  <div className="canvas-share-build-details">
-                    <p>
-                      {shareCopy.target} <strong>{shareCopy.build(build.number)}</strong>
-                      {" - "}
-                      <code>{build.commitSha.slice(0, 7)}</code>
-                      {" - "}
-                      <time dateTime={build.publishedAt}>{date(build.publishedAt)}</time>
-                    </p>
-                    {publishedVersionDiffers ? <p>{shareCopy.oldBuild}</p> : null}
-                  </div>
-                }
               />
             ) : null
           }
-          formUnavailable={canManage && sharingEnabled && !build ? undefined : null}
+          formUnavailable={canManage && sharingEnabled && !buildNumbers.length ? undefined : null}
           beforeLinks={
             <>
               {state.notice ? <p role="status">{state.notice}</p> : null}

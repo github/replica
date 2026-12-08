@@ -603,9 +603,10 @@ describe("App()", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: "Welcome" })).toBeEnabled())
       fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
       const page = await screen.findByRole("main", { name: "Share prototype" })
-      await waitFor(() => expect(within(page).getByText("Build 1")).toBeInTheDocument())
+      const version = await within(page).findByRole("combobox", { name: "Version" })
+      expect(version).toHaveDisplayValue("Build 1 (latest)")
       expect(
-        within(page).getByText("This is the last published Build, not the current local preview."),
+        within(page).getByText(/Local and uncommitted changes are not included\./),
       ).toBeInTheDocument()
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
       expect(
@@ -664,11 +665,12 @@ describe("App()", () => {
     expect(previewShell).toHaveAttribute("aria-hidden", "true")
     expect(previewShell).toHaveClass("canvas-shell--inactive")
     expect(view.container.querySelector("iframe")).toBe(frame)
-    await waitFor(() => expect(within(page).getByText("Build 1")).toBeInTheDocument())
+    const version = await within(page).findByRole("combobox", { name: "Version" })
+    expect(version).toHaveDisplayValue("Build 1 (latest)")
     buildNumber = 2
     fireEvent.focus(window)
     await waitFor(() => expect(calls).toContain("/api/hub/activity"))
-    expect(within(page).getByText("Build 1")).toBeInTheDocument()
+    expect(version).toHaveDisplayValue("Build 1 (latest)")
     expect(calls).not.toContain("/api/hub/share-links/create")
     expect(calls).not.toContain("/api/publish")
     fireEvent.click(within(page).getByRole("button", { name: "Back to preview" }))

@@ -13,10 +13,6 @@
     canvas-share-slide-up 400ms var(--brand-animation-easing-glide) both;
 }
 
-.canvas-share-build-details {
-  color: var(--hub-fg-muted);
-}
-
 .canvas-share-internal {
   display: flex;
   flex-direction: column;
@@ -44,10 +40,6 @@
 
 .canvas-share-internal-actions {
   width: 100%;
-}
-
-.canvas-share-build-details p {
-  margin: 0;
 }
 
 .canvas-share-build-reference {
