@@ -48,7 +48,8 @@ const generatedAt = new Date().toISOString();
 const daily = dailyTotals(weeks, utcDate(generatedAt));
 if (daily.length > 0) daily.at(-1).stars = total;
 const today = pacificDate(generatedAt);
-const baseline = pacificBaseline(await previousPublishedData(), today, total, generatedAt);
+const previous = await previousPublishedData();
+const baseline = pacificBaseline(previous?.repo === repo ? previous : null, today, total, generatedAt);
 
 const starsDir = join(outputDir, "stars");
 await mkdir(starsDir, { recursive: true });
