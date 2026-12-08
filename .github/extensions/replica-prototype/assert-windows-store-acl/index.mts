@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process"
-import { realpath } from "node:fs/promises"
 import { Socket } from "node:net"
 import path from "node:path"
+
+import { windowsSystemPaths } from "../windows-system-paths/index.mjs"
 
 const checkAcl = Buffer.from(
   `
@@ -96,24 +97,15 @@ export async function assertWindowsStoreAcl(
 }
 
 async function startVerifier(): Promise<Verifier> {
-  // Resolve the system installation without trusting environment paths or assuming a boot drive.
-  const systemRoot = await realpath(String.raw`\\?\GLOBALROOT\SystemRoot`)
-  const systemDirectory = path.join(systemRoot, "System32")
-  const powershell = path.join(systemDirectory, "WindowsPowerShell", "v1.0")
+  const system = await windowsSystemPaths()
   const child = spawn(
-    path.join(powershell, "powershell.exe"),
+    system.powershell,
     ["-NoProfile", "-NonInteractive", "-EncodedCommand", checkAcl],
     {
-      cwd: powershell,
+      cwd: system.powershellDirectory,
       windowsHide: true,
       stdio: ["pipe", "pipe", "ignore"],
-      env: {
-        SystemRoot: systemRoot,
-        WINDIR: systemRoot,
-        // Node on Windows inherits PATH from its parent when it is omitted.
-        PATH: systemDirectory,
-        PSModulePath: path.join(powershell, "Modules"),
-      },
+      env: system.env,
     },
   )
   let stopped = false

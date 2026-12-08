@@ -10,7 +10,7 @@ Download the [GitHub Copilot app](https://github.com/features/ai/github-app), in
 
 You also need [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Install the Node.js version required by your team's prototyping repository; npm comes with Node.js. If you are creating a new starter on native Windows, use [Git for Windows with Git Bash](prototype-repository-setup.md#2-choose-and-create-the-independent-starter).
 
-The canvas preview workflow supports macOS and Linux. Server discovery requires `lsof` on the machine running the canvas extension; install it with your system's package manager if it is missing. **Start dev server** is supported only on macOS and Linux.
+On macOS and Linux, server discovery requires `lsof` on the machine running the canvas extension; install it with your system's package manager if it is missing. On Windows, discovery uses the built-in `netstat` and PowerShell. On Windows, **Start dev server** also needs PowerShell to run the script in a private Job Object.
 
 Install [GitHub CLI](https://cli.github.com/) for the canvas's branch checks. Check your GitHub sign-in:
 

@@ -13,6 +13,8 @@ import { runCommand } from "../run-command/index.mjs"
 import { createStartupStatus, publicStartupError, StartupError } from "../startup-error/index.mjs"
 import { readErrorCode } from "../read-error-code/index.mjs"
 import { readHubObject } from "../read-hub-object/index.mjs"
+import { launchInWindowsJob } from "../windows-job/index.mjs"
+import type { WindowsJob } from "../windows-job/index.mjs"
 
 type DevServerEntry = {
   directory: string
@@ -31,7 +33,7 @@ export type DevServer = Awaited<ReturnType<DevServerManager["acquire"]>>
 export type DevScripts = Awaited<ReturnType<typeof readDevScripts>>
 
 const supportedCommand =
-  /^(?:vite(?=\s|$)(?!\s+(?:build|preview)\b)|next\s+dev\b|astro\s+dev\b|webpack\s+serve\b|webpack-dev-server\b|vue-cli-service\s+serve\b|react-scripts\s+start\b)/
+  /^(?:vite(?=\s|$)(?!\s+(?:build|preview)\b)|next\s+dev\b|astro\s+dev\b|webpack\s+serve\b|webpack-dev-server\b|vue-cli-service\s+serve\b|react-scripts\s+start\b|react-router\s+dev(?=\s|$))/
 const lockfiles = {
   npm: ["package-lock.json", "npm-shrinkwrap.json"],
   pnpm: ["pnpm-lock.yaml"],
@@ -51,7 +53,7 @@ async function readOptional(file: string) {
   }
 }
 
-export async function readDevScripts(directory: string) {
+export async function readDevScripts(directory: string, platform = process.platform) {
   const content = await readOptional(path.join(directory, "package.json"))
   if (!content)
     return {
@@ -95,7 +97,9 @@ export async function readDevScripts(directory: string) {
     if (
       typeof command !== "string" ||
       !supportedCommand.test(command.trim()) ||
-      /[;&|`$<>\r\n]/.test(command)
+      /[;&|`$<>\r\n]/.test(command) ||
+      // Windows package managers run scripts through cmd.exe, which also expands these.
+      (platform === "win32" && /[%!^]/.test(command))
     )
       return []
     const hooks = [`pre${name}`, `post${name}`].flatMap((hook) => {
@@ -132,6 +136,7 @@ export function createDevServerManager({
 } = {}) {
   const entries = new Map<string, DevServerEntry>()
   const children = new Set<ChildProcess>()
+  const jobs = new WeakMap<ChildProcess, WindowsJob>()
   let closed = false
 
   function stop(entry: DevServerEntry): Promise<void> {
@@ -151,6 +156,13 @@ export function createDevServerManager({
       }
     }
     async function terminateChild(child: ChildProcess) {
+      const job = jobs.get(child)
+      if (job) {
+        // Closing the job stops every process in it; Windows has no process-group signals.
+        await job.stop()
+        children.delete(child)
+        return
+      }
       const exited =
         child.exitCode !== null || child.signalCode !== null
           ? Promise.resolve()
@@ -168,6 +180,7 @@ export function createDevServerManager({
   }
 
   async function start(entry: DevServerEntry, id: string): Promise<string> {
+    const windows = process.platform === "win32"
     await entry.stopping
     const plan = await readDevScripts(entry.directory)
     const script = plan.scripts.find((candidate) => candidate.id === id)
@@ -178,38 +191,51 @@ export function createDevServerManager({
     if (found.servers.length > 1)
       throw new StartupError("Servers are already running. Scan again and choose one to connect.")
     await stop(entry)
-    if (process.platform === "win32")
-      throw new StartupError(
-        "Starting dev servers is supported on macOS and Linux. Start it manually.",
-      )
     const env = { ...process.env, NO_COLOR: "1", COREPACK_ENABLE_NETWORK: "0" }
-    const version = await command(script.manager, ["--version"], entry.directory, { env })
-    if (!version.ok)
-      throw new StartupError(`${script.manager} is unavailable. Install it yourself, then retry.`)
-    const latest = await discover(entry.directory)
-    if (latest.servers.length === 1 && latest.servers[0]) return latest.servers[0].url
-    if (latest.servers.length > 1)
-      throw new StartupError("Servers are already running. Scan again and choose one to connect.")
-    // Revalidate after the preflight: the click authorizes only the displayed manifest.
+    // Windows package managers are batch scripts that run from the checkout, so they are only
+    // started inside the job; a missing manager is reported by the contained launch.
+    if (!windows) {
+      const version = await command(script.manager, ["--version"], entry.directory, { env })
+      if (!version.ok)
+        throw new StartupError(`${script.manager} is unavailable. Install it yourself, then retry.`)
+      const latest = await discover(entry.directory)
+      if (latest.servers.length === 1 && latest.servers[0]) return latest.servers[0].url
+      if (latest.servers.length > 1)
+        throw new StartupError("Servers are already running. Scan again and choose one to connect.")
+    }
+    // Revalidate after scanning: the click authorizes only the displayed manifest.
     if (!(await readDevScripts(entry.directory)).scripts.some((candidate) => candidate.id === id))
       throw new StartupError("Dev scripts changed. Scan again before starting.")
     if (entry.released || closed) throw new StartupError("The prototype panel was closed.")
     entry.output = ""
     entry.message = `Starting ${script.invocation}...`
-    const child = launch(script.manager, ["run", script.name], {
-      cwd: entry.directory,
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      env,
-    })
+    function append(chunk: Buffer | string) {
+      entry.output = stripVTControlCharacters(entry.output + chunk.toString()).slice(-8000)
+    }
+    // The manager and script name come from the allowlisted manifest, not user input.
+    const job = windows
+      ? await launchInWindowsJob(entry.directory, script.invocation, {
+          env,
+          launch,
+          onOutput: append,
+        })
+      : undefined
+    const child =
+      job?.child ??
+      launch(script.manager, ["run", script.name], {
+        cwd: entry.directory,
+        detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
+        env,
+      })
+    if (job) jobs.set(child, job)
     entry.child = child
     children.add(child)
     let failure: StartupError | undefined
-    function append(chunk: Buffer) {
-      entry.output = stripVTControlCharacters(entry.output + chunk.toString("utf8")).slice(-8000)
+    if (!job) {
+      child.stdout?.on("data", append)
+      child.stderr?.on("data", append)
     }
-    child.stdout?.on("data", append)
-    child.stderr?.on("data", append)
     child.on("error", () => {
       failure = new StartupError(
         `Could not launch ${script.invocation}. Check your package manager.`,
@@ -217,7 +243,10 @@ export function createDevServerManager({
     })
     child.on("exit", (code, signal) => {
       failure = new StartupError(
-        `${script.invocation} exited (${signal || `code ${code}`}). Check the output below.`,
+        // cmd.exe reports a command it cannot find with 9009.
+        job && code === 9009
+          ? `${script.manager} is unavailable. Install it yourself, then retry.`
+          : `${script.invocation} exited (${signal || `code ${code}`}). Check the output below.`,
       )
       if (entry.child === child) {
         entry.message = failure.message
@@ -230,19 +259,40 @@ export function createDevServerManager({
       if (failure) throw failure
       if (entry.released || closed) throw new StartupError("The prototype panel was closed.")
     }
-    const deadline = Date.now() + timeout
+    const timedOut = new StartupError(
+      "The dev server did not serve an HTML page within 30 seconds. Check the output below, then retry or start it manually.",
+    )
+    // Helper startup and readiness each get the full budget; job requests never outlast it.
+    let deadline = Date.now() + timeout
+    if (job) {
+      const ready = await Promise.race([
+        job.ready.then(
+          () => true,
+          (error: unknown) => {
+            checkStartup()
+            throw new StartupError(publicStartupError(error, "Could not start the dev server."))
+          },
+        ),
+        delay(Math.max(0, deadline - Date.now()), false, { ref: false }),
+      ])
+      if (!ready) throw timedOut
+      deadline = Date.now() + timeout
+    }
     while (Date.now() < deadline) {
       checkStartup()
-      const processes = await command("ps", ["-axo", "pid=,pgid="], entry.directory)
-      if (!processes.ok)
-        throw new StartupError("Cannot identify the started server: ps is unavailable.")
-      const owned = new Set(
-        processes.stdout.split("\n").flatMap((line) => {
-          const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line)
-          return match && Number(match[2]) === child.pid ? [Number(match[1])] : []
-        }),
-      )
-      const result = await discover(entry.directory)
+      let owned: { has(pid: number): boolean }
+      let result
+      if (job) {
+        const processes = await ownedByJob(job, deadline - Date.now())
+        checkStartup()
+        owned = processes
+        result = await discover(entry.directory, {
+          ownedProcesses: () => Promise.resolve(processes),
+        })
+      } else {
+        owned = await ownedByGroup(child, entry.directory)
+        result = await discover(entry.directory)
+      }
       checkStartup()
       const servers = result.servers.filter((server) => owned.has(server.pid))
       if (servers.length > 1)
@@ -255,8 +305,26 @@ export function createDevServerManager({
       }
       await delay(pollInterval)
     }
-    throw new StartupError(
-      "The dev server did not serve an HTML page within 30 seconds. Check the output below, then retry or start it manually.",
+    throw timedOut
+  }
+
+  async function ownedByJob(job: WindowsJob, remaining: number) {
+    try {
+      return await job.processes(Math.max(1, remaining))
+    } catch {
+      throw new StartupError("Cannot identify the started server: its process job is unavailable.")
+    }
+  }
+
+  async function ownedByGroup(child: ChildProcess, directory: string) {
+    const processes = await command("ps", ["-axo", "pid=,pgid="], directory)
+    if (!processes.ok)
+      throw new StartupError("Cannot identify the started server: ps is unavailable.")
+    return new Set(
+      processes.stdout.split("\n").flatMap((line) => {
+        const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line)
+        return match && Number(match[2]) === child.pid ? [Number(match[1])] : []
+      }),
     )
   }
 
@@ -279,6 +347,11 @@ export function createDevServerManager({
       // Process exit cannot await teardown, including an in-flight graceful stop.
       for (const child of children) {
         if (!child.pid) continue
+        if (jobs.has(child)) {
+          // Ending the helper closes its kill-on-close job.
+          child.kill()
+          continue
+        }
         try {
           process.kill(-child.pid, "SIGKILL")
         } catch (error) {
