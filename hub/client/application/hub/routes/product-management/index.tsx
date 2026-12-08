@@ -58,10 +58,17 @@ export async function clientAction({
   }
   const description = form.get("prototype[description]")
   const startPage = form.get("prototype[start_page]")
+  const startPageWas = form.get("prototype[start_page_was]")
   const input = {
     name: form.get("prototype[name]"),
     description: typeof description === "string" ? description.trim() || null : description,
-    startPage: typeof startPage === "string" ? startPage.trim() || null : startPage,
+    // Saving other details must not claim an unchanged start page from `.prototype`.
+    startPage:
+      typeof startPage !== "string"
+        ? startPage
+        : typeof startPageWas === "string" && startPage.trim() === startPageWas.trim()
+          ? undefined
+          : startPage.trim() || null,
   }
   const parsed = prototypeEditSchema.safeParse(input)
   if (!parsed.success) {

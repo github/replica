@@ -95,6 +95,42 @@ describe("App()", () => {
     expect(fetch.mock.calls.filter(([path]) => path === "/api/hub/status")).toHaveLength(0)
     view.unmount()
   })
+  it("shows a dismissible .prototype import warning until Hub status clears it", async () => {
+    const warning = "Could not import .prototype: fix the file or set the start page here."
+    let prototype: typeof importedPrototype = {
+      ...importedPrototype,
+      startPageImportError: warning,
+    }
+    const fetch = vi.fn((input: RequestInfo | URL) =>
+      Promise.resolve(
+        Response.json(
+          isHubStatusRequest(input) || input === "/api/hub/activity"
+            ? { ...publicationHub, state: "connected", prototype }
+            : publicationState,
+        ),
+      ),
+    )
+    vi.stubGlobal("fetch", fetch)
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+
+    const title = { selector: ".hub-alert__title" }
+    expect(await screen.findByText(warning, title)).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss start page warning" }))
+    expect(screen.queryByText(warning, title)).not.toBeInTheDocument()
+
+    const changed = "Could not import .prototype: keep the file within 4 KiB."
+    prototype = { ...importedPrototype, startPageImportError: changed }
+    fireEvent.click(screen.getByRole("button", { name: "Hub" }))
+    expect(await screen.findByText(changed, title)).toBeVisible()
+
+    prototype = { ...importedPrototype, startPageImportError: null }
+    fireEvent.click(screen.getByRole("button", { name: "Hub" }))
+    await waitFor(() => expect(screen.queryByText(changed, title)).not.toBeInTheDocument())
+    view.unmount()
+  })
+
   it("offers configured approval on open and records focus, but not polling, as activity", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
     const fetch = vi.fn((input: RequestInfo | URL) => {

@@ -55,6 +55,7 @@ export const productCandidateSchema = z.object({
   name: z.string().min(1),
   description: z.string().nullable(),
   startPage: productStartPageSchema,
+  startPageImported: z.boolean().optional(),
   startPageImportError: z.string().nullable().optional(),
 })
 
@@ -65,6 +66,7 @@ export const productManagementResponseSchema = z.object({
       .pick({ id: true, branchName: true, name: true, description: true, canEdit: true })
       .extend({
         startPage: productStartPageSchema,
+        startPageImported: z.boolean().optional(),
         startPageImportError: z.string().nullable().optional(),
       }),
   ),

@@ -43,6 +43,8 @@ export interface GitHubWorkflowArtifact {
 /** The repository-root `.prototype` file at one commit; symbolic links are never followed. */
 export type GitHubPrototypeFile =
   | { status: "absent" }
+  /** The root tree exceeds Hub's listing limits, so the entry cannot be checked safely. */
+  | { status: "unlistable" }
   | { status: "not-file" }
   | { status: "too-large" }
   | { status: "found"; content: Buffer }

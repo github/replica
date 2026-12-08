@@ -803,10 +803,10 @@ describe("PrototypesShowPage()", () => {
     page.rerender(<TestDialog saving={false} failed />)
     expect(observed).toEqual({ errorVisible: true, saveEnabled: true, name: "Updated prototype" })
     expect(onSaveDetails).toHaveBeenCalledTimes(2)
+    // An unchanged start page is omitted so a name edit cannot claim it from `.prototype`.
     expect(onSaveDetails).toHaveBeenLastCalledWith({
       name: "Updated prototype",
       description: PROTOTYPES_SHOW_PAGE_DATA.prototypeDescription,
-      startPage: PROTOTYPES_SHOW_PAGE_DATA.startPage,
     })
   })
 

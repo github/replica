@@ -76,6 +76,7 @@ export const prototypeSchema = z.object({
   branchName: z.string().min(1),
   description: z.string().nullable(),
   startPage: z.string().nullable().optional(),
+  startPageImported: z.boolean().optional(),
   authorLogin: z.string().min(1).nullable(),
   authorName: z.string().nullable().optional(),
   authorProvider: z.string().min(1).nullable().optional(),

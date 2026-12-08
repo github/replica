@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest"
 
 import type { GitHubPrototypeFile } from "../../../integrations/github/create-github-actions-client/types"
 import { prisma } from "../../../integrations/prisma"
-import { importGitHubBuildStartPage, startPageImportErrors } from "."
+import { importGitHubBuildStartPage } from "."
+import { startPageImportErrors } from "./constants"
 
 const commitSha = "a".repeat(40)
 
@@ -31,9 +32,23 @@ async function createFixture(prototypeData: {
     data: { currentBuildId: build.id },
   })
   const readPrototypeFile = vi.fn<(sha: string) => Promise<GitHubPrototypeFile>>()
+  let number = 1
+  /** Makes a later commit's Build current, as preparing a newer workflow run does. */
+  async function push(sha: string, state: "successful" | "running" = "successful") {
+    number += 1
+    const later = await prisma.build.create({
+      data: { prototypeId: prototype.id, number, state, commitSha: sha },
+    })
+    await prisma.prototype.update({
+      where: { id: prototype.id },
+      data: { currentBuildId: later.id },
+    })
+    return later
+  }
   return {
     prototype,
     build,
+    push,
     readPrototypeFile,
     importStartPage: (buildId = build.id) =>
       importGitHubBuildStartPage(
@@ -84,18 +99,52 @@ describe("importGitHubBuildStartPage()", () => {
     ).toEqual(before)
   })
 
-  it("seeds the start page from a valid file and then keeps it", async () => {
+  it("follows .prototype on later pushes until someone edits the start page in Hub", async () => {
     const fixture = await createFixture({ startPageImportError: "Earlier error" })
     fixture.readPrototypeFile.mockResolvedValue(found('{"startPage":"/settings?tab=team"}'))
 
     await expect(fixture.importStartPage()).resolves.toBe("imported")
-    const imported = await fixture.readPrototype()
-    expect(imported).toMatchObject({ startPage: "/settings?tab=team", startPageImportError: null })
-    expect(imported.startPageSetAt).toBeInstanceOf(Date)
-
-    fixture.readPrototypeFile.mockResolvedValue(found('{"startPage":"/changed"}'))
+    expect(await fixture.readPrototype()).toEqual({
+      startPage: "/settings?tab=team",
+      startPageSetAt: null,
+      startPageImportError: null,
+    })
     await expect(fixture.importStartPage()).resolves.toBe("skipped")
-    expect(await fixture.readPrototype()).toEqual(imported)
+
+    const later = await fixture.push("b".repeat(40))
+    fixture.readPrototypeFile.mockResolvedValue(found('{"startPage":"/changed"}'))
+    await expect(fixture.importStartPage(later.id)).resolves.toBe("imported")
+    expect(await fixture.readPrototype()).toMatchObject({ startPage: "/changed" })
+
+    const removed = await fixture.push("c".repeat(40))
+    fixture.readPrototypeFile.mockResolvedValue({ status: "absent" })
+    await expect(fixture.importStartPage(removed.id)).resolves.toBe("skipped")
+    expect(await fixture.readPrototype()).toMatchObject({ startPage: "/changed" })
+
+    const startPageSetAt = new Date("2026-12-01T00:00:00Z")
+    await prisma.prototype.update({
+      where: { id: fixture.prototype.id },
+      data: { startPage: "/edited", startPageSetAt },
+    })
+    const afterEdit = await fixture.push("d".repeat(40))
+    fixture.readPrototypeFile.mockResolvedValue(found('{"startPage":"/ignored"}'))
+    fixture.readPrototypeFile.mockClear()
+    await expect(fixture.importStartPage(afterEdit.id)).resolves.toBe("skipped")
+    expect(fixture.readPrototypeFile).not.toHaveBeenCalled()
+    expect(await fixture.readPrototype()).toEqual({
+      startPage: "/edited",
+      startPageSetAt,
+      startPageImportError: null,
+    })
+  })
+
+  it("does not read .prototype for a current Build that has not succeeded", async () => {
+    const fixture = await createFixture({})
+    const pending = await fixture.push("b".repeat(40), "running")
+    fixture.readPrototypeFile.mockResolvedValue(found('{"startPage":"/settings"}'))
+
+    await expect(fixture.importStartPage(pending.id)).resolves.toBe("skipped")
+    expect(fixture.readPrototypeFile).not.toHaveBeenCalled()
   })
 
   it.each([

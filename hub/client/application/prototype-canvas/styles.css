@@ -121,9 +121,12 @@ body,
   background: var(--hub-canvas-subtle);
 }
 
-.canvas-shell__health {
+.canvas-shell__alerts {
   position: absolute;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   inset-inline: 1rem;
   inset-block-start: var(--canvas-preview-top);
 }

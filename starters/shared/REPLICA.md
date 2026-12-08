@@ -106,7 +106,9 @@ Save the initial preview route in the repository-root `.prototype` file and comm
 
 Use an app-owned route, including its query or hash when needed. The file stores no name, description, template selection or data-source setting.
 
-The Replica canvas reads this file before the prototype exists in Hub. On push, Hub imports the first valid start page from the exact commit unless Hub already has a setting. Hub accepts a regular file of at most 4 KiB, not a symbolic link; if the file is invalid, the canvas shows Hub's import error until you fix it or set the start page in Hub. Later pushes cannot replace Hub's value, even when explicitly cleared to `/`. Keep the file after publishing for local use and new branches.
+The Replica canvas reads this file before the prototype exists in Hub. After each successful push, Hub updates the start page from the file at that commit. Removing the file keeps the last imported start page. Hub accepts a regular file of at most 4 KiB, not a symbolic link; if the file is invalid, the canvas shows Hub's import error until you fix it or change the start page in Hub.
+
+Once someone changes the start page in Hub, including clearing it, Hub keeps that value and ignores the file on later pushes. Keep the file after publishing for local use and new branches.
 
 ## Improve guidance from review feedback
 

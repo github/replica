@@ -54,6 +54,7 @@ export async function findPrototypeDetail(
           name: true,
           description: true,
           startPage: true,
+          startPageSetAt: true,
           branchName: true,
           author: { select: { profile: { select: { login: true, name: true, provider: true } } } },
           currentBuildId: true,
@@ -273,6 +274,8 @@ export async function findPrototypeDetail(
           branchName: prototype.branchName,
           description: prototype.description,
           startPage: (prototype.startPage && trimPrototypeMetadata(prototype.startPage)) || "/",
+          // Until someone edits it in Hub, the start page follows the branch's `.prototype` file.
+          startPageImported: prototype.startPage !== null && prototype.startPageSetAt === null,
           authorLogin: author?.login ?? null,
           authorName: author?.name ?? null,
           authorProvider: author?.provider ?? null,

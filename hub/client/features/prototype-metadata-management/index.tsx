@@ -211,6 +211,11 @@ export function PrototypeMetadataManagement({
               aria-busy={saving}
             >
               <input type="hidden" name="_method" value="patch" />
+              <input
+                type="hidden"
+                name="prototype[start_page_was]"
+                value={selected.entry.startPage ?? ""}
+              />
 
               <FormControl id={`prototype-name-${selected.entry.id}`} fullWidth required>
                 <FormControl.Label>{data.nameLabel}</FormControl.Label>
@@ -240,7 +245,11 @@ export function PrototypeMetadataManagement({
                   placeholder="/"
                   disabled={saving}
                 />
-                <FormControl.Hint>{data.startPageHint}</FormControl.Hint>
+                <FormControl.Hint>
+                  {selected.entry.startPageImported
+                    ? data.startPageImportedHint
+                    : data.startPageHint}
+                </FormControl.Hint>
               </FormControl>
 
               <div className="prototype-metadata__dialog-actions">

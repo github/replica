@@ -1167,21 +1167,20 @@ describe("prototype start pages", () => {
     ["blank", ""],
     ["null", null],
   ])(
-    "owns a %s start page so later .prototype imports cannot replace it",
+    "takes over a .prototype start page only when a %s edit changes it",
     async (_kind, startPage) => {
       const server = await openServer()
       const member = await createMember()
       const { prototype, url } = await createPrototype(server.url, "prototype/owned-page")
-      await prisma.prototype.update({
-        where: { id: prototype.id },
-        data: { startPageImportError: "Could not import .prototype." },
-      })
+      const imported = {
+        startPage: "/settings",
+        startPageImportError: "Could not import .prototype.",
+      }
+      await prisma.prototype.update({ where: { id: prototype.id }, data: imported })
 
       expect((await patch(url, member.token, { name: "Renamed" })).status).toBe(200)
-      expect(await readPrototype(prototype.id)).toMatchObject({
-        startPageSetAt: null,
-        startPageImportError: "Could not import .prototype.",
-      })
+      expect((await patch(url, member.token, { startPage: " /settings " })).status).toBe(200)
+      expect(await readPrototype(prototype.id)).toMatchObject({ ...imported, startPageSetAt: null })
 
       expect((await patch(url, member.token, { startPage })).status).toBe(200)
       const cleared = await readPrototype(prototype.id)

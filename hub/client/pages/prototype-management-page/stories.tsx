@@ -59,6 +59,7 @@ const data: PrototypeManagementPageData = {
     startPageLabel: "Start page (optional)",
     startPageHint:
       "Paste a preview URL or route, including any query or fragment. Leave blank to start at /.",
+    startPageImportedHint: "From .prototype; editing here overrides it.",
     addLabel: "Add to Hub",
     editLabel: "Edit details",
     saveLabel: "Save details",
@@ -161,6 +162,31 @@ export const Retry: Story = {
 export const EditStartPage: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details: prototype/welcome" }))
+  },
+}
+
+export const StartPageImportFailed: Story = {
+  args: {
+    data: {
+      ...data,
+      management: {
+        ...data.management,
+        registered: data.management.registered.map((entry) =>
+          entry.id === "4"
+            ? {
+                ...entry,
+                startPage: "/settings",
+                startPageImported: true,
+                startPageImportError:
+                  'Could not import .prototype: use a JSON object with a local startPage route, such as {"startPage": "/settings"}. Fix the file and push a new commit, or set the start page here.',
+              }
+            : entry,
+        ),
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit details: prototype/settings" }))
   },
 }
 

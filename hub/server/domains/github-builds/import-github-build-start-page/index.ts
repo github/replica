@@ -4,16 +4,11 @@ import type { GitHubPrototypeFile } from "../../../integrations/github/create-gi
 import { findStartPageImportPrototype } from "../../../repositories/prototypes/find-start-page-import-prototype/index.ts"
 import { recordImportedStartPage } from "../../../repositories/prototypes/record-imported-start-page/index.ts"
 import { readPrototypeStartPage } from "../../../utils/read-prototype-start-page/index.ts"
+import { startPageImportErrors } from "./constants.ts"
 
-const correction = "Fix the file and push a new commit, or set the start page here."
-
-export const startPageImportErrors = {
-  notFile: `Could not import .prototype: use a regular file, not a symbolic link or directory. ${correction}`,
-  tooLarge: `Could not import .prototype: keep the file within 4 KiB. ${correction}`,
-  invalid: `Could not import .prototype: use a JSON object with a local startPage route, such as {"startPage": "/settings"}. ${correction}`,
-}
-
-function readResult(file: GitHubPrototypeFile): { startPage: string } | { error: string | null } {
+function readResult(
+  file: Exclude<GitHubPrototypeFile, { status: "unlistable" }>,
+): { startPage: string } | { error: string | null } {
   if (file.status === "absent") return { error: null }
   if (file.status === "not-file") return { error: startPageImportErrors.notFile }
   if (file.status === "too-large") return { error: startPageImportErrors.tooLarge }
@@ -22,9 +17,10 @@ function readResult(file: GitHubPrototypeFile): { startPage: string } | { error:
 }
 
 /**
- * Seeds a Prototype's start page from `.prototype` at its current Build's exact commit until Hub
- * saves one. A missing file clears an earlier import error; an invalid file records one. Returns
- * "skipped" when nothing changed.
+ * Follows `.prototype` at a Prototype's successful current Build's exact commit until someone edits
+ * the start page in Hub. A missing file keeps the last imported start page and clears an earlier
+ * import error; an invalid file records one. Returns "skipped" when nothing changed. Provider and
+ * database errors throw so the caller can retry.
  */
 export async function importGitHubBuildStartPage(
   {
@@ -35,10 +31,18 @@ export async function importGitHubBuildStartPage(
     client: Pick<ReturnType<typeof createGitHubActionsClient>, "readPrototypeFile">
   },
   build: { buildId: string; commitSha: string },
-): Promise<"skipped" | "imported" | "absent" | "invalid"> {
-  if (!(await findStartPageImportPrototype(database, build.buildId))) return "skipped"
-  const result = readResult(await client.readPrototypeFile(build.commitSha))
-  if (!(await recordImportedStartPage(database, build.buildId, result))) return "skipped"
+): Promise<"skipped" | "unlistable" | "imported" | "absent" | "invalid"> {
+  const prototype = await findStartPageImportPrototype(database, build.buildId)
+  if (!prototype) return "skipped"
+  const file = await client.readPrototypeFile(build.commitSha)
+  if (file.status === "unlistable") return "unlistable"
+  const result = readResult(file)
+  const recorded = await recordImportedStartPage(
+    database,
+    { prototypeId: prototype.id, buildId: build.buildId },
+    result,
+  )
+  if (!recorded) return "skipped"
   if ("startPage" in result) return "imported"
   return result.error ? "invalid" : "absent"
 }

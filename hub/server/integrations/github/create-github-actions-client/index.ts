@@ -3,6 +3,7 @@ import { z } from "zod"
 import { readBuildWorkflowPaths } from "../../../utils/read-build-workflow-paths/index.ts"
 import { createGitHubAppJwt } from "../create-github-app-jwt/index.ts"
 import { GitHubCommitLookupError, GitHubProviderRequestError } from "../errors.ts"
+import { blobSchema, maximumPrototypeFileBytes } from "./constants.ts"
 import type {
   GitHubActionsClientInput,
   GitHubActionsClientOptions,
@@ -95,13 +96,6 @@ const treeSchema = z.looseObject({
       }),
     )
     .max(2_000),
-})
-const maximumPrototypeFileBytes = 4_096
-const blobSchema = z.looseObject({
-  sha: z.string().regex(/^[0-9a-f]{40}$/),
-  encoding: z.literal("base64"),
-  size: z.number().int().nonnegative(),
-  content: z.string(),
 })
 
 function mapRun(run: z.infer<typeof runSchema>): GitHubWorkflowRun {
@@ -378,9 +372,7 @@ export function createGitHubActionsClient(
       }
       const authorization = await installationToken()
       const tree = await readTree(commitSha, authorization)
-      if (tree.status !== "ok") {
-        throw new Error("Cannot read .prototype: the repository root exceeds Hub's listing limits.")
-      }
+      if (tree.status !== "ok") return { status: "unlistable" }
       const entry = tree.entries.find((entry) => entry.path === ".prototype")
       if (!entry) return { status: "absent" }
       if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode)) {

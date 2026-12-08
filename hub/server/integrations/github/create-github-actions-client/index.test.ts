@@ -685,6 +685,25 @@ describe("createGitHubActionsClient", () => {
       expect(requests.some((path) => path.includes("/git/blobs/"))).toBe(false)
     })
 
+    it("reports a root beyond the listing limits without reading a blob", async () => {
+      const requests: string[] = []
+      const fetch = respond(
+        (url) => {
+          requests.push(url.pathname)
+          return new Response("{}", { status: 404 })
+        },
+        (url) =>
+          url.pathname === `/repositories/56/git/trees/${commitSha}`
+            ? Response.json({ truncated: true, tree: [] })
+            : undefined,
+      )
+
+      await expect(
+        createGitHubActionsClient(input, { fetch }).readPrototypeFile(commitSha),
+      ).resolves.toEqual({ status: "unlistable" })
+      expect(requests.some((path) => path.includes("/git/blobs/"))).toBe(false)
+    })
+
     it("rejects a blob over 4 KiB when the tree omits its size", async () => {
       const content = Buffer.alloc(4_097, " ")
       const { client } = prototypeRepository(

@@ -43,6 +43,7 @@ export function productManagementData(
       startPageLabel: "Start page (optional)",
       startPageHint:
         "Paste a preview URL or route, including any query or fragment. Leave blank to start at /.",
+      startPageImportedHint: "From .prototype; editing here overrides it.",
       addLabel: "Add to Hub",
       editLabel: "Edit details",
       saveLabel: "Save details",
@@ -76,6 +77,7 @@ export function productManagementData(
         name: prototype.name,
         description: prototype.description,
         startPage: prototype.startPage,
+        startPageImported: prototype.startPageImported,
         startPageImportError: prototype.startPageImportError,
         readOnly: !prototype.canEdit,
         path: `${base}/prototypes/${prototype.id}/registration`,
