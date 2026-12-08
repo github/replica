@@ -26,7 +26,7 @@ import { projectValidation, validateControls } from "../validate-controls/index.
 import { projectControlsStatus } from "../controls-status/index.mjs"
 import { improvementBatchResult } from "../improvement-batch-result/index.mjs"
 import { createLearningsHook, hasLearningsHubOrigin } from "../create-learnings-hook/index.mjs"
-import { gitShaPattern as COMMIT_PATTERN } from "../identity-patterns/index.mjs"
+import { gitShaPattern as COMMIT_PATTERN, uuidPattern } from "../identity-patterns/index.mjs"
 import type { CanvasContext } from "../create-canvas-context/index.mjs"
 import type { CanvasServer } from "../start-canvas-server/index.mjs"
 import type { MissingPrototypeServer } from "../start-missing-prototype-server/index.mjs"
@@ -140,23 +140,33 @@ const REPOSITORY_PATTERN = /^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/
 const BRANCH_PATTERN = /^[\p{L}\p{N}_][\p{L}\p{N}._/+=@-]{0,254}$/u
 
 class WorkflowStatusError extends Error {}
+// Messages are fixed text and never include Hub-supplied values.
+class HubStatusError extends Error {}
 
-export function projectHubStatus(status: unknown) {
+// Hub status carries no public UUIDs, so callers can pass a map that binds each numeric
+// repository and prototype ID, per Hub origin, to the first public ID accepted for it.
+export function projectHubStatus(status: unknown, publicIdBindings?: Map<string, string>) {
   if (!isRecord(status) || typeof status.state !== "string" || !HUB_STATES.has(status.state))
-    throw new Error("Hub returned an invalid status.")
+    throw new HubStatusError("Hub returned an invalid status.")
 
   const result: ProjectedHubStatus = { state: status.state }
   for (const field of ["repository", "branch", "commitSha"] as const) {
     if (status[field] != null) result[field] = statusText(status[field], field)
   }
   if (result.repository && !REPOSITORY_PATTERN.test(result.repository))
-    throw new Error("Hub returned an invalid repository.")
+    throw new HubStatusError("Hub returned an invalid repository.")
   if (result.branch && !/^\S+$/u.test(result.branch))
-    throw new Error("Hub returned an invalid branch.")
+    throw new HubStatusError("Hub returned an invalid branch.")
   if (result.commitSha && !COMMIT_PATTERN.test(result.commitSha))
-    throw new Error("Hub returned an invalid checkout commit.")
-  if (status.hubOrigin != null)
-    result.hubOrigin = normalizeHubOrigin(statusText(status.hubOrigin, "Hub origin", 2048))
+    throw new HubStatusError("Hub returned an invalid checkout commit.")
+  if (status.hubOrigin != null) {
+    const hubOrigin = statusText(status.hubOrigin, "Hub origin", 2048)
+    try {
+      result.hubOrigin = normalizeHubOrigin(hubOrigin)
+    } catch {
+      throw new HubStatusError("Hub returned an invalid Hub origin.")
+    }
+  }
   if (status.registrationReason != null)
     result.registrationReason = registrationReason(status.registrationReason)
   if (status.state !== "connected") {
@@ -174,41 +184,52 @@ export function projectHubStatus(status: unknown) {
 
   const prototype = status.prototype
   if (!isRecord(prototype) || !result.hubOrigin)
-    throw new Error("Hub returned an invalid prototype status.")
+    throw new HubStatusError("Hub returned an invalid prototype status.")
   const id = positiveInteger(prototype.id, "prototype ID")
   const repositoryId = positiveInteger(prototype.repositoryId, "repository ID")
   const branch = statusText(prototype.branch, "prototype branch")
-  if (!/^\S+$/u.test(branch)) throw new Error("Hub returned an invalid prototype branch.")
+  if (!/^\S+$/u.test(branch)) throw new HubStatusError("Hub returned an invalid prototype branch.")
   const { registered, canRegister, published } = prototype
   if (
     typeof registered !== "boolean" ||
     typeof canRegister !== "boolean" ||
     typeof published !== "boolean"
   )
-    throw new Error("Hub returned invalid prototype permissions or publication status.")
+    throw new HubStatusError("Hub returned invalid prototype permissions or publication status.")
   if (
     prototype.buildState !== null &&
     (typeof prototype.buildState !== "string" || !BUILD_STATES.has(prototype.buildState))
   )
-    throw new Error("Hub returned an invalid Build state.")
+    throw new HubStatusError("Hub returned an invalid Build state.")
   const versionCount = nonnegativeInteger(prototype.versionCount, "Build count")
-  if (!Object.hasOwn(prototype, "build")) throw new Error("Hub returned an invalid Build.")
+  if (!Object.hasOwn(prototype, "build")) throw new HubStatusError("Hub returned an invalid Build.")
   let build = null
+  let bindings: [string, string][] = []
   if (prototype.build != null) {
-    if (!isRecord(prototype.build)) throw new Error("Hub returned an invalid Build.")
+    if (!isRecord(prototype.build)) throw new HubStatusError("Hub returned an invalid Build.")
     const number = positiveInteger(prototype.build.number, "Build number")
     const commitSha = statusText(prototype.build.commitSha, "Build commit")
-    if (!COMMIT_PATTERN.test(commitSha)) throw new Error("Hub returned an invalid Build commit.")
-    const url = new URL(statusText(prototype.build.url, "Build URL", 2048))
-    if (
-      url.origin !== result.hubOrigin ||
-      url.pathname !== `/repositories/${repositoryId}/prototypes/${id}` ||
-      url.search !== `?build=${number}` ||
-      url.hash ||
-      url.username ||
-      url.password
-    )
-      throw new Error("Hub returned an invalid Build URL.")
+    if (!COMMIT_PATTERN.test(commitSha))
+      throw new HubStatusError("Hub returned an invalid Build commit.")
+    const { url, publicIds } = hubBuildUrl(prototype.build.url, result.hubOrigin, {
+      repositoryId,
+      id,
+      number,
+    })
+    if (publicIds && publicIdBindings) {
+      const origin = result.hubOrigin
+      const checks = [
+        ["repository", `${origin} repository id ${repositoryId}`, publicIds.repositoryId],
+        ["repository", `${origin} repository uuid ${publicIds.repositoryId}`, String(repositoryId)],
+        ["prototype", `${origin} prototype id ${id}`, publicIds.prototypeId],
+        ["prototype", `${origin} prototype uuid ${publicIds.prototypeId}`, String(id)],
+      ] as const
+      for (const [subject, key, value] of checks) {
+        if ((publicIdBindings.get(key) ?? value) !== value)
+          throw new HubStatusError(`Hub returned an invalid Build URL for a different ${subject}.`)
+      }
+      bindings = checks.map(([, key, value]) => [key, value])
+    }
     build = { number, commitSha, url: url.href }
   }
   result.prototype = {
@@ -227,13 +248,49 @@ export function projectHubStatus(status: unknown) {
         }
       : {}),
   }
+  for (const [key, value] of bindings) publicIdBindings?.set(key, value)
   return result
+}
+
+// Hub links Builds by public repository and prototype UUIDs while status fields carry
+// numeric canvas IDs. Older Hubs linked the numeric IDs directly.
+function hubBuildUrl(
+  value: unknown,
+  hubOrigin: string,
+  expected: { repositoryId: number; id: number; number: number },
+) {
+  const text = statusText(value, "Build URL", 2048)
+  if (!URL.canParse(text)) throw new HubStatusError("Hub returned an invalid Build URL.")
+  const url = new URL(text)
+  if (url.origin !== hubOrigin)
+    throw new HubStatusError("Hub returned an invalid Build URL that is not on the connected Hub.")
+  if (url.username || url.password || url.hash)
+    throw new HubStatusError(
+      "Hub returned an invalid Build URL that includes credentials or a fragment.",
+    )
+  const [, repositorySegment = "", prototypeSegment = ""] =
+    /^\/repositories\/([^/]+)\/prototypes\/([^/]+)$/.exec(url.pathname) ?? []
+  const publicRoute = uuidPattern.test(repositorySegment) && uuidPattern.test(prototypeSegment)
+  const legacyRoute =
+    repositorySegment === String(expected.repositoryId) && prototypeSegment === String(expected.id)
+  if (!publicRoute && !legacyRoute)
+    throw new HubStatusError("Hub returned an invalid Build URL that is not a Hub prototype page.")
+  if (url.search !== `?build=${expected.number}`)
+    throw new HubStatusError(
+      "Hub returned an invalid Build URL that does not open the latest Build.",
+    )
+  return {
+    url,
+    publicIds: publicRoute
+      ? { repositoryId: repositorySegment, prototypeId: prototypeSegment }
+      : null,
+  }
 }
 
 function registrationReason(value: unknown) {
   const reason = statusText(value, "registration reason", 128)
   if (!/^[a-z][a-z0-9_]{0,127}$/.test(reason))
-    throw new Error("Hub returned an invalid registration reason.")
+    throw new HubStatusError("Hub returned an invalid registration reason.")
   return reason
 }
 
@@ -416,19 +473,19 @@ function statusText(value: unknown, field: string, maxLength = 255) {
         character === "\u2029",
     )
   )
-    throw new Error(`Hub returned an invalid ${field}.`)
+    throw new HubStatusError(`Hub returned an invalid ${field}.`)
   return value
 }
 
 function nonnegativeInteger(value: unknown, field: string) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new Error(`Hub returned an invalid ${field}.`)
+    throw new HubStatusError(`Hub returned an invalid ${field}.`)
   return value
 }
 
 function positiveInteger(value: unknown, field: string) {
   const number = nonnegativeInteger(value, field)
-  if (number === 0) throw new Error(`Hub returned an invalid ${field}.`)
+  if (number === 0) throw new HubStatusError(`Hub returned an invalid ${field}.`)
   return number
 }
 
@@ -556,6 +613,7 @@ export async function registerPrototypeCanvas(
   const { createCanvas, CanvasError, joinSession } =
     sdk || (await import("@github/copilot-sdk/extension"))
   const servers = new Map<string, Entry>()
+  const hubPublicIds = new Map<string, string>()
   const devServers = createDevServerManager({ discover })
 
   const hooks = (await hasLearningsHubOrigin(process.cwd(), canvasOptions.hubOptions))
@@ -962,12 +1020,12 @@ export async function registerPrototypeCanvas(
                 ])
                 return {
                   ...projectPrototypeStatus(state),
-                  hubStatus: projectHubStatus(hubStatus),
+                  hubStatus: projectHubStatus(hubStatus, hubPublicIds),
                 }
               } catch (error) {
                 throw new CanvasError(
                   "refresh_failed",
-                  error instanceof WorkflowStatusError
+                  error instanceof WorkflowStatusError || error instanceof HubStatusError
                     ? error.message
                     : "Could not refresh prototype status. Check the canvas for details.",
                 )
