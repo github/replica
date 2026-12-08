@@ -44,14 +44,35 @@ type Props = {
   }
 }
 type Source = { identity: string; sourceId: string }
-type Selection = { identity?: string; sourceId?: string; anchor: ReviewAnchor }
+type CaptureResult = { source: Source | null; error: string }
+// One picking attempt owns one source capture; its note is saved only with that capture.
+type CaptureAttempt = {
+  identity: string
+  result: Promise<CaptureResult>
+  settled?: CaptureResult
+}
+type Selection = {
+  attempt: CaptureAttempt | null
+  pickIdentity?: string
+  capture?: CaptureResult
+  anchor: ReviewAnchor
+}
+
+// The branch at activation, at the pick, in a captured source and now must all agree.
+function selectionMatches(selection: Selection, identity: string | undefined) {
+  const source = selection.capture?.source
+  return (
+    identity !== undefined &&
+    selection.attempt?.identity === identity &&
+    selection.pickIdentity === identity &&
+    (!source || source.identity === identity)
+  )
+}
 
 export function ImprovementNotesPrototype({ canvas }: Props) {
   const [route, setRoute] = useState("")
   const [annotating, setAnnotating] = useState(false)
-  const [capturingSource, setCapturingSource] = useState(false)
   const [captureError, setCaptureError] = useState("")
-  const [selectedSource, setSelectedSource] = useState<Source | null>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [draft, setDraft] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -69,11 +90,13 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   })
   const notes = saved.state?.notes ?? []
   const captureGeneration = useRef(0)
+  const captureAttempt = useRef<CaptureAttempt | null>(null)
+  const currentIdentity = useRef(saved.state?.identity)
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
   const notesToggleRef = useRef<HTMLButtonElement>(null)
   const closeNotesRef = useRef<(() => void) | null>(null)
-  const selectionChanged = selection !== null && selection.identity !== saved.state?.identity
+  const selectionChanged = selection !== null && !selectionMatches(selection, saved.state?.identity)
   const composerOpen = selection !== null && !discarding && saved.state !== null
   const notesCount = notes.filter((note) => note.status !== "resolved").length
   const routeError =
@@ -89,33 +112,45 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     syncErrorKind === "branch-undiscovered" || syncErrorKind === "local-only"
       ? null
       : saved.state?.syncError
-  const composerError = [saved.error, captureError].filter(Boolean).join(" ")
-  const reviewError = [saved.error || syncError, captureError].filter(Boolean).join(" ")
+  // A changed branch replaces the local-only capture notice; that note can't be saved here.
+  const activeCaptureError = selection
+    ? selectionChanged
+      ? ""
+      : (selection.capture?.error ?? "")
+    : captureError
+  const composerError = [saved.error, activeCaptureError].filter(Boolean).join(" ")
+  const reviewError = [saved.error || syncError, activeCaptureError].filter(Boolean).join(" ")
   const interruptedCount = saved.state?.interruptedNoteIds?.length ?? 0
   // The sidebar's Resume notice replaces the interrupted batch's sync message there.
   const sidebarError = interruptedCount
-    ? [saved.error, captureError].filter(Boolean).join(" ")
+    ? [saved.error, activeCaptureError].filter(Boolean).join(" ")
     : reviewError
   const showDetachedError = useReviewError(active && !composerOpen && !panelOpen && reviewError)
 
   useLayoutEffect(() => {
-    onInteractionChange?.(capturingSource || annotating || selection !== null || threadInteraction)
-  }, [onInteractionChange, capturingSource, annotating, selection, threadInteraction])
+    currentIdentity.current = saved.state?.identity
+  }, [saved.state?.identity])
+
+  useLayoutEffect(() => {
+    onInteractionChange?.(annotating || selection !== null || threadInteraction)
+  }, [onInteractionChange, annotating, selection, threadInteraction])
 
   const receiveSelection = useCallback(
     (anchor: ReviewAnchor) => {
+      const attempt = captureAttempt.current
       setSelection({
-        identity: selectedSource?.identity ?? saved.state?.identity,
-        sourceId: selectedSource?.sourceId,
+        attempt,
+        pickIdentity: saved.state?.identity,
+        capture: attempt?.settled,
         anchor,
       })
       setDraft("")
     },
-    [saved.state?.identity, selectedSource],
+    [saved.state?.identity],
   )
   const cancelPreviewSelection = useCallback((restoreFocus = true) => {
     captureGeneration.current++
-    setCapturingSource(false)
+    captureAttempt.current = null
     setCaptureError("")
     if (restoreFocus && annotateRef.current?.getAttribute("aria-pressed") === "true")
       annotateRef.current.focus()
@@ -134,7 +169,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       selection === null &&
       !discarding &&
       !threadInteraction,
-    annotating: annotating && !capturingSource,
+    annotating,
     composing: selection !== null,
     onSelect: receiveSelection,
     onRoute: setRoute,
@@ -177,25 +212,30 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       document.querySelector('[role="dialog"], dialog[open], [role="menu"]')
     )
       return false
-    if (annotating || capturingSource) cancelPreviewSelection(false)
-    else void beginSelection()
+    if (annotating) cancelPreviewSelection(false)
+    else beginSelection()
     return true
   }
 
-  async function beginSelection() {
-    if (canvas.selectionDisabled) return
+  function beginSelection() {
+    const identity = saved.state?.identity
+    if (canvas.selectionDisabled || identity === undefined) return
     canvas.onOpenNotes()
     const generation = ++captureGeneration.current
-    setCapturingSource(true)
+    // Picking starts now; the source snapshot for this attempt finishes in the background.
+    const attempt: CaptureAttempt = { identity, result: saved.capture() }
+    captureAttempt.current = attempt
     setCaptureError("")
-    const { source, error } = await saved.capture()
-    if (generation !== captureGeneration.current) return
-    setSelectedSource(source)
-    setCaptureError(error)
-    setCapturingSource(false)
     setAnnotating(true)
     setPanelOpen(false)
     setMessage(copy.selectHint)
+    void attempt.result.then((settled) => {
+      attempt.settled = settled
+      setSelection((previous) =>
+        previous?.attempt === attempt ? { ...previous, capture: settled } : previous,
+      )
+      if (generation === captureGeneration.current) setCaptureError(settled.error)
+    })
   }
 
   function closeComposer() {
@@ -210,15 +250,29 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
 
   async function save(fixNow = false) {
     if (!selection || !draft.trim() || submitting || selectionChanged) return
-    const input = {
-      identity: selection.identity,
-      sourceId: selection.sourceId,
-      body: draft.trim(),
-      anchor: selection.anchor,
-    }
+    const picked = selection
+    const body = draft.trim()
     setSubmitting(true)
     let stored: boolean
     try {
+      const capture = picked.capture ?? (await picked.attempt?.result)
+      const checked = { ...picked, capture }
+      // The composer shows the branch change once this attempt's capture renders.
+      if (!capture || !selectionMatches(checked, currentIdentity.current)) return
+      // Show a capture failure before saving locally; the next Save is the informed choice.
+      if (!picked.capture && !capture.source && capture.error) return
+      let identity = currentIdentity.current
+      if (!capture.source) {
+        // No source pins this note to a branch, so confirm the checkout before a local-only write.
+        identity = await saved.confirmIdentity()
+        if (!selectionMatches(checked, identity)) return
+      }
+      const input = {
+        identity,
+        sourceId: capture.source?.sourceId,
+        body,
+        anchor: picked.anchor,
+      }
       stored = fixNow
         ? (await saved.createAndFix(input)).changed
         : await saved.change("create", input)
@@ -231,7 +285,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     if (fixNow) {
       setPanelOpen(false)
       cancelPreviewSelection()
-    } else void beginSelection()
+    } else beginSelection()
     setMessage(copy.saved)
   }
 
@@ -256,11 +310,11 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
                 aria-label={copy.annotate}
                 aria-keyshortcuts="S"
                 leadingVisual={<CrosshairsIcon />}
-                aria-pressed={annotating || capturingSource}
+                aria-pressed={annotating}
                 disabled={canvas.selectionDisabled || !preview.ready || !saved.state}
                 onClick={() => {
-                  if (annotating || capturingSource) cancelPreviewSelection()
-                  else void beginSelection()
+                  if (annotating) cancelPreviewSelection()
+                  else beginSelection()
                 }}
               >
                 <span className="canvas-toolbar-button-label">{copy.annotate}</span>
@@ -390,6 +444,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
           title={copy.add}
           closeLabel={copy.closeComposer}
           returnFocusRef={annotateRef}
+          closeDisabled={submitting}
           onClose={closeComposer}
           className="improvement-demo__composer"
         >

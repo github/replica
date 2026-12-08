@@ -375,6 +375,20 @@ export function useSavedNotes(
     }
   }
 
+  // Reads the checkout's branch now instead of trusting the last poll; undefined if unconfirmed.
+  async function confirmIdentity() {
+    if (!token) return undefined
+    generation.current++
+    try {
+      const value = await request<SavedNotes>("/api/improvement-notes", token)
+      accept(value)
+      return value.identity
+    } catch (problem) {
+      if (mounted.current) setError(problem instanceof Error ? problem.message : String(problem))
+      return undefined
+    }
+  }
+
   return {
     state,
     error: error || refreshErrors.read || refreshErrors.sync,
@@ -383,5 +397,6 @@ export function useSavedNotes(
     createAndFix,
     resume,
     capture,
+    confirmIdentity,
   }
 }
