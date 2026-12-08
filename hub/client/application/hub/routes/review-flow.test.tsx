@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { deferred } from "@/test/deferred"
@@ -379,6 +379,69 @@ describe("Hub prototype review flow", () => {
     await router.go(-1)
     expect(await screen.findByRole("button", { name: "Mark as unread: mona" })).toBeVisible()
   })
+
+  it("finishes marking an Inbox message read and clears the dot after its conversation closes at once", async () => {
+    const { api, root, path, repository, prototype } = reviewFixture()
+    const activity = {
+      id: 7,
+      version: 1,
+      actor: root.author,
+      kind: "mention",
+      excerpt: root.body,
+      createdAt: root.createdAt,
+      read: false,
+      repository: repository.nameWithOwner,
+      prototype: prototype.name,
+      path: `${path}?build=3&comment=1&message=1&notification=7`,
+      updatePath: "/api/notifications/7",
+      target: { prototypeId: prototype.id, threadId: root.id, commentId: root.id },
+    }
+    const { promise: noticeBlocked, resolve: releaseNotice } = deferred()
+    onTestFinished(() => releaseNotice())
+    const markRead = vi.fn()
+    const [workspace, ...session] = authenticatedWorkspace([repository], {
+      reviewInboxAvailable: true,
+      scopeRepositoryPermissions: true,
+    })
+    api.use(
+      ...session,
+      http.get("/api/workspace", async (request) =>
+        Response.json({
+          ...((await (await workspace!.respond(request)).json()) as object),
+          inboxHasUnread: !activity.read,
+        }),
+      ),
+      http.get(activity.updatePath, async () => {
+        await noticeBlocked
+        return Response.json(activity)
+      }),
+      http.patch(activity.updatePath, async ({ request }) => {
+        markRead(await request.json())
+        activity.read = true
+        activity.version += 1
+        return Response.json({ read: true, version: activity.version })
+      }),
+    )
+    const dot = { name: "Inbox, unread notifications" }
+    const router = await renderHubFlow(api, `${path}?build=3`)
+    await act(() => router.navigate(activity.path))
+    const conversation = await screen.findByRole("dialog", { name: "Conversation" })
+    expect(screen.getByRole("link", dot)).toBeVisible()
+    await waitFor(() =>
+      expect([...api.pending].map(({ url }) => new URL(url).pathname)).toContain(
+        activity.updatePath,
+      ),
+    )
+
+    fireEvent.click(within(conversation).getByRole("button", { name: "Back to comments" }))
+    expect(conversation).not.toBeInTheDocument()
+    releaseNotice()
+    await router.settle()
+
+    expect(markRead).toHaveBeenCalledExactlyOnceWith({ notification: { read: true, version: 1 } })
+    expect(screen.queryByRole("link", dot)).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Inbox" })).toBeVisible()
+  }, 15_000)
 
   it("restores shared review filters through back navigation without discarding the open reply draft", async () => {
     const { api, path, read } = reviewFixture()

@@ -29,5 +29,6 @@ describe("changesOnlyReviewQuery()", () => {
     expect(changes("?comment=1", "?comment=1")).toBe(false)
     expect(changes("?comment=1", "?comment=2&notification=5&message=2")).toBe(false)
     expect(changes("?comment=1&notification=4", "?comment=2&notification=5")).toBe(false)
+    expect(changes("?notification=4&notification=4", "?notification=4&notification=5")).toBe(false)
   })
 })

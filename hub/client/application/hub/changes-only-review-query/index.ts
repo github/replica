@@ -7,8 +7,12 @@ import { reviewQuerySchema } from "../contracts"
  */
 export function changesOnlyReviewQuery(currentUrl: URL, nextUrl: URL): boolean {
   if (currentUrl.pathname !== nextUrl.pathname || currentUrl.search === nextUrl.search) return false
-  const notification = nextUrl.searchParams.get("notification")
-  if (notification !== null && notification !== currentUrl.searchParams.get("notification"))
+  // The screen reads the last repeated value, so compare every value rather than the first.
+  const notifications = nextUrl.searchParams.getAll("notification")
+  if (
+    notifications.length > 0 &&
+    notifications.join("&") !== currentUrl.searchParams.getAll("notification").join("&")
+  )
     return false
   return withoutReviewQuery(currentUrl) === withoutReviewQuery(nextUrl)
 }
