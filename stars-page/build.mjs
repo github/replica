@@ -59,13 +59,13 @@ await writeFile(join(outputDir, "index.html"), `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="refresh" content="0; url=/replica/stars/">
-  <link rel="canonical" href="/replica/stars/">
+  <meta http-equiv="refresh" content="0; url=stars/">
+  <link rel="canonical" href="stars/">
   <title>Replica stars</title>
 </head>
 <body>
-  <p>Opening <a href="/replica/stars/">Replica stars</a>…</p>
-  <script>location.replace("/replica/stars/");</script>
+  <p>Opening <a href="stars/">Replica stars</a>…</p>
+  <script>location.replace("stars/");</script>
 </body>
 </html>
 `);
