@@ -17,7 +17,6 @@ Keep shared rules in root guides and project-specific rules in the affected proj
 
 - Follow existing patterns and implement one complete user flow at a time.
 - For Hub or canvas UI changes, story maintenance, and their PRs, follow the [Storybook coverage, cleanup, and screenshot requirements](hub/docs/storybook.md#ui-changes-and-pull-request-evidence).
-- Omit validation sections, checklists, and routine test/CI summaries from PR descriptions. Mention only known verification gaps that affect the change, not disclaimers about drafting the description.
 
 Follow the [commit and PR conventions](CONTRIBUTING.md#commits-and-pull-requests) and the repository's PR template. These are contributor and agent conventions, not CI-enforced title rules.
 
