@@ -1018,13 +1018,16 @@ export async function registerPrototypeCanvas(
               const entry = requireOpenPrototypeEntry(ctx.instanceId)
 
               try {
-                const [state, hubStatus] = await Promise.all([
+                // Settle both reads so a failed refresh never leaves Git running in the checkout.
+                const [state, hubStatus] = await Promise.allSettled([
                   refreshPrototypeStatus(await currentCanvasContext(entry.context)),
                   entry.prototype.getHubStatus(),
                 ])
+                if (state.status === "rejected") throw state.reason
+                if (hubStatus.status === "rejected") throw hubStatus.reason
                 return {
-                  ...projectPrototypeStatus(state),
-                  hubStatus: projectHubStatus(hubStatus, hubPublicIds),
+                  ...projectPrototypeStatus(state.value),
+                  hubStatus: projectHubStatus(hubStatus.value, hubPublicIds),
                 }
               } catch (error) {
                 throw new CanvasError(

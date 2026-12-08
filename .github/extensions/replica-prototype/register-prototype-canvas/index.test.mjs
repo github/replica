@@ -1929,6 +1929,129 @@ describe("registerPrototypeCanvas()", () => {
     })
   })
 
+  it("refresh_status waits for its Hub status read before reporting a failed refresh", async () => {
+    await withContext(async (context) => {
+      const ghVariables = [
+        "PATH",
+        "GH_CONFIG_DIR",
+        "GH_HOST",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+        "GH_NO_UPDATE_NOTIFIER",
+      ]
+      const originalEnvironment = ghVariables.map((name) => [name, process.env[name]])
+      let holdHub = false
+      let releaseHub
+      let hubRequested
+      const hubWaiting = new Promise((resolve) => {
+        hubRequested = resolve
+      })
+      const hub = createServer(async (request, response) => {
+        if (holdHub && request.url.startsWith("/api/canvas/prototype?")) {
+          hubRequested()
+          await new Promise((resolve) => {
+            releaseHub = resolve
+          })
+        }
+        response.statusCode = 404
+        response.setHeader("X-Replica-Canvas-Version", "1")
+        response.setHeader("Content-Type", "application/json")
+        response.end(JSON.stringify({ error: "Not found" }))
+      })
+      let canvas
+      const ctx = {
+        instanceId: "settled-refresh",
+        sessionId: "test-session",
+        session: { workingDirectory: context.repositoryPath },
+        input: {
+          prototypeUrl: context.normalizedUrl,
+          repository: context.target.repository,
+          branch: context.target.branch,
+        },
+      }
+      try {
+        execFileSync("git", ["remote", "add", "origin", "https://github.com/github/replica.git"], {
+          cwd: context.repositoryPath,
+        })
+        await writeFile(path.join(context.repositoryPath, "gh"), "#!/bin/sh\nexit 1\n", {
+          mode: 0o755,
+        })
+        // Windows only resolves gh.com or gh.exe; this placeholder cannot start.
+        await writeFile(path.join(context.repositoryPath, "gh.exe"), "")
+        const ghConfig = path.join(context.sessionWorkspacePath, "gh-config")
+        await mkdir(ghConfig, { recursive: true })
+        for (const name of ghVariables) delete process.env[name]
+        process.env.GH_CONFIG_DIR = ghConfig
+        process.env.GH_NO_UPDATE_NOTIFIER = "1"
+        process.env.PATH = [context.repositoryPath, originalEnvironment[0][1]]
+          .filter(Boolean)
+          .join(path.delimiter)
+        await new Promise((resolve) => hub.listen(0, "127.0.0.1", resolve))
+        const origin = `http://127.0.0.1:${hub.address().port}`
+        const directory = path.join(context.sessionWorkspacePath, "hub-credentials")
+        const key = createHash("sha256").update(`${origin}\ngithub/replica`).digest("hex")
+        await createPrivateStore(directory).write(`${key}.json`, {
+          origin,
+          repository: "github/replica",
+          token: "test-credential",
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          connectionId: 1,
+        })
+        await createHubOriginStore({ directory }).save("github/replica", origin)
+        canvas = await register(context, [], undefined, {
+          hubOptions: {
+            directory,
+            runCommand: async () => ({ ok: false, error: "Offline discovery fixture" }),
+          },
+        })
+        await canvas.open(ctx)
+        await requestPublish(context, {
+          async send() {
+            return "message-1"
+          },
+        })
+        const malformed = await readState(context)
+        malformed.publishRequest.state = "not-a-state"
+        await writeState(context, malformed)
+        const refresh = canvas.actions.find((action) => action.name === "refresh_status")
+
+        holdHub = true
+        let settled = false
+        const outcome = refresh.handler(ctx).then(
+          () => null,
+          (error) => error,
+        )
+        void outcome.then(() => {
+          settled = true
+        })
+        await hubWaiting
+        // The local state check fails well within this window; the action must still wait for Hub.
+        await new Promise((resolve) => setTimeout(resolve, 1_000))
+        assert.equal(settled, false)
+        releaseHub()
+        const error = await outcome
+        assert.equal(error?.code, "refresh_failed")
+        assert.equal(
+          error.message,
+          "Could not refresh prototype status. Check the canvas for details.",
+        )
+      } finally {
+        releaseHub?.()
+        try {
+          if (canvas) await canvas.onClose(ctx)
+        } finally {
+          if (hub.listening) await new Promise((resolve) => hub.close(resolve))
+          for (const [name, value] of originalEnvironment) {
+            if (value === undefined) delete process.env[name]
+            else process.env[name] = value
+          }
+        }
+      }
+    })
+  })
+
   it("refresh_status accepts Hub public Build links and explains rejected links safely", async () => {
     await withContext(async (context) => {
       const ghVariables = [
