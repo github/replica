@@ -16,7 +16,6 @@ Keep shared rules in root guides and project-specific rules in the affected proj
 ## Working rules
 
 - Follow existing patterns and implement one complete user flow at a time.
-- Update the canonical guide when its behavior or rules change.
 - For Hub or canvas UI changes, story maintenance, and their PRs, follow the [Storybook coverage, cleanup, and screenshot requirements](hub/docs/storybook.md#ui-changes-and-pull-request-evidence).
 - Use conventional commit style for commits and PR titles, such as `fix(hub): retain prototype history`.
 - Write PR descriptions as short, simple English paragraphs for first-time readers. Include accurate Mermaid diagrams when they clarify the proposal; use before/after diagrams when helpful.
