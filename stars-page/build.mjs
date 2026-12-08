@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dailyTotals, pacificBaseline, pacificDate, utcDate } from "./stars.mjs";
 
-const repo = process.env.STARS_REPO ?? "github/replica";
+const repo = "github/replica";
 const outputDir = process.argv[2] ?? "_site";
 const sourceDir = dirname(fileURLToPath(import.meta.url));
 const pagesBaseUrl = new URL(process.env.STARS_PAGES_BASE_URL ?? "https://github.github.com/replica/");

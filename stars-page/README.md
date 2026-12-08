@@ -2,7 +2,7 @@
 
 A full-screen page that shows the current star count for this repository and its history. It's built for an always-on office screen. It is published at `/replica/stars/`; `/replica/` redirects there.
 
-Each deployment shows one repository. The page uses the repository recorded in `stars.json` for both the chart and the live count.
+The build targets `github/replica`. The page uses the repository recorded in `stars.json` for both the chart and the live count.
 
 ## How it stays current
 
