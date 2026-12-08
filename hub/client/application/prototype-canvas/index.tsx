@@ -313,7 +313,6 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
             : copy.feedbackReviewDeliveryUnknown,
         ),
       })
-      await hub.refresh()
     } finally {
       feedbackInFlight.current = false
       setImprovingContext(false)

@@ -64,6 +64,7 @@ async function sendReview(
   if (!(await hub.connectionKey(target.repository)))
     throw failure(401, "Connect to Hub before requesting a feedback review.")
   async function verify() {
+    await verifyCurrent?.()
     const checkout = await hub.checkout()
     if (
       hub.origin !== target.hubOrigin ||
@@ -72,7 +73,6 @@ async function sendReview(
       (await hub.connectionKey(target.repository)) !== connectionId
     )
       throw failure(409, "Hub or checkout changed. Refresh before requesting a feedback review.")
-    await verifyCurrent?.()
   }
   await verify()
   const catalog = await session.rpc?.skills?.list?.()
@@ -99,7 +99,6 @@ async function sendReview(
     interactive: true,
     expectedTarget: { repository: target.repository, branch: target.branch },
     connectionScope: { identity: connectionId },
-    beforeDispatch: verify,
   })
   if (
     typeof authorization.repository !== "string" ||

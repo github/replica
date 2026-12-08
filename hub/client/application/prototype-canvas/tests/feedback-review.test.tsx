@@ -131,6 +131,7 @@ describe("App() feedback review", () => {
     const { reviews, canvasFetch } = feedbackFixture(readerHub, review)
     const view = render(<App config={config} />)
     await settleHub(canvasFetch)
+    const settledCalls = canvasFetch.mock.calls.length
     const item = improveContextItem()
     if (!item) throw new Error("Expected Improve context for a repository reader.")
 
@@ -147,6 +148,13 @@ describe("App() feedback review", () => {
       ).toBe(false),
     )
     await act(() => Promise.resolve())
+    expect(
+      canvasFetch.mock.calls
+        .slice(settledCalls)
+        .filter(
+          ([path, options]) => path === "/api/hub/status" && (options?.method ?? "GET") === "GET",
+        ),
+    ).toEqual([])
     expect(reviews).toHaveLength(1)
     const retry = improveContextItem()
     if (!retry) throw new Error("Expected the action to remain available after failure.")

@@ -240,6 +240,32 @@ describe("requestFeedbackReview()", () => {
       assert.deepEqual(test.sent, [])
     })
 
+  it("does not send if the connection changes during the verification after authorization", async () => {
+    const test = fixture()
+    const authorize = test.hub.request
+    let authorized = false
+    test.hub.request = async (...args) => {
+      const result = await authorize(...args)
+      authorized = true
+      return result
+    }
+
+    await assert.rejects(
+      test.request({
+        verifyCurrent: async () => {
+          if (!authorized) return
+          authorized = false
+          await new Promise((resolve) => queueMicrotask(resolve))
+          test.current.reviewConnectionId = "another-connection"
+        },
+      }),
+      { statusCode: 409 },
+    )
+
+    assert.equal(test.current.reviewConnectionId, "another-connection")
+    assert.deepEqual(test.sent, [])
+  })
+
   for (const scope of ["session ID", "workspace path"])
     it(`coalesces matching reviews across preview state files by ${scope} and rejects conflicting targets`, async () => {
       const context = {
