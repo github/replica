@@ -20,7 +20,7 @@ Review search and participant filters use `commentSearch` and `commentParticipan
 - `commentUnread`
 - `commentMine`
 
-Closing a conversation removes `comment`; browser back/forward restores the selection and filters.
+Closing a conversation removes `comment`; browser back/forward restores the selection and filters. Changing only these review parameters, `comment`, `message` or a removed `notification`, on the same page does not reload the workspace or prototype, so a conversation opens and closes without waiting for Hub. A newly added `notification` still reloads, because opening from the Inbox rechecks review access.
 
 Repository pages, Hub settings and Public sharing use one [workspace navigation definition](../client/application/hub/view-models/workspace-navigation/index.ts) for labels, ordering, destinations and visibility. Repository navigation adds its repository-specific links without redefining Hub settings. Current settings permissions, hidden Welcome state and the Inbox unread indicator come from the workspace response.
 

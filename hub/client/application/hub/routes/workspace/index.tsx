@@ -10,6 +10,7 @@ import {
 } from "react-router"
 import type { ShouldRevalidateFunctionArgs } from "react-router"
 
+import { changesOnlyReviewQuery } from "@application/hub/changes-only-review-query"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import { noRepositoryAccessLocation } from "@application/hub/no-repository-access-location"
 import { readWorkspaceRepositoryId } from "@application/hub/read-workspace-repository-id"
@@ -96,8 +97,11 @@ export async function clientLoader({
 export function shouldRevalidate({
   currentUrl,
   nextUrl,
+  formMethod,
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
+  // Comment selection and filters are browser state on the same page, not a navigation.
+  if (!formMethod && changesOnlyReviewQuery(currentUrl, nextUrl)) return false
   // A different tab can change the session or its readable repositories without a Router action.
   return (
     defaultShouldRevalidate ||
