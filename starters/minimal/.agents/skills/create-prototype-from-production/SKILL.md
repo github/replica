@@ -88,7 +88,7 @@ configuration. Propose lasting guidance only as drafts in
 | "Canvas is not in my tool list, so it is missing"             | Run the canvas capability lookup before concluding anything.                   |
 | "No answer, so I can't treat it as approval"                  | Unanswered means the defaults, including yes to the local go-ahead.            |
 | "Capture every filter option / every FAQ open"                | One screenshot per kind of state, at most 8 per representative.                |
-| "Each page looks a bit different, so it is its own family"    | Compare section types in order. More families than half the pages is too fine. |
+| "Each page looks a bit different, so it is its own family"    | Compare section types in order. |
 | "Inner layouts are simplified; I'll note it in differences"   | A representative missing a section, layout or image is a defect. Fix it first. |
 | "One generic renderer can serve every family"                 | One composition per family, passing the representative gate.                   |
 | "This file is huge, shrink or skip it"                        | Keep originals to 25 MiB. Above, ask once; no answer means a 25 MiB copy.      |

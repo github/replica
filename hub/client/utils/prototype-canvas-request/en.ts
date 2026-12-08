@@ -32,7 +32,6 @@ export const requestCopy = {
     ["/api/hub/origin", "Could not save the selected Hub URL."],
     ["/api/hub/discovery", "Could not read the repository's Hub configuration."],
     ["/api/hub/metadata", "Could not save prototype details in Hub."],
-    ["/api/hub/feedback-review", "Could not request a feedback review in Copilot."],
     ["/api/hub/comments", "Could not load comments."],
     ["/api/hub/mention-candidates", "Could not load people to mention."],
     ["/api/hub/share-links/context", "Could not load sharing permissions and Build details."],
