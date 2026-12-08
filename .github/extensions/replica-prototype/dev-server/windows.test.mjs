@@ -49,6 +49,22 @@ async function createCheckout(t, command) {
   return checkout
 }
 
+// Bounds a wait so a regression fails with a clear message instead of hanging the suite.
+function within(promise, message, timeout = 30_000) {
+  return Promise.race([
+    promise,
+    delay(timeout, undefined, { ref: false }).then(() => assert.fail(message)),
+  ])
+}
+
+async function waitForFile(file) {
+  const deadline = Date.now() + 30_000
+  while ((await readFile(file).catch(() => undefined)) === undefined) {
+    if (Date.now() > deadline) assert.fail(`${path.basename(file)} was not written`)
+    await delay(20)
+  }
+}
+
 async function readPids(checkout) {
   const pids = []
   for (const name of ["router.json", "server.json"]) {
@@ -135,24 +151,56 @@ it(
   { skip: process.platform !== "win32" },
   async (t) => {
     const checkout = await createCheckout(t, "react-router dev")
-    const manager = createManager()
+    // The real helper waits at this gate before it creates its job or starts the script, so the
+    // panel closes in a known startup phase.
+    const gate = path.join(checkout, "gate")
+    const quoted = `'${gate.replaceAll("'", "''")}'`
+    let child
+    const manager = createDevServerManager({
+      store: { lock: (_key, callback) => callback() },
+      launch(command, args, options) {
+        const helper = Buffer.from(args.at(-1), "base64").toString("utf16le")
+        const gated = [
+          `[IO.File]::WriteAllText(${quoted} + '.waiting', '')`,
+          `while (-not [IO.File]::Exists(${quoted})) { Start-Sleep -Milliseconds 20 }`,
+          `[IO.File]::WriteAllText(${quoted} + '.passed', '')`,
+          helper,
+        ].join("\n")
+        child = spawn(
+          command,
+          [...args.slice(0, -1), Buffer.from(gated, "utf16le").toString("base64")],
+          options,
+        )
+        return child
+      },
+    })
     t.after(() => manager.close())
     const server = await manager.acquire(checkout)
     const { scripts } = await server.describe()
     const started = server.start(scripts[0].id)
     started.catch(() => {})
-    // Wait until the helper exists but has not yet reported starting the script.
-    const deadline = Date.now() + 10_000
-    while (!/Starting/.test((await server.status()).message ?? "") && Date.now() < deadline)
-      await delay(10)
-    const closing = Date.now()
-    await server.release()
-    await assert.rejects(started, /The prototype panel was closed/)
-    // The helper is ended directly rather than after its graceful shutdown window.
-    assert.ok(Date.now() - closing < 4000)
-    await delay(2000)
-    // The script never ran, or the job ended everything it started.
-    await waitUntilStopped(await readPids(checkout))
+    await Promise.race([
+      waitForFile(`${gate}.waiting`),
+      started.then(
+        () => assert.fail("start() resolved before the helper reached its gate"),
+        (error) =>
+          assert.fail(`start() failed before the helper reached its gate: ${error.message}`),
+      ),
+    ])
+    // Release kills the helper synchronously, before the gate opens. Without that, the graceful
+    // stop would leave the helper alive long enough to pass the gate.
+    const releasing = server.release()
+    await writeFile(gate, "")
+    await within(releasing, "Releasing the panel did not finish")
+    await within(
+      assert.rejects(started, /The prototype panel was closed/),
+      "start() did not settle after the panel closed",
+    )
+    if (child.exitCode === null && child.signalCode === null)
+      await within(once(child, "exit"), "The helper did not exit after the panel closed")
+    assert.equal(child.signalCode, "SIGTERM")
+    await assert.rejects(readFile(`${gate}.passed`), { code: "ENOENT" })
+    assert.deepEqual(await readPids(checkout), [])
   },
 )
 
