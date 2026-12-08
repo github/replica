@@ -1,18 +1,8 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react"
 
-export function useCanvasReviewUpdates({
-  enabled,
-  scope,
-  token,
-  refresh,
-  deny,
-}: {
-  enabled: boolean
-  scope: string | null
-  token: string
-  refresh: (localOnly: boolean) => void
-  deny: () => void
-}) {
+import type { Props } from "./types"
+
+export function useCanvasReviewUpdates({ enabled, scope, token, refresh, deny }: Props) {
   const onRefresh = useEffectEvent(refresh)
   const onDenied = useEffectEvent(deny)
   const current = useRef({ enabled, scope })

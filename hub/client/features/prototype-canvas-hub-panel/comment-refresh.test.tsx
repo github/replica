@@ -275,6 +275,90 @@ describe("PrototypeCanvasHubPanel() comment refresh", () => {
     view.unmount()
   })
 
+  it("keeps denied reviews stopped across a temporary status outage", async () => {
+    vi.useFakeTimers()
+    const streams: ReturnType<typeof createReviewEventStream>[] = []
+    let reads = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockImplementation((input) => {
+        if (typeof input === "string" && input.startsWith("/api/hub/events")) {
+          const stream = createReviewEventStream()
+          streams.push(stream)
+          return Promise.resolve(stream.response)
+        }
+        reads += 1
+        return Promise.resolve(
+          Response.json({ comments: [octocatRootComment], hasMore: false, nextCursor: null }),
+        )
+      }),
+    )
+    const status = { ...publicationHub, state: "connected" as const, prototype: importedPrototype }
+    const view = renderPrototypeCanvasHubPanel({ status, open: false })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await act(() => streams[0]!.send("denied"))
+    view.rerender({
+      status: {
+        state: "unavailable",
+        repository: status.repository,
+        branch: status.branch,
+        hubOrigin: status.hubOrigin,
+        message: "Temporary outage",
+      },
+    })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    view.rerender({ status })
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(reads).toBe(1)
+    expect(streams).toHaveLength(1)
+    view.unmount()
+  })
+
+  it("ignores an earlier visit's mutation denial after switching away and back", async () => {
+    vi.useFakeTimers()
+    let finishSave: ((response: Response) => void) | undefined
+    const initial = {
+      ...octocatRootComment,
+      viewerLastSeenActivityVersion: octocatRootComment.activityVersion,
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockImplementation((input, options) => {
+        if (typeof input === "string" && input.startsWith("/api/hub/events"))
+          return Promise.resolve(createReviewEventStream().response)
+        if (input === "/api/hub/comments/1/replies" && options?.method === "POST")
+          return new Promise<Response>((resolve) => {
+            finishSave = resolve
+          })
+        return Promise.resolve(
+          Response.json({ comments: [initial], hasMore: false, nextCursor: null }),
+        )
+      }),
+    )
+    const status = { ...publicationHub, state: "connected" as const, prototype: importedPrototype }
+    const view = renderPrototypeCanvasHubPanel({ status, open: false })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    fireEvent.click(screen.getByRole("button", { name: /^Comments, 1/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Please align this control/ }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), {
+      target: { value: "A pending reply" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }))
+    expect(finishSave).toBeTypeOf("function")
+    view.rerender({ status: { ...status, reviewConnectionId: "another-connection" } })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    view.rerender({ status })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    fireEvent.click(screen.getByRole("button", { name: /^Comments, 1/ }))
+    expect(screen.getByRole("button", { name: /Please align this control/ })).toBeVisible()
+    await act(async () => {
+      finishSave!(Response.json({ error: "Old request denied" }, { status: 403 }))
+      await Promise.resolve()
+    })
+    expect(screen.getByRole("button", { name: /Please align this control/ })).toBeVisible()
+    view.unmount()
+  })
+
   it("allows a previously denied scope after switching away and back", async () => {
     vi.useFakeTimers()
     const streams: ReturnType<typeof createReviewEventStream>[] = []

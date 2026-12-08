@@ -228,6 +228,7 @@ export function PrototypeCanvasHubPanel({
   const commentsButtonRef = useRef<HTMLButtonElement>(null)
   const restoreReviewFocusRef = useRef(false)
   const identityRef = useRef("")
+  const scopeEpochRef = useRef(0)
   const previousOpenRef = useRef(open)
   const refreshTimer = useRef<number | undefined>(undefined)
   const identity = `${status?.hubOrigin ?? ""}/${status?.repository ?? ""}/${status?.branch ?? ""}/${status?.state === "connected" ? (status.prototype?.id ?? "") : ""}/${status?.reviewConnectionId ?? status?.reviewRevision?.connectionId ?? ""}`
@@ -409,14 +410,21 @@ export function PrototypeCanvasHubPanel({
     : null
   useLayoutEffect(() => {
     identityRef.current = identity
-    if (deniedCommentScopeRef.current !== identity) {
+    scopeEpochRef.current += 1
+    if (
+      (status?.state === "connected" || status?.state === "undiscovered") &&
+      deniedCommentScopeRef.current !== identity
+    ) {
       deniedCommentScopeRef.current = null
       setDeniedCommentScope(null)
     }
     selectionRequestRef.current += 1
     restoreReviewFocusRef.current = false
-    return () => window.clearTimeout(refreshTimer.current)
-  }, [identity])
+    return () => {
+      scopeEpochRef.current += 1
+      window.clearTimeout(refreshTimer.current)
+    }
+  }, [identity, status?.state])
   useLayoutEffect(() => {
     commentIdentityRef.current = commentIdentity
     commentLoadRevisionRef.current += 1
@@ -1056,6 +1064,7 @@ export function PrototypeCanvasHubPanel({
   ) {
     if (deniedCommentScopeRef.current === identity) return false
     const requestedIdentity = identity
+    const requestedEpoch = scopeEpochRef.current
     const failureKey = failure ? `${failure.action}:${failure.commentId}` : null
     const requestedCommentIdentity = commentIdentity
     const updatesImmediately =
@@ -1086,7 +1095,7 @@ export function PrototypeCanvasHubPanel({
         ...(body ? { body: JSON.stringify(body) } : {}),
       })
       if (
-        identityRef.current !== requestedIdentity ||
+        scopeEpochRef.current !== requestedEpoch ||
         deniedCommentScopeRef.current === requestedIdentity
       )
         return false
@@ -1103,7 +1112,7 @@ export function PrototypeCanvasHubPanel({
       return true
     } catch (cause) {
       if (
-        identityRef.current === requestedIdentity &&
+        scopeEpochRef.current === requestedEpoch &&
         cause instanceof Error &&
         "statusCode" in cause &&
         (cause.statusCode === 401 || cause.statusCode === 403)
@@ -1112,7 +1121,7 @@ export function PrototypeCanvasHubPanel({
       // The conversation reports each failed action itself, with the rate limit detail.
       if (
         failureKey &&
-        identityRef.current === requestedIdentity &&
+        scopeEpochRef.current === requestedEpoch &&
         cause instanceof Error &&
         "statusCode" in cause &&
         cause.statusCode === 429
@@ -1120,7 +1129,7 @@ export function PrototypeCanvasHubPanel({
         setFailureDetails((current) => new Map(current).set(failureKey, cause.message))
       return false
     } finally {
-      if (action && identityRef.current === requestedIdentity) {
+      if (action && scopeEpochRef.current === requestedEpoch) {
         if (updatesImmediately) {
           commentMutationPendingRef.current = false
           commentMutationRevisionRef.current += 1
@@ -1129,7 +1138,7 @@ export function PrototypeCanvasHubPanel({
         setMutation(null)
       }
       if (
-        identityRef.current === requestedIdentity &&
+        scopeEpochRef.current === requestedEpoch &&
         (saved || updatesImmediately || commentRefreshQueuedRef.current)
       ) {
         commentRefreshQueuedRef.current = false
@@ -1147,6 +1156,7 @@ export function PrototypeCanvasHubPanel({
     const selectedRevision = selectionRevisionRef.current
     if (!selectedRevision || !selectedAnchor || mutationRef.current) return false
     const requestedIdentity = identity
+    const requestedEpoch = scopeEpochRef.current
     const requestedCommentIdentity = commentIdentity
     mutationRef.current = true
     setMutation({ kind: "create" })
@@ -1166,7 +1176,7 @@ export function PrototypeCanvasHubPanel({
         }),
       )
       if (
-        identityRef.current !== requestedIdentity ||
+        scopeEpochRef.current !== requestedEpoch ||
         deniedCommentScopeRef.current === requestedIdentity
       )
         return false
@@ -1187,17 +1197,17 @@ export function PrototypeCanvasHubPanel({
       if (openThread) setSelected(root.id)
       void onStatusChange()
         .then(() => {
-          if (identityRef.current === requestedIdentity) return loadCommentsRef.current()
+          if (scopeEpochRef.current === requestedEpoch) return loadCommentsRef.current()
         })
         .catch((cause: unknown) => {
-          if (identityRef.current === requestedIdentity) {
+          if (scopeEpochRef.current === requestedEpoch) {
             const message = cause instanceof Error ? cause.message : String(cause)
             setCommentError(copy.commentRefreshFailed(message))
           }
         })
       return true
     } catch (cause) {
-      if (identityRef.current === requestedIdentity) {
+      if (scopeEpochRef.current === requestedEpoch) {
         if (
           cause instanceof Error &&
           "statusCode" in cause &&
@@ -1209,7 +1219,7 @@ export function PrototypeCanvasHubPanel({
       }
       return false
     } finally {
-      if (identityRef.current === requestedIdentity) {
+      if (scopeEpochRef.current === requestedEpoch) {
         mutationRef.current = false
         setMutation(null)
         if (commentRefreshQueuedRef.current) {
