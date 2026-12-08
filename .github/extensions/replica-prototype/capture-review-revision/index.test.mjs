@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -174,53 +174,98 @@ describe("captureReviewRevision()", () => {
     })
   })
 
-  it(
-    "keeps a Git error visible when line-ending warnings surround it",
-    {
-      skip: process.platform !== "win32" && process.getuid?.() === 0,
-    },
-    async () => {
-      await withRepository(async (context, git) => {
-        git("config", "core.autocrlf", "false")
-        git("config", "core.safecrlf", "warn")
-        git("config", "add.ignoreErrors", "true")
-        await writeFile(path.join(context.repositoryPath, ".gitattributes"), "*.txt text eol=lf\n")
-        for (let index = 0; index < 60; index++) {
-          const suffix = String(index).padStart(2, "0")
-          await writeFile(path.join(context.repositoryPath, `a-${suffix}.txt`), "first\r\n")
-          await writeFile(path.join(context.repositoryPath, `z-${suffix}.txt`), "last\r\n")
-        }
-        const unreadable = path.join(context.repositoryPath, "m-unreadable.txt")
-        await writeFile(unreadable, "private\n")
-        async function setReadable(readable) {
-          if (process.platform !== "win32") return chmod(unreadable, readable ? 0o644 : 0o000)
-          execFileSync(
-            "icacls",
-            readable
-              ? [unreadable, "/remove:d", process.env.USERNAME]
-              : [unreadable, "/deny", `${process.env.USERNAME}:(R)`],
-            { stdio: "pipe" },
+  it("captures the same tree as git add when line endings mismatch", async () => {
+    await withRepository(async (context, git, workspace) => {
+      for (const [autocrlf, safecrlf, text] of [
+        ["input", "warn", "first\r\nsecond\r\n"],
+        ["true", undefined, "first\nsecond\n"],
+      ]) {
+        git("config", "core.autocrlf", autocrlf)
+        if (safecrlf) git("config", "core.safecrlf", safecrlf)
+        else git("config", "--unset-all", "core.safecrlf")
+        for (let index = 0; index < 40; index++)
+          await writeFile(path.join(context.repositoryPath, `file-${index}.txt`), text)
+        const configPath = path.join(context.repositoryPath, ".git/config")
+        const config = await readFile(configPath)
+        const env = { ...process.env, GIT_INDEX_FILE: path.join(workspace, `index-${autocrlf}`) }
+        const reference = spawnSync("git", ["add", "--all", "--", "."], {
+          cwd: context.repositoryPath,
+          encoding: "utf8",
+          env,
+        })
+        assert.equal(reference.status, 0)
+        assert.match(reference.stderr, /will be replaced by/)
+        const expectedTree = execFileSync("git", ["write-tree"], {
+          cwd: context.repositoryPath,
+          encoding: "utf8",
+          env,
+        }).trim()
+
+        const revision = await captureReviewRevision(context)
+
+        assert.deepEqual(revision, {
+          treeSha: expectedTree,
+          commitSha: git("rev-parse", "HEAD"),
+          clean: false,
+        })
+        assert.deepEqual(await readFile(configPath), config)
+        assert.equal(await readFile(path.join(context.repositoryPath, "file-0.txt"), "utf8"), text)
+      }
+    })
+  })
+
+  for (const safecrlf of ["warn", undefined]) {
+    it(
+      `keeps a Git error visible without advisory line-ending warnings when core.safecrlf is ${safecrlf ?? "unset"}`,
+      {
+        skip: process.platform !== "win32" && process.getuid?.() === 0,
+      },
+      async () => {
+        await withRepository(async (context, git) => {
+          git("config", "core.autocrlf", "false")
+          git("config", "core.safecrlf", "warn")
+          if (!safecrlf) git("config", "--unset-all", "core.safecrlf")
+          git("config", "add.ignoreErrors", "true")
+          await writeFile(
+            path.join(context.repositoryPath, ".gitattributes"),
+            "*.txt text eol=lf\n",
           )
-        }
-        await setReadable(false)
-        try {
-          await assert.rejects(
-            () => captureReviewRevision(context),
-            (error) => {
-              assert.match(error.message, /git add; exit code 1\)/i)
-              assert.match(error.message, /m-unreadable\.txt/)
-              assert.match(error.message, /\[\d+ Git warning lines omitted\.\]/)
-              assert.doesNotMatch(error.message, /CRLF will be replaced/)
-              assert.ok(error.message.length < 3000)
-              return true
-            },
-          )
-        } finally {
-          await setReadable(true)
-        }
-      })
-    },
-  )
+          for (let index = 0; index < 60; index++) {
+            const suffix = String(index).padStart(2, "0")
+            await writeFile(path.join(context.repositoryPath, `a-${suffix}.txt`), "first\r\n")
+            await writeFile(path.join(context.repositoryPath, `z-${suffix}.txt`), "last\r\n")
+          }
+          const unreadable = path.join(context.repositoryPath, "m-unreadable.txt")
+          await writeFile(unreadable, "private\n")
+          async function setReadable(readable) {
+            if (process.platform !== "win32") return chmod(unreadable, readable ? 0o644 : 0o000)
+            execFileSync(
+              "icacls",
+              readable
+                ? [unreadable, "/remove:d", process.env.USERNAME]
+                : [unreadable, "/deny", `${process.env.USERNAME}:(R)`],
+              { stdio: "pipe" },
+            )
+          }
+          await setReadable(false)
+          try {
+            await assert.rejects(
+              () => captureReviewRevision(context),
+              (error) => {
+                assert.match(error.message, /git add; exit code 1\)/i)
+                assert.match(error.message, /m-unreadable\.txt/)
+                assert.doesNotMatch(error.message, /warning lines omitted|will be replaced/i)
+                assert.ok(error.message.length < 3000)
+                return true
+              },
+            )
+          } finally {
+            await setReadable(true)
+          }
+        })
+      },
+    )
+  }
 
   it("reports an unavailable checkout instead of a missing Git installation", async () => {
     await withRepository(async (_context, _git, workspace) => {

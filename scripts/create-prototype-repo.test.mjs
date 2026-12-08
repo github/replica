@@ -679,11 +679,12 @@ test("the internal Starter override permits only its designated root inside the 
 function assertIndependentStarter(destination, paths, checkout = root) {
   const output = (path) => path.split("/").slice(2).join("/")
   for (const path of paths) {
-    assert.deepEqual(
-      readFileSync(join(destination, output(path))),
-      readFileSync(join(checkout, path)),
-      path,
-    )
+    const source = readFileSync(join(checkout, path))
+    // The starter's line-ending policy stores text files with LF.
+    const expected = source.includes(0)
+      ? source
+      : Buffer.from(source.toString("latin1").replaceAll("\r\n", "\n"), "latin1")
+    assert.deepEqual(readFileSync(join(destination, output(path))), expected, path)
   }
   const actual = fixtureGit(destination, ["ls-tree", "-r", "--name-only", "-z", "HEAD"])
     .split("\0")
@@ -1150,6 +1151,22 @@ test("ignores untracked starter files", (t) => {
     readFileSync(join(destination, "src/example.txt"), "utf8"),
     "starters/minimal/src/example.txt",
   )
+  assertNoTemporaryFiles(directory)
+})
+
+test("CRLF source copies become LF files under the starter line-ending policy", (t) => {
+  const { directory, checkout, bootstrap } = checkoutFixture(t)
+  writeFileSync(join(checkout, "starters/shared/.gitattributes"), "* text=auto eol=lf\n")
+  writeFileSync(join(checkout, "starters/minimal/src/windows.txt"), "first\r\nsecond\r\n")
+  fixtureGit(checkout, ["add", "--", "starters/"])
+  const destination = join(directory, "prototype")
+  const result = run(destination, directory, bootstrap, {
+    gitConfig: { "core.autocrlf": "false", "core.safecrlf": "true" },
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(readFileSync(join(destination, "src/windows.txt"), "utf8"), "first\nsecond\n")
+  assert.equal(fixtureGit(destination, ["show", "HEAD:src/windows.txt"]), "first\nsecond\n")
+  assert.equal(fixtureGit(destination, ["status", "--porcelain"]), "")
   assertNoTemporaryFiles(directory)
 })
 

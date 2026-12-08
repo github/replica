@@ -90,6 +90,10 @@ export async function captureReviewRevision(context: Pick<CanvasContext, "reposi
     for (const key of filters.stdout.trim().split("\n").filter(Boolean)) {
       config.push("-c", `${key}=${key.endsWith(".required") ? "false" : ""}`)
     }
+    // Advisory line-ending warnings repeat for every converted file; an explicit
+    // core.safecrlf=true still rejects irreversible conversions. The setting never changes the tree.
+    const safecrlf = (await git(["config", "--get", "core.safecrlf"], true)).stdout.trim()
+    if (!safecrlf || safecrlf.toLowerCase() === "warn") config.push("-c", "core.safecrlf=false")
     const head = (await git(["rev-parse", "HEAD"])).stdout.trim()
     const branch = (await git(["branch", "--show-current"])).stdout.trim()
     const headTree = (await git(["rev-parse", "HEAD^{tree}"])).stdout.trim()

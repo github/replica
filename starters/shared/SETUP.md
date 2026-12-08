@@ -1,5 +1,17 @@
 # Setup and troubleshooting
 
+## Line endings
+
+New prototypes include a `.gitattributes` file with `* text=auto eol=lf` and an `.editorconfig` file with `end_of_line = lf`. Git then stores and checks out text files with LF on every operating system, and editors that read `.editorconfig` save LF, so files match across machines and Git does not repeat line-ending warnings for files it reads.
+
+Repositories created earlier, or adapted from another app, may not have this policy. When setting up or updating such a repository:
+
+1. Check the repository root for a `.gitattributes` file with a `text` or `eol` rule and an `.editorconfig` file with `end_of_line`. Keep any existing rule and report it instead of replacing it.
+2. If either rule is missing, propose adding only the missing rule from the files above. Explain that this changes how Git stores line endings and is recorded as its own commit. Continue only with the user's explicit approval.
+3. With approval and no uncommitted changes, add the approved rules, run `git add --renormalize .`, review `git status`, and commit only those changes, for example as `chore: normalize line endings`.
+
+Never add the policy automatically or as part of another change, and do not change user or global Git configuration such as `core.autocrlf`.
+
 ## Canvas commenting
 
 Session setup installs or enables the Replica plugin. See
