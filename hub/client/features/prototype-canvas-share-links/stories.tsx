@@ -85,6 +85,7 @@ const meta = {
     onCreate: () => Promise.resolve(false),
     onDelete: () => Promise.resolve(false),
     onOpen: () => undefined,
+    previewPreference: { fullScreenPreview: true, error: "", onChange: () => undefined },
   },
 } satisfies Meta<typeof ShareLinksPage>
 

@@ -18,7 +18,12 @@ describe("App()", () => {
     const { fetch } = sharingFixture(publicationState, {
       ...publicationHub,
       state: "connected",
-      prototype: { ...importedPrototype, canEdit: false, canManageShareLinks: false },
+      prototype: {
+        ...importedPrototype,
+        build: { ...importedPrototype.build!, url: `${importedPrototype.build!.url}?build=1` },
+        canEdit: false,
+        canManageShareLinks: false,
+      },
     })
     const view = render(
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
@@ -26,9 +31,9 @@ describe("App()", () => {
     await screen.findByRole("button", { name: "Published" })
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     const page = await screen.findByRole("main", { name: "Share prototype" })
-    expect(
-      await within(page).findByRole("textbox", { name: "Internal prototype link" }),
-    ).toHaveValue(importedPrototype.build!.url)
+    expect(await within(page).findByRole("textbox", { name: "Internal link" })).toHaveValue(
+      `${importedPrototype.build!.url}?view=minimized`,
+    )
     expect(
       within(page).queryByRole("button", { name: "Create share link" }),
     ).not.toBeInTheDocument()

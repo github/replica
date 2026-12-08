@@ -196,6 +196,30 @@ describe("ShareLinksIndexPage()", () => {
     expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument()
   })
 
+  it("keeps public export links unchanged and says they don't include option settings", () => {
+    const query = "rc.page.title=%22Configured%22"
+    render(
+      <ShareLinksIndexPage
+        data={{
+          ...PAGE_DATA,
+          shareLinks: [{ ...PAGE_DATA.shareLinks[0]!, publicExport: true }],
+        }}
+        controlSettings={{ included: true, query, error: "", blocked: false, onChange: vi.fn() }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      PAGE_DATA.shareLinks[0]!.url,
+    )
+    expect(
+      screen.getByText("Public export links do not include your current option settings."),
+    ).toBeVisible()
+    expect(screen.getByRole("textbox", { name: "Internal link" })).toHaveValue(
+      new URL(`${PAGE_DATA.internalPath}&${query}&view=minimized`, window.location.href).href,
+    )
+  })
+
   beforeEach(() => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,

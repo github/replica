@@ -4,7 +4,7 @@ import { prototypeResponseSchema } from "@application/hub/contracts"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import { productShareLinksData } from "."
 
-it("links an inline-playback Build internally even when it can't have legacy public links", () => {
+it("links the latest Build internally even when it can't have legacy public links", () => {
   const repository = { id: "2001", nameWithOwner: "example/repository", defaultBranch: "main" }
   const workspace: WorkspaceResponse = {
     viewer: { id: "123", login: "octocat", name: null, provider: "github", avatarUrl: null },
@@ -56,5 +56,5 @@ it("links an inline-playback Build internally even when it can't have legacy pub
   )
 
   expect(data.selectedBuild).toBeUndefined()
-  expect(data.internalPath).toBe("/repositories/2001/prototypes/1?build=2")
+  expect(data.internalPath).toBe("/repositories/2001/prototypes/1")
 })

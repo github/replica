@@ -385,13 +385,40 @@ describe("Hub Build share links", () => {
 
     const internal = screen.getByRole("region", { name: "Internal link" })
     expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(
-      new URL(`${path}?build=3&view=minimized`, window.location.href).href,
+      new URL(`${path}?view=minimized`, window.location.href).href,
     )
     expect(
       within(screen.getByRole("region", { name: "External links" })).getByText(explanation),
     ).toBeVisible()
     expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
     expect(screen.queryByText(/You can view share links/)).not.toBeInTheDocument()
+  })
+
+  it("includes current option settings in the internal link when public sharing is off", async () => {
+    localStorage.clear()
+    const { path, repository, prototype, latest } = previewRecords({ canManageSharing: false })
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([repository]),
+      http.get(`/api${path}/share-links`, () =>
+        Response.json(
+          { code: "public_sharing_disabled", error: "Public sharing is disabled." },
+          { status: 403 },
+        ),
+      ),
+      http.get(`/api${path}`, () =>
+        Response.json({ repository, prototype, selectedBuild: latest }),
+      ),
+    )
+    const settings = "rc.page.title=%22Configured%22"
+    await renderHubFlow(api, `${path}/share-links?${settings}`)
+
+    const internal = screen.getByRole("textbox", { name: "Internal link" })
+    expect(internal).toHaveValue(new URL(`${path}?view=minimized`, window.location.href).href)
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include current option settings" }))
+    expect(internal).toHaveValue(
+      new URL(`${path}?${settings}&view=minimized`, window.location.href).href,
+    )
+    localStorage.clear()
   })
 
   it("hides creation controls and previously created URLs when deployment sharing is disabled", async () => {

@@ -48,7 +48,7 @@ const readerContext = {
   prototype: { ...state.context!.prototype, publicShareOrigin: readerOrigin },
 }
 
-function fixture(display = state) {
+function fixture(display = state, extra: Partial<Parameters<typeof ShareLinksPage>[0]> = {}) {
   const props = {
     state: display,
     shareButtonRef: createRef<HTMLButtonElement>(),
@@ -58,6 +58,7 @@ function fixture(display = state) {
     onDelete: vi.fn(() => Promise.resolve(true)),
     onOpen: vi.fn(),
     onAuthorize: vi.fn(),
+    ...extra,
   }
   const view = render(
     <ThemeProvider>
@@ -445,6 +446,41 @@ describe("ShareLinksPage()", () => {
     expect(screen.getByRole("textbox", { name: link.label })).toHaveValue(link.url)
     fireEvent.click(screen.getByRole("button", { name: "Copy Review, Build #2" }))
     await waitFor(() => expect(writeText).toHaveBeenNthCalledWith(2, link.url))
+  })
+
+  it("links to the latest successful Build and remembers the full screen preview choice", () => {
+    const onChange = vi.fn()
+    const pinned = {
+      ...state,
+      context: {
+        ...state.context!,
+        prototype: {
+          ...state.context!.prototype,
+          build: { ...state.context!.prototype.build!, url: `${hubOrigin}/prototypes/1?build=7` },
+        },
+      },
+    }
+    const { rerender, props } = fixture(pinned, {
+      previewPreference: { fullScreenPreview: true, error: "", onChange },
+    })
+    expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(
+      `${hubOrigin}/prototypes/1?view=minimized`,
+    )
+    fireEvent.click(screen.getByRole("checkbox", { name: shareCopy.fullScreenPreview }))
+    expect(onChange).toHaveBeenCalledWith(false)
+
+    rerender(
+      <ThemeProvider>
+        <ShareLinksPage
+          {...props}
+          previewPreference={{ fullScreenPreview: false, error: "Could not save.", onChange }}
+        />
+      </ThemeProvider>,
+    )
+    expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(
+      `${hubOrigin}/prototypes/1`,
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save.")
   })
 
   it("does not expose a plain link as a successful configured share when encoding fails", () => {

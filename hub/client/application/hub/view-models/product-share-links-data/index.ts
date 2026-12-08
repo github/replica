@@ -65,6 +65,7 @@ function exportLinkState(
     ...(statusLabel ? { statusLabel } : {}),
     ...(live ? {} : { unavailable: true }),
     canDelete: status !== "revoking",
+    publicExport: true,
     copyHint: "Share this link, not the address shown after opening it.",
     ...(hasUrl && settled ? { password: { hasPassword, path: passwordPath } } : {}),
     // While an update is unconfirmed, the live link may still use its previous password setting.
@@ -134,11 +135,14 @@ export function productShareLinksData(
     internalCopyLabel: "Copy internal prototype link",
     internalOpenLabel: "Open internal prototype link",
     internalUnavailableLabel: "Internal prototype link unavailable.",
-    // Hub opens any successful Build, including ones that can't have public links.
-    internalPath:
-      selectedBuild?.state === "successful"
-        ? resourcePath(base, { build: selectedBuild.number })
-        : undefined,
+    // Without a Build number, Hub opens the latest successful Build, even one without public links.
+    internalPath: prototype.builds.some((build) => build.state === "successful") ? base : undefined,
+    controlSettingsIdentity: `${repository.id}:${prototype.id}`,
+    controlSettingsCopy: {
+      label: "Include current option settings",
+      description:
+        "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants.",
+    },
     fullScreenPreviewLabel: "Full screen preview",
     externalHeading: "External links",
     ...(exports ? { publicLinkWarning } : {}),

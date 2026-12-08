@@ -41,7 +41,12 @@ const data: ShareLinksIndexPageData = {
   internalCopyLabel: "Copy internal prototype link",
   internalOpenLabel: "Open internal prototype link",
   internalUnavailableLabel: "Internal prototype link unavailable.",
-  internalPath: "/repositories/2001/prototypes/1?build=1",
+  internalPath: "/repositories/2001/prototypes/1",
+  controlSettingsCopy: {
+    label: "Include current option settings",
+    description:
+      "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants.",
+  },
   fullScreenPreviewLabel: "Full screen preview",
   externalHeading: "External links",
   externalDescription:
@@ -151,7 +156,7 @@ export const WithoutPublicLinks: Story = {
       ...data,
       buildOptions: [],
       selectedBuild: undefined,
-      internalPath: "/repositories/2001/prototypes/1?build=1",
+      internalPath: "/repositories/2001/prototypes/1",
     },
   },
 }
@@ -284,6 +289,7 @@ const exportLink = {
   copyHint: "Share this link, not the address shown after opening it.",
   protectedLabel: "Password protected",
   password: { hasPassword: true, path: exportPath },
+  publicExport: true,
 }
 
 export const PublicExports: Story = {
@@ -381,5 +387,15 @@ export const BuildCannotBeShared: Story = {
       unshareableLabel:
         "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
     },
+  },
+}
+
+export const PublicExportsWithOptionSettings: Story = {
+  args: {
+    data: {
+      ...exportData,
+      shareLinks: [{ ...exportLink, id: 1, label: "Customer interview" }],
+    },
+    controlSettings: { included: true, query: "", error: "", blocked: false, onChange: fn() },
   },
 }

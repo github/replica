@@ -2,6 +2,7 @@ import { BuildDetailsDialog } from "@components/prototype-build-details-dialog"
 import { HubConnectionDialog } from "@components/prototype-hub-connection-dialog"
 import { PublishChangesDialog } from "@components/prototype-publish-changes-dialog"
 import { ShareLinksPage } from "../prototype-canvas-share-links"
+import { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import { readinessCopy } from "@utils/resolve-prototype-share-readiness/en"
 import { ShareReadinessDialog } from "@components/prototype-share-readiness-dialog"
 import type { Props } from "./types"
@@ -28,6 +29,7 @@ export function AppDialogs({
 }: Props) {
   const { intent, targetChanged } = shareIntent
   const presentedState = publication.presentedState
+  const previewPreference = useShareFullScreenPreview()
 
   return (
     <>
@@ -127,6 +129,7 @@ export function AppDialogs({
           onDelete={sharing.remove}
           onOpen={(id, query) => void sharing.openLink(id, query)}
           controlSettings={controlSettings}
+          previewPreference={previewPreference}
           onAuthorize={() => void sharing.authorize()}
         />
       ) : null}

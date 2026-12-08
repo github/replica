@@ -1,6 +1,6 @@
 import { LinkExternalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
-import { Button, Heading, Tooltip } from "@primer/react-brand"
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { Button, Checkbox, FormControl, Heading, Tooltip } from "@primer/react-brand"
+import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { HubAlert } from "@components/hub-alert"
@@ -13,7 +13,9 @@ import { ShareLinksForm } from "@features/share-links-form"
 import { ShareControlSettings } from "./share-control-settings"
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import type { ShareLink, SharingState } from "@hooks/use-canvas-share-links/types"
+import type { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
+import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 
 import "./styles.css"
 
@@ -38,6 +40,8 @@ type Props = {
     blocked?: boolean
     pending?: boolean
   }
+  /** Remembers whether the internal link opens the preview without Hub's interface. */
+  previewPreference?: ReturnType<typeof useShareFullScreenPreview>
 }
 
 export function ShareLinksPage({
@@ -53,8 +57,10 @@ export function ShareLinksPage({
   onDelete,
   onOpen,
   controlSettings,
+  previewPreference,
   onAuthorize,
 }: Props) {
+  const fullScreenPreviewId = useId()
   const [label, setLabel] = useState("")
   const [expiration, setExpiration] = useState("seven_days")
   const [validation, setValidation] = useState("")
@@ -82,13 +88,15 @@ export function ShareLinksPage({
   const candidateUrl = build?.url
   const internalDestination =
     candidateUrl && URL.canParse(candidateUrl) ? new URL(candidateUrl) : null
+  // Without a Build number, Hub opens the latest successful Build.
+  internalDestination?.searchParams.delete("build")
   const internalUrl =
     internalDestination &&
     internalDestination.origin === state.context?.hubOrigin &&
     ["http:", "https:"].includes(internalDestination.protocol) &&
     !internalDestination.username &&
     !internalDestination.password
-      ? candidateUrl
+      ? internalDestination.toString()
       : null
   const publishedVersionDiffers =
     Boolean(build && currentCommit && currentCommit !== build.commitSha) || hasLocalChanges
@@ -99,6 +107,10 @@ export function ShareLinksPage({
   const controlsBlocked = Boolean(controlSettings?.blocked)
   function sharedUrl(url: string) {
     return withControlQuery(url, controlsQuery)
+  }
+  function sharedInternalUrl(url: string) {
+    const shared = sharedUrl(url)
+    return previewPreference ? withViewMode(shared, previewPreference.fullScreenPreview) : shared
   }
   function isExportUrl(url: string) {
     return new URL(url).origin !== state.context?.hubOrigin
@@ -222,24 +234,38 @@ export function ShareLinksPage({
                 </Heading>
                 <p>{shareCopy.internalDescription}</p>
                 {internalUrl && !controlsBlocked ? (
-                  <div className="share-link-item__actions canvas-share-internal-actions">
-                    <CopyableTextInput
-                      value={sharedUrl(internalUrl)}
-                      label={shareCopy.internal}
-                      copyLabel={shareCopy.internalCopy}
-                      copiedLabel={shareCopy.copied}
-                      copyErrorLabel={shareCopy.copyError}
-                    />
-                    <HubIconButton
-                      as="a"
-                      href={sharedUrl(internalUrl)}
-                      target="_blank"
-                      rel="noopener"
-                      icon={LinkExternalIcon}
-                      aria-label={shareCopy.internalOpen}
-                      description={shareCopy.internalOpen}
-                    />
-                  </div>
+                  <>
+                    <div className="share-link-item__actions canvas-share-internal-actions">
+                      <CopyableTextInput
+                        value={sharedInternalUrl(internalUrl)}
+                        label={shareCopy.internal}
+                        copyLabel={shareCopy.internalCopy}
+                        copiedLabel={shareCopy.copied}
+                        copyErrorLabel={shareCopy.copyError}
+                      />
+                      <HubIconButton
+                        as="a"
+                        href={sharedInternalUrl(internalUrl)}
+                        target="_blank"
+                        rel="noopener"
+                        icon={LinkExternalIcon}
+                        aria-label={shareCopy.internalOpen}
+                        description={shareCopy.internalOpen}
+                      />
+                    </div>
+                    {previewPreference ? (
+                      <FormControl id={fullScreenPreviewId}>
+                        <Checkbox
+                          checked={previewPreference.fullScreenPreview}
+                          onChange={(event) => previewPreference.onChange(event.target.checked)}
+                        />
+                        <FormControl.Label>{shareCopy.fullScreenPreview}</FormControl.Label>
+                      </FormControl>
+                    ) : null}
+                    {previewPreference?.error ? (
+                      <p role="alert">{previewPreference.error}</p>
+                    ) : null}
+                  </>
                 ) : !internalUrl ? (
                   <p role="status">{shareCopy.internalUnavailable}</p>
                 ) : null}

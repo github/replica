@@ -1,11 +1,13 @@
 export const shareCopy = {
   title: "Share prototype",
-  internal: "Internal prototype link",
-  internalDescription: "Requires GitHub sign-in and repository access.",
+  internal: "Internal link",
+  internalDescription:
+    "People who can sign in to this Hub and see this repository can view and comment on the latest successful Build.",
   internalUnavailable: "Internal prototype link unavailable.",
   internalCopy: "Copy internal prototype link",
   internalOpen: "Open internal prototype link",
-  public: "Public share links",
+  fullScreenPreview: "Full screen preview",
+  public: "External links",
   permissionUnknown: "Hub has not confirmed permission to manage public share links.",
   group: "Publish and share",
   back: "Back to preview",
@@ -15,12 +17,13 @@ export const shareCopy = {
     "Anyone with the link and its password can view the published Build, including people outside your company. Check your company's guidance and data policies before sharing. Local and uncommitted changes are not included.",
   target: "New links share this published Build:",
   oldBuild: "This is the last published Build, not the current local preview.",
-  includeControlSettings: "Include current control settings",
+  includeControlSettings: "Include current option settings",
   controlSettingsDescription:
-    "Adds settings for all configured pages to the links you copy or open. Saved share links stay unchanged.",
-  exportControlSettingsUnavailable: "Public export links do not include your current settings.",
+    "When enabled, links include the options you set in the Options panel. Options are custom settings you add to your prototype, such as content or variants. Saved share links stay unchanged.",
+  exportControlSettingsUnavailable:
+    "Public export links do not include your current option settings.",
   controlSettingsWarning:
-    "Settings for controls that have not been published will not take effect for shared links.",
+    "Settings for options that have not been published will not take effect for shared links.",
   controlSettingsWarningTitle: "Local changes are not in the shared Build",
   label: "Label",
   labelPlaceholder: "Usability review",
