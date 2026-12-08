@@ -455,61 +455,69 @@ describe("Hub prototype review flow", () => {
     expect(save).not.toHaveBeenCalled()
   }, 15_000)
 
-  it("opens and closes an inline playback thread without reloading Hub data, and opens its page", async () => {
-    const preview = previewRecords({ canReview: true })
-    const buildId = "00000000-0000-4000-8000-000000000003"
-    const mount = "/previews/github/2001/4003/"
-    preview.selectedBuild = {
-      ...preview.latest,
-      previewUrl: null,
-      privatePreviewUrl: `${window.location.origin}/api/private-preview/launch/2001/4003`,
-      privatePreviewBuildId: buildId,
-      inlinePreviewUrl: `/api/private-preview/inline/2001/4003/${buildId}`,
-    }
-    const { api, path, root } = reviewFixture(preview)
-    root.anchor.route = { pathname: `${mount}welcome`, search: "?step=2", hash: "#heading" }
-    const router = await renderHubFlow(api, path)
-    const frame = screen.getByTitle<HTMLIFrameElement>("Welcome private preview")
-    const post = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => undefined)
-    function commands() {
-      return post.mock.calls.map(([command]) => command as PreviewBridgeCommand)
-    }
-    fireEvent.load(frame)
-    const navigationId = commands().find(
-      ({ type }) => type === "replica:bridge:request-navigation-ready",
-    )!.requestId
-    function receive(type: string, payload: object) {
-      fireEvent(
-        window,
-        new MessageEvent("message", {
-          source: frame.contentWindow,
-          origin: window.location.origin,
-          data: { type, protocolVersion: 1, requestId: navigationId, navigationId, payload },
-        }),
-      )
-    }
-    receive("replica:bridge:preview-mount", { mount })
-    receive("replica:bridge:ready", { route: { pathname: mount, search: "", hash: "" } })
-    receive("replica:bridge:anchors-resolved", {
-      results: [{ commentId: root.id, status: "route-mismatch" }],
-    })
-    fireEvent.click(screen.getByRole("button", { name: /^Comments, 1/ }))
-    await router.settle()
-    const hubReads = api.requests.filter(({ method }) => method === "GET").length
+  // Hub saves the mounted page; the Canvas saves the prototype's own route, which opens in the mount.
+  it.each([
+    ["Hub", "/previews/github/2001/4003/welcome", "/previews/github/2001/4003/welcome"],
+    ["Canvas", "/welcome", "/previews/github/2001/4003/welcome"],
+  ])(
+    "opens and closes an inline %s thread at once and opens its page",
+    async (_, saved, opened) => {
+      const preview = previewRecords({ canReview: true })
+      const buildId = "00000000-0000-4000-8000-000000000003"
+      const mount = "/previews/github/2001/4003/"
+      preview.selectedBuild = {
+        ...preview.latest,
+        previewUrl: null,
+        privatePreviewUrl: `${window.location.origin}/api/private-preview/launch/2001/4003`,
+        privatePreviewBuildId: buildId,
+        inlinePreviewUrl: `/api/private-preview/inline/2001/4003/${buildId}`,
+      }
+      const { api, path, root } = reviewFixture(preview)
+      root.anchor.route = { pathname: saved, search: "?step=2", hash: "#heading" }
+      const router = await renderHubFlow(api, path)
+      const frame = screen.getByTitle<HTMLIFrameElement>("Welcome private preview")
+      const post = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => undefined)
+      function commands() {
+        return post.mock.calls.map(([command]) => command as PreviewBridgeCommand)
+      }
+      fireEvent.load(frame)
+      const navigationId = commands().find(
+        ({ type }) => type === "replica:bridge:request-navigation-ready",
+      )!.requestId
+      function receive(type: string, payload: object) {
+        fireEvent(
+          window,
+          new MessageEvent("message", {
+            source: frame.contentWindow,
+            origin: window.location.origin,
+            data: { type, protocolVersion: 1, requestId: navigationId, navigationId, payload },
+          }),
+        )
+      }
+      receive("replica:bridge:preview-mount", { mount })
+      receive("replica:bridge:ready", { route: { pathname: mount, search: "", hash: "" } })
+      receive("replica:bridge:anchors-resolved", {
+        results: [{ commentId: root.id, status: "route-mismatch" }],
+      })
+      fireEvent.click(screen.getByRole("button", { name: /^Comments, 1/ }))
+      await router.settle()
+      const hubReads = api.requests.filter(({ method }) => method === "GET").length
 
-    fireEvent.click(screen.getByRole("button", { name: new RegExp(root.body!) }))
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(root.body!) }))
 
-    // Selection is browser state: the conversation opens at once, without waiting on Hub loaders.
-    const conversation = screen.getByRole("dialog", { name: "Conversation" })
-    expect(new URLSearchParams(router.state.location.search).get("comment")).toBe("1")
-    expect(commands().filter(({ type }) => type === "replica:bridge:navigate")).toEqual([
-      expect.objectContaining({ payload: { route: root.anchor.route } }),
-    ])
+      // Selection is browser state: the conversation opens at once, without waiting on Hub loaders.
+      const conversation = screen.getByRole("dialog", { name: "Conversation" })
+      expect(new URLSearchParams(router.state.location.search).get("comment")).toBe("1")
+      expect(commands().filter(({ type }) => type === "replica:bridge:navigate")).toEqual([
+        expect.objectContaining({ payload: { route: { ...root.anchor.route, pathname: opened } } }),
+      ])
 
-    fireEvent.click(within(conversation).getByRole("button", { name: "Back to comments" }))
-    expect(conversation).not.toBeInTheDocument()
-    await router.settle()
-    expect(new URLSearchParams(router.state.location.search).has("comment")).toBe(false)
-    expect(api.requests.filter(({ method }) => method === "GET")).toHaveLength(hubReads)
-  }, 15_000)
+      fireEvent.click(within(conversation).getByRole("button", { name: "Back to comments" }))
+      expect(conversation).not.toBeInTheDocument()
+      await router.settle()
+      expect(new URLSearchParams(router.state.location.search).has("comment")).toBe(false)
+      expect(api.requests.filter(({ method }) => method === "GET")).toHaveLength(hubReads)
+    },
+    15_000,
+  )
 })
