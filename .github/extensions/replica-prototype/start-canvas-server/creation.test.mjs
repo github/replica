@@ -100,6 +100,12 @@ describe("Canvas creation HTTP flow", () => {
             body: JSON.stringify(body),
           })
         }
+        const abandoned = await send("/api/hub/pair")
+        assert.equal(abandoned.status, 201, await abandoned.clone().text())
+        const { userCode } = await abandoned.json()
+        const cancelled = await send("/api/hub/pair/cancel", "POST", { userCode })
+        assert.equal(cancelled.status, 200, await cancelled.clone().text())
+        assert.equal((await cancelled.json()).pairing, undefined)
         const paired = await send("/api/hub/pair")
         assert.equal(paired.status, 201, await paired.text())
         const polled = await (await send("/api/hub/poll")).json()

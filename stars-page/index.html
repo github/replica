@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GitHub stars</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; --green: #3fb950; --warn: #d29922; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; display: flex; flex-direction: column; padding: 4vh 4vw; gap: 3vh; }
+    header { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 3rem); font-weight: 600; }
+    h1 a { color: inherit; text-decoration: none; }
+    .count { font-size: clamp(4rem, 12vw, 11rem); font-weight: 700; line-height: 1; color: var(--green); font-variant-numeric: tabular-nums; }
+    .count .unit { font-size: 0.35em; color: var(--muted); font-weight: 500; margin-left: 0.2em; }
+    .deltas { display: flex; gap: 2.5rem; font-size: clamp(1rem, 1.8vw, 1.6rem); color: var(--muted); }
+    .deltas strong { color: var(--text); display: block; font-size: 1.5em; font-variant-numeric: tabular-nums; }
+    figure { margin: 0; flex: 1; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; display: flex; }
+    svg { width: 100%; height: 100%; flex: 1; min-height: 0; }
+    .grid line { stroke: var(--border); }
+    .axis text { fill: var(--muted); font-size: 14px; }
+    .line { fill: none; stroke: var(--green); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+    .area { fill: url(#fill); }
+    .end { fill: var(--green); }
+    .end-label { fill: var(--text); font-size: 20px; font-weight: 600; }
+    footer { display: flex; justify-content: space-between; color: var(--muted); font-size: clamp(0.85rem, 1.2vw, 1.1rem); flex-wrap: wrap; gap: 1rem; }
+    .stale { color: var(--warn); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1><a id="repo-link">★ GitHub stars</a></h1>
+      <div class="count" aria-live="polite"><span id="count">…</span><span class="unit">stars</span></div>
+    </div>
+    <div class="deltas">
+      <div><strong id="today">–</strong>net today (Pacific)</div>
+      <div><strong id="week">–</strong>added, last 7 days</div>
+      <div><strong id="month">–</strong>added, last 30 days</div>
+    </div>
+  </header>
+  <figure>
+    <svg id="chart" role="img" aria-labelledby="chart-title">
+      <title id="chart-title">Stars over time</title>
+      <defs>
+        <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#3fb950" stop-opacity="0.35"/>
+          <stop offset="1" stop-color="#3fb950" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <g id="plot"></g>
+    </svg>
+  </figure>
+  <footer>
+    <span id="status">Loading…</span>
+    <span id="today-period">Daily net resets at midnight Pacific.</span>
+    <span>Count checks GitHub every 5 minutes. History rebuilds hourly.</span>
+  </footer>
+  <script type="module">
+    import { applyLiveCount, changeOver, chartGeometry, netChange, pacificDate, utcDate } from "./stars.mjs";
+
+    const LIVE_INTERVAL_MS = 5 * 60 * 1000;
+    const HISTORY_INTERVAL_MS = 60 * 60 * 1000;
+    const STALE_AFTER_MS = 20 * 60 * 1000;
+    const SVG = "http://www.w3.org/2000/svg";
+    const state = { repo: null, history: [], live: null, pacificDate: null, pacificStartCount: null, pacificStartAt: null, lastSuccess: null, error: null };
+    const format = new Intl.NumberFormat("en-US");
+    const signed = (n) => `${n > 0 ? "+" : ""}${format.format(n)}`;
+    const shortDate = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+    function svgEl(name, attrs, text) {
+      const el = document.createElementNS(SVG, name);
+      for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+      if (text !== undefined) el.textContent = text;
+      return el;
+    }
+
+    function render() {
+      const daily = state.live === null ? state.history : applyLiveCount(state.history, state.live, utcDate(Date.now()));
+      const current = daily.at(-1)?.stars ?? state.live;
+      document.getElementById("count").textContent = current === undefined || current === null ? "…" : format.format(current);
+      const currentPacificDate = pacificDate(Date.now());
+      const hasCurrentBaseline = state.pacificDate === currentPacificDate && Number.isSafeInteger(state.pacificStartCount);
+      document.getElementById("today").textContent = state.live === null || !hasCurrentBaseline
+        ? "–"
+        : signed(netChange(state.live, state.pacificStartCount));
+      document.getElementById("today-period").textContent = hasCurrentBaseline
+        ? `Net since ${new Date(state.pacificStartAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles", timeZoneName: "short" })}`
+        : "Waiting for today's Pacific baseline.";
+      document.getElementById("week").textContent = signed(changeOver(daily, 7));
+      document.getElementById("month").textContent = signed(changeOver(daily, 30));
+
+      const plot = document.getElementById("plot");
+      plot.replaceChildren();
+      const svg = document.getElementById("chart");
+      const width = Math.max(300, Math.round(svg.clientWidth));
+      const height = Math.max(200, Math.round(svg.clientHeight));
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      if (daily.length > 0) {
+        const padding = { top: 30, right: 90, bottom: 40, left: 60 };
+        const g = chartGeometry(daily, { width, height, padding });
+        const grid = svgEl("g", { class: "grid axis" });
+        for (const tick of g.yTicks) {
+          grid.append(svgEl("line", { x1: padding.left, x2: width - padding.right, y1: tick.y, y2: tick.y }));
+          grid.append(svgEl("text", { x: padding.left - 12, y: tick.y + 5, "text-anchor": "end" }, format.format(tick.value)));
+        }
+        for (const tick of g.xTicks) grid.append(svgEl("text", { x: tick.x, y: height - 12, "text-anchor": "middle" }, shortDate(tick.date)));
+        const [endX, endY] = g.points.at(-1);
+        plot.append(grid, svgEl("path", { class: "area", d: g.area }), svgEl("path", { class: "line", d: g.line }),
+          svgEl("circle", { class: "end", cx: endX, cy: endY, r: 8 }),
+          svgEl("text", { class: "end-label", x: endX + 14, y: endY + 7 }, format.format(current)));
+      }
+
+      const status = document.getElementById("status");
+      const stale = !state.lastSuccess || Date.now() - state.lastSuccess > STALE_AFTER_MS;
+      status.className = stale && state.lastSuccess ? "stale" : "";
+      status.textContent = state.lastSuccess
+        ? `${stale ? "Not updating. " : ""}Last refreshed ${new Date(state.lastSuccess).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${state.error ? ` (${state.error})` : ""}`
+        : state.error ?? "Loading…";
+    }
+
+    async function loadHistory() {
+      try {
+        const response = await fetch(`stars.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`history ${response.status}`);
+        const data = await response.json();
+        if (state.repo !== data.repo) {
+          state.repo = data.repo;
+          state.live = null;
+          state.pacificDate = null;
+          state.pacificStartCount = null;
+          state.pacificStartAt = null;
+          state.lastSuccess = null;
+          state.error = null;
+          document.title = `${state.repo} stars`;
+          document.getElementById("repo-link").href = `https://github.com/${state.repo}`;
+          document.getElementById("repo-link").textContent = `★ ${state.repo}`;
+          document.getElementById("chart-title").textContent = `Stars over time for ${state.repo}`;
+        }
+        state.history = data.daily;
+        state.pacificDate = data.pacificDate;
+        state.pacificStartCount = data.pacificStartCount;
+        state.pacificStartAt = data.pacificStartAt;
+        state.lastSuccess ??= Date.parse(data.generatedAt);
+      } catch (error) {
+        state.error = `History unavailable: ${error.message}`;
+      }
+      render();
+    }
+
+    async function loadLive() {
+      const { repo } = state;
+      if (!repo) return;
+      try {
+        const response = await fetch(`https://api.github.com/repos/${repo}`, { headers: { Accept: "application/vnd.github+json" } });
+        if (!response.ok) throw new Error(response.status === 403 || response.status === 429 ? "GitHub rate limit reached" : `GitHub returned ${response.status}`);
+        const { stargazers_count: count } = await response.json();
+        if (repo !== state.repo) return;
+        state.live = count;
+        state.lastSuccess = Date.now();
+        state.error = null;
+      } catch (error) {
+        if (repo !== state.repo) return;
+        state.error = error.message;
+      }
+      render();
+    }
+
+    await loadHistory();
+    await loadLive();
+    setInterval(loadLive, LIVE_INTERVAL_MS);
+    setInterval(loadHistory, HISTORY_INTERVAL_MS);
+    setInterval(render, 60 * 1000);
+    addEventListener("resize", render);
+  </script>
+</body>
+</html>
