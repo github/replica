@@ -8,18 +8,22 @@ function nextDate(date) {
   return utcDate(Date.parse(`${date}T00:00:00Z`) + DAY_MS);
 }
 
-export function dailyTotals(starredAt, endDate) {
-  if (starredAt.length === 0) return [];
+export function dailyTotals(weeks, endDate) {
   const perDay = new Map();
-  for (const value of starredAt) {
-    const date = utcDate(value);
-    perDay.set(date, (perDay.get(date) ?? 0) + 1);
+  for (const { week, days } of weeks) {
+    for (const [day, count] of days.entries()) {
+      if (count === 0) continue;
+      const bucketDate = utcDate(week * 1000 + day * DAY_MS);
+      // GitHub's day boundaries may differ from UTC; don't plot future dates.
+      const date = bucketDate > endDate ? endDate : bucketDate;
+      perDay.set(date, (perDay.get(date) ?? 0) + count);
+    }
   }
-  const dates = [...perDay.keys()].sort();
-  const last = dates.at(-1) > endDate ? dates.at(-1) : endDate;
+  const [first] = [...perDay.keys()].sort();
+  if (!first) return [];
   const daily = [];
   let stars = 0;
-  for (let date = dates[0]; date <= last; date = nextDate(date)) {
+  for (let date = first; date <= endDate; date = nextDate(date)) {
     stars += perDay.get(date) ?? 0;
     daily.push({ date, stars });
   }
