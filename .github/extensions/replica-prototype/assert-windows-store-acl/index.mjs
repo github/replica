@@ -85,6 +85,7 @@ export async function assertWindowsStoreAcl(directory, file) {
   const result = await next
   if (result === 3) throw new Error("Canvas credential directory is not private.")
   if (result === 4) throw new Error("Canvas credential file is not private.")
+  if (result !== 0) throw new Error(verificationError)
 }
 async function startVerifier() {
   // Resolve the system installation without trusting environment paths or assuming a boot drive.

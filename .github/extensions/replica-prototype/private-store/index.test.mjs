@@ -12,7 +12,7 @@ import { createWindowsTestDirectory, setWindowsAcl } from "./windows-test-direct
 const execute = promisify(execFile)
 const windows = process.platform === "win32"
 
-async function withWindowsVerifier(directory, run) {
+async function withWindowsVerifier(directory, run, values = {}) {
   // The verifier and the intercepted spawn belong only to this Node process.
   const script = `
     import assert from "node:assert/strict";
@@ -34,6 +34,7 @@ async function withWindowsVerifier(directory, run) {
 
     try {
       await (${run})({
+        ...${JSON.stringify(values)},
         assert, path, verifiers, execute: promisify(childProcess.execFile),
         directory: ${JSON.stringify(directory)},
         loadStore: async () => (await import(${JSON.stringify(new URL("./index.mjs", import.meta.url).href)})).createPrivateStore,
@@ -234,51 +235,57 @@ it(
   },
 )
 
-it(
-  "rejects the current Windows write when its verifier dies and recovers on the next write",
-  { skip: !windows },
-  async (t) => {
-    const { directory } = await createWindowsTestDirectory(t)
-    await withWindowsVerifier(
-      directory,
-      async ({ assert, path, directory, verifiers, loadStore }) => {
-        const { readdirSync, statSync } = await import("node:fs")
-        const { readdir } = await import("node:fs/promises")
-        const createPrivateStore = await loadStore()
-        const store = createPrivateStore(directory)
-        assert.equal(await store.read("credential"), null)
-        assert.equal(verifiers.length, 1, "No PowerShell verifier launch observed.")
+for (const fault of ["dies", "replies with unexpected output", "never replies"]) {
+  it(
+    `rejects the current Windows write when its verifier ${fault} and recovers on the next write`,
+    { skip: !windows },
+    async (t) => {
+      const { directory } = await createWindowsTestDirectory(t)
+      await withWindowsVerifier(
+        directory,
+        async ({ assert, path, directory, verifiers, loadStore, fault }) => {
+          const { readdirSync, statSync } = await import("node:fs")
+          const { readdir } = await import("node:fs/promises")
+          const createPrivateStore = await loadStore()
+          const store = createPrivateStore(directory)
+          assert.equal(await store.read("credential"), null)
+          assert.equal(verifiers.length, 1, "No PowerShell verifier launch observed.")
 
-        const [{ child }] = verifiers
-        const write = child.stdin.write.bind(child.stdin)
-        let bytes
-        let terminated = false
-        child.stdin.write = (...args) => {
-          const [temporary] = readdirSync(directory)
-          // Interrupt the check of the new file, not the earlier directory check.
-          if (temporary && bytes === undefined) {
+          const [{ child }] = verifiers
+          const write = child.stdin.write.bind(child.stdin)
+          let bytes
+          let interrupted = false
+          child.stdin.write = (request, ...args) => {
+            const [temporary] = readdirSync(directory)
+            // Interrupt the check of the new file, not the earlier directory check.
+            if (!temporary || bytes !== undefined) return write(request, ...args)
             bytes = statSync(path.join(directory, temporary)).size
-            terminated = child.kill()
+            interrupted = true
+            if (fault === "dies") child.kill()
+            // PowerShell replies 1 to a request it cannot read.
+            if (fault === "replies with unexpected output") return write("invalid\n", ...args)
+            if (fault === "never replies") return true
+            return write(request, ...args)
           }
-          return write(...args)
-        }
 
-        await assert.rejects(
-          store.write("credential", { paired: true }),
-          /Could not verify the Windows access controls/,
-        )
-        assert.equal(bytes, 0, "The temporary file must still be empty at verification.")
-        assert.ok(terminated, "The test did not terminate its verifier.")
-        assert.equal(verifiers.length, 1, "The failed check must not be retried.")
-        assert.deepEqual(await readdir(directory), [])
+          await assert.rejects(
+            store.write("credential", { paired: true }),
+            /Could not verify the Windows access controls/,
+          )
+          assert.equal(bytes, 0, "The temporary file must still be empty at verification.")
+          assert.ok(interrupted, "The test did not interrupt its verifier.")
+          assert.equal(verifiers.length, 1, "The failed check must not be retried.")
+          assert.deepEqual(await readdir(directory), [])
 
-        await store.write("credential", { paired: true })
-        assert.deepEqual(await store.read("credential"), { paired: true })
-        assert.equal(verifiers.length, 2, "The next write must start one replacement verifier.")
-      },
-    )
-  },
-)
+          await store.write("credential", { paired: true })
+          assert.deepEqual(await store.read("credential"), { paired: true })
+          assert.equal(verifiers.length, 2, "The next write must start one replacement verifier.")
+        },
+        { fault },
+      )
+    },
+  )
+}
 
 it(
   "writes under a readable Windows ancestor but not one allowing Everyone to delete children",

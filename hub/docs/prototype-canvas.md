@@ -24,7 +24,7 @@ The default store is `%USERPROFILE%\.config\replica\canvas`. It must be on a fix
 
 The extension refuses network paths, redirects such as junctions, and parent directories that allow other accounts to replace the store. Separate file and folder rules do not count as a combined rule. Inheritance for SYSTEM or Administrators does not replace the rule for your account, and the store directory does not support `CREATOR OWNER` allow rules. Other layouts can be private too, but Canvas refuses to read or save credentials when storage fails these checks. It does not change permissions.
 
-On Windows, the extension reuses a local permission-checking process rather than starting PowerShell for each operation. It reads current permissions on every check, including on newly created files before writing private data. A failed check stops the operation; a later operation can start a fresh verifier if the process stopped.
+On Windows, the extension reuses a local permission-checking process rather than starting PowerShell for each operation. It reads current permissions on every check, including on newly created files before writing private data. A failed check stops the operation; a later operation can start a fresh permission-checking process if the previous one stopped.
 
 Refresh tokens rotate on every renewal:
 
