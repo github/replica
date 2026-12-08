@@ -15,7 +15,6 @@ Keep shared rules in root guides and project-specific rules in the affected proj
 
 ## Working rules
 
-- Agree on the user, outcome, access, lifecycle, and non-goals before discussing implementation.
 - Separate accepted requirements from proposed implementation choices.
 - Follow existing patterns and implement one complete user flow at a time.
 - Update the canonical guide when its behavior or rules change.
