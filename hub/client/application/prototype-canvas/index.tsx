@@ -192,15 +192,21 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     onStatusChange: hub.refresh,
     onSelectHub: hub.select,
   })
-  const feedbackTarget = JSON.stringify([
-    hub.status?.hubOrigin,
-    hub.status?.repository,
-    hub.status?.branch,
-  ])
+  const feedbackTarget = JSON.stringify({
+    hubOrigin: hub.status?.hubOrigin,
+    repository: hub.status?.repository,
+    branch: hub.status?.branch,
+    reviewConnectionId: hub.status?.reviewConnectionId,
+  })
   const canReviewFeedback =
     hub.status?.repositoryAuthorized === true &&
     (hub.status.state === "connected" || hub.status.state === "undiscovered") &&
-    Boolean(hub.status.repository && hub.status.branch && hub.status.hubOrigin)
+    Boolean(
+      hub.status.repository &&
+      hub.status.branch &&
+      hub.status.hubOrigin &&
+      hub.status.reviewConnectionId,
+    )
   const sharing = useShareLinks({
     token: config.token,
     hubStatus: hub.status,
@@ -289,23 +295,23 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     setImprovingContext(true)
     setFeedbackMessage(null)
     try {
-      const result = await request<{ requested: boolean }>(
+      const result = await request<{ requested?: unknown } | null>(
         "/api/hub/feedback-review",
         config.token,
         {
           method: "POST",
-          body: JSON.stringify({
-            repository: hub.status?.repository,
-            branch: hub.status?.branch,
-            hubOrigin: hub.status?.hubOrigin,
-          }),
+          body: feedbackTarget,
         },
       )
-      if (result.requested !== true) throw new Error(copy.invalidResponse)
+      if (result?.requested !== true) throw new Error(copy.invalidResponse)
     } catch (cause) {
       setFeedbackMessage({
         target: feedbackTarget,
-        message: copy.feedbackReviewFailed(cause instanceof Error ? cause.message : String(cause)),
+        message: copy.feedbackReviewFailed(
+          cause instanceof Error && "statusCode" in cause
+            ? cause.message
+            : copy.feedbackReviewDeliveryUnknown,
+        ),
       })
       await hub.refresh()
     } finally {

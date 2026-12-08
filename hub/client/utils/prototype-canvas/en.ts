@@ -119,6 +119,8 @@ export const copy = {
   improveContext: "Improve context",
   feedbackReviewRequesting: "Requesting feedback review in chat.",
   feedbackReviewFailed: (detail: string) => `Could not request a feedback review: ${detail}`,
+  feedbackReviewDeliveryUnknown:
+    "The feedback review request may have reached chat. Check this conversation before trying again.",
   moreActions: "More actions",
   hubButton: "Hub",
   hubConnect: "Connect to Hub",

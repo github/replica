@@ -11,11 +11,13 @@ const readerHub: HubStatus = {
   ...publicationHub,
   repositoryAuthorized: true,
   canPublish: false,
+  reviewConnectionId: "fixture-connection",
 }
 const displayedTarget = {
-  repository: publicationHub.repository,
-  branch: publicationHub.branch,
-  hubOrigin: publicationHub.hubOrigin,
+  repository: readerHub.repository,
+  branch: readerHub.branch,
+  hubOrigin: readerHub.hubOrigin,
+  reviewConnectionId: readerHub.reviewConnectionId,
 }
 
 function feedbackFixture(
@@ -53,8 +55,9 @@ async function settleHub(canvasFetch: ReturnType<typeof vi.fn>) {
 describe("App() feedback review", () => {
   it.each([
     ["a denied repository", { ...readerHub, repositoryAuthorized: false }],
-    ["an unverified repository", publicationHub],
+    ["an unverified repository", { ...readerHub, repositoryAuthorized: undefined }],
     ["a disconnected canvas", { ...readerHub, state: "disconnected" }],
+    ["a missing connection fingerprint", { ...readerHub, reviewConnectionId: undefined }],
   ] satisfies [string, HubStatus][])("hides Improve context for %s", async (_label, hub) => {
     const { canvasFetch } = feedbackFixture(hub)
     const view = render(<App config={config} />)
@@ -100,11 +103,32 @@ describe("App() feedback review", () => {
     view.unmount()
   })
 
-  it("shows a failed request without retrying and allows an explicit new request", async () => {
-    const error = "The request may have reached chat. Check chat before trying again."
-    const { reviews, canvasFetch } = feedbackFixture(readerHub, () =>
-      Promise.resolve(Response.json({ error }, { status: 503 })),
-    )
+  const denied = "Repository access was removed."
+  const uncertainDelivery =
+    "The feedback review request may have reached chat. Check this conversation before trying again."
+  it.each([
+    [
+      "a server denial",
+      () => Promise.resolve(Response.json({ error: denied }, { status: 403 })),
+      denied,
+    ],
+    [
+      "a transport failure",
+      () => Promise.reject(new TypeError("Failed to fetch")),
+      uncertainDelivery,
+    ],
+    [
+      "an unreadable success response",
+      () => Promise.resolve(new Response("not JSON")),
+      uncertainDelivery,
+    ],
+    [
+      "an invalid success acknowledgement",
+      () => Promise.resolve(Response.json({ requested: "true" })),
+      uncertainDelivery,
+    ],
+  ])("reports %s without automatically retrying", async (_label, review, detail) => {
+    const { reviews, canvasFetch } = feedbackFixture(readerHub, review)
     const view = render(<App config={config} />)
     await settleHub(canvasFetch)
     const item = improveContextItem()
@@ -112,7 +136,9 @@ describe("App() feedback review", () => {
 
     fireEvent.click(item)
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(error)
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `Could not request a feedback review: ${detail}`,
+    )
     await waitFor(() =>
       expect(
         screen

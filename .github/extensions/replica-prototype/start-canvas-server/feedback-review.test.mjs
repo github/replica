@@ -107,6 +107,7 @@ function displayedTarget(status) {
     repository: status.repository,
     branch: status.branch,
     hubOrigin: status.hubOrigin,
+    reviewConnectionId: status.reviewConnectionId,
   }
 }
 
@@ -116,13 +117,16 @@ describe("POST /api/hub/feedback-review", () => {
       const status = (await send("/api/hub/status")).body
       assert.equal(status.repositoryAuthorized, true)
       assert.equal(status.canPublish, false)
-      assert.deepEqual(displayedTarget(status), {
+      const target = displayedTarget(status)
+      const { reviewConnectionId, ...checkout } = target
+      assert.ok(typeof reviewConnectionId === "string" && reviewConnectionId)
+      assert.deepEqual(checkout, {
         repository,
         branch: "prototype",
         hubOrigin: origin,
       })
 
-      const requested = await send("/api/hub/feedback-review", "POST", displayedTarget(status))
+      const requested = await send("/api/hub/feedback-review", "POST", target)
 
       assert.ok(requested.status >= 200 && requested.status < 300, JSON.stringify(requested.body))
       assert.deepEqual(requested.body, { requested: true })
@@ -133,10 +137,10 @@ describe("POST /api/hub/feedback-review", () => {
   })
 
   it("requires the loopback canvas token before checking access or sending", async () => {
-    await withCanvas({}, async ({ send, prompts, reviewChecks, origin }) => {
-      const target = { repository, branch: "prototype", hubOrigin: origin }
+    await withCanvas({}, async ({ send, prompts, reviewChecks }) => {
+      const status = (await send("/api/hub/status")).body
 
-      const rejected = await send("/api/hub/feedback-review", "POST", target, {})
+      const rejected = await send("/api/hub/feedback-review", "POST", displayedTarget(status), {})
 
       assert.equal(rejected.status, 403)
       assert.deepEqual(reviewChecks, [])

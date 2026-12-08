@@ -4,14 +4,14 @@ import { describe, it } from "node:test"
 
 import { requestFeedbackReview } from "./index.mjs"
 
-function fixture() {
+function fixture(context = { stateFile: randomUUID(), sessionWorkspacePath: randomUUID() }) {
   const target = {
     repository: "github/example",
     branch: "prototype/review",
     hubOrigin: "https://hub.example.com",
+    reviewConnectionId: "fixture-connection",
   }
-  const context = { stateFile: randomUUID() }
-  const current = { ...target, identity: "fixture-connection" }
+  const current = { ...target, authorizedRepository: target.repository }
   const checks = []
   const sent = []
   const hub = {
@@ -19,10 +19,10 @@ function fixture() {
       return current.hubOrigin
     },
     checkout: async () => ({ repository: current.repository, branch: current.branch }),
-    connectionKey: async () => current.identity,
+    connectionKey: async () => current.reviewConnectionId,
     request: async (route, options) => {
       checks.push({ route, options })
-      return { repository: target.repository, canPublish: false }
+      return { repository: current.authorizedRepository, canPublish: false }
     },
   }
   const session = {
@@ -40,14 +40,16 @@ function fixture() {
     session,
     checks,
     sent,
-    request: (options = {}, requestedTarget = target) =>
-      requestFeedbackReview(context, session, hub, requestedTarget, options),
+    request: (options = {}, requestedTarget = target, requestedContext = context) =>
+      requestFeedbackReview(requestedContext, session, hub, requestedTarget, options),
   }
 }
 
 describe("requestFeedbackReview()", () => {
-  it("authorizes a reader with the captured identity before sending to the current chat", async () => {
+  it("authorizes a reader despite repository casing differences and leaves the connection ID out of chat", async () => {
     const test = fixture()
+    test.current.authorizedRepository = "GitHub/Example"
+    const { reviewConnectionId, ...chatTarget } = test.target
 
     assert.deepEqual(await test.request(), { requested: true })
 
@@ -58,7 +60,7 @@ describe("requestFeedbackReview()", () => {
       repository: test.target.repository,
       branch: test.target.branch,
     })
-    assert.deepEqual(test.checks[0].options.connectionScope, { identity: "fixture-connection" })
+    assert.deepEqual(test.checks[0].options.connectionScope, { identity: reviewConnectionId })
     assert.equal(test.sent.length, 1)
     assert.match(test.sent[0].prompt, /\/review-hub-feedback\b/)
     const target = test.sent[0].prompt.split("\n\n").find((part) => {
@@ -69,31 +71,44 @@ describe("requestFeedbackReview()", () => {
       }
     })
     assert.ok(target, "The chat request includes the verified target as JSON.")
-    assert.deepEqual(JSON.parse(target), test.target)
+    assert.deepEqual(JSON.parse(target), chatTarget)
   })
 
-  it("recognizes the exact canonical command name in a namespaced skill catalog", async () => {
-    const test = fixture()
-    test.session.rpc.skills.list = async () => ({
-      skills: [
-        {
-          name: "replica:review-hub-feedback",
-          commandName: "review-hub-feedback",
-          enabled: true,
-        },
-      ],
+  const qualified = "replica-prototype:review-hub-feedback"
+  for (const [label, skill, command] of [
+    ["a qualified skill name", { name: qualified }, qualified],
+    [
+      "a qualified command name",
+      { name: "replica:review-hub-feedback", commandName: qualified },
+      qualified,
+    ],
+    [
+      "a bare command name",
+      { name: "replica:review-hub-feedback", commandName: "review-hub-feedback" },
+      "review-hub-feedback",
+    ],
+    [
+      "a supported command name over the skill name",
+      { name: "review-hub-feedback", commandName: qualified },
+      qualified,
+    ],
+  ])
+    it(`invokes ${label} exactly as listed`, async () => {
+      const test = fixture()
+      test.session.rpc.skills.list = async () => ({ skills: [{ ...skill, enabled: true }] })
+
+      await test.request()
+
+      assert.equal(test.sent.length, 1)
+      assert.match(test.sent[0].prompt, new RegExp(`/${command}(?=\\s)`))
     })
-
-    await test.request()
-
-    assert.equal(test.sent.length, 1)
-  })
 
   for (const [label, catalog] of [
     ["missing", { skills: [] }],
     ["disabled", { skills: [{ name: "review-hub-feedback", enabled: false }] }],
     ["not explicitly enabled", { skills: [{ name: "review-hub-feedback" }] }],
     ["a partial name", { skills: [{ name: "review-hub-feedback-extra", enabled: true }] }],
+    ["another plugin's name", { skills: [{ name: "replica:review-hub-feedback", enabled: true }] }],
     ["a malformed catalog", { skills: {} }],
     ["a malformed entry", { skills: [null] }],
   ])
@@ -120,6 +135,7 @@ describe("requestFeedbackReview()", () => {
 
   for (const [label, authorization] of [
     ["no repository", {}],
+    ["a non-string repository", { repository: 123 }],
     ["another repository", { repository: "github/other" }],
   ])
     it(`does not send when Hub verifies ${label}`, async () => {
@@ -147,12 +163,32 @@ describe("requestFeedbackReview()", () => {
       assert.deepEqual(test.sent, [])
     })
 
-  for (const field of ["repository", "branch", "hubOrigin", "identity"]) {
+  it("requires the displayed connection before checking access or sending", async () => {
+    const test = fixture()
+    const { repository, branch, hubOrigin } = test.target
+
+    await assert.rejects(test.request({}, { repository, branch, hubOrigin }), { statusCode: 422 })
+
+    assert.deepEqual(test.checks, [])
+    assert.deepEqual(test.sent, [])
+  })
+
+  it("does not check access or send if Hub is no longer connected", async () => {
+    const test = fixture()
+    test.current.reviewConnectionId = null
+
+    await assert.rejects(test.request(), { statusCode: 401 })
+
+    assert.deepEqual(test.checks, [])
+    assert.deepEqual(test.sent, [])
+  })
+
+  for (const field of ["repository", "branch", "hubOrigin", "reviewConnectionId"]) {
     it(`does not check access or send if the current ${field} no longer matches`, async () => {
       const test = fixture()
-      test.current[field] = field === "identity" ? null : "changed"
+      test.current[field] = "changed"
 
-      await assert.rejects(test.request())
+      await assert.rejects(test.request(), { statusCode: 409 })
 
       assert.deepEqual(test.checks, [])
       assert.deepEqual(test.sent, [])
@@ -204,28 +240,49 @@ describe("requestFeedbackReview()", () => {
       assert.deepEqual(test.sent, [])
     })
 
-  it("coalesces same-target overlap but rejects a different target", async () => {
-    const test = fixture()
-    const entered = Promise.withResolvers()
-    const release = Promise.withResolvers()
-    test.hub.request = async () => {
-      entered.resolve()
-      await release.promise
-      return { repository: test.target.repository }
-    }
-    const first = test.request()
-    await entered.promise
-    const second = test.request()
-    await assert.rejects(test.request({}, { ...test.target, branch: "prototype/other" }), {
-      statusCode: 409,
-    })
-    release.resolve()
-    const results = await Promise.all([first, second])
+  for (const scope of ["session ID", "workspace path"])
+    it(`coalesces matching reviews across preview state files by ${scope} and rejects conflicting targets`, async () => {
+      const context = {
+        ...(scope === "session ID" ? { sessionId: randomUUID() } : {}),
+        sessionWorkspacePath: randomUUID(),
+        stateFile: randomUUID(),
+      }
+      const otherPreview = {
+        ...context,
+        sessionWorkspacePath: context.sessionId ? randomUUID() : context.sessionWorkspacePath,
+        stateFile: randomUUID(),
+      }
+      const test = fixture(context)
+      const entered = Promise.withResolvers()
+      const release = Promise.withResolvers()
+      const authorize = test.hub.request
+      test.hub.request = async (...args) => {
+        const authorization = await authorize(...args)
+        if (test.checks.length === 1) {
+          entered.resolve()
+          await release.promise
+        }
+        return authorization
+      }
+      const first = test.request()
+      await Promise.race([entered.promise, first])
+      const second = test.request({}, test.target, otherPreview)
+      const conflicts = [
+        test.request({}, { ...test.target, branch: "prototype/other" }, otherPreview),
+        test.request({}, { ...test.target, reviewConnectionId: "new-connection" }, otherPreview),
+      ]
+      release.resolve()
+      const [results] = await Promise.all([
+        Promise.all([first, second]),
+        ...conflicts.map((pending) =>
+          assert.rejects(pending, { statusCode: 409, message: /already in progress/ }),
+        ),
+      ])
 
-    assert.deepEqual(results, [{ requested: true }, { requested: true }])
-    assert.equal(results[0], results[1])
-    assert.equal(test.sent.length, 1)
-  })
+      assert.deepEqual(results, [{ requested: true }, { requested: true }])
+      assert.equal(test.checks.length, 1)
+      assert.equal(test.sent.length, 1)
+    })
 
   it("warns that a failed send may have reached chat and never retries it", async () => {
     const test = fixture()

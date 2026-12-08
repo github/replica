@@ -105,6 +105,7 @@ export type HubPrototype = {
 
 export type HubStatus = {
   repositoryAuthorized?: boolean
+  reviewConnectionId?: string
   viewerLogin?: string
   canPublish?: boolean
   localStartPage?: string | null

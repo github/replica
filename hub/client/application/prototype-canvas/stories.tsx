@@ -37,7 +37,10 @@ function PublicationDemo({
     if (!fixture) throw new Error(`Unknown publication example: ${scenario}`)
     let state: PrototypeState | null = structuredClone(fixture.state)
     let hub: HubStatus | null = structuredClone(fixture.hub)
-    if (feedbackReview && hub) hub.repositoryAuthorized = true
+    if (feedbackReview && hub) {
+      hub.repositoryAuthorized = true
+      hub.reviewConnectionId = "storybook-feedback-review-connection"
+    }
     let remember = false
     if (withShareLinks && hub?.prototype)
       hub.prototype = {
