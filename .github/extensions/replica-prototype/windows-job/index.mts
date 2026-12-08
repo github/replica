@@ -171,6 +171,8 @@ const script = [
 export const containmentUnavailable =
   "Windows policy blocked the helper that contains the dev server. Start your server manually, then scan."
 
+const manualStart = "Start your server manually, then scan."
+
 export type WindowsJob = {
   child: ChildProcess
   // Resolves when the command has started inside the job, or rejects with a displayable reason.
@@ -247,7 +249,11 @@ export async function launchInWindowsJob(
     } else if (kind === "started") {
       started()
     } else if (kind === "failed") {
-      started(new StartupError(`Could not contain the dev server: ${rest.join(" ")}.`))
+      started(
+        new StartupError(
+          `Windows could not contain the dev server (${rest.join(" ")}). ${manualStart}`,
+        ),
+      )
     } else if (kind === "unavailable") {
       started(new StartupError(containmentUnavailable))
     } else if (kind === "pids" && rest[0]) {
@@ -259,7 +265,7 @@ export async function launchInWindowsJob(
   child.stderr?.on("data", (chunk: Buffer) => options.onOutput?.(chunk.toString("utf8")))
   child.stdin?.on("error", () => {})
   child.once("error", () =>
-    started(new StartupError("Could not start the Windows dev server helper.")),
+    started(new StartupError(`Could not start the Windows dev server helper. ${manualStart}`)),
   )
   const exited =
     child.exitCode !== null || child.signalCode !== null
@@ -271,7 +277,11 @@ export async function launchInWindowsJob(
   child.once("exit", () => {
     if (pending.startsWith("@")) receive(pending)
     pending = ""
-    started(new StartupError("The Windows dev server helper exited before starting the script."))
+    started(
+      new StartupError(
+        `The Windows dev server helper exited before starting the script. ${manualStart}`,
+      ),
+    )
     for (const reply of requests.values()) reply(undefined)
     requests.clear()
   })

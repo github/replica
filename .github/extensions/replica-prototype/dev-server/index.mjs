@@ -206,6 +206,11 @@ export function createDevServerManager({
     if (job) jobs.set(child, job)
     entry.child = child
     children.add(child)
+    // A panel may have closed while the helper was launching; its job must not keep running.
+    if (job && (entry.released || closed)) {
+      await cancelJobStartup(entry)
+      throw new StartupError("The prototype panel was closed.")
+    }
     let failure
     if (!job) {
       child.stdout?.on("data", append)
@@ -218,9 +223,10 @@ export function createDevServerManager({
     })
     child.on("exit", (code, signal) => {
       failure = new StartupError(
-        // cmd.exe reports a command it cannot find with 9009.
+        // cmd.exe reports a command it cannot find with 9009, whether it is the package manager
+        // or a tool the script runs.
         job && code === 9009
-          ? `${script.manager} is unavailable. Install it yourself, then retry.`
+          ? `${script.invocation} could not find a command. Check the output below, install the missing package manager or dependency, then retry.`
           : `${script.invocation} exited (${signal || `code ${code}`}). Check the output below.`,
       )
       if (entry.child === child) {
@@ -231,8 +237,9 @@ export function createDevServerManager({
       }
     })
     function checkStartup() {
-      if (failure) throw failure
+      // Closing a panel ends the helper too, so report the close rather than its exit.
       if (entry.released || closed) throw new StartupError("The prototype panel was closed.")
+      if (failure) throw failure
     }
     const timedOut = new StartupError(
       "The dev server did not serve an HTML page within 30 seconds. Check the output below, then retry or start it manually.",
@@ -250,7 +257,10 @@ export function createDevServerManager({
         ),
         delay(Math.max(0, deadline - Date.now()), false, { ref: false }),
       ])
-      if (!ready) throw timedOut
+      if (!ready)
+        throw new StartupError(
+          "The Windows dev server helper did not start the script within 30 seconds. Retry, or start your server manually, then scan.",
+        )
       deadline = Date.now() + timeout
     }
     while (Date.now() < deadline) {
@@ -300,10 +310,20 @@ export function createDevServerManager({
       }),
     )
   }
+  // Ending the helper releases its kill-on-close job at once, before or after the script starts.
+  async function cancelJobStartup(entry) {
+    const child = entry.child
+    if (!child || !jobs.has(child)) return
+    child.kill()
+    await stop(entry)
+  }
   function retire(entry) {
     if (entry.retiring) return entry.retiring
     entry.released = true
     entry.retiring = (async () => {
+      // Windows helper startup can take many seconds; end its job now rather than letting the
+      // script start after the last panel closed. Startup then fails as closed.
+      if (entry.pending) await cancelJobStartup(entry).catch(() => {})
       await entry.pending?.catch(() => {})
       await store.lock(createHash("sha256").update(entry.directory).digest("hex"), () =>
         stop(entry),

@@ -149,7 +149,7 @@ it(
       },
       { pid: 18, name: "node.exe", executablePath: node, commandLine: `node --eval=1 "${inside}"` },
       { pid: 19, name: "node.exe", executablePath: node, commandLine: `node "${checkout}"` },
-      // A node binary that is not itself in the checkout needs its entry script there.
+      // An executable inside the checkout is attributed without an entry script.
       {
         pid: 20,
         name: "node.exe",
@@ -171,7 +171,7 @@ it(
           if (name === "netstat.exe") return { ok: true, stdout: netstat(listeners) }
           assert.equal(name, "powershell.exe")
           const script = Buffer.from(args.at(-1), "base64").toString("utf16le")
-          for (const { pid } of listeners) {
+          for (const [, , pid] of listeners) {
             const queried = new RegExp(`ProcessId=${pid}\\b`).test(script)
             assert.equal(queried, pid > 4 && pid !== process.pid)
           }
@@ -370,6 +370,60 @@ it(
       "http://127.0.0.1:5178",
       "http://[::1]:5178",
     ])
+  },
+)
+
+it(
+  "matches owned HTTPS and default-port registrations and probes each address of a dual-stack listener",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const checkout = await createFixtureDirectory(t, "replica windows schemes-")
+    const registrations = path.join(checkout, ".replica", "preview-v1")
+    await mkdir(registrations, { recursive: true })
+    const ids = new Map()
+    for (const [index, url] of ["https://127.0.0.1:5180/", "http://127.0.0.1:80/"].entries()) {
+      const id = `00000000-0000-4000-8000-00000000001${index}`
+      ids.set(new URL(url).origin, id)
+      await writeFile(
+        path.join(registrations, `${1700000000000 + index}-${id}.json`),
+        JSON.stringify({ directory: checkout, pid: 21, url }),
+      )
+    }
+    const listeners = netstat([
+      ["127.0.0.1", 5180, 21],
+      ["127.0.0.1", 80, 21],
+      // Separate IPv4 and IPv6 sockets for one process and port: only IPv6 serves the page.
+      ["127.0.0.1", 5181, 21],
+      ["[::1]", 5181, 21],
+    ])
+    const probed = []
+    const result = await discoverPrototypeServers(checkout, {
+      platform: "win32",
+      ownedProcesses: async () => new Map([[21, "node.exe"]]),
+      runCommand: async () => ({ ok: true, stdout: listeners }),
+      fetch: async (input) => {
+        const url = new URL(input)
+        probed.push(url.href)
+        if (url.pathname === "/__replica/preview/v1")
+          return new Response(null, {
+            status: 204,
+            headers: { "X-Replica-Preview": ids.get(url.origin) },
+          })
+        if (url.port === "5180" && url.protocol === "http:")
+          throw new TypeError("An HTTPS server does not answer plain HTTP.")
+        const html = url.port !== "5181" || url.hostname === "[::1]"
+        return new Response(html ? "<html></html>" : "{}", {
+          headers: { "Content-Type": html ? "text/html" : "application/json" },
+        })
+      },
+    })
+    assert.deepEqual(result.warnings, [])
+    assert.deepEqual(result.servers.map(({ url, pid }) => `${url} ${pid}`).sort(), [
+      "http://127.0.0.1/ 21",
+      "http://[::1]:5181/ 21",
+      "https://127.0.0.1:5180/ 21",
+    ])
+    assert.ok(probed.includes("http://127.0.0.1:5181/"))
   },
 )
 

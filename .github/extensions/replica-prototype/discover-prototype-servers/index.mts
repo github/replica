@@ -12,9 +12,16 @@ import { windowsSystemPaths } from "../windows-system-paths/index.mjs"
 export type PrototypeServer = { url: string; pid: number; command: string; directory: string }
 export type PrototypeServers = { servers: PrototypeServer[]; warnings: string[] }
 type ProcessInfo = { pid: number; command: string; addresses: string[]; directory?: string }
-// Windows owned scans also report each owned process's observed loopback origins.
+// Windows owned scans also report each owned process's observed loopback origins. Windows
+// listeners also list other loopback URLs reported for the same process and port, which may be
+// the same dual-stack server or a different service.
 type Listeners =
-  { servers: PrototypeServer[]; origins?: Map<number, Set<string>> } | { error: string }
+  | {
+      servers: PrototypeServer[]
+      origins?: Map<number, Set<string>>
+      alternatives?: Map<string, string[]>
+    }
+  | { error: string }
 
 export async function discoverPrototypeServers(
   repositoryPath: string,
@@ -102,28 +109,43 @@ export async function discoverPrototypeServers(
   }
 
   const servers: PrototypeServer[] = []
+  const registeredOrigins = new Set([...registered].map((url) => new URL(url).origin))
+  const alternatives =
+    ("servers" in listeners && listeners.alternatives) || new Map<string, string[]>()
   await Promise.all(
     [...candidates.values()].map(async (candidate) => {
       // Unregistered listeners include helpers like language and agent servers; only pages matter.
       const report = registered.has(candidate.url)
-      try {
-        const response = await request(candidate.url, {
-          signal: AbortSignal.timeout(2000),
-          redirect: "manual",
-          headers: { Accept: "text/html" },
-        })
-        await response.body?.cancel()
-        if (!response.ok || !/\btext\/html\b/i.test(response.headers.get("content-type") || "")) {
-          if (report)
-            warnings.push(`${candidate.url} did not return an HTML page (HTTP ${response.status}).`)
+      const urls = report
+        ? [candidate.url]
+        : [
+            candidate.url,
+            ...(alternatives.get(candidate.url) ?? []).filter(
+              (url) => !registeredOrigins.has(new URL(url).origin),
+            ),
+          ]
+      for (const url of urls) {
+        try {
+          const response = await request(url, {
+            signal: AbortSignal.timeout(2000),
+            redirect: "manual",
+            headers: { Accept: "text/html" },
+          })
+          await response.body?.cancel()
+          if (!response.ok || !/\btext\/html\b/i.test(response.headers.get("content-type") || "")) {
+            if (report)
+              warnings.push(`${url} did not return an HTML page (HTTP ${response.status}).`)
+            continue
+          }
+          // One process and port is listed once, at the first loopback address serving a page.
+          servers.push(url === candidate.url ? candidate : { ...candidate, url })
           return
+        } catch (error) {
+          if (!report) continue
+          warnings.push(
+            `${url} could not be checked: ${error instanceof Error ? error.message : String(error)}`,
+          )
         }
-        servers.push(candidate)
-      } catch (error) {
-        if (!report) return
-        warnings.push(
-          `${candidate.url} could not be checked: ${error instanceof Error ? error.message : String(error)}`,
-        )
       }
     }),
   )
@@ -258,7 +280,8 @@ async function discoverWindowsListeners(
             ? "127.0.0.1"
             : undefined
     if (!host || Number(port) <= 0 || Number(port) >= 65536) continue
-    // A dual-stack socket is reported once per address family; it is one server.
+    // A dual-stack socket is reported once per address family. Rows for one process and port are
+    // probed as one candidate, trying each address until one serves a page.
     const key = `${pid}:${port}`
     const existing = listeners.get(key)
     if (!existing) {
@@ -287,10 +310,14 @@ async function discoverWindowsListeners(
     for (const { hosts, port, pid } of listeners.values()) {
       if (!processes.has(pid)) continue
       const set = origins.get(pid) ?? new Set<string>()
-      for (const observed of hosts) set.add(`http://${observed}:${port}`)
+      for (const observed of hosts) {
+        // Normalized like URL origins, so default ports and HTTPS registrations still match.
+        for (const protocol of ["http", "https"])
+          set.add(new URL(`${protocol}://${observed}:${port}`).origin)
+      }
       origins.set(pid, set)
     }
-    return { servers: windowsServers(listeners.values(), processes), origins }
+    return { ...windowsServers(listeners.values(), processes), origins }
   }
 
   const result = await command(
@@ -321,7 +348,7 @@ async function discoverWindowsListeners(
     }),
   )
 
-  return { servers: windowsServers(listeners.values(), processes) }
+  return windowsServers(listeners.values(), processes)
 }
 
 function windowsServers(
@@ -329,13 +356,20 @@ function windowsServers(
   processes: Map<number, { name: string; directory: string }>,
 ) {
   const servers: PrototypeServer[] = []
-  for (const { host, port, pid } of listeners) {
+  const alternatives = new Map<string, string[]>()
+  for (const { host, hosts, port, pid } of listeners) {
     const processInfo = processes.get(pid)
     if (!processInfo) continue
     const url = `http://${host}:${port}/`
     servers.push({ url, pid, command: processInfo.name, directory: processInfo.directory })
+    const others = [...hosts].filter((other) => other !== host)
+    if (others.length)
+      alternatives.set(
+        url,
+        others.map((other) => `http://${other}:${port}/`),
+      )
   }
-  return servers
+  return { servers, alternatives }
 }
 
 type WindowsProcess = { pid: number; name: string; executablePath: string; commandLine: string }

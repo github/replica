@@ -131,6 +131,32 @@ it(
 )
 
 it(
+  "stops the Windows job when its last panel closes during helper startup",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const checkout = await createCheckout(t, "react-router dev")
+    const manager = createManager()
+    t.after(() => manager.close())
+    const server = await manager.acquire(checkout)
+    const { scripts } = await server.describe()
+    const started = server.start(scripts[0].id)
+    started.catch(() => {})
+    // Wait until the helper exists but has not yet reported starting the script.
+    const deadline = Date.now() + 10_000
+    while (!/Starting/.test((await server.status()).message ?? "") && Date.now() < deadline)
+      await delay(10)
+    const closing = Date.now()
+    await server.release()
+    await assert.rejects(started, /The prototype panel was closed/)
+    // The helper is ended directly rather than after its graceful shutdown window.
+    assert.ok(Date.now() - closing < 4000)
+    await delay(2000)
+    // The script never ran, or the job ended everything it started.
+    await waitUntilStopped(await readPids(checkout))
+  },
+)
+
+it(
   "stops the Windows job when its owner terminates",
   { skip: process.platform !== "win32" },
   async (t) => {
