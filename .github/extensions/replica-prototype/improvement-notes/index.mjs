@@ -148,7 +148,11 @@ function readFixInput(value) {
     seen.add(item.id)
     return { id: item.id, revision: item.revision }
   })
-  return { ...mutation, noteIds, scope: value.scope === "all" ? "all" : "selected" }
+  return {
+    ...mutation,
+    noteIds,
+    scope: value.scope === "all" ? "all" : "selected",
+  }
 }
 function readSaveInput(value, mutation) {
   if (!isRecord(value)) fail("This improvement-note operation is not supported.")
@@ -559,9 +563,15 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
   liveFixApprovals.set(session, approvals)
   // Each resolved context remembers the Hub that chose its record, so later steps use that Hub.
   const selectedHubs = new WeakMap()
-  async function identity() {
+  // A sent batch keeps the record and Hub that started it, so switching Hubs cannot strand it.
+  const sentBatches = new Map()
+  const boundContexts = new WeakSet()
+  async function identity(bound) {
     const input = getContext()
-    const context = await currentCanvasContext({ ...input, target: { ...input.target } })
+    const context = await currentCanvasContext({
+      ...input,
+      target: { ...input.target },
+    })
     const common = await runCommand(
       "git",
       ["rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -571,20 +581,32 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       fail("Pick & polish requires a named branch in this checkout.", 409)
     const target = [common.stdout.trim(), context.target.repository, context.target.branch]
     const legacy = storageKey(target)
-    const hub = await getHub()
+    const hub = bound ? bound.hub : await getHub()
     selectedHubs.set(context, hub)
+    if (bound) boundContexts.add(context)
     if (!hub) return { key: legacy, context }
     // The original key stays with the notes' owner; another Hub uses its own record.
     const scoped = storageKey([...target, hub.origin])
     if ((await readStored(scoped)) !== null) return { key: scoped, context }
     const owner = (await readStored(legacy))?.owner
-    return { key: !owner || owner.origin === hub.origin ? legacy : scoped, context }
+    return {
+      key: !owner || owner.origin === hub.origin ? legacy : scoped,
+      context,
+    }
   }
   function storageKey(parts) {
     return createHash("sha256").update(JSON.stringify(parts)).digest("hex")
   }
-  async function checkTarget(key, context, message) {
-    const current = await identity()
+  async function batchIdentity(batchId) {
+    const bound = sentBatches.get(batchId)
+    if (bound) {
+      const current = await identity(bound)
+      if (current.key === bound.key) return { ...current, bound }
+    }
+    return { ...(await identity()), bound: undefined }
+  }
+  async function checkTarget(key, context, message, bound) {
+    const current = await identity(bound)
     const live = getContext()
     if (
       current.key !== key ||
@@ -692,6 +714,10 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     const hub = selectedHubs.has(context) ? selectedHubs.get(context) : await getHub()
     if (!hub) return
     const origin = hub.origin
+    async function hubChanged() {
+      if (boundContexts.has(context)) return false
+      return (await getHub())?.origin !== origin
+    }
     if (record.owner && origin !== record.owner.origin)
       fail("These notes belong to a different Hub account or deployment.", 403)
     if (!context.target.repository || !context.target.branch) return
@@ -724,7 +750,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     }
     const currentViewer = viewer(status)
     if (!currentViewer) {
-      if (record.owner && (await getHub())?.origin !== origin)
+      if (record.owner && (await hubChanged()))
         fail("These notes belong to a different Hub account or deployment.", 403)
       return
     }
@@ -762,7 +788,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       profiles.set(key, profile)
     }
     if (!profile) fail("Hub did not confirm the current prototype and author.", 409)
-    if ((await getHub())?.origin !== origin)
+    if (await hubChanged())
       fail("The Hub account changed while loading its author profile.", record.owner ? 403 : 409)
     return { ...profile, owner: { origin, id, login } }
   }
@@ -770,7 +796,10 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     const command = session.rpc?.skills?.list
       ? pickAndPolishCommand(await session.rpc.skills.list())
       : null
-    return { command, instructions: command ? null : await readPickAndPolishInstructions() }
+    return {
+      command,
+      instructions: command ? null : await readPickAndPolishInstructions(),
+    }
   }
   async function dispatchNext(key, record, context, prepared) {
     const batch = approvedNext(key, record, context)
@@ -826,6 +855,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       return
     }
     approvals.delete(approvalKey(key, batch))
+    sentBatches.set(batch.id, { key, hub: selectedHubs.get(context) ?? null })
     try {
       await session.send({ prompt })
       batch.state = "requested"
@@ -1376,11 +1406,11 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       })
     },
     async batch(value) {
-      const { key, context } = await identity()
+      const batchId = readBatchId(value)
+      const { key, context, bound } = await batchIdentity(batchId)
       const record = await read(key)
       await checkOwner(record, context)
-      await checkTarget(key, context, "The prototype checkout or branch changed.")
-      const batchId = readBatchId(value)
+      await checkTarget(key, context, "The prototype checkout or branch changed.", bound)
       const batch = record.batches.find((item) => item.id === batchId)
       if (
         !batch ||
@@ -1391,17 +1421,18 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       return batch
     },
     async results(value) {
-      const { key, context } = await identity()
+      const input = readBatchResultsInput(value)
+      const { key, context, bound } = await batchIdentity(input.batchId)
       return store.lock(`${key}.json`, async () => {
         const record = await read(key)
-        await checkTarget(key, context, "The prototype checkout or branch changed.")
+        await checkTarget(key, context, "The prototype checkout or branch changed.", bound)
         await checkOwner(record, context)
         await checkTarget(
           key,
           context,
           "The prototype checkout or branch changed while checking Hub ownership.",
+          bound,
         )
-        const input = readBatchResultsInput(value)
         const batch = record.batches.find((item) => item.id === input.batchId)
         if (
           !batch ||

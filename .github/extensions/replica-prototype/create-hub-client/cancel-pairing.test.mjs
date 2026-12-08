@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
-import { access, mkdir, rm } from "node:fs/promises"
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import path from "node:path"
 import { it } from "node:test"
@@ -135,6 +135,28 @@ it("removes a connection that an in-flight poll saved from the cancelled approva
   await cancelled
   assert.equal(state.revoked, 1)
   assert.equal(await exists(file), false)
+  assert.equal((await client().status()).state, "disconnected")
+})
+
+it("removes the cancelled approval's connection when its pending record outlived the approval", async (t) => {
+  const { state, client, file } = await fixture(t)
+  const { userCode } = await client().pair()
+  const pending = `${file}.pairing`
+  const saved = await readFile(pending)
+  state.poll = () => ({
+    status: "approved",
+    accessToken: "access",
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    connectionId: 1,
+    repository: "team/prototype",
+  })
+  assert.deepEqual(await client().poll(), { status: "approved" })
+  // Restores the state a poll leaves when it saves the connection but cannot remove the record.
+  await writeFile(pending, saved, { mode: 0o600 })
+  await client().cancelPairing(userCode)
+  assert.equal(state.revoked, 1)
+  assert.equal(await exists(file), false)
+  assert.equal(await exists(pending), false)
   assert.equal((await client().status()).state, "disconnected")
 })
 

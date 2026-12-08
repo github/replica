@@ -641,18 +641,15 @@ export function createHubClient(context, options = {}) {
       const repository = target.repository
       if (!repository) return
       return store.lock(credentialFile(repository), async () => {
-        let pending
         try {
-          pending = await readPending(repository)
+          const pending = await readPending(repository)
+          // A newer approval owns the pending record and any connection saved from it.
+          if (pending && userCode && pending.userCode !== userCode) return
+          if (pending) await store.remove(pendingFile(repository))
         } catch {
           await store.remove(pendingFile(repository))
-          return
         }
-        if (pending) {
-          if (!userCode || pending.userCode === userCode)
-            await store.remove(pendingFile(repository))
-          return
-        }
+        // A poll can save the connection and then fail to remove its pending record.
         const credential = await readCredential(repository).catch(() => null)
         if (!userCode || !credential || credential.pairing !== userCode) return
         try {

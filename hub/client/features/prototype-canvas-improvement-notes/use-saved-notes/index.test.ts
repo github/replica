@@ -120,11 +120,14 @@ describe("useSavedNotes()", () => {
     }
     const reads = stubNotesFetch(() => state)
     const view = renderHook(
-      ({ hub }) =>
+      ({ hub }: { hub?: string }) =>
         useSavedNotes("local", { slowIdlePolling: true, notesVisible: false, scope: hub }),
-      { initialProps: { hub: "https://first.example.com" } },
+      { initialProps: {} },
     )
     try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(1)
+      view.rerender({ hub: "https://first.example.com" })
       await act(() => vi.advanceTimersByTimeAsync(0))
       expect(reads()).toBe(1)
       state = { ...state, identity: "second-hub-notes" }

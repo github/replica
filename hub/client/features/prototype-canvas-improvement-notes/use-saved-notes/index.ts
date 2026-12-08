@@ -70,6 +70,13 @@ export function useSavedNotes(
   const generation = useRef(0)
   const readFailures = useRef(0)
   const syncFailures = useRef(0)
+  // An unknown scope is still loading; only a change between known Hubs reloads Notes early.
+  const [knownScope, setKnownScope] = useState(scope)
+  const [scopeGeneration, setScopeGeneration] = useState(0)
+  if (scope !== undefined && scope !== knownScope) {
+    setKnownScope(scope)
+    if (knownScope !== undefined) setScopeGeneration((value) => value + 1)
+  }
 
   const shouldDelayIdleRefresh = useEffectEvent(
     () =>
@@ -192,7 +199,7 @@ export function useSavedNotes(
       window.clearInterval(interval)
     }
     // A different Hub can select a different notes record, so reload without the idle delay.
-  }, [token, scope])
+  }, [token, scopeGeneration])
 
   function enqueue<T>(task: () => Promise<T>): Promise<T> {
     if (!queued.current) capturedFixes.current.clear()

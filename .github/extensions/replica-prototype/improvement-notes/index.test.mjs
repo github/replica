@@ -740,7 +740,7 @@ it("rejects stale panels, changed branches and corrupt storage without dropping 
         body: "Wrong branch",
         anchor,
       }),
-      /branch changed/,
+      /branch or Hub changed/,
     )
     await exec("git", ["-C", root, "symbolic-ref", "HEAD", "refs/heads/prototype/demo"])
     const filename = path.join(directory, "notes", `${state.identity}.json`)
@@ -2183,6 +2183,84 @@ it("lets the first Hub adopt unowned local notes without exposing another Hub's 
       state.notes.map((note) => note.body),
       ["Local only"],
     )
+  })
+})
+
+it("finishes a fix on the Hub that started it after another Hub is selected", async () => {
+  await fixture(async ({ createPublished: create, anchor, session, directory }) => {
+    function owned(origin, viewerId, requests = []) {
+      const hub = {
+        origin,
+        viewerId,
+        requests,
+        status: async () => ({
+          state: "connected",
+          repository: "example/prototype",
+          branch: "prototype/demo",
+          prototype: { id: 7, repositoryId: 9, viewerLogin: "octocat", viewerId: hub.viewerId },
+        }),
+        request: async (url, options) => {
+          requests.push(url)
+          return options.method === "POST"
+            ? {
+                localId: options.body.local_id,
+                revision: options.body.revision,
+                thread: options.body.thread,
+              }
+            : { notes: [] }
+        },
+      }
+      return hub
+    }
+    session.rpc = {
+      skills: {
+        list: async () => ({ skills: [{ name: "replica-pick-and-polish", enabled: true }] }),
+      },
+    }
+    const first = owned("https://hub.example.com", 1)
+    let hub = first
+    const store = create(async () => hub)
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Started on the first Hub",
+      anchor,
+    })
+    state = await store.sync(state)
+    assert.equal(state.syncError, null)
+    state = await store.fix(state)
+    const firstIdentity = state.identity
+    const batchId = state.activeBatch
+
+    const second = owned("https://other-hub.example.com", 2)
+    hub = second
+    const other = await store.load()
+    assert.notEqual(other.identity, firstIdentity)
+    assert.deepEqual(other.notes, [])
+
+    first.viewerId = 3
+    await assert.rejects(store.batch({ batchId }), /different Hub account or deployment/)
+    first.viewerId = 1
+    const batch = await store.batch({ batchId })
+    const { localId, revision } = batch.notes[0]
+    const result = await store.results({
+      batchId,
+      results: [{ localId, revision, status: "ready", message: "Fixed on the first Hub." }],
+    })
+    assert.equal(result.completed, true)
+    assert.deepEqual(second.requests, [])
+    assert.deepEqual((await store.load()).notes, [])
+
+    hub = first
+    state = await store.load()
+    assert.equal(state.identity, firstIdentity)
+    assert.equal(state.activeBatch, null)
+    assert.equal(state.notes[0].status, "ready")
+    assert.equal(state.notes[0].thread.messages.at(-1).body, "Fixed on the first Hub.")
+    const saved = JSON.parse(
+      await readFile(path.join(directory, "notes", `${firstIdentity}.json`), "utf8"),
+    )
+    assert.equal(saved.batches[0].state, "completed")
   })
 })
 
