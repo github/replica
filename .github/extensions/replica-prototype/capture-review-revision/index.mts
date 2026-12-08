@@ -1,11 +1,62 @@
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, stat } from "node:fs/promises"
 import path from "node:path"
 
-import { runCommand } from "../run-command/index.mjs"
+import { runCommand, type CommandResult } from "../run-command/index.mjs"
 import { gitShaPattern } from "../identity-patterns/index.mjs"
 import type { CanvasContext } from "../create-canvas-context/index.mjs"
 
 export type ReviewRevision = Awaited<ReturnType<typeof captureReviewRevision>>
+
+const outputLimit = 2000
+
+function truncate(text: string) {
+  return text.length > outputLimit
+    ? `${text.slice(0, outputLimit / 2)}\n[Git output omitted.]\n${text.slice(-outputLimit / 2)}`
+    : text
+}
+
+// Keep Git's errors visible when repeated warnings, such as line-ending notices, surround them.
+function boundGitOutput(detail: string) {
+  if (detail.length <= outputLimit) return detail
+  const lines = detail.split(/\r?\n/)
+  const warnings = lines.filter((line) => /^warning:/i.test(line)).length
+  const kept = lines.filter((line) => !/^warning:/i.test(line) && line.trim())
+  if (!kept.length) return truncate(detail)
+  const output = truncate(kept.join("\n"))
+  return warnings ? `${output}\n[${warnings} Git warning lines omitted.]` : output
+}
+
+function captureFailure(stage: string, result: Extract<CommandResult, { ok: false }>) {
+  const reason =
+    result.termination ??
+    (typeof result.exitCode === "number"
+      ? `exit code ${result.exitCode}`
+      : (result.exitCode ?? "exit status unavailable"))
+  return new Error(
+    `Could not capture the local review revision (git ${stage}; ${reason}): ${boundGitOutput(result.error.trim())}`,
+  )
+}
+
+async function isDirectory(directory: string) {
+  try {
+    return (await stat(directory)).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+// A missing working directory and a missing executable both surface as ENOENT.
+async function commandFailure(
+  repositoryPath: string,
+  stage: string,
+  result: Extract<CommandResult, { ok: false }>,
+) {
+  if (result.exitCode === undefined && !(await isDirectory(repositoryPath)))
+    return new Error(
+      `Could not capture the local review revision: the prototype checkout is unavailable at ${repositoryPath}.`,
+    )
+  return captureFailure(stage, result)
+}
 
 export async function captureReviewRevision(context: Pick<CanvasContext, "repositoryPath">) {
   const gitDirectory = await runCommand(
@@ -13,14 +64,19 @@ export async function captureReviewRevision(context: Pick<CanvasContext, "reposi
     ["rev-parse", "--absolute-git-dir"],
     context.repositoryPath,
   )
-  if (!gitDirectory.ok) throw new Error("Could not locate the local review Git directory.")
+  if (!gitDirectory.ok)
+    throw await commandFailure(context.repositoryPath, "rev-parse --absolute-git-dir", gitDirectory)
   const directory = await mkdtemp(path.join(gitDirectory.stdout.trim(), "replica-review-"))
   const env = { ...process.env, GIT_INDEX_FILE: path.join(directory, "index") }
   const config = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
   async function git(args: string[], optional = false) {
     const result = await runCommand("git", [...config, ...args], context.repositoryPath, { env })
     if (!result.ok && !(optional && result.exitCode === 1))
-      throw new Error(`Could not capture the local review revision: ${result.error}`)
+      throw await commandFailure(
+        context.repositoryPath,
+        args.filter((arg) => arg !== "--literal-pathspecs")[0] ?? "",
+        result,
+      )
     if (typeof result.stdout !== "string")
       throw new Error("Git did not return output while capturing the local review revision.")
     return { ...result, stdout: result.stdout }

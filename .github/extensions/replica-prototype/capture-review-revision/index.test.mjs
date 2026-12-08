@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { describe, it } from "node:test"
 
@@ -104,6 +104,136 @@ describe("captureReviewRevision()", () => {
       assert.notEqual(revision.treeSha, git("rev-parse", "HEAD^{tree}"))
       assert.equal(git("ls-tree", "--name-only", revision.treeSha, "tracked.txt"), "")
       assert.equal(git("diff", "--cached"), "")
+    })
+  })
+
+  it("normalizes CRLF files without changing checkout state for each autocrlf setting", async () => {
+    await withRepository(async (context, git) => {
+      git("config", "core.safecrlf", "warn")
+      await writeFile(path.join(context.repositoryPath, ".gitattributes"), "*.txt text eol=lf\n")
+      const tracked = path.join(context.repositoryPath, "tracked.txt")
+      const untracked = path.join(context.repositoryPath, "untracked.txt")
+      await writeFile(tracked, "staged\n")
+      git("add", ".")
+      await writeFile(tracked, "changed\r\nsecond\r\n")
+      await writeFile(untracked, "new\r\nsecond\r\n")
+      const indexPath = path.join(context.repositoryPath, ".git/index")
+      const configPath = path.join(context.repositoryPath, ".git/config")
+      const index = await readFile(indexPath)
+      const head = git("rev-parse", "HEAD")
+      let normalizedTree
+
+      for (const autocrlf of ["true", "input", "false"]) {
+        git("config", "core.autocrlf", autocrlf)
+        const config = await readFile(configPath)
+
+        const revision = await captureReviewRevision(context)
+
+        assert.equal(revision.clean, false)
+        assert.equal(revision.commitSha, head)
+        assert.equal(git("show", `${revision.treeSha}:tracked.txt`), "changed\nsecond")
+        assert.equal(git("show", `${revision.treeSha}:untracked.txt`), "new\nsecond")
+        if (normalizedTree) assert.equal(revision.treeSha, normalizedTree)
+        normalizedTree = revision.treeSha
+        assert.deepEqual(await readFile(indexPath), index)
+        assert.deepEqual(await readFile(configPath), config)
+        assert.equal(git("rev-parse", "HEAD"), head)
+        assert.equal(await readFile(tracked, "utf8"), "changed\r\nsecond\r\n")
+        assert.equal(await readFile(untracked, "utf8"), "new\r\nsecond\r\n")
+      }
+    })
+  })
+
+  it("preserves safecrlf rejection and identifies the failed Git stage", async () => {
+    await withRepository(async (context, git) => {
+      git("config", "core.autocrlf", "false")
+      git("config", "core.safecrlf", "true")
+      await writeFile(path.join(context.repositoryPath, ".gitattributes"), "*.txt text eol=lf\n")
+      const tracked = path.join(context.repositoryPath, "tracked.txt")
+      await writeFile(tracked, "irreversible\r\nconversion\r\n")
+      const indexPath = path.join(context.repositoryPath, ".git/index")
+      const configPath = path.join(context.repositoryPath, ".git/config")
+      const index = await readFile(indexPath)
+      const config = await readFile(configPath)
+      const head = git("rev-parse", "HEAD")
+
+      await assert.rejects(
+        () => captureReviewRevision(context),
+        (error) => {
+          assert.match(error.message, /git add/i)
+          assert.match(error.message, /exit code 128/i)
+          assert.match(error.message, /CRLF would be replaced by LF in tracked\.txt/i)
+          return true
+        },
+      )
+
+      assert.deepEqual(await readFile(indexPath), index)
+      assert.deepEqual(await readFile(configPath), config)
+      assert.equal(git("rev-parse", "HEAD"), head)
+      assert.equal(await readFile(tracked, "utf8"), "irreversible\r\nconversion\r\n")
+    })
+  })
+
+  it(
+    "keeps a Git error visible when line-ending warnings surround it",
+    {
+      skip: process.platform !== "win32" && process.getuid?.() === 0,
+    },
+    async () => {
+      await withRepository(async (context, git) => {
+        git("config", "core.autocrlf", "false")
+        git("config", "core.safecrlf", "warn")
+        git("config", "add.ignoreErrors", "true")
+        await writeFile(path.join(context.repositoryPath, ".gitattributes"), "*.txt text eol=lf\n")
+        for (let index = 0; index < 60; index++) {
+          const suffix = String(index).padStart(2, "0")
+          await writeFile(path.join(context.repositoryPath, `a-${suffix}.txt`), "first\r\n")
+          await writeFile(path.join(context.repositoryPath, `z-${suffix}.txt`), "last\r\n")
+        }
+        const unreadable = path.join(context.repositoryPath, "m-unreadable.txt")
+        await writeFile(unreadable, "private\n")
+        async function setReadable(readable) {
+          if (process.platform !== "win32") return chmod(unreadable, readable ? 0o644 : 0o000)
+          execFileSync(
+            "icacls",
+            readable
+              ? [unreadable, "/remove:d", process.env.USERNAME]
+              : [unreadable, "/deny", `${process.env.USERNAME}:(R)`],
+            { stdio: "pipe" },
+          )
+        }
+        await setReadable(false)
+        try {
+          await assert.rejects(
+            () => captureReviewRevision(context),
+            (error) => {
+              assert.match(error.message, /git add; exit code 1\)/i)
+              assert.match(error.message, /m-unreadable\.txt/)
+              assert.match(error.message, /\[\d+ Git warning lines omitted\.\]/)
+              assert.doesNotMatch(error.message, /CRLF will be replaced/)
+              assert.ok(error.message.length < 3000)
+              return true
+            },
+          )
+        } finally {
+          await setReadable(true)
+        }
+      })
+    },
+  )
+
+  it("reports an unavailable checkout instead of a missing Git installation", async () => {
+    await withRepository(async (_context, _git, workspace) => {
+      const repositoryPath = path.join(workspace, "removed")
+
+      await assert.rejects(
+        () => captureReviewRevision({ repositoryPath }),
+        (error) => {
+          assert.match(error.message, /prototype checkout is unavailable/)
+          assert.doesNotMatch(error.message, /not installed/)
+          return true
+        },
+      )
     })
   })
 
