@@ -173,11 +173,7 @@ export async function startCanvasServer(
       throw new Error("Hub did not identify the connected reviewer.")
     if (typeof scope.branch !== "string" || !scope.branch)
       throw new Error("Open a named branch before using local comments.")
-    const identifiedScope = {
-      ...scope,
-      viewerLogin: scope.viewerLogin,
-      branch: scope.branch,
-    }
+    const identifiedScope = { ...scope, viewerLogin: scope.viewerLogin, branch: scope.branch }
     const identity = await readCanvasRepository(context)
     const hubHostname = new URL(hub.origin).hostname
     const local =
@@ -188,21 +184,13 @@ export async function startCanvasServer(
         hubHostname.endsWith(".localhost"))
     const profile = local
       ? {
-          author: {
-            login: identifiedScope.viewerLogin,
-            name: null,
-            avatarUrl: null,
-          },
+          author: { login: identifiedScope.viewerLogin, name: null, avatarUrl: null },
           error: null,
         }
       : await reviewerProfile.read(identifiedScope)
     if ((await hub.connectionKey(status.repository)) !== connectionId)
       throw httpError(409, "The Hub connection changed. Refresh before using local comments.")
-    return {
-      ...identifiedScope,
-      author: profile.author,
-      profileError: profile.error,
-    }
+    return { ...identifiedScope, author: profile.author, profileError: profile.error }
   }
   async function updateMetadata(
     { name, description, startPage }: Metadata,
@@ -781,9 +769,7 @@ async function routeRequest(
       if (!opened.ok) throw new Error(opened.error)
     } catch (cause) {
       handoff.cancel()
-      throw Object.assign(httpError(502, "Could not open the browser."), {
-        cause,
-      })
+      throw Object.assign(httpError(502, "Could not open the browser."), { cause })
     }
     sendJson(response, 200, { opened: true })
     return

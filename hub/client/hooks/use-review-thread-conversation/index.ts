@@ -63,6 +63,7 @@ export function useReviewThreadConversation({
     if (mutation) return
 
     if (replyDraft.trim() === "" && editDraft === editingOriginalBody) {
+      drafts?.delete(thread.root.id)
       onClose()
       return
     }
@@ -72,6 +73,8 @@ export function useReviewThreadConversation({
   }
 
   function discardAndClose() {
+    // Closing unmounts the conversation before its draft cache effect can run.
+    drafts?.delete(thread.root.id)
     setReplyDraft("")
     setEditingCommentId(null)
     setEditDraft("")

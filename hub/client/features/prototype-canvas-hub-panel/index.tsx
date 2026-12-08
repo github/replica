@@ -207,6 +207,7 @@ export function PrototypeCanvasHubPanel({
   const commentLoadRevisionRef = useRef(0)
   const commentRefreshFailuresRef = useRef(0)
   const commentsLoadedRef = useRef(false)
+  const remoteCommentsCurrentRef = useRef(false)
   const conversationDrafts = useRef(new Map<number, ReviewConversationDraft>())
   const conversationDraftScopeRef = useRef("")
   const commentReadPendingRef = useRef<number | null>(null)
@@ -229,6 +230,7 @@ export function PrototypeCanvasHubPanel({
   const restoreReviewFocusRef = useRef(false)
   const identityRef = useRef("")
   const scopeEpochRef = useRef(0)
+  const connectedIdentityRef = useRef("")
   const previousOpenRef = useRef(open)
   const refreshTimer = useRef<number | undefined>(undefined)
   const identity = `${status?.hubOrigin ?? ""}/${status?.repository ?? ""}/${status?.branch ?? ""}/${status?.state === "connected" ? (status.prototype?.id ?? "") : ""}/${status?.reviewConnectionId ?? status?.reviewRevision?.connectionId ?? ""}`
@@ -332,9 +334,10 @@ export function PrototypeCanvasHubPanel({
   const prototypeId = prototype?.id
   const currentBuild = prototype?.build ?? null
   const viewerLogin = prototype?.viewerLogin || status?.viewerLogin
-  const draftOwner = prototype?.viewerId ?? status?.viewerId ?? status?.reviewRevision?.connectionId
+  // Drafts belong to the reviewer, not the connection, so they survive reconnecting.
+  const draftOwner = prototype?.viewerId ?? status?.viewerId ?? viewerLogin
   const conversationDraftScope = viewerLogin
-    ? `${status?.hubOrigin}/${status?.repository}/${status?.branch}/${prototypeId ?? ""}/${draftOwner ?? status?.reviewConnectionId ?? viewerLogin}`
+    ? `${status?.hubOrigin}/${status?.repository}/${status?.branch}/${prototypeId ?? ""}/${draftOwner}`
     : null
   useLayoutEffect(() => {
     if (!conversationDraftScope) return
@@ -411,7 +414,12 @@ export function PrototypeCanvasHubPanel({
   useLayoutEffect(() => {
     identityRef.current = identity
     scopeEpochRef.current += 1
-    if (
+    if (status?.state === "connected") connectedIdentityRef.current = identity
+    // A denied status keeps the last connected scope stopped until the connection or target changes.
+    if (status?.state === "denied" && connectedIdentityRef.current) {
+      deniedCommentScopeRef.current = connectedIdentityRef.current
+      setDeniedCommentScope(connectedIdentityRef.current)
+    } else if (
       (status?.state === "connected" || status?.state === "undiscovered") &&
       deniedCommentScopeRef.current !== identity
     ) {
@@ -432,6 +440,7 @@ export function PrototypeCanvasHubPanel({
     commentRefreshQueuedRef.current = false
     commentRefreshFailuresRef.current = 0
     commentsLoadedRef.current = false
+    remoteCommentsCurrentRef.current = false
   }, [commentIdentity])
   useLayoutEffect(() => {
     if (open) closeButtonRef.current?.focus({ preventScroll: true })
@@ -491,7 +500,7 @@ export function PrototypeCanvasHubPanel({
     [identity],
   )
   const loadComments = useCallback(
-    async (background = false, localOnly = false) => {
+    async (background = false, localRefresh = false) => {
       if (
         !canLoadComments ||
         deniedCommentScopeRef.current === identity ||
@@ -506,6 +515,8 @@ export function PrototypeCanvasHubPanel({
         commentRefreshQueuedRef.current = true
         return
       }
+      // Local-only refreshes rely on the last full read, so retry Hub until one succeeds.
+      const localOnly = localRefresh && remoteCommentsCurrentRef.current
       const requestedIdentity = commentIdentity
       const loadRevision = ++commentLoadRevisionRef.current
       commentReadPendingRef.current = loadRevision
@@ -533,7 +544,7 @@ export function PrototypeCanvasHubPanel({
             ? [
                 ...(previous.identity === requestedIdentity
                   ? previous.items.filter(
-                      (comment) => comment.kind !== "root" || comment.draftRevisionId === null,
+                      (comment) => comment.kind !== "root" || comment.draftRevisionId == null,
                     )
                   : []),
                 ...collection.comments,
@@ -541,6 +552,7 @@ export function PrototypeCanvasHubPanel({
             : collection.comments,
         }))
         commentsLoadedRef.current = true
+        if (!localOnly) remoteCommentsCurrentRef.current = true
         commentRefreshFailuresRef.current = 0
         setCommentsLoadFailed(false)
         setError("")
@@ -550,6 +562,7 @@ export function PrototypeCanvasHubPanel({
           commentLoadRevisionRef.current === loadRevision &&
           commentMutationRevisionRef.current === commentMutationRevision
         ) {
+          if (!localOnly) remoteCommentsCurrentRef.current = false
           const accessDenied =
             cause instanceof Error &&
             "statusCode" in cause &&

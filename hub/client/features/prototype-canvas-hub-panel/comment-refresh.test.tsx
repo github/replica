@@ -91,7 +91,8 @@ describe("PrototypeCanvasHubPanel() comment refresh", () => {
             ? localSaved
               ? [localComment]
               : []
-            : [{ ...octocatRootComment, draftRevisionId: null }],
+            : // Hub omits the revision ID on published roots.
+              [octocatRootComment],
           hasMore: false,
           nextCursor: null,
         }),
@@ -314,6 +315,119 @@ describe("PrototypeCanvasHubPanel() comment refresh", () => {
     view.unmount()
   })
 
+  it("retries the full comment read on the next tick after a live refresh fails", async () => {
+    vi.useFakeTimers()
+    const stream = createReviewEventStream()
+    let remoteFails = false
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
+      if (typeof input === "string" && input.startsWith("/api/hub/events"))
+        return Promise.resolve(stream.response)
+      if (input === "/api/hub/comments" && remoteFails)
+        return Promise.resolve(Response.json({ error: "Hub is busy" }, { status: 503 }))
+      return Promise.resolve(
+        Response.json({ comments: [octocatRootComment], hasMore: false, nextCursor: null }),
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+      open: false,
+    })
+    function fullReads() {
+      return fetchMock.mock.calls.filter(([url]) => url === "/api/hub/comments").length
+    }
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await act(() => stream.send("ready"))
+    remoteFails = true
+    await act(() => stream.send("changed"))
+    const afterFailure = fullReads()
+    remoteFails = false
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(fullReads()).toBe(afterFailure + 1)
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(fullReads()).toBe(afterFailure + 1)
+    view.unmount()
+  })
+
+  it("reloads the full comment collection on focus while live updates are healthy", async () => {
+    vi.useFakeTimers()
+    const stream = createReviewEventStream()
+    let unread = false
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
+      if (typeof input === "string" && input.startsWith("/api/hub/events"))
+        return Promise.resolve(stream.response)
+      return Promise.resolve(
+        Response.json({
+          comments: [
+            {
+              ...octocatRootComment,
+              viewerLastSeenActivityVersion: unread ? null : octocatRootComment.activityVersion,
+            },
+          ],
+          hasMore: false,
+          nextCursor: null,
+        }),
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const view = renderPrototypeCanvasHubPanel({
+      status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+      open: false,
+    })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await act(() => stream.send("ready"))
+    const before = fetchMock.mock.calls.filter(([url]) => url === "/api/hub/comments").length
+    unread = true
+    await act(async () => {
+      fireEvent.focus(window)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/hub/comments")).toHaveLength(
+      before + 1,
+    )
+    view.unmount()
+  })
+
+  it("keeps a scope stopped after Hub status reports denied and then recovers", async () => {
+    vi.useFakeTimers()
+    const streams: ReturnType<typeof createReviewEventStream>[] = []
+    let reads = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockImplementation((input) => {
+        if (typeof input === "string" && input.startsWith("/api/hub/events")) {
+          const stream = createReviewEventStream()
+          streams.push(stream)
+          return Promise.resolve(stream.response)
+        }
+        reads += 1
+        return Promise.resolve(
+          Response.json({ comments: [octocatRootComment], hasMore: false, nextCursor: null }),
+        )
+      }),
+    )
+    const status = { ...publicationHub, state: "connected" as const, prototype: importedPrototype }
+    const view = renderPrototypeCanvasHubPanel({ status, open: false })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await act(() => streams[0]!.send("ready"))
+    const readsBeforeDenial = reads
+    view.rerender({
+      status: {
+        state: "denied",
+        repository: status.repository,
+        branch: status.branch,
+        hubOrigin: status.hubOrigin,
+        message: "Access removed",
+      },
+    })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    view.rerender({ status })
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(reads).toBe(readsBeforeDenial)
+    expect(streams).toHaveLength(1)
+    view.unmount()
+  })
+
   it("ignores an earlier visit's mutation denial after switching away and back", async () => {
     vi.useFakeTimers()
     let finishSave: ((response: Response) => void) | undefined
@@ -425,7 +539,7 @@ describe("PrototypeCanvasHubPanel() comment refresh", () => {
     const status = {
       ...publicationHub,
       state: "connected" as const,
-      prototype: { ...importedPrototype, viewerId: 1 },
+      prototype: importedPrototype,
     }
     const view = renderPrototypeCanvasHubPanel({ status, open: false })
     await act(() => vi.advanceTimersByTimeAsync(0))

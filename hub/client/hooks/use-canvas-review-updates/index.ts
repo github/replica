@@ -20,6 +20,11 @@ export function useCanvasReviewUpdates({ enabled, scope, token, refresh, deny }:
     const interval = window.setInterval(() => {
       if (!denied && current.current.enabled && current.current.scope === scope) onRefresh(live)
     }, 30_000)
+    // Thread receipts do not send live events, so focus reloads read state.
+    function refreshOnFocus() {
+      if (!denied && current.current.enabled && current.current.scope === scope) onRefresh(false)
+    }
+    window.addEventListener("focus", refreshOnFocus)
 
     async function connect() {
       live = false
@@ -95,6 +100,7 @@ export function useCanvasReviewUpdates({ enabled, scope, token, refresh, deny }:
       active = false
       clearTimeout(retry)
       window.clearInterval(interval)
+      window.removeEventListener("focus", refreshOnFocus)
       abort.abort()
     }
   }, [enabled, scope, token])
