@@ -15,7 +15,6 @@ Keep shared rules in root guides and project-specific rules in the affected proj
 
 ## Working rules
 
-- Separate accepted requirements from proposed implementation choices.
 - Follow existing patterns and implement one complete user flow at a time.
 - Update the canonical guide when its behavior or rules change.
 - For Hub or canvas UI changes, story maintenance, and their PRs, follow the [Storybook coverage, cleanup, and screenshot requirements](hub/docs/storybook.md#ui-changes-and-pull-request-evidence).
