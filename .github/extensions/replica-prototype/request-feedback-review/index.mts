@@ -4,7 +4,7 @@ import type { HubClient } from "../create-hub-client/index.mjs"
 import type { PublishSession } from "../request-publish/index.mjs"
 
 type FeedbackTarget = { repository: string; branch: string; hubOrigin: string }
-type FeedbackOptions = { verifyCurrent?: () => Promise<void> }
+type FeedbackOptions = { verifyCurrent?: () => undefined }
 const reviewCommands = new Set(["review-hub-feedback", "replica-prototype:review-hub-feedback"])
 const requests = new Map<string, { key: string; pending: ReturnType<typeof sendReview> }>()
 
@@ -63,8 +63,7 @@ async function sendReview(
 ): Promise<{ requested: true }> {
   if (!(await hub.connectionKey(target.repository)))
     throw failure(401, "Connect to Hub before requesting a feedback review.")
-  async function verify() {
-    await verifyCurrent?.()
+  async function verifyAuthority() {
     const checkout = await hub.checkout()
     if (
       hub.origin !== target.hubOrigin ||
@@ -74,7 +73,8 @@ async function sendReview(
     )
       throw failure(409, "Hub or checkout changed. Refresh before requesting a feedback review.")
   }
-  await verify()
+  await verifyAuthority()
+  verifyCurrent?.()
   const catalog = await session.rpc?.skills?.list?.()
   const skills = readHubObject(catalog)?.skills
   if (skills != null && !Array.isArray(skills))
@@ -94,7 +94,8 @@ async function sendReview(
       409,
       "The review-hub-feedback skill is unavailable or disabled. Update or enable the Replica plugin and start a fresh session.",
     )
-  await verify()
+  await verifyAuthority()
+  verifyCurrent?.()
   const authorization = await hub.request("/api/canvas/connection", {
     interactive: true,
     expectedTarget: { repository: target.repository, branch: target.branch },
@@ -105,7 +106,9 @@ async function sendReview(
     authorization.repository.toLowerCase() !== target.repository.toLowerCase()
   )
     throw failure(403, "Hub did not verify access to feedback for this repository.")
-  await verify()
+  await verifyAuthority()
+  // Do not wait again after checking the live canvas and Hub selection.
+  verifyCurrent?.()
   try {
     await session.send({
       prompt: [

@@ -230,7 +230,7 @@ describe("requestFeedbackReview()", () => {
 
       await assert.rejects(
         test.request({
-          verifyCurrent: async () => {
+          verifyCurrent: () => {
             if (changed) throw new Error("The canvas or selected Hub changed")
           },
         }),
@@ -240,29 +240,53 @@ describe("requestFeedbackReview()", () => {
       assert.deepEqual(test.sent, [])
     })
 
-  it("does not send if the connection changes during the verification after authorization", async () => {
+  it("does not send if the connection changes while reading the checkout after authorization", async () => {
     const test = fixture()
-    const authorize = test.hub.request
-    let authorized = false
-    test.hub.request = async (...args) => {
-      const result = await authorize(...args)
-      authorized = true
-      return result
+    const entered = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    const checkout = test.hub.checkout
+    test.hub.checkout = async () => {
+      if (test.checks.length > 0) {
+        entered.resolve()
+        await release.promise
+      }
+      return checkout()
     }
 
-    await assert.rejects(
-      test.request({
-        verifyCurrent: async () => {
-          if (!authorized) return
-          authorized = false
-          await new Promise((resolve) => queueMicrotask(resolve))
-          test.current.reviewConnectionId = "another-connection"
-        },
-      }),
-      { statusCode: 409 },
-    )
+    const pending = test.request()
+    await Promise.race([entered.promise, pending])
+    test.current.reviewConnectionId = "another-connection"
+    release.resolve()
 
-    assert.equal(test.current.reviewConnectionId, "another-connection")
+    await assert.rejects(pending, { statusCode: 409 })
+    assert.deepEqual(test.sent, [])
+  })
+
+  it("does not send if the selected Hub changes during the final credential read", async () => {
+    const test = fixture()
+    const entered = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    const readConnection = test.hub.connectionKey
+    test.hub.connectionKey = async (...args) => {
+      const connection = await readConnection(...args)
+      if (test.checks.length > 0) {
+        entered.resolve()
+        await release.promise
+      }
+      return connection
+    }
+    let selectedHub = test.target.hubOrigin
+    const pending = test.request({
+      verifyCurrent: () => {
+        if (selectedHub !== test.target.hubOrigin)
+          throw Object.assign(new Error("The selected Hub changed"), { statusCode: 409 })
+      },
+    })
+    await Promise.race([entered.promise, pending])
+    selectedHub = "https://other-hub.example.com"
+    release.resolve()
+
+    await assert.rejects(pending, { statusCode: 409, message: "The selected Hub changed" })
     assert.deepEqual(test.sent, [])
   })
 

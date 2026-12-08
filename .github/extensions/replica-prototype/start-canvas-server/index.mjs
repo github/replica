@@ -346,6 +346,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
       if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
         throw httpError(403, "Invalid canvas host.")
       }
+      const hubSelectionRevision = hubConnection.selectionRevision
       await routeRequest(
         request,
         response,
@@ -368,12 +369,11 @@ export async function startCanvasServer(initialContext, session, options = {}) {
         improvementNotes,
         localComments,
         localScope,
-        async (expectedContext, expectedHub) => {
-          const selected = await hubClient()
+        (expectedContext) => {
           if (
             context.stateFile !== expectedContext.stateFile ||
             context.normalizedUrl !== expectedContext.normalizedUrl ||
-            selected?.origin !== expectedHub.origin
+            hubConnection.selectionRevision !== hubSelectionRevision
           )
             throw httpError(
               409,
@@ -756,7 +756,7 @@ async function routeRequest(
         response,
         202,
         await requestFeedbackReview(context, session, hub, await readJson(request), {
-          verifyCurrent: () => verifyFeedbackContext(context, hub),
+          verifyCurrent: () => verifyFeedbackContext(context),
         }),
       )
       return
