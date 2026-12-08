@@ -24,6 +24,13 @@ function ConnectionDemo(args: ComponentProps<typeof HubConnectionDialog>) {
             userCode: "ABCD1234",
           })
       }}
+      onCancelPairing={
+        args.onCancelPairing &&
+        (async () => {
+          await args.onCancelPairing?.()
+          setPairing(null)
+        })
+      }
     />
   )
 }
@@ -42,6 +49,7 @@ const meta = {
     onConnect: async () => {},
     onSelectHub: async () => {},
     onResetHub: () => Promise.resolve("https://hub.example.com"),
+    onCancelPairing: async () => {},
     onClose: () => {},
     hubButtonRef: createRef<HTMLButtonElement>(),
   },
@@ -81,6 +89,13 @@ export const BrowserUnavailable: Story = {
   args: {
     ...AwaitingApproval.args,
     error: "Could not open your browser. Open or copy the approval link below.",
+  },
+}
+export const ChangeHubDuringApproval: Story = {
+  args: AwaitingApproval.args,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: copy.cancelHubApproval }))
+    await canvas.findByRole("textbox", { name: copy.hubUrl })
   },
 }
 export const ConnectionFailed: Story = {

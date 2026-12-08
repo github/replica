@@ -53,7 +53,8 @@ export function useSavedNotes(
   {
     slowIdlePolling = false,
     notesVisible = true,
-  }: { slowIdlePolling?: boolean; notesVisible?: boolean } = {},
+    scope,
+  }: { slowIdlePolling?: boolean; notesVisible?: boolean; scope?: string | null } = {},
 ) {
   const [state, setState] = useState<SavedNotes | null>(null)
   const [error, setError] = useState("")
@@ -69,6 +70,13 @@ export function useSavedNotes(
   const generation = useRef(0)
   const readFailures = useRef(0)
   const syncFailures = useRef(0)
+  // An unknown scope is still loading; only a change between known Hubs reloads Notes early.
+  const [knownScope, setKnownScope] = useState(scope)
+  const [scopeGeneration, setScopeGeneration] = useState(0)
+  if (scope !== undefined && scope !== knownScope) {
+    setKnownScope(scope)
+    if (knownScope !== undefined) setScopeGeneration((value) => value + 1)
+  }
 
   const shouldDelayIdleRefresh = useEffectEvent(
     () =>
@@ -190,7 +198,8 @@ export function useSavedNotes(
       cancelled = true
       window.clearInterval(interval)
     }
-  }, [token])
+    // A different Hub can select a different notes record, so reload without the idle delay.
+  }, [token, scopeGeneration])
 
   function enqueue<T>(task: () => Promise<T>): Promise<T> {
     if (!queued.current) capturedFixes.current.clear()
@@ -375,6 +384,48 @@ export function useSavedNotes(
     }
   }
 
+  // Reads the checkout's branch now without replacing notes; undefined if unconfirmed.
+  async function readIdentity() {
+    if (!token) return undefined
+    try {
+      return (await request<SavedNotes>("/api/improvement-notes", token)).identity
+    } catch (problem) {
+      if (mounted.current) setError(problem instanceof Error ? problem.message : String(problem))
+      return undefined
+    }
+  }
+
+  // Reads the checkout's branch behind queued changes and background sync, so an older read
+  // cannot replace newer notes; undefined if unconfirmed.
+  function confirmIdentity() {
+    if (!token) return Promise.resolve(undefined)
+    return enqueue(async () => {
+      try {
+        await backgroundSync.current
+      } catch {
+        // The read below reports the current access and branch.
+      }
+      if (!mounted.current) return undefined
+      try {
+        const value = await request<SavedNotes>("/api/improvement-notes", token)
+        accept(value)
+        return value.identity
+      } catch (problem) {
+        if (!mounted.current) return undefined
+        if (
+          problem instanceof Error &&
+          "statusCode" in problem &&
+          (problem.statusCode === 401 || problem.statusCode === 403)
+        ) {
+          current.current = null
+          setState(null)
+        }
+        setError(problem instanceof Error ? problem.message : String(problem))
+        return undefined
+      }
+    })
+  }
+
   return {
     state,
     error: error || refreshErrors.read || refreshErrors.sync,
@@ -383,5 +434,7 @@ export function useSavedNotes(
     createAndFix,
     resume,
     capture,
+    readIdentity,
+    confirmIdentity,
   }
 }

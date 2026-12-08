@@ -40,6 +40,7 @@ export function AppDialogs({
           onConnect={connection.connect}
           onSelectHub={hub.select}
           onResetHub={hub.reset}
+          onCancelPairing={connection.cancel}
           onClose={() => {
             connection.close()
             shareIntent.setConnecting(false)

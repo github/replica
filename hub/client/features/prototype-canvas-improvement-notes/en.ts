@@ -29,6 +29,8 @@ export const copy = {
   saved: "Note added.",
   storageLoading: "Loading your notes…",
   branchChanged: "The prototype branch changed. Close this draft and select the target again.",
+  branchUnconfirmed:
+    "The prototype branch couldn't be confirmed. Close this draft and select the target again.",
   workChanged: "The selected improvements changed. Review them and try fixing again.",
   closeComposer: "Close note composer",
   closeDiscard: "Close discard confirmation",
