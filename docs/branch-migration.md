@@ -36,7 +36,12 @@ Forks can use **Sync fork** on GitHub, or pull `main` from this repository.
 ## Find the Rails Hub
 
 - Browse it at [`/tree/rails-final`](https://github.com/github/replica/tree/rails-final).
-- Check it out locally with `git switch --detach rails-final`.
+- Check it out locally:
+
+  ```sh
+  git fetch origin tag rails-final
+  git switch --detach rails-final
+  ```
 - Releases `hub-v1.0.0` and `hub-v1.0.1` and their release notes remain available on the Releases page.
 
 ## Rails Hub images
