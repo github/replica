@@ -45,27 +45,46 @@ type Props = {
 }
 type Source = { identity: string; sourceId: string }
 type CaptureResult = { source: Source | null; error: string }
+type Confirmed = { value: string | undefined }
 // One picking attempt owns one source capture; its note is saved only with that capture.
 type CaptureAttempt = {
-  identity: string
+  identity: Promise<string | undefined>
+  confirmed?: Confirmed
   result: Promise<CaptureResult>
   settled?: CaptureResult
 }
 type Selection = {
   attempt: CaptureAttempt | null
-  pickIdentity?: string
+  pick: Promise<string | undefined>
+  activation?: Confirmed
+  picked?: Confirmed
   capture?: CaptureResult
   anchor: ReviewAnchor
 }
 
-// The branch at activation, at the pick, in a captured source and now must all agree.
+// The checkout's branch at activation, at the pick, in a captured source and now must all agree.
 function selectionMatches(selection: Selection, identity: string | undefined) {
   const source = selection.capture?.source
   return (
     identity !== undefined &&
-    selection.attempt?.identity === identity &&
-    selection.pickIdentity === identity &&
+    selection.activation?.value === identity &&
+    selection.picked?.value === identity &&
     (!source || source.identity === identity)
+  )
+}
+
+// A settled check that names another branch; pending checks don't conflict yet.
+function selectionConflicts(selection: Selection, identity: string | undefined) {
+  return [
+    selection.activation?.value,
+    selection.picked?.value,
+    selection.capture?.source?.identity,
+  ].some((value) => value !== undefined && value !== identity)
+}
+
+function selectionUnconfirmed(selection: Selection) {
+  return [selection.activation, selection.picked].some(
+    (check) => check !== undefined && check.value === undefined,
   )
 }
 
@@ -75,7 +94,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [captureError, setCaptureError] = useState("")
   const [selection, setSelection] = useState<Selection | null>(null)
   const [draft, setDraft] = useState("")
-  const [submitting, setSubmitting] = useState(false)
+  const [submitting, setSubmitting] = useState<false | "waiting" | "writing">(false)
   const [discarding, setDiscarding] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const [message, setMessage] = useState("")
@@ -91,12 +110,21 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const notes = saved.state?.notes ?? []
   const captureGeneration = useRef(0)
   const captureAttempt = useRef<CaptureAttempt | null>(null)
+  const saveRun = useRef(0)
   const currentIdentity = useRef(saved.state?.identity)
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
   const notesToggleRef = useRef<HTMLButtonElement>(null)
   const closeNotesRef = useRef<(() => void) | null>(null)
-  const selectionChanged = selection !== null && !selectionMatches(selection, saved.state?.identity)
+  const selectionChanged =
+    selection !== null && selectionConflicts(selection, saved.state?.identity)
+  const selectionNotice = !selection
+    ? ""
+    : selectionChanged
+      ? copy.branchChanged
+      : selectionUnconfirmed(selection)
+        ? copy.branchUnconfirmed
+        : ""
   const composerOpen = selection !== null && !discarding && saved.state !== null
   const notesCount = notes.filter((note) => note.status !== "resolved").length
   const routeError =
@@ -105,16 +133,16 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     notes.some((note) => note.id === routeProblem.id)
       ? copy.routeUnavailable
       : ""
-  const canSave = Boolean(draft.trim()) && !submitting && !selectionChanged
+  const canSave = Boolean(draft.trim()) && !submitting && !selectionNotice
   const onInteractionChange = canvas.onInteractionChange
   const syncErrorKind = saved.state?.syncErrorKind
   const syncError =
     syncErrorKind === "branch-undiscovered" || syncErrorKind === "local-only"
       ? null
       : saved.state?.syncError
-  // A changed branch replaces the local-only capture notice; that note can't be saved here.
+  // A branch notice replaces the local-only capture notice; that note can't be saved here.
   const activeCaptureError = selection
-    ? selectionChanged
+    ? selectionNotice
       ? ""
       : (selection.capture?.error ?? "")
     : captureError
@@ -135,19 +163,24 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     onInteractionChange?.(annotating || selection !== null || threadInteraction)
   }, [onInteractionChange, annotating, selection, threadInteraction])
 
-  const receiveSelection = useCallback(
-    (anchor: ReviewAnchor) => {
-      const attempt = captureAttempt.current
-      setSelection({
-        attempt,
-        pickIdentity: saved.state?.identity,
-        capture: attempt?.settled,
-        anchor,
-      })
-      setDraft("")
-    },
-    [saved.state?.identity],
-  )
+  function receiveSelection(anchor: ReviewAnchor) {
+    const attempt = captureAttempt.current
+    // The checkout can change between polls, so read its branch at the pick itself.
+    const pick = saved.readIdentity()
+    setSelection({
+      attempt,
+      pick,
+      activation: attempt?.confirmed,
+      capture: attempt?.settled,
+      anchor,
+    })
+    setDraft("")
+    void pick.then((value) =>
+      setSelection((previous) =>
+        previous?.pick === pick ? { ...previous, picked: { value } } : previous,
+      ),
+    )
+  }
   const cancelPreviewSelection = useCallback((restoreFocus = true) => {
     captureGeneration.current++
     captureAttempt.current = null
@@ -218,17 +251,23 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   }
 
   function beginSelection() {
-    const identity = saved.state?.identity
-    if (canvas.selectionDisabled || identity === undefined) return
+    if (canvas.selectionDisabled || !saved.state) return
     canvas.onOpenNotes()
     const generation = ++captureGeneration.current
-    // Picking starts now; the source snapshot for this attempt finishes in the background.
-    const attempt: CaptureAttempt = { identity, result: saved.capture() }
+    // Picking starts now; the checkout's branch and source snapshot for this attempt are read in
+    // the background instead of trusting the last poll.
+    const attempt: CaptureAttempt = { identity: saved.readIdentity(), result: saved.capture() }
     captureAttempt.current = attempt
     setCaptureError("")
     setAnnotating(true)
     setPanelOpen(false)
     setMessage(copy.selectHint)
+    void attempt.identity.then((value) => {
+      attempt.confirmed = { value }
+      setSelection((previous) =>
+        previous?.attempt === attempt ? { ...previous, activation: { value } } : previous,
+      )
+    })
     void attempt.result.then((settled) => {
       attempt.settled = settled
       setSelection((previous) =>
@@ -239,7 +278,12 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   }
 
   function closeComposer() {
-    if (submitting) return
+    if (submitting === "writing") return
+    // Nothing has been written while Save waits for its checks, so closing abandons that wait.
+    if (submitting) {
+      saveRun.current++
+      setSubmitting(false)
+    }
     if (draft !== "") {
       setDiscarding(true)
       return
@@ -249,15 +293,26 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   }
 
   async function save(fixNow = false) {
-    if (!selection || !draft.trim() || submitting || selectionChanged) return
+    if (!selection || !draft.trim() || submitting || selectionNotice) return
     const picked = selection
     const body = draft.trim()
-    setSubmitting(true)
+    const run = ++saveRun.current
+    setSubmitting("waiting")
     let stored: boolean
     try {
-      const capture = picked.capture ?? (await picked.attempt?.result)
-      const checked = { ...picked, capture }
-      // The composer shows the branch change once this attempt's capture renders.
+      const [capture, activation, pick] = await Promise.all([
+        picked.capture ?? picked.attempt?.result,
+        picked.activation?.value ?? picked.attempt?.identity,
+        picked.picked?.value ?? picked.pick,
+      ])
+      if (run !== saveRun.current) return
+      const checked = {
+        ...picked,
+        capture,
+        activation: { value: activation },
+        picked: { value: pick },
+      }
+      // The composer shows a branch notice once this attempt's checks render.
       if (!capture || !selectionMatches(checked, currentIdentity.current)) return
       // Show a capture failure before saving locally; the next Save is the informed choice.
       if (!picked.capture && !capture.source && capture.error) return
@@ -265,7 +320,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       if (!capture.source) {
         // No source pins this note to a branch, so confirm the checkout before a local-only write.
         identity = await saved.confirmIdentity()
-        if (!selectionMatches(checked, identity)) return
+        if (run !== saveRun.current || !selectionMatches(checked, identity)) return
       }
       const input = {
         identity,
@@ -273,11 +328,12 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         body,
         anchor: picked.anchor,
       }
+      setSubmitting("writing")
       stored = fixNow
         ? (await saved.createAndFix(input)).changed
         : await saved.change("create", input)
     } finally {
-      setSubmitting(false)
+      if (run === saveRun.current) setSubmitting(false)
     }
     if (!stored) return
     setDraft("")
@@ -444,7 +500,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
           title={copy.add}
           closeLabel={copy.closeComposer}
           returnFocusRef={annotateRef}
-          closeDisabled={submitting}
+          closeDisabled={submitting === "writing"}
           onClose={closeComposer}
           className="improvement-demo__composer"
         >
@@ -453,9 +509,9 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
               {composerError}
             </p>
           ) : null}
-          {selectionChanged ? (
+          {selectionNotice ? (
             <p role="alert" className="improvement-demo__notice">
-              {copy.branchChanged}
+              {selectionNotice}
             </p>
           ) : null}
           <form
@@ -471,7 +527,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
                 value={draft}
                 maxLength={10000}
                 rows={4}
-                readOnly={submitting}
+                readOnly={Boolean(submitting)}
                 placeholder={copy.placeholder}
                 onChange={(event) => setDraft(event.target.value)}
                 required

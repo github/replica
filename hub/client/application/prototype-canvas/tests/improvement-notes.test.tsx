@@ -1127,7 +1127,11 @@ describe("App()", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
     fireEvent.click(screen.getByRole("button", { name: "Fix 1" }))
     await waitFor(() => expect(finishFix).toBeTypeOf("function"))
+    const reads = fetch.mock.calls.length
     receive(frame, { type: "replica:canvas:selected", anchor })
+    // The Save is queued before Fix fails once the pick's branch read has settled.
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(reads))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     const composer = within(screen.getByRole("dialog", { name: copy.add }))
     fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
       target: { value: "Save this while Fix is pending" },
@@ -1453,7 +1457,8 @@ describe("App()", () => {
     await waitFor(() =>
       expect(composer.getByRole("textbox", { name: copy.label })).toHaveAttribute("readonly"),
     )
-    expect(composer.getByRole("button", { name: copy.closeComposer })).toBeDisabled()
+    // Nothing has been written yet, so the draft can still be closed.
+    expect(composer.getByRole("button", { name: copy.closeComposer })).toBeEnabled()
     expect(mutations()).toEqual([])
 
     await settle(0, Response.json({ identity: "notes", sourceId: "fix-source" }))
@@ -1529,6 +1534,140 @@ describe("App()", () => {
     expect(composer.getByRole("button", { name: copy.save })).toBeDisabled()
     expect(composer.getByRole("button", { name: "Fix now" })).toBeDisabled()
     expect(mutations()).toEqual([])
+  })
+
+  function capturePolls() {
+    const realSetInterval = window.setInterval.bind(window)
+    const polls: (() => void)[] = []
+    vi.spyOn(window, "setInterval").mockImplementation(((handler: () => void, timeout?: number) => {
+      if (timeout === 3000) polls.push(handler)
+      return realSetInterval(handler, timeout)
+    }) as typeof window.setInterval)
+    return () => act(() => polls.forEach((refresh) => refresh()))
+  }
+
+  it("does not save a pick made on another branch when the checkout returns before a poll", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    const { mutations, settle } = pendingCaptures(fetch)
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    await settle(0, Response.json({ identity: "notes", sourceId: "notes-source" }))
+
+    // The checkout switches away for the pick and back before the panel polls again.
+    saved.identity = "other-branch"
+    const reads = fetch.mock.calls.length
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(reads))
+    saved.identity = "notes"
+    const composer = within(screen.getByRole("dialog", { name: copy.add }))
+    fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
+      target: { value: "Picked on the other branch" },
+    })
+
+    expect(await composer.findByText(copy.branchChanged)).toBeInTheDocument()
+    expect(composer.getByRole("button", { name: copy.save })).toBeDisabled()
+    expect(composer.getByRole("button", { name: "Fix now" })).toBeDisabled()
+    expect(mutations()).toEqual([])
+  })
+
+  it("saves a pick on the checkout's branch once a stale poll catches up", async () => {
+    const poll = capturePolls()
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch, saved } = savedNotesFixture()
+    const { mutations, settle } = pendingCaptures(fetch)
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    // The checkout switched before activation, but the panel hasn't polled yet.
+    saved.identity = "other-branch"
+    saved.revision++
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    const composer = within(screen.getByRole("dialog", { name: copy.add }))
+    fireEvent.change(composer.getByRole("textbox", { name: copy.label }), {
+      target: { value: "Picked on the current checkout" },
+    })
+    await settle(0, Response.json({ identity: "other-branch", sourceId: "other-source" }))
+    expect(await composer.findByText(copy.branchChanged)).toBeInTheDocument()
+
+    poll()
+    await waitFor(() => expect(composer.queryByText(copy.branchChanged)).not.toBeInTheDocument())
+    fireEvent.click(composer.getByRole("button", { name: copy.save }))
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
+    )
+    expect(mutations()).toMatchObject([
+      [
+        "/api/improvement-notes",
+        {
+          identity: "other-branch",
+          body: "Picked on the current checkout",
+          sourceId: "other-source",
+        },
+      ],
+    ])
+  })
+
+  it("lets a stalled capture be abandoned with its draft and never writes for it later", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const { fetch } = savedNotesFixture()
+    const { mutations, settle } = pendingCaptures(fetch)
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    const composer = within(screen.getByRole("dialog", { name: copy.add }))
+    const draft = composer.getByRole("textbox", { name: copy.label })
+    fireEvent.change(draft, { target: { value: "Keep this draft" } })
+    fireEvent.click(composer.getByRole("button", { name: copy.save }))
+    await waitFor(() => expect(draft).toHaveAttribute("readonly"))
+
+    fireEvent.click(composer.getByRole("button", { name: copy.closeComposer }))
+    const discard = within(screen.getByRole("dialog", { name: copy.discardTitle }))
+    fireEvent.click(discard.getByRole("button", { name: copy.keep }))
+    const restored = within(screen.getByRole("dialog", { name: copy.add }))
+    expect(restored.getByRole("textbox", { name: copy.label })).toHaveValue("Keep this draft")
+    expect(restored.getByRole("textbox", { name: copy.label })).not.toHaveAttribute("readonly")
+
+    await settle(0, Response.json({ identity: "notes", sourceId: "late-source" }))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(mutations()).toEqual([])
+
+    const original = fetch.getMockImplementation()!
+    let finishCreate: (() => void) | undefined
+    fetch.mockImplementation((path, options) =>
+      path === "/api/improvement-notes" && options?.method === "POST" && !finishCreate
+        ? new Promise<Response>((resolve) => {
+            finishCreate = () => resolve(original(path, options))
+          })
+        : original(path, options),
+    )
+    fireEvent.click(restored.getByRole("button", { name: copy.save }))
+    await waitFor(() => expect(finishCreate).toBeTypeOf("function"))
+    expect(restored.getByRole("button", { name: copy.closeComposer })).toBeDisabled()
+    await act(() => {
+      finishCreate?.()
+      return Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument(),
+    )
+    expect(mutations()).toMatchObject([
+      ["/api/improvement-notes", { body: "Keep this draft", sourceId: "late-source" }],
+    ])
   })
 
   it("toggles the notes sidebar from its counter like Comments and keeps unsaved follow-ups", async () => {
