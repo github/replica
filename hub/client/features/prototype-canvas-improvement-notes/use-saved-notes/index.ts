@@ -53,7 +53,8 @@ export function useSavedNotes(
   {
     slowIdlePolling = false,
     notesVisible = true,
-  }: { slowIdlePolling?: boolean; notesVisible?: boolean } = {},
+    scope,
+  }: { slowIdlePolling?: boolean; notesVisible?: boolean; scope?: string | null } = {},
 ) {
   const [state, setState] = useState<SavedNotes | null>(null)
   const [error, setError] = useState("")
@@ -190,7 +191,8 @@ export function useSavedNotes(
       cancelled = true
       window.clearInterval(interval)
     }
-  }, [token])
+    // A different Hub can select a different notes record, so reload without the idle delay.
+  }, [token, scope])
 
   function enqueue<T>(task: () => Promise<T>): Promise<T> {
     if (!queued.current) capturedFixes.current.clear()

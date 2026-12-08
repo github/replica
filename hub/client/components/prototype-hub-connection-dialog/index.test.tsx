@@ -369,3 +369,76 @@ it.each([
   expect(view.container.querySelector("img")).toBeNull()
   view.unmount()
 })
+
+it("cancels a pending approval and opens the Hub URL editor", async () => {
+  const pending = { verificationUrl: "https://old.example.com/canvas/pair/ABCD", userCode: "ABCD" }
+  const status: HubStatus = {
+    state: "pairing",
+    repository: "github/prototype",
+    hubOrigin: "https://old.example.com",
+  }
+  let finish: (() => void) | undefined
+  const onCancelPairing = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+  const onSelectHub = vi.fn().mockResolvedValue(undefined)
+  function Example() {
+    const [pairing, setPairing] = useState<HubStatus["pairing"] | null>(pending)
+    return (
+      <ThemeProvider>
+        <HubConnectionDialog
+          status={status}
+          pairing={pairing}
+          connecting={false}
+          error=""
+          onConnect={vi.fn()}
+          onSelectHub={onSelectHub}
+          onCancelPairing={async () => {
+            await onCancelPairing()
+            setPairing(null)
+          }}
+          onClose={vi.fn()}
+          hubButtonRef={createRef()}
+        />
+      </ThemeProvider>
+    )
+  }
+  const view = render(<Example />)
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Cancel and change Hub" }))
+  expect(screen.getByRole("button", { name: "Cancel and change Hub" })).toBeDisabled()
+  finish?.()
+  const input = await screen.findByRole("textbox", { name: "Hub URL" })
+  expect(input).toHaveValue("https://old.example.com")
+  expect(screen.queryByRole("group", { name: "Browser approval" })).not.toBeInTheDocument()
+  fireEvent.change(input, { target: { value: "https://new.example.com" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
+  await waitFor(() => expect(onSelectHub).toHaveBeenCalledWith("https://new.example.com"))
+  view.unmount()
+})
+
+it("keeps a pending approval when cancelling it fails", async () => {
+  render(
+    <ThemeProvider>
+      <HubConnectionDialog
+        status={{
+          state: "pairing",
+          repository: "github/prototype",
+          hubOrigin: "https://hub.example.com",
+        }}
+        pairing={{ verificationUrl: "https://hub.example.com/canvas/pair/ABCD", userCode: "ABCD" }}
+        connecting={false}
+        error=""
+        onConnect={vi.fn()}
+        onSelectHub={vi.fn()}
+        onCancelPairing={() => Promise.reject(new Error("Could not cancel the Hub approval."))}
+        onClose={vi.fn()}
+        hubButtonRef={createRef()}
+      />
+    </ThemeProvider>,
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Cancel and change Hub" }))
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Cancel and change Hub" })).toBeEnabled(),
+  )
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+  expect(screen.getByRole("group", { name: "Browser approval" })).toBeInTheDocument()
+})

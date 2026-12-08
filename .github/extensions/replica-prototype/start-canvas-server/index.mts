@@ -670,7 +670,7 @@ async function routeRequest(
     return
   }
   const connectionRoute =
-    /^\/api\/hub\/(?:open|activity|discovery|origin|status|pair|connect|poll|disconnect)$/.test(
+    /^\/api\/hub\/(?:open|activity|discovery|origin|status|pair(?:\/cancel)?|connect|poll|disconnect)$/.test(
       requestUrl.pathname,
     )
   if (!context.normalizedUrl && !connectionRoute)
@@ -827,6 +827,14 @@ async function routeRequest(
         ...pairing,
         ...(browserError ? { browserError } : {}),
       })
+      return
+    }
+    if (request.method === "POST" && requestUrl.pathname === "/api/hub/pair/cancel") {
+      const { userCode } = await readJson(request, 1024, { allowEmpty: true })
+      if (userCode !== undefined && typeof userCode !== "string")
+        throw httpError(422, "Invalid Hub approval.")
+      await hub.cancelPairing(userCode)
+      sendJson(response, 200, await hubStatus())
       return
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/hub/poll") {

@@ -557,6 +557,8 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
   const captures = new Map()
   const approvals = liveFixApprovals.get(session) ?? new Map()
   liveFixApprovals.set(session, approvals)
+  // Each resolved context remembers the Hub that chose its record, so later steps use that Hub.
+  const selectedHubs = new WeakMap()
   async function identity() {
     const input = getContext()
     const context = await currentCanvasContext({ ...input, target: { ...input.target } })
@@ -567,18 +569,28 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     )
     if (!common.ok || !context.target.branch)
       fail("Pick & polish requires a named branch in this checkout.", 409)
-    const key = createHash("sha256")
-      .update(
-        JSON.stringify([common.stdout.trim(), context.target.repository, context.target.branch]),
-      )
-      .digest("hex")
-    return { key, context }
+    const target = [common.stdout.trim(), context.target.repository, context.target.branch]
+    const legacy = storageKey(target)
+    const hub = await getHub()
+    selectedHubs.set(context, hub)
+    if (!hub) return { key: legacy, context }
+    // The original key stays with the notes' owner; another Hub uses its own record.
+    const scoped = storageKey([...target, hub.origin])
+    if ((await readStored(scoped)) !== null) return { key: scoped, context }
+    const owner = (await readStored(legacy))?.owner
+    return { key: !owner || owner.origin === hub.origin ? legacy : scoped, context }
+  }
+  function storageKey(parts) {
+    return createHash("sha256").update(JSON.stringify(parts)).digest("hex")
   }
   async function checkTarget(key, context, message) {
     const current = await identity()
     const live = getContext()
     if (
       current.key !== key ||
+      (selectedHubs.has(context) &&
+        (selectedHubs.get(context)?.origin ?? null) !==
+          (selectedHubs.get(current.context)?.origin ?? null)) ||
       current.context.repositoryPath !== context.repositoryPath ||
       current.context.sessionId !== context.sessionId ||
       live.repositoryPath !== context.repositoryPath ||
@@ -587,7 +599,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       fail(message, 409)
     return current.context
   }
-  async function read(key) {
+  async function readStored(key) {
     for (const target of [directory, path.join(directory, `${key}.json`)]) {
       try {
         const info = await lstat(target)
@@ -602,15 +614,18 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       }
     }
     const record = await store.read(`${key}.json`)
-    if (record === null)
-      return {
+    return record === null ? null : checkRecord(record)
+  }
+  async function read(key) {
+    return (
+      (await readStored(key)) ?? {
         revision: 0,
         nextId: 1,
         notes: [],
         batches: [],
         owner: null,
       }
-    return checkRecord(record)
+    )
   }
   async function persist(key, record) {
     record.revision++
@@ -674,7 +689,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
     }
   }
   async function checkOwner(record, context, beforeDispatch = false) {
-    const hub = await getHub()
+    const hub = selectedHubs.has(context) ? selectedHubs.get(context) : await getHub()
     if (!hub) return
     const origin = hub.origin
     if (record.owner && origin !== record.owner.origin)
@@ -824,7 +839,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
   async function mutate(input, action) {
     const current = await identity()
     if (input.identity !== current.key)
-      fail("The prototype branch changed. Reload notes before making changes.", 409)
+      fail("The prototype branch or Hub changed. Reload notes before making changes.", 409)
     return store.lock(`${current.key}.json`, async () => {
       const changed = "The prototype checkout or branch changed while saving notes."
       await checkTarget(current.key, current.context, changed)
@@ -1033,7 +1048,18 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
       return mutate(mutation, async (record, context) => {
         record.syncErrorKind = null
         record.syncErrorTransient = false
-        const hub = await getHub()
+        const hub = selectedHubs.get(context) ?? null
+        // Stop before writing an owner or sending notes once the selected Hub changes.
+        const hubChanged = "The selected Hub changed while syncing notes. Reload notes to continue."
+        async function stillSelected() {
+          try {
+            await checkTarget(mutation.identity, context, hubChanged)
+            return true
+          } catch (error) {
+            if (error instanceof Error && error.message === hubChanged) return false
+            throw error
+          }
+        }
         if (!hub) {
           record.syncError = record.notes.length ? disconnectedNotice : null
           if (record.syncError) record.syncErrorKind = "local-only"
@@ -1096,6 +1122,7 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
         if (record.owner && (owner.origin !== record.owner.origin || owner.id !== record.owner.id))
           fail("These notes belong to a different Hub account or deployment.", 403)
         const base = `/api/canvas/repositories/${repositoryId}/prototypes/${prototypeId}/improvement_notes`
+        if (!(await stillSelected())) fail(hubChanged, 409)
         record.owner = owner
         record.syncError = null
         try {
@@ -1245,6 +1272,12 @@ export function createImprovementNotes(getContext, session, getHub, options = {}
               // Keep the selected Build on retries, even if the upload response is lost.
               note.buildNumber = build.number
               await store.write(`${mutation.identity}.json`, record)
+            }
+            if (!(await stillSelected())) {
+              record.syncError = hubChanged
+              record.syncErrorKind = null
+              record.syncErrorTransient = true
+              break
             }
             const result = await hub.request(base, {
               ...requestOptions,

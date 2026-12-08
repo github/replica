@@ -257,4 +257,243 @@ describe("App()", () => {
     )
     view.unmount()
   })
+
+  it("abandons an approval, including one still opening, so it never polls or reconnects", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    const pairing = {
+      verificationUrl: "https://old.example.com/canvas/pair/ABCD",
+      userCode: "ABCD",
+    }
+    let status: HubStatus = {
+      state: "disconnected",
+      repository: "github/prototype",
+      hubOrigin: "https://old.example.com",
+    }
+    let resolveConnect: (() => void) | null = null
+    const cancels: unknown[] = []
+    let polls = 0
+    const fetch = vi.fn((path: RequestInfo | URL, init?: RequestInit) => {
+      let data: object = { name: "First", stats: publicationState.stats }
+      if (path === "/api/hub/connect") {
+        status = { ...status, state: "pairing", pairing }
+        if (resolveConnect === null)
+          return new Promise<Response>(
+            (resolve) => (resolveConnect = () => resolve(Response.json(pairing))),
+          )
+        data = pairing
+      }
+      if (path === "/api/hub/pair/cancel") {
+        cancels.push(JSON.parse(init?.body as string))
+        status = { ...status, state: "disconnected", pairing: undefined }
+      }
+      if (path === "/api/hub/poll") {
+        polls += 1
+        data = { status: "approved" }
+        status = { ...status, state: "undiscovered", pairing: undefined }
+      }
+      if (path === "/api/hub/origin") {
+        status = { ...status, hubOrigin: "https://new.example.com" }
+        data = { hubOrigin: status.hubOrigin }
+      }
+      if (isHubStatusRequest(path)) data = status
+      return Promise.resolve(Response.json(data))
+    })
+    vi.stubGlobal("fetch", fetch)
+    const view = render(
+      <App config={{ name: "First", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    const dialog = await screen.findByRole("dialog", { name: "Connect to the Hub" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect to the Hub" }))
+    await within(dialog).findByRole("button", { name: "Opening browser…" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and change Hub" }))
+    await waitFor(() => expect(resolveConnect).not.toBeNull())
+    resolveConnect!()
+    const input = await within(dialog).findByRole("textbox", { name: "Hub URL" })
+    expect(cancels).toEqual([{ userCode: "ABCD" }])
+    expect(within(dialog).queryByRole("group", { name: "Browser approval" })).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(polls).toBe(0)
+
+    fireEvent.change(input, { target: { value: "https://new.example.com" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Hub" }))
+    await within(dialog).findByRole("link", { name: "https://new.example.com" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect to the Hub" }))
+    await within(dialog).findByRole("group", { name: "Browser approval" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and change Hub" }))
+    await within(dialog).findByRole("textbox", { name: "Hub URL" })
+    expect(cancels).toEqual([{ userCode: "ABCD" }, { userCode: "ABCD" }])
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(polls).toBe(0)
+    expect(screen.getByRole("dialog", { name: "Connect to the Hub" })).toBeInTheDocument()
+    view.unmount()
+  })
+
+  it("cancels both a stale visible approval and the replacement a reconnect created", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    const stale = { verificationUrl: "https://old.example.com/canvas/pair/OLD1", userCode: "OLD1" }
+    const replacement = {
+      verificationUrl: "https://old.example.com/canvas/pair/NEW2",
+      userCode: "NEW2",
+    }
+    let status: HubStatus = {
+      state: "pairing",
+      repository: "github/prototype",
+      hubOrigin: "https://old.example.com",
+      pairing: stale,
+    }
+    let resolveConnect: (() => void) | null = null
+    const cancels: unknown[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: RequestInfo | URL, init?: RequestInit) => {
+        let data: object = { name: "First", stats: publicationState.stats }
+        if (path === "/api/hub/connect")
+          return new Promise<Response>(
+            (resolve) =>
+              (resolveConnect = () => {
+                status = { ...status, pairing: replacement }
+                resolve(Response.json(replacement))
+              }),
+          )
+        if (path === "/api/hub/pair/cancel") {
+          const { userCode } = JSON.parse(init?.body as string) as { userCode: string }
+          cancels.push(userCode)
+          if (status.pairing?.userCode === userCode)
+            status = { ...status, state: "disconnected", pairing: undefined }
+        }
+        if (path === "/api/hub/poll") data = { status: "pending" }
+        if (isHubStatusRequest(path)) data = status
+        return Promise.resolve(Response.json(data))
+      }),
+    )
+    const view = render(
+      <App config={{ name: "First", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    const initial = await screen.findByRole("dialog", { name: "Connect to the Hub" })
+    fireEvent.click(within(initial).getByRole("button", { name: "Close connection dialog" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
+    fireEvent.click(
+      within(screen.getByRole("complementary", { name: "Hub" })).getByRole("button", {
+        name: "Connect to the Hub",
+      }),
+    )
+    await waitFor(() => expect(resolveConnect).not.toBeNull())
+    const dialog = screen.getByRole("dialog", { name: "Connect to the Hub" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and change Hub" }))
+    resolveConnect!()
+    await within(dialog).findByRole("textbox", { name: "Hub URL" })
+    expect(cancels).toEqual(["OLD1", "NEW2"])
+    expect(status.pairing).toBeUndefined()
+    view.unmount()
+  })
+
+  it("keeps the approval visible while cancel overlaps an approving poll and status refresh", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    const pairing = {
+      verificationUrl: "https://old.example.com/canvas/pair/ABCD",
+      userCode: "ABCD",
+    }
+    let status: HubStatus = {
+      state: "pairing",
+      repository: "github/prototype",
+      hubOrigin: "https://old.example.com",
+      pairing,
+    }
+    let releasePoll: (() => void) | null = null
+    let releaseCancel: (() => void) | null = null
+    let polls = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: RequestInfo | URL) => {
+        let data: object = { name: "First", stats: publicationState.stats }
+        if (path === "/api/hub/poll") {
+          polls += 1
+          return new Promise<Response>(
+            (resolve) =>
+              (releasePoll = () => {
+                status = { ...status, state: "undiscovered", pairing: undefined }
+                resolve(Response.json({ status: "approved" }))
+              }),
+          )
+        }
+        if (path === "/api/hub/pair/cancel")
+          return new Promise<Response>(
+            (resolve) =>
+              (releaseCancel = () => {
+                status = { ...status, state: "disconnected", pairing: undefined }
+                resolve(Response.json({}))
+              }),
+          )
+        if (isHubStatusRequest(path)) data = status
+        return Promise.resolve(Response.json(data))
+      }),
+    )
+    const view = render(
+      <App config={{ name: "First", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    const dialog = await screen.findByRole("dialog", { name: "Connect to the Hub" })
+    await within(dialog).findByRole("group", { name: "Browser approval" })
+    await act(() => vi.advanceTimersByTimeAsync(3_000))
+    expect(polls).toBe(1)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and change Hub" }))
+    await waitFor(() => expect(releaseCancel).not.toBeNull())
+    act(() => releasePoll!())
+    act(() => {
+      window.dispatchEvent(new Event("focus"))
+    })
+    await waitFor(() => expect(status.state).toBe("undiscovered"))
+    await act(() => vi.advanceTimersByTimeAsync(3_000))
+    expect(screen.getByRole("dialog", { name: "Connect to the Hub" })).toBe(dialog)
+    expect(within(dialog).getByRole("group", { name: "Browser approval" })).toBeInTheDocument()
+    expect(polls).toBe(1)
+    act(() => releaseCancel!())
+    await within(dialog).findByRole("textbox", { name: "Hub URL" })
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(polls).toBe(1)
+    expect(screen.getByRole("dialog", { name: "Connect to the Hub" })).toBe(dialog)
+    view.unmount()
+  })
+
+  it("keeps a pending approval and reports the error when cancel fails", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    const pairing = {
+      verificationUrl: "https://old.example.com/canvas/pair/ABCD",
+      userCode: "ABCD",
+    }
+    const status: HubStatus = {
+      state: "pairing",
+      repository: "github/prototype",
+      hubOrigin: "https://old.example.com",
+      pairing,
+    }
+    let polls = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: RequestInfo | URL) => {
+        let data: object = { name: "First", stats: publicationState.stats }
+        if (path === "/api/hub/pair/cancel")
+          return Promise.resolve(Response.json({ error: "Cancel failed." }, { status: 500 }))
+        if (path === "/api/hub/poll") {
+          polls += 1
+          data = { status: "pending" }
+        }
+        if (isHubStatusRequest(path)) data = status
+        return Promise.resolve(Response.json(data))
+      }),
+    )
+    const view = render(
+      <App config={{ name: "First", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    const dialog = await screen.findByRole("dialog", { name: "Connect to the Hub" })
+    await within(dialog).findByRole("group", { name: "Browser approval" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and change Hub" }))
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(/Cancel failed/),
+    )
+    expect(within(dialog).getByRole("group", { name: "Browser approval" })).toBeInTheDocument()
+    expect(within(dialog).queryByRole("textbox", { name: "Hub URL" })).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(3_000))
+    expect(polls).toBe(1)
+    view.unmount()
+  })
 })

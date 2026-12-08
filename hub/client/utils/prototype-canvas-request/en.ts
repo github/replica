@@ -29,6 +29,7 @@ export const requestCopy = {
     ["/api/hub/connect", "Could not start Hub connection approval."],
     ["/api/hub/poll", "Could not check Hub connection approval."],
     ["/api/hub/disconnect", "Could not disconnect from Hub."],
+    ["/api/hub/pair/cancel", "Could not cancel the Hub approval."],
     ["/api/hub/origin", "Could not save the selected Hub URL."],
     ["/api/hub/discovery", "Could not read the repository's Hub configuration."],
     ["/api/hub/metadata", "Could not save prototype details in Hub."],

@@ -87,9 +87,10 @@ export function createHubClient(context, options = {}) {
       refreshToken: value.refreshToken,
       retryAfter: value.retryAfter,
       retryStatus: value.retryStatus,
+      pairing: typeof value.pairing === "string" ? value.pairing : undefined,
     }
   }
-  async function saveCredential(repository, value, refreshToken) {
+  async function saveCredential(repository, value, refreshToken, pairing) {
     if (
       typeof value.repository !== "string" ||
       value.repository.toLowerCase() !== repository.toLowerCase() ||
@@ -112,6 +113,7 @@ export function createHubClient(context, options = {}) {
       refreshToken: refreshToken || undefined,
       connectionId: value.connectionId,
       inactiveAt: value.inactiveAt,
+      pairing,
     })
     return readCredential(repository)
   }
@@ -242,7 +244,12 @@ export function createHubClient(context, options = {}) {
           method: "POST",
           body: { refresh_token: credential.refreshToken },
         })
-        const renewed = await saveCredential(repository, result, credential.refreshToken)
+        const renewed = await saveCredential(
+          repository,
+          result,
+          credential.refreshToken,
+          credential.pairing,
+        )
         checkConnection(renewed, scope)
         return renewed
       } catch (caught) {
@@ -591,7 +598,12 @@ export function createHubClient(context, options = {}) {
                 method: "POST",
                 body: { refresh_token: pending.refreshToken },
               })
-              await saveCredential(pending.repository, recovered, pending.refreshToken)
+              await saveCredential(
+                pending.repository,
+                recovered,
+                pending.refreshToken,
+                pending.userCode,
+              )
               await store.remove(pendingFile(pending.repository))
               return { status: "approved" }
             } catch (caught) {
@@ -606,7 +618,7 @@ export function createHubClient(context, options = {}) {
             ) {
               throw new Error("Hub approved a different repository.")
             }
-            await saveCredential(pending.repository, result, pending.refreshToken)
+            await saveCredential(pending.repository, result, pending.refreshToken, pending.userCode)
           }
           if (result.status !== "pending") await store.remove(pendingFile(pending.repository))
           return { status: result.status }
@@ -617,6 +629,49 @@ export function createHubClient(context, options = {}) {
           })
           throw error
         }
+      })
+    },
+    /**
+     * Abandons the approval this canvas started. Its device code and refresh token are removed, so
+     * a later approval, reopen or expiry recovery cannot connect. A connection that an in-flight
+     * poll saved from the same approval is removed too and revoked when Hub can be reached.
+     */
+    async cancelPairing(userCode) {
+      const target = await checkout()
+      const repository = target.repository
+      if (!repository) return
+      return store.lock(credentialFile(repository), async () => {
+        let pending
+        try {
+          pending = await readPending(repository)
+        } catch {
+          await store.remove(pendingFile(repository))
+          return
+        }
+        if (pending) {
+          if (!userCode || pending.userCode === userCode)
+            await store.remove(pendingFile(repository))
+          return
+        }
+        const credential = await readCredential(repository).catch(() => null)
+        if (!userCode || !credential || credential.pairing !== userCode) return
+        try {
+          if (credential.refreshToken)
+            await hubRequest("/api/canvas/connection/renewal", {
+              method: "DELETE",
+              body: { refresh_token: credential.refreshToken },
+              timeoutMs: 5_000,
+            })
+          else
+            await hubRequest("/api/canvas/connection", {
+              method: "DELETE",
+              token: credential.token,
+              timeoutMs: 5_000,
+            })
+        } catch {
+          // The local credential is the only way this canvas could use the abandoned approval.
+        }
+        await removeCredentials(repository)
       })
     },
     async disconnect() {

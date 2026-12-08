@@ -32,6 +32,7 @@ export function Creation({ token }: { token: string }) {
           onConnect={connection.connect}
           onSelectHub={hub.select}
           onResetHub={hub.reset}
+          onCancelPairing={connection.cancel}
           onClose={connection.close}
           hubButtonRef={opener}
         />

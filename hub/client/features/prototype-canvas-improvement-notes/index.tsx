@@ -35,6 +35,7 @@ type Props = {
     prototypeUrl: string
     previewUrl?: string
     slowIdleNotesPolling?: boolean
+    hubOrigin?: string | null
     hubOpen: boolean
     active?: boolean
     selectionDisabled?: boolean
@@ -106,6 +107,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const saved = useSavedNotes(canvas.token, {
     slowIdlePolling: canvas.slowIdleNotesPolling,
     notesVisible,
+    scope: canvas.hubOrigin,
   })
   const notes = saved.state?.notes ?? []
   const captureGeneration = useRef(0)
