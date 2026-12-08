@@ -81,6 +81,7 @@ export type HubPrototype = {
   startPageSet?: boolean
   startPageImportError?: string | null
   viewerLogin: string
+  viewerId?: number
   registered: boolean
   canEdit: boolean
   canManageShareLinks?: boolean
@@ -105,7 +106,9 @@ export type HubPrototype = {
 
 export type HubStatus = {
   repositoryAuthorized?: boolean
+  reviewConnectionId?: string
   viewerLogin?: string
+  viewerId?: number
   canPublish?: boolean
   localStartPage?: string | null
   localStartPageError?: string

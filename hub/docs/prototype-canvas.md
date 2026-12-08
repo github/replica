@@ -188,7 +188,9 @@ Shortcuts ignore typing, modified or repeated keys, composition, menus and dialo
 
 The local preview never receives Hub credentials. Changing the repository, branch, account, or selected target must stop an old write from being sent to the new target.
 
-The old Canvas live-update connection has been removed. The sidebar refreshes comments every 30 seconds without opening the unsupported live-update endpoint or showing a paused-connection warning. Review reads and writes still use the approved Canvas connection and Hub's saved review API.
+Canvas receives live review change signals through the approved Hub connection. The extension requests a short-lived ticket and opens Hub's WebSocket; neither the ticket nor Hub credentials reach the panel or prototype. The panel reloads comments after a change signal and after each successful subscription, including reconnects.
+
+While live delivery is unavailable, Canvas checks remote comments every 30 seconds without a paused-connection warning. Device-local comments keep their own 30-second refresh without fetching the remote comment collection while live delivery works. Access checks and ordinary Hub status requests still run. Explicit access denial clears inaccessible comments and stops review refresh and reconnect attempts for that connection and prototype. Reconnect Hub or change the prototype to start again. Saved device-local comments are not deleted.
 
 ## Self-contained local preview
 

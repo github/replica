@@ -3,6 +3,7 @@ export const browserDisconnected = "No prototype connected"
 export const copy = {
   improvementNotesLoading: "Loading improvement notes…",
   commentPreparationFailed: "Hub could not prepare this comment.",
+  commentAccessDenied: "Hub review access is no longer available. Reconnect to load comments.",
   commentRefreshFailed: (detail: string) =>
     `The comment was saved, but Hub could not be refreshed: ${detail}`,
   commentNotifications: "Comment notifications",

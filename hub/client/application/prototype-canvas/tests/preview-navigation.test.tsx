@@ -14,7 +14,7 @@ import { App } from ".."
 function previewRequests(hub: Promise<Response>, state = publicationState) {
   const fetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>((path) => {
     if (isHubStatusRequest(path)) return hub
-    if (path === "/api/hub/events") return Promise.reject(new Error("No live connection"))
+    if (path.startsWith("/api/hub/events?")) return Promise.reject(new Error("No live connection"))
     if (path === "/api/hub/comments")
       return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
     if (path === "/api/prototype/open") return Promise.resolve(Response.json({ opened: true }))
@@ -153,7 +153,7 @@ describe("App()", () => {
         vi.fn((input: RequestInfo | URL) => {
           const path =
             typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-          if (path === "/api/hub/events") throw new Error("No live connection")
+          if (path.startsWith("/api/hub/events?")) throw new Error("No live connection")
           if (isHubStatusRequest(path)) statusReads += 1
           const data = isHubStatusRequest(path)
             ? {
@@ -361,7 +361,8 @@ describe("App()", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn((input: RequestInfo | URL) => {
-          if (input === "/api/hub/events") throw new Error("No live connection")
+          if (typeof input === "string" && input.startsWith("/api/hub/events?"))
+            throw new Error("No live connection")
           const data = isHubStatusRequest(input)
             ? {
                 ...publicationHub,

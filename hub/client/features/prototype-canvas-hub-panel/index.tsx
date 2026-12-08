@@ -36,6 +36,7 @@ import type {
   ReviewThread,
 } from "@utils/review-comment/types"
 import type { ReviewCommentMutation } from "@hooks/use-review-comments/types"
+import type { ReviewConversationDraft } from "@hooks/use-review-thread-conversation/types"
 import type { ReviewConversationAction } from "@features/review-thread-conversation/types"
 import { useReviewError } from "@hooks/use-review-error"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
@@ -47,6 +48,7 @@ import { copy } from "@utils/prototype-canvas/en"
 import { BranchPublication } from "@components/prototype-branch-publication"
 import { CommentingRecovery } from "@components/prototype-commenting-recovery"
 import { useCommentingRecovery } from "@hooks/use-canvas-commenting-recovery"
+import { useCanvasReviewUpdates } from "@hooks/use-canvas-review-updates"
 import type { Publication } from "@utils/resolve-prototype-publication"
 import { publicationCopy } from "@utils/resolve-prototype-publication/en"
 import type { usePublishPreference } from "@hooks/use-canvas-publish-preference"
@@ -205,6 +207,12 @@ export function PrototypeCanvasHubPanel({
   const commentLoadRevisionRef = useRef(0)
   const commentRefreshFailuresRef = useRef(0)
   const commentsLoadedRef = useRef(false)
+  const conversationDrafts = useRef(new Map<number, ReviewConversationDraft>())
+  const conversationDraftScopeRef = useRef("")
+  const commentReadPendingRef = useRef<number | null>(null)
+  const commentRefreshQueuedRef = useRef(false)
+  const deniedCommentScopeRef = useRef<string | null>(null)
+  const [deniedCommentScope, setDeniedCommentScope] = useState<string | null>(null)
   const commentIdentityRef = useRef("")
   const bridgeNonceRef = useRef("")
   const selectionRevisionRef = useRef<HubStatus["reviewRevision"]>(undefined)
@@ -222,7 +230,7 @@ export function PrototypeCanvasHubPanel({
   const identityRef = useRef("")
   const previousOpenRef = useRef(open)
   const refreshTimer = useRef<number | undefined>(undefined)
-  const identity = `${status?.hubOrigin ?? ""}/${status?.repository ?? ""}/${status?.branch ?? ""}/${status?.state === "connected" ? (status.prototype?.id ?? "") : ""}`
+  const identity = `${status?.hubOrigin ?? ""}/${status?.repository ?? ""}/${status?.branch ?? ""}/${status?.state === "connected" ? (status.prototype?.id ?? "") : ""}/${status?.reviewConnectionId ?? status?.reviewRevision?.connectionId ?? ""}`
   const reviewRevision = status?.reviewRevision
   const draftRevisionId = reviewRevision?.id
   const commentIdentity = `${identity}/revision/${draftRevisionId ?? ""}`
@@ -323,6 +331,16 @@ export function PrototypeCanvasHubPanel({
   const prototypeId = prototype?.id
   const currentBuild = prototype?.build ?? null
   const viewerLogin = prototype?.viewerLogin || status?.viewerLogin
+  const draftOwner = prototype?.viewerId ?? status?.viewerId ?? status?.reviewRevision?.connectionId
+  const conversationDraftScope = viewerLogin
+    ? `${status?.hubOrigin}/${status?.repository}/${status?.branch}/${prototypeId ?? ""}/${draftOwner ?? status?.reviewConnectionId ?? viewerLogin}`
+    : null
+  useLayoutEffect(() => {
+    if (!conversationDraftScope) return
+    if (conversationDraftScopeRef.current !== conversationDraftScope)
+      conversationDrafts.current.clear()
+    conversationDraftScopeRef.current = conversationDraftScope
+  }, [conversationDraftScope])
   const visibleThreads = useMemo(
     () =>
       viewerLogin
@@ -340,7 +358,9 @@ export function PrototypeCanvasHubPanel({
   )
   const visibleThreadCount = visibleThreads.length
   const hasUnreadVisibleThreads = visibleThreads.some((thread) => thread.unread)
-  const canCreateComment = Boolean(reviewRevision && !status?.reviewError)
+  const canCreateComment = Boolean(
+    reviewRevision && !status?.reviewError && deniedCommentScope !== identity,
+  )
   const canLoadComments =
     Boolean(status?.repositoryAuthorized && status.branch && status.viewerLogin) ||
     Boolean(prototype)
@@ -389,6 +409,10 @@ export function PrototypeCanvasHubPanel({
     : null
   useLayoutEffect(() => {
     identityRef.current = identity
+    if (deniedCommentScopeRef.current !== identity) {
+      deniedCommentScopeRef.current = null
+      setDeniedCommentScope(null)
+    }
     selectionRequestRef.current += 1
     restoreReviewFocusRef.current = false
     return () => window.clearTimeout(refreshTimer.current)
@@ -396,6 +420,8 @@ export function PrototypeCanvasHubPanel({
   useLayoutEffect(() => {
     commentIdentityRef.current = commentIdentity
     commentLoadRevisionRef.current += 1
+    commentReadPendingRef.current = null
+    commentRefreshQueuedRef.current = false
     commentRefreshFailuresRef.current = 0
     commentsLoadedRef.current = false
   }, [commentIdentity])
@@ -443,31 +469,49 @@ export function PrototypeCanvasHubPanel({
     reviewActive ? threads.map(({ root }) => ({ id: root.id, anchor: root.anchor })) : [],
   )
 
+  const denyComments = useCallback(
+    (message: string = copy.commentAccessDenied) => {
+      deniedCommentScopeRef.current = identity
+      setDeniedCommentScope(identity)
+      commentLoadRevisionRef.current += 1
+      commentRefreshQueuedRef.current = false
+      setCommentState({ identity: commentIdentityRef.current, items: [] })
+      setCommentsLoadFailed(true)
+      setLoading(false)
+      setError(message)
+    },
+    [identity],
+  )
   const loadComments = useCallback(
-    async (background = false) => {
+    async (background = false, localOnly = false) => {
       if (
         !canLoadComments ||
-        commentMutationPendingRef.current ||
+        deniedCommentScopeRef.current === identity ||
         commentIdentityRef.current !== commentIdentity
       )
         return
+      if (
+        commentMutationPendingRef.current ||
+        mutationRef.current ||
+        commentReadPendingRef.current !== null
+      ) {
+        commentRefreshQueuedRef.current = true
+        return
+      }
       const requestedIdentity = commentIdentity
       const loadRevision = ++commentLoadRevisionRef.current
+      commentReadPendingRef.current = loadRevision
       const commentMutationRevision = commentMutationRevisionRef.current
       if (!background) {
         setLoading(true)
         setCommentsLoadFailed(false)
       }
       try {
+        const query = new URLSearchParams()
+        if (draftRevisionId) query.set("local_revision_id", String(draftRevisionId))
+        if (localOnly) query.set("local_only", "true")
         const collection = REVIEW_COMMENTS_SCHEMA.parse(
-          await request(
-            `/api/hub/comments${
-              draftRevisionId
-                ? `?${new URLSearchParams({ local_revision_id: String(draftRevisionId) })}`
-                : ""
-            }`,
-            config.token,
-          ),
+          await request(`/api/hub/comments${query.size ? `?${query}` : ""}`, config.token),
         )
         if (
           commentIdentityRef.current !== requestedIdentity ||
@@ -475,7 +519,19 @@ export function PrototypeCanvasHubPanel({
           commentMutationRevisionRef.current !== commentMutationRevision
         )
           return
-        setCommentState({ identity: requestedIdentity, items: collection.comments })
+        setCommentState((previous) => ({
+          identity: requestedIdentity,
+          items: localOnly
+            ? [
+                ...(previous.identity === requestedIdentity
+                  ? previous.items.filter(
+                      (comment) => comment.kind !== "root" || comment.draftRevisionId === null,
+                    )
+                  : []),
+                ...collection.comments,
+              ]
+            : collection.comments,
+        }))
         commentsLoadedRef.current = true
         commentRefreshFailuresRef.current = 0
         setCommentsLoadFailed(false)
@@ -490,18 +546,27 @@ export function PrototypeCanvasHubPanel({
             cause instanceof Error &&
             "statusCode" in cause &&
             (cause.statusCode === 401 || cause.statusCode === 403)
+          if (accessDenied) {
+            denyComments(cause instanceof Error ? cause.message : copy.commentAccessDenied)
+            return
+          }
           commentRefreshFailuresRef.current += 1
-          if (
-            !background ||
-            accessDenied ||
-            !commentsLoadedRef.current ||
-            commentRefreshFailuresRef.current >= 2
-          ) {
+          if (!background || !commentsLoadedRef.current || commentRefreshFailuresRef.current >= 2) {
             setCommentsLoadFailed(true)
             setError(cause instanceof Error ? cause.message : String(cause))
           }
         }
       } finally {
+        if (
+          commentIdentityRef.current === requestedIdentity &&
+          commentReadPendingRef.current === loadRevision
+        ) {
+          commentReadPendingRef.current = null
+          if (commentRefreshQueuedRef.current && deniedCommentScopeRef.current !== identity) {
+            commentRefreshQueuedRef.current = false
+            refreshTimer.current = window.setTimeout(() => void loadCommentsRef.current(true), 0)
+          }
+        }
         if (
           commentIdentityRef.current === requestedIdentity &&
           commentLoadRevisionRef.current === loadRevision &&
@@ -511,7 +576,7 @@ export function PrototypeCanvasHubPanel({
         }
       }
     },
-    [config.token, draftRevisionId, canLoadComments, commentIdentity],
+    [config.token, draftRevisionId, canLoadComments, commentIdentity, identity, denyComments],
   )
   const loadCommentsRef = useRef(loadComments)
   useLayoutEffect(() => {
@@ -555,11 +620,23 @@ export function PrototypeCanvasHubPanel({
     return () => window.clearTimeout(initial)
   }, [canLoadComments, loadComments])
 
-  useEffect(() => {
-    if (!canLoadComments) return
-    const interval = window.setInterval(() => void loadComments(true), 30_000)
-    return () => window.clearInterval(interval)
-  }, [canLoadComments, loadComments])
+  const liveConnectionId = status?.reviewConnectionId ?? status?.reviewRevision?.connectionId
+  useCanvasReviewUpdates({
+    enabled: canLoadComments && deniedCommentScope !== identity,
+    scope:
+      status?.state === "connected" && prototypeId && liveConnectionId
+        ? new URLSearchParams({
+            prototypeId: String(prototypeId),
+            connectionId: liveConnectionId,
+            branch: status.branch ?? "",
+            hubOrigin: status.hubOrigin ?? "",
+            repository: status.repository ?? "",
+          }).toString()
+        : null,
+    token: config.token,
+    refresh: (localOnly) => void loadComments(true, localOnly),
+    deny: () => denyComments(),
+  })
 
   const sendBridge = useCallback(
     (type: string, payload: Record<string, unknown> = {}) => {
@@ -977,6 +1054,7 @@ export function PrototypeCanvasHubPanel({
     action?: ReviewCommentMutation,
     failure?: { action: ReviewConversationAction; commentId: number },
   ) {
+    if (deniedCommentScopeRef.current === identity) return false
     const requestedIdentity = identity
     const failureKey = failure ? `${failure.action}:${failure.commentId}` : null
     const requestedCommentIdentity = commentIdentity
@@ -984,6 +1062,7 @@ export function PrototypeCanvasHubPanel({
       action?.kind === "add-reaction" ||
       action?.kind === "remove-reaction" ||
       action?.kind === "mark-unread"
+    let saved = false
     if (action) {
       if (mutationRef.current) return false
       mutationRef.current = true
@@ -1006,7 +1085,11 @@ export function PrototypeCanvasHubPanel({
         method,
         ...(body ? { body: JSON.stringify(body) } : {}),
       })
-      if (identityRef.current !== requestedIdentity) return false
+      if (
+        identityRef.current !== requestedIdentity ||
+        deniedCommentScopeRef.current === requestedIdentity
+      )
+        return false
       if (updatesImmediately) {
         const changed = REVIEW_COMMENT_MUTATION_SCHEMA.parse(result)
         setCommentState((previous) => {
@@ -1016,11 +1099,16 @@ export function PrototypeCanvasHubPanel({
           return { identity: requestedCommentIdentity, items: [...merged.values()] }
         })
       }
-      // Let the conversation clear its saved draft before updating the thread.
-      if (!updatesImmediately)
-        refreshTimer.current = window.setTimeout(() => void loadCommentsRef.current(), 0)
+      saved = true
       return true
     } catch (cause) {
+      if (
+        identityRef.current === requestedIdentity &&
+        cause instanceof Error &&
+        "statusCode" in cause &&
+        (cause.statusCode === 401 || cause.statusCode === 403)
+      )
+        denyComments()
       // The conversation reports each failed action itself, with the rate limit detail.
       if (
         failureKey &&
@@ -1036,15 +1124,26 @@ export function PrototypeCanvasHubPanel({
         if (updatesImmediately) {
           commentMutationPendingRef.current = false
           commentMutationRevisionRef.current += 1
-          refreshTimer.current = window.setTimeout(() => void loadCommentsRef.current(), 0)
         }
         mutationRef.current = false
         setMutation(null)
+      }
+      if (
+        identityRef.current === requestedIdentity &&
+        (saved || updatesImmediately || commentRefreshQueuedRef.current)
+      ) {
+        commentRefreshQueuedRef.current = false
+        // Let the conversation clear its saved draft before updating the thread.
+        refreshTimer.current = window.setTimeout(() => void loadCommentsRef.current(true), 0)
       }
     }
   }
 
   async function createComment(body: string) {
+    if (deniedCommentScopeRef.current === identity) {
+      setCreateError(copy.commentAccessDenied)
+      return false
+    }
     const selectedRevision = selectionRevisionRef.current
     if (!selectedRevision || !selectedAnchor || mutationRef.current) return false
     const requestedIdentity = identity
@@ -1066,7 +1165,11 @@ export function PrototypeCanvasHubPanel({
           }),
         }),
       )
-      if (identityRef.current !== requestedIdentity) return false
+      if (
+        identityRef.current !== requestedIdentity ||
+        deniedCommentScopeRef.current === requestedIdentity
+      )
+        return false
       const root = result.comments.find((comment) => comment.kind === "root")
       if (!root) return false
       const visibleHere = root.buildNumber !== null || root.draftRevisionId === draftRevisionId
@@ -1095,6 +1198,12 @@ export function PrototypeCanvasHubPanel({
       return true
     } catch (cause) {
       if (identityRef.current === requestedIdentity) {
+        if (
+          cause instanceof Error &&
+          "statusCode" in cause &&
+          (cause.statusCode === 401 || cause.statusCode === 403)
+        )
+          denyComments()
         // The composer reports the failure with this message.
         setCreateError(cause instanceof Error ? cause.message : String(cause))
       }
@@ -1103,6 +1212,10 @@ export function PrototypeCanvasHubPanel({
       if (identityRef.current === requestedIdentity) {
         mutationRef.current = false
         setMutation(null)
+        if (commentRefreshQueuedRef.current) {
+          commentRefreshQueuedRef.current = false
+          refreshTimer.current = window.setTimeout(() => void loadCommentsRef.current(true), 0)
+        }
       }
     }
   }
@@ -1730,6 +1843,7 @@ export function PrototypeCanvasHubPanel({
           active
             ? {
                 thread: active,
+                drafts: conversationDrafts.current,
                 anchorPoint: markers.get(active.root.id) ?? null,
                 bodyMaximumBytes: 10_000,
                 mutation,

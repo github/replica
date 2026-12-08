@@ -28,7 +28,7 @@ async function canvasConfig(canvas) {
 }
 
 describe("startCanvasServer()", () => {
-  it("reports that live review updates are unavailable", async () => {
+  it("requires a Hub connection before starting live review updates", async () => {
     await withContext(async (context) => {
       const canvas = await startCanvasServer(context, { send() {} })
       try {
@@ -37,10 +37,7 @@ describe("startCanvasServer()", () => {
         const response = await fetch(new URL("/api/hub/events", canvas.url), {
           headers: { "X-Replica-Canvas-Token": token },
         })
-        assert.equal(response.status, 501)
-        assert.deepEqual(await response.json(), {
-          error: "Live review updates have not been built for the new Hub.",
-        })
+        assert.equal(response.status, 409)
       } finally {
         await canvas.close()
       }
