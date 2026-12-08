@@ -1481,6 +1481,7 @@ describe("registerPrototypeCanvas()", () => {
     const repositoryUuid = "2f1c6f0e-9a4b-4c6e-8f43-1a2b3c4d5e6f"
     const prototypeUuid = "7d0e8c4b-3f2a-4b1c-9e5d-6a7b8c9d0e1f"
     const otherUuid = "0b9a8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d"
+    const secondUuid = "5c4b3a29-1807-4f6e-9d5c-4b3a29180706"
     function status(url, prototype = {}) {
       return {
         state: "connected",
@@ -1511,10 +1512,29 @@ describe("registerPrototypeCanvas()", () => {
       /invalid registration reason/,
     )
     projectHubStatus(status(`${origin}/repositories/137/prototypes/71?build=2`), bindings)
-    assert.equal(bindings.size, 0)
     const url = `${origin}/repositories/${repositoryUuid}/prototypes/${prototypeUuid}?build=2`
     assert.equal(projectHubStatus(status(url), bindings).prototype.build.url, url)
-    assert.equal(bindings.size, 4)
+    assert.throws(
+      () =>
+        projectHubStatus(
+          status(`${origin}/repositories/${repositoryUuid}/prototypes/${otherUuid}?build=2`),
+          bindings,
+        ),
+      /for a different prototype than an earlier status\. If Hub data was reset, restart the extension\./,
+    )
+    const otherRepository = `${origin}/repositories/${otherUuid}/prototypes/${secondUuid}?build=2`
+    projectHubStatus(status(otherRepository, { id: 80, repositoryId: 138 }), bindings)
+    assert.throws(
+      () =>
+        projectHubStatus(
+          status(`${origin}/repositories/${otherUuid}/prototypes/${prototypeUuid}?build=2`, {
+            repositoryId: 138,
+          }),
+          bindings,
+        ),
+      /for a different repository than an earlier status/,
+    )
+    assert.equal(projectHubStatus(status(url), bindings).prototype.build.url, url)
   })
 
   it("projects only checkout, publish, remote and workflow evidence from refresh state", () => {
@@ -1927,6 +1947,8 @@ describe("registerPrototypeCanvas()", () => {
       const prototypeUuid = "7d0e8c4b-3f2a-4b1c-9e5d-6a7b8c9d0e1f"
       const secondUuid = "5c4b3a29-1807-4f6e-9d5c-4b3a29180706"
       const otherUuid = "0b9a8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d"
+      const thirdRepositoryUuid = "9e8d7c6b-5a49-4382-a716-05f4e3d2c1b0"
+      const thirdPrototypeUuid = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
       let buildUrl
       let prototypeId = 71
       let repositoryId = 137
@@ -2020,6 +2042,8 @@ describe("registerPrototypeCanvas()", () => {
         await accepts(`${origin}${route}?build=2`)
         await accepts(`${origin}/repositories/137/prototypes/71?build=2`)
         await accepts(`${origin}${secondRoute}?build=2`, 72)
+        const thirdRoute = `/repositories/${thirdRepositoryUuid}/prototypes/${thirdPrototypeUuid}`
+        await accepts(`${origin}${thirdRoute}?build=2`, 80, 138)
         const secret = "do-not-expose"
         for (const [url, reason, id = 71, repository = 137] of [
           [
@@ -2060,6 +2084,12 @@ describe("registerPrototypeCanvas()", () => {
             73,
             138,
           ],
+          [
+            `${origin}/repositories/${thirdRepositoryUuid}/prototypes/${prototypeUuid}?build=2`,
+            "for a different repository than an earlier status. If Hub data was reset, restart the extension.",
+            71,
+            138,
+          ],
         ]) {
           buildUrl = url
           prototypeId = id
@@ -2075,6 +2105,7 @@ describe("registerPrototypeCanvas()", () => {
         }
         await accepts(`${origin}${route}?build=2`)
         await accepts(`${origin}${secondRoute}?build=2`, 72)
+        await accepts(`${origin}${thirdRoute}?build=2`, 80, 138)
       } finally {
         try {
           if (canvas) await canvas.onClose(ctx)

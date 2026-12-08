@@ -74,7 +74,8 @@ class WorkflowStatusError extends Error {}
 // Messages are fixed text and never include Hub-supplied values.
 class HubStatusError extends Error {}
 // Hub status carries no public UUIDs, so callers can pass a map that binds each numeric
-// repository and prototype ID, per Hub origin, to the first public ID accepted for it.
+// repository and prototype ID, per Hub origin, to the first public ID accepted for it,
+// and each prototype to its repository's public ID.
 export function projectHubStatus(status, publicIdBindings) {
   if (!isRecord(status) || typeof status.state !== "string" || !HUB_STATES.has(status.state))
     throw new HubStatusError("Hub returned an invalid status.")
@@ -151,10 +152,13 @@ export function projectHubStatus(status, publicIdBindings) {
         ["repository", `${origin} repository uuid ${publicIds.repositoryId}`, String(repositoryId)],
         ["prototype", `${origin} prototype id ${id}`, publicIds.prototypeId],
         ["prototype", `${origin} prototype uuid ${publicIds.prototypeId}`, String(id)],
+        ["repository", `${origin} prototype id ${id} repository`, publicIds.repositoryId],
       ]
       for (const [subject, key, value] of checks) {
         if ((publicIdBindings.get(key) ?? value) !== value)
-          throw new HubStatusError(`Hub returned an invalid Build URL for a different ${subject}.`)
+          throw new HubStatusError(
+            `Hub returned an invalid Build URL for a different ${subject} than an earlier status. If Hub data was reset, restart the extension.`,
+          )
       }
       bindings = checks.map(([, key, value]) => [key, value])
     }
