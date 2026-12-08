@@ -323,6 +323,14 @@ export function createShareLinks(
           controlSettingsError =
             "The share preference could not be read. Control settings are off by default."
         }
+        let fullScreenPreview = true
+        let fullScreenPreviewError = ""
+        try {
+          fullScreenPreview = await preferences.readFullScreenPreview()
+        } catch {
+          fullScreenPreviewError =
+            "The full-screen preview setting could not be read. Full screen is on by default."
+        }
         await verify(target)
         return {
           target: target.id,
@@ -332,6 +340,8 @@ export function createShareLinks(
           prototype,
           controlSettingsIncluded,
           controlSettingsError,
+          fullScreenPreview,
+          fullScreenPreviewError,
         }
       } finally {
         opening = false
@@ -359,6 +369,22 @@ export function createShareLinks(
         await verify(target)
         requireCurrentResponse(target, generation)
         return { included: input.included }
+      } finally {
+        mutating = false
+      }
+    }
+    if (action === "preview-preference") {
+      if (typeof input.fullScreenPreview !== "boolean")
+        fail(422, "Invalid full-screen preview preference.")
+      if (opening || mutating) fail(409, "A sharing request is still in progress.")
+      mutating = true
+      try {
+        try {
+          await preferences.writeFullScreenPreview(input.fullScreenPreview)
+        } catch {
+          fail(500, "This setting could not be saved. It will only apply to this link.")
+        }
+        return { fullScreenPreview: input.fullScreenPreview }
       } finally {
         mutating = false
       }

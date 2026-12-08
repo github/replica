@@ -700,7 +700,7 @@ async function routeRequest(
     return
   }
   const sharingRoute =
-    /^\/api\/hub\/share-links\/(context|list|create|delete|open|controls-preference|authorize)$/.exec(
+    /^\/api\/hub\/share-links\/(context|list|create|delete|open|controls-preference|preview-preference|authorize)$/.exec(
       requestUrl.pathname,
     )
   if (sharingRoute?.[1]) {

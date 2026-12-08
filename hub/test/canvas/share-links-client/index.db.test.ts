@@ -28,6 +28,8 @@ it("shares the displayed Build through the connected Canvas client after a newer
       const share = createShareLinks(() => Promise.resolve(extension), launchBrowser, {
         read: () => Promise.resolve(false),
         write: () => Promise.resolve(),
+        readFullScreenPreview: () => Promise.resolve(true),
+        writeFullScreenPreview: () => Promise.resolve(),
       })
 
       const context = await share("context")

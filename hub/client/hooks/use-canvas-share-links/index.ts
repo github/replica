@@ -413,6 +413,21 @@ export function useShareLinks({
     [send],
   )
 
+  const setPreviewPreference = useCallback(
+    async (fullScreenPreview: boolean) => {
+      const snapshot = current.current
+      if (!snapshot.context || opening.current || reading.current || reopenRequested.current)
+        throw new Error(shareCopy.stale)
+      const result = await send<{ fullScreenPreview: boolean }>("preview-preference", {
+        target: snapshot.context.target,
+        fullScreenPreview,
+      })
+      if (result.fullScreenPreview !== fullScreenPreview)
+        throw new Error("The full-screen preview setting could not be saved.")
+    },
+    [send],
+  )
+
   const openLink = useCallback(
     async (id: string, controlsQuery?: string) => {
       const snapshot = current.current
@@ -523,6 +538,7 @@ export function useShareLinks({
     remove: (id: string) => mutate({ id }),
     openLink,
     setControlPreference,
+    setPreviewPreference,
     authorize,
   }
 }

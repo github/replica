@@ -50,6 +50,10 @@ function fixture() {
     write: async (identity, included) => {
       savedPreferences.set(identity, included)
     },
+    readFullScreenPreview: async () => savedPreferences.get("full-screen-preview") ?? true,
+    writeFullScreenPreview: async (fullScreenPreview) => {
+      savedPreferences.set("full-screen-preview", fullScreenPreview)
+    },
   }
   const hub = {
     origin: "https://replica.example",
@@ -549,6 +553,29 @@ describe("createShareLinks()", () => {
       included: false,
     })
     assert.equal((await f.reopen()("context")).controlSettingsIncluded, false)
+    assert.ok(f.calls.every((call) => !call.method))
+  })
+
+  it("restores the full-screen preview choice when the canvas reopens", async () => {
+    const f = fixture()
+    const context = await f.sharing("context")
+    assert.equal(context.fullScreenPreview, true)
+    assert.deepEqual(
+      await f.sharing("preview-preference", { target: context.target, fullScreenPreview: false }),
+      { fullScreenPreview: false },
+    )
+    f.changePrototype({ id: 2 })
+    assert.equal((await f.reopen()("context")).fullScreenPreview, false)
+    await assert.rejects(
+      f.sharing("preview-preference", { target: context.target, fullScreenPreview: "no" }),
+      { statusCode: 422 },
+    )
+    f.preferences.readFullScreenPreview = async () => {
+      throw new Error("unreadable")
+    }
+    const fallback = await f.reopen()("context")
+    assert.equal(fallback.fullScreenPreview, true)
+    assert.match(fallback.fullScreenPreviewError, /could not be read/)
     assert.ok(f.calls.every((call) => !call.method))
   })
 
