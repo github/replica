@@ -19,6 +19,7 @@ type Props = {
   onConnect: (origin?: string) => Promise<void>
   onSelectHub: (origin: string) => Promise<void>
   onResetHub?: () => Promise<string>
+  onCancelPairing?: () => Promise<void>
   onClose: () => void
   hubButtonRef: RefObject<HTMLButtonElement | null>
 }
@@ -31,6 +32,7 @@ export function HubConnectionDialog({
   onConnect,
   onSelectHub,
   onResetHub,
+  onCancelPairing,
   onClose,
   hubButtonRef,
 }: Props) {
@@ -40,13 +42,14 @@ export function HubConnectionDialog({
   const [initialSubmitted, setInitialSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [resetting, setResetting] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [saveError, setSaveError] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const editing = explicitEditing || !status?.hubOrigin || (draft !== null && !initialSubmitted)
   const previousEditing = useRef(editing)
   const origin = draft ?? status?.hubOrigin ?? ""
-  const busy = connecting || saving || resetting
+  const busy = connecting || saving || resetting || cancelling
   const approvalPending = Boolean(pairing) || connecting
 
   useEffect(() => {
@@ -87,6 +90,22 @@ export function HubConnectionDialog({
       setSaveError(cause instanceof Error ? cause.message : String(cause))
     } finally {
       setResetting(false)
+    }
+  }
+
+  async function cancelApproval() {
+    if (!onCancelPairing || cancelling || saving || resetting) return
+    setCancelling(true)
+    setSaveError("")
+    try {
+      await onCancelPairing()
+      setInitialSubmitted(false)
+      setExplicitEditing(true)
+      setDraft(status?.hubOrigin ?? "")
+    } catch {
+      // The connection hook reports the failure and keeps the approval.
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -185,6 +204,20 @@ export function HubConnectionDialog({
           >
             {connecting ? copy.connectionOpeningBrowser : copy.connectToHub}
           </Button>
+        ) : null}
+        {approvalPending && onCancelPairing ? (
+          <div className="hub-connection-cancel">
+            <Button
+              type="button"
+              variant="subtle"
+              size="small"
+              disabled={cancelling || saving || resetting}
+              aria-busy={cancelling}
+              onClick={() => void cancelApproval()}
+            >
+              {copy.cancelHubApproval}
+            </Button>
+          </div>
         ) : null}
       </form>
     </CanvasDialog>

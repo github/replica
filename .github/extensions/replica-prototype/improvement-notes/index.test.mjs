@@ -740,7 +740,7 @@ it("rejects stale panels, changed branches and corrupt storage without dropping 
         body: "Wrong branch",
         anchor,
       }),
-      /branch changed/,
+      /branch or Hub changed/,
     )
     await exec("git", ["-C", root, "symbolic-ref", "HEAD", "refs/heads/prototype/demo"])
     const filename = path.join(directory, "notes", `${state.identity}.json`)
@@ -1951,26 +1951,34 @@ it("syncs a published branch and refuses another author's account", async () => 
   })
 })
 
-it("rejects owner-bound notes when the selected Hub differs while disconnected", async () => {
-  await fixture(async ({ create, anchor }) => {
-    let hub = {
-      origin: "https://hub.example.com",
-      status: async () => ({
-        state: "connected",
-        repository: "example/prototype",
-        branch: "prototype/demo",
-        prototype: {
-          id: 7,
-          repositoryId: 9,
-          viewerLogin: "octocat",
-          viewerId: 1,
-        },
-      }),
-      request: async (_url, options) => ({
-        localId: options.body.local_id,
-        revision: options.body.revision,
-      }),
+it("keeps each Hub's notes separate when the selected Hub changes and back", async () => {
+  await fixture(async ({ createPublished: create, anchor, directory }) => {
+    function owned(origin, viewerId) {
+      return {
+        origin,
+        status: async () => ({
+          state: "connected",
+          repository: "example/prototype",
+          branch: "prototype/demo",
+          prototype: {
+            id: 7,
+            repositoryId: 9,
+            viewerLogin: "octocat",
+            viewerId,
+          },
+        }),
+        request: async (_url, options) =>
+          options.method === "POST"
+            ? {
+                localId: options.body.local_id,
+                revision: options.body.revision,
+                thread: options.body.thread,
+              }
+            : { notes: [] },
+      }
     }
+    const first = owned("https://hub.example.com", 1)
+    let hub = first
     const store = create(async () => hub)
     let state = await store.load()
     state = await store.save({
@@ -1979,12 +1987,280 @@ it("rejects owner-bound notes when the selected Hub differs while disconnected",
       body: "Owned by the first Hub",
       anchor,
     })
-    await store.sync(state)
+    state = await store.sync(state)
+    assert.equal(state.syncError, null)
+    assert.equal(state.notes[0].sync, "synced")
+    const firstIdentity = state.identity
+    const notes = path.join(directory, "notes")
+    const firstFile = await readFile(path.join(notes, `${firstIdentity}.json`), "utf8")
+
     hub = {
       origin: "https://other-hub.example.com",
       status: async () => ({ state: "undiscovered" }),
     }
+    state = await store.load()
+    assert.notEqual(state.identity, firstIdentity)
+    assert.deepEqual(state.notes, [])
+    await assert.rejects(
+      store.save({
+        identity: firstIdentity,
+        revision: state.revision,
+        operation: "create",
+        body: "Stale",
+        anchor,
+      }),
+      /branch or Hub changed/,
+    )
+
+    hub = owned("https://other-hub.example.com", 2)
+    state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Owned by the second Hub",
+      anchor,
+    })
+    state = await store.sync(state)
+    assert.equal(state.syncError, null)
+    assert.deepEqual(
+      state.notes.map((note) => [note.body, note.sync]),
+      [["Owned by the second Hub", "synced"]],
+    )
+    assert.equal(await readFile(path.join(notes, `${firstIdentity}.json`), "utf8"), firstFile)
+
+    hub = first
+    state = await store.load()
+    assert.equal(state.identity, firstIdentity)
+    assert.deepEqual(
+      state.notes.map((note) => note.body),
+      ["Owned by the first Hub"],
+    )
+
+    hub = owned("https://hub.example.com", 3)
     await assert.rejects(store.load(), /different Hub account or deployment/)
+    hub = owned("https://other-hub.example.com", 3)
+    await assert.rejects(store.load(), /different Hub account or deployment/)
+  })
+})
+
+it("never sends or assigns notes to a Hub selected during their sync", async () => {
+  await fixture(async ({ createPublished, anchor, directory }) => {
+    function owned(origin, viewerId, requests) {
+      return {
+        origin,
+        status: async () => ({
+          state: "connected",
+          repository: "example/prototype",
+          branch: "prototype/demo",
+          prototype: { id: 7, repositoryId: 9, viewerLogin: "octocat", viewerId },
+        }),
+        request: async (url, options) => {
+          requests.push(options.method ?? "GET")
+          return options.method === "POST"
+            ? {
+                localId: options.body.local_id,
+                revision: options.body.revision,
+                thread: options.body.thread,
+              }
+            : { notes: [] }
+        },
+      }
+    }
+    const firstRequests = []
+    const secondRequests = []
+    const first = owned("https://hub.example.com", 1, firstRequests)
+    const second = owned("https://other-hub.example.com", 2, secondRequests)
+    // The first lookup selects the Hub, which may adopt unowned notes.
+    for (let switchAt = 2; switchAt < 100; switchAt++) {
+      const notes = path.join(directory, `notes-${switchAt}`)
+      const offline = createPublished(async () => null, { directory: notes })
+      const local = await offline.save({
+        ...(await offline.load()),
+        operation: "create",
+        body: "Unowned local note",
+        anchor,
+      })
+      let hub = first
+      let calls = 0
+      let switched = false
+      const store = createPublished(
+        async () => {
+          if (++calls === switchAt) {
+            hub = second
+            switched = true
+          }
+          return hub
+        },
+        { directory: notes },
+      )
+      await store.sync(local).catch((error) => {
+        assert.match(error.message, /changed/)
+      })
+      assert.deepEqual(secondRequests, [], `switch at Hub lookup ${switchAt}`)
+      const record = JSON.parse(await readFile(path.join(notes, `${local.identity}.json`), "utf8"))
+      assert.ok(
+        record.owner === null || record.owner.origin === first.origin,
+        `switch at Hub lookup ${switchAt}`,
+      )
+      if (!switched) {
+        assert.deepEqual(firstRequests.slice(-2), ["GET", "POST"])
+        break
+      }
+      assert.ok(switchAt < 99, "the sync finished within the switch points tried")
+    }
+    assert.ok(firstRequests.length > 0)
+  })
+})
+
+it("reports a failed Hub lookup during sync instead of a Hub change", async () => {
+  await fixture(async ({ createPublished, anchor, directory }) => {
+    const hub = {
+      origin: "https://hub.example.com",
+      status: async () => ({
+        state: "connected",
+        repository: "example/prototype",
+        branch: "prototype/demo",
+        prototype: { id: 7, repositoryId: 9, viewerLogin: "octocat", viewerId: 1 },
+      }),
+      request: async (url, options) =>
+        options.method === "POST"
+          ? {
+              localId: options.body.local_id,
+              revision: options.body.revision,
+              thread: options.body.thread,
+            }
+          : { notes: [] },
+    }
+    for (let failAt = 2; failAt < 100; failAt++) {
+      const notes = path.join(directory, `notes-${failAt}`)
+      const offline = createPublished(async () => null, { directory: notes })
+      const local = await offline.save({
+        ...(await offline.load()),
+        operation: "create",
+        body: "Unowned local note",
+        anchor,
+      })
+      let calls = 0
+      let failed = false
+      const store = createPublished(
+        async () => {
+          if (++calls === failAt) {
+            failed = true
+            throw new Error("Hub credentials are unreadable")
+          }
+          return hub
+        },
+        { directory: notes },
+      )
+      const outcome = await store.sync(local).then(
+        (view) => view.syncError ?? "",
+        (error) => error.message,
+      )
+      if (!failed) break
+      assert.match(outcome, /credentials are unreadable/, `failure at Hub lookup ${failAt}`)
+      assert.doesNotMatch(outcome, /selected Hub changed/, `failure at Hub lookup ${failAt}`)
+      assert.ok(failAt < 99, "the sync finished within the failure points tried")
+    }
+  })
+})
+
+it("lets the first Hub adopt unowned local notes without exposing another Hub's notes", async () => {
+  await fixture(async ({ create, anchor }) => {
+    const offline = create()
+    let state = await offline.save({
+      ...(await offline.load()),
+      operation: "create",
+      body: "Local only",
+      anchor,
+    })
+    const localIdentity = state.identity
+    const hub = {
+      origin: "https://hub.example.com",
+      status: async () => ({ state: "undiscovered" }),
+    }
+    state = await create(async () => hub).load()
+    assert.equal(state.identity, localIdentity)
+    assert.deepEqual(
+      state.notes.map((note) => note.body),
+      ["Local only"],
+    )
+  })
+})
+
+it("finishes a fix on the Hub that started it after another Hub is selected", async () => {
+  await fixture(async ({ createPublished: create, anchor, session, directory }) => {
+    function owned(origin, viewerId, requests = []) {
+      const hub = {
+        origin,
+        viewerId,
+        requests,
+        status: async () => ({
+          state: "connected",
+          repository: "example/prototype",
+          branch: "prototype/demo",
+          prototype: { id: 7, repositoryId: 9, viewerLogin: "octocat", viewerId: hub.viewerId },
+        }),
+        request: async (url, options) => {
+          requests.push(url)
+          return options.method === "POST"
+            ? {
+                localId: options.body.local_id,
+                revision: options.body.revision,
+                thread: options.body.thread,
+              }
+            : { notes: [] }
+        },
+      }
+      return hub
+    }
+    session.rpc = {
+      skills: {
+        list: async () => ({ skills: [{ name: "replica-pick-and-polish", enabled: true }] }),
+      },
+    }
+    const first = owned("https://hub.example.com", 1)
+    let hub = first
+    const store = create(async () => hub)
+    let state = await store.save({
+      ...(await store.load()),
+      operation: "create",
+      body: "Started on the first Hub",
+      anchor,
+    })
+    state = await store.sync(state)
+    assert.equal(state.syncError, null)
+    state = await store.fix(state)
+    const firstIdentity = state.identity
+    const batchId = state.activeBatch
+
+    const second = owned("https://other-hub.example.com", 2)
+    hub = second
+    const other = await store.load()
+    assert.notEqual(other.identity, firstIdentity)
+    assert.deepEqual(other.notes, [])
+
+    first.viewerId = 3
+    await assert.rejects(store.batch({ batchId }), /different Hub account or deployment/)
+    first.viewerId = 1
+    const batch = await store.batch({ batchId })
+    const { localId, revision } = batch.notes[0]
+    const result = await store.results({
+      batchId,
+      results: [{ localId, revision, status: "ready", message: "Fixed on the first Hub." }],
+    })
+    assert.equal(result.completed, true)
+    assert.deepEqual(second.requests, [])
+    assert.deepEqual((await store.load()).notes, [])
+
+    hub = first
+    state = await store.load()
+    assert.equal(state.identity, firstIdentity)
+    assert.equal(state.activeBatch, null)
+    assert.equal(state.notes[0].status, "ready")
+    assert.equal(state.notes[0].thread.messages.at(-1).body, "Fixed on the first Hub.")
+    const saved = JSON.parse(
+      await readFile(path.join(directory, "notes", `${firstIdentity}.json`), "utf8"),
+    )
+    assert.equal(saved.batches[0].state, "completed")
   })
 })
 

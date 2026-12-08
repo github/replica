@@ -109,6 +109,38 @@ describe("useSavedNotes()", () => {
     }
   })
 
+  it("reloads hidden Notes as soon as the selected Hub changes", async () => {
+    vi.useFakeTimers()
+    let state = {
+      identity: "first-hub-notes",
+      revision: 1,
+      notes: [],
+      syncError: null,
+      activeBatch: null,
+    }
+    const reads = stubNotesFetch(() => state)
+    const view = renderHook(
+      ({ hub }: { hub?: string }) =>
+        useSavedNotes("local", { slowIdlePolling: true, notesVisible: false, scope: hub }),
+      { initialProps: {} },
+    )
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(1)
+      view.rerender({ hub: "https://first.example.com" })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(1)
+      state = { ...state, identity: "second-hub-notes" }
+      view.rerender({ hub: "https://second.example.com" })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(reads()).toBe(2)
+      expect(view.result.current.state?.identity).toBe("second-hub-notes")
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("saves before fixing only the new note and queues later mutations behind both requests", async () => {
     vi.useFakeTimers()
     const note = { id: 99, revision: 1, status: "open", body: "Existing request" }
