@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react"
 import { data, useFetcher, useOutletContext } from "react-router"
+import type { ShouldRevalidateFunctionArgs } from "react-router"
 
+import { changesOnlyReviewQuery } from "@application/hub/changes-only-review-query"
 import { prototypeEditSchema } from "@application/hub/contracts"
 import type {
   PrototypeActionResult,
@@ -35,6 +37,17 @@ export async function clientLoader({
     readRecordIdentifier(params.repositoryId, "repository"),
     readRecordIdentifier(params.prototypeId, "prototype"),
   )
+}
+
+// Opening, closing or filtering comments must not wait on a reload of the prototype.
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  if (!formMethod && changesOnlyReviewQuery(currentUrl, nextUrl)) return false
+  return defaultShouldRevalidate
 }
 
 /**

@@ -1,23 +1,8 @@
-import { z } from "zod"
-
+import { reviewQuerySchema } from "../contracts"
 import { ApiRequestError } from "../requests/api-request-error"
 
-const flag = z.enum(["0", "1"]).optional()
-const schema = z.object({
-  comment: z.coerce.number().int().positive().optional(),
-  message: z.coerce.number().int().positive().optional(),
-  notification: z.coerce.number().int().positive().optional(),
-  commentSearch: z.string().max(200).default(""),
-  commentBuild: flag,
-  commentPage: flag,
-  commentResolved: flag,
-  commentUnread: flag,
-  commentMine: flag,
-  commentParticipant: z.string().max(100).optional(),
-})
-
 export function readReviewQuery(search: URLSearchParams) {
-  const parsed = schema.safeParse(Object.fromEntries(search))
+  const parsed = reviewQuerySchema.safeParse(Object.fromEntries(search))
   if (!parsed.success) throw new ApiRequestError(400, "The review filters are invalid.")
   const query = parsed.data
   return {

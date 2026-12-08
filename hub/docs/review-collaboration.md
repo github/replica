@@ -63,7 +63,7 @@ Inbox lists only the viewer's accessible activity and returns a total unread cou
 
 The workspace navigation response includes only whether the viewer has eligible unread activity. For GitHub sessions, including Hub administrators, this dot uses stored repository grants. It can lag a GitHub access change until Hub updates those grants. Hub still checks access live when it returns Inbox details or changes notice state. If a preview read change finishes while the same viewer has the Inbox open, the Inbox refreshes its list and count.
 
-Opening a notice marks that notice as read once its target message is shown, even when another notice already focused the same message.
+Opening a notice marks that notice as read once its target message is shown, even when another notice already focused the same message. Closing the conversation right away does not cancel a read that has started. The Inbox indicator in the navigation refreshes in the background after the read is saved.
 
 When a saved conversation changes, PostgreSQL sends a scoped [WebSocket invalidation](websockets.md#review-delivery). The browser reloads authorized conversation data without closing its current draft, and reloads again after reconnecting. Thread receipts and Inbox read changes do not send review invalidations.
 

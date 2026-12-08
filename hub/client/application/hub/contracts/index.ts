@@ -222,3 +222,18 @@ export const prototypeQuerySchema = z
     view: z.enum(["gallery", "list", "minimized"]).optional(),
   })
   .strict()
+
+const reviewQueryFlag = z.enum(["0", "1"]).optional()
+/** The Build page's review sidebar state, kept in its URL so links and Back restore it. */
+export const reviewQuerySchema = z.object({
+  comment: z.coerce.number().int().positive().optional(),
+  message: z.coerce.number().int().positive().optional(),
+  notification: z.coerce.number().int().positive().optional(),
+  commentSearch: z.string().max(200).default(""),
+  commentBuild: reviewQueryFlag,
+  commentPage: reviewQueryFlag,
+  commentResolved: reviewQueryFlag,
+  commentUnread: reviewQueryFlag,
+  commentMine: reviewQueryFlag,
+  commentParticipant: z.string().max(100).optional(),
+})
