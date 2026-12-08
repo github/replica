@@ -34,9 +34,9 @@
       <div class="count" aria-live="polite"><span id="count">…</span><span class="unit">stars</span></div>
     </div>
     <div class="deltas">
-      <div><strong id="today">–</strong>today</div>
-      <div><strong id="week">–</strong>last 7 days</div>
-      <div><strong id="month">–</strong>last 30 days</div>
+      <div><strong id="today">–</strong>net today (Pacific)</div>
+      <div><strong id="week">–</strong>added, last 7 days</div>
+      <div><strong id="month">–</strong>added, last 30 days</div>
     </div>
   </header>
   <figure>
@@ -53,16 +53,17 @@
   </figure>
   <footer>
     <span id="status">Loading…</span>
-    <span>Count checks GitHub every 5 minutes. History rebuilds hourly using GitHub's daily star counts.</span>
+    <span id="today-period">Daily net resets at midnight Pacific.</span>
+    <span>Count checks GitHub every 5 minutes. History rebuilds hourly.</span>
   </footer>
   <script type="module">
-    import { applyLiveCount, changeOver, chartGeometry, utcDate } from "./stars.mjs";
+    import { applyLiveCount, changeOver, chartGeometry, netChange, pacificDate, utcDate } from "./stars.mjs";
 
     const LIVE_INTERVAL_MS = 5 * 60 * 1000;
     const HISTORY_INTERVAL_MS = 60 * 60 * 1000;
     const STALE_AFTER_MS = 20 * 60 * 1000;
     const SVG = "http://www.w3.org/2000/svg";
-    const state = { repo: null, history: [], live: null, lastSuccess: null, error: null };
+    const state = { repo: null, history: [], live: null, pacificDate: null, pacificStartCount: null, pacificStartAt: null, lastSuccess: null, error: null };
     const format = new Intl.NumberFormat("en-US");
     const signed = (n) => `${n > 0 ? "+" : ""}${format.format(n)}`;
     const shortDate = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -78,7 +79,14 @@
       const daily = state.live === null ? state.history : applyLiveCount(state.history, state.live, utcDate(Date.now()));
       const current = daily.at(-1)?.stars ?? state.live;
       document.getElementById("count").textContent = current === undefined || current === null ? "…" : format.format(current);
-      document.getElementById("today").textContent = signed(changeOver(daily, 1));
+      const currentPacificDate = pacificDate(Date.now());
+      const hasCurrentBaseline = state.pacificDate === currentPacificDate && Number.isSafeInteger(state.pacificStartCount);
+      document.getElementById("today").textContent = state.live === null || !hasCurrentBaseline
+        ? "–"
+        : signed(netChange(state.live, state.pacificStartCount));
+      document.getElementById("today-period").textContent = hasCurrentBaseline
+        ? `Net since ${new Date(state.pacificStartAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles", timeZoneName: "short" })}`
+        : "Waiting for today's Pacific baseline.";
       document.getElementById("week").textContent = signed(changeOver(daily, 7));
       document.getElementById("month").textContent = signed(changeOver(daily, 30));
 
@@ -119,6 +127,9 @@
         if (state.repo !== data.repo) {
           state.repo = data.repo;
           state.live = null;
+          state.pacificDate = null;
+          state.pacificStartCount = null;
+          state.pacificStartAt = null;
           state.lastSuccess = null;
           state.error = null;
           document.title = `${state.repo} stars`;
@@ -127,6 +138,9 @@
           document.getElementById("chart-title").textContent = `Stars over time for ${state.repo}`;
         }
         state.history = data.daily;
+        state.pacificDate = data.pacificDate;
+        state.pacificStartCount = data.pacificStartCount;
+        state.pacificStartAt = data.pacificStartAt;
         state.lastSuccess ??= Date.parse(data.generatedAt);
       } catch (error) {
         state.error = `History unavailable: ${error.message}`;

@@ -12,6 +12,7 @@ on:
       - .github/workflows/stars-page.yml
   schedule:
     - cron: "17 * * * *"
+    - cron: "5 7,8 * * *"
   workflow_dispatch:
 
 permissions:
@@ -46,7 +47,7 @@ jobs:
       - run: node --test stars-page/stars.test.mjs
       - run: node stars-page/build.mjs _site
         env:
-          STARS_REPO: ${{ github.repository }}
+          STARS_PAGES_BASE_URL: https://github.github.com/replica/
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
