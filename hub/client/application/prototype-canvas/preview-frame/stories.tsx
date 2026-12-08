@@ -11,7 +11,13 @@ import { publicationExamples } from "@utils/resolve-prototype-publication/fixtur
 import { CanvasPreviewFrame } from "."
 import "../styles.css"
 
-function ConnectedPreview({ healthError }: { healthError: string }) {
+function ConnectedPreview({
+  healthError,
+  startPageError,
+}: {
+  healthError: string
+  startPageError?: string
+}) {
   const { resolvedColorMode } = useHubTheme()
   const [selectedAppearance, setAppearance] = useState<"light" | "dark">()
   const appearance = selectedAppearance ?? resolvedColorMode
@@ -52,6 +58,7 @@ function ConnectedPreview({ healthError }: { healthError: string }) {
             source={prototypeUrl}
             appearance={appearance}
             healthError={healthError}
+            startPageError={startPageError}
           />
         </main>
       </ThemeProvider>
@@ -70,3 +77,11 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const HealthCheckFailed: Story = {}
+
+export const StartPageImportFailed: Story = {
+  args: {
+    healthError: "",
+    startPageError:
+      'Could not import .prototype: use a JSON object with a local startPage route, such as {"startPage": "/settings"}. Fix the file and push a new commit, or set the start page here.',
+  },
+}

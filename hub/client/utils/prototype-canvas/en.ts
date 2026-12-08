@@ -110,6 +110,7 @@ export const copy = {
   startPage: "Start page",
   prototypeFrameTitle: (name: string) => `${name} prototype`,
   startPageOrigin: "Hub returned a start page outside the prototype.",
+  dismissStartPageError: "Dismiss start page warning",
   hubStatusUnavailable: (message: string) => `Hub status unavailable: ${message}`,
   hubBuildImported: "Hub imported this Build.",
   hubBuildMissing: "Hub has not imported a successful registered Build.",

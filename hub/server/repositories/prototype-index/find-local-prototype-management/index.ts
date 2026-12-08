@@ -30,6 +30,8 @@ export async function findLocalPrototypeManagement(
           name: true,
           description: true,
           startPage: true,
+          startPageSetAt: true,
+          startPageImportError: true,
           registeredAt: true,
         },
       },
@@ -40,7 +42,13 @@ export async function findLocalPrototypeManagement(
   const { prototypes, ...repository } = record
   const branches = prototypes
     .filter(({ branchName }) => branchName !== repository.defaultBranch)
-    .map(({ registeredAt, ...prototype }) => ({ registeredAt, prototype }))
+    .map(({ registeredAt, startPageSetAt, ...prototype }) => ({
+      registeredAt,
+      prototype: {
+        ...prototype,
+        startPageImported: prototype.startPage !== null && startPageSetAt === null,
+      },
+    }))
   return {
     repository,
     canManage: true,

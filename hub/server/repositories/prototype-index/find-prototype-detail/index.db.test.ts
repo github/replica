@@ -223,6 +223,29 @@ describe("findPrototypeDetail()", () => {
     ).toBe("owner")
   })
 
+  it.each([
+    ["follows .prototype", "/imported", null, true],
+    ["was edited in Hub", "/edited", new Date("2026-12-01T00:00:00Z"), false],
+    ["is unset", null, null, false],
+  ])("reports whether a start page that %s comes from .prototype", async (...args) => {
+    const [, startPage, startPageSetAt, startPageImported] = args
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: `team/${randomUUID()}`, defaultBranch: "main" },
+    })
+    const prototype = await prisma.prototype.create({
+      data: {
+        repositoryId: repository.id,
+        branchName: "prototype/start-page",
+        startPage,
+        startPageSetAt,
+      },
+    })
+
+    expect(
+      (await findPrototypeDetail(prisma, repository.id, prototype.id))?.prototype,
+    ).toMatchObject({ startPage: startPage ?? "/", startPageImported })
+  })
+
   it("maps successful Build artifacts to access URLs and the selected Controls identity", async () => {
     const repositoryId = randomUUID()
     const prototypeId = randomUUID()

@@ -29,6 +29,7 @@ async function withDetailRoute(
       branchName: "prototype/checkout",
       description: null,
       startPage: "/",
+      startPageImported: false,
       authorLogin: null,
       authorName: null,
       authorProvider: null,

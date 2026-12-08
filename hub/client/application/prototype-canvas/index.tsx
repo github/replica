@@ -330,6 +330,11 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
             source={source}
             appearance={appearance}
             healthError={healthError}
+            startPageError={
+              hub.status?.prototype?.startPageImportError ||
+              hub.status?.localStartPageError ||
+              undefined
+            }
           />
 
           <PrototypeCanvasHubPanel

@@ -64,6 +64,8 @@ it("pairs, reopens, and renews a local Canvas connection", { timeout }, async ()
         repositoryId: repository.id,
         branchName: "prototype/example",
         name: "Example draft",
+        startPageSetAt: new Date("2026-11-20T12:00:00Z"),
+        startPageImportError: "Could not import .prototype.",
       },
     })
     const commitSha = execFileSync("git", ["rev-parse", "HEAD"], {
@@ -220,7 +222,14 @@ it("pairs, reopens, and renews a local Canvas connection", { timeout }, async ()
     expect(await openExtension().status({ register: false })).toMatchObject({
       state: "connected",
       repository: "local/example",
-      prototype: { name: "Example draft", viewerLogin: "local-developer", canRegister: false },
+      prototype: {
+        name: "Example draft",
+        viewerLogin: "local-developer",
+        canRegister: false,
+        startPage: null,
+        startPageSet: true,
+        startPageImportError: "Could not import .prototype.",
+      },
     })
     await expect(
       extension.request("/api/canvas/decision-model/evaluations", {

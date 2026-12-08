@@ -604,6 +604,117 @@ describe("createGitHubActionsClient", () => {
     ).resolves.toBeNull()
   })
 
+  describe("readPrototypeFile()", () => {
+    const commitSha = "a".repeat(40)
+    const blobSha = "f".repeat(40)
+
+    function prototypeRepository(
+      entry: { mode: string; type: string; size?: number } | null,
+      blob: { size: number; content: Buffer } = { size: 0, content: Buffer.alloc(0) },
+    ) {
+      const requests: string[] = []
+      const fetch = respond(
+        (url) => {
+          requests.push(url.pathname)
+          return url.pathname === `/repositories/56/git/blobs/${blobSha}`
+            ? Response.json({
+                sha: blobSha,
+                encoding: "base64",
+                size: blob.size,
+                content: blob.content.toString("base64"),
+              })
+            : new Response("{}", { status: 404 })
+        },
+        (url) => {
+          requests.push(url.pathname)
+          if (url.pathname !== `/repositories/56/git/trees/${commitSha}`) return undefined
+          return Response.json({
+            truncated: false,
+            tree: [
+              { path: "package.json", mode: "100644", type: "blob", sha: "b".repeat(40), size: 9 },
+              ...(entry ? [{ path: ".prototype", sha: blobSha, ...entry }] : []),
+            ],
+          })
+        },
+      )
+      return { client: createGitHubActionsClient(input, { fetch }), requests }
+    }
+
+    it("reads a regular file of exactly 4 KiB from the exact commit", async () => {
+      const content = Buffer.from(JSON.stringify({ startPage: "/settings" }).padEnd(4_096))
+      const { client, requests } = prototypeRepository(
+        { mode: "100644", type: "blob", size: content.length },
+        { size: content.length, content },
+      )
+
+      await expect(client.readPrototypeFile(commitSha)).resolves.toEqual({
+        status: "found",
+        content,
+      })
+      expect(requests).toEqual([
+        `/repositories/56/git/trees/${commitSha}`,
+        `/repositories/56/git/blobs/${blobSha}`,
+      ])
+    })
+
+    it("reports an absent file without reading a blob", async () => {
+      const { client, requests } = prototypeRepository(null)
+
+      await expect(client.readPrototypeFile(commitSha)).resolves.toEqual({ status: "absent" })
+      expect(requests.some((path) => path.includes("/git/blobs/"))).toBe(false)
+    })
+
+    it.each([
+      ["symbolic link", { mode: "120000", type: "blob", size: 9 }],
+      ["directory", { mode: "040000", type: "tree" }],
+    ])("rejects a %s without following it", async (_kind, entry) => {
+      const { client, requests } = prototypeRepository(entry)
+
+      await expect(client.readPrototypeFile(commitSha)).resolves.toEqual({ status: "not-file" })
+      expect(requests.some((path) => path.includes("/git/blobs/"))).toBe(false)
+    })
+
+    it("rejects a file the tree reports over 4 KiB without reading its blob", async () => {
+      const { client, requests } = prototypeRepository({
+        mode: "100644",
+        type: "blob",
+        size: 4_097,
+      })
+
+      await expect(client.readPrototypeFile(commitSha)).resolves.toEqual({ status: "too-large" })
+      expect(requests.some((path) => path.includes("/git/blobs/"))).toBe(false)
+    })
+
+    it("reports a root beyond the listing limits without reading a blob", async () => {
+      const requests: string[] = []
+      const fetch = respond(
+        (url) => {
+          requests.push(url.pathname)
+          return new Response("{}", { status: 404 })
+        },
+        (url) =>
+          url.pathname === `/repositories/56/git/trees/${commitSha}`
+            ? Response.json({ truncated: true, tree: [] })
+            : undefined,
+      )
+
+      await expect(
+        createGitHubActionsClient(input, { fetch }).readPrototypeFile(commitSha),
+      ).resolves.toEqual({ status: "unlistable" })
+      expect(requests.some((path) => path.includes("/git/blobs/"))).toBe(false)
+    })
+
+    it("rejects a blob over 4 KiB when the tree omits its size", async () => {
+      const content = Buffer.alloc(4_097, " ")
+      const { client } = prototypeRepository(
+        { mode: "100644", type: "blob" },
+        { size: content.length, content },
+      )
+
+      await expect(client.readPrototypeFile(commitSha)).resolves.toEqual({ status: "too-large" })
+    })
+  })
+
   it("downloads from the redirect without forwarding the token", async () => {
     const fetch = respond((url) =>
       url.hostname === "api.github.com"

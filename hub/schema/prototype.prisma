@@ -23,6 +23,9 @@ model Prototype {
   name                     String?   @db.VarChar(255)
   description              String?   @db.VarChar(500)
   startPage                String?   @map("start_page") @db.VarChar(2048)
+  // Set whenever Hub saves a start page, including a clear, so `.prototype` imports never replace it.
+  startPageSetAt           DateTime? @map("start_page_set_at") @db.Timestamptz(3)
+  startPageImportError     String?   @map("start_page_import_error") @db.VarChar(500)
   registeredAt             DateTime? @map("registered_at") @db.Timestamptz(3)
   firstPublishedAt         DateTime? @map("first_published_at") @db.Timestamptz(3)
   branchDeletedAt          DateTime? @map("branch_deleted_at") @db.Timestamptz(3)

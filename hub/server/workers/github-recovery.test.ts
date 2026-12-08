@@ -65,6 +65,7 @@ describe("GitHub recovery workers", () => {
       listWorkflowRuns: vi.fn(() => Promise.resolve([])),
       listRunArtifacts: vi.fn(() => Promise.resolve([])),
       downloadArtifact: vi.fn(() => Promise.resolve({ status: "gone" as const })),
+      readPrototypeFile: vi.fn(() => Promise.resolve({ status: "absent" as const })),
     }))
     vi.mocked(discoverGitHubWorkflowRuns).mockImplementation(async (dependencies) => {
       await dependencies.listBranchHeads(1)

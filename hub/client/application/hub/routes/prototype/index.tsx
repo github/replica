@@ -137,7 +137,7 @@ export default function Prototype({ loaderData }: Pick<Route.ComponentProps, "lo
           {
             name: details.name,
             description: details.description ?? "",
-            startPage: details.startPage,
+            ...(details.startPage === undefined ? {} : { startPage: details.startPage }),
           },
           { method: "post" },
         )

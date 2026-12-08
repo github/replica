@@ -37,8 +37,9 @@ export function prototypeShowData(
     editDetailsHeading: "Edit prototype details",
     nameLabel: "Name",
     startPageLabel: "Start page (optional)",
-    startPageHint:
-      "Enter a local path, including any query or fragment. Leave blank to start at /.",
+    startPageHint: data.prototype.startPageImported
+      ? "From .prototype; editing here overrides it."
+      : "Enter a local path, including any query or fragment. Leave blank to start at /.",
     saveDetailsLabel: "Save details",
     cancelEditLabel: "Cancel",
     descriptionLabel: "Description",

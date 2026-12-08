@@ -137,7 +137,7 @@ One Build exists per prototype identity and commit. Each pass is idempotent:
 
 GitHub lists named artifacts across rerun attempts. Hub prefers packages created at or after the current attempt's `run_started_at`. If that attempt has no dist package, Hub reuses an unexpired dist from an earlier attempt of the same run only when the Build already has that digest or the current attempt's screenshots name it. This supports **Re-run failed jobs** when only screenshots failed and GitHub keeps the successful publish job's artifact. During a full rerun, the current attempt has no screenshots yet, so Hub waits for that attempt's own dist instead of fixing the Build to the earlier one. If the run completes without a matching dist, the Build fails without storing the earlier package. The first successful dist import fixes the Build's digest; subsequent attempts never replace it, and screenshots attach only when their digest matches that Build.
 
-Hub records each contributing run's completed attempt only after author resolution, registration, and screenshot processing finish. A provider, transport, or storage error leaves that run pending for recovery even if the dist preview is already available. The awaiting-import retry and workflow discovery both retry failed Builds without an author or completed watermark, without reopening the Build or replacing its failure details. A deselected completed run settles that attempt, so it leaves both scans; reselection needs a new run or attempt, or the repair command. The existing deselected-workflow failure summary distinguishes a stopped unfinished Build, so keep its stored text stable. A newer attempt still needs its own pass; delayed completion from an older attempt cannot undo a newer receipt. Owning-run completion and immutable dist ownership remain unchanged.
+Hub records each contributing run's completed attempt only after author resolution, registration, screenshot processing, and the [`.prototype` read](#start-page-from-prototype) finish. A provider, transport, or storage error leaves that run pending for recovery even if the dist preview is already available. The awaiting-import retry and workflow discovery both retry failed Builds without an author or completed watermark, without reopening the Build or replacing its failure details. A deselected completed run settles that attempt, so it leaves both scans; reselection needs a new run or attempt, or the repair command. The existing deselected-workflow failure summary distinguishes a stopped unfinished Build, so keep its stored text stable. A newer attempt still needs its own pass; delayed completion from an older attempt cannot undo a newer receipt. Owning-run completion and immutable dist ownership remain unchanged.
 
 The optional [private preview writer](artifact-storage.md#private-preview-output) runs after ordinary import work. Its failure uses the import job's retries without undoing the ordinary Build or its completion record. Scheduled import recovery does not revisit completed imports solely for preview publication. After the retries stop, an operator can [replay one pending preview](artifact-storage.md#replay-a-pending-private-preview) without changing the import record.
 
@@ -182,6 +182,24 @@ Replacement histories reject workflow runs created at or before the recorded del
 Deletion events are still recorded when received, rather than confirmed synchronously against GitHub. A delayed delete can temporarily retire a live branch; the next poll checks continuity before resuming the latest identity. A delete received after restoration causes another such check. When only a SHA-less `delete` event arrives, continuity is lost, but every retained relationship stays on the retired identity. Deletion events missed beyond the recovery window cannot establish a lifecycle boundary. A replacement's intermediate workflow runs that predate a delayed deletion receipt are conservatively skipped unless their commit is its confirmed current head; re-running the full workflow on the current head remains safe.
 
 `registeredAt !== null` remains the registration contract, alongside existing repository, branch, and visibility checks. Gallery search also includes the displayed Build author when the Prototype has no owner.
+
+## Start page from `.prototype`
+
+Designers can commit a [repository-root `.prototype` file](../../starters/shared/REPLICA.md#set-the-start-page) such as `{"startPage": "/settings"}` so that the Prototype opens on that route. The start page follows the file on every push until someone changes it in Hub; after that, Hub ignores the file.
+
+Each import pass for a branch's current Build reads the file at that Build's exact commit once the Build is successful, using the import's installation token with Contents read access. Hub checks the commit's root tree entry before reading the blob, so it never follows a symbolic link or reads a directory. The file must be a regular file of at most 4 KiB containing strict UTF-8 JSON. Hub ignores other fields. The route must start with `/` and pass the same local path checks as a start page edited in Hub.
+
+| File at the Build's commit                                                    | Result                                                                    |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Valid                                                                         | Sets the start page and clears an earlier import error.                   |
+| Missing                                                                       | Keeps the last imported start page and clears an earlier import error.    |
+| Symbolic link, directory, larger than 4 KiB, invalid JSON, or an unsafe route | Keeps the current start page and records an import error.                 |
+| Root listing beyond Hub's limits                                              | Logs a warning and changes nothing.                                       |
+| Unreadable because GitHub failed                                              | Logs a warning, changes nothing, and leaves the run pending for recovery. |
+
+The Replica canvas shows the import error over the preview, and the prototype listing editor shows it in the edit dialog, until a later commit fixes the file or someone changes the start page in Hub. After a GitHub failure, Hub still records the Build as successful and publishes its preview, but it does not record the run's completed pass. [Recovery](#recovery) imports that run again, so the file is read again. `.prototype` never fails a Build or causes its import job to retry.
+
+Only a real change in Hub takes over the start page. Saving other details, or saving the same start page, leaves it following the file. Clearing an imported start page counts as a change. The editors show "From .prototype; editing here overrides it." while the start page follows the file. Only the successful current Build writes, and each write rechecks those conditions in one update, so a concurrent edit or newer Build wins. Repeated passes with the same result leave the Prototype unchanged.
 
 ## Artifact contracts
 
@@ -263,4 +281,4 @@ For end-to-end testing, use a dedicated test installation/repository and a norma
 
 ## Not yet implemented
 
-Workflow-installation UI, Build start pages, and the templates API are later increments.
+Workflow-installation UI and the templates API are later increments.

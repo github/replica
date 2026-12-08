@@ -18,6 +18,7 @@ const data: PrototypeMetadataManagementData = {
   descriptionLabel: "Description (optional)",
   startPageLabel: "Start page (optional)",
   startPageHint: "Paste a preview URL or route. Leave blank to start at /.",
+  startPageImportedHint: "From .prototype; editing here overrides it.",
   addLabel: "Add to Hub",
   editLabel: "Edit details",
   saveLabel: "Save details",
@@ -102,6 +103,21 @@ describe("PrototypeMetadataManagement()", () => {
     expect(screen.getByText(message)).toBeVisible()
   })
 
+  it("explains when the start page follows .prototype", () => {
+    render(
+      <PrototypeMetadataManagement
+        data={{
+          ...data,
+          registered: data.registered.map((entry) => ({ ...entry, startPageImported: true })),
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Edit details: prototype/welcome" }))
+    expect(
+      screen.getByRole("textbox", { name: "Start page (optional)" }),
+    ).toHaveAccessibleDescription(data.startPageImportedHint)
+  })
+
   it("groups branches and listed prototypes in separate row lists", () => {
     render(
       <PrototypeMetadataManagement
@@ -159,6 +175,7 @@ describe("PrototypeMetadataManagement()", () => {
       "prototype[name]": "prototype/new",
       "prototype[description]": "",
       "prototype[start_page]": "",
+      "prototype[start_page_was]": "",
     })
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }))
@@ -178,6 +195,7 @@ describe("PrototypeMetadataManagement()", () => {
       "prototype[name]": "Welcome",
       "prototype[description]": "Explore the new welcome flow.",
       "prototype[start_page]": "/welcome?step=1#intro",
+      "prototype[start_page_was]": "/welcome?step=1#intro",
     })
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Start page (optional)" }), {
       target: { value: "" },

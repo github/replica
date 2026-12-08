@@ -121,11 +121,14 @@ export function PrototypeDescriptionDialog({
 
     submissionPending.current = true
     setSubmissionError(null)
+    const savedStartPage = startPage.trim() || "/"
     try {
       onSaveDetails({
         name,
         description: description.trim() || null,
-        startPage: startPage.trim() || "/",
+        ...(savedStartPage === (data.startPage?.trim() || "/")
+          ? {}
+          : { startPage: savedStartPage }),
       })
     } catch {
       submissionPending.current = false

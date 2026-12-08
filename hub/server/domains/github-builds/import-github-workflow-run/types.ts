@@ -9,6 +9,7 @@ export interface ImportGitHubWorkflowRunDependencies extends GitHubBuildImportDe
     | "getCommitAuthor"
     | "listRunArtifacts"
     | "downloadArtifact"
+    | "readPrototypeFile"
   >
 }
 

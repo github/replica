@@ -101,7 +101,8 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
 export interface PrototypeDetailsInput {
   name: string
   description: string | null
-  startPage: string
+  /** Omitted when unchanged, so saving other details does not claim the start page. */
+  startPage?: string
 }
 
 export interface PrototypeDetailsControls {

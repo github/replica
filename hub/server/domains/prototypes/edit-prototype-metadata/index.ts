@@ -111,10 +111,15 @@ export async function editPrototypeMetadata(
       if (!savedName) throw new PrototypeMetadataError("invalid_input", "Enter a prototype name.")
     }
 
+    // Only a real change makes Hub own the start page; then `.prototype` imports stop.
+    const startPageChanged =
+      startPage !== undefined && (startPage ?? "/") !== (prototype.startPage ?? "/")
     await repositories.updatePrototype(prototype.id, {
       name: savedName,
       description,
-      startPage,
+      ...(startPageChanged
+        ? { startPage, startPageSetAt: new Date(), startPageImportError: null }
+        : {}),
       ...(prototype.registeredAt ? {} : { authorId: viewer.userId, registeredAt: new Date() }),
     })
     const detail = await repositories.findDetail(input.repositoryId, input.prototypeId, viewer)
