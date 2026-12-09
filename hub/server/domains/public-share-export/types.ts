@@ -84,7 +84,7 @@ export const publicShareManifestSchema = z
   .refine(
     ({ files }) =>
       Object.keys(files).length <= maximumPublicShareFiles && Object.hasOwn(files, "index.html"),
-    { message: "A manifest lists at most 2,000 files and includes index.html." },
+    { error: "A manifest lists at most 2,000 files and includes index.html." },
   )
 
 export const publicSharePasswordSchema = z.strictObject({
