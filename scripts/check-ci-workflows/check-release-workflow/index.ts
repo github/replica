@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import {
   chmodSync,
   existsSync,
@@ -12,9 +12,9 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 
-import type { Job, Step, Workflow } from "./types.ts"
+import type { Job, Step, Workflow } from "../types.ts"
 
 const image = "ghcr.io/github/replica-hub"
 const expression = (value: unknown) =>
@@ -35,11 +35,30 @@ function namedStep(job: Job, name: string): Step {
   return step
 }
 
+let windowsBash: string | undefined
+function bashCommand() {
+  if (process.platform !== "win32") return "bash"
+  // Use Git for Windows' Bash rather than whichever bash.exe is first on PATH.
+  const gitCore = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim()
+  windowsBash ??= resolve(gitCore, "..", "..", "..", "bin", "bash.exe")
+  return windowsBash
+}
+
+// Bash converts the host PATH to its own format, so prepend the fake commands inside Bash.
+const fakeCommands = `bin=$REPLICA_FAKE_BIN
+if [[ $OSTYPE == cygwin* || $OSTYPE == msys* ]]; then bin=$(cygpath -u -- "$bin"); fi
+PATH="$bin:$PATH"
+`
+
 function bash(script: string, env: Record<string, string>, bin: string) {
-  return spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script], {
-    encoding: "utf8",
-    env: { ...env, PATH: `${bin}:/usr/bin:/bin` },
-  })
+  return spawnSync(
+    bashCommand(),
+    ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", fakeCommands + script],
+    {
+      encoding: "utf8",
+      env: { ...env, PATH: process.env.PATH ?? "", REPLICA_FAKE_BIN: bin },
+    },
+  )
 }
 
 /** Checks the Hub release workflow's wiring, then runs its shell steps against fake git and docker commands. */
@@ -53,6 +72,11 @@ export function checkReleaseWorkflow(workflow: Workflow): number {
     workflow.permissions,
     { contents: "read", packages: "write" },
     "Hub releases need only repository read and package write access",
+  )
+  assert.deepEqual(
+    workflow.concurrency,
+    { group: "hub-release", "cancel-in-progress": false },
+    "Hub releases must run one at a time without cancelling a running release",
   )
   assert.deepEqual(Object.keys(workflow.jobs).sort(), ["build", "prepare", "publish"])
   const { prepare, build, publish } = workflow.jobs
@@ -68,7 +92,7 @@ export function checkReleaseWorkflow(workflow: Workflow): number {
     )
 
   const checkoutRefs = [
-    [prepare, "github.event.release.tag_name", "Preparation must check out the release tag"],
+    [prepare, "github.sha", "Preparation must check out the release event's commit"],
     [build, "needs.prepare.outputs.revision", "Image builds must check out the prepared revision"],
   ] as const
   for (const [job, ref, message] of checkoutRefs) {
@@ -83,6 +107,19 @@ export function checkReleaseWorkflow(workflow: Workflow): number {
   assert.equal(expression(version.env?.RELEASE_PRERELEASE), "github.event.release.prerelease")
   const metadata = actionStep(prepare, "docker/metadata-action")
   assert.equal(metadata.with?.images, image, "Release metadata must name the Hub image")
+  assert.equal(metadata.with?.flavor, "latest=false", "Only the release policy may add latest")
+  const value = "value=${{ steps.release.outputs.version }}"
+  const when = (output: string) => `enable=\${{ steps.release.outputs.${output} == 'true' }}`
+  assert.deepEqual(
+    String(metadata.with?.tags).trim().split("\n"),
+    [
+      `type=semver,pattern={{version}},${value}`,
+      `type=semver,pattern={{major}}.{{minor}},${value},${when("move_minor")}`,
+      `type=semver,pattern={{major}},${value},${when("move_major")}`,
+      `type=raw,value=latest,${when("move_latest")}`,
+    ],
+    "Shared image tags must move only to the newest stable release in their line",
+  )
   for (const output of ["version", "stable", "revision", "tags", "labels"]) {
     const source: string | undefined =
       output === "tags" || output === "labels" ? metadata.id : version.id
@@ -105,12 +142,14 @@ export function checkReleaseWorkflow(workflow: Workflow): number {
     "Release images must build like deployments: repository root context and hub/Dockerfile",
   )
   assert.equal(options.platforms, "linux/${{ matrix.architecture }}")
+  assert.equal(build["runs-on"], "${{ matrix.runner }}", "Build each architecture natively")
   assert.deepEqual(
-    build.strategy?.matrix.include?.map((entry) =>
-      typeof entry === "object" ? entry.architecture : entry,
-    ),
-    ["amd64", "arm64"],
-    "Release images must cover amd64 and arm64",
+    build.strategy?.matrix.include,
+    [
+      { architecture: "amd64", runner: "ubuntu-latest" },
+      { architecture: "arm64", runner: "ubuntu-24.04-arm" },
+    ],
+    "Release images must cover amd64 and arm64 on native runners",
   )
   assert.equal(expression(options.labels), "needs.prepare.outputs.labels")
   assert(!("tags" in options), "Architecture builds must not publish release tags")
@@ -156,7 +195,13 @@ function runShellCases(directory: string, version: string, exportDigest: string,
   const revision = "0123456789abcdef0123456789abcdef01234567"
   writeFileSync(
     join(bin, "git"),
-    `#!/bin/bash\n[[ "$*" == 'rev-parse HEAD' ]] || exit 99\nprintf '%s\\n' '${revision}'\n`,
+    `#!/bin/bash
+case "$*" in
+  'rev-parse HEAD') printf '%s\\n' '${revision}' ;;
+  'ls-remote --tags --refs origin refs/tags/hub-v*') printf '%s' "$RELEASED_TAGS" ;;
+  *) exit 99 ;;
+esac
+`,
   )
   writeFileSync(
     join(bin, "docker"),
@@ -164,6 +209,20 @@ function runShellCases(directory: string, version: string, exportDigest: string,
   )
   for (const name of ["git", "docker"]) chmodSync(join(bin, name), 0o755)
   let cases = 0
+
+  const readVersion = (tag: string, prerelease: string, released = "") => {
+    const output = join(directory, "version-output")
+    writeFileSync(output, "")
+    const env = { RELEASE_TAG: tag, RELEASE_PRERELEASE: prerelease, GITHUB_OUTPUT: output }
+    const result = bash(version, { ...env, RELEASED_TAGS: released }, bin)
+    const values: Record<string, string> = Object.fromEntries(
+      readFileSync(output, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => line.split("=", 2)),
+    )
+    return { status: result.status, values }
+  }
 
   for (const [tag, prerelease, valid] of [
     ["hub-v1.2.3", "false", true],
@@ -180,24 +239,42 @@ function runShellCases(directory: string, version: string, exportDigest: string,
     ["hub-v1.2.3-", "true", false],
     ["hub-v1.2.3", "invalid", false],
   ] as const) {
-    const output = join(directory, "version-output")
-    writeFileSync(output, "")
-    const result = bash(
-      version,
-      { RELEASE_TAG: tag, RELEASE_PRERELEASE: prerelease, GITHUB_OUTPUT: output },
-      bin,
-    )
-    assert.equal(result.status === 0, valid, `Release version ${tag}/${prerelease}`)
-    const values = Object.fromEntries(
-      readFileSync(output, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => line.split("=", 2)),
-    )
+    const { status, values } = readVersion(tag, prerelease)
+    assert.equal(status === 0, valid, `Release version ${tag}/${prerelease}`)
+    const stable = String(prerelease === "false")
     assert.deepEqual(
       values,
-      valid ? { stable: String(prerelease === "false"), version: tag.slice(5), revision } : {},
+      valid
+        ? {
+            stable,
+            version: tag.slice(5),
+            revision,
+            move_latest: stable,
+            move_major: stable,
+            move_minor: stable,
+          }
+        : {},
       `Release version ${tag}/${prerelease}: outputs`,
+    )
+    cases++
+  }
+
+  const tagRefs = (...versions: string[]) =>
+    versions.map((name) => `${"f".repeat(40)}\trefs/tags/hub-v${name}\n`).join("")
+  for (const [name, tag, released, latest, major, minor] of [
+    ["first major release", "hub-v2.0.0", tagRefs("1.0.0", "1.0.1", "2.0.0"), true, true, true],
+    ["numeric ordering", "hub-v2.0.10", tagRefs("2.0.9", "2.0.10"), true, true, true],
+    ["prereleases ignored", "hub-v2.0.0", tagRefs("2.0.0", "2.1.0-rc.1"), true, true, true],
+    ["rerun after a patch", "hub-v2.0.0", tagRefs("2.0.0", "2.0.1"), false, false, false],
+    ["older minor patch", "hub-v2.0.2", tagRefs("2.0.1", "2.1.0"), false, false, true],
+    ["older major patch", "hub-v1.0.2", tagRefs("1.0.1", "2.0.0"), false, true, true],
+  ] as const) {
+    const { status, values } = readVersion(tag, "false", released)
+    assert.equal(status, 0, `Shared tags for ${name}`)
+    assert.deepEqual(
+      [values.move_latest, values.move_major, values.move_minor],
+      [latest, major, minor].map(String),
+      `Shared tags for ${name}`,
     )
     cases++
   }

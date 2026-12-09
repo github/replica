@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parse } from "yaml"
 
-import { checkReleaseWorkflow } from "./release.ts"
+import { checkReleaseWorkflow } from "./check-release-workflow/index.ts"
 import type { Workflow } from "./types.ts"
 
 const expression = (value: unknown) =>

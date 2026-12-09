@@ -21,7 +21,8 @@ Maintainers publish a release image by publishing a GitHub Release tagged `hub-v
 
 - The tag must be a semantic version with the `hub-v` prefix.
 - The release's prerelease setting must match the tag.
-- The workflow builds the tagged commit, so the workflow must exist at that commit.
+- The workflow builds the commit the release event names, so the workflow must exist at that commit.
+- `latest`, the major tag and the minor tag move only when the release is the newest stable version in that line. Rerunning an older release, or releasing a patch for an older line, publishes its exact version without moving newer tags back. Release runs wait for each other.
 - Image labels record the source, revision and version.
 
 To cut a release, create a GitHub Release from `main` with a new `hub-vX.Y.Z` tag, using the Releases page or `gh release create hub-vX.Y.Z --target main --title "Hub vX.Y.Z" --notes-file NOTES.md`. Mark it as a prerelease only when the version has a prerelease suffix, such as `-rc.1`. Publishing the release starts the workflow. Check that it succeeds, then resolve the release digest with `docker buildx imagetools inspect ghcr.io/github/replica-hub:X.Y.Z`.

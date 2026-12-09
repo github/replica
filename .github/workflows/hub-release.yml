@@ -8,6 +8,11 @@ permissions:
   contents: read
   packages: write
 
+# Run releases one at a time so shared tags are updated in order.
+concurrency:
+  group: hub-release
+  cancel-in-progress: false
+
 jobs:
   prepare:
     name: Prepare release metadata
@@ -20,9 +25,10 @@ jobs:
       tags: ${{ steps.metadata.outputs.tags }}
       labels: ${{ steps.metadata.outputs.labels }}
     steps:
+      # Build the commit the release event names, even if the tag moves or a branch shares its name.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Read release version
@@ -50,10 +56,35 @@ jobs:
             exit 1
           fi
 
+          # Shared tags move only to the newest stable release in their line,
+          # so reruns and older patch releases don't move them backwards.
+          move_latest=$stable
+          move_major=$stable
+          move_minor=$stable
+          if [[ "$stable" == true ]]; then
+            released=$(git ls-remote --tags --refs origin 'refs/tags/hub-v*')
+            while read -r _ ref; do
+              other=${ref#refs/tags/hub-v}
+              [[ "$other" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+              newest=$(printf '%s\n' "$version" "$other" | sort -V | tail -n 1)
+              [[ "$newest" == "$version" ]] && continue
+              move_latest=false
+              if [[ "${other%%.*}" == "${version%%.*}" ]]; then
+                move_major=false
+              fi
+              if [[ "${other%.*}" == "${version%.*}" ]]; then
+                move_minor=false
+              fi
+            done <<< "$released"
+          fi
+
           {
             echo "stable=$stable"
             echo "version=$version"
             echo "revision=$(git rev-parse HEAD)"
+            echo "move_latest=$move_latest"
+            echo "move_major=$move_major"
+            echo "move_minor=$move_minor"
           } >> "$GITHUB_OUTPUT"
 
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -63,9 +94,9 @@ jobs:
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}},value=${{ steps.release.outputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.stable == 'true' }}
-            type=semver,pattern={{major}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.stable == 'true' }}
-            type=raw,value=latest,enable=${{ steps.release.outputs.stable == 'true' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.move_minor == 'true' }}
+            type=semver,pattern={{major}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.move_major == 'true' }}
+            type=raw,value=latest,enable=${{ steps.release.outputs.move_latest == 'true' }}
 
   build:
     name: Build release image (${{ matrix.architecture }})
