@@ -232,10 +232,7 @@ async function configuredGithub(test: Awaited<ReturnType<typeof scenario>>) {
     GITHUB_WEBHOOK_SECRET: test.reference("github-webhook-secret"),
   })
   test.secrets.set("github-client-secret", credentials.values[0]!)
-  test.secrets.set(
-    "github-app-private-key",
-    Buffer.from(credentials.values[1]!).toString("base64"),
-  )
+  test.secrets.set("github-app-private-key", Buffer.from(credentials.values[1]!).toString("base64"))
   test.secrets.set("github-webhook-secret", credentials.values[2]!)
   Object.assign(test.deployment.environment, {
     HUB_APPLICATION_ORIGIN: test.deployment.origin,
@@ -390,50 +387,59 @@ it("validates the authoritative origin and explicit proxy hops while preserving 
 it.each([
   ["origin", "https://bound.example.com", "2"],
   ["proxy hop count", "https://sample-hub.eastus2.azurecontainerapps.io", "3"],
-])("blocks changing the %s while the private prototype service serves Hub", async (_, origin, hops) => {
-  const test = await scenario()
-  await configuredGithub(test)
-  Object.assign(test.inputs.runtime_environment_variables!, {
-    HUB_TRUSTED_PROXY_HOPS: "2",
-    HUB_PRIVATE_PREVIEW_ENABLED: "true",
-  })
-  const original = structuredClone(test.inputs)
-  const files = await otherFiles(test.context.directory)
-  vi.mocked(test.ui.text).mockImplementation(async (label) =>
-    label.startsWith("Public HTTPS origin") ? origin : hops,
-  )
+])(
+  "blocks changing the %s while the private prototype service serves Hub",
+  async (_, origin, hops) => {
+    const test = await scenario()
+    await configuredGithub(test)
+    Object.assign(test.inputs.runtime_environment_variables!, {
+      HUB_TRUSTED_PROXY_HOPS: "2",
+      HUB_PRIVATE_PREVIEW_ENABLED: "true",
+    })
+    const original = structuredClone(test.inputs)
+    const files = await otherFiles(test.context.directory)
+    vi.mocked(test.ui.text).mockImplementation(async (label) =>
+      label.startsWith("Public HTTPS origin") ? origin : hops,
+    )
 
-  await expect(
-    configurePostSetup(test.context, "sign-in", test.inputs, test.deployment),
-  ).rejects.toThrow(PostSetupExit)
+    await expect(
+      configurePostSetup(test.context, "sign-in", test.inputs, test.deployment),
+    ).rejects.toThrow(PostSetupExit)
 
-  expect(test.inputs).toEqual(original)
-  expect(test.run.mock.calls.filter(([, args]) => args[2] === "set")).toEqual([])
-  expect(await otherFiles(test.context.directory)).toEqual(files)
-  expect(test.provider.allowReactivation).not.toHaveBeenCalled()
-  expect(test.provider.verifications).toBe(0)
-})
+    expect(test.inputs).toEqual(original)
+    expect(test.run.mock.calls.filter(([, args]) => args[2] === "set")).toEqual([])
+    expect(await otherFiles(test.context.directory)).toEqual(files)
+    expect(test.provider.allowReactivation).not.toHaveBeenCalled()
+    expect(test.provider.verifications).toBe(0)
+  },
+)
 
 it.each([
   ["origin", "https://bound.example.com", "2"],
   ["proxy hop count Hub is serving with", "https://sample-hub.eastus2.azurecontainerapps.io", "3"],
-])("blocks changing the %s when only the serving Hub plays private Builds", async (_, origin, hops) => {
-  const test = await scenario()
-  await configuredGithub(test)
-  // A workflow release turned playback on; the saved inputs do not say so.
-  Object.assign(test.deployment.environment, { HUB_PRIVATE_PREVIEW_ENABLED: "true", HUB_TRUSTED_PROXY_HOPS: "2" })
-  const original = structuredClone(test.inputs)
-  vi.mocked(test.ui.text).mockImplementation(async (label) =>
-    label.startsWith("Public HTTPS origin") ? origin : hops,
-  )
+])(
+  "blocks changing the %s when only the serving Hub plays private Builds",
+  async (_, origin, hops) => {
+    const test = await scenario()
+    await configuredGithub(test)
+    // A workflow release turned playback on; the saved inputs do not say so.
+    Object.assign(test.deployment.environment, {
+      HUB_PRIVATE_PREVIEW_ENABLED: "true",
+      HUB_TRUSTED_PROXY_HOPS: "2",
+    })
+    const original = structuredClone(test.inputs)
+    vi.mocked(test.ui.text).mockImplementation(async (label) =>
+      label.startsWith("Public HTTPS origin") ? origin : hops,
+    )
 
-  await expect(
-    configurePostSetup(test.context, "sign-in", test.inputs, test.deployment),
-  ).rejects.toThrow(PostSetupExit)
+    await expect(
+      configurePostSetup(test.context, "sign-in", test.inputs, test.deployment),
+    ).rejects.toThrow(PostSetupExit)
 
-  expect(test.inputs).toEqual(original)
-  expect(test.run.mock.calls.filter(([, args]) => args[2] === "set")).toEqual([])
-})
+    expect(test.inputs).toEqual(original)
+    expect(test.run.mock.calls.filter(([, args]) => args[2] === "set")).toEqual([])
+  },
+)
 
 it.each(["saved inputs", "serving Hub"] as const)(
   "blocks changing the origin while public sharing is on in the %s",
@@ -441,7 +447,9 @@ it.each(["saved inputs", "serving Hub"] as const)(
     const test = await scenario()
     await configuredGithub(test)
     Object.assign(
-      source === "saved inputs" ? test.inputs.runtime_environment_variables! : test.deployment.environment,
+      source === "saved inputs"
+        ? test.inputs.runtime_environment_variables!
+        : test.deployment.environment,
       { HUB_PUBLIC_SHARE_ENABLED: "true" },
     )
     const original = structuredClone(test.inputs)
@@ -1487,30 +1495,33 @@ it.each([
   { appId: "123", mode: "github-app-installation" },
   { appId: "999", mode: "environment-token" },
   { appId: "999", mode: "ambient-cli" },
-])("preserves Copilot mode $mode without reconfirmation for App $appId", async ({ appId, mode }) => {
-  const test = await scenario()
-  await configuredGithub(test)
-  test.inputs.runtime_environment_variables!.REPLICA_COPILOT_AUTHENTICATION = mode
-  if (mode === "github-app-installation") {
-    Object.assign(test.inputs.runtime_environment_variables!, {
-      REPLICA_COPILOT_GITHUB_INSTALLATION_ID: "789",
-      REPLICA_COPILOT_GITHUB_ORGANIZATION: "sample-team",
-    })
-  } else if (mode === "environment-token")
-    test.inputs.runtime_secret_references!.REPLICA_COPILOT_TOKEN = test.reference("copilot-token")
-  const original = structuredClone(test.inputs)
-  vi.mocked(test.ui.text).mockImplementation(async (label, initial) =>
-    label === "GitHub App ID" ? appId : (initial ?? ""),
-  )
+])(
+  "preserves Copilot mode $mode without reconfirmation for App $appId",
+  async ({ appId, mode }) => {
+    const test = await scenario()
+    await configuredGithub(test)
+    test.inputs.runtime_environment_variables!.REPLICA_COPILOT_AUTHENTICATION = mode
+    if (mode === "github-app-installation") {
+      Object.assign(test.inputs.runtime_environment_variables!, {
+        REPLICA_COPILOT_GITHUB_INSTALLATION_ID: "789",
+        REPLICA_COPILOT_GITHUB_ORGANIZATION: "sample-team",
+      })
+    } else if (mode === "environment-token")
+      test.inputs.runtime_secret_references!.REPLICA_COPILOT_TOKEN = test.reference("copilot-token")
+    const original = structuredClone(test.inputs)
+    vi.mocked(test.ui.text).mockImplementation(async (label, initial) =>
+      label === "GitHub App ID" ? appId : (initial ?? ""),
+    )
 
-  const desired = await configurePostSetup(test.context, "github", test.inputs, test.deployment)
+    const desired = await configurePostSetup(test.context, "github", test.inputs, test.deployment)
 
-  expect(test.ui.confirm).not.toHaveBeenCalled()
-  expect(desired.runtime_environment_variables).toEqual(original.runtime_environment_variables)
-  expect(desired.runtime_secret_references).toEqual(original.runtime_secret_references)
-  expect(test.inputs).toEqual(original)
-  expect(test.uploads).toEqual([])
-})
+    expect(test.ui.confirm).not.toHaveBeenCalled()
+    expect(desired.runtime_environment_variables).toEqual(original.runtime_environment_variables)
+    expect(desired.runtime_secret_references).toEqual(original.runtime_secret_references)
+    expect(test.inputs).toEqual(original)
+    expect(test.uploads).toEqual([])
+  },
+)
 
 it("pins the exact version read for a kept unversioned GitHub credential", async () => {
   const test = await scenario()
@@ -1779,7 +1790,9 @@ it.each(["foreign vault", "unsupported URI"] as const)(
       )
     }
     test.inputs.runtime_secret_references!.GITHUB_CLIENT_SECRET = existing
-    const liveReferences = JSON.parse(test.deployment.environment.AZURE_KEY_VAULT_SECRET_REFERENCES!)
+    const liveReferences = JSON.parse(
+      test.deployment.environment.AZURE_KEY_VAULT_SECRET_REFERENCES!,
+    )
     liveReferences.GITHUB_CLIENT_SECRET = existing.secret_id
     test.deployment.environment.AZURE_KEY_VAULT_SECRET_REFERENCES = JSON.stringify(liveReferences)
     const before = structuredClone(test.inputs)

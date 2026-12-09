@@ -88,15 +88,19 @@ console.log(JSON.stringify([{
   return { result, npmCalls, prototype }
 }
 
-test("Startup installs dependencies through npm.cmd without using it for CLI setup", windowsOnly, (t) => {
-  const { result, npmCalls, prototype } = runStartup(t)
-  assert.equal(result.status, 0, result.stderr)
-  assert.deepEqual(npmCalls, [{ executable: "npm.cmd", args: ["ci"], cwd: prototype }])
-  assert.match(result.stdout, /Dependency installer ran/)
-  assert.match(result.stdout, /App dependencies: installed/)
-  assert.match(result.stdout, /Replica canvas: unavailable/)
-  assert.match(result.stderr, /Copilot CLI installation failed/)
-})
+test(
+  "Startup installs dependencies through npm.cmd without using it for CLI setup",
+  windowsOnly,
+  (t) => {
+    const { result, npmCalls, prototype } = runStartup(t)
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(npmCalls, [{ executable: "npm.cmd", args: ["ci"], cwd: prototype }])
+    assert.match(result.stdout, /Dependency installer ran/)
+    assert.match(result.stdout, /App dependencies: installed/)
+    assert.match(result.stdout, /Replica canvas: unavailable/)
+    assert.match(result.stderr, /Copilot CLI installation failed/)
+  },
+)
 
 test("Startup uses npm.exe even when npm.cmd comes first on PATH", windowsOnly, (t) => {
   const { result, npmCalls, prototype } = runStartup(t, { nativeStatus: 0, pluginEnabled: true })

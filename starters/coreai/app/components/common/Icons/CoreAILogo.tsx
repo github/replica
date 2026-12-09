@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { wrapIcon } from '@fluentui/react-icons';
-import type { FluentIconsProps } from '@fluentui/react-icons';
+import { wrapIcon } from "@fluentui/react-icons"
+import type { FluentIconsProps } from "@fluentui/react-icons"
 
 export const CoreAILogo = wrapIcon((props: FluentIconsProps) => {
   return (
@@ -22,5 +22,5 @@ export const CoreAILogo = wrapIcon((props: FluentIconsProps) => {
       <path d="M2.749 27.576H15.089V39.916H2.749V27.576Z" />
       <path d="M27.43 27.576H39.77V39.916H27.43V27.576Z" />
     </svg>
-  );
-}, 'CoreAILogo');
+  )
+}, "CoreAILogo")

@@ -139,7 +139,10 @@ export async function selectInstallerEntry(
     configPath?: string
     postSetup?: boolean
     // Loads an installation's shared inputs from the cloud into a local config file and returns its path.
-    fromCloud?: (ui: WizardUI, configurations: { path: string; existing?: DeploymentConfig }[]) => Promise<string | undefined>
+    fromCloud?: (
+      ui: WizardUI,
+      configurations: { path: string; existing?: DeploymentConfig }[],
+    ) => Promise<string | undefined>
   },
 ): Promise<InstallerEntry | undefined> {
   directory = resolve(directory)
@@ -171,7 +174,12 @@ export async function selectInstallerEntry(
     if (action === "exit") return undefined
     let postAction: PostSetupAction | undefined
     if (postSetup) {
-      if (action !== "sign-in" && action !== "github" && action !== "learning" && action !== "restart")
+      if (
+        action !== "sign-in" &&
+        action !== "github" &&
+        action !== "learning" &&
+        action !== "restart"
+      )
         throw new Error("Choose a supported post-setup action.")
       postAction = action
       action = "update"

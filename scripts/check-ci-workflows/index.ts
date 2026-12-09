@@ -134,7 +134,8 @@ export function checkWorkflows(root: string): void {
   assert(
     starterCheck.steps?.some(
       (step) =>
-        step.run === 'bash scripts/check-starter.sh "${{ matrix.starter.id }}" "$RUNNER_TEMP/prototype"',
+        step.run ===
+        'bash scripts/check-starter.sh "${{ matrix.starter.id }}" "$RUNNER_TEMP/prototype"',
     ),
     "starter-ci/test: run scripts/check-starter.sh for each catalog starter",
   )
@@ -307,7 +308,10 @@ export function checkWorkflows(root: string): void {
       `Deployment must read ${name} from the protected Environment`,
     )
   }
-  assert(!JSON.stringify(deployment).includes("secrets."), "Deployment must not read GitHub secrets")
+  assert(
+    !JSON.stringify(deployment).includes("secrets."),
+    "Deployment must not read GitHub secrets",
+  )
   assert(
     deploy.steps?.every(
       (step) => !step.uses || step.uses.startsWith("./") || /@[a-f0-9]{40}$/.test(step.uses),
@@ -324,7 +328,9 @@ export function checkWorkflows(root: string): void {
     ),
     "Deployment must authenticate to Azure with the protected environment's OIDC identity",
   )
-  const image = deploy.steps?.find((step) => step.name === "Build and publish the checked-out commit")
+  const image = deploy.steps?.find(
+    (step) => step.name === "Build and publish the checked-out commit",
+  )
   assert(
     image?.run?.includes("docker buildx build") &&
       image.run.includes("--metadata-file") &&
@@ -364,8 +370,10 @@ export function checkWorkflows(root: string): void {
     preview?.run?.includes("node infrastructure/azure/deploy-hub/private-preview/index.ts") &&
       preview.run.includes('--image "$HUB_IMAGE"') &&
       preview.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
-      names.indexOf("Prepare non-secret deployment configuration") < names.indexOf("Keep the private prototype service") &&
-      names.indexOf("Keep the private prototype service") < names.indexOf("Run the serialized maintenance-window release"),
+      names.indexOf("Prepare non-secret deployment configuration") <
+        names.indexOf("Keep the private prototype service") &&
+      names.indexOf("Keep the private prototype service") <
+        names.indexOf("Run the serialized maintenance-window release"),
     "Deployment must keep the private prototype service settings and image before the release",
   )
   const share = deploy.steps?.find((step) => step.name === "Keep public sharing")
@@ -374,7 +382,8 @@ export function checkWorkflows(root: string): void {
       share.run.includes('--image "$HUB_IMAGE"') &&
       share.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
       names.indexOf("Keep the private prototype service") < names.indexOf("Keep public sharing") &&
-      names.indexOf("Keep public sharing") < names.indexOf("Run the serialized maintenance-window release"),
+      names.indexOf("Keep public sharing") <
+        names.indexOf("Run the serialized maintenance-window release"),
     "Deployment must keep the public sharing settings and image before the release",
   )
   const release = deploy.steps?.find(

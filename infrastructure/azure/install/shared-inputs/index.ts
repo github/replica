@@ -13,8 +13,10 @@ export interface SharedTarget {
 // The canonical inputs live beside Terraform state, behind the same access, versioning, and soft deletion.
 export function sharedInputs(context: Pick<AzureInstallation, "azure">, target: SharedTarget) {
   const store = blobJson(context, {
-    account: installationNames({ name: target.name, azure: { subscriptionId: target.subscriptionId } })
-      .stateAccount,
+    account: installationNames({
+      name: target.name,
+      azure: { subscriptionId: target.subscriptionId },
+    }).stateAccount,
     container: "terraform",
     blob: `${target.name}/installation.json`,
   })

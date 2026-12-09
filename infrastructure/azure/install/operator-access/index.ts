@@ -43,7 +43,10 @@ function allowed(permissions: Permission[], action: string, data: boolean): bool
   return permissions.some((permission) => {
     const grant = (data ? permission.dataActions : permission.actions) ?? []
     const deny = (data ? permission.notDataActions : permission.notActions) ?? []
-    return grant.some((pattern) => matches(pattern, action)) && !deny.some((pattern) => matches(pattern, action))
+    return (
+      grant.some((pattern) => matches(pattern, action)) &&
+      !deny.some((pattern) => matches(pattern, action))
+    )
   })
 }
 
@@ -53,7 +56,8 @@ export async function findMissingAccess(
 ): Promise<string[]> {
   const { azure, config } = context
   const names = installationNames(config)
-  const group = (name: string) => `/subscriptions/${config.azure.subscriptionId}/resourceGroups/${name}`
+  const group = (name: string) =>
+    `/subscriptions/${config.azure.subscriptionId}/resourceGroups/${name}`
   // Terraform manages a reader's resource group whenever it exists, whatever the saved choice.
   // Turning a reader on for the first time creates the group, which needs rights on the subscription.
   const readerActions = appManagement.filter((action) => !action.includes("/jobs/"))
@@ -140,8 +144,14 @@ export async function findMissingAccess(
       dataActions: blobData,
     },
     // The same rules the modules use to decide whether to run Terraform, which creates the group.
-    ...(await readerGroup(`${config.name}-preview`, !!config.privatePreview && needsPreviewRoot(config.privatePreview, false))),
-    ...(await readerGroup(`${config.name}-share`, !!config.publicShare && needsShareRoot(config.publicShare, false))),
+    ...(await readerGroup(
+      `${config.name}-preview`,
+      !!config.privatePreview && needsPreviewRoot(config.privatePreview, false),
+    )),
+    ...(await readerGroup(
+      `${config.name}-share`,
+      !!config.publicShare && needsShareRoot(config.publicShare, false),
+    )),
   ]
   const missing: string[] = []
   for (const requirement of requirements) {
@@ -166,7 +176,9 @@ export async function findMissingAccess(
         (error instanceof DOMException && error.name === "AbortError")
       )
         throw error
-      missing.push(`${requirement.role} on ${requirement.scope}: your access there could not be read.`)
+      missing.push(
+        `${requirement.role} on ${requirement.scope}: your access there could not be read.`,
+      )
       continue
     }
     const absent = [

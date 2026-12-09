@@ -97,7 +97,9 @@ it("lists deployment notes before the sign-in readiness disclaimer", () => {
   const summary = formatDeploymentSummary({ ...receipt(), notes: [note] }, "installation.json")
 
   expect(summary).toContain(note)
-  expect(summary.indexOf(note)).toBeLessThan(summary.indexOf("HTTPS readiness does not verify sign-in"))
+  expect(summary.indexOf(note)).toBeLessThan(
+    summary.indexOf("HTTPS readiness does not verify sign-in"),
+  )
 })
 
 it("formats an empty note list like a result without notes", () => {

@@ -59,31 +59,59 @@ export async function keepPublicShare({
 }): Promise<void> {
   const variables = JSON.parse(await readFile(variablesPath, "utf8")) as Variables
   const environment = { ...variables.runtime_environment_variables }
-  const supplied = owned.filter((key) => key in environment || key in (variables.runtime_secret_references ?? {}))
+  const supplied = owned.filter(
+    (key) => key in environment || key in (variables.runtime_secret_references ?? {}),
+  )
   if (supplied.length)
-    block(`remove ${supplied.join(", ")} from the GitHub Environment; the release copies them from Hub.`)
+    block(
+      `remove ${supplied.join(", ")} from the GitHub Environment; the release copies them from Hub.`,
+    )
   const azure = (...args: string[]) =>
-    run("az", [...args, "--subscription", variables.subscription_id, "--only-show-errors", "--output", "json"])
+    run("az", [
+      ...args,
+      "--subscription",
+      variables.subscription_id,
+      "--only-show-errors",
+      "--output",
+      "json",
+    ])
   const read = async <T>(...args: string[]) => JSON.parse(await azure(...args)) as T
 
   const apps = await read<{ env?: Env[] | null }[]>(
-    "containerapp", "list", "--resource-group", variables.resource_group_name,
-    "--query", `[?name=='${variables.name}-hub'].{env:properties.template.containers[?name=='hub'] | [0].env}`,
+    "containerapp",
+    "list",
+    "--resource-group",
+    variables.resource_group_name,
+    "--query",
+    `[?name=='${variables.name}-hub'].{env:properties.template.containers[?name=='hub'] | [0].env}`,
   )
   if (!Array.isArray(apps) || apps.length > 1) block("Hub's current settings could not be read.")
   const live = new Map<string, string>()
   for (const { name, value } of apps[0]?.env ?? [])
     if (typeof name === "string" && typeof value === "string") live.set(name, value)
-  const hubSettings = Object.fromEntries(owned.flatMap((key) => (live.has(key) ? [[key, live.get(key)!]] : [])))
+  const hubSettings = Object.fromEntries(
+    owned.flatMap((key) => (live.has(key) ? [[key, live.get(key)!]] : [])),
+  )
 
   const key = `${variables.name}/public-share.tfstate`
   const { exists } = await read<{ exists?: unknown }>(
-    "storage", "blob", "exists", "--account-name", state.account, "--container-name", state.container,
-    "--name", key, "--auth-mode", "login",
+    "storage",
+    "blob",
+    "exists",
+    "--account-name",
+    state.account,
+    "--container-name",
+    state.container,
+    "--name",
+    key,
+    "--auth-mode",
+    "login",
   )
-  if (typeof exists !== "boolean") block("Azure did not confirm whether saved public sharing state exists.")
+  if (typeof exists !== "boolean")
+    block("Azure did not confirm whether saved public sharing state exists.")
   if (!exists) {
-    if (Object.keys(hubSettings).length) block(`Hub has public sharing settings but ${key} is missing.`)
+    if (Object.keys(hubSettings).length)
+      block(`Hub has public sharing settings but ${key} is missing.`)
     log("Public sharing is not set up; nothing to keep.")
     return
   }
@@ -98,26 +126,34 @@ export async function keepPublicShare({
     subject: "Public sharing",
   })
   const backend = join(dataDirectory, "public-share-backend.hcl")
-  await writeFile(backend, [
-    `resource_group_name = ${JSON.stringify(state.resourceGroup)}`,
-    `storage_account_name = ${JSON.stringify(state.account)}`,
-    `container_name = ${JSON.stringify(state.container)}`,
-    `key = ${JSON.stringify(key)}`,
-    "use_azuread_auth = true",
-    "use_oidc = true",
-    "",
-  ].join("\n"), { mode: 0o600 })
+  await writeFile(
+    backend,
+    [
+      `resource_group_name = ${JSON.stringify(state.resourceGroup)}`,
+      `storage_account_name = ${JSON.stringify(state.account)}`,
+      `container_name = ${JSON.stringify(state.container)}`,
+      `key = ${JSON.stringify(key)}`,
+      "use_azuread_auth = true",
+      "use_oidc = true",
+      "",
+    ].join("\n"),
+    { mode: 0o600 },
+  )
   await terraform("init", "-input=false", "-lock-timeout=60s", `-backend-config=${backend}`)
   guard.verify(JSON.parse(await terraform("state", "pull")))
   const snapshot = JSON.parse(await terraform("show", "-json")) as {
     values?: { root_module?: { resources?: StateResource[] } }
   }
   const resources = snapshot.values?.root_module?.resources ?? []
-  const find = (address: string) => resources.find((resource) => resource.address === address)?.values
+  const find = (address: string) =>
+    resources.find((resource) => resource.address === address)?.values
   const app = find("azurerm_container_app.reader[0]")
-  const container = (app?.template as { container?: { env?: Env[] }[] }[] | undefined)?.[0]?.container?.[0]
+  const container = (app?.template as { container?: { env?: Env[] }[] }[] | undefined)?.[0]
+    ?.container?.[0]
   const readerEnv = new Map(
-    (container?.env ?? []).flatMap(({ name, value }) => (typeof name === "string" && typeof value === "string" ? [[name, value]] : [])),
+    (container?.env ?? []).flatMap(({ name, value }) =>
+      typeof name === "string" && typeof value === "string" ? [[name, value]] : [],
+    ),
   )
   const enabled = Boolean((app?.ingress as unknown[] | undefined)?.length)
   const domain = find("azurerm_container_app_custom_domain.reader[0]")?.name
@@ -127,18 +163,33 @@ export async function keepPublicShare({
   const sharing = hubSettings.HUB_PUBLIC_SHARE_ENABLED
   if (Object.keys(hubSettings).length) {
     if (sharing !== "true" && sharing !== "false")
-      block("Hub has public sharing settings without HUB_PUBLIC_SHARE_ENABLED set to true or false.")
-    if (typeof writerPrincipal !== "string") block("Hub has public sharing settings, but its export grant is not in saved state.")
+      block(
+        "Hub has public sharing settings without HUB_PUBLIC_SHARE_ENABLED set to true or false.",
+      )
+    if (typeof writerPrincipal !== "string")
+      block("Hub has public sharing settings, but its export grant is not in saved state.")
     const mismatched = [
-      ["the export storage account", hubSettings.HUB_PUBLIC_SHARE_STORAGE_ACCOUNT, find("azurerm_storage_account.exports")?.name],
-      ["the export container", hubSettings.HUB_PUBLIC_SHARE_STORAGE_CONTAINER, find("azurerm_storage_container.exports")?.name],
-    ].filter(([, hub, saved]) => typeof hub !== "string" || hub !== saved).map(([label]) => label)
+      [
+        "the export storage account",
+        hubSettings.HUB_PUBLIC_SHARE_STORAGE_ACCOUNT,
+        find("azurerm_storage_account.exports")?.name,
+      ],
+      [
+        "the export container",
+        hubSettings.HUB_PUBLIC_SHARE_STORAGE_CONTAINER,
+        find("azurerm_storage_container.exports")?.name,
+      ],
+    ]
+      .filter(([, hub, saved]) => typeof hub !== "string" || hub !== saved)
+      .map(([label]) => label)
     if (mismatched.length) block(`Hub and saved state disagree on ${mismatched.join(", ")}.`)
   }
   if (sharing === "true") {
     if (!enabled) block("Hub shares Builds publicly, but the reader is not on.")
-    const origins = [readerEnv.get("PUBLIC_SHARE_GENERATED_ORIGIN"), readerEnv.get("PUBLIC_SHARE_CUSTOM_ORIGIN")]
-      .filter((origin): origin is string => typeof origin === "string")
+    const origins = [
+      readerEnv.get("PUBLIC_SHARE_GENERATED_ORIGIN"),
+      readerEnv.get("PUBLIC_SHARE_CUSTOM_ORIGIN"),
+    ].filter((origin): origin is string => typeof origin === "string")
     const linkOrigin = hubSettings.HUB_PUBLIC_SHARE_ORIGIN
     if (typeof linkOrigin !== "string" || !origins.includes(linkOrigin))
       block("Hub and the reader disagree on the link origin.")
@@ -159,50 +210,84 @@ export async function keepPublicShare({
       )
   }
 
-  await writeFile(variablesPath, JSON.stringify({
-    ...variables,
-    runtime_environment_variables: { ...environment, ...hubSettings },
-  }), { mode: 0o600 })
+  await writeFile(
+    variablesPath,
+    JSON.stringify({
+      ...variables,
+      runtime_environment_variables: { ...environment, ...hubSettings },
+    }),
+    { mode: 0o600 },
+  )
 
   if (!app) {
     log("The share reader app is removed; Hub's public sharing settings were kept.")
     return
   }
   const shareVariables = join(dataDirectory, "public-share.tfvars.json")
-  await writeFile(shareVariables, JSON.stringify({
-    subscription_id: variables.subscription_id,
-    resource_group_name: variables.resource_group_name,
-    location: variables.location,
-    name: variables.name,
-    owner: variables.owner,
-    acr_id: variables.acr_id,
-    registry_server: image.split("/")[0],
-    image,
-    reader: enabled ? "enabled" : "disabled",
-    custom_hostname: typeof domain === "string" ? domain : null,
-    bind_custom_hostname: typeof domain === "string",
-    writer_principal_id: typeof writerPrincipal === "string" ? writerPrincipal : null,
-  }), { mode: 0o600 })
+  await writeFile(
+    shareVariables,
+    JSON.stringify({
+      subscription_id: variables.subscription_id,
+      resource_group_name: variables.resource_group_name,
+      location: variables.location,
+      name: variables.name,
+      owner: variables.owner,
+      acr_id: variables.acr_id,
+      registry_server: image.split("/")[0],
+      image,
+      reader: enabled ? "enabled" : "disabled",
+      custom_hostname: typeof domain === "string" ? domain : null,
+      bind_custom_hostname: typeof domain === "string",
+      writer_principal_id: typeof writerPrincipal === "string" ? writerPrincipal : null,
+    }),
+    { mode: 0o600 },
+  )
   const planPath = join(dataDirectory, `public-share-${randomUUID()}.tfplan`)
   try {
-    await terraform("plan", "-input=false", "-lock-timeout=60s", `-var-file=${shareVariables}`, `-out=${planPath}`)
-    const plan = JSON.parse(await terraform("show", "-json", planPath)) as Parameters<typeof onlyImageChange>[0]
+    await terraform(
+      "plan",
+      "-input=false",
+      "-lock-timeout=60s",
+      `-var-file=${shareVariables}`,
+      `-out=${planPath}`,
+    )
+    const plan = JSON.parse(await terraform("show", "-json", planPath)) as Parameters<
+      typeof onlyImageChange
+    >[0]
     if (!onlyImageChange(plan, image, block)) {
       log("The share reader already runs this image.")
       return
     }
     const releaseLock = [
-      "--account-name", `${variables.name.replaceAll("-", "")}hub`, "--container-name", "releases",
-      "--blob-name", "deployment.lock", "--auth-mode", "login",
+      "--account-name",
+      `${variables.name.replaceAll("-", "")}hub`,
+      "--container-name",
+      "releases",
+      "--blob-name",
+      "deployment.lock",
+      "--auth-mode",
+      "login",
     ]
     const lease = randomUUID()
-    await azure("storage", "blob", "lease", "acquire", ...releaseLock, "--lease-duration", "-1", "--proposed-lease-id", lease)
+    await azure(
+      "storage",
+      "blob",
+      "lease",
+      "acquire",
+      ...releaseLock,
+      "--lease-duration",
+      "-1",
+      "--proposed-lease-id",
+      lease,
+    )
     try {
       guard.verify(JSON.parse(await terraform("state", "pull")))
       await terraform("apply", "-input=false", "-lock-timeout=60s", planPath)
       guard.verify(JSON.parse(await terraform("state", "pull")))
     } catch (error) {
-      log("The release lease is retained. Verify the share reader and saved state before an operator breaks it.")
+      log(
+        "The release lease is retained. Verify the share reader and saved state before an operator breaks it.",
+      )
       throw error
     }
     await azure("storage", "blob", "lease", "release", ...releaseLock, "--lease-id", lease)
@@ -231,13 +316,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       })
     } catch {
       // Tool output can contain credentials and lease identifiers.
-      throw new Error(`${describeCommand(executable, args).label} failed. Tool output remains private.`)
+      throw new Error(
+        `${describeCommand(executable, args).label} failed. Tool output remains private.`,
+      )
     }
   }
   try {
     const required = (name: keyof typeof values) => values[name] ?? block(`--${name} is required.`)
     const image = required("image")
-    if (!/^[a-z0-9][a-z0-9.:/-]+@sha256:[a-f0-9]{64}$/.test(image)) block("--image must name an immutable digest.")
+    if (!/^[a-z0-9][a-z0-9.:/-]+@sha256:[a-f0-9]{64}$/.test(image))
+      block("--image must name an immutable digest.")
     await keepPublicShare({
       run,
       variablesPath: resolve(required("variables")),

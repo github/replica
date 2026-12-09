@@ -20,7 +20,8 @@ export async function sourceAncestry(
     await git("merge-base", "--is-ancestor", deployedCommit, "HEAD")
     return "contains"
   } catch (error) {
-    if (error instanceof CommandExecutionError && !error.aborted && error.exitCode === 1) return "older"
+    if (error instanceof CommandExecutionError && !error.aborted && error.exitCode === 1)
+      return "older"
     if (error instanceof CommandExecutionError && !error.aborted) return "unknown"
     throw error
   }

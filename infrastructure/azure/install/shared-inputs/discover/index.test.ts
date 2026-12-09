@@ -9,9 +9,12 @@ it("loads an installation named back instead of treating it as the Back choice",
       ? JSON.stringify([{ id: subscriptionId, name: "Example", state: "Enabled" }])
       : JSON.stringify(["back"]),
   )
-  const select = vi.fn(async (_message: string, options: { label: string; value: string }[]) =>
-    options[0]!.value,
+  const select = vi.fn(
+    async (_message: string, options: { label: string; value: string }[]) => options[0]!.value,
   )
 
-  expect(await chooseSharedInstallation(run, { select, status: vi.fn() })).toEqual({ name: "back", subscriptionId })
+  expect(await chooseSharedInstallation(run, { select, status: vi.fn() })).toEqual({
+    name: "back",
+    subscriptionId,
+  })
 })

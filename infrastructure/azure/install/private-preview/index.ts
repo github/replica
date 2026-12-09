@@ -81,7 +81,8 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   const environmentId = `${previewGroupId}/providers/Microsoft.App/managedEnvironments/${previewName}-environment`
   const readerIdentityId = `${previewGroupId}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${previewName}`
   const containerId = `${installation.storage_account_id}/blobServices/default/containers/private-preview-artifacts`
-  const read = async (...args: string[]): Promise<unknown> => JSON.parse(await context.azure(...args))
+  const read = async (...args: string[]): Promise<unknown> =>
+    JSON.parse(await context.azure(...args))
   const block = (reason: string): never => {
     throw new Error(`Private preview blocked: ${reason}`)
   }
@@ -92,15 +93,32 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   }
   const resourcesExist = async () =>
     (await read("group", "exists", "--name", previewName)) === true ||
-    ((await read(
-      "storage", "container-rm", "exists", "--storage-account", installation.storage_account_id,
-      "--name", "private-preview-artifacts",
-    )) as { exists?: unknown }).exists !== false
+    (
+      (await read(
+        "storage",
+        "container-rm",
+        "exists",
+        "--storage-account",
+        installation.storage_account_id,
+        "--name",
+        "private-preview-artifacts",
+      )) as { exists?: unknown }
+    ).exists !== false
   const stateBlob = (await read(
-    "storage", "blob", "exists", "--account-name", stateTarget.account, "--container-name",
-    stateTarget.container, "--name", stateTarget.key, "--auth-mode", "login",
+    "storage",
+    "blob",
+    "exists",
+    "--account-name",
+    stateTarget.account,
+    "--container-name",
+    stateTarget.container,
+    "--name",
+    stateTarget.key,
+    "--auth-mode",
+    "login",
   )) as { exists?: unknown }
-  if (typeof stateBlob.exists !== "boolean") block("Azure did not confirm whether saved private preview state exists.")
+  if (typeof stateBlob.exists !== "boolean")
+    block("Azure did not confirm whether saved private preview state exists.")
   if (!needsPreviewRoot(choice, stateBlob.exists === true)) {
     if (await resourcesExist())
       block(
@@ -113,7 +131,12 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   const hops = hubTrustedProxyHops(inputs)
   checkPrivatePreviewChoice(choice, inputs)
 
-  const guard = await guardPreviewState({ azure: context.azure, directory, target: stateTarget, resourcesExist })
+  const guard = await guardPreviewState({
+    azure: context.azure,
+    directory,
+    target: stateTarget,
+    resourcesExist,
+  })
   let releaseLock: Awaited<ReturnType<typeof acquireLease>> | undefined
   let applying = false
   const terraform = terraformModule({
@@ -145,17 +168,28 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   const output = () => terraform.output<ReaderOutput>("reader")
 
   const hubPrincipalId = await read(
-    "identity", "show", "--ids", `/subscriptions/${subscriptionId}/resourceGroups/${config.azure.resourceGroup}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${config.name}-hub`,
-    "--query", "principalId",
+    "identity",
+    "show",
+    "--ids",
+    `/subscriptions/${subscriptionId}/resourceGroups/${config.azure.resourceGroup}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${config.name}-hub`,
+    "--query",
+    "principalId",
   )
-  if (typeof hubPrincipalId !== "string" || !guid.test(hubPrincipalId)) return block("Hub's identity could not be verified.")
+  if (typeof hubPrincipalId !== "string" || !guid.test(hubPrincipalId))
+    return block("Hub's identity could not be verified.")
 
   const recordsFor = (reader: ReaderOutput) =>
     choice.hostname && reader.generated_hostname && reader.custom_domain_verification_id
-      ? readerDnsRecords(choice.hostname, reader.generated_hostname, reader.custom_domain_verification_id)
+      ? readerDnsRecords(
+          choice.hostname,
+          reader.generated_hostname,
+          reader.custom_domain_verification_id,
+        )
       : undefined
   const knownRecords =
-    choice.reader === "on" && choice.hostname && current.reader === "enabled" &&
+    choice.reader === "on" &&
+    choice.hostname &&
+    current.reader === "enabled" &&
     current.boundHostname !== choice.hostname
       ? recordsFor(await output())
       : undefined
@@ -164,13 +198,26 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   // Saved inputs may hold a release that never happened; the serving Hub is the evidence.
   const servingHub = async () => {
     const apps = await read(
-      "containerapp", "list", "--resource-group", config.azure.resourceGroup,
-      "--query", `[?name=='${config.name}-hub'].{env:properties.template.containers[?name=='hub'] | [0].env}`,
+      "containerapp",
+      "list",
+      "--resource-group",
+      config.azure.resourceGroup,
+      "--query",
+      `[?name=='${config.name}-hub'].{env:properties.template.containers[?name=='hub'] | [0].env}`,
     )
-    if (!Array.isArray(apps) || apps.length > 1) return block("Hub's current settings could not be read.")
-    const env = (apps[0] as { env?: { name?: unknown; value?: unknown }[] | null } | undefined)?.env ?? []
-    return new Map(env.flatMap(({ name, value }) =>
-      typeof name === "string" && typeof value === "string" && name.startsWith("HUB_PRIVATE_PREVIEW_") ? [[name, value]] : []))
+    if (!Array.isArray(apps) || apps.length > 1)
+      return block("Hub's current settings could not be read.")
+    const env =
+      (apps[0] as { env?: { name?: unknown; value?: unknown }[] | null } | undefined)?.env ?? []
+    return new Map(
+      env.flatMap(({ name, value }) =>
+        typeof name === "string" &&
+        typeof value === "string" &&
+        name.startsWith("HUB_PRIVATE_PREVIEW_")
+          ? [[name, value]]
+          : [],
+      ),
+    )
   }
   const hubUsesReader = (await servingHub()).get("HUB_PRIVATE_PREVIEW_ENABLED") === "true"
   const expand = expandVariables(current, target, { hubUsesReader })
@@ -188,8 +235,14 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   const warn = (message: string) => (ui.notice ? ui.notice("warning", message) : ui.status(message))
   const bindCertificate = (hostname: string) =>
     bindManagedCertificate({
-      azure: context.azure, app: previewName, group: previewName, environmentId, hostname,
-      consequence: "Hub playback stays off.", warn, ...(signal && { signal }),
+      azure: context.azure,
+      app: previewName,
+      group: previewName,
+      environmentId,
+      hostname,
+      consequence: "Hub playback stays off.",
+      warn,
+      ...(signal && { signal }),
     })
   const expectedGrants = (variables: PreviewVariables, readerPrincipalId: string | undefined) => ({
     subscriptionId,
@@ -200,11 +253,15 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
     writerRole: `Replica ${config.name} private preview writer`,
     acrId: foundation.registry_id,
     containerId,
-    ...(secret && { secretScope: `${secret.key_vault_id}/secrets/${secret.secret_id.split("/")[4]}` }),
+    ...(secret && {
+      secretScope: `${secret.key_vault_id}/secrets/${secret.secret_id.split("/")[4]}`,
+    }),
   })
   const readerPrincipal = async () => {
     const id = await read("identity", "show", "--ids", readerIdentityId, "--query", "principalId")
-    return typeof id === "string" && guid.test(id) ? id : block("the reader identity could not be verified.")
+    return typeof id === "string" && guid.test(id)
+      ? id
+      : block("the reader identity could not be verified.")
   }
   const applyVariables = async (
     variables: PreviewVariables,
@@ -212,28 +269,35 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
     underLease?: () => Promise<void>,
   ) => {
     if (variables.reader === "enabled") secret ??= await sharedSecret()
-    await writePrivateFile(variablesFile, JSON.stringify({
-      subscription_id: subscriptionId,
-      resource_group_name: config.azure.resourceGroup,
-      location: config.azure.location,
-      name: config.name,
-      owner: config.owner,
-      acr_id: foundation.registry_id,
-      registry_server: foundation.registry_url,
-      storage_account_id: installation.storage_account_id,
-      image,
-      reader: variables.reader,
-      inline_enabled: variables.inline_enabled,
-      hub_application_origin: variables.reader === "enabled" ? hub.origin : null,
-      trusted_proxy_hops: variables.reader === "enabled" ? hub.hops : null,
-      custom_hostname: variables.custom_hostname,
-      bind_custom_hostname: variables.bind_custom_hostname,
-      reader_secret: variables.reader === "enabled" ? secret : null,
-      writer_principal_id: variables.writer ? hubPrincipalId : null,
-    }))
+    await writePrivateFile(
+      variablesFile,
+      JSON.stringify({
+        subscription_id: subscriptionId,
+        resource_group_name: config.azure.resourceGroup,
+        location: config.azure.location,
+        name: config.name,
+        owner: config.owner,
+        acr_id: foundation.registry_id,
+        registry_server: foundation.registry_url,
+        storage_account_id: installation.storage_account_id,
+        image,
+        reader: variables.reader,
+        inline_enabled: variables.inline_enabled,
+        hub_application_origin: variables.reader === "enabled" ? hub.origin : null,
+        trusted_proxy_hops: variables.reader === "enabled" ? hub.hops : null,
+        custom_hostname: variables.custom_hostname,
+        bind_custom_hostname: variables.bind_custom_hostname,
+        reader_secret: variables.reader === "enabled" ? secret : null,
+        writer_principal_id: variables.writer ? hubPrincipalId : null,
+      }),
+    )
     signal?.throwIfAborted()
     releaseLock = await acquireLease(
-      context, installation.storage_account, "releases", "deployment.lock", false,
+      context,
+      installation.storage_account,
+      "releases",
+      "deployment.lock",
+      false,
       { operation: "private-preview", activity: "private-prototype-service" },
     )
     applying = false
@@ -241,11 +305,16 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
       await underLease?.()
       await terraform.apply(variablesFile)
       guard.verify(await terraform.rawState())
-      const bound = variables.bind_custom_hostname && variables.custom_hostname
-        ? await bindCertificate(variables.custom_hostname)
-        : false
-      const problems = await verifyPreviewGrants(read, expectedGrants(variables, await readerPrincipal()))
-      if (problems.length) block(`${problems.join("\n")}\nReview access before retrying; the release lock is kept.`)
+      const bound =
+        variables.bind_custom_hostname && variables.custom_hostname
+          ? await bindCertificate(variables.custom_hostname)
+          : false
+      const problems = await verifyPreviewGrants(
+        read,
+        expectedGrants(variables, await readerPrincipal()),
+      )
+      if (problems.length)
+        block(`${problems.join("\n")}\nReview access before retrying; the release lock is kept.`)
       await releaseLock.release()
       return { bound }
     } catch (error) {
@@ -261,16 +330,32 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   if (expand.reader === "enabled") secret ??= await sharedSecret()
   // Stop before any change on grants the wizard did not make, such as hand-made pilot access.
   // The reader identity survives Remove, so check it whenever it exists.
-  const existingReader = (await read("group", "exists", "--name", previewName)) === true
-    ? await read("identity", "list", "--resource-group", previewName, "--query", `[?name=='${previewName}'].principalId`)
-    : []
-  if (!Array.isArray(existingReader) || existingReader.length > 1 ||
-      existingReader.some((id) => typeof id !== "string" || !guid.test(id)))
+  const existingReader =
+    (await read("group", "exists", "--name", previewName)) === true
+      ? await read(
+          "identity",
+          "list",
+          "--resource-group",
+          previewName,
+          "--query",
+          `[?name=='${previewName}'].principalId`,
+        )
+      : []
+  if (
+    !Array.isArray(existingReader) ||
+    existingReader.length > 1 ||
+    existingReader.some((id) => typeof id !== "string" || !guid.test(id))
+  )
     block("the reader identity could not be verified.")
   const problems = await verifyPreviewGrants(
-    read, expectedGrants(expand, (existingReader as string[])[0]), { unexpectedOnly: true },
+    read,
+    expectedGrants(expand, (existingReader as string[])[0]),
+    { unexpectedOnly: true },
   )
-  if (problems.length) block(`${problems.join("\n")}\nRemove or review that access before retrying. No changes were made.`)
+  if (problems.length)
+    block(
+      `${problems.join("\n")}\nRemove or review that access before retrying. No changes were made.`,
+    )
   const { bound } = await applyVariables(expand, expandHub)
   const notes: string[] = []
   let playback: { origin: string; inline: boolean } | undefined
@@ -280,8 +365,14 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
     const readerOrigin = reader.origin ?? block("Terraform did not report the reader origin.")
     const readerReady = async () => {
       const status = (await read(
-        "containerapp", "show", "--name", previewName, "--resource-group", previewName,
-        "--query", "{latest:properties.latestRevisionName,ready:properties.latestReadyRevisionName}",
+        "containerapp",
+        "show",
+        "--name",
+        previewName,
+        "--resource-group",
+        previewName,
+        "--query",
+        "{latest:properties.latestRevisionName,ready:properties.latestReadyRevisionName}",
       )) as { latest?: unknown; ready?: unknown }
       return typeof status.latest === "string" && status.latest === status.ready
     }
@@ -291,14 +382,18 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
       await delay(readiness.delayMs, undefined, { signal })
       ready = await readerReady()
     }
-    const targetOrigin = choice.hostname ? `https://${choice.hostname}` : `https://${reader.generated_hostname}`
+    const targetOrigin = choice.hostname
+      ? `https://${choice.hostname}`
+      : `https://${reader.generated_hostname}`
     if (choice.hostname && !bound && !target.bind_custom_hostname && records) {
       const message = `Add these DNS records for ${choice.hostname}, then run Update again. Hub playback stays off until Azure binds the certificate.\n${formatDnsRecords(records)}`
       notes.push(message)
       ui.notice?.("warning", message)
     } else if (
-      readerOrigin !== targetOrigin || (choice.hostname && !bound) ||
-      expandHub.origin !== origin || expandHub.hops !== hops
+      readerOrigin !== targetOrigin ||
+      (choice.hostname && !bound) ||
+      expandHub.origin !== origin ||
+      expandHub.hops !== hops
     ) {
       notes.push(
         target.bind_custom_hostname && expand.bind_custom_hostname
@@ -306,13 +401,20 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
           : `The reader moves to ${targetOrigin} after this release. Hub playback stays off; run Update again to turn it on.`,
       )
     } else if (!ready) {
-      notes.push("The reader revision is not ready yet. Hub playback stays off; run Update again to recheck.")
+      notes.push(
+        "The reader revision is not ready yet. Hub playback stays off; run Update again to recheck.",
+      )
     } else {
       playback = { origin: readerOrigin, inline: target.inline_enabled }
-      notes.push(`Private prototype service: ${readerOrigin}${target.inline_enabled ? " (new tab and inline)" : " (new tab)"}.`)
+      notes.push(
+        `Private prototype service: ${readerOrigin}${target.inline_enabled ? " (new tab and inline)" : " (new tab)"}.`,
+      )
     }
   }
-  if (target.writer) notes.push(`Private preview publishing is on for repositories ${choice.writerRepositoryIds.join(", ")}.`)
+  if (target.writer)
+    notes.push(
+      `Private preview publishing is on for repositories ${choice.writerRepositoryIds.join(", ")}.`,
+    )
   const released = hubPreviewInputs(inputs, {
     ...(playback && { playback, readerSecret: secret }),
     writerRepositoryIds: target.writer ? choice.writerRepositoryIds : [],
@@ -320,15 +422,27 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   // Another release may have run between the Hub release and this cleanup.
   const hubUnchanged = async () => {
     const serving = await servingHub()
-    const expected = new Map(Object.entries(released.runtime_environment_variables ?? {})
-      .filter(([name]) => name.startsWith("HUB_PRIVATE_PREVIEW_")))
-    if (serving.size !== expected.size || [...expected].some(([name, value]) => serving.get(name) !== value))
-      block("Hub's private preview settings changed after this release. Nothing was removed; review the serving Hub and run Update again.")
+    const expected = new Map(
+      Object.entries(released.runtime_environment_variables ?? {}).filter(([name]) =>
+        name.startsWith("HUB_PRIVATE_PREVIEW_"),
+      ),
+    )
+    if (
+      serving.size !== expected.size ||
+      [...expected].some(([name, value]) => serving.get(name) !== value)
+    )
+      block(
+        "Hub's private preview settings changed after this release. Nothing was removed; review the serving Hub and run Update again.",
+      )
   }
   return {
     inputs: released,
     async finish() {
-      if (!sameVariables(expand, target) || expandHub.origin !== origin || expandHub.hops !== hops) {
+      if (
+        !sameVariables(expand, target) ||
+        expandHub.origin !== origin ||
+        expandHub.hops !== hops
+      ) {
         ui.status("Removing private prototype service access that Hub no longer uses")
         await applyVariables(target, { origin, hops }, hubUnchanged)
       }

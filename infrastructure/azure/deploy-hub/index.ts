@@ -12,7 +12,11 @@ import { describeCommand } from "../../installer/command/describe/index.ts"
 import { transientLockFailure } from "../../installer/command/transient-lock-failure/index.ts"
 import { transientFailure } from "../../installer/command/transient-failure/index.ts"
 import { retryableCommand } from "../../installer/command/retry-read-only/index.ts"
-import { ownLockLeft, releaseLeaseArgs, stateBlob } from "../../installer/command/own-lock-left/index.ts"
+import {
+  ownLockLeft,
+  releaseLeaseArgs,
+  stateBlob,
+} from "../../installer/command/own-lock-left/index.ts"
 import { stopHub } from "../stop-hub/index.ts"
 import { keptSettingsChanged } from "./kept-settings/index.ts"
 import type { ContainerApp, DeploymentPlan, Installation, JobExecution, Revision } from "./types.ts"
@@ -36,11 +40,16 @@ class OwnLockLeft extends Error {
 function childStderr(error: unknown): string | undefined {
   if (!(error instanceof Error) || !("stderr" in error)) return undefined
   const { stderr } = error
-  return typeof stderr === "string" ? stripVTControlCharacters(stderr) : Buffer.isBuffer(stderr) ? stripVTControlCharacters(stderr.toString("utf8")) : undefined
+  return typeof stderr === "string"
+    ? stripVTControlCharacters(stderr)
+    : Buffer.isBuffer(stderr)
+      ? stripVTControlCharacters(stderr.toString("utf8"))
+      : undefined
 }
 
 // The release script runs commands synchronously, so it waits between retries without returning to the event loop.
-const pause = (milliseconds: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds)
+const pause = (milliseconds: number) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds)
 
 export async function deployHub(
   args: string[] = process.argv.slice(2),
@@ -70,11 +79,7 @@ export async function deployHub(
     return
   }
   const operation = positionals[0]
-  if (
-    positionals.length !== 1 ||
-    !operation ||
-    !["bootstrap", "release"].includes(operation)
-  ) {
+  if (positionals.length !== 1 || !operation || !["bootstrap", "release"].includes(operation)) {
     throw new Error("Choose exactly one operation: bootstrap or release.")
   }
   const { subscription, backend, variables, image } = values
@@ -127,10 +132,15 @@ export async function deployHub(
         const tool = executable === "terraform" ? "Terraform" : "Azure"
         const message = `${tool} command failed: ${describeCommand(executable, arguments_).label}${exitCode === undefined ? "" : ` (exit code ${exitCode})`}. Tool output remains private; inspect the installation through authorized tooling.`
         const failure = new CommandExecutionError(message, false, exitCode, childStderr(error))
-        if (executable === "terraform" && transientLockFailure(failure)) throw new StateLockReset(message)
+        if (executable === "terraform" && transientLockFailure(failure))
+          throw new StateLockReset(message)
         const own = executable === "terraform" ? ownLockLeft(failure) : undefined
         if (own) throw new OwnLockLeft(message, own)
-        if (attempt < retryDelays.length && transientFailure(failure) && retryableCommand(executable, arguments_)) {
+        if (
+          attempt < retryDelays.length &&
+          transientFailure(failure) &&
+          retryableCommand(executable, arguments_)
+        ) {
           const wait = retryDelays[attempt]!
           console.warn(
             `${describeCommand(executable, arguments_).label} hit a transient network error. Retrying in ${Math.ceil(wait / 1_000)}s (retry ${attempt + 1} of ${retryDelays.length}).`,
@@ -148,12 +158,19 @@ export async function deployHub(
     if (!blob) return false
     for (let attempt = 0; ; attempt++) {
       try {
-        childProcess.execFileSync("az", releaseLeaseArgs(blob, id, subscriptionId), { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+        childProcess.execFileSync("az", releaseLeaseArgs(blob, id, subscriptionId), {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        })
         return true
       } catch (error) {
         const stderr = childStderr(error)
         if (/LeaseNotPresent/i.test(stderr ?? "")) return true
-        if (attempt >= retryDelays.length || !transientFailure(new CommandExecutionError("", false, 1, stderr))) return false
+        if (
+          attempt >= retryDelays.length ||
+          !transientFailure(new CommandExecutionError("", false, 1, stderr))
+        )
+          return false
         pause(retryDelays[attempt]!)
       }
     }
@@ -169,7 +186,11 @@ export async function deployHub(
         terraform(arguments_)
         return
       } catch (error) {
-        if (error instanceof OwnLockLeft && attempt < lockRetryDelays.length && releaseOwnLock(error.id)) {
+        if (
+          error instanceof OwnLockLeft &&
+          attempt < lockRetryDelays.length &&
+          releaseOwnLock(error.id)
+        ) {
           // Only the lock release failed: an apply finished and saved state, and a plan can simply run again.
           console.warn(
             `Terraform finished, but the connection to state storage failed while it released its state lock. The release script released that lock itself${arguments_[0] === "apply" ? "; the changes were applied." : " and is planning again."}`,
@@ -268,8 +289,7 @@ export async function deployHub(
       `-out=${planPath}`,
     ]
     if (target) arguments_.push(`-target=${target}`)
-    if (operation === "release")
-      arguments_.push("-var=reuse_existing_postgres_admin_password=true")
+    if (operation === "release") arguments_.push("-var=reuse_existing_postgres_admin_password=true")
     await terraformLocking(arguments_)
     const planned = parseOutput<DeploymentPlan>(
       terraform(["show", "-json", planPath], true),
@@ -411,8 +431,7 @@ export async function deployHub(
       if (ready) break
       await timers.setTimeout(5_000)
     }
-    if (!ready)
-      throw new Error("Hub did not become ready. Keep the release lock and investigate.")
+    if (!ready) throw new Error("Hub did not become ready. Keep the release lock and investigate.")
 
     for (const [path, validate] of [
       ["/api/health", async (response: Response) => response.status === 200],
@@ -491,7 +510,15 @@ export async function deployHub(
     lease = acquired
     const held = { installation, lease }
     renewLease = () => {
-      azureCommand("storage", "blob", "lease", "renew", ...blobArguments(held.installation), "--lease-id", held.lease)
+      azureCommand(
+        "storage",
+        "blob",
+        "lease",
+        "renew",
+        ...blobArguments(held.installation),
+        "--lease-id",
+        held.lease,
+      )
     }
     installation = readInstallation()
     verifyOwnership(installation)
@@ -506,10 +533,22 @@ export async function deployHub(
       const released = JSON.parse(await readFile(variablesPath, "utf8")) as {
         runtime_environment_variables?: Record<string, string>
       }
-      const changed = keptSettingsChanged(live, released.runtime_environment_variables, keptPrefixes)
+      const changed = keptSettingsChanged(
+        live,
+        released.runtime_environment_variables,
+        keptPrefixes,
+      )
       if (changed) {
         // Nothing has stopped yet, so the lease is not needed for recovery.
-        azureCommand("storage", "blob", "lease", "release", ...blobArguments(installation), "--lease-id", lease)
+        azureCommand(
+          "storage",
+          "blob",
+          "lease",
+          "release",
+          ...blobArguments(installation),
+          "--lease-id",
+          lease,
+        )
         lease = undefined
         throw new Error(changed)
       }

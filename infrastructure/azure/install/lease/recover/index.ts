@@ -276,10 +276,7 @@ export async function recoverLease(
       )
       if (!unlocked(await readLease()))
         throw new Error("Azure has not confirmed that the selected lock is unlocked.")
-      notice(
-        "success",
-        `Cleared the deployment lock at ${coordinates}. Continuing with setup.`,
-      )
+      notice("success", `Cleared the deployment lock at ${coordinates}. Continuing with setup.`)
       return
     } catch (error) {
       report(error)

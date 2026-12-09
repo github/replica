@@ -84,30 +84,68 @@ function scenario({
   supplied?: Record<string, string>
 } = {}) {
   const variablesPath = join(directory, "hub.tfvars.json")
-  writeFileSync(variablesPath, JSON.stringify({
-    subscription_id: subscriptionId,
-    name: "sample-hub",
-    owner: "sample-team",
-    location: "eastus2",
-    resource_group_name: "sample-hub-rg",
-    acr_id: `/subscriptions/${subscriptionId}/resourceGroups/sample-hub-foundation/providers/Microsoft.ContainerRegistry/registries/example`,
-    image: newImage,
-    hub_application_origin: hubOrigin,
-    runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1", PUBLIC_SETTING: "kept", ...supplied },
-    runtime_secret_references: {},
-  }), { mode: 0o600 })
-  const savedState = JSON.stringify({ version: 4, terraform_version: "1.13.0", serial: 7, lineage, outputs: {}, resources: [] })
+  writeFileSync(
+    variablesPath,
+    JSON.stringify({
+      subscription_id: subscriptionId,
+      name: "sample-hub",
+      owner: "sample-team",
+      location: "eastus2",
+      resource_group_name: "sample-hub-rg",
+      acr_id: `/subscriptions/${subscriptionId}/resourceGroups/sample-hub-foundation/providers/Microsoft.ContainerRegistry/registries/example`,
+      image: newImage,
+      hub_application_origin: hubOrigin,
+      runtime_environment_variables: {
+        HUB_TRUSTED_PROXY_HOPS: "1",
+        PUBLIC_SETTING: "kept",
+        ...supplied,
+      },
+      runtime_secret_references: {},
+    }),
+    { mode: 0o600 },
+  )
+  const savedState = JSON.stringify({
+    version: 4,
+    terraform_version: "1.13.0",
+    serial: 7,
+    lineage,
+    outputs: {},
+    resources: [],
+  })
   const resources = [
-    ...["azurerm_resource_group.reader", "azurerm_user_assigned_identity.reader", "azurerm_storage_container.reader"]
-      .map((address) => ({ address, values: {} })),
-    ...(reader ? [{ address: precount ? "azurerm_container_app.reader" : "azurerm_container_app.reader[0]", values: reader }] : []),
-    { address: "azurerm_container_app_custom_domain.reader[0]", values: { name: "preview.replica.coreai.design" } },
+    ...[
+      "azurerm_resource_group.reader",
+      "azurerm_user_assigned_identity.reader",
+      "azurerm_storage_container.reader",
+    ].map((address) => ({ address, values: {} })),
+    ...(reader
+      ? [
+          {
+            address: precount ? "azurerm_container_app.reader" : "azurerm_container_app.reader[0]",
+            values: reader,
+          },
+        ]
+      : []),
+    {
+      address: "azurerm_container_app_custom_domain.reader[0]",
+      values: { name: "preview.replica.coreai.design" },
+    },
     { address: "azurerm_role_assignment.writer[0]", values: { principal_id: writerPrincipal } },
   ]
-  const imageOnly = reader ? { resource_changes: [update("azurerm_container_app.reader[0]", reader, readerApp(newImage, {
-    ingress: reader.ingress.length > 0,
-    env: reader.template[0]!.container[0]!.env,
-  }))] } : { resource_changes: [] }
+  const imageOnly = reader
+    ? {
+        resource_changes: [
+          update(
+            "azurerm_container_app.reader[0]",
+            reader,
+            readerApp(newImage, {
+              ingress: reader.ingress.length > 0,
+              env: reader.template[0]!.container[0]!.env,
+            }),
+          ),
+        ],
+      }
+    : { resource_changes: [] }
   const commands: string[][] = []
   const planVariables: Record<string, unknown>[] = []
   const logs: string[] = []
@@ -116,21 +154,28 @@ function scenario({
     if (executable === "az") {
       const operation = args.slice(0, 4).join(" ")
       if (operation.startsWith("containerapp list"))
-        return JSON.stringify([{
-          env: [
-            ...Object.entries(hub).map(([name, value]) => ({ name, value })),
-            {
-              name: "AZURE_KEY_VAULT_SECRET_REFERENCES",
-              value: JSON.stringify({ OTHER_SECRET: "https://samplevault.vault.azure.net/secrets/other", ...(hubSecret && { HUB_PRIVATE_PREVIEW_READER_SECRET: hubSecret }) }),
-            },
-          ],
-        }])
-      if (operation.startsWith("storage blob exists")) return JSON.stringify({ exists: stateExists })
+        return JSON.stringify([
+          {
+            env: [
+              ...Object.entries(hub).map(([name, value]) => ({ name, value })),
+              {
+                name: "AZURE_KEY_VAULT_SECRET_REFERENCES",
+                value: JSON.stringify({
+                  OTHER_SECRET: "https://samplevault.vault.azure.net/secrets/other",
+                  ...(hubSecret && { HUB_PRIVATE_PREVIEW_READER_SECRET: hubSecret }),
+                }),
+              },
+            ],
+          },
+        ])
+      if (operation.startsWith("storage blob exists"))
+        return JSON.stringify({ exists: stateExists })
       if (operation.startsWith("storage blob download")) {
         writeFileSync(args[args.indexOf("--file") + 1]!, savedState)
         return ""
       }
-      if (operation === "storage blob lease acquire" || operation === "storage blob lease release") return ""
+      if (operation === "storage blob lease acquire" || operation === "storage blob lease release")
+        return ""
     }
     if (executable === "terraform") {
       const [, operation, ...rest] = args
@@ -152,18 +197,28 @@ function scenario({
     }
     throw new Error(`Unexpected command ${executable} ${args.join(" ")}`)
   }
-  const keep = () => keepPrivatePreview({
-    run,
-    variablesPath,
-    image: newImage,
-    keyVaultId,
-    state: { resourceGroup: "sample-hub-state", account: "replicastatesample", container: "terraform" },
-    dataDirectory: join(directory, "terraform"),
-    log: (message) => logs.push(message),
-  })
+  const keep = () =>
+    keepPrivatePreview({
+      run,
+      variablesPath,
+      image: newImage,
+      keyVaultId,
+      state: {
+        resourceGroup: "sample-hub-state",
+        account: "replicastatesample",
+        container: "terraform",
+      },
+      dataDirectory: join(directory, "terraform"),
+      log: (message) => logs.push(message),
+    })
   const ran = (...prefix: string[]) =>
-    commands.filter((command) => prefix.every((part, index) =>
-      command[0] === "terraform" ? command[index + (index ? 1 : 0)] === part : command[index] === part))
+    commands.filter((command) =>
+      prefix.every((part, index) =>
+        command[0] === "terraform"
+          ? command[index + (index ? 1 : 0)] === part
+          : command[index] === part,
+      ),
+    )
   const tfvars = () => readFileSync(variablesPath, "utf8")
   return { keep, commands, ran, planVariables, logs, tfvars }
 }
@@ -229,7 +284,12 @@ describe("keepPrivatePreview", () => {
 describe("keepPrivatePreview blocks a release that disagrees with the reader", () => {
   for (const [label, env] of [
     ["inline setting", readerEnvironment({ HUB_PRIVATE_PREVIEW_INLINE_ENABLED: "false" })],
-    ["reader origin", readerEnvironment({ HUB_PRIVATE_PREVIEW_ORIGIN: "https://sample-hub-preview.example.azurecontainerapps.io" })],
+    [
+      "reader origin",
+      readerEnvironment({
+        HUB_PRIVATE_PREVIEW_ORIGIN: "https://sample-hub-preview.example.azurecontainerapps.io",
+      }),
+    ],
   ] as const)
     it(`blocks before planning when the ${label} differs and leaves the inputs untouched`, async () => {
       const s = scenario({ reader: readerApp(oldImage, { env }) })
@@ -244,14 +304,20 @@ describe("keepPrivatePreview blocks a release that disagrees with the reader", (
 
 describe("keepPrivatePreview keeps playback as it is", () => {
   it("keeps playback off with the reader secret reference when Hub turned it off", async () => {
-    const s = scenario({ hub: { HUB_PRIVATE_PREVIEW_ENABLED: "false" }, reader: readerApp(oldImage, { ingress: false, env: [] }) })
+    const s = scenario({
+      hub: { HUB_PRIVATE_PREVIEW_ENABLED: "false" },
+      reader: readerApp(oldImage, { ingress: false, env: [] }),
+    })
 
     await s.keep()
 
     const saved = JSON.parse(s.tfvars())
     assert.equal(saved.runtime_environment_variables.HUB_PRIVATE_PREVIEW_ENABLED, "false")
     assert.equal(saved.runtime_environment_variables.HUB_PRIVATE_PREVIEW_ORIGIN, undefined)
-    assert.deepEqual(saved.runtime_secret_references.HUB_PRIVATE_PREVIEW_READER_SECRET, { key_vault_id: keyVaultId, secret_id: secretUrl })
+    assert.deepEqual(saved.runtime_secret_references.HUB_PRIVATE_PREVIEW_READER_SECRET, {
+      key_vault_id: keyVaultId,
+      secret_id: secretUrl,
+    })
     assert.equal(s.planVariables[0]!.reader, "disabled")
   })
 })
@@ -259,16 +325,36 @@ describe("keepPrivatePreview keeps playback as it is", () => {
 describe("keepPrivatePreview accepts only an image change", () => {
   const before = readerApp(oldImage)
   for (const [label, change] of [
-    ["changes a grant", { address: "azurerm_role_assignment.reader_artifacts[0]", change: { actions: ["delete", "create"], before: {}, after: {} } }],
-    ["changes the reader ingress", update("azurerm_container_app.reader[0]", before, { ...readerApp(newImage), ingress: [] })],
-    ["changes another resource", update("azurerm_container_app_custom_domain.reader[0]", { name: "a" }, { name: "b" })],
+    [
+      "changes a grant",
+      {
+        address: "azurerm_role_assignment.reader_artifacts[0]",
+        change: { actions: ["delete", "create"], before: {}, after: {} },
+      },
+    ],
+    [
+      "changes the reader ingress",
+      update("azurerm_container_app.reader[0]", before, { ...readerApp(newImage), ingress: [] }),
+    ],
+    [
+      "changes another resource",
+      update("azurerm_container_app_custom_domain.reader[0]", { name: "a" }, { name: "b" }),
+    ],
     [
       "changes the reader's revision mode",
-      update("azurerm_container_app.reader[0]", { ...before, revision_mode: "Single" }, { ...readerApp(newImage), revision_mode: "Multiple" }),
+      update(
+        "azurerm_container_app.reader[0]",
+        { ...before, revision_mode: "Single" },
+        { ...readerApp(newImage), revision_mode: "Multiple" },
+      ),
     ],
     [
       "changes the reader's tags",
-      update("azurerm_container_app.reader[0]", { ...before, tags: { owner: "sample-team" } }, { ...readerApp(newImage), tags: { owner: "other" } }),
+      update(
+        "azurerm_container_app.reader[0]",
+        { ...before, tags: { owner: "sample-team" } },
+        { ...readerApp(newImage), tags: { owner: "other" } },
+      ),
     ],
   ] as const)
     it(`blocks a plan that ${label} without taking the lease or applying`, async () => {
@@ -282,15 +368,17 @@ describe("keepPrivatePreview accepts only an image change", () => {
   it("applies an image change whose new revision name Azure computes during the apply", async () => {
     const s = scenario({
       plan: {
-        resource_changes: [{
-          address: "azurerm_container_app.reader[0]",
-          change: {
-            actions: ["update"],
-            before: { ...before, latest_revision_name: "sample-hub-preview--1" },
-            after: { ...readerApp(newImage), latest_revision_name: null },
-            after_unknown: { latest_revision_name: true },
+        resource_changes: [
+          {
+            address: "azurerm_container_app.reader[0]",
+            change: {
+              actions: ["update"],
+              before: { ...before, latest_revision_name: "sample-hub-preview--1" },
+              after: { ...readerApp(newImage), latest_revision_name: null },
+              after_unknown: { latest_revision_name: true },
+            },
           },
-        }],
+        ],
       },
     })
 
@@ -300,7 +388,13 @@ describe("keepPrivatePreview accepts only an image change", () => {
   })
 
   it("takes no lease and applies nothing when the reader already runs the image", async () => {
-    const s = scenario({ plan: { resource_changes: [{ address: "azurerm_container_app.reader[0]", change: { actions: ["no-op"] } }] } })
+    const s = scenario({
+      plan: {
+        resource_changes: [
+          { address: "azurerm_container_app.reader[0]", change: { actions: ["no-op"] } },
+        ],
+      },
+    })
 
     await s.keep()
 

@@ -141,16 +141,25 @@ async function scenario({
         acr_id: foundation.registry_id,
         runtime_database_secret: reference("runtime-database"),
         setup_database_secret: reference("setup-database"),
-        ...(hasLearningDatabase ? { learning_database_secret: reference("learning-database") } : {}),
+        ...(hasLearningDatabase
+          ? { learning_database_secret: reference("learning-database") }
+          : {}),
       }),
       { mode: 0o600 },
     )
   }
   // Shared inputs, deployment records, and lock metadata in the state account.
-  const blobs = new Map<string, { content?: string; etag: string; metadata?: Record<string, string> }>()
+  const blobs = new Map<
+    string,
+    { content?: string; etag: string; metadata?: Record<string, string> }
+  >()
   let versions = 0
   const blobKey = (args: string[]) =>
-    [args[args.indexOf("--account-name") + 1], args[args.indexOf("--container-name") + 1], args[args.indexOf("--name") + 1]].join("/")
+    [
+      args[args.indexOf("--account-name") + 1],
+      args[args.indexOf("--container-name") + 1],
+      args[args.indexOf("--name") + 1],
+    ].join("/")
   const stored = (args: string[]) => {
     const name = args[args.indexOf("--name") + 1]!
     return name.endsWith("/installation.json") || name.includes("/deployments/")
@@ -248,36 +257,55 @@ async function scenario({
       const url = args[args.indexOf("--url") + 1]!
       const denied = missingPermissions.some((scope) => url.includes(scope))
       return JSON.stringify({
-        value: [denied ? { actions: ["*/read"], dataActions: [] } : { actions: ["*"], dataActions: ["*"] }],
+        value: [
+          denied
+            ? { actions: ["*/read"], dataActions: [] }
+            : { actions: ["*"], dataActions: ["*"] },
+        ],
       })
     }
     if (operation === "storage blob exists" && stored(args))
       return JSON.stringify({ exists: blobs.get(blobKey(args))?.content !== undefined })
-    if (operation === "storage blob show" && args[args.indexOf("--query") + 1] === "properties.etag")
+    if (
+      operation === "storage blob show" &&
+      args[args.indexOf("--query") + 1] === "properties.etag"
+    )
       return JSON.stringify(blobs.get(blobKey(args))?.etag)
-    if (operation === "storage blob show" && args[args.indexOf("--query") + 1]?.startsWith("{metadata"))
+    if (
+      operation === "storage blob show" &&
+      args[args.indexOf("--query") + 1]?.startsWith("{metadata")
+    )
       return JSON.stringify({
         metadata: blobs.get(blobKey(args))?.metadata ?? null,
         lastModified: new Date().toISOString(),
       })
     if (operation === "storage blob download") {
       const blob = blobs.get(blobKey(args))
-      if (blob?.etag !== args[args.indexOf("--if-match") + 1]) throw new CommandExecutionError("ConditionNotMet")
+      if (blob?.etag !== args[args.indexOf("--if-match") + 1])
+        throw new CommandExecutionError("ConditionNotMet")
       await writeFile(args[args.indexOf("--file") + 1]!, blob!.content!)
       return "{}"
     }
     if (operation === "storage blob upload" && stored(args)) {
       const current = blobs.get(blobKey(args))
       const overwrite = args[args.indexOf("--overwrite") + 1] === "true"
-      if ((!overwrite && current?.content !== undefined) || (overwrite && current?.etag !== args[args.indexOf("--if-match") + 1]))
+      if (
+        (!overwrite && current?.content !== undefined) ||
+        (overwrite && current?.etag !== args[args.indexOf("--if-match") + 1])
+      )
         throw new CommandExecutionError("ConditionNotMet")
       const etag = `"v${++versions}"`
-      blobs.set(blobKey(args), { content: await readFile(args[args.indexOf("--file") + 1]!, "utf8"), etag })
+      blobs.set(blobKey(args), {
+        content: await readFile(args[args.indexOf("--file") + 1]!, "utf8"),
+        etag,
+      })
       return JSON.stringify({ etag })
     }
     if (operation === "storage blob metadata") {
       const metadata = Object.fromEntries(
-        args.slice(args.indexOf("--metadata") + 1).map((pair) => pair.split("=", 2) as [string, string]),
+        args
+          .slice(args.indexOf("--metadata") + 1)
+          .map((pair) => pair.split("=", 2) as [string, string]),
       )
       blobs.set(blobKey(args), { ...blobs.get(blobKey(args)), etag: `"v${++versions}"`, metadata })
       return "{}"
@@ -293,7 +321,10 @@ async function scenario({
         (retainedRelease && args[args.indexOf("--name") + 1] === config.azure.resourceGroup) ||
           (stateGroupExists && args[args.indexOf("--name") + 1] === `${config.name}-state`),
       )
-    if (operation.startsWith("group create") && args[args.indexOf("--name") + 1] === `${config.name}-state`)
+    if (
+      operation.startsWith("group create") &&
+      args[args.indexOf("--name") + 1] === `${config.name}-state`
+    )
       stateGroupExists = true
     if (operation.startsWith("group show"))
       return JSON.stringify({
@@ -302,7 +333,9 @@ async function scenario({
           installation: config.name,
           owner: config.owner,
           managed_by:
-            args[args.indexOf("--name") + 1] === `${config.name}-state` ? "replica-installer" : "terraform",
+            args[args.indexOf("--name") + 1] === `${config.name}-state`
+              ? "replica-installer"
+              : "terraform",
         },
       })
     if (operation === "storage account list" || operation === "role assignment list") return "[]"
@@ -330,7 +363,9 @@ async function scenario({
       })
     if (operation === "storage blob exists")
       return JSON.stringify({
-        exists: !/\/(?:private-preview|public-share)\.tfstate$/.test(args[args.indexOf("--name") + 1]!),
+        exists: !/\/(?:private-preview|public-share)\.tfstate$/.test(
+          args[args.indexOf("--name") + 1]!,
+        ),
       })
     if (operation === "storage container-rm exists") return JSON.stringify({ exists: false })
     if (operation === "storage blob show")
@@ -339,10 +374,15 @@ async function scenario({
           ? { state: "leased", status: "locked", duration: "infinite" }
           : { state: "available", status: "unlocked", duration: null },
       )
-    if (operation === "storage blob list" && args[args.indexOf("--prefix") + 1]?.endsWith("/deployments/")) {
+    if (
+      operation === "storage blob list" &&
+      args[args.indexOf("--prefix") + 1]?.endsWith("/deployments/")
+    ) {
       const prefix = `${installationNames(config).stateAccount}/terraform/${args[args.indexOf("--prefix") + 1]}`
       return JSON.stringify(
-        [...blobs.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.split("/").slice(2).join("/")),
+        [...blobs.keys()]
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => key.split("/").slice(2).join("/")),
       )
     }
     if (operation === "storage blob list")
@@ -367,7 +407,8 @@ async function scenario({
           ? args[args.indexOf("--proposed-lease-id") + 1]
           : "lease-id",
       )
-    if (args.slice(0, 2).join(" ") === "containerapp show") return JSON.stringify(liveImage ?? image)
+    if (args.slice(0, 2).join(" ") === "containerapp show")
+      return JSON.stringify(liveImage ?? image)
     if (operation === "containerapp job list" || args.slice(0, 2).join(" ") === "containerapp list")
       return "[]"
     if (operation === "keyvault secret list")
@@ -449,7 +490,9 @@ async function scenario({
     blobs,
     shared: () => {
       const blob = [...blobs.entries()].find(([key]) => key.endsWith("/installation.json"))
-      return blob?.[1].content === undefined ? undefined : (JSON.parse(blob[1].content) as Record<string, any>)
+      return blob?.[1].content === undefined
+        ? undefined
+        : (JSON.parse(blob[1].content) as Record<string, any>)
     },
     deploymentRecords: () =>
       [...blobs.entries()]
@@ -461,7 +504,11 @@ async function scenario({
 // Shared-input reads authenticate with --auth-mode login but change nothing.
 function cloudWrites(events: { command: string[] }[]) {
   return installationChanges(events).filter(
-    ({ command }) => !(command.slice(1, 3).join(" ") === "storage blob" && ["exists", "show", "download", "list"].includes(command[3]!)),
+    ({ command }) =>
+      !(
+        command.slice(1, 3).join(" ") === "storage blob" &&
+        ["exists", "show", "download", "list"].includes(command[3]!)
+      ),
   )
 }
 
@@ -538,7 +585,9 @@ it("blocks a saved private preview reader without Hub sign-in settings before ap
   s.ui.confirm = vi.fn(async () => true)
   const availability = vi.fn<PostgresAvailability>(async () => true)
 
-  await expect(installAzure(s.config, { ...s, availability })).rejects.toThrow(/^Private preview blocked: .*sign-in settings/)
+  await expect(installAzure(s.config, { ...s, availability })).rejects.toThrow(
+    /^Private preview blocked: .*sign-in settings/,
+  )
 
   // Only the read-only target check runs before installation inputs are read.
   expect(s.events.map(({ command }) => command.slice(0, 3))).toEqual([["az", "account", "show"]])
@@ -1277,11 +1326,7 @@ it("blocks an existing SQLite installation until durable learning storage is con
 
   expect(s.released()).toBe(false)
   expect(
-    s.events.some(
-      ({ command }) =>
-        command[0] === process.execPath &&
-        command.includes("release"),
-    ),
+    s.events.some(({ command }) => command[0] === process.execPath && command.includes("release")),
   ).toBe(false)
 })
 
@@ -1295,11 +1340,7 @@ it("blocks a provisioned database without an app until durable learning storage 
 
   expect(s.released()).toBe(false)
   expect(
-    s.events.some(
-      ({ command }) =>
-        command[0] === process.execPath &&
-        command.includes("release"),
-    ),
+    s.events.some(({ command }) => command[0] === process.execPath && command.includes("release")),
   ).toBe(false)
 })
 
@@ -1715,7 +1756,12 @@ it("replans a failed application step under the same lease without replaying ear
       command.includes(`${s.config.name}/installer.lock`),
   )
   // Ownership is reverified before the release and before publishing shared inputs.
-  expect(installationLeases.map((command) => command[4])).toEqual(["acquire", "renew", "renew", "release"])
+  expect(installationLeases.map((command) => command[4])).toEqual([
+    "acquire",
+    "renew",
+    "renew",
+    "release",
+  ])
   expect(commands.indexOf(installationLeases[3]!)).toBeGreaterThan(releases[0]!)
   expect(installationLeases[3]).toContain("--lease-id")
   expect(s.secretValues.get("database-provisioned")).toBe(s.config.azure.resourceGroup)
@@ -1858,7 +1904,9 @@ it("records the release and frees the installation lease when final resource met
   )
 
   expect(s.released()).toBe(true)
-  expect(s.deploymentRecords()).toEqual([expect.objectContaining({ result: "succeeded", image: s.image })])
+  expect(s.deploymentRecords()).toEqual([
+    expect.objectContaining({ result: "succeeded", image: s.image }),
+  ])
   expect(installerLockReleases(s.events)).toHaveLength(1)
 })
 
@@ -1918,20 +1966,31 @@ async function withSignIn(s: Awaited<ReturnType<typeof scenario>>) {
   s.blobs.clear()
   const filename = join(installationWorkspace(s.config, s.directory), "installation.tfvars.json")
   const vault = `/subscriptions/${s.config.azure.subscriptionId}/resourceGroups/secrets/providers/Microsoft.KeyVault/vaults/service`
-  await writeFile(filename, JSON.stringify({
-    ...JSON.parse(await readFile(filename, "utf8")),
-    hub_application_origin: "https://test-hub.example.eastus2.azurecontainerapps.io",
-    runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1", HUB_LOCAL_SIGN_IN: "true" },
-    runtime_secret_references: {
-      HUB_AUTHENTICATION_ENCRYPTION_KEY: { key_vault_id: vault, secret_id: "https://service.vault.azure.net/secrets/authentication-encryption-key" },
-      HUB_BOOTSTRAP_SECRET: { key_vault_id: vault, secret_id: "https://service.vault.azure.net/secrets/bootstrap-secret" },
-    },
-  }), { mode: 0o600 })
+  await writeFile(
+    filename,
+    JSON.stringify({
+      ...JSON.parse(await readFile(filename, "utf8")),
+      hub_application_origin: "https://test-hub.example.eastus2.azurecontainerapps.io",
+      runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1", HUB_LOCAL_SIGN_IN: "true" },
+      runtime_secret_references: {
+        HUB_AUTHENTICATION_ENCRYPTION_KEY: {
+          key_vault_id: vault,
+          secret_id: "https://service.vault.azure.net/secrets/authentication-encryption-key",
+        },
+        HUB_BOOTSTRAP_SECRET: {
+          key_vault_id: vault,
+          secret_id: "https://service.vault.azure.net/secrets/bootstrap-secret",
+        },
+      },
+    }),
+    { mode: 0o600 },
+  )
   s.config.privatePreview = { reader: "on", inline: true, writerRepositoryIds: [] }
 }
 
 function previewStep(order: string[]) {
-  const note = "Private prototype service: https://reader.example.eastus2.azurecontainerapps.io (new tab and inline)."
+  const note =
+    "Private prototype service: https://reader.example.eastus2.azurecontainerapps.io (new tab and inline)."
   const finish = vi.fn(async () => {
     order.push("finish")
     return [note]
@@ -1941,7 +2000,10 @@ function previewStep(order: string[]) {
     return {
       inputs: {
         ...inputs,
-        runtime_environment_variables: { ...inputs.runtime_environment_variables, HUB_PRIVATE_PREVIEW_ENABLED: "true" },
+        runtime_environment_variables: {
+          ...inputs.runtime_environment_variables,
+          HUB_PRIVATE_PREVIEW_ENABLED: "true",
+        },
       },
       finish,
     }
@@ -1988,7 +2050,8 @@ it("does not finish the private prototype service when the release fails", async
 })
 
 function shareStep(order: string[]) {
-  const note = "Public sharing: new links use https://test-hub-share.example.eastus2.azurecontainerapps.io."
+  const note =
+    "Public sharing: new links use https://test-hub-share.example.eastus2.azurecontainerapps.io."
   const finish = vi.fn(async () => {
     order.push("share finish")
     return [note]
@@ -1998,7 +2061,10 @@ function shareStep(order: string[]) {
     return {
       inputs: {
         ...inputs,
-        runtime_environment_variables: { ...inputs.runtime_environment_variables, HUB_PUBLIC_SHARE_ENABLED: "true" },
+        runtime_environment_variables: {
+          ...inputs.runtime_environment_variables,
+          HUB_PUBLIC_SHARE_ENABLED: "true",
+        },
       },
       finish,
     }
@@ -2016,7 +2082,9 @@ it("releases Hub with both services' settings and finishes public sharing after 
   const run = vi.fn<RunCommand>(async (executable, args, options) => {
     if (executable === process.execPath) {
       order.push("release")
-      released = JSON.parse(await readFile(args[args.indexOf("--variables") + 1]!, "utf8")).runtime_environment_variables
+      released = JSON.parse(
+        await readFile(args[args.indexOf("--variables") + 1]!, "utf8"),
+      ).runtime_environment_variables
     }
     return s.run(executable, args, options)
   })
@@ -2025,7 +2093,10 @@ it("releases Hub with both services' settings and finishes public sharing after 
 
   // The existing service's cleanup runs first, so public sharing can never block it.
   expect(order).toEqual(["prepare", "share prepare", "release", "finish", "share finish"])
-  expect(released).toMatchObject({ HUB_PRIVATE_PREVIEW_ENABLED: "true", HUB_PUBLIC_SHARE_ENABLED: "true" })
+  expect(released).toMatchObject({
+    HUB_PRIVATE_PREVIEW_ENABLED: "true",
+    HUB_PUBLIC_SHARE_ENABLED: "true",
+  })
   expect(result.notes).toEqual(expect.arrayContaining([preview.note, share.note]))
 })
 
@@ -2052,28 +2123,37 @@ it("blocks a saved shared-site override for a Hub on a custom domain before appr
   const filename = join(installationWorkspace(s.config, s.directory), "installation.tfvars.json")
   const saved = JSON.parse(await readFile(filename, "utf8"))
   const vault = `/subscriptions/${s.config.azure.subscriptionId}/resourceGroups/secrets/providers/Microsoft.KeyVault/vaults/service`
-  const secret = (name: string) => ({ key_vault_id: vault, secret_id: `https://service.vault.azure.net/secrets/${name}` })
+  const secret = (name: string) => ({
+    key_vault_id: vault,
+    secret_id: `https://service.vault.azure.net/secrets/${name}`,
+  })
   // Complete GitHub sign-in, so only the override can block sharing.
-  await writeFile(filename, JSON.stringify({
-    ...saved,
-    hub_application_origin: "https://replica.coreai.design",
-    github_app_id: "123",
-    github_client_id: "Iv23synthetic",
-    github_app_installation_id: "456",
-    github_provider_revision: 1,
-    runtime_secret_references: {
-      ...saved.runtime_secret_references,
-      GITHUB_APP_PRIVATE_KEY_BASE64: secret("github-app-private-key"),
-      GITHUB_WEBHOOK_SECRET: secret("github-webhook-secret"),
-      GITHUB_CLIENT_SECRET: secret("github-client-secret"),
-    },
-  }), { mode: 0o600 })
+  await writeFile(
+    filename,
+    JSON.stringify({
+      ...saved,
+      hub_application_origin: "https://replica.coreai.design",
+      github_app_id: "123",
+      github_client_id: "Iv23synthetic",
+      github_app_installation_id: "456",
+      github_provider_revision: 1,
+      runtime_secret_references: {
+        ...saved.runtime_secret_references,
+        GITHUB_APP_PRIVATE_KEY_BASE64: secret("github-app-private-key"),
+        GITHUB_WEBHOOK_SECRET: secret("github-webhook-secret"),
+        GITHUB_CLIENT_SECRET: secret("github-client-secret"),
+      },
+    }),
+    { mode: 0o600 },
+  )
   delete s.config.privatePreview
   s.config.publicShare = { reader: "on", allowSharedSite: true }
   s.events.length = 0
   s.ui.confirm = vi.fn(async () => true)
 
-  await expect(installAzure(s.config, s)).rejects.toThrow(/^Public sharing blocked: .*shared-site override/)
+  await expect(installAzure(s.config, s)).rejects.toThrow(
+    /^Public sharing blocked: .*shared-site override/,
+  )
 
   expect(s.events.map(({ command }) => command.slice(0, 3))).toEqual([["az", "account", "show"]])
   expect(s.ui.confirm).not.toHaveBeenCalled()
@@ -2081,45 +2161,68 @@ it("blocks a saved shared-site override for a Hub on a custom domain before appr
 
 it.each([
   { record: "no private preview lease record", saved: false, renews: true, recoversFirst: true },
-  { record: "a record whose lease Azure no longer accepts", saved: true, renews: false, recoversFirst: true },
-  { record: "a record whose lease still holds the lock", saved: true, renews: true, recoversFirst: false },
-])("recovers the release lock before the private preview step only when it has $record", async ({ saved, renews, recoversFirst }) => {
-  const s = await scenario()
-  await installAzure(s.config, s)
-  const lease = randomUUID()
-  if (saved)
-    await (await leaseOwnership(
-      { config: s.config, directory: installationWorkspace(s.config, s.directory) },
-      "artifactstore", "releases", "deployment.lock", "private-preview",
-    )).save(lease)
-  const recover = vi.spyOn(recovery, "recoverLease")
-  const prepare = vi.spyOn(privatePreview, "preparePrivatePreview")
-  const run = vi.fn<RunCommand>(async (executable, args, options) => {
-    if (!renews && args.includes("renew") && args.includes(lease)) throw new CommandExecutionError("LeaseIdMismatch")
-    return s.run(executable, args, options)
-  })
+  {
+    record: "a record whose lease Azure no longer accepts",
+    saved: true,
+    renews: false,
+    recoversFirst: true,
+  },
+  {
+    record: "a record whose lease still holds the lock",
+    saved: true,
+    renews: true,
+    recoversFirst: false,
+  },
+])(
+  "recovers the release lock before the private preview step only when it has $record",
+  async ({ saved, renews, recoversFirst }) => {
+    const s = await scenario()
+    await installAzure(s.config, s)
+    const lease = randomUUID()
+    if (saved)
+      await (
+        await leaseOwnership(
+          { config: s.config, directory: installationWorkspace(s.config, s.directory) },
+          "artifactstore",
+          "releases",
+          "deployment.lock",
+          "private-preview",
+        )
+      ).save(lease)
+    const recover = vi.spyOn(recovery, "recoverLease")
+    const prepare = vi.spyOn(privatePreview, "preparePrivatePreview")
+    const run = vi.fn<RunCommand>(async (executable, args, options) => {
+      if (!renews && args.includes("renew") && args.includes(lease))
+        throw new CommandExecutionError("LeaseIdMismatch")
+      return s.run(executable, args, options)
+    })
 
-  await installAzure(s.config, { ...s, run })
+    await installAzure(s.config, { ...s, run })
 
-  const releaseRecoveries = recover.mock.calls
-    .map((call, index) => ({ call, order: recover.mock.invocationCallOrder[index]! }))
-    .filter(({ call }) => call.slice(1).join("/") === "artifactstore/releases/deployment.lock")
-  const beforePreview = releaseRecoveries.filter(({ order }) => order < prepare.mock.invocationCallOrder[0]!)
-  expect(beforePreview).toHaveLength(recoversFirst ? 1 : 0)
-  expect(releaseRecoveries.length).toBe(beforePreview.length + 1)
-})
+    const releaseRecoveries = recover.mock.calls
+      .map((call, index) => ({ call, order: recover.mock.invocationCallOrder[index]! }))
+      .filter(({ call }) => call.slice(1).join("/") === "artifactstore/releases/deployment.lock")
+    const beforePreview = releaseRecoveries.filter(
+      ({ order }) => order < prepare.mock.invocationCallOrder[0]!,
+    )
+    expect(beforePreview).toHaveLength(recoversFirst ? 1 : 0)
+    expect(releaseRecoveries.length).toBe(beforePreview.length + 1)
+  },
+)
 
 it("resumes an owned preview lease before recovering completed provisioning", async () => {
   const s = await scenario({ existing: true })
   await withSignIn(s)
   const lease = randomUUID()
-  await (await leaseOwnership(
-    { config: parseConfig(s.config), directory: installationWorkspace(s.config, s.directory) },
-    "artifactstore",
-    "releases",
-    "deployment.lock",
-    "private-preview",
-  )).save(lease)
+  await (
+    await leaseOwnership(
+      { config: parseConfig(s.config), directory: installationWorkspace(s.config, s.directory) },
+      "artifactstore",
+      "releases",
+      "deployment.lock",
+      "private-preview",
+    )
+  ).save(lease)
   const order: string[] = []
   previewStep(order)
   const recover = vi
@@ -2167,16 +2270,26 @@ it("publishes secret-free shared inputs, a deployment record, and the lock holde
     revision: 1,
     updatedBy: "operator@example.com",
     config: { name: s.config.name, azure: s.config.azure },
-    lastDeployment: { result: "succeeded", operator: "operator@example.com", sourceCommit: "a".repeat(40), image: s.image },
+    lastDeployment: {
+      result: "succeeded",
+      operator: "operator@example.com",
+      sourceCommit: "a".repeat(40),
+      image: s.image,
+    },
   })
   expect(shared.terraformInputs.release_record).toMatchObject({
     source_commit: "a".repeat(40),
     deployed_by: "operator@example.com",
   })
   expect(JSON.stringify(shared)).not.toContain(s.secretValues.get("postgres-admin-password"))
-  expect(s.deploymentRecords()).toEqual([expect.objectContaining({ result: "succeeded", image: s.image })])
+  expect(s.deploymentRecords()).toEqual([
+    expect.objectContaining({ result: "succeeded", image: s.image }),
+  ])
   const lock = [...s.blobs.entries()].find(([key]) => key.endsWith("/installer.lock"))
-  expect(lock?.[1].metadata).toMatchObject({ replica_operator: "operator@example.com", replica_activity: "deployment" })
+  expect(lock?.[1].metadata).toMatchObject({
+    replica_operator: "operator@example.com",
+    replica_activity: "deployment",
+  })
 })
 
 it("lets a second operator deploy from a clean machine using only the shared inputs", async () => {
@@ -2186,13 +2299,20 @@ it("lets a second operator deploy from a clean machine using only the shared inp
   directories.push(laptop)
   const run: RunCommand = async (executable, args, options) =>
     executable === "az" && args.slice(0, 2).join(" ") === "account show"
-      ? JSON.stringify({ id: s.config.azure.subscriptionId, tenantId: s.config.azure.tenantId, user: { name: "second@example.com" } })
+      ? JSON.stringify({
+          id: s.config.azure.subscriptionId,
+          tenantId: s.config.azure.tenantId,
+          user: { name: "second@example.com" },
+        })
       : s.run(executable, args, options)
   const azure = (...args: string[]) => run("az", args)
 
   const { config } = await pullSharedInputs(
     { azure, ui: s.ui },
-    { path: join(laptop, "installation.json"), target: { name: s.config.name, subscriptionId: s.config.azure.subscriptionId } },
+    {
+      path: join(laptop, "installation.json"),
+      target: { name: s.config.name, subscriptionId: s.config.azure.subscriptionId },
+    },
   )
   await installAzure(config, { ...s, run, directory: laptop })
 
@@ -2210,15 +2330,23 @@ it("stops before building when another operator deployed after this run loaded t
   s.events.length = 0
   const run: RunCommand = async (executable, args, options) => {
     if (args.slice(0, 4).join(" ") === "storage blob lease acquire")
-      for (const [key, blob] of s.blobs) if (key.endsWith("/installation.json")) blob.etag = '"someone-else"'
+      for (const [key, blob] of s.blobs)
+        if (key.endsWith("/installation.json")) blob.etag = '"someone-else"'
     return s.run(executable, args, options)
   }
 
-  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/changed after this run loaded them/)
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(
+    /changed after this run loaded them/,
+  )
 
-  expect(s.events.some(({ command }) => command[0] === "docker" || command.includes("apply"))).toBe(false)
+  expect(s.events.some(({ command }) => command[0] === "docker" || command.includes("apply"))).toBe(
+    false,
+  )
   expect(
-    s.events.some(({ command }) => command.includes("release") && command.some((part) => part.endsWith("/installer.lock"))),
+    s.events.some(
+      ({ command }) =>
+        command.includes("release") && command.some((part) => part.endsWith("/installer.lock")),
+    ),
   ).toBe(true)
 })
 
@@ -2230,7 +2358,9 @@ it("refuses to create an installation that already has shared inputs", async () 
   const confirm = vi.spyOn(s.ui, "confirm")
   s.events.length = 0
 
-  await expect(installAzure(s.config, { ...s, directory: laptop })).rejects.toThrow(/already has shared inputs/)
+  await expect(installAzure(s.config, { ...s, directory: laptop })).rejects.toThrow(
+    /already has shared inputs/,
+  )
 
   expect(confirm).not.toHaveBeenCalled()
   expect(cloudWrites(s.events)).toEqual([])
@@ -2243,7 +2373,9 @@ it("names missing operator access before approval or cloud changes", async () =>
   const confirm = vi.spyOn(s.ui, "confirm")
   s.events.length = 0
 
-  await expect(installAzure(s.config, s)).rejects.toThrow(/Key Vault Secrets Officer on .*getSecret/)
+  await expect(installAzure(s.config, s)).rejects.toThrow(
+    /Key Vault Secrets Officer on .*getSecret/,
+  )
 
   expect(confirm).not.toHaveBeenCalled()
   expect(cloudWrites(s.events)).toEqual([])
@@ -2254,11 +2386,14 @@ it("refuses an unattended deployment from a checkout that lacks the last deploye
   await installAzure(s.config, s)
   s.events.length = 0
   const run: RunCommand = async (executable, args, options) => {
-    if (executable === "git" && args[0] === "merge-base") throw new CommandExecutionError("not an ancestor", false, 1)
+    if (executable === "git" && args[0] === "merge-base")
+      throw new CommandExecutionError("not an ancestor", false, 1)
     return s.run(executable, args, options)
   }
 
-  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/does not contain the last deployed commit/)
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(
+    /does not contain the last deployed commit/,
+  )
 
   expect(cloudWrites(s.events)).toEqual([])
 })
@@ -2276,12 +2411,18 @@ it("deploys and publishes this machine's edits made on top of the current shared
   const s = await scenario()
   await installAzure(s.config, s)
   const filename = join(installationWorkspace(s.config, s.directory), "installation.tfvars.json")
-  await writeFile(filename, JSON.stringify({ ...JSON.parse(await readFile(filename, "utf8")), backup_retention_days: 21 }), { mode: 0o600 })
+  await writeFile(
+    filename,
+    JSON.stringify({ ...JSON.parse(await readFile(filename, "utf8")), backup_retention_days: 21 }),
+    { mode: 0o600 },
+  )
   const confirm = vi.spyOn(s.ui, "confirm")
 
   await installAzure(s.config, s)
 
-  expect(confirm.mock.calls[0]![0]).toMatch(/changed these shared settings on top of shared revision 1: Terraform input backup_retention_days/)
+  expect(confirm.mock.calls[0]![0]).toMatch(
+    /changed these shared settings on top of shared revision 1: Terraform input backup_retention_days/,
+  )
   expect(s.shared()).toMatchObject({ revision: 2, terraformInputs: { backup_retention_days: 21 } })
 })
 
@@ -2298,7 +2439,10 @@ it("retries after a failed release without treating regenerated inputs as confli
   }
   await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/Release failed/)
   const failedRecord = JSON.parse(
-    await readFile(join(installationWorkspace(s.config, s.directory), "installation.tfvars.json"), "utf8"),
+    await readFile(
+      join(installationWorkspace(s.config, s.directory), "installation.tfvars.json"),
+      "utf8",
+    ),
   ).release_record
   expect(failedRecord).not.toEqual(s.shared()!.terraformInputs.release_record)
   // The failed run retained its own leases; a later run from this machine resumes them.
@@ -2307,7 +2451,12 @@ it("retries after a failed release without treating regenerated inputs as confli
   await installAzure(s.config, { ...s, run })
 
   expect(s.shared()!.revision).toBe(2)
-  expect(s.deploymentRecords().map(({ result }) => result).sort()).toEqual(["failed", "succeeded", "succeeded"])
+  expect(
+    s
+      .deploymentRecords()
+      .map(({ result }) => result)
+      .sort(),
+  ).toEqual(["failed", "succeeded", "succeeded"])
 })
 
 it("stops under the lease when shared inputs that were unreadable before the review exist", async () => {
@@ -2316,16 +2465,24 @@ it("stops under the lease when shared inputs that were unreadable before the rev
   s.events.length = 0
   let denied = true
   const run: RunCommand = async (executable, args, options) => {
-    if (denied && args.slice(0, 3).join(" ") === "storage blob exists" && args.some((part) => part.endsWith("/installation.json"))) {
+    if (
+      denied &&
+      args.slice(0, 3).join(" ") === "storage blob exists" &&
+      args.some((part) => part.endsWith("/installation.json"))
+    ) {
       denied = false
       throw new CommandExecutionError("AuthorizationPermissionMismatch", false, 1)
     }
     return s.run(executable, args, options)
   }
 
-  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/could not be read before the review/)
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(
+    /could not be read before the review/,
+  )
 
-  expect(s.events.some(({ command }) => command[0] === "docker" || command.includes("apply"))).toBe(false)
+  expect(s.events.some(({ command }) => command[0] === "docker" || command.includes("apply"))).toBe(
+    false,
+  )
 })
 
 it("refuses an unattended deployment when the last deployed commit is missing from this checkout's history", async () => {
@@ -2333,11 +2490,14 @@ it("refuses an unattended deployment when the last deployed commit is missing fr
   await installAzure(s.config, s)
   s.events.length = 0
   const run: RunCommand = async (executable, args, options) => {
-    if (executable === "git" && args[0] === "cat-file") throw new CommandExecutionError("missing object", false, 128)
+    if (executable === "git" && args[0] === "cat-file")
+      throw new CommandExecutionError("missing object", false, 128)
     return s.run(executable, args, options)
   }
 
-  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(/rollback cannot be ruled out/)
+  await expect(installAzure(s.config, { ...s, run })).rejects.toThrow(
+    /rollback cannot be ruled out/,
+  )
 
   expect(cloudWrites(s.events)).toEqual([])
 })
@@ -2345,12 +2505,20 @@ it("refuses an unattended deployment when the last deployed commit is missing fr
 it("refuses an unattended deployment after a deployment that included uncommitted changes", async () => {
   const s = await scenario()
   const dirty: RunCommand = async (executable, args, options) =>
-    executable === "git" && args[0] === "status" ? " M hub/server/index.ts" : s.run(executable, args, options)
+    executable === "git" && args[0] === "status"
+      ? " M hub/server/index.ts"
+      : s.run(executable, args, options)
   // Only an interactive run can publish uncommitted changes.
-  await installAzure(s.config, { ...s, run: dirty, ui: { ...s.ui, select: vi.fn(async () => "retry") } })
+  await installAzure(s.config, {
+    ...s,
+    run: dirty,
+    ui: { ...s.ui, select: vi.fn(async () => "retry") },
+  })
   s.events.length = 0
 
-  await expect(installAzure(s.config, s)).rejects.toThrow(/included uncommitted changes.*can't rule out a rollback/s)
+  await expect(installAzure(s.config, s)).rejects.toThrow(
+    /included uncommitted changes.*can't rule out a rollback/s,
+  )
 
   expect(cloudWrites(s.events)).toEqual([])
 })
@@ -2377,7 +2545,9 @@ it("stops when another operator changed a configuration choice after this machin
   shared.etag = '"someone-else"'
   s.events.length = 0
 
-  await expect(installAzure(s.config, s)).rejects.toThrow(/differ from the shared inputs.*configuration publicShare/s)
+  await expect(installAzure(s.config, s)).rejects.toThrow(
+    /differ from the shared inputs.*configuration publicShare/s,
+  )
 
   expect(cloudWrites(s.events)).toEqual([])
 })
@@ -2398,7 +2568,12 @@ it("records, shares and unlocks a successful release when reading its outputs ke
   let released = false
   const run = releasingImage(s, image, async (executable, args, options) => {
     if (executable === process.execPath) released = true
-    if (released && executable === "terraform" && args[0]!.endsWith("/azure") && args[1] === "output")
+    if (
+      released &&
+      executable === "terraform" &&
+      args[0]!.endsWith("/azure") &&
+      args[1] === "output"
+    )
       throw new CommandExecutionError(
         "Read Terraform outputs failed (exit code 1).",
         false,
@@ -2414,24 +2589,41 @@ it("records, shares and unlocks a successful release when reading its outputs ke
     /released with image .*b{64}\. The deployment was recorded, the installation lock was released, and its shared inputs were published\. Verifying the release afterwards failed/,
   )
   // The CLI prints a failed command's private diagnostics below its error.
-  expect(((await failure.catch((error: unknown) => error)) as CommandExecutionError).details()).toContain(": EOF")
+  expect(
+    ((await failure.catch((error: unknown) => error)) as CommandExecutionError).details(),
+  ).toContain(": EOF")
 
-  expect(s.deploymentRecords()).toContainEqual(expect.objectContaining({ result: "succeeded", image }))
-  expect(s.shared()).toMatchObject({ revision: 2, terraformInputs: { image }, lastDeployment: { image } })
+  expect(s.deploymentRecords()).toContainEqual(
+    expect.objectContaining({ result: "succeeded", image }),
+  )
+  expect(s.shared()).toMatchObject({
+    revision: 2,
+    terraformInputs: { image },
+    lastDeployment: { image },
+  })
   expect(installerLockReleases(s.events)).toHaveLength(1)
-  await expect(installAzure(s.config, { ...s, run: releasingImage(s, image) })).resolves.toMatchObject({ image })
+  await expect(
+    installAzure(s.config, { ...s, run: releasingImage(s, image) }),
+  ).resolves.toMatchObject({ image })
 })
 
 it("does not repeat malformed Terraform output when verification after a release fails", async () => {
   const s = await scenario({ existing: true })
   const run: RunCommand = async (executable, args, options) => {
     const result = await s.run(executable, args, options)
-    if (s.released() && executable === "terraform" && args[0]!.endsWith("/azure") && args[1] === "output")
+    if (
+      s.released() &&
+      executable === "terraform" &&
+      args[0]!.endsWith("/azure") &&
+      args[1] === "output"
+    )
       return '{"url": private-fragment}'
     return result
   }
 
-  const failure = (await installAzure(s.config, { ...s, run }).catch((error: unknown) => error)) as Error
+  const failure = (await installAzure(s.config, { ...s, run }).catch(
+    (error: unknown) => error,
+  )) as Error
 
   expect(failure.message).toMatch(/Terraform returned invalid output; it was not printed/)
   expect(failure.message).not.toContain("private-fr")

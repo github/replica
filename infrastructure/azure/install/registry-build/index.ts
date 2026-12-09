@@ -19,15 +19,30 @@ const taskFile = ".replica-image-task.yaml"
 // this runs a task that enables it. Starts the run without waiting, polls it with short separate reads, then reads the
 // digest by the run's unique tag.
 export async function buildInRegistry(
-  { azure, run, config, ui, signal }: Pick<AzureInstallation, "azure" | "run" | "config" | "ui" | "signal">,
+  {
+    azure,
+    run,
+    config,
+    ui,
+    signal,
+  }: Pick<AzureInstallation, "azure" | "run" | "config" | "ui" | "signal">,
   {
     registry,
     loginServer,
     tag,
     directory,
     npmRegistry,
-  }: { registry: string; loginServer: string; tag: string; directory: string; npmRegistry?: string },
-  { pollDelays = [5_000, 10_000, 15_000], timeout = 4_200_000 }: { pollDelays?: readonly number[]; timeout?: number } = {},
+  }: {
+    registry: string
+    loginServer: string
+    tag: string
+    directory: string
+    npmRegistry?: string
+  },
+  {
+    pollDelays = [5_000, 10_000, 15_000],
+    timeout = 4_200_000,
+  }: { pollDelays?: readonly number[]; timeout?: number } = {},
 ): Promise<string> {
   const image = `${loginServer}/replica-hub:${tag}`
   const build = [
@@ -49,21 +64,41 @@ export async function buildInRegistry(
   await run(
     "az",
     [
-      "acr", "run", "--registry", registry, "--file", taskFile, "--platform", "linux/amd64", "--timeout", "3600",
-      "--no-wait", directory, "--subscription", config.azure.subscriptionId, "--output", "json",
+      "acr",
+      "run",
+      "--registry",
+      registry,
+      "--file",
+      taskFile,
+      "--platform",
+      "linux/amd64",
+      "--timeout",
+      "3600",
+      "--no-wait",
+      directory,
+      "--subscription",
+      config.azure.subscriptionId,
+      "--output",
+      "json",
     ],
     { onStderr: (text) => (reported = text), ...(signal && { signal }) },
   )
   const runId = /Queued a run with ID: ([a-z0-9]{1,50})\b/i.exec(reported)?.[1]
   if (!runId)
-    throw new Error("Azure queued the Hub image build without reporting its ID. Check recent runs with az acr task list-runs, then run Update again.")
-  ui.status(`Building the Hub image in Azure (run ${runId}); checking its progress every few seconds.`)
+    throw new Error(
+      "Azure queued the Hub image build without reporting its ID. Check recent runs with az acr task list-runs, then run Update again.",
+    )
+  ui.status(
+    `Building the Hub image in Azure (run ${runId}); checking its progress every few seconds.`,
+  )
   const deadline = performance.now() + timeout
   for (let poll = 0; performance.now() < deadline; poll++) {
     await delay(pollDelays[Math.min(poll, pollDelays.length - 1)]!, undefined, signal && { signal })
     let status: unknown
     try {
-      const run: unknown = JSON.parse(await azure("acr", "task", "show-run", "--registry", registry, "--run-id", runId))
+      const run: unknown = JSON.parse(
+        await azure("acr", "task", "show-run", "--registry", registry, "--run-id", runId),
+      )
       status = typeof run === "object" && run !== null && "status" in run ? run.status : undefined
     } catch (error) {
       // The run keeps going in Azure, so a dropped status read is only skipped.
@@ -75,7 +110,17 @@ export async function buildInRegistry(
       let digest: unknown
       try {
         digest = JSON.parse(
-          await azure("acr", "repository", "show", "--name", registry, "--image", `replica-hub:${tag}`, "--query", "digest"),
+          await azure(
+            "acr",
+            "repository",
+            "show",
+            "--name",
+            registry,
+            "--image",
+            `replica-hub:${tag}`,
+            "--query",
+            "digest",
+          ),
         )
       } catch (error) {
         // The image is already published, so a dropped read is repeated rather than building again.

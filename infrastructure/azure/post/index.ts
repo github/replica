@@ -279,7 +279,7 @@ export async function postSetupAzure(
             ]
           : action === "learning"
             ? ["REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"]
-          : []
+            : []
     const deploymentSettings = [
       "NODE_ENV",
       "RUNTIME_MODE",
@@ -324,9 +324,16 @@ export async function postSetupAzure(
     await checkConfig()
     const strict = { ...context, ui: { ...ui, select: undefined } }
     locks.push(
-      await acquireLease(strict, names.stateAccount, "terraform", `${config.name}/installer.lock`, false, {
-        activity: "post-setup",
-      }),
+      await acquireLease(
+        strict,
+        names.stateAccount,
+        "terraform",
+        `${config.name}/installer.lock`,
+        false,
+        {
+          activity: "post-setup",
+        },
+      ),
     )
     locks.push(
       await acquireLease(
@@ -649,9 +656,12 @@ export async function postSetupAzure(
           : action === "sign-in"
             ? "Setup access is available. GitHub sign-in remains dependent on the configured App credentials."
             : "Learning consent was saved. Connect or reconnect Copilot to record the administrator's consent; reconnect while the setting is off to clear it."
-    const setupUrl = action === "restart" ? publicOrigin
-      : action === "learning" ? `${publicOrigin}/settings/copilot`
-      : `${publicOrigin}/settings/github/setup`
+    const setupUrl =
+      action === "restart"
+        ? publicOrigin
+        : action === "learning"
+          ? `${publicOrigin}/settings/copilot`
+          : `${publicOrigin}/settings/github/setup`
     return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${setupUrl}\n${result}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}${shared ? `\n${shared}` : ""}`
   } catch (error) {
     if (changesStarted) {

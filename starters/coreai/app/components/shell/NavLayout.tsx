@@ -1,19 +1,19 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import clsx from 'clsx';
-import styles from './NavLayout.module.css';
-import type { JSX, PropsWithChildren } from 'react';
-import { Outlet, useLocation } from 'react-router';
-import { TopNav } from './nav/TopNav';
-import { LeftNav } from './nav/LeftNav';
+import clsx from "clsx"
+import styles from "./NavLayout.module.css"
+import type { JSX, PropsWithChildren } from "react"
+import { Outlet, useLocation } from "react-router"
+import { TopNav } from "./nav/TopNav"
+import { LeftNav } from "./nav/LeftNav"
 
 function NavLayoutContent({ children }: PropsWithChildren): JSX.Element {
-  const location = useLocation();
+  const location = useLocation()
   // Add data attribute for route-specific styling (case-insensitive)
-  const isDiscoverPage = /\/discover(?:\/|$)/i.test(location.pathname);
-  const isHomePage = location.pathname === '/';
-  const isDocsPage = /\/docs(?:\/|$)/i.test(location.pathname);
+  const isDiscoverPage = /\/discover(?:\/|$)/i.test(location.pathname)
+  const isHomePage = location.pathname === "/"
+  const isDocsPage = /\/docs(?:\/|$)/i.test(location.pathname)
 
   // const showRightPanel = rightPanelContext.rightPanelId !== null;
 
@@ -41,7 +41,7 @@ function NavLayoutContent({ children }: PropsWithChildren): JSX.Element {
       </div>
       {/* {showFooter ? <Footer /> : null} */}
     </div>
-  );
+  )
 }
 
 export default function NavLayout(): JSX.Element {
@@ -49,7 +49,7 @@ export default function NavLayout(): JSX.Element {
     <NavLayoutContent>
       <Outlet />
     </NavLayoutContent>
-  );
+  )
 }
 
 // export function ErrorBoundary({ error }: IShellErrorProps): JSX.Element {

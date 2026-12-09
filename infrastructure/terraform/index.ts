@@ -105,11 +105,15 @@ export function terraformModule({
     if (!blob) return false
     for (let attempt = 0; ; attempt++) {
       try {
-        await run("az", releaseLeaseArgs(blob, id, env.ARM_SUBSCRIPTION_ID), { recoverable: true, ...(signal && { signal }) })
+        await run("az", releaseLeaseArgs(blob, id, env.ARM_SUBSCRIPTION_ID), {
+          recoverable: true,
+          ...(signal && { signal }),
+        })
         return true
       } catch (error) {
         if (leaseAlreadyReleased(error)) return true
-        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientFailure(error)) return false
+        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientFailure(error))
+          return false
         await delay(lockRetryDelays[attempt]!, undefined, signal && { signal })
       }
     }
@@ -119,7 +123,8 @@ export function terraformModule({
       try {
         return await command(args)
       } catch (error) {
-        const own = attempt < lockRetryDelays.length && !signal?.aborted ? ownLockLeft(error) : undefined
+        const own =
+          attempt < lockRetryDelays.length && !signal?.aborted ? ownLockLeft(error) : undefined
         if (own && (await releaseOwnLock(own))) {
           // Only the lock release failed: an apply finished and saved state, and a plan can simply run again.
           ui.status(
@@ -132,7 +137,8 @@ export function terraformModule({
           }
           continue
         }
-        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientLockFailure(error)) throw error
+        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientLockFailure(error))
+          throw error
         const wait = lockRetryDelays[attempt]!
         ui.status(
           `Terraform could not take the state lock because the connection to state storage failed; nothing was ${args[0] === "apply" ? "applied" : "planned"}. Retrying in ${wait / 1_000}s (retry ${attempt + 1} of ${lockRetryDelays.length}).`,
