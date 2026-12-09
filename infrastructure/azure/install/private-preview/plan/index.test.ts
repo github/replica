@@ -26,14 +26,52 @@ function change(address: string, actions: string[], extra: Record<string, unknow
 const plan = (...resource_changes: unknown[]) => ({ resource_changes })
 
 describe("validatePrivatePreviewPlan", () => {
-  it("accepts replacing an earlier unconditioned reader grant with the listing-denied grant", () => {
-    const replacement = {
-      ...change(grant, ["delete", "create"], { before: reader("", ""), after: conditioned }),
-      previous_address: "azurerm_role_assignment.reader_artifacts",
-    }
+  it.each([
+    ["replacing", ["delete", "create"]],
+    ["updating in place", ["update"]],
+  ])(
+    "accepts %s an earlier unconditioned reader grant with the listing-denied grant",
+    (_, actions) => {
+      const replacement = {
+        ...change(grant, actions, { before: reader("", ""), after: conditioned }),
+        previous_address: "azurerm_role_assignment.reader_artifacts",
+      }
 
-    expect(() => validatePrivatePreviewPlan(plan(replacement))).not.toThrow()
-    expect(allowedPreviewDeletion(replacement)).toBe(true)
+      expect(() => validatePrivatePreviewPlan(plan(replacement))).not.toThrow()
+      expect(allowedPreviewDeletion(replacement)).toBe(true)
+    },
+  )
+
+  it.each([
+    [
+      "changing the reader grant to another condition",
+      grant,
+      {
+        before: reader(null, null),
+        after: reader(
+          "@Resource[Microsoft.Storage/storageAccounts/blobServices/containers:name] StringEquals 'other'",
+          "2.0",
+        ),
+      },
+    ],
+    [
+      "removing the reader grant's condition",
+      grant,
+      { before: conditioned, after: reader(null, null) },
+    ],
+    [
+      "conditioning another grant",
+      "azurerm_role_assignment.writer[0]",
+      {
+        before: reader(null, null),
+        after: conditioned,
+      },
+    ],
+  ])("blocks an update %s", (_, address, values) => {
+    const update = change(address, ["update"], values)
+
+    expect(() => validatePrivatePreviewPlan(plan(update))).toThrow(/blocked/)
+    expect(allowedPreviewDeletion(update)).toBe(false)
   })
 
   it.each([

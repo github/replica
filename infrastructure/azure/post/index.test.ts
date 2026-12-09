@@ -195,23 +195,31 @@ async function scenario() {
           resource_group: config.azure.resourceGroup,
           storage_account: "samplehubhub",
         })
-      if (args[1] === "show" && !args[3])
+      if (args[1] === "state" && args[2] === "pull")
         return JSON.stringify({
-          values: {
-            root_module: {
-              resources: [
-                { address: "azurerm_container_app.hub[0]", values: appValues(state.environment) },
-                {
-                  address: "azurerm_user_assigned_identity.hub",
-                  values: { principal_id: principalId },
-                },
-                {
-                  address: "azurerm_postgresql_flexible_server.database",
-                  values: { administrator_password: "synthetic-existing-database-password" },
-                },
+          version: 4,
+          resources: [
+            {
+              mode: "managed",
+              type: "azurerm_container_app",
+              name: "hub",
+              instances: [{ index_key: 0, attributes: appValues(state.environment) }],
+            },
+            {
+              mode: "managed",
+              type: "azurerm_user_assigned_identity",
+              name: "hub",
+              instances: [{ attributes: { principal_id: principalId } }],
+            },
+            {
+              mode: "managed",
+              type: "azurerm_postgresql_flexible_server",
+              name: "database",
+              instances: [
+                { attributes: { administrator_password: "synthetic-existing-database-password" } },
               ],
             },
-          },
+          ],
         })
       if (args[1] === "plan") {
         const desired = JSON.parse(await readFile(inputsPath, "utf8")) as PostInputs
@@ -1978,7 +1986,8 @@ it.each([
     expect(
       test.run.mock.calls.some(
         ([executable, args]) =>
-          (executable === "terraform" && ["import", "state"].includes(args[1]!)) ||
+          (executable === "terraform" &&
+            (args[1] === "import" || (args[1] === "state" && args[2] !== "pull"))) ||
           (executable === "az" && args[0] === "role" && ["create", "delete"].includes(args[2]!)),
       ),
     ).toBe(false)

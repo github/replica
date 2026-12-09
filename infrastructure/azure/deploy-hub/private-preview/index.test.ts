@@ -62,6 +62,13 @@ const update = (address: string, before: unknown, after: unknown) => ({
   change: { actions: ["update"], before, after },
 })
 
+const managed = (type: string, name: string, attributes: unknown, index_key?: number) => ({
+  mode: "managed",
+  type,
+  name,
+  instances: [{ ...(index_key !== undefined && { index_key }), schema_version: 0, attributes }],
+})
+
 function scenario({
   hub = playingHub as Record<string, string>,
   hubSecret = secretUrl as string | null,
@@ -104,34 +111,31 @@ function scenario({
     }),
     { mode: 0o600 },
   )
+  const resources = [
+    ...[
+      "azurerm_resource_group",
+      "azurerm_user_assigned_identity",
+      "azurerm_storage_container",
+    ].map((type) => managed(type, "reader", {})),
+    ...(reader
+      ? [managed("azurerm_container_app", "reader", reader, precount ? undefined : 0)]
+      : []),
+    managed(
+      "azurerm_container_app_custom_domain",
+      "reader",
+      { name: "preview.replica.coreai.design" },
+      0,
+    ),
+    managed("azurerm_role_assignment", "writer", { principal_id: writerPrincipal }, 0),
+  ]
   const savedState = JSON.stringify({
     version: 4,
     terraform_version: "1.13.0",
     serial: 7,
     lineage,
     outputs: {},
-    resources: [],
+    resources,
   })
-  const resources = [
-    ...[
-      "azurerm_resource_group.reader",
-      "azurerm_user_assigned_identity.reader",
-      "azurerm_storage_container.reader",
-    ].map((address) => ({ address, values: {} })),
-    ...(reader
-      ? [
-          {
-            address: precount ? "azurerm_container_app.reader" : "azurerm_container_app.reader[0]",
-            values: reader,
-          },
-        ]
-      : []),
-    {
-      address: "azurerm_container_app_custom_domain.reader[0]",
-      values: { name: "preview.replica.coreai.design" },
-    },
-    { address: "azurerm_role_assignment.writer[0]", values: { principal_id: writerPrincipal } },
-  ]
   const imageOnly = reader
     ? {
         resource_changes: [
@@ -182,14 +186,12 @@ function scenario({
       if (operation === "init") return ""
       if (operation === "state" && rest[0] === "pull")
         return JSON.stringify({ ...JSON.parse(savedState), lineage: openedLineage })
-      if (operation === "show" && rest.length === 1)
-        return JSON.stringify({ format_version: "1.0", values: { root_module: { resources } } })
       if (operation === "plan") {
         const file = rest.find((arg) => arg.startsWith("-var-file="))!.slice("-var-file=".length)
         planVariables.push(JSON.parse(readFileSync(file, "utf8")))
         return ""
       }
-      if (operation === "show") return JSON.stringify(plan ?? imageOnly)
+      if (operation === "show" && rest.length === 2) return JSON.stringify(plan ?? imageOnly)
       if (operation === "apply") {
         if (applyFails) throw new Error("terraform apply failed")
         return ""

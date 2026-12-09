@@ -1026,6 +1026,47 @@ describe("Terraform module", () => {
     ]
     const allowDeletion = ({ address }: { address: string }) =>
       reviewed.some((change) => change.address === address)
+    const removedCondition = {
+      address: "azurerm_role_assignment.artifacts",
+      type: "azurerm_role_assignment",
+      change: {
+        actions: ["update"],
+        before: {
+          scope: "scope",
+          principal_id: "principal",
+          condition: "administrator condition",
+          condition_version: "2.0",
+        },
+        after: {
+          scope: "scope",
+          principal_id: "principal",
+          condition: null,
+          condition_version: null,
+        },
+      },
+    }
+
+    it("blocks an in-place update that removes a role assignment's access condition unless the caller approved it", async () => {
+      const blocked = await scenario({ preapproved: true, resourceChanges: [removedCondition] })
+      blocked.ui.notice = vi.fn()
+
+      const error = (await blocked.module.apply("installation.tfvars").then(
+        () => undefined,
+        (error: unknown) => error,
+      )) as Error
+
+      expect(error.message).toContain("update azurerm_role_assignment.artifacts")
+      expect(blocked.ui.notice).toHaveBeenCalledWith("error", error.message)
+      expect(blocked.events).not.toContain("apply")
+
+      const approved = await scenario({
+        preapproved: true,
+        resourceChanges: [removedCondition],
+        allowDeletion: ({ address }) => address === removedCondition.address,
+      })
+      await approved.module.apply("installation.tfvars")
+      expect(approved.events).toContain("apply")
+    })
 
     it("applies deletions and replacements the caller approved", async () => {
       const test = await scenario({ preapproved: true, resourceChanges: reviewed, allowDeletion })
@@ -1054,6 +1095,42 @@ describe("Terraform module", () => {
       expect(error.message).not.toContain("azurerm_container_app.reader[0]")
       expect(test.events).not.toContain("apply")
     })
+  })
+
+  it("reads the state snapshot from saved state, keeping attributes the installed provider no longer defines", async () => {
+    const test = await scenario()
+    const registry = { name: "sampleregistry", trust_policy_enabled: false }
+    const run = test.run.getMockImplementation()!
+    test.run.mockImplementation(async (executable, args, options) =>
+      args[1] === "state" && args[2] === "pull"
+        ? JSON.stringify({
+            version: 4,
+            serial: 3,
+            lineage: "11111111-1111-4111-8111-111111111111",
+            outputs: {},
+            resources: [
+              {
+                mode: "managed",
+                type: "azurerm_container_registry",
+                name: "foundation",
+                instances: [{ schema_version: 2, attributes: registry }],
+              },
+            ],
+          })
+        : run(executable, args, options),
+    )
+
+    const snapshot = await test.module.stateSnapshot<{
+      values?: { root_module: { resources?: { address: string; values: unknown }[] } }
+    }>()
+
+    expect(snapshot.values?.root_module.resources).toEqual([
+      expect.objectContaining({
+        address: "azurerm_container_registry.foundation",
+        values: registry,
+      }),
+    ])
+    expect(test.run.mock.calls.map(([, args]) => args.slice(1))).toEqual([["state", "pull"]])
   })
 
   it("blocks a create that conflicts with a differently conditioned grant even when the lookup is optional", async () => {

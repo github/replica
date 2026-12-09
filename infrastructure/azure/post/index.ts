@@ -9,6 +9,7 @@ import { promptForRecovery } from "../../installer/prompt-for-recovery/index.ts"
 import { describeCommand } from "../../installer/command/describe/index.ts"
 import type { PostSetupAction, RunCommand, WizardUI } from "../../installer/types.ts"
 import { terraformModule } from "../../terraform/index.ts"
+import { snapshotFromState } from "../../terraform/state-snapshot/index.ts"
 import { existingRoleAssignment } from "../install/existing-role-assignment/index.ts"
 import { acquireLease } from "../install/lease/index.ts"
 import { readInstallationInputs } from "../install/inputs/index.ts"
@@ -551,15 +552,13 @@ export async function postSetupAzure(
         throw new Error(
           "Terraform backend does not describe this deployed Hub. No configuration apply was started.",
         )
-      const state = JSON.parse(
-        await execute("terraform", [`-chdir=${moduleDirectory}`, "show", "-json"], {
-          env: { ...env, TF_DATA_DIR: dataDirectory },
-        }),
-      ) as {
-        values?: {
-          root_module?: { resources?: { address?: string; values?: Record<string, unknown> }[] }
-        }
-      }
+      const state = snapshotFromState(
+        JSON.parse(
+          await execute("terraform", [`-chdir=${moduleDirectory}`, "state", "pull"], {
+            env: { ...env, TF_DATA_DIR: dataDirectory },
+          }),
+        ),
+      )
       const resources = state.values?.root_module?.resources
       const database = resources?.find(
         (resource) => resource.address === "azurerm_postgresql_flexible_server.database",

@@ -17,6 +17,7 @@ import {
   releaseLeaseArgs,
   stateBlob,
 } from "../../installer/command/own-lock-left/index.ts"
+import { changesAccessCondition } from "../../terraform/access-condition/index.ts"
 import { stopHub } from "../stop-hub/index.ts"
 import { keptSettingsChanged } from "./kept-settings/index.ts"
 import type { ContainerApp, DeploymentPlan, Installation, JobExecution, Revision } from "./types.ts"
@@ -298,6 +299,11 @@ export async function deployHub(
     if (planned.resource_changes?.some(({ change }) => change.actions.includes("delete"))) {
       throw new Error(
         "Release plans cannot delete or replace resources. Review recovery separately.",
+      )
+    }
+    if (planned.resource_changes?.some(changesAccessCondition)) {
+      throw new Error(
+        "Release plans cannot change a role assignment's access condition. Review the grant separately.",
       )
     }
     if (planned.variables.subscription_id?.value !== subscription) {

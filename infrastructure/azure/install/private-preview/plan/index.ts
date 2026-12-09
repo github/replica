@@ -38,7 +38,8 @@ const sameText = (left: unknown, right: unknown) =>
   typeof right === "string" &&
   left.toLowerCase() === right.toLowerCase()
 
-// The one replacement allowed: an earlier unconditioned reader grant becomes listing-denied.
+// The one grant change allowed: an earlier unconditioned reader grant becomes listing-denied. azurerm 5 updates the
+// condition in place; earlier providers replaced the grant.
 function replacesUnconditionedGrant(address: string, change: Record<string, unknown>) {
   const { before, after } = change
   return (
@@ -95,11 +96,12 @@ function allowedAction(address: string, actions: string, change: Record<string, 
     actions === "no-op" ||
     (actions === "update" && updatable.has(address)) ||
     (actions === "delete" && optional.has(address)) ||
-    (actions === "delete/create" && replacesUnconditionedGrant(address, change))
+    ((actions === "update" || actions === "delete/create") &&
+      replacesUnconditionedGrant(address, change))
   )
 }
 
-// Terraform's generic guard blocks every deletion; these are the reviewed exceptions.
+// Terraform's generic guard blocks every deletion and access-condition change; these are the reviewed exceptions.
 export function allowedPreviewDeletion({
   address,
   change,
@@ -108,6 +110,7 @@ export function allowedPreviewDeletion({
   change: { actions: string[] }
 }) {
   const actions = change.actions.join("/")
+  if (actions === "update") return replacesUnconditionedGrant(address, change)
   return (
     (actions === "delete" || actions === "delete/create") && allowedAction(address, actions, change)
   )

@@ -16,6 +16,8 @@ import {
 import { promptForRecovery } from "../installer/prompt-for-recovery/index.ts"
 import { privateDirectory } from "../installer/private-files/index.ts"
 import { applyOutcomes, type ApplyOutcome } from "./apply-outcomes/index.ts"
+import { changesAccessCondition } from "./access-condition/index.ts"
+import { snapshotFromState } from "./state-snapshot/index.ts"
 
 export type PlannedCreate = { address: string; type?: string; after?: unknown }
 
@@ -85,8 +87,12 @@ export function terraformModule({
   // Read-only lookup of an existing cloud resource that a create-only change would duplicate.
   findUntracked?(change: PlannedCreate): Promise<string | undefined>
   requireUntrackedCheck?: boolean
-  // Reviewed exceptions to the deletion and replacement guard; validatePlan must also accept them.
-  allowDeletion?(change: { address: string; change: { actions: string[] } }): boolean
+  // Reviewed exceptions to the guard against deletions, replacements and access-condition changes;
+  // validatePlan must also accept them.
+  allowDeletion?(change: {
+    address: string
+    change: { actions: string[]; before?: unknown; after?: unknown }
+  }): boolean
 }) {
   const command = (args: string[]) => {
     signal?.throwIfAborted()
@@ -192,7 +198,7 @@ export function terraformModule({
       return JSON.parse(await command(["state", "pull"]))
     },
     async stateSnapshot<T>(): Promise<T> {
-      return JSON.parse(await command(["show", "-json"])) as T
+      return snapshotFromState(JSON.parse(await command(["state", "pull"]))) as T
     },
     async output<T>(name: string): Promise<T> {
       return JSON.parse(await command(["output", "-json", name])) as T
@@ -293,6 +299,7 @@ export function terraformModule({
               change: {
                 actions: string[]
                 replace_paths?: (string | number)[][]
+                before?: unknown
                 after?: unknown
               }
             }[]
@@ -302,14 +309,16 @@ export function terraformModule({
             change.actions.some((action) => action !== "no-op" && action !== "read"),
           )
           const destructive = changes.filter(
-            (change) => change.change.actions.includes("delete") && !allowDeletion?.(change),
+            (change) =>
+              (change.change.actions.includes("delete") || changesAccessCondition(change)) &&
+              !allowDeletion?.(change),
           )
           if (!destroy && destructive.length) {
             const details = destructive.map(({ address, change }) => {
               const paths = change.replace_paths?.map((path) => path.join("."))
               return `${change.actions.join("/")} ${address}${paths?.length ? ` (replacement attributes: ${paths.join(", ")})` : ""}`
             })
-            const message = `Terraform plan blocked: it deletes or replaces existing resources.\n${details.join("\n")}\nNo changes from this plan were applied. Review the Terraform configuration and state before retrying.`
+            const message = `Terraform plan blocked: it deletes or replaces existing resources, or changes a role assignment's access condition.\n${details.join("\n")}\nNo changes from this plan were applied. Review the Terraform configuration and state before retrying.`
             ui.notice?.("error", message)
             throw new Error(message)
           }

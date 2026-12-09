@@ -67,6 +67,7 @@ function installationScenario({
   commandOutput,
   onPlan,
   liveEnvironment = [],
+  resourceChanges = [],
 }: {
   appCreated?: boolean
   setupStatus?: string
@@ -85,6 +86,7 @@ function installationScenario({
   onPlan?: (path: string) => void
   // The running Hub container's settings.
   liveEnvironment?: { name: string; value: string }[]
+  resourceChanges?: unknown[]
 } = {}) {
   const installation = {
     name: "test-hub",
@@ -143,7 +145,7 @@ function installationScenario({
                   }
                 : {}),
             },
-            resource_changes: [],
+            resource_changes: resourceChanges,
           })
         case "apply":
           if (!targeted) installation.app_created = true
@@ -1046,6 +1048,32 @@ describe("deployHub()", () => {
     assert.ok(events.some((event) => event.includes("--lease-id") && event.includes(leaseId)))
     assert.match(JSON.stringify(output), /lease is retained/)
     assert.equal(completion.mock.callCount(), 0)
+  })
+
+  it("rejects a release plan that removes a role assignment's access condition before applying", async () => {
+    const grant = {
+      scope: "scope",
+      principal_id: "principal",
+      role_definition_name: "Storage Blob Data Contributor",
+    }
+    const { args, events } = installationScenario({
+      resourceChanges: [
+        {
+          address: "azurerm_role_assignment.artifacts",
+          type: "azurerm_role_assignment",
+          change: {
+            actions: ["update"],
+            before: { ...grant, condition: "administrator condition", condition_version: "2.0" },
+            after: { ...grant, condition: null, condition_version: null },
+          },
+        },
+      ],
+    })
+    mock.method(console, "error", () => undefined)
+
+    await assert.rejects(deployHub(args), /cannot change a role assignment's access condition/)
+
+    assert.ok(!events.some((event) => event[0] === "terraform" && event[2] === "apply"))
   })
 
   it("refuses bootstrap when Terraform state already contains resources", async () => {
