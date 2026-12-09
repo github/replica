@@ -259,7 +259,11 @@ esac
 
   const runPublish = (
     imageTags: string | undefined,
-    { version = "2.1.3", released = "", overrides = {} as Partial<Record<string, readonly string[]>> } = {},
+    {
+      version = "2.1.3",
+      released = "",
+      overrides = {} as Partial<Record<string, readonly string[]>>,
+    } = {},
   ) => {
     const runner = join(directory, "runner")
     rmSync(runner, { recursive: true, force: true })
@@ -332,7 +336,12 @@ esac
   const tagRefs = (...versions: string[]) =>
     versions.map((name) => `${"f".repeat(40)}\trefs/tags/hub-v${name}\n`).join("")
   for (const [name, version, released, expected] of [
-    ["first TypeScript release", "2.0.0", tagRefs("1.0.0", "1.0.1", "2.0.0"), ["2.0.0", "2.0", "2", "latest"]],
+    [
+      "first TypeScript release",
+      "2.0.0",
+      tagRefs("1.0.0", "1.0.1", "2.0.0"),
+      ["2.0.0", "2.0", "2", "latest"],
+    ],
     ["numeric ordering", "2.0.10", tagRefs("2.0.9", "2.0.10"), ["2.0.10", "2.0", "2", "latest"]],
     ["newer prerelease", "2.0.0", tagRefs("2.0.0", "2.1.0-rc.1"), ["2.0.0", "2.0", "2", "latest"]],
     ["unpublishable tag", "2.0.0", tagRefs("2.0.0", "03.0.0"), ["2.0.0", "2.0", "2", "latest"]],
