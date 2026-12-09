@@ -33,6 +33,7 @@ export function checkWorkflows(root: string): void {
     ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
     ["scripts-ci", ["check"]],
+    ["format", ["check"]],
   ] as const) {
     const { jobs, on: triggers } = workflow(name)
     assert(triggers, `${name}: missing workflow triggers`)
