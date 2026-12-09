@@ -38,11 +38,7 @@ export function checkWorkflows(root: string): void {
     assert(triggers, `${name}: missing workflow triggers`)
     assert("pull_request" in triggers, `${name}: run on every pull request`)
     assert.equal(triggers.pull_request, null, `${name}: pull requests must not filter changes`)
-    assert.deepEqual(
-      triggers.push,
-      { branches: name === "hub-ci" ? ["main", "build/hub/new"] : ["main"] },
-      `${name}: run on every configured branch push`,
-    )
+    assert.deepEqual(triggers.push, { branches: ["main"] }, `${name}: run on every push to main`)
     assert.deepEqual(Object.keys(jobs).sort(), [...ids].sort(), `${name}: individual checks only`)
     for (const [id, job] of Object.entries(jobs)) {
       if (name === "hub-ci" && id !== "changes") {
