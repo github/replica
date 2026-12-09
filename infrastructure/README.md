@@ -664,10 +664,11 @@ The operator must approve the maintenance window and inspect intended configurat
 
 1. Checks the explicit subscription, Terraform state's installation, and resource group ownership.
 2. Acquires an infinite lease on `releases/deployment.lock`. A competing release fails before stopping Hub. The orchestrator owns serialization of the whole release, not just individual Terraform operations. Setup's advisory lock rejects concurrent setup while its database connection remains healthy; it cannot protect the child-termination interval after that connection is lost.
-3. Checks that no setup execution is running, deactivates every active revision, and waits for **all** old revision replicas to disappear before setup. Users cannot use Hub during this window.
-4. Uses a deliberate targeted Terraform plan/apply for the setup job and its infrastructure dependencies. It cannot update the app at this point.
-5. Starts that job, checks that exact execution until it succeeds, and stops on failure or timeout.
-6. Only after success, plans/applies the complete configuration with `deploy_hub=true` and the same image digest. It checks the latest revision's activation state and activates it only if inactive. It then waits for Azure's ready-revision signal and an HTTPS `/api/ready` response before releasing the lease.
+3. Checks that no setup execution is running, then saves a refresh-only Terraform plan that may change no resources. Terraform cannot show a targeted plan while saved state still holds attributes that an earlier provider version wrote, so this rewrites that state first, while Hub keeps serving.
+4. Saves and checks a deliberate targeted Terraform plan for the setup job and its infrastructure dependencies. It cannot update the app.
+5. Deactivates every active revision, and waits for **all** old revision replicas to disappear. Users cannot use Hub during this window. It then applies the setup plan.
+6. Starts that job, checks that exact execution until it succeeds, and stops on failure or timeout.
+7. Only after success, plans/applies the complete configuration with `deploy_hub=true` and the same image digest. It checks the latest revision's activation state and activates it only if inactive. It then waits for Azure's ready-revision signal and an HTTPS `/api/ready` response before releasing the lease.
 
 Terraform owns the image in both resources. Neither resource uses `ignore_changes` for the image, and the orchestrator never uses out-of-band `az containerapp update --image`. A later infrastructure apply cannot silently use a stale image. Provisioning and rollout are separated by the two phases above. Never run a full Terraform apply directly on an installed Hub, start a setup job manually, or change revisions in the portal outside this serialized procedure. Terraform state locking alone does not protect setup-to-rollout ordering. The app's `prevent_destroy` guard rejects accidental `deploy_hub=false` on later full plans.
 

@@ -278,10 +278,11 @@ export async function deployHub(
   async function plan(
     deploy: boolean,
     installation?: Installation,
-    target?: string,
+    { target, refreshOnly = false }: { target?: string; refreshOnly?: boolean } = {},
   ): Promise<DeploymentPlan> {
     const arguments_ = [
       "plan",
+      ...(refreshOnly ? ["-refresh-only"] : []),
       "-input=false",
       "-lock-timeout=60s",
       `-var-file=${variablesPath}`,
@@ -296,6 +297,14 @@ export async function deployHub(
       terraform(["show", "-json", planPath], true),
       describeCommand("terraform", ["show", "-json", planPath]).label,
     )
+    if (
+      refreshOnly &&
+      planned.resource_changes?.some(({ change }) =>
+        change.actions.some((action) => action !== "no-op" && action !== "read"),
+      )
+    ) {
+      throw new Error("The state refresh would change resources. Review the plan separately.")
+    }
     if (planned.resource_changes?.some(({ change }) => change.actions.includes("delete"))) {
       throw new Error(
         "Release plans cannot delete or replace resources. Review recovery separately.",
@@ -574,6 +583,15 @@ export async function deployHub(
     ) {
       throw new Error("A setup execution is still running; do not start another release.")
     }
+    // Terraform cannot show a targeted plan while untargeted resources keep state that an earlier provider wrote, so
+    // save refreshed state first. This changes no Azure resources, and Hub keeps serving if it fails.
+    await plan(installation.app_created, installation, { refreshOnly: true })
+    await apply()
+    // Terraform must not update the app until the entire setup sequence succeeds. The setup plan is checked while Hub
+    // still serves and applied once it has stopped; stopping Hub doesn't write Terraform state, so the plan stays current.
+    await plan(installation.app_created, installation, {
+      target: "azurerm_container_app_job.setup",
+    })
     if (installation.app_created) {
       hub = "stopping"
       await stopHub({
@@ -584,8 +602,6 @@ export async function deployHub(
       })
       hub = "stopped"
     }
-    // Terraform must not update the app until the entire setup sequence succeeds.
-    await plan(installation.app_created, installation, "azurerm_container_app_job.setup")
     await apply()
     setupStarted = true
     await setup(installation)

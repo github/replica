@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: 24
       - if: matrix.module == '.' && matrix.command == 'test'
-        run: node --test tests/diagnostics.test.mjs
+        run: node --test tests/diagnostics.test.mjs tests/earlier-provider-state.test.mjs
 
   release:
     name: Release orchestration tests

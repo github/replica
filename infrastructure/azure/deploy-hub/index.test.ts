@@ -68,6 +68,7 @@ function installationScenario({
   onPlan,
   liveEnvironment = [],
   resourceChanges = [],
+  refreshChanges = [],
 }: {
   appCreated?: boolean
   setupStatus?: string
@@ -87,6 +88,7 @@ function installationScenario({
   // The running Hub container's settings.
   liveEnvironment?: { name: string; value: string }[]
   resourceChanges?: unknown[]
+  refreshChanges?: unknown[]
 } = {}) {
   const installation = {
     name: "test-hub",
@@ -107,6 +109,7 @@ function installationScenario({
   const replicaReads = new Map<string, number>()
   let matchingCommands = 0
   let targeted = false
+  let refreshing = false
   function execute(
     file: string,
     args: readonly string[],
@@ -129,6 +132,7 @@ function installationScenario({
           return appCreated ? "azurerm_container_app.hub[0]" : ""
         case "plan":
           targeted = args.some((argument: string) => argument.startsWith("-target="))
+          refreshing = args.includes("-refresh-only")
           onPlan?.(args.find((argument) => argument.startsWith("-out="))!.slice(5))
           return ""
         case "show":
@@ -145,7 +149,7 @@ function installationScenario({
                   }
                 : {}),
             },
-            resource_changes: resourceChanges,
+            resource_changes: refreshing ? refreshChanges : resourceChanges,
           })
         case "apply":
           if (!targeted) installation.app_created = true
@@ -277,7 +281,7 @@ describe("deployHub()", () => {
     await deployHub(args)
 
     const applies = events.filter((event) => event[0] === "terraform" && event[2] === "apply")
-    assert.equal(applies.length, 3)
+    assert.equal(applies.length, 4)
     assert.deepEqual(applies[0], applies[1])
     const [first, second] = events.flatMap((event, index) =>
       event[0] === "terraform" && event[2] === "apply" ? [index] : [],
@@ -377,7 +381,7 @@ describe("deployHub()", () => {
     assert.equal(events[released + 1]?.slice(1, 5).join(" "), "storage blob lease renew")
     assert.equal(
       events.filter((event) => event[0] === "terraform" && event[2] === "plan").length,
-      3,
+      4,
     )
     assert.equal(completion.mock.callCount(), 1)
   })
@@ -389,6 +393,7 @@ describe("deployHub()", () => {
         error: lockError(
           "state blob is already locked\nLock Info:\n  ID: 1\n  Operation: OperationTypeApply",
         ),
+        occurrence: 2,
       },
     })
     const output: unknown[][] = []
@@ -398,7 +403,7 @@ describe("deployHub()", () => {
 
     assert.equal(
       events.filter((event) => event[0] === "terraform" && event[2] === "apply").length,
-      1,
+      2,
     )
     const rendered = inspect(output)
     assert.match(rendered, /Hub is stopped.*Database setup did not start.*safe to reactivate/s)
@@ -459,7 +464,7 @@ describe("deployHub()", () => {
       await deployHub(args)
 
       assert.equal(process.umask(), 0o022)
-      assert.equal(planFiles.length, 2)
+      assert.equal(planFiles.length, 3)
       for (const { path, directoryMode, fileMode } of planFiles) {
         assert.equal(dirname(path), expectedDirectory)
         if (!directoryExisted) assert.equal(directoryMode, 0o700)
@@ -515,6 +520,18 @@ describe("deployHub()", () => {
     )
     assert.ok(deactivate >= 0)
     assert.ok(deactivate < drained[0].index)
+    const terraformSteps = events.filter(
+      (event) => event[0] === "terraform" && ["plan", "apply"].includes(event[2]),
+    )
+    const [refresh, refreshed, targeted, setupApplied] = terraformSteps.map((event) =>
+      events.indexOf(event),
+    )
+    assert.ok(events[refresh].includes("-refresh-only"))
+    assert.equal(events[refreshed][2], "apply")
+    assert.ok(events[targeted].includes("-target=azurerm_container_app_job.setup"))
+    assert.ok(refreshed < targeted && targeted < deactivate)
+    assert.equal(events[setupApplied][2], "apply")
+    assert.ok(setupApplied > drained.at(-1)!.index)
     assert.equal(replicaReads.get("old-active"), 2)
     assert.equal(replicaReads.get("old-terminating"), 2)
     assert.ok(Math.max(...drained.map(({ index }) => index)) < setup)
@@ -526,6 +543,7 @@ describe("deployHub()", () => {
         event[0] === "terraform" &&
         event[2] === "plan" &&
         event.includes("-var=deploy_hub=true") &&
+        !event.includes("-refresh-only") &&
         !event.some((argument) => argument.startsWith("-target=")),
     )
     assert.ok(setupSucceeded > setup)
@@ -593,8 +611,9 @@ describe("deployHub()", () => {
 
     assert.ok(events.some((event) => event.includes("deactivate")))
     const plans = events.filter((event) => event[0] === "terraform" && event[2] === "plan")
-    assert.equal(plans.length, 1)
-    assert.ok(plans[0].includes("-target=azurerm_container_app_job.setup"))
+    assert.equal(plans.length, 2)
+    assert.ok(plans[0].includes("-refresh-only"))
+    assert.ok(plans[1].includes("-target=azurerm_container_app_job.setup"))
     assert.ok(!events.some((event) => event.includes("activate")))
     assert.ok(!events.some((event) => event.includes("release")))
     assert.ok(!events.some((event) => event[0] === "HTTPS"))
@@ -613,15 +632,16 @@ describe("deployHub()", () => {
 
     assert.ok(!events.some((event) => event.includes("deactivate")))
     const plans = events.filter((event) => event[0] === "terraform" && event[2] === "plan")
-    assert.equal(plans.length, 2)
-    assert.ok(plans[0].includes("-var=deploy_hub=false"))
-    assert.ok(plans[0].includes("-target=azurerm_container_app_job.setup"))
-    assert.ok(plans[1].includes("-var=deploy_hub=true"))
+    assert.equal(plans.length, 3)
+    assert.ok(plans[0].includes("-refresh-only"))
+    assert.ok(plans.slice(0, 2).every((plan) => plan.includes("-var=deploy_hub=false")))
+    assert.ok(plans[1].includes("-target=azurerm_container_app_job.setup"))
+    assert.ok(plans[2].includes("-var=deploy_hub=true"))
     const setup = events.findIndex(
       (event) => event.slice(0, 4).join(" ") === "az containerapp job start",
     )
-    assert.ok(setup > events.indexOf(plans[0]))
-    assert.ok(events.indexOf(plans[1]) > setup)
+    assert.ok(setup > events.indexOf(plans[1]))
+    assert.ok(events.indexOf(plans[2]) > setup)
     const inspected = events.filter(
       (event) => event.slice(0, 4).join(" ") === "az containerapp revision show",
     )
@@ -667,6 +687,7 @@ describe("deployHub()", () => {
       (event) =>
         event[0] === "terraform" &&
         event[2] === "plan" &&
+        !event.includes("-refresh-only") &&
         !event.some((argument) => argument.startsWith("-target=")),
     )
     const applied = events.findIndex(
@@ -850,7 +871,7 @@ describe("deployHub()", () => {
       )
       assert.equal(
         events.filter((event) => event[0] === "terraform" && event[2] === "apply").length,
-        2,
+        3,
       )
       assert.equal(
         events.filter((event) =>
@@ -942,6 +963,46 @@ describe("deployHub()", () => {
     })
   })
 
+  for (const { name, scenario, error } of [
+    {
+      name: "would change resources",
+      scenario: {
+        refreshChanges: [
+          { address: "azurerm_container_app.hub[0]", change: { actions: ["update"] } },
+        ],
+      },
+      error: /state refresh would change resources/,
+    },
+    {
+      name: "fails",
+      scenario: {
+        commandFailure: {
+          args: [`-chdir=${terraformRoot}`, "plan"],
+          error: new Error("Synthetic refresh failure"),
+        },
+      },
+      error: /Terraform command failed/,
+    },
+  ]) {
+    it(`keeps Hub serving without applying when the state refresh ${name}`, async () => {
+      const { args, events } = installationScenario(scenario)
+      const output: unknown[][] = []
+      mock.method(console, "error", (...args: unknown[]) => output.push(args))
+
+      await assert.rejects(deployHub(args), error)
+
+      const plans = events.filter((event) => event[0] === "terraform" && event[2] === "plan")
+      assert.equal(plans.length, 1)
+      assert.ok(plans[0].includes("-refresh-only"))
+      assert.ok(!events.some((event) => event[0] === "terraform" && event[2] === "apply"))
+      assert.ok(!events.some((event) => event.includes("deactivate")))
+      assert.doesNotMatch(
+        inspect(output),
+        /Hub is stopped|shutdown did not finish|new revision may already be running/,
+      )
+    })
+  }
+
   it("does not stop Hub or run setup while another release holds the lease", async () => {
     const { args, events } = installationScenario({ lockAvailable: false })
 
@@ -1005,7 +1066,7 @@ describe("deployHub()", () => {
       )
       assert.equal(
         events.filter((event) => event[0] === "terraform" && event[2] === "apply").length,
-        response.retainsLease ? 1 : 0,
+        response.retainsLease ? 2 : 0,
       )
       assert.equal(JSON.stringify(output).includes("lease is retained"), response.retainsLease)
       assert.ok(!events.some((event) => event.includes("activate")))
@@ -1050,7 +1111,7 @@ describe("deployHub()", () => {
     assert.equal(completion.mock.callCount(), 0)
   })
 
-  it("rejects a release plan that removes a role assignment's access condition before applying", async () => {
+  it("rejects a release plan that removes a role assignment's access condition before applying or stopping Hub", async () => {
     const grant = {
       scope: "scope",
       principal_id: "principal",
@@ -1073,7 +1134,14 @@ describe("deployHub()", () => {
 
     await assert.rejects(deployHub(args), /cannot change a role assignment's access condition/)
 
-    assert.ok(!events.some((event) => event[0] === "terraform" && event[2] === "apply"))
+    const rejected = events.findLastIndex(
+      (event) => event[0] === "terraform" && event[2] === "plan",
+    )
+    assert.ok(events[rejected].includes("-target=azurerm_container_app_job.setup"))
+    assert.ok(
+      !events.slice(rejected).some((event) => event[0] === "terraform" && event[2] === "apply"),
+    )
+    assert.ok(!events.some((event) => event.includes("deactivate")))
   })
 
   it("refuses bootstrap when Terraform state already contains resources", async () => {
