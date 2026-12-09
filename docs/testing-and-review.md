@@ -76,7 +76,7 @@ The path rules live in [the change detector](../scripts/detect-hub-ci-changes/in
 
 Hub lint and type checks read the plugin, and Canvas tests import Learning, so those paths intentionally trigger both job sets. Hub tests, the build, and Storybook also use the build action, starters, and the starter creator scripts. Canvas includes all shared client sources because its renderer, Controls, and preview bridges import across client features and utilities. The Canvas asset checks also compare generated Storybook and server bridge files. Keep these inputs aligned when builds or tests gain dependencies.
 
-Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Only the database test command starts PostgreSQL. Image smoke testing remains independent CI; the protected Azure release workflow is manual and is not a required pull request or push check.
+Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Only the database test command starts PostgreSQL. Image smoke testing remains independent CI; the protected Azure release workflow is manual and is not a required pull request or push check. The Hub release workflow runs only when a `hub-v*` GitHub Release is published.
 
 Maintainers must update branch rules when required checks change. Editing a workflow does not update those rules.
 

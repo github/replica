@@ -24,7 +24,11 @@ Maintainers publish a release image by publishing a GitHub Release tagged `hub-v
 - The workflow builds the tagged commit, so the workflow must exist at that commit.
 - Image labels record the source, revision and version.
 
+To cut a release, create a GitHub Release from `main` with a new `hub-vX.Y.Z` tag, using the Releases page or `gh release create hub-vX.Y.Z --target main --title "Hub vX.Y.Z" --notes-file NOTES.md`. Mark it as a prerelease only when the version has a prerelease suffix, such as `-rc.1`. Publishing the release starts the workflow. Check that it succeeds, then resolve the release digest with `docker buildx imagetools inspect ghcr.io/github/replica-hub:X.Y.Z`.
+
 Deploy a release by its digest, as above, not by a tag. Tags such as `2` and `latest` move to newer releases.
+
+Images tagged `1.x` are the retired Rails Hub. They stay published but are not updated, and the TypeScript Hub does not import Rails records. The Rails source is preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag; see [branch migration](../../docs/branch-migration.md#rails-hub-images).
 
 The guided Azure setup stores each installation's inputs and deployment history in Azure, so another authorized operator can update it from a clean checkout. See [Deploying someone else's installation](../../infrastructure/README.md#deploying-someone-elses-installation).
 
