@@ -20,6 +20,7 @@ import { readPrototypeStartPage } from "../read-prototype-start-page/index.mjs"
 import { refreshPrototypeStatus } from "../refresh-prototype-status/index.mjs"
 import { renderCanvasHtml } from "../render-canvas-html/index.mjs"
 import { requestPublish } from "../request-publish/index.mjs"
+import { requestFeedbackReview } from "../request-feedback-review/index.mjs"
 import { requestPrototypeCreation } from "../request-prototype-creation/index.mjs"
 import { MAXIMUM_CREATION_REQUEST_BYTES } from "../request-prototype-creation/constants.mjs"
 import { preparePublish } from "../prepare-publish/index.mjs"
@@ -412,6 +413,7 @@ export async function startCanvasServer(
       if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
         throw httpError(403, "Invalid canvas host.")
       }
+      const hubSelectionRevision = hubConnection.selectionRevision
       await routeRequest(
         request,
         response,
@@ -435,6 +437,17 @@ export async function startCanvasServer(
         localComments,
         localScope,
         reviewStreams,
+        (expectedContext) => {
+          if (
+            context.stateFile !== expectedContext.stateFile ||
+            context.normalizedUrl !== expectedContext.normalizedUrl ||
+            hubConnection.selectionRevision !== hubSelectionRevision
+          )
+            throw httpError(
+              409,
+              "Hub or canvas changed. Refresh before requesting a feedback review.",
+            )
+        },
       )
     } catch (caught) {
       if (response.headersSent) {
@@ -589,6 +602,7 @@ async function routeRequest(
   localComments: LocalReviewComments,
   localScope: LocalScope,
   reviewStreams: Set<() => void>,
+  verifyFeedbackContext: (context: CanvasContext) => undefined,
 ) {
   const requestUrl = new URL(request.url || "/", "http://127.0.0.1")
 
@@ -820,6 +834,16 @@ async function routeRequest(
     throw httpError(409, "Enter a Hub URL before connecting.")
   }
   if (hub) {
+    if (request.method === "POST" && requestUrl.pathname === "/api/hub/feedback-review") {
+      sendJson(
+        response,
+        202,
+        await requestFeedbackReview(context, session, hub, await readJson(request), {
+          verifyCurrent: () => verifyFeedbackContext(context),
+        }),
+      )
+      return
+    }
     if (
       request.method === "POST" &&
       ["/api/hub/pair", "/api/hub/connect"].includes(requestUrl.pathname)

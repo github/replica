@@ -24,7 +24,7 @@ After a live action times out, `get_action_diagnostics` reads bounded request an
 
 ## Install
 
-Choose either the current main branch or your organization's approved release. Both use [the same catalog](../../plugin/marketplace.json) and install the plugin with its bundled renderer, publish skill, and Pick & polish skill. If the `replica` marketplace is already registered, follow [Update or switch source](#update-or-switch-source) instead of adding it again.
+Choose either the current main branch or your organization's approved release. Both use [the same catalog](../../plugin/marketplace.json) and install the plugin with its bundled renderer, publish skill, Pick & polish skill, and feedback-review skill. If the `replica` marketplace is already registered, follow [Update or switch source](#update-or-switch-source) instead of adding it again.
 
 To follow the repository's default branch:
 
@@ -105,6 +105,12 @@ Screenshot upload is off by default. Start Copilot with `REPLICA_ALLOW_PROTOTYPE
 The action uses the repository's approved Hub connection and sends no user prompt, Copilot session ID, local preview origin, Hub credential, or runtime credential. Results are unverified authoring guidance. They never change code, publish, promote a model, or create a verified review outcome. Fixture results explicitly disable production guidance.
 
 Use the result to inspect one intentional iteration. Do not chase model probabilities, omit disagreeing views, or present the result as reviewer-confirmed improvement.
+
+## Feedback reviews
+
+When connected to Hub and authorized to read the repository, select **More actions → Improve context** in the canvas toolbar to request `/review-hub-feedback` in the current conversation. Read and Triage access is enough; the repository does not need a registered prototype or published Build. The review uses Hub feedback but does not edit context, propose fixes, publish, or change Hub data. The plugin bundles the current shared review skill and its references.
+
+The extension checks the current repository, branch, Hub connection, and skill before sending. If access or skill checks fail, resolve the reported issue and try again. If sending reports uncertain delivery, check the conversation before making another request.
 
 ## Agent access to Hub comments
 

@@ -118,6 +118,12 @@ export const copy = {
   hubBuildMissing: "Hub has not imported a successful registered Build.",
   hubPublicationUnavailable: "Connect to Hub to verify publication.",
   editDetails: "Edit details",
+  improveContext: "Improve context",
+  feedbackReviewRequesting: "Requesting feedback review in chat.",
+  feedbackReviewFailed: (detail: string) => `Could not request a feedback review: ${detail}`,
+  feedbackReviewDeliveryUnknown:
+    "The feedback review request may have reached chat. Check this conversation before trying again.",
+  moreActions: "More actions",
   hubButton: "Hub",
   hubConnect: "Connect to Hub",
   startPageHint: "Paste a prototype URL or route. Leave blank to start at /.",
