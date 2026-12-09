@@ -36,7 +36,9 @@ describe("ShareLinksForm()", () => {
     expect(version).toHaveDisplayValue("Build 3 (latest)")
     fireEvent.change(version, { target: { value: "1" } })
     expect(new FormData(version.form!).get("share_link[build_number]")).toBe("1")
-    rerender(<ShareLinksForm data={{ ...data, buildNumbers: [4, 3, 2, 1] }} action="/share-links" />)
+    rerender(
+      <ShareLinksForm data={{ ...data, buildNumbers: [4, 3, 2, 1] }} action="/share-links" />,
+    )
     expect(version).toHaveValue("1")
     rerender(<ShareLinksForm data={{ ...data, buildNumbers: [4, 3, 2] }} action="/share-links" />)
     expect(version).toHaveValue("")
