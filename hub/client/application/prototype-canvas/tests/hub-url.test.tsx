@@ -201,14 +201,11 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Latest Build" })).toBeVisible())
     await waitFor(() => expect(statusReads).toBe(2))
-    fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
-    await screen.findByRole("dialog", { name: "Connect to the Hub" })
-    fireEvent.click(screen.getByRole("button", { name: "Edit Hub URL" }))
-    await screen.findByRole("textbox", { name: "Hub URL" })
+    fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
     fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
       target: { value: "https://new.example.com" },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
     expect(screen.queryByRole("heading", { name: "Latest Build" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Save metadata" })).not.toBeInTheDocument()
 

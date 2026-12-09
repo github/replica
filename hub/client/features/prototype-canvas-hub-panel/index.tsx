@@ -1,9 +1,10 @@
 import { GitBranchIcon, SyncIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react-brand"
+import { Button, FormControl, Heading, Textarea, TextInput } from "@primer/react-brand"
 import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,6 +15,7 @@ import { createPortal } from "react-dom"
 
 import { HubCounter } from "@components/hub-counter"
 import { HubAlert } from "@components/hub-alert"
+import { HubIconButton } from "@components/hub-icon-button"
 import { MentionProvider } from "@components/mention-provider"
 import { HubSidebar } from "@components/hub-sidebar"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
@@ -167,12 +169,13 @@ export function PrototypeCanvasHubPanel({
   const [disconnectWarning, setDisconnectWarning] = useState("")
   const [loading, setLoading] = useState(false)
   const [commentsLoadFailed, setCommentsLoadFailed] = useState(false)
+  const hubUrlId = useId()
   const [hubEditorOpen, setHubEditorOpen] = useState(false)
-  const [hubOrigin, setHubOrigin] = useState(
-    (status?.discovery?.mismatch && status.discovery.origin) || status?.hubOrigin || "",
-  )
+  const [hubOrigin, setHubOrigin] = useState(status?.hubOrigin ?? "")
+  const [hubEditError, setHubEditError] = useState("")
   const [savingHub, setSavingHub] = useState(false)
   const [resettingHub, setResettingHub] = useState(false)
+  const [disconnectingHub, setDisconnectingHub] = useState(false)
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [startPage, setStartPage] = useState("")
@@ -218,6 +221,9 @@ export function PrototypeCanvasHubPanel({
   const selectionRequestRef = useRef(0)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const commentsButtonRef = useRef<HTMLButtonElement>(null)
+  const editHubButtonRef = useRef<HTMLButtonElement>(null)
+  const hubUrlInputRef = useRef<HTMLInputElement>(null)
+  const previousHubEditorVisible = useRef(false)
   const restoreReviewFocusRef = useRef(false)
   const identityRef = useRef("")
   const previousOpenRef = useRef(open)
@@ -226,13 +232,13 @@ export function PrototypeCanvasHubPanel({
   const reviewRevision = status?.reviewRevision
   const draftRevisionId = reviewRevision?.id
   const commentIdentity = `${identity}/revision/${draftRevisionId ?? ""}`
-  const selectedHubOrigin = status
-    ? (status.discovery?.mismatch && status.discovery.origin) || status.hubOrigin || ""
-    : null
+  const selectedHubOrigin = status ? (status.hubOrigin ?? "") : null
+  const hubOriginChanged = hubOrigin !== (selectedHubOrigin ?? "")
+  const hubBusy = savingHub || resettingHub || disconnectingHub
+  const panelError = hubEditError || error
   const previousHubOrigin = useRef(selectedHubOrigin)
   const hubState = status?.state
   const hubStatusFailed = hubState === "unavailable" || hubState === "denied"
-  const previousHubState = useRef(hubState)
   useEffect(() => {
     if (selectedHubOrigin === null || previousHubOrigin.current === selectedHubOrigin) return
     const initial = window.setTimeout(() => {
@@ -241,19 +247,6 @@ export function PrototypeCanvasHubPanel({
     }, 0)
     return () => window.clearTimeout(initial)
   }, [selectedHubOrigin])
-  useEffect(() => {
-    if (!hubState || previousHubState.current === hubState) return
-    if (hubState !== "connected" && hubState !== "undiscovered") {
-      previousHubState.current = hubState
-      return
-    }
-    const initial = window.setTimeout(() => {
-      setHubEditorOpen(false)
-      previousHubState.current = hubState
-    }, 0)
-    return () => window.clearTimeout(initial)
-  }, [hubState])
-
   const commentingRecovery = useCommentingRecovery({
     identity,
     enabled: status?.repositoryAuthorized === true,
@@ -310,6 +303,14 @@ export function PrototypeCanvasHubPanel({
     status?.state === "disconnected" ||
     status?.state === "pairing" ||
     status?.state === "unconfigured"
+  useEffect(() => {
+    if (!needsConnection || !hubEditorOpen) return
+    const timeout = window.setTimeout(() => {
+      setHubEditorOpen(false)
+      setHubEditError("")
+    }, 0)
+    return () => window.clearTimeout(timeout)
+  }, [needsConnection, hubEditorOpen])
   const buildAuthorLogin = prototype?.build?.author.login
   const buildAuthorProfileUrl =
     buildAuthorLogin && githubLoginPattern.test(buildAuthorLogin.replace(/\[bot\]$/, ""))
@@ -366,6 +367,7 @@ export function PrototypeCanvasHubPanel({
     onInteractionChange,
   ])
   const hubVisible = open && !commentsOpen
+  const hubEditorVisible = hubVisible && hubEditorOpen && !needsConnection
   const reviewControlsTarget =
     typeof document === "undefined" ? null : document.getElementById("canvas-review-controls")
   const selectedAnchorPoint = selectedAnchor
@@ -402,6 +404,12 @@ export function PrototypeCanvasHubPanel({
   useLayoutEffect(() => {
     if (open) closeButtonRef.current?.focus({ preventScroll: true })
   }, [open])
+  useLayoutEffect(() => {
+    if (hubEditorVisible && !previousHubEditorVisible.current) hubUrlInputRef.current?.focus()
+    else if (!hubEditorVisible && hubVisible && previousHubEditorVisible.current)
+      editHubButtonRef.current?.focus()
+    previousHubEditorVisible.current = hubEditorVisible
+  }, [hubEditorVisible, hubVisible])
   useLayoutEffect(() => {
     if (!selectedAnchor && !mutation && !draftActive && restoreReviewFocusRef.current) {
       restoreReviewFocusRef.current = false
@@ -1146,12 +1154,134 @@ export function PrototypeCanvasHubPanel({
       </span>
     ) : null
 
+  function closeHubEditor() {
+    setHubEditorOpen(false)
+    setHubEditError("")
+  }
+
   const hubOriginControls = (
     <>
-      <Heading as="h3" size="subhead-medium" id="canvas-hub-origin-title">
-        Hub
-      </Heading>
-      {status && status.state !== "unconfigured" ? (
+      <div className="canvas-hub-section__heading">
+        <Heading as="h3" size="subhead-medium" id="canvas-hub-origin-title">
+          Hub
+        </Heading>
+        {status?.hubOrigin ? (
+          <Button
+            ref={editHubButtonRef}
+            type="button"
+            size="small"
+            variant="subtle"
+            aria-expanded={hubEditorOpen}
+            disabled={hubBusy}
+            onClick={() => {
+              if (hubEditorOpen) closeHubEditor()
+              else {
+                setHubOrigin(status.hubOrigin ?? "")
+                setHubEditorOpen(true)
+              }
+            }}
+          >
+            {hubEditorOpen ? copy.cancelHubEdit : copy.editHub}
+          </Button>
+        ) : null}
+      </div>
+      {hubEditorOpen ? (
+        <form
+          className="canvas-hub-origin-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (hubBusy || !hubOriginChanged) return
+            setSavingHub(true)
+            setHubEditError("")
+            void onSelectHub(hubOrigin)
+              .then(closeHubEditor)
+              .catch((cause) =>
+                setHubEditError(cause instanceof Error ? cause.message : String(cause)),
+              )
+              .finally(() => setSavingHub(false))
+          }}
+        >
+          <div className="canvas-hub-origin-field">
+            <FormControl id={hubUrlId} fullWidth required>
+              <FormControl.Label visuallyHidden>{copy.hubUrl}</FormControl.Label>
+              <TextInput
+                ref={hubUrlInputRef}
+                type="url"
+                size="small"
+                fullWidth
+                value={hubOrigin}
+                placeholder="https://hub.example.com"
+                disabled={hubBusy}
+                onChange={(event) => setHubOrigin(event.target.value)}
+              />
+            </FormControl>
+            <HubIconButton
+              icon={SyncIcon}
+              variant="invisible"
+              size="small"
+              aria-label={copy.resetHubUrl}
+              disabled={hubBusy}
+              aria-busy={resettingHub}
+              onClick={() => {
+                setResettingHub(true)
+                setHubEditError("")
+                void request<HubStatus>("/api/hub/discovery", config.token, {
+                  method: "POST",
+                  body: "{}",
+                })
+                  .then(async (next) => {
+                    if (next.discovery?.state !== "valid" || !next.discovery.origin)
+                      throw new Error(next.discovery?.message || copy.resetHubUnavailable)
+                    setHubOrigin(next.discovery.origin)
+                    await onStatusChange()
+                  })
+                  .catch((cause) =>
+                    setHubEditError(cause instanceof Error ? cause.message : String(cause)),
+                  )
+                  .finally(() => setResettingHub(false))
+              }}
+            />
+          </div>
+          <div className="canvas-hub-form-actions">
+            <Button type="submit" size="small" disabled={hubBusy || !hubOriginChanged}>
+              {copy.saveHubEdit}
+            </Button>
+            {status?.hubOrigin ? (
+              <Button
+                type="button"
+                size="small"
+                variant="subtle"
+                disabled={hubBusy}
+                aria-busy={disconnectingHub}
+                onClick={() => {
+                  setDisconnectingHub(true)
+                  setDisconnectWarning("")
+                  void request("/api/hub/disconnect", config.token, {
+                    method: "POST",
+                    body: "{}",
+                  })
+                    .then(async () => {
+                      closeHubEditor()
+                      await onStatusChange()
+                      onDisconnected?.()
+                    })
+                    .catch((cause) =>
+                      setDisconnectWarning(
+                        copy.disconnectFailed(
+                          status.hubOrigin || "",
+                          cause instanceof Error ? cause.message : String(cause),
+                        ),
+                      ),
+                    )
+                    .finally(() => setDisconnectingHub(false))
+                }}
+              >
+                {copy.disconnectHub}
+              </Button>
+            ) : null}
+          </div>
+        </form>
+      ) : status ? (
         <div className="canvas-hub-origin">
           {status.hubOrigin ? (
             <a
@@ -1172,86 +1302,6 @@ export function PrototypeCanvasHubPanel({
             <span>URL unavailable</span>
           )}
         </div>
-      ) : null}
-      {hubEditorOpen || status?.state === "disconnected" || status?.state === "unconfigured" ? (
-        <form
-          className="canvas-hub-origin-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (savingHub || resettingHub) return
-            setSavingHub(true)
-            setHubEditorOpen(true)
-            setError("")
-            void onSelectHub(hubOrigin)
-              .then(() => {
-                setHubEditorOpen(false)
-              })
-              .catch((cause: Error) => setError(cause.message))
-              .finally(() => setSavingHub(false))
-          }}
-        >
-          <div className="canvas-hub-origin-field">
-            <label>
-              {copy.hubUrl}
-              <input
-                type="url"
-                required
-                value={hubOrigin}
-                placeholder="https://hub.example.com"
-                disabled={savingHub || resettingHub}
-                onChange={(event) => setHubOrigin(event.target.value)}
-              />
-            </label>
-            <Button
-              type="button"
-              size="small"
-              variant="subtle"
-              className="canvas-icon-button"
-              leadingVisual={<SyncIcon size={16} />}
-              aria-label={copy.resetHubUrl}
-              title={copy.resetHubUrl}
-              disabled={savingHub || resettingHub}
-              aria-busy={resettingHub}
-              onClick={() => {
-                setResettingHub(true)
-                setError("")
-                void request<HubStatus>("/api/hub/discovery", config.token, {
-                  method: "POST",
-                  body: "{}",
-                })
-                  .then(async (next) => {
-                    if (next.discovery?.state !== "valid" || !next.discovery.origin)
-                      throw new Error(next.discovery?.message || copy.resetHubUnavailable)
-                    setHubOrigin(next.discovery.origin)
-                    await onStatusChange()
-                  })
-                  .catch((cause: Error) => setError(cause.message))
-                  .finally(() => setResettingHub(false))
-              }}
-            >
-              <span className="visually-hidden">{copy.resetHubUrl}</span>
-            </Button>
-          </div>
-          <p>{copy.hubHttpsHint}</p>
-          <div className="canvas-hub-form-actions">
-            <Button type="submit" size="small" disabled={savingHub || resettingHub}>
-              Save Hub
-            </Button>
-            {hubEditorOpen &&
-            status?.state !== "unconfigured" &&
-            status?.state !== "disconnected" ? (
-              <Button
-                type="button"
-                size="small"
-                variant="subtle"
-                disabled={savingHub || resettingHub}
-                onClick={() => setHubEditorOpen(false)}
-              >
-                Cancel
-              </Button>
-            ) : null}
-          </div>
-        </form>
       ) : null}
     </>
   )
@@ -1336,12 +1386,12 @@ export function PrototypeCanvasHubPanel({
         closeRef={closeButtonRef}
         onClose={onClose}
       >
-        {error ? (
+        {panelError ? (
           <HubAlert
             className="canvas-hub-alert"
             variant="critical"
             layout="compact"
-            title={error}
+            title={panelError}
           />
         ) : null}
         {disconnectWarning ? (
@@ -1406,7 +1456,7 @@ export function PrototypeCanvasHubPanel({
             {!hubEditorOpen && status?.discovery?.mismatch ? (
               <p role="alert">
                 The repository configuration differs from your selected Hub. Your connection has not
-                changed. Disconnect Hub before selecting another URL.
+                changed. Use Edit Hub to choose another URL.
               </p>
             ) : null}
             {!hubEditorOpen &&
@@ -1450,15 +1500,14 @@ export function PrototypeCanvasHubPanel({
                   }}
                 >
                   <div className="canvas-hub-publication__title">
-                    <label className="canvas-hub-publication__name-field">
-                      <span className="visually-hidden">Name</span>
-                      <input
-                        required
+                    <FormControl className="canvas-hub-publication__name-field" fullWidth required>
+                      <FormControl.Label visuallyHidden>Name</FormControl.Label>
+                      <TextInput
                         maxLength={255}
                         value={name}
                         onChange={(event) => setName(event.target.value)}
                       />
-                    </label>
+                    </FormControl>
                     <span className="canvas-hub-publication__status">
                       {prototype.published
                         ? "Published"
@@ -1468,26 +1517,25 @@ export function PrototypeCanvasHubPanel({
                     </span>
                   </div>
                   {branchControl}
-                  <label className="canvas-hub-publication__description-field">
-                    <span className="visually-hidden">Description</span>
-                    <textarea
+                  <FormControl className="canvas-hub-publication__field" fullWidth>
+                    <FormControl.Label visuallyHidden>Description</FormControl.Label>
+                    <Textarea
                       value={description}
                       placeholder="Add a description"
+                      rows={3}
+                      resize="vertical"
                       onChange={(event) => setDescription(event.target.value)}
                     />
-                  </label>
-                  <label className="canvas-hub-publication__start-page-field">
-                    {copy.startPage}
-                    <input
+                  </FormControl>
+                  <FormControl className="canvas-hub-publication__field" fullWidth>
+                    <FormControl.Label>{copy.startPage}</FormControl.Label>
+                    <TextInput
                       value={startPage}
                       placeholder="/"
-                      aria-describedby="canvas-start-page-hint"
                       onChange={(event) => setStartPage(event.target.value)}
                     />
-                  </label>
-                  <p id="canvas-start-page-hint" className="canvas-hub-publication__hint">
-                    {copy.startPageHint}
-                  </p>
+                    <FormControl.Hint>{copy.startPageHint}</FormControl.Hint>
+                  </FormControl>
                   <div className="canvas-hub-form-actions">
                     <Button type="submit" size="small">
                       Save metadata
@@ -1604,47 +1652,6 @@ export function PrototypeCanvasHubPanel({
         {!needsConnection ? (
           <section className="canvas-hub-section" aria-labelledby="canvas-hub-origin-title">
             {hubOriginControls}
-            {status?.hubOrigin &&
-            ["connected", "undiscovered", "pairing", "denied", "unavailable"].includes(
-              status.state,
-            ) ? (
-              <div className="canvas-hub-disconnect">
-                <Button
-                  size="small"
-                  variant="subtle"
-                  onClick={() => {
-                    setDisconnectWarning("")
-                    void request("/api/hub/disconnect", config.token, {
-                      method: "POST",
-                      body: "{}",
-                    })
-                      .then(async () => {
-                        setHubOrigin(
-                          (status.discovery?.mismatch && status.discovery.origin) ||
-                            status.hubOrigin ||
-                            "",
-                        )
-                        setHubEditorOpen(true)
-                        await onStatusChange()
-                        onDisconnected?.()
-                      })
-                      .catch((cause: Error) => {
-                        setDisconnectWarning(
-                          copy.disconnectFailed(status.hubOrigin || "", cause.message),
-                        )
-                        setHubOrigin(
-                          (status.discovery?.mismatch && status.discovery.origin) ||
-                            status.hubOrigin ||
-                            "",
-                        )
-                        setHubEditorOpen(true)
-                      })
-                  }}
-                >
-                  Disconnect Hub
-                </Button>
-              </div>
-            ) : null}
           </section>
         ) : null}
         {prototype?.registered && prototype.build && publishPreference ? (

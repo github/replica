@@ -390,7 +390,7 @@ it("replaces automatic publication progress with editable metadata once publishe
     screen.getByRole("region", { name: "Latest Build" }).compareDocumentPosition(hubSection),
   ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   expect(screen.getByRole("button", { name: "Edit details" }).className).toBe(
-    within(hubSection).getByRole("button", { name: "Disconnect Hub" }).className,
+    within(hubSection).getByRole("button", { name: "Edit Hub" }).className,
   )
   expect(screen.getByRole("link", { name: "https://hub.example.com" })).toHaveAttribute(
     "href",
@@ -623,7 +623,7 @@ it("keeps the Hub heading and root link before discovery with only concise unpub
   expect(screen.queryByText(/matching HEAD/)).not.toBeInTheDocument()
   expect(screen.queryByText(/Uncommitted files stay local/)).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Change Hub" })).not.toBeInTheDocument()
-  expect(screen.getByRole("button", { name: "Disconnect Hub" })).toBeEnabled()
+  expect(screen.getByRole("button", { name: "Edit Hub" })).toBeEnabled()
   view.unmount()
 })
 
@@ -654,7 +654,8 @@ it("reports disconnect failures and keeps reconnecting to the saved Hub availabl
   const onConnect = vi.fn()
   const props = { onStatusChange, onConnect }
   const view = renderPrototypeCanvasHubPanel({ ...props, status: publicationHub })
-  fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }))
   expect(await screen.findByRole("alert")).toHaveTextContent("Hub could not revoke the connection.")
   expect(onStatusChange).not.toHaveBeenCalled()
   expect(screen.getByRole("alert")).toHaveTextContent(
@@ -662,7 +663,7 @@ it("reports disconnect failures and keeps reconnecting to the saved Hub availabl
   )
   expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue("https://hub.example.com")
 
-  fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }))
   await waitFor(() => expect(onStatusChange).toHaveBeenCalledOnce())
   view.rerender({ ...props, status: { ...publicationHub, state: "disconnected" } })
   expect(screen.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
@@ -676,10 +677,9 @@ it("reports disconnect failures and keeps reconnecting to the saved Hub availabl
   view.unmount()
 })
 
-it("keeps a repository connection when configuration differs and requires an explicit switch", async () => {
-  const onSelectHub = vi.fn().mockResolvedValue(undefined)
-  const onStatusChange = vi.fn().mockResolvedValue(undefined)
-  const fetch = vi.fn().mockResolvedValue(Response.json({ state: "disconnected" }))
+it("keeps the selected Hub when cancelling an edit with a different repository Hub", () => {
+  const onSelectHub = vi.fn()
+  const fetch = vi.fn()
   vi.stubGlobal("fetch", fetch)
   const view = renderPrototypeCanvasHubPanel({
     config: { name: "New prototype", prototypeUrl: "http://localhost:4321/", token: "local" },
@@ -690,31 +690,23 @@ it("keeps a repository connection when configuration differs and requires an exp
       hubOrigin: "https://previous.example.com",
       discovery: { state: "valid", origin: "https://configured.example.com", mismatch: true },
     },
-    onStatusChange,
     onSelectHub,
   })
   expect(screen.getByText(/Your repository connection is ready/)).toBeInTheDocument()
-  expect(screen.getByRole("button", { name: "Disconnect Hub" })).toBeInTheDocument()
   expect(screen.getByRole("alert")).toHaveTextContent("Your connection has not changed")
-  expect(onSelectHub).not.toHaveBeenCalled()
-  expect(screen.queryByRole("button", { name: "Change Hub" })).not.toBeInTheDocument()
-  expect(screen.getByRole("heading", { name: "Hub" })).toBeInTheDocument()
-  expect(screen.getByRole("link", { name: "https://previous.example.com" })).toHaveAttribute(
-    "href",
+  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
+  const input = screen.getByRole("textbox", { name: "Hub URL" })
+  expect(input).toHaveValue("https://previous.example.com")
+  fireEvent.change(input, { target: { value: "https://configured.example.com" } })
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  expect(screen.getByRole("link", { name: "https://previous.example.com" })).toBeVisible()
+  expect(screen.getByRole("button", { name: "Edit Hub" })).toHaveFocus()
+  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
+  expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue(
     "https://previous.example.com",
   )
-  fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
-  await waitFor(() => expect(onStatusChange).toHaveBeenCalledOnce())
-  expect(fetch).toHaveBeenCalledWith(
-    "/api/hub/disconnect",
-    expect.objectContaining({ method: "POST" }),
-  )
-  expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue(
-    "https://configured.example.com",
-  )
+  expect(fetch).not.toHaveBeenCalled()
   expect(onSelectHub).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
-  await waitFor(() => expect(onSelectHub).toHaveBeenCalledWith("https://configured.example.com"))
   view.unmount()
 })
 
@@ -738,14 +730,15 @@ it("keeps pending approval and configuration out of the sidebar", () => {
   expect(screen.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
   expect(screen.queryByRole("textbox", { name: "Approval URL" })).not.toBeInTheDocument()
   expect(screen.queryByRole("link", { name: "Connect to the Hub" })).not.toBeInTheDocument()
-  expect(screen.queryByRole("button", { name: "Disconnect Hub" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Edit Hub" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument()
   expect(screen.queryByText(/One approval/)).not.toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Connect to the Hub" })).toBeEnabled()
   expect(fetch).not.toHaveBeenCalled()
   view.unmount()
 })
 
-it("offers an explicit local switch with a warning when the selected Hub cannot revoke", async () => {
+it("keeps an unsaved Hub URL available for an explicit switch when disconnect fails", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(Response.json({ error: "Hub is offline." }, { status: 503 })),
@@ -755,18 +748,18 @@ it("offers an explicit local switch with a warning when the selected Hub cannot 
     status: { ...publicationHub, state: "unavailable" },
     onSelectHub,
   })
-  fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
+  const input = screen.getByRole("textbox", { name: "Hub URL" })
+  fireEvent.change(input, { target: { value: "https://other.example.com" } })
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }))
   expect(
     (await screen.findByText(/The previous connection may still be active/)).closest(
       '[role="alert"]',
     ),
   ).toHaveClass("hub-alert--warning")
   expect(onSelectHub).not.toHaveBeenCalled()
-  expect(screen.getByRole("link", { name: "https://hub.example.com" })).toBeInTheDocument()
-  fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
-    target: { value: "https://other.example.com" },
-  })
-  fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
+  expect(input).toHaveValue("https://other.example.com")
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(onSelectHub).toHaveBeenCalledWith("https://other.example.com"))
   expect(
     screen.getByText(/The previous connection may still be active/).closest('[role="alert"]'),
@@ -964,23 +957,28 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
   fireEvent.click(within(hubPanel).getByRole("button", { name: "Edit details" }))
   expect(within(hubPanel).queryByRole("heading", { name: "Welcome" })).not.toBeInTheDocument()
   expect(hubPanel.querySelector(".canvas-hub-publication__description")).not.toBeInTheDocument()
-  expect(within(hubPanel).getByRole("textbox", { name: "Name" })).toHaveValue("Welcome")
-  expect(within(hubPanel).getByRole("textbox", { name: "Description" })).toHaveValue(
-    "A welcome flow.",
-  )
-  expect(within(hubPanel).getByRole("textbox", { name: "Start page" })).toHaveValue(
-    "/welcome?step=1#intro",
-  )
-  fireEvent.change(within(hubPanel).getByRole("textbox", { name: "Start page" }), {
-    target: { value: "" },
-  })
+  const nameInput = within(hubPanel).getByRole("textbox", { name: "Name" })
+  const descriptionInput = within(hubPanel).getByRole("textbox", { name: "Description" })
+  const startPageInput = within(hubPanel).getByRole("textbox", { name: copy.startPage })
+  expect(nameInput).toHaveValue("Welcome")
+  expect(nameInput).toBeRequired()
+  expect(descriptionInput).toHaveValue("A welcome flow.")
+  expect(startPageInput).toHaveValue("/welcome?step=1#intro")
+  expect(startPageInput).toHaveAccessibleDescription(copy.startPageHint)
+  fireEvent.change(nameInput, { target: { value: "Updated welcome" } })
+  fireEvent.change(descriptionInput, { target: { value: "An updated welcome flow." } })
+  fireEvent.change(startPageInput, { target: { value: "" } })
   fireEvent.click(within(hubPanel).getByRole("button", { name: "Save metadata" }))
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
       "/api/hub/metadata",
       expect.objectContaining({
         method: "PATCH",
-        body: JSON.stringify({ name: "Welcome", description: "A welcome flow.", startPage: "" }),
+        body: JSON.stringify({
+          name: "Updated welcome",
+          description: "An updated welcome flow.",
+          startPage: "",
+        }),
       }),
     ),
   )
@@ -1969,8 +1967,9 @@ it("offers the shared connection dialog instead of guessing a Hub URL", () => {
   view.unmount()
 })
 
-it("changes the selected Hub before connecting", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ state: "disconnected" })))
+it("opens the URL editor without disconnecting and only saves a changed URL", async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal("fetch", fetch)
   const onSelectHub = vi.fn().mockResolvedValue(undefined)
   const view = renderPrototypeCanvasHubPanel({
     config: { name: "Example", prototypeUrl: "http://localhost:6006/", token: "local" },
@@ -1983,19 +1982,38 @@ it("changes the selected Hub before connecting", async () => {
     onSelectHub,
   })
 
-  expect(screen.getByText("http://replica.localhost:19500")).toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
-  await screen.findByRole("textbox", { name: "Hub URL" })
-  expect(screen.queryByRole("button", { name: "Change Hub" })).not.toBeInTheDocument()
-  expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue(
-    "http://replica.localhost:19500",
-  )
-  expect(screen.getByText("Remote Hubs require HTTPS")).toBeInTheDocument()
-  expect(screen.queryByText(/Changing Hubs keeps/)).not.toBeInTheDocument()
+  const selected = "http://replica.localhost:19500"
+  expect(screen.getByRole("link", { name: selected })).toBeVisible()
+  expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
+  expect(screen.queryByRole("link", { name: selected })).not.toBeInTheDocument()
+  const input = screen.getByRole("textbox", { name: "Hub URL" })
+  const save = screen.getByRole("button", { name: "Save" })
+  const cancel = screen.getByRole("button", { name: "Cancel" })
+  expect(input).toHaveValue(selected)
+  expect(input).toHaveFocus()
+  expect(save).toBeDisabled()
+  expect(cancel).toBeEnabled()
+  expect(screen.getByRole("button", { name: "Disconnect" })).toBeEnabled()
+  expect(screen.queryByText("Remote Hubs require HTTPS")).not.toBeInTheDocument()
+
+  fireEvent.change(input, {
+    target: { value: "https://team.example.com" },
+  })
+  expect(save).toBeEnabled()
+  fireEvent.change(input, { target: { value: selected } })
+  expect(save).toBeDisabled()
+  fireEvent.submit(input.closest("form")!)
+  expect(onSelectHub).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+
+  fireEvent.click(cancel)
+  expect(screen.getByRole("link", { name: selected })).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
   fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
     target: { value: "https://team.example.com" },
   })
-  fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(onSelectHub).toHaveBeenCalledWith("https://team.example.com"))
   expect(screen.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
   view.unmount()
@@ -2016,12 +2034,12 @@ it("resets only the editable URL and preserves the selected Hub until saved", as
     status: { state: "unavailable", hubOrigin: "https://selected.example.com" },
     onSelectHub,
   })
-  vi.stubGlobal("fetch", fetch.mockResolvedValueOnce(Response.json({ state: "disconnected" })))
-  fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
-  await screen.findByRole("textbox", { name: "Hub URL" })
-  expect(screen.queryByText(/Repository Hub:/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
+  expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue(
+    "https://selected.example.com",
+  )
   fireEvent.click(screen.getByRole("button", { name: "Reset to repository Hub URL" }))
-  expect(screen.getByRole("button", { name: "Save Hub" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
   await waitFor(() =>
     expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue(
       "https://configured.example.com",
@@ -2031,9 +2049,9 @@ it("resets only the editable URL and preserves the selected Hub until saved", as
     "/api/hub/discovery",
     expect.objectContaining({ method: "POST" }),
   )
+  expect(fetch).toHaveBeenCalledOnce()
   expect(onSelectHub).not.toHaveBeenCalled()
-  expect(screen.getByRole("link", { name: "https://selected.example.com" })).toBeVisible()
-  fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(onSelectHub).toHaveBeenCalledWith("https://configured.example.com"))
   view.unmount()
 })
@@ -2051,10 +2069,7 @@ it.each(["absent", "unreachable"])(
       status: { state: "unavailable", hubOrigin: "https://selected.example.com" },
       onSelectHub,
     })
-    const fetch = vi.mocked(globalThis.fetch)
-    fetch.mockResolvedValueOnce(Response.json({ state: "disconnected" }))
-    fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
-    await screen.findByRole("textbox", { name: "Hub URL" })
+    fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
     fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
       target: { value: "https://draft.example.com" },
     })
