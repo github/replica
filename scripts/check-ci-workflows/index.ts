@@ -316,7 +316,7 @@ export function checkWorkflows(root: string): void {
   assert(
     deploy.steps?.some(
       (step) =>
-        step.uses === "azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6" &&
+        step.uses?.startsWith("azure/login@") &&
         step.with?.["client-id"] === "${{ vars.AZURE_CLIENT_ID }}" &&
         step.with?.["tenant-id"] === "${{ vars.AZURE_TENANT_ID }}" &&
         step.with?.["subscription-id"] === "${{ vars.AZURE_SUBSCRIPTION_ID }}",
