@@ -14,6 +14,12 @@ infrastructure/.local/
 **/.terraform/
 **/*.tfstate*
 **/*.tfvars.json
+packages/learning/environments/*/.venv/
+packages/learning/environments/*/build/
+packages/learning/environments/*/dist/
+packages/learning/environments/*/models/
+packages/learning/environments/*/runs/
+packages/learning/environments/*/deploy/
 
 **/package-lock.json
 **/*.md
