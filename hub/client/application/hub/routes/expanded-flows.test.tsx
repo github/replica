@@ -338,29 +338,37 @@ describe("Hub Build share links", () => {
     expect(within(row).getByRole("button", { name: "Save password" })).toBeVisible()
   })
 
-  it("explains that a Build the private prototype service cannot play can't be shared publicly", async () => {
-    const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
-    const api = stubHubFetch(
-      ...authenticatedWorkspace([repository]),
-      http.get(`/api${path}/share-links`, () =>
-        Response.json({
-          resource: { repository, prototype, selectedBuild: latest },
-          links: [],
-          enabled: true,
-          canManage: true,
-          expirationOptions: ["seven_days"],
-          backend: "export",
-          selectedBuildShareable: false,
-        }),
-      ),
-    )
-    await renderHubFlow(api, `${path}/share-links?build=3`)
+  it.each([
+    ["export", "Publish a Build that Hub can open in its private preview before sharing."],
+    ["legacy", "Publish a successful Build with a preview before creating an external link."],
+  ] as const)(
+    "explains why a successful Build cannot be shared through %s",
+    async (backend, copy) => {
+      const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
+      const api = stubHubFetch(
+        ...authenticatedWorkspace([repository]),
+        http.get(`/api${path}/share-links`, () =>
+          Response.json({
+            resource: { repository, prototype, selectedBuild: { ...latest, previewUrl: null } },
+            links: [],
+            enabled: true,
+            canManage: true,
+            expirationOptions: ["seven_days"],
+            backend,
+            selectedBuildShareable: false,
+            shareableBuilds: [],
+          }),
+        ),
+      )
+      await renderHubFlow(api, `${path}/share-links?build=3`)
 
-    expect(
-      screen.getByRole("heading", { name: "This Build can't be shared publicly" }),
-    ).toBeVisible()
-    expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
-  })
+      expect(
+        screen.getByRole("heading", { name: "This Build can't be shared publicly" }),
+      ).toBeVisible()
+      expect(screen.getByText(copy)).toBeVisible()
+      expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
+    },
+  )
 
   it.each([
     [

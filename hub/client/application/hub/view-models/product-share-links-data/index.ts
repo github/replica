@@ -100,6 +100,9 @@ export function productShareLinksData(
   const shareableBuilds =
     response.shareableBuilds ??
     (selected && response.selectedBuildShareable !== false ? [selected.number] : [])
+  const hasSuccessfulBuild =
+    selectedBuild?.state === "successful" ||
+    prototype.builds.some((build) => build.state === "successful")
   const now = Date.now()
   const active = response.links.filter(
     (link) =>
@@ -197,7 +200,7 @@ export function productShareLinksData(
           },
         }
       : {}),
-    ...(selected && !shareableBuilds.length
+    ...(hasSuccessfulBuild && !shareableBuilds.length
       ? {
           unshareableHeading: "This Build can't be shared publicly",
           unshareableLabel: exports
