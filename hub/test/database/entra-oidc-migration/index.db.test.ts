@@ -252,7 +252,7 @@ describe("Entra OIDC migration compatibility", () => {
           if (lifecycle === "REVOKED") {
             await database.query(
               `UPDATE membership_assignments
-               SET lifecycle = 'REVOKED', updated_at = clock_timestamp()
+               SET lifecycle = 'REVOKED', updated_at = updated_at + interval '1 second'
                WHERE id = $1`,
               [assignmentId],
             )
@@ -284,7 +284,7 @@ describe("Entra OIDC migration compatibility", () => {
         }
         await database.query(
           `UPDATE membership_assignments
-           SET lifecycle = 'ACTIVE', updated_at = clock_timestamp()
+           SET lifecycle = 'ACTIVE', updated_at = updated_at + interval '1 second'
            WHERE id = $1`,
           [assignmentId],
         )
