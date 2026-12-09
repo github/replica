@@ -396,6 +396,21 @@ export const BuildCannotBeShared: Story = {
   },
 }
 
+export const LegacyBuildCannotBeShared: Story = {
+  args: {
+    data: {
+      ...data,
+      buildOptions: [],
+      closePath: "/repositories/2001/prototypes/1",
+      selectedBuild: undefined,
+      form: { ...data.form, buildNumbers: [] },
+      unshareableHeading: "This Build can't be shared publicly",
+      unshareableLabel:
+        "Publish a successful Build with a preview before creating an external link.",
+    },
+  },
+}
+
 export const PublicExportsWithOptionSettings: Story = {
   args: {
     data: {
