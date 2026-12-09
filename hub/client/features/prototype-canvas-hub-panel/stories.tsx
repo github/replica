@@ -780,6 +780,14 @@ export const EditingMetadata: Story = {
     await canvas.findByRole("textbox", { name: "Name" })
   },
 }
+export const EditingConnectedHub: Story = {
+  ...Connected,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Edit Hub URL" }))
+    await expect(await canvas.findByRole("textbox", { name: "Hub URL" })).toHaveFocus()
+    canvas.getByRole("button", { name: "Disconnect Hub" })
+  },
+}
 export const MetadataSaveFailed: Story = {
   ...EditingMetadata,
   render: (args) => <ConnectedDemo {...args} failure="metadata" />,

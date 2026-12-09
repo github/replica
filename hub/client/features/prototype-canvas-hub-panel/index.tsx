@@ -1,4 +1,4 @@
-import { GitBranchIcon, SyncIcon } from "@primer/octicons-react"
+import { GitBranchIcon, PencilIcon, SyncIcon } from "@primer/octicons-react"
 import { Button, Heading } from "@primer/react-brand"
 import {
   useCallback,
@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom"
 
 import { HubCounter } from "@components/hub-counter"
+import { HubIconButton } from "@components/hub-icon-button"
 import { HubAlert } from "@components/hub-alert"
 import { MentionProvider } from "@components/mention-provider"
 import { HubSidebar } from "@components/hub-sidebar"
@@ -227,6 +228,10 @@ export function PrototypeCanvasHubPanel({
   const selectionRequestRef = useRef(0)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const commentsButtonRef = useRef<HTMLButtonElement>(null)
+  const editHubButtonRef = useRef<HTMLButtonElement>(null)
+  const hubOriginInputRef = useRef<HTMLInputElement>(null)
+  // A connected switch opens approval when the selected Hub has no saved connection.
+  const switchingConnectedHub = useRef(false)
   const restoreReviewFocusRef = useRef(false)
   const identityRef = useRef("")
   const scopeEpochRef = useRef(0)
@@ -264,6 +269,12 @@ export function PrototypeCanvasHubPanel({
     }, 0)
     return () => window.clearTimeout(initial)
   }, [hubState])
+
+  useEffect(() => {
+    if (!status || !switchingConnectedHub.current) return
+    switchingConnectedHub.current = false
+    if (status.state === "disconnected") onDisconnected?.()
+  }, [status, onDisconnected])
 
   const commentingRecovery = useCommentingRecovery({
     identity,
@@ -1307,6 +1318,21 @@ export function PrototypeCanvasHubPanel({
           ) : (
             <span>URL unavailable</span>
           )}
+          {status.hubOrigin && !needsConnection && !hubEditorOpen ? (
+            <HubIconButton
+              ref={editHubButtonRef}
+              icon={PencilIcon}
+              variant="invisible"
+              size="small"
+              aria-label={copy.editHubUrl}
+              onClick={() => {
+                setError("")
+                setHubOrigin(selectedHubOrigin || status.hubOrigin || "")
+                setHubEditorOpen(true)
+                window.setTimeout(() => hubOriginInputRef.current?.focus(), 0)
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
       {hubEditorOpen || status?.state === "disconnected" || status?.state === "unconfigured" ? (
@@ -1318,11 +1344,16 @@ export function PrototypeCanvasHubPanel({
             setSavingHub(true)
             setHubEditorOpen(true)
             setError("")
+            switchingConnectedHub.current = !needsConnection
             void onSelectHub(hubOrigin)
               .then(() => {
                 setHubEditorOpen(false)
+                window.setTimeout(() => editHubButtonRef.current?.focus(), 0)
               })
-              .catch((cause: Error) => setError(cause.message))
+              .catch((cause: Error) => {
+                switchingConnectedHub.current = false
+                setError(cause.message)
+              })
               .finally(() => setSavingHub(false))
           }}
         >
@@ -1330,6 +1361,7 @@ export function PrototypeCanvasHubPanel({
             <label>
               {copy.hubUrl}
               <input
+                ref={hubOriginInputRef}
                 type="url"
                 required
                 value={hubOrigin}
@@ -1381,7 +1413,10 @@ export function PrototypeCanvasHubPanel({
                 size="small"
                 variant="subtle"
                 disabled={savingHub || resettingHub}
-                onClick={() => setHubEditorOpen(false)}
+                onClick={() => {
+                  setHubEditorOpen(false)
+                  window.setTimeout(() => editHubButtonRef.current?.focus(), 0)
+                }}
               >
                 Cancel
               </Button>
@@ -1542,7 +1577,7 @@ export function PrototypeCanvasHubPanel({
             {!hubEditorOpen && status?.discovery?.mismatch ? (
               <p role="alert">
                 The repository configuration differs from your selected Hub. Your connection has not
-                changed. Disconnect Hub before selecting another URL.
+                changed. Select Edit Hub URL to switch to another Hub.
               </p>
             ) : null}
             {!hubEditorOpen &&

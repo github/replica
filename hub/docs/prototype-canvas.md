@@ -16,7 +16,7 @@ Open **Canvas connections** from **Settings** in the Hub navigation or at `/canv
 
 The extension uses version `1` of `/api/canvas`. It keeps the device, access, and refresh secrets in its private Node store; Hub stores only their digests. No secret is included in the approval URL or browser responses. Access tokens last up to seven days. Renewing one rotates the access token without extending the connection's 30-day inactivity deadline. Only interactive use extends that deadline. Ending all Hub sessions also invalidates Canvas credentials. Repeated requests with unknown Canvas credentials write at most one audit event per client and operation each hour.
 
-The extension reuses an approved connection when you reopen the same repository and Hub on this device. On macOS and Linux, the credential directory and files must keep their owner-only permissions.
+The extension reuses an approved connection when you reopen the same repository and Hub on this device. To move a connected checkout to another Hub, select the pencil beside the Hub URL in the Hub sidebar and save the new URL. Switching keeps the previous Hub's connection, so switching back needs no new approval. A Hub without a saved connection opens the approval dialog. **Disconnect Hub** still revokes the current connection. On macOS and Linux, the credential directory and files must keep their owner-only permissions.
 
 On Windows, Canvas credential storage is intended for a private local user profile on a personal PC. The permission checks protect against access by other ordinary Windows accounts, not programs running as your account.
 
