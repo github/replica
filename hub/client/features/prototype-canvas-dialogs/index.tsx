@@ -15,6 +15,7 @@ export function AppDialogs({
   sharing,
   shareIntent,
   controlSettings,
+  previewPreference,
   readiness,
   state,
   hubOpen,
@@ -111,8 +112,6 @@ export function AppDialogs({
       {sharing.state.open ? (
         <ShareLinksPage
           state={sharing.state}
-          currentCommit={state?.stats.commitSha}
-          hasLocalChanges={state?.stats.workingTree === "changed"}
           shareButtonRef={shareButtonRef}
           onClose={sharing.close}
           onConnect={
@@ -128,6 +127,9 @@ export function AppDialogs({
           onDelete={sharing.remove}
           onOpen={(id, query) => void sharing.openLink(id, query)}
           controlSettings={controlSettings}
+          currentCommit={state?.stats.commitSha}
+          hasLocalChanges={state?.stats.workingTree === "changed"}
+          previewPreference={previewPreference}
           onAuthorize={() => void sharing.authorize()}
         />
       ) : null}

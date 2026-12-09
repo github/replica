@@ -65,6 +65,7 @@ function exportLinkState(
     ...(statusLabel ? { statusLabel } : {}),
     ...(live ? {} : { unavailable: true }),
     canDelete: status !== "revoking",
+    publicExport: true,
     copyHint: "Share this link, not the address shown after opening it.",
     ...(hasUrl && settled ? { password: { hasPassword, path: passwordPath } } : {}),
     // While an update is unconfirmed, the live link may still use its previous password setting.
@@ -96,6 +97,12 @@ export function productShareLinksData(
     return build.state === "successful" && (exports || Boolean(build.previewUrl))
   }
   const selected = selectedBuild && hasPreview(selectedBuild) ? selectedBuild : null
+  const shareableBuilds =
+    response.shareableBuilds ??
+    (selected && response.selectedBuildShareable !== false ? [selected.number] : [])
+  const hasSuccessfulBuild =
+    selectedBuild?.state === "successful" ||
+    prototype.builds.some((build) => build.state === "successful")
   const now = Date.now()
   const active = response.links.filter(
     (link) =>
@@ -130,24 +137,27 @@ export function productShareLinksData(
     description: "Share a published Build.",
     internalHeading: "Internal link",
     internalDescription:
-      "People who can sign in to this Hub and see this repository can view and comment on the prototype.",
+      "Viewers need access to the Hub and the prototyping repository to view and comment.",
     internalCopyLabel: "Copy internal prototype link",
     internalOpenLabel: "Open internal prototype link",
     internalUnavailableLabel: "Internal prototype link unavailable.",
-    // Hub opens any successful Build, including ones that can't have public links.
-    internalPath:
-      selectedBuild?.state === "successful"
-        ? resourcePath(base, { build: selectedBuild.number })
-        : undefined,
+    // Without a Build number, Hub opens the latest successful Build, even one without public links.
+    internalPath: prototype.builds.some((build) => build.state === "successful") ? base : undefined,
+    controlSettingsIdentity: `${repository.id}:${prototype.id}`,
+    controlSettingsCopy: {
+      label: "Include current option settings",
+      description:
+        "Adds your current Options panel values to new links. Existing links stay unchanged.",
+    },
     fullScreenPreviewLabel: "Full screen preview",
     externalHeading: "External links",
     ...(exports ? { publicLinkWarning } : {}),
     externalDescription:
-      "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
+      "Anyone with a link can view the build without signing in. Local and uncommitted changes are not included.",
     emptyHeading: "No active share links",
     emptyLabel: "Create a link when someone needs signed-out access.",
     form: {
-      buildLabel: selected ? `Build ${selected.number}` : null,
+      buildNumbers: shareableBuilds,
       createPath: `${base}/share-links`,
       expirationLabel: "Expires after",
       expirationOptions: [
@@ -190,11 +200,12 @@ export function productShareLinksData(
           },
         }
       : {}),
-    ...(exports && selected && response.selectedBuildShareable === false
+    ...(hasSuccessfulBuild && !shareableBuilds.length
       ? {
           unshareableHeading: "This Build can't be shared publicly",
-          unshareableLabel:
-            "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
+          unshareableLabel: exports
+            ? "Publish a Build that Hub can open in its private preview before sharing."
+            : "Publish a successful Build with a preview before creating an external link.",
         }
       : {}),
     heading: "Share prototype",

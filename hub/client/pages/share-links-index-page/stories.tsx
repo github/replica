@@ -37,19 +37,24 @@ const data: ShareLinksIndexPageData = {
   description: "Share a published Build.",
   internalHeading: "Internal link",
   internalDescription:
-    "People who can sign in to this Hub and see this repository can view and comment on the prototype.",
+    "Viewers need access to the Hub and the prototyping repository to view and comment.",
   internalCopyLabel: "Copy internal prototype link",
   internalOpenLabel: "Open internal prototype link",
   internalUnavailableLabel: "Internal prototype link unavailable.",
-  internalPath: "/repositories/2001/prototypes/1?build=1",
+  internalPath: "/repositories/2001/prototypes/1",
+  controlSettingsCopy: {
+    label: "Include current option settings",
+    description:
+      "Adds your current Options panel values to new links. Existing links stay unchanged.",
+  },
   fullScreenPreviewLabel: "Full screen preview",
   externalHeading: "External links",
   externalDescription:
-    "Anyone with a link can view its Build without signing in, but cannot view or add comments. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
+    "Anyone with a link can view the build without signing in. Local and uncommitted changes are not included.",
   emptyHeading: "No active share links",
   emptyLabel: "Create a link when someone needs signed-out access.",
   form: {
-    buildLabel: "Build 1",
+    buildNumbers: [2, 1],
     createPath: "/repositories/2001/prototypes/1/share_links",
     expirationLabel: "Expires after",
     expirationOptions: [
@@ -78,7 +83,11 @@ const data: ShareLinksIndexPageData = {
 const meta = {
   title: "Hub/Pages/Share Links",
   component: ShareLinksIndexPage,
-  args: { data, previewPreference: { fullScreenPreview: true, error: "", onChange: fn() } },
+  args: {
+    data,
+    previewPreference: { fullScreenPreview: true, error: "", onChange: fn() },
+    controlSettings: { included: false, query: "", error: "", blocked: false, onChange: fn() },
+  },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof ShareLinksIndexPage>
 
@@ -89,6 +98,7 @@ export const NoBuild: Story = {
   args: {
     data: {
       ...data,
+      form: { ...data.form, buildNumbers: [] },
       buildOptions: [],
       closePath: "/repositories/2001/prototypes/1",
       selectedBuild: undefined,
@@ -149,9 +159,10 @@ export const WithoutPublicLinks: Story = {
   args: {
     data: {
       ...data,
+      form: { ...data.form, buildNumbers: [] },
       buildOptions: [],
       selectedBuild: undefined,
-      internalPath: "/repositories/2001/prototypes/1?build=1",
+      internalPath: "/repositories/2001/prototypes/1",
     },
   },
 }
@@ -284,6 +295,7 @@ const exportLink = {
   copyHint: "Share this link, not the address shown after opening it.",
   protectedLabel: "Password protected",
   password: { hasPassword: true, path: exportPath },
+  publicExport: true,
 }
 
 export const PublicExports: Story = {
@@ -377,9 +389,46 @@ export const BuildCannotBeShared: Story = {
   args: {
     data: {
       ...exportData,
+      form: { ...exportData.form, buildNumbers: [] },
+      unshareableHeading: "This Build can't be shared publicly",
+      unshareableLabel: "Publish a Build that Hub can open in its private preview before sharing.",
+    },
+  },
+}
+
+export const LegacyBuildCannotBeShared: Story = {
+  args: {
+    data: {
+      ...data,
+      buildOptions: [],
+      closePath: "/repositories/2001/prototypes/1",
+      selectedBuild: undefined,
+      form: { ...data.form, buildNumbers: [] },
       unshareableHeading: "This Build can't be shared publicly",
       unshareableLabel:
-        "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
+        "Publish a successful Build with a preview before creating an external link.",
+    },
+  },
+}
+
+export const PublicExportsWithOptionSettings: Story = {
+  args: {
+    data: {
+      ...exportData,
+      shareLinks: [{ ...exportLink, id: 1, label: "Customer interview" }],
+    },
+    controlSettings: { included: true, query: "", error: "", blocked: false, onChange: fn() },
+  },
+}
+
+export const OptionSettingsError: Story = {
+  args: {
+    controlSettings: {
+      included: true,
+      query: "",
+      error: "This preference could not be saved. It will only apply while this page is open.",
+      blocked: false,
+      onChange: fn(),
     },
   },
 }

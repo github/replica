@@ -20,42 +20,11 @@
 }
 
 .share-links__form-options {
-  margin-block-start: var(--hub-space-8);
-  max-width: 48rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--hub-space-16);
 }
 
-@container (min-width: 48rem) {
-  .share-links__form-row {
-    grid-template-columns: minmax(12rem, 1fr) minmax(10rem, 12rem) auto;
-    grid-template-rows: auto auto auto;
-    row-gap: 0;
-  }
-
-  .share-links__form-row > .share-links__field {
-    display: grid;
-    grid-row: 1 / span 3;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: subgrid;
-    row-gap: 0;
-    align-items: start;
-  }
-
-  .share-links__field > * {
-    grid-column: 1;
-  }
-
-  .share-links__field > label {
-    padding-bottom: var(--hub-space-8);
-  }
-
-  .share-links__validation {
-    padding-top: var(--hub-space-8);
-  }
-
-  .share-links__form-row > .share-links__form-actions {
-    grid-column: -2;
-    grid-row: 2;
-    align-self: start;
-    min-height: 2rem;
-  }
+.share-links__form-options select {
+  min-width: 0;
 }

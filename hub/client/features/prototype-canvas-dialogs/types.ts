@@ -5,6 +5,7 @@ import type { PrototypeState } from "@utils/prototype-canvas/types"
 import type { useCanvasPublication } from "@hooks/use-canvas-publication"
 import type { useHubConnection } from "@hooks/use-canvas-hub-connection"
 import type { useHubStatus } from "@hooks/use-canvas-hub-status"
+import type { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import type { useShareControlSettings } from "@hooks/use-prototype-share-control-settings"
 import type { useShareIntent } from "@hooks/use-canvas-share-intent"
 import type { useShareLinks } from "@hooks/use-canvas-share-links"
@@ -16,6 +17,7 @@ export type Props = {
   sharing: ReturnType<typeof useShareLinks>
   shareIntent: ReturnType<typeof useShareIntent>
   controlSettings: ReturnType<typeof useShareControlSettings>
+  previewPreference: ReturnType<typeof useShareFullScreenPreview>
   readiness: ShareReadiness
   state: PrototypeState | null
   hubOpen: boolean

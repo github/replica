@@ -32,6 +32,7 @@ import { usePreviewNavigation } from "@hooks/use-canvas-preview-navigation"
 import { usePrototypeState } from "@hooks/use-canvas-prototype-state"
 import { usePublishPreference } from "@hooks/use-canvas-publish-preference"
 import { useShareControlSettings } from "@hooks/use-prototype-share-control-settings"
+import { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import { useShareIntent } from "@hooks/use-canvas-share-intent"
 import { useShareLinks } from "@hooks/use-canvas-share-links"
 import { controlsStatus } from "@utils/prototype-controls-status"
@@ -241,6 +242,12 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     },
     controls.connection?.getControlValuesError(),
   )
+  const sharePreviewPreference = useShareFullScreenPreview({
+    fullScreenPreview: shareContext?.fullScreenPreview,
+    error: shareContext?.fullScreenPreviewError,
+    revision: shareContext?.target,
+    onChange: sharing.setPreviewPreference,
+  })
 
   useLayoutEffect(() => {
     const shell = shellRef.current
@@ -440,6 +447,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
           sharing={sharing}
           shareIntent={shareIntent}
           controlSettings={shareControlSettings}
+          previewPreference={sharePreviewPreference}
           readiness={readiness}
           state={state}
           hubOpen={hubOpen}

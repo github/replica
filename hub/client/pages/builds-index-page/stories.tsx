@@ -172,3 +172,11 @@ export const RealHistory: Story = {
     },
   },
 }
+
+export const PreferenceError: Story = {
+  args: {
+    data: { ...data, builds: [successfulBuild] },
+    preferenceError:
+      "This preference could not be saved. It will only apply while this page is open.",
+  },
+}

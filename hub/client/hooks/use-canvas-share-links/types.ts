@@ -15,6 +15,9 @@ export type ShareContext = {
   prototype: HubPrototype
   controlSettingsIncluded?: boolean
   controlSettingsError?: string
+  fullScreenPreview?: boolean
+  fullScreenPreviewError?: string
+  shareableBuilds?: number[]
 }
 
 export type SharePage = Omit<CanvasShareLinkPage, "publicShareOrigin">

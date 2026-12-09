@@ -48,7 +48,7 @@ const readerContext = {
   prototype: { ...state.context!.prototype, publicShareOrigin: readerOrigin },
 }
 
-function fixture(display = state) {
+function fixture(display = state, extra: Partial<Parameters<typeof ShareLinksPage>[0]> = {}) {
   const props = {
     state: display,
     shareButtonRef: createRef<HTMLButtonElement>(),
@@ -58,6 +58,7 @@ function fixture(display = state) {
     onDelete: vi.fn(() => Promise.resolve(true)),
     onOpen: vi.fn(),
     onAuthorize: vi.fn(),
+    ...extra,
   }
   const view = render(
     <ThemeProvider>
@@ -68,13 +69,13 @@ function fixture(display = state) {
 }
 
 describe("ShareLinksPage()", () => {
-  it("warns about anyone-with-the-link access and sensitive or customer information before creation", () => {
+  it("explains signed-out access and excludes local changes before creation", () => {
     fixture()
     expect(screen.getByText(shareCopy.warning)).toHaveTextContent(
-      "Anyone with a link can view its Build without signing in",
+      "Anyone with a link can view the build without signing in",
     )
     expect(screen.getByText(shareCopy.warning)).toHaveTextContent(
-      "sensitive or customer information",
+      "Local and uncommitted changes are not included.",
     )
     expect(screen.getByRole("button", { name: shareCopy.create })).toBeInTheDocument()
   })
@@ -93,16 +94,23 @@ describe("ShareLinksPage()", () => {
         },
       },
     })
-    expect(screen.getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(
-      options,
-    )
+    const expiry = screen.getByRole("combobox", { name: shareCopy.expiry })
+    expect(
+      within(expiry)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual(options)
     expect(screen.getByRole("combobox", { name: shareCopy.expiry })).toHaveValue(selected)
     fireEvent.change(screen.getByRole("textbox", { name: "Label" }), {
       target: { value: "Bounded review" },
     })
     fireEvent.click(screen.getByRole("button", { name: shareCopy.create }))
     await waitFor(() =>
-      expect(f.props.onCreate).toHaveBeenCalledExactlyOnceWith("Bounded review", selected),
+      expect(f.props.onCreate).toHaveBeenCalledExactlyOnceWith(
+        "Bounded review",
+        selected,
+        state.context!.prototype.build!.number,
+      ),
     )
   })
 
@@ -447,6 +455,41 @@ describe("ShareLinksPage()", () => {
     await waitFor(() => expect(writeText).toHaveBeenNthCalledWith(2, link.url))
   })
 
+  it("links to the latest successful Build and remembers the full screen preview choice", () => {
+    const onChange = vi.fn()
+    const pinned = {
+      ...state,
+      context: {
+        ...state.context!,
+        prototype: {
+          ...state.context!.prototype,
+          build: { ...state.context!.prototype.build!, url: `${hubOrigin}/prototypes/1?build=7` },
+        },
+      },
+    }
+    const { rerender, props } = fixture(pinned, {
+      previewPreference: { fullScreenPreview: true, error: "", onChange },
+    })
+    expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(
+      `${hubOrigin}/prototypes/1?view=minimized`,
+    )
+    fireEvent.click(screen.getByRole("checkbox", { name: shareCopy.fullScreenPreview }))
+    expect(onChange).toHaveBeenCalledWith(false)
+
+    rerender(
+      <ThemeProvider>
+        <ShareLinksPage
+          {...props}
+          previewPreference={{ fullScreenPreview: false, error: "Could not save.", onChange }}
+        />
+      </ThemeProvider>,
+    )
+    expect(screen.getByRole("textbox", { name: shareCopy.internal })).toHaveValue(
+      `${hubOrigin}/prototypes/1`,
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save.")
+  })
+
   it("does not expose a plain link as a successful configured share when encoding fails", () => {
     const f = fixture()
     f.rerender(
@@ -592,7 +635,6 @@ describe("ShareLinksPage()", () => {
       </ThemeProvider>,
     )
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
-    expect(screen.queryByText(shareCopy.oldBuild)).not.toBeInTheDocument()
   })
 
   it("offers explicit GitHub verification without creating a link or opening a browser on mount", () => {
@@ -653,7 +695,7 @@ describe("ShareLinksPage()", () => {
     expect(screen.getByRole("main", { name: shareCopy.title })).toBeInTheDocument()
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(screen.getByText(shareCopy.warning)).toBeInTheDocument()
-    expect(screen.getByText("Build 1")).toBeInTheDocument()
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveDisplayValue("Build 1 (latest)")
     expect(screen.queryByRole("heading", { name: "Build 1" })).not.toBeInTheDocument()
     expect(screen.getByRole("heading", { name: shareCopy.internal })).toBeInTheDocument()
     const publicHeading = screen.getByRole("heading", { name: shareCopy.public })
@@ -707,10 +749,34 @@ describe("ShareLinksPage()", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/100 UTF-8 bytes/)
     expect(f.props.onCreate).not.toHaveBeenCalled()
     fireEvent.change(label, { target: { value: "Review" } })
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "never" } })
+    fireEvent.change(screen.getByRole("combobox", { name: shareCopy.expiry }), {
+      target: { value: "never" },
+    })
     fireEvent.click(screen.getByRole("button", { name: "Create share link" }))
-    expect(f.props.onCreate).toHaveBeenCalledExactlyOnceWith("Review", "never")
-    expect(screen.getAllByRole("option")).toHaveLength(4)
+    expect(f.props.onCreate).toHaveBeenCalledExactlyOnceWith(
+      "Review",
+      "never",
+      state.context!.prototype.build!.number,
+    )
+    expect(
+      within(screen.getByRole("combobox", { name: shareCopy.expiry })).getAllByRole("option"),
+    ).toHaveLength(4)
+  })
+
+  it("shares an older selected Build without changing the internal link", () => {
+    const f = fixture({ ...state, context: { ...state.context!, shareableBuilds: [3, 1] } })
+    const version = screen.getByRole("combobox", { name: "Version" })
+    expect(version).toHaveDisplayValue("Build 3 (latest)")
+    const internal = screen.getByRole("link", { name: shareCopy.internalOpen })
+    const latest = internal.getAttribute("href")
+    expect(latest).not.toContain("build=")
+    fireEvent.change(version, { target: { value: "1" } })
+    fireEvent.change(screen.getByRole("textbox", { name: "Label" }), {
+      target: { value: "Review" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: shareCopy.create }))
+    expect(f.props.onCreate).toHaveBeenCalledExactlyOnceWith("Review", "seven_days", 1)
+    expect(internal).toHaveAttribute("href", latest)
   })
 
   it("does not delete on cancellation and deletes only after confirmation", async () => {
@@ -751,6 +817,17 @@ describe("ShareLinksPage()", () => {
     expect(f.props.onClose).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Back to preview" }))
     expect(f.props.onClose).toHaveBeenCalledOnce()
+  })
+
+  it("keeps the internal link even when the published Builds cannot be shared externally", () => {
+    fixture({
+      ...state,
+      context: { ...state.context!, shareableBuilds: [] },
+    })
+
+    expect(screen.getByRole("link", { name: shareCopy.internalOpen })).toBeInTheDocument()
+    expect(screen.getByText(shareCopy.noShareableBuild)).toBeInTheDocument()
+    expect(screen.queryByRole("combobox", { name: "Version" })).not.toBeInTheDocument()
   })
 
   it("distinguishes no Build and insufficient permission from an empty list", () => {
