@@ -225,9 +225,11 @@ function PublicationDemo({
       } else if (path === "/api/hub/prototype" && hub?.prototype) {
         hub = { ...hub, prototype: { ...hub.prototype, registered: true, published: true } }
         data = hub.prototype
-      } else if (path === "/api/hub/comments")
+      } else if (path === "/api/hub/comments" || path.startsWith("/api/hub/comments?"))
         data = {
-          comments,
+          comments: new URL(path, window.location.origin).searchParams.has("local_only")
+            ? comments.filter((comment) => comment.kind === "root" && comment.draftRevisionId)
+            : comments,
           hasMore: false,
           nextCursor: null,
         }
@@ -294,10 +296,11 @@ function PublicationDemo({
         }
         comments = comments.map((comment) => (comment.id === root.id ? updated : comment))
         data = { comments: [updated] }
-      } else if (path === "/api/hub/events") {
+      } else if (path.startsWith("/api/hub/events?")) {
         return new Response(
           new ReadableStream({
             start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"type":"ready"}\n'))
               init?.signal?.addEventListener("abort", () => controller.close(), { once: true })
             },
           }),

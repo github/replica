@@ -22,9 +22,9 @@ export function sharingFixture(
   const fetch = vi.fn<(path: string, options?: RequestInit) => Promise<Response>>(
     (path, options) => {
       let data: unknown
+      if (path.startsWith("/api/hub/events?"))
+        return Promise.reject(new Error("No live connection"))
       switch (path) {
-        case "/api/hub/events":
-          return Promise.reject(new Error("No live connection"))
         case "/api/hub/status":
         case "/api/hub/open":
         case "/api/hub/activity":
