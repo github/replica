@@ -3,7 +3,7 @@ name: Hub CI
 on:
   pull_request:
   push:
-    branches: [main, build/hub/new]
+    branches: [main]
 
 permissions:
   contents: read
