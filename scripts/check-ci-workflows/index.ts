@@ -135,6 +135,18 @@ export function checkWorkflows(root: string): void {
     ),
     "starter-ci/test: run scripts/check-starter.sh for each catalog starter",
   )
+  for (const command of [
+    "npm ci --prefix actions/build --ignore-scripts --engine-strict",
+    "npm ci --prefix scripts --ignore-scripts --engine-strict",
+    "npx --prefix actions/build playwright install --with-deps chromium",
+    "npm run test:starter-accessibility --prefix scripts",
+    'node scripts/check-starter-accessibility/index.mjs "$RUNNER_TEMP/prototype" "${{ matrix.starter.directory }}/accessibility.json"',
+  ]) {
+    assert(
+      starterCheck.steps?.some((step) => step.run === command && !step.if),
+      `starter-ci/test: missing accessibility prerequisite or check: ${command}`,
+    )
+  }
   const hub = workflow("hub-ci").jobs
   assert.deepEqual(hub.changes.outputs, {
     hub: "${{ steps.changes.outputs.hub }}",
