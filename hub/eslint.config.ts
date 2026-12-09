@@ -29,6 +29,7 @@ export default defineConfig(
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
+    files: ["**/*.{ts,tsx,mts}", "../.github/extensions/replica-prototype/**/*.mts"],
     rules: { eqeqeq: ["error", "always", { null: "ignore" }] },
   },
   {
