@@ -1111,6 +1111,27 @@ describe("deployHub()", () => {
     assert.equal(completion.mock.callCount(), 0)
   })
 
+  it("applies each release plan from its own file, made just before the apply", async () => {
+    const { args, events } = installationScenario()
+    mock.method(console, "log", () => undefined)
+
+    await deployHub(args)
+
+    const steps = events.filter(
+      (event) => event[0] === "terraform" && ["plan", "apply"].includes(event[2]),
+    )
+    const planFiles = steps
+      .filter((event) => event[2] === "plan")
+      .map((event) => event.find((argument) => argument.startsWith("-out="))!.slice("-out=".length))
+    assert.equal(new Set(planFiles).size, planFiles.length)
+    for (const [index, step] of steps.entries())
+      if (step[2] === "apply")
+        assert.equal(
+          step.at(-1),
+          steps[index - 1].find((argument) => argument.startsWith("-out="))?.slice("-out=".length),
+        )
+  })
+
   it("rejects a release plan that removes a role assignment's access condition before applying or stopping Hub", async () => {
     const grant = {
       scope: "scope",

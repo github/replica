@@ -102,7 +102,8 @@ export async function deployHub(
   const variablesPath = resolve(variables)
   const root = resolve(import.meta.dirname, "..")
   const planDirectory = resolve(root, process.env.TF_DATA_DIR || ".terraform")
-  const planPath = resolve(planDirectory, `deployment-${randomUUID()}.tfplan`)
+  // Each plan gets its own file, so an apply can only use the plan that was just made and checked.
+  let planPath: string | undefined
   const previousMask = process.umask(0o077)
   let lease: string | undefined
   let renewLease: (() => void) | undefined
@@ -280,6 +281,8 @@ export async function deployHub(
     installation?: Installation,
     { target, refreshOnly = false }: { target?: string; refreshOnly?: boolean } = {},
   ): Promise<DeploymentPlan> {
+    if (planPath) await rm(planPath, { force: true })
+    planPath = resolve(planDirectory, `deployment-${randomUUID()}.tfplan`)
     const arguments_ = [
       "plan",
       ...(refreshOnly ? ["-refresh-only"] : []),
@@ -324,7 +327,14 @@ export async function deployHub(
     return planned
   }
   async function apply(): Promise<void> {
-    await terraformLocking(["apply", "-input=false", "-lock-timeout=60s", planPath])
+    if (!planPath) throw new Error("No checked Terraform plan is ready to apply.")
+    const path = planPath
+    planPath = undefined
+    try {
+      await terraformLocking(["apply", "-input=false", "-lock-timeout=60s", path])
+    } finally {
+      await rm(path, { force: true })
+    }
   }
   async function setup(installation: Installation): Promise<void> {
     const execution = azure<JobExecution>(
@@ -632,7 +642,7 @@ export async function deployHub(
     throw error
   } finally {
     try {
-      await rm(planPath, { force: true })
+      if (planPath) await rm(planPath, { force: true })
     } finally {
       process.umask(previousMask)
     }
