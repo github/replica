@@ -511,12 +511,12 @@ export const EditHub: Story = {
   play: async ({ canvas, userEvent }) => {
     const hub = within(await canvas.findByRole("region", { name: "Hub" }))
     await userEvent.click(await hub.findByRole("button", { name: copy.editHub }))
-    await expect(hub.getByRole("textbox", { name: copy.hubUrl })).toHaveValue(
-      "http://replica.localhost:19500",
-    )
-    await expect(hub.getByRole("button", { name: copy.saveHubEdit })).toBeDisabled()
-    await expect(hub.getByRole("button", { name: copy.cancelHubEdit })).toBeEnabled()
-    await expect(hub.getByRole("button", { name: copy.disconnectHub })).toBeEnabled()
+    const input = hub.getByRole("textbox", { name: copy.hubUrl })
+    const form = within(input.closest("form")!)
+    await expect(input).toHaveValue("http://replica.localhost:19500")
+    await expect(form.getByRole("button", { name: copy.saveHubEdit })).toBeDisabled()
+    await expect(form.getByRole("button", { name: copy.disconnectHub })).toBeEnabled()
+    await expect(form.getByRole("button", { name: copy.cancelHubEdit })).toBeEnabled()
   },
 }
 

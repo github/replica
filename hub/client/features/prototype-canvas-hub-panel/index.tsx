@@ -1161,30 +1161,9 @@ export function PrototypeCanvasHubPanel({
 
   const hubOriginControls = (
     <>
-      <div className="canvas-hub-section__heading">
-        <Heading as="h3" size="subhead-medium" id="canvas-hub-origin-title">
-          Hub
-        </Heading>
-        {status?.hubOrigin ? (
-          <Button
-            ref={editHubButtonRef}
-            type="button"
-            size="small"
-            variant="subtle"
-            aria-expanded={hubEditorOpen}
-            disabled={hubBusy}
-            onClick={() => {
-              if (hubEditorOpen) closeHubEditor()
-              else {
-                setHubOrigin(status.hubOrigin ?? "")
-                setHubEditorOpen(true)
-              }
-            }}
-          >
-            {hubEditorOpen ? copy.cancelHubEdit : copy.editHub}
-          </Button>
-        ) : null}
-      </div>
+      <Heading as="h3" size="subhead-medium" id="canvas-hub-origin-title">
+        Hub
+      </Heading>
       {hubEditorOpen ? (
         <form
           className="canvas-hub-origin-form"
@@ -1279,29 +1258,55 @@ export function PrototypeCanvasHubPanel({
                 {copy.disconnectHub}
               </Button>
             ) : null}
+            <Button
+              type="button"
+              size="small"
+              variant="subtle"
+              disabled={hubBusy}
+              onClick={closeHubEditor}
+            >
+              {copy.cancelHubEdit}
+            </Button>
           </div>
         </form>
       ) : status ? (
-        <div className="canvas-hub-origin">
+        <>
+          <div className="canvas-hub-origin">
+            {status.hubOrigin ? (
+              <a
+                href={
+                  prototype
+                    ? new URL(
+                        `/repositories/${prototype.repositoryId}/prototypes/${prototype.id}`,
+                        status.hubOrigin,
+                      ).href
+                    : status.hubOrigin
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {status.hubOrigin}
+              </a>
+            ) : (
+              <span>URL unavailable</span>
+            )}
+          </div>
           {status.hubOrigin ? (
-            <a
-              href={
-                prototype
-                  ? new URL(
-                      `/repositories/${prototype.repositoryId}/prototypes/${prototype.id}`,
-                      status.hubOrigin,
-                    ).href
-                  : status.hubOrigin
-              }
-              target="_blank"
-              rel="noopener noreferrer"
+            <Button
+              ref={editHubButtonRef}
+              type="button"
+              size="small"
+              variant="subtle"
+              disabled={hubBusy}
+              onClick={() => {
+                setHubOrigin(status.hubOrigin ?? "")
+                setHubEditorOpen(true)
+              }}
             >
-              {status.hubOrigin}
-            </a>
-          ) : (
-            <span>URL unavailable</span>
-          )}
-        </div>
+              {copy.editHub}
+            </Button>
+          ) : null}
+        </>
       ) : null}
     </>
   )

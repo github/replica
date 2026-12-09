@@ -37,16 +37,11 @@
   margin-bottom: 1rem;
 }
 
-.canvas-hub-publication__title,
-.canvas-hub-section__heading {
+.canvas-hub-publication__title {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-}
-
-.canvas-hub-publication__title {
-  align-items: flex-start;
 }
 
 .canvas-hub-publication__title h3,
@@ -104,7 +99,8 @@ a.canvas-hub-publication__branch:hover {
   margin-block-start: var(--hub-space-16);
 }
 
-.canvas-hub-publication > button {
+.canvas-hub-publication > button,
+.canvas-hub-origin + button {
   margin-top: var(--hub-space-16);
 }
 
@@ -185,6 +181,7 @@ a.canvas-hub-publication__branch:hover {
 }
 
 .canvas-hub-origin-form > .canvas-hub-form-actions {
+  flex-wrap: wrap;
   margin-top: var(--hub-space-12);
 }
 

@@ -1983,18 +1983,22 @@ it("opens the URL editor without disconnecting and only saves a changed URL", as
   })
 
   const selected = "http://replica.localhost:19500"
-  expect(screen.getByRole("link", { name: selected })).toBeVisible()
+  const link = screen.getByRole("link", { name: selected })
+  const edit = screen.getByRole("button", { name: "Edit Hub" })
+  expect(link).toBeVisible()
+  expect(link.compareDocumentPosition(edit)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
+  fireEvent.click(edit)
   expect(screen.queryByRole("link", { name: selected })).not.toBeInTheDocument()
   const input = screen.getByRole("textbox", { name: "Hub URL" })
-  const save = screen.getByRole("button", { name: "Save" })
-  const cancel = screen.getByRole("button", { name: "Cancel" })
+  const form = input.closest("form")!
+  const save = within(form).getByRole("button", { name: "Save" })
+  const cancel = within(form).getByRole("button", { name: "Cancel" })
   expect(input).toHaveValue(selected)
   expect(input).toHaveFocus()
   expect(save).toBeDisabled()
   expect(cancel).toBeEnabled()
-  expect(screen.getByRole("button", { name: "Disconnect" })).toBeEnabled()
+  expect(within(form).getByRole("button", { name: "Disconnect" })).toBeEnabled()
   expect(screen.queryByText("Remote Hubs require HTTPS")).not.toBeInTheDocument()
 
   fireEvent.change(input, {
@@ -2003,7 +2007,7 @@ it("opens the URL editor without disconnecting and only saves a changed URL", as
   expect(save).toBeEnabled()
   fireEvent.change(input, { target: { value: selected } })
   expect(save).toBeDisabled()
-  fireEvent.submit(input.closest("form")!)
+  fireEvent.submit(form)
   expect(onSelectHub).not.toHaveBeenCalled()
   expect(fetch).not.toHaveBeenCalled()
 

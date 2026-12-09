@@ -288,7 +288,7 @@ The same file may contain a `templates` array retained for compatible Hub servic
 
 A missing file, missing or null `hub.origin`, or blank URL falls back to manual Hub URL entry when no saved selection or explicit environment origin exists. A configured URL must be a valid origin without credentials, paths, query strings, or fragments; remote origins require HTTPS. Malformed JSON and invalid configured URLs remain explicit errors, with manual URL entry still available.
 
-Existing panel and saved repository selections take precedence, followed by an explicit `REPLICA_HUB_ORIGIN`, then discovered configuration. A mismatch never switches Hubs automatically. In the sidebar, **Edit Hub** replaces the selected Hub link with an editable URL without disconnecting. Change the URL and select **Save** to switch locally, or **Cancel** to close the editor without saving.
+Existing panel and saved repository selections take precedence, followed by an explicit `REPLICA_HUB_ORIGIN`, then discovered configuration. A mismatch never switches Hubs automatically. In the sidebar, select **Edit Hub** below the Hub link to edit the URL without disconnecting. Change the URL and select **Save** to switch locally, or **Cancel** to close the editor without saving.
 
 Disconnected panels use the shared connection dialog for URL selection: its pencil button opens a focused editor. Save edits before connecting; status refreshes and failed saves preserve the draft. Without configuration or a saved selection, the connection dialog shows the URL input immediately. For development, `REPLICA_HUB_ORIGIN=http://replica.localhost:19500` still supplies an initial selection when none is saved. Remote Hubs require HTTPS.
 
