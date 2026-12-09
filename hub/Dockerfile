@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
+FROM docker.io/library/node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -18,7 +18,7 @@ RUN npm run build:runtime \
     && chmod -R u=rwX,go=rX package.json package-lock.json prisma7.config.ts schema dist \
       client/utils/prototype-controls
 
-FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS learning
+FROM docker.io/library/node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS learning
 WORKDIR /opt/replica/learning
 COPY packages/learning/package.json packages/learning/package-lock.json ./
 COPY hub/.npmrc ./
@@ -35,7 +35,7 @@ RUN --mount=type=cache,id=replica-learning-npm,target=/root/.npm \
 COPY packages/learning/ .
 RUN find . -path ./node_modules -prune -o -exec chmod u=rwX,go=rX {} +
 
-FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
+FROM docker.io/library/node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS runtime
 WORKDIR /app
 # Refuse a Brotli library older than the CVE-2026-111497 fix.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
