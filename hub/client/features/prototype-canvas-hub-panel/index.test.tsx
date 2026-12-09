@@ -1376,7 +1376,9 @@ describe("PrototypeCanvasHubPanel()", () => {
     let denyAccess = false
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => {
+      vi.fn((input: RequestInfo | URL) => {
+        if (typeof input === "string" && input.startsWith("/api/hub/events?"))
+          return Promise.resolve(Response.json({ error: "Offline" }, { status: 503 }))
         return Promise.resolve(
           denyAccess
             ? Response.json({ error: "Access revoked." }, { status: 403 })

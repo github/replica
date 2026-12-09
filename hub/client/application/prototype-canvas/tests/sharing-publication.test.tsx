@@ -625,7 +625,7 @@ describe("App()", () => {
       "fetch",
       vi.fn((path: string) => {
         calls.push(path)
-        if (path === "/api/hub/events") throw new Error("No live connection")
+        if (path.startsWith("/api/hub/events?")) throw new Error("No live connection")
         const data = isHubStatusRequest(path)
           ? {
               ...publicationHub,
