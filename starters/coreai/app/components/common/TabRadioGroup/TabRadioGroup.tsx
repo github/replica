@@ -4,22 +4,22 @@
 import type {
   TabListAppearance,
   TabListProps as CoreAITabListProps,
-} from '@coreai-ds/react-components';
-import type { ComponentPropsWithoutRef, JSX, ReactNode } from 'react';
+} from "@coreai-ds/react-components"
+import type { ComponentPropsWithoutRef, JSX, ReactNode } from "react"
 
-import { TabList as FluentTabList } from '@coreai-ds/react-components';
-import { clsx } from 'clsx';
-import { forwardRef, useId } from 'react';
+import { TabList as FluentTabList } from "@coreai-ds/react-components"
+import { clsx } from "clsx"
+import { forwardRef, useId } from "react"
 
-import { TabRadio } from '../TabRadio/TabRadio';
-import styles from './TabRadioGroup.module.css';
+import { TabRadio } from "../TabRadio/TabRadio"
+import styles from "./TabRadioGroup.module.css"
 
-type RadioGroupSlotProps = ComponentPropsWithoutRef<'div'> & {
-  as?: unknown;
-  appearance?: unknown;
-  reserveSelectedTabSpace?: unknown;
-  size?: unknown;
-};
+type RadioGroupSlotProps = ComponentPropsWithoutRef<"div"> & {
+  as?: unknown
+  appearance?: unknown
+  reserveSelectedTabSpace?: unknown
+  size?: unknown
+}
 
 const RadioGroupSlot = forwardRef<HTMLDivElement, RadioGroupSlotProps>(
   (
@@ -32,18 +32,18 @@ const RadioGroupSlot = forwardRef<HTMLDivElement, RadioGroupSlotProps>(
     },
     forwardedRef,
   ) => <div ref={forwardedRef} {...divProps} />,
-);
+)
 
 export interface TabRadioGroupProps<T extends string> extends Omit<
   CoreAITabListProps,
-  'children' | 'onChange' | 'onTabSelect' | 'selectedValue'
+  "children" | "onChange" | "onTabSelect" | "selectedValue"
 > {
-  'aria-label': string;
-  appearance?: TabListAppearance;
-  className?: string;
-  options: { value: T; label: ReactNode; disabled?: boolean }[];
-  selectedValue: T;
-  onChange: (value: T) => void;
+  "aria-label": string
+  appearance?: TabListAppearance
+  className?: string
+  options: { value: T; label: ReactNode; disabled?: boolean }[]
+  selectedValue: T
+  onChange: (value: T) => void
 }
 
 /**
@@ -62,7 +62,7 @@ export interface TabRadioGroupProps<T extends string> extends Omit<
  * slotted native input.
  */
 export function TabRadioGroup<T extends string>({
-  'aria-label': ariaLabel,
+  "aria-label": ariaLabel,
   appearance,
   className,
   options,
@@ -70,15 +70,15 @@ export function TabRadioGroup<T extends string>({
   onChange,
   ...props
 }: TabRadioGroupProps<T>): JSX.Element {
-  const name = useId();
+  const name = useId()
 
   return (
     <FluentTabList
       {...props}
       appearance={appearance}
       aria-label={ariaLabel}
-      as={RadioGroupSlot as unknown as 'div'}
-      className={clsx(styles.tabList, appearance === 'elevated' && styles.elevated, className)}
+      as={RadioGroupSlot as unknown as "div"}
+      className={clsx(styles.tabList, appearance === "elevated" && styles.elevated, className)}
       data-tabster={undefined}
       role="radiogroup"
       selectedValue={selectedValue}
@@ -96,5 +96,5 @@ export function TabRadioGroup<T extends string>({
         </TabRadio>
       ))}
     </FluentTabList>
-  );
+  )
 }

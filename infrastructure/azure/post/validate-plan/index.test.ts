@@ -184,8 +184,13 @@ it.each([
 
 it("tolerates restoring release record tags but no other tag change", () => {
   const test = scenario()
-  const after = test.app.change.after as typeof test.app.change.after & { tags?: Record<string, string> }
-  after.tags = { replica_source_commit: "a".repeat(40), replica_deployed_by: "operator@example.com" }
+  const after = test.app.change.after as typeof test.app.change.after & {
+    tags?: Record<string, string>
+  }
+  after.tags = {
+    replica_source_commit: "a".repeat(40),
+    replica_deployed_by: "operator@example.com",
+  }
 
   expect(validatePostPlan(test.plan, test.scope)).toBe(true)
 

@@ -75,14 +75,19 @@ it("copies private root-context inputs using Dockerfile-specific exclusions and 
     for (const [path, content] of Object.entries(included))
       await expect(readFile(join(snapshot.directory, path), "utf8")).resolves.toBe(content)
     for (const path of excluded)
-      await expect(readFile(join(snapshot.directory, path))).rejects.toMatchObject({ code: "ENOENT" })
+      await expect(readFile(join(snapshot.directory, path))).rejects.toMatchObject({
+        code: "ENOENT",
+      })
     expect(await readdir(snapshot.directory)).toEqual(["hub", "packages"])
     expect((await stat(snapshot.directory)).mode & 0o077).toBe(0)
     expect((await stat(join(snapshot.directory, "hub/bin/start"))).mode & 0o777).toBe(0o755)
     expect((await stat(join(snapshot.directory, "hub/server"))).mode & 0o777).toBe(0o750)
 
     await writeFile(join(source, "hub/server/feature.ts"), "changed original Hub source\n")
-    await writeFile(join(source, "packages/learning/src/feature.mjs"), "changed original learning\n")
+    await writeFile(
+      join(source, "packages/learning/src/feature.mjs"),
+      "changed original learning\n",
+    )
     await chmod(join(source, "hub/bin/start"), 0o644)
     for (const path of ["hub/server/feature.ts", "packages/learning/src/feature.mjs"] as const)
       await expect(readFile(join(snapshot.directory, path), "utf8")).resolves.toBe(included[path])
@@ -120,15 +125,18 @@ it("fingerprints Hub and selected learning contents but ignores excluded changes
   expect(await readdir(parent)).toEqual([])
 })
 
-it.each(["cancellation", "error"] as const)("removes incomplete snapshots after %s", async (failure) => {
-  const { source, parent } = await fixture()
-  const controller = new AbortController()
-  const cancelled = new DOMException("Synthetic cancellation", "AbortError")
-  if (failure === "cancellation") controller.abort(cancelled)
-  else await rm(join(source, "hub/Dockerfile.dockerignore"))
+it.each(["cancellation", "error"] as const)(
+  "removes incomplete snapshots after %s",
+  async (failure) => {
+    const { source, parent } = await fixture()
+    const controller = new AbortController()
+    const cancelled = new DOMException("Synthetic cancellation", "AbortError")
+    if (failure === "cancellation") controller.abort(cancelled)
+    else await rm(join(source, "hub/Dockerfile.dockerignore"))
 
-  const snapshot = createBuildSnapshot(source, parent, controller.signal)
-  if (failure === "cancellation") await expect(snapshot).rejects.toBe(cancelled)
-  else await expect(snapshot).rejects.toThrow()
-  expect(await readdir(parent)).toEqual([])
-})
+    const snapshot = createBuildSnapshot(source, parent, controller.signal)
+    if (failure === "cancellation") await expect(snapshot).rejects.toBe(cancelled)
+    else await expect(snapshot).rejects.toThrow()
+    expect(await readdir(parent)).toEqual([])
+  },
+)

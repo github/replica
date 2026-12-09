@@ -13,12 +13,26 @@ export async function findDeployment(
   const account = installationNames(config).stateAccount
   const listed: unknown = JSON.parse(
     await azure(
-      "storage", "blob", "list", "--account-name", account, "--container-name", "terraform",
-      "--prefix", `${config.name}/deployments/`, "--auth-mode", "login", "--query", "[].name",
+      "storage",
+      "blob",
+      "list",
+      "--account-name",
+      account,
+      "--container-name",
+      "terraform",
+      "--prefix",
+      `${config.name}/deployments/`,
+      "--auth-mode",
+      "login",
+      "--query",
+      "[].name",
     ),
   )
   // Record names start with their start time, so a reverse sort is newest first.
-  const names = (Array.isArray(listed) ? listed : []).filter((name): name is string => typeof name === "string").sort().reverse()
+  const names = (Array.isArray(listed) ? listed : [])
+    .filter((name): name is string => typeof name === "string")
+    .sort()
+    .reverse()
   for (const blob of names) {
     try {
       const run = await blobJson(context, { account, container: "terraform", blob }).read()

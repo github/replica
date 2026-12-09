@@ -522,8 +522,13 @@ export async function configurePostSetup(
     )
     if (
       previewServing &&
-      [inputs.runtime_environment_variables?.HUB_TRUSTED_PROXY_HOPS, deployment.environment.HUB_TRUSTED_PROXY_HOPS]
-        .some((hops) => hops !== undefined && hops !== next.runtime_environment_variables?.HUB_TRUSTED_PROXY_HOPS)
+      [
+        inputs.runtime_environment_variables?.HUB_TRUSTED_PROXY_HOPS,
+        deployment.environment.HUB_TRUSTED_PROXY_HOPS,
+      ].some(
+        (hops) =>
+          hops !== undefined && hops !== next.runtime_environment_variables?.HUB_TRUSTED_PROXY_HOPS,
+      )
     )
       throw previewBlocked()
     const known: unknown = JSON.parse(
@@ -792,8 +797,7 @@ export async function configurePostSetup(
     next.github_app_installation_id !== deployment.environment.GITHUB_APP_INSTALLATION_ID ||
     credentials.some(
       ({ key }) =>
-        references[key]?.secret_id !==
-        (liveSecretReferences as Record<string, string>)[key],
+        references[key]?.secret_id !== (liveSecretReferences as Record<string, string>)[key],
     )
   const storedRevision = await verifiedGitHubRevision()
   const savedRevision =
@@ -850,8 +854,7 @@ export async function configurePostSetup(
   ])
     delete next.runtime_environment_variables[name]
   replacements.sort(
-    (left, right) =>
-      Number(right.key === progress.pending) - Number(left.key === progress.pending),
+    (left, right) => Number(right.key === progress.pending) - Number(left.key === progress.pending),
   )
   for (const credential of replacements)
     references[credential.key] = await put(credential.key, credential.name, credential.value)

@@ -26,6 +26,7 @@ npm run dev
 The app runs at <http://127.0.0.1:5174>.
 
 ```sh
+npm run format:check
 npm run type-check
 npm run lint
 npm test

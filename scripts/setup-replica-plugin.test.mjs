@@ -72,7 +72,10 @@ console.log(step.raw ?? (step.command === "npm" && step.args[0] === "prefix"
     mkdirSync(join(directory, "scripts"))
     copyFileSync(script, join(directory, "scripts/setup-replica-plugin.mjs"))
     symlinkSync(process.execPath, join(directory, "node"))
-    const config = readFileSync(join(root, "starters/shared/.github/github-app.yml"), "utf8").replaceAll("\r\n", "\n")
+    const config = readFileSync(
+      join(root, "starters/shared/.github/github-app.yml"),
+      "utf8",
+    ).replaceAll("\r\n", "\n")
     command = "/bin/sh"
     args = ["-c", config.match(/^\s+command: (.+)$/m)[1]]
   }
@@ -186,7 +189,10 @@ test("a missing CLI and missing npm report how to install the prerequisite", (t)
   assert.equal(result.status, 1)
   assert.match(result.stderr, /npm/)
   assert.match(result.stderr, /install/i)
-  assert.doesNotMatch(result.stdout + result.stderr, /Customization, select Installed|future sessions/)
+  assert.doesNotMatch(
+    result.stdout + result.stderr,
+    /Customization, select Installed|future sessions/,
+  )
 })
 
 test("repeated startups reuse the installed global CLI outside PATH without reinstalling", (t) => {
@@ -224,14 +230,20 @@ test("a failed npm install preserves its cause and stops setup", (t) => {
   assert.equal(result.status, 1)
   assert.match(result.stderr, /EACCES: global installation denied/)
   assert.match(result.stderr, /npm/)
-  assert.doesNotMatch(result.stdout + result.stderr, /Customization, select Installed|future sessions/)
+  assert.doesNotMatch(
+    result.stdout + result.stderr,
+    /Customization, select Installed|future sessions/,
+  )
 })
 
 test("an existing CLI without execute permission is not reinstalled", (t) => {
   const result = run(t, [], { cliMode: 0o644 })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /EACCES/)
-  assert.doesNotMatch(result.stdout + result.stderr, /Customization, select Installed|future sessions/)
+  assert.doesNotMatch(
+    result.stdout + result.stderr,
+    /Customization, select Installed|future sessions/,
+  )
 })
 
 test("npm success without a valid prefix or runnable CLI still fails setup", (t) => {
@@ -248,7 +260,10 @@ test("npm success without a valid prefix or runnable CLI still fails setup", (t)
     )
     assert.equal(result.status, 1)
     assert.match(result.stderr, /Copilot|copilot|prefix/)
-    assert.doesNotMatch(result.stdout + result.stderr, /Customization, select Installed|future sessions/)
+    assert.doesNotMatch(
+      result.stdout + result.stderr,
+      /Customization, select Installed|future sessions/,
+    )
   }
 })
 
@@ -260,7 +275,10 @@ test("malformed plugin lists report setup failure without installation or enable
     const result = run(t, [step])
     assert.equal(result.status, 1)
     assert.match(result.stderr, /Replica plugin setup failed/)
-    assert.doesNotMatch(result.stdout + result.stderr, /Customization, select Installed|future sessions/)
+    assert.doesNotMatch(
+      result.stdout + result.stderr,
+      /Customization, select Installed|future sessions/,
+    )
   }
 })
 
@@ -302,12 +320,18 @@ test("setup rejects a missing or disabled plugin after CLI success", (t) => {
     ])
     assert.equal(result.status, 1)
     assert.match(result.stderr, /did not report the Replica plugin installed and enabled/)
-    assert.doesNotMatch(result.stdout + result.stderr, /Customization, select Installed|future sessions/)
+    assert.doesNotMatch(
+      result.stdout + result.stderr,
+      /Customization, select Installed|future sessions/,
+    )
   }
 })
 
 test("startup is configured to run when a session is created", () => {
-  const config = readFileSync(join(root, "starters/shared/.github/github-app.yml"), "utf8").replaceAll("\r\n", "\n")
+  const config = readFileSync(
+    join(root, "starters/shared/.github/github-app.yml"),
+    "utf8",
+  ).replaceAll("\r\n", "\n")
   assert.match(config, /triggers:\n\s+- session\.create/)
 })
 
@@ -324,7 +348,9 @@ test("startup installs dependencies after successful or failed plugin setup", (t
     assert.equal(result.status, 0, result.stderr)
     const summary = result.stdout.slice(result.stdout.indexOf("Setup summary"))
     assert.match(summary, /App dependencies: installed/)
-    assert.ok(result.stdout.indexOf("Setup summary") > result.stdout.indexOf("Dependencies finished"))
+    assert.ok(
+      result.stdout.indexOf("Setup summary") > result.stdout.indexOf("Dependencies finished"),
+    )
     if (plugin.error) {
       assert.match(summary, /Replica canvas: unavailable/)
       assert.match(summary, /CLI access denied/)
@@ -368,10 +394,7 @@ test("startup still fails when dependency installation fails", (t) => {
   ]) {
     const result = run(
       t,
-      [
-        plugin,
-        { command: "npm", args: ["ci"], error: "Dependency installation failed" },
-      ],
+      [plugin, { command: "npm", args: ["ci"], error: "Dependency installation failed" }],
       { startup: true },
     )
     assert.equal(result.status, 1)

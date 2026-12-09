@@ -43,3 +43,15 @@ it("rejects invalid writes, corrupt saved choices and unusable storage", async (
   await assert.rejects(unavailable.read("prototype"))
   await assert.rejects(unavailable.write("prototype", true))
 })
+
+it("persists the full-screen preview choice across store restarts", async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), "replica-share-preferences-"))
+  t.after(() => rm(directory, { recursive: true }))
+  const preferences = createShareControlPreferences(directory)
+  assert.equal(await preferences.readFullScreenPreview(), true)
+  await assert.rejects(preferences.writeFullScreenPreview("false"), /Invalid full-screen/)
+  await preferences.writeFullScreenPreview(false)
+  assert.equal(await createShareControlPreferences(directory).readFullScreenPreview(), false)
+  await writeFile(path.join(directory, "full-screen-preview.json"), "1", { mode: 0o600 })
+  await assert.rejects(preferences.readFullScreenPreview(), /Invalid saved full-screen/)
+})

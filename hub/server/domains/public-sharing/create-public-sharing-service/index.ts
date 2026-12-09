@@ -5,6 +5,7 @@ import { createShareLink } from "../../../repositories/public-sharing/create-sha
 import { countActiveShareLinks } from "../../../repositories/public-sharing/count-active-share-links/index.ts"
 import { findShareLink } from "../../../repositories/public-sharing/find-share-link/index.ts"
 import { findShareableBuild } from "../../../repositories/public-sharing/find-shareable-build/index.ts"
+import { listShareableBuilds } from "../../../repositories/public-sharing/list-shareable-builds/index.ts"
 import { getSharingSetting } from "../../../repositories/public-sharing/get-sharing-setting/index.ts"
 import { initializeSharingSetting } from "../../../repositories/public-sharing/initialize-sharing-setting/index.ts"
 import { listShareLinkExpirations } from "../../../repositories/public-sharing/list-share-link-expirations/index.ts"
@@ -430,6 +431,9 @@ export async function createPublicSharingService(
       )
       if (created.backend === "export") await enqueueExports([created.id])
       return created
+    },
+    listShareableBuilds(input) {
+      return listShareableBuilds(database, input, hosted, Boolean(exports))
     },
     async isShareableBuild(input) {
       const build = await findShareableBuild(database, input, hosted)

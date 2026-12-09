@@ -110,7 +110,7 @@
       height: 4px;
       border-radius: var(--borderRadiusCircular);
       background-color: var(--colorNeutralStroke2);
-      content: '';
+      content: "";
     }
   }
 }

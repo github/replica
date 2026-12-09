@@ -22,7 +22,10 @@ it.each(["plain", "boxed"])(
     const details = [databaseFailure(), blobFailure()].join("\n\n")
     const formatted =
       format === "boxed"
-        ? details.split("\n").map((line) => `│ ${line}`).join("\n")
+        ? details
+            .split("\n")
+            .map((line) => `│ ${line}`)
+            .join("\n")
         : details
 
     expect(
@@ -58,13 +61,26 @@ it("refuses a known failure accompanied by an unrelated second diagnostic", () =
 })
 
 it.each([
-  { reason: "a different database", details: databaseFailure("azurerm_postgresql_flexible_server.other") },
-  { reason: "a nested module", details: databaseFailure("module.other.azurerm_postgresql_flexible_server.database") },
-  { reason: "an indexed release lock", details: blobFailure("azurerm_storage_blob.release_lock[0]") },
-  { reason: "a similarly named release lock", details: blobFailure("azurerm_storage_blob.release_lock_backup") },
+  {
+    reason: "a different database",
+    details: databaseFailure("azurerm_postgresql_flexible_server.other"),
+  },
+  {
+    reason: "a nested module",
+    details: databaseFailure("module.other.azurerm_postgresql_flexible_server.database"),
+  },
+  {
+    reason: "an indexed release lock",
+    details: blobFailure("azurerm_storage_blob.release_lock[0]"),
+  },
+  {
+    reason: "a similarly named release lock",
+    details: blobFailure("azurerm_storage_blob.release_lock_backup"),
+  },
   {
     reason: "a similarly named job instead of the approved job",
-    details: "Error: unable to pull image using Managed identity\n  with azurerm_container_app_job.setup_extra,",
+    details:
+      "Error: unable to pull image using Managed identity\n  with azurerm_container_app_job.setup_extra,",
   },
   {
     reason: "an unrecognized Blob 403",

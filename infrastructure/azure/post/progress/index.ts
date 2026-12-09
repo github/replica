@@ -101,8 +101,7 @@ export async function postSetupProgress(
   }
   const keys: readonly string[] =
     action === "github" ? credentialKeys : action === "sign-in" ? sharedKeys : []
-  const pinned = (secretId: string) =>
-    /\/secrets\/[a-z0-9-]{1,127}\/[a-f0-9]{32}$/i.test(secretId)
+  const pinned = (secretId: string) => /\/secrets\/[a-z0-9-]{1,127}\/[a-f0-9]{32}$/i.test(secretId)
   function answer(key: string, value: unknown): string {
     if (typeof value !== "string" || value.length > 4096 || /[\u0000-\u001f\u007f]/.test(value))
       invalid()
@@ -110,15 +109,15 @@ export async function postSetupProgress(
       if (key === "learningConsent") {
         if (action !== "learning" || !["true", "false"].includes(value)) invalid()
       } else {
-      if (action === "sign-in" && !["origin", "proxyHops"].includes(key)) invalid()
-      if (action === "github" && ["origin", "proxyHops"].includes(key)) invalid()
-      if (key === "origin") {
-        if (!parseHttpsOrigin(value)) invalid()
-      } else if (key === "proxyHops") {
-        if (!/^(?:[0-9]|10)$/.test(value)) invalid()
-      } else if (key === "github_client_id") {
-        if (!/^\S{1,200}$/.test(value)) invalid()
-      } else if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) invalid()
+        if (action === "sign-in" && !["origin", "proxyHops"].includes(key)) invalid()
+        if (action === "github" && ["origin", "proxyHops"].includes(key)) invalid()
+        if (key === "origin") {
+          if (!parseHttpsOrigin(value)) invalid()
+        } else if (key === "proxyHops") {
+          if (!/^(?:[0-9]|10)$/.test(value)) invalid()
+        } else if (key === "github_client_id") {
+          if (!/^\S{1,200}$/.test(value)) invalid()
+        } else if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) invalid()
       }
     } else if (
       !credentialKeys.some((name) => key === `${name}_FILE`) ||

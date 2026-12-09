@@ -13,11 +13,13 @@ export function keptSettingsChanged(
   const owned = (name: string) => prefixes.some((prefix) => name.startsWith(prefix))
   const current = new Map(
     (live ?? []).flatMap(({ name, value }) =>
-      typeof name === "string" && typeof value === "string" && owned(name) ? [[name, value]] : []),
+      typeof name === "string" && typeof value === "string" && owned(name) ? [[name, value]] : [],
+    ),
   )
   const expected = Object.entries(released ?? {}).filter(([name]) => owned(name))
   const changed =
-    current.size !== expected.length || expected.some(([name, value]) => current.get(name) !== value)
+    current.size !== expected.length ||
+    expected.some(([name, value]) => current.get(name) !== value)
   return changed
     ? `Hub's ${prefixes.join(", ")} settings changed after this release copied them. Nothing was stopped or changed; run the release again.`
     : undefined

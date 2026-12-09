@@ -1,21 +1,21 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { ComponentPropsWithoutRef, JSX, MouseEventHandler, ReactNode, Ref } from 'react';
+import type { ComponentPropsWithoutRef, JSX, MouseEventHandler, ReactNode, Ref } from "react"
 
-import { Tab } from '@coreai-ds/react-components';
-import { clsx } from 'clsx';
-import { forwardRef, useMemo } from 'react';
-import { NavLink as RouterNavLink, useLocation } from 'react-router';
+import { Tab } from "@coreai-ds/react-components"
+import { clsx } from "clsx"
+import { forwardRef, useMemo } from "react"
+import { NavLink as RouterNavLink, useLocation } from "react-router"
 
-import styles from './TabLink.module.css';
+import styles from "./TabLink.module.css"
 
 export interface TabLinkProps {
-  to: string;
-  end?: boolean;
-  preventScrollReset?: boolean;
-  onClick?: MouseEventHandler<HTMLAnchorElement>;
-  children?: ReactNode;
+  to: string
+  end?: boolean
+  preventScrollReset?: boolean
+  onClick?: MouseEventHandler<HTMLAnchorElement>
+  children?: ReactNode
 }
 
 /**
@@ -34,12 +34,12 @@ export function TabLink({
   children,
 }: TabLinkProps): JSX.Element {
   const RouterTabSlot = useMemo(() => {
-    return forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<'button'>>(
+    return forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"button">>(
       function RouterTabRoot(slotProps, forwardedRef) {
-        const location = useLocation();
-        const hasQuery = to.includes('?');
-        const queryActive = isLinkSelected(to, end, location.pathname, location.search);
-        const anchorProps = slotProps as unknown as ComponentPropsWithoutRef<'a'>;
+        const location = useLocation()
+        const hasQuery = to.includes("?")
+        const queryActive = isLinkSelected(to, end, location.pathname, location.search)
+        const anchorProps = slotProps as unknown as ComponentPropsWithoutRef<"a">
 
         return (
           <RouterNavLink
@@ -49,32 +49,32 @@ export function TabLink({
             preventScrollReset={preventScrollReset}
             {...anchorProps}
             onClick={(event) => {
-              onClick?.(event);
+              onClick?.(event)
               if (!event.defaultPrevented) {
-                anchorProps.onClick?.(event);
+                anchorProps.onClick?.(event)
               }
             }}
-            aria-current={hasQuery ? (queryActive ? 'page' : false) : slotProps['aria-current']}
+            aria-current={hasQuery ? (queryActive ? "page" : false) : slotProps["aria-current"]}
             className={({ isActive }) =>
-              clsx(slotProps.className, (hasQuery ? queryActive : isActive) && 'active')
+              clsx(slotProps.className, (hasQuery ? queryActive : isActive) && "active")
             }
           />
-        );
+        )
       },
-    );
-  }, [to, end, preventScrollReset, onClick]);
+    )
+  }, [to, end, preventScrollReset, onClick])
 
   return (
     <Tab
       // Fluent's `as` is typed as "button" only, but the runtime slot resolver accepts
       // any component - cast past the type restriction rather than patching Fluent.
-      as={RouterTabSlot as unknown as 'button'}
-      className={clsx('fui-TabLink', styles.tab)}
+      as={RouterTabSlot as unknown as "button"}
+      className={clsx("fui-TabLink", styles.tab)}
       value={to}
     >
       {children}
     </Tab>
-  );
+  )
 }
 
 /**
@@ -93,27 +93,27 @@ export function isLinkSelected(
   to: string,
   end: boolean | undefined,
   pathname: string,
-  search = '',
+  search = "",
 ): boolean {
-  const targetPath = to.split(/[?#]/, 1)[0];
-  const toSegments = targetPath.split('/').filter(Boolean);
-  const pathSegments = pathname.split('/').filter(Boolean);
-  const pathMatches = targetPath.startsWith('/')
+  const targetPath = to.split(/[?#]/, 1)[0]
+  const toSegments = targetPath.split("/").filter(Boolean)
+  const pathSegments = pathname.split("/").filter(Boolean)
+  const pathMatches = targetPath.startsWith("/")
     ? pathname === targetPath ||
       (!(end ?? false) &&
         pathname.startsWith(targetPath) &&
-        pathname.charAt(targetPath.length) === '/')
-    : pathSegments.slice(-toSegments.length).join('/') === targetPath;
-  if (!pathMatches) return false;
+        pathname.charAt(targetPath.length) === "/")
+    : pathSegments.slice(-toSegments.length).join("/") === targetPath
+  if (!pathMatches) return false
 
-  if (!to.includes('?')) return true;
-  const targetQuery = new URLSearchParams(to.slice(to.indexOf('?') + 1).split('#', 1)[0]);
-  const currentQuery = new URLSearchParams(search);
+  if (!to.includes("?")) return true
+  const targetQuery = new URLSearchParams(to.slice(to.indexOf("?") + 1).split("#", 1)[0])
+  const currentQuery = new URLSearchParams(search)
   return [...new Set(targetQuery.keys())].every((key) => {
-    const expected = targetQuery.getAll(key).sort();
-    const actual = currentQuery.getAll(key).sort();
+    const expected = targetQuery.getAll(key).sort()
+    const actual = currentQuery.getAll(key).sort()
     return (
       expected.length === actual.length && expected.every((value, index) => value === actual[index])
-    );
-  });
+    )
+  })
 }

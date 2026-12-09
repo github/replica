@@ -330,7 +330,10 @@ describe("checkWorkflows()", () => {
           step.run?.includes("deploy-hub/index.ts release"),
         )
         assert(release?.run)
-        const mutated = release.run.replace(`--keep-live-prefix ${prefix}`, "--keep-live-prefix HUB_OTHER_")
+        const mutated = release.run.replace(
+          `--keep-live-prefix ${prefix}`,
+          "--keep-live-prefix HUB_OTHER_",
+        )
         assert.notEqual(mutated, release.run)
         release.run = mutated
       },
@@ -357,10 +360,7 @@ describe("checkWorkflows()", () => {
           (step) => step.name === "Prepare non-secret deployment configuration",
         )
         assert(configuration?.run)
-        const mutated = configuration.run.replace(
-          "runtime_environment_variables: environment,",
-          "",
-        )
+        const mutated = configuration.run.replace("runtime_environment_variables: environment,", "")
         assert.notEqual(mutated, configuration.run)
         configuration.run = mutated
       },
@@ -461,8 +461,7 @@ describe("checkWorkflows()", () => {
     const fieldIndex = configuration.run.lastIndexOf(field)
     assert.ok(fieldIndex >= 0)
     configuration.run =
-      configuration.run.slice(0, fieldIndex) +
-      configuration.run.slice(fieldIndex + field.length)
+      configuration.run.slice(0, fieldIndex) + configuration.run.slice(fieldIndex + field.length)
     writeFileSync(path, stringify(workflow))
 
     expect(() => checkWorkflows(directory)).toThrow()

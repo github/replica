@@ -214,6 +214,7 @@ export function createShareLinks(
           generation: 0,
           publicShareOrigin: null,
           expirations: new Set(),
+          buildNumbers: new Set(),
         }
         current = target
         const prototype = await request(
@@ -255,7 +256,8 @@ export function createShareLinks(
             ? prototype.shareLinkExpirationOptions
             : EXPIRATIONS,
         )
-        target.buildNumber = prototype.published && readHubObject(prototype.build)?.number
+        const buildNumber = prototype.published && readHubObject(prototype.build)?.number
+        if (positive(buildNumber)) target.buildNumbers.add(buildNumber)
         target.preferenceIdentity = JSON.stringify([
           target.origin,
           prototype.repositoryId,
@@ -269,6 +271,14 @@ export function createShareLinks(
           controlSettingsError =
             "The share preference could not be read. Control settings are off by default."
         }
+        let fullScreenPreview = true
+        let fullScreenPreviewError = ""
+        try {
+          fullScreenPreview = await preferences.readFullScreenPreview()
+        } catch {
+          fullScreenPreviewError =
+            "The full-screen preview setting could not be read. Full screen is on by default."
+        }
         await verify(target)
         return {
           target: target.id,
@@ -278,6 +288,8 @@ export function createShareLinks(
           prototype,
           controlSettingsIncluded,
           controlSettingsError,
+          fullScreenPreview,
+          fullScreenPreviewError,
         }
       } finally {
         opening = false
@@ -304,6 +316,22 @@ export function createShareLinks(
         await verify(target)
         requireCurrentResponse(target, generation)
         return { included: input.included }
+      } finally {
+        mutating = false
+      }
+    }
+    if (action === "preview-preference") {
+      if (typeof input.fullScreenPreview !== "boolean")
+        fail(422, "Invalid full-screen preview preference.")
+      if (opening || mutating) fail(409, "A sharing request is still in progress.")
+      mutating = true
+      try {
+        try {
+          await preferences.writeFullScreenPreview(input.fullScreenPreview)
+        } catch {
+          fail(500, "This setting could not be saved. It will only apply to this link.")
+        }
+        return { fullScreenPreview: input.fullScreenPreview }
       } finally {
         mutating = false
       }
@@ -349,6 +377,19 @@ export function createShareLinks(
         fail(502, "Hub returned an invalid share-link list.")
       const shareLinks = page.shareLinks.map((link) => projectLink(link, target))
       const requirement = sharePasswordRequirement(page.shareLinkPasswordRequirement)
+      const { shareableBuilds } = page
+      if (shareableBuilds !== undefined) {
+        if (
+          input.cursor ||
+          !Array.isArray(shareableBuilds) ||
+          !shareableBuilds.every(positive) ||
+          shareableBuilds.some(
+            (number, index) => index > 0 && number >= (shareableBuilds[index - 1] ?? 0),
+          )
+        )
+          fail(502, "Hub returned an invalid list of shareable Builds.")
+        target.buildNumbers = new Set(shareableBuilds)
+      }
       const ids = listing?.ids ?? new Set()
       for (const link of shareLinks) {
         target.links.set(link.id, link)
@@ -368,6 +409,7 @@ export function createShareLinks(
         shareLinks,
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,
+        ...(shareableBuilds === undefined ? {} : { shareableBuilds }),
         ...(requirement === undefined ? {} : { shareLinkPasswordRequirement: requirement }),
       }
     }
@@ -444,8 +486,8 @@ export function createShareLinks(
     let label
     if (action === "create") {
       if (
-        !positive(target.buildNumber) ||
-        input.buildNumber !== target.buildNumber ||
+        !positive(input.buildNumber) ||
+        !target.buildNumbers.has(input.buildNumber) ||
         typeof input.label !== "string" ||
         !input.label.trim() ||
         Buffer.byteLength(input.label.trim()) > 100 ||
@@ -474,7 +516,7 @@ export function createShareLinks(
             ? {
                 body: {
                   share_link: {
-                    build_number: target.buildNumber,
+                    build_number: input.buildNumber,
                     label,
                     expiration: input.expiration,
                     ...(input.password ? { password: input.password } : {}),
@@ -501,7 +543,7 @@ export function createShareLinks(
       if (Object.hasOwn(result, "publicShareOrigin"))
         requireCurrentReaderOrigin(target, result.publicShareOrigin)
       const link = projectLink(result, target)
-      if (link.buildNumber !== target.buildNumber)
+      if (link.buildNumber !== input.buildNumber)
         fail(502, "Hub did not confirm the displayed Build.")
       target.generation += 1
       target.listing = undefined

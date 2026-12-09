@@ -1,55 +1,55 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { ThemeContextValue, Theme } from './ThemeContext';
-import type { DataVizTokens } from './themes';
+import type { ThemeContextValue, Theme } from "./ThemeContext"
+import type { DataVizTokens } from "./themes"
 
-import { useMediaQuery } from '~/components/common';
-import { darkTheme, lightTheme } from './themes';
-import { useCallback, useEffect, useMemo } from 'react';
-import { useLoaderData } from 'react-router';
-import useLocalStorage from 'use-local-storage';
+import { useMediaQuery } from "~/components/common"
+import { darkTheme, lightTheme } from "./themes"
+import { useCallback, useEffect, useMemo } from "react"
+import { useLoaderData } from "react-router"
+import useLocalStorage from "use-local-storage"
 
 export type ThemeProviderData =
   | {
-      theme?: Theme;
-      prefersDarkTheme: boolean;
+      theme?: Theme
+      prefersDarkTheme: boolean
     }
-  | undefined;
+  | undefined
 
 export function useThemeProvider(): ThemeContextValue {
   const { theme: initialTheme, prefersDarkTheme: prefersDarkThemeFromLoader = true } =
-    useLoaderData<ThemeProviderData>() ?? {};
+    useLoaderData<ThemeProviderData>() ?? {}
 
-  const prefersDarkThemeFromMediaQuery = useMediaQuery('(prefers-color-scheme: dark)');
+  const prefersDarkThemeFromMediaQuery = useMediaQuery("(prefers-color-scheme: dark)")
 
   const defaultTheme: Theme =
-    initialTheme && ['Light', 'Dark', 'System'].includes(initialTheme) ? initialTheme : 'System';
+    initialTheme && ["Light", "Dark", "System"].includes(initialTheme) ? initialTheme : "System"
 
-  const [savedTheme, setSavedTheme] = useLocalStorage<Theme>('theme', defaultTheme);
+  const [savedTheme, setSavedTheme] = useLocalStorage<Theme>("theme", defaultTheme)
 
   const prefersDark = import.meta.env.SSR
     ? prefersDarkThemeFromLoader
-    : prefersDarkThemeFromMediaQuery;
+    : prefersDarkThemeFromMediaQuery
 
-  const isDarkMode = savedTheme === 'System' ? prefersDark : savedTheme === 'Dark';
+  const isDarkMode = savedTheme === "System" ? prefersDark : savedTheme === "Dark"
 
-  const currentTheme = savedTheme === 'System' ? (prefersDark ? 'Dark' : 'Light') : savedTheme;
+  const currentTheme = savedTheme === "System" ? (prefersDark ? "Dark" : "Light") : savedTheme
 
-  const themeStyles = isDarkMode ? darkTheme : lightTheme;
+  const themeStyles = isDarkMode ? darkTheme : lightTheme
 
   const setTheme = useCallback(
     (newTheme: Theme) => {
-      setSavedTheme(newTheme);
+      setSavedTheme(newTheme)
     },
     [setSavedTheme],
-  );
+  )
 
   useEffect(() => {
-    document.documentElement.style.setProperty('color-scheme', isDarkMode ? 'dark' : 'light');
+    document.documentElement.style.setProperty("color-scheme", isDarkMode ? "dark" : "light")
 
-    document.documentElement.dataset.theme = isDarkMode ? 'Dark' : 'Light';
-  }, [isDarkMode]);
+    document.documentElement.dataset.theme = isDarkMode ? "Dark" : "Light"
+  }, [isDarkMode])
 
   // In the future, this may need to be updated to change based on light/dark theme
   // see dataVizRawColors in themes.ts
@@ -67,7 +67,7 @@ export function useThemeProvider(): ThemeContextValue {
       dataVizGradientEndOpacity: themeStyles.dataVizGradientEndOpacity,
     }),
     [themeStyles],
-  );
+  )
 
   const getDataVizColor = useCallback(
     (index: number): string => {
@@ -79,11 +79,11 @@ export function useThemeProvider(): ThemeContextValue {
         themeStyles.dataViz5,
         themeStyles.dataViz6,
         themeStyles.dataViz7,
-      ];
-      return dataVizColors[index % dataVizColors.length];
+      ]
+      return dataVizColors[index % dataVizColors.length]
     },
     [themeStyles],
-  );
+  )
 
   return useMemo(
     () => ({
@@ -96,5 +96,5 @@ export function useThemeProvider(): ThemeContextValue {
       getDataVizColor,
     }),
     [isDarkMode, savedTheme, setTheme, currentTheme, themeStyles, dataVizTokens, getDataVizColor],
-  );
+  )
 }

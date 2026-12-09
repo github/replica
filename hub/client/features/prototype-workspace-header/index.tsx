@@ -64,7 +64,7 @@ export function PrototypeWorkspaceHeader({
             ]
           : []),
         ...(data.historyPath
-          ? [{ label: data.historyLabel, path: data.historyPath, icon: HistoryIcon }]
+          ? [{ label: data.historyLabel, path: controlPath(data.historyPath), icon: HistoryIcon }]
           : []),
       ]
 

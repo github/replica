@@ -44,14 +44,19 @@ export function sharedDifferences(
       ["name", local.config.name, record.config.name],
       ["owner", local.config.owner, record.config.owner],
       ...(["tenantId", "subscriptionId", "location", "resourceGroup"] as const).map(
-        (key): [string, unknown, unknown] => [`azure.${key}`, local.config!.azure[key], record.config.azure[key]],
+        (key): [string, unknown, unknown] => [
+          `azure.${key}`,
+          local.config!.azure[key],
+          record.config.azure[key],
+        ],
       ),
       ["npmRegistry", local.config.npmRegistry, record.config.npmRegistry],
       ["privatePreview", local.config.privatePreview, record.config.privatePreview],
       ["publicShare", local.config.publicShare, record.config.publicShare],
     ]
     for (const [name, mine, shared] of fields)
-      if (canonicalJson(mine ?? null) !== canonicalJson(shared ?? null)) differences.push(`configuration ${name}`)
+      if (canonicalJson(mine ?? null) !== canonicalJson(shared ?? null))
+        differences.push(`configuration ${name}`)
   }
   if (local.inputs === undefined) {
     differences.push("Terraform inputs (missing on this machine)")

@@ -1,0 +1,6 @@
+build
+dist
+.react-router
+.replica
+**/*.md
+package-lock.json

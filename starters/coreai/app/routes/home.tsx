@@ -1,9 +1,9 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { useState } from 'react';
+import { useState } from "react"
 
-import type { DataGridProps, TableColumnDefinition } from '@coreai-ds/react-components';
+import type { DataGridProps, TableColumnDefinition } from "@coreai-ds/react-components"
 import {
   Button,
   CardHeader,
@@ -25,8 +25,8 @@ import {
   TabList,
   Text,
   createTableColumn,
-} from '@coreai-ds/react-components';
-import type { IlliconProps } from '~/components/common';
+} from "@coreai-ds/react-components"
+import type { IlliconProps } from "~/components/common"
 import {
   Card,
   DiscordIcon,
@@ -34,9 +34,9 @@ import {
   Illicon,
   Link,
   PaginationControls,
-} from '~/components/common';
-import type { HomeModelActionIcon, RecentWorkItem } from '~/data';
-import { useHomeData } from '~/hooks/useHomeData';
+} from "~/components/common"
+import type { HomeModelActionIcon, RecentWorkItem } from "~/data"
+import { useHomeData } from "~/hooks/useHomeData"
 import {
   AgentsFilled,
   AgentsRegular,
@@ -51,52 +51,52 @@ import {
   CubeFilled,
   CubeRegular,
   bundleIcon,
-} from '@fluentui/react-icons';
-import { clsx } from 'clsx';
+} from "@fluentui/react-icons"
+import { clsx } from "clsx"
 
-import styles from './home.module.css';
+import styles from "./home.module.css"
 
-type WorkFilter = 'all' | 'agents' | 'models';
+type WorkFilter = "all" | "agents" | "models"
 
-const BoxIcon = bundleIcon(AgentsFilled, AgentsRegular);
-const DocsIcon = bundleIcon(BookFilled, BookRegular);
-const ChatIcon = bundleIcon(ChatFilled, ChatRegular);
-const CodeIcon = bundleIcon(CodeFilled, CodeRegular);
-const CompareIcon = bundleIcon(ChartMultipleFilled, ChartMultipleRegular);
-const ModelIcon = bundleIcon(CubeFilled, CubeRegular);
-const RECENT_WORK_PAGE_SIZE = 10;
+const BoxIcon = bundleIcon(AgentsFilled, AgentsRegular)
+const DocsIcon = bundleIcon(BookFilled, BookRegular)
+const ChatIcon = bundleIcon(ChatFilled, ChatRegular)
+const CodeIcon = bundleIcon(CodeFilled, CodeRegular)
+const CompareIcon = bundleIcon(ChartMultipleFilled, ChartMultipleRegular)
+const ModelIcon = bundleIcon(CubeFilled, CubeRegular)
+const RECENT_WORK_PAGE_SIZE = 10
 
 const modelActionIcons: Record<HomeModelActionIcon, React.ReactNode> = {
   chat: <ChatIcon />,
   compare: <CompareIcon />,
   model: <ModelIcon />,
-};
+}
 
 export default function Home() {
-  const { data: homeData } = useHomeData();
-  const [workFilter, setWorkFilter] = useState<WorkFilter>('all');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [sortState, setSortState] = useState<NonNullable<DataGridProps['sortState']>>({
-    sortColumn: 'lastViewed',
-    sortDirection: 'descending',
-  });
-  const endpoints = homeData?.endpoints ?? [];
-  const modelActions = homeData?.modelActions ?? [];
-  const models = homeData?.models ?? [];
-  const recentWork = homeData?.recentWork ?? [];
+  const { data: homeData } = useHomeData()
+  const [workFilter, setWorkFilter] = useState<WorkFilter>("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [sortState, setSortState] = useState<NonNullable<DataGridProps["sortState"]>>({
+    sortColumn: "lastViewed",
+    sortDirection: "descending",
+  })
+  const endpoints = homeData?.endpoints ?? []
+  const modelActions = homeData?.modelActions ?? []
+  const models = homeData?.models ?? []
+  const recentWork = homeData?.recentWork ?? []
   const filteredWork = recentWork.filter(
-    (item) => workFilter === 'all' || item.type.toLowerCase() === workFilter.slice(0, -1),
-  );
-  const sortColumn = recentWorkColumns.find((column) => column.columnId === sortState.sortColumn);
+    (item) => workFilter === "all" || item.type.toLowerCase() === workFilter.slice(0, -1),
+  )
+  const sortColumn = recentWorkColumns.find((column) => column.columnId === sortState.sortColumn)
   const sortedWork = [...filteredWork].sort((first, second) => {
-    const direction = sortState.sortDirection === 'ascending' ? 1 : -1;
-    return sortColumn ? sortColumn.compare(first, second) * direction : 0;
-  });
-  const totalPages = Math.max(1, Math.ceil(filteredWork.length / RECENT_WORK_PAGE_SIZE));
-  const pageStartIndex = (currentPage - 1) * RECENT_WORK_PAGE_SIZE;
-  const paginatedWork = sortedWork.slice(pageStartIndex, pageStartIndex + RECENT_WORK_PAGE_SIZE);
-  const rangeStart = filteredWork.length === 0 ? 0 : pageStartIndex + 1;
-  const rangeEnd = Math.min(pageStartIndex + RECENT_WORK_PAGE_SIZE, filteredWork.length);
+    const direction = sortState.sortDirection === "ascending" ? 1 : -1
+    return sortColumn ? sortColumn.compare(first, second) * direction : 0
+  })
+  const totalPages = Math.max(1, Math.ceil(filteredWork.length / RECENT_WORK_PAGE_SIZE))
+  const pageStartIndex = (currentPage - 1) * RECENT_WORK_PAGE_SIZE
+  const paginatedWork = sortedWork.slice(pageStartIndex, pageStartIndex + RECENT_WORK_PAGE_SIZE)
+  const rangeStart = filteredWork.length === 0 ? 0 : pageStartIndex + 1
+  const rangeEnd = Math.min(pageStartIndex + RECENT_WORK_PAGE_SIZE, filteredWork.length)
 
   return (
     <main className={styles.main}>
@@ -104,7 +104,7 @@ export default function Home() {
       <div className={styles.hero}>
         <Text as="h1" className={styles.header} preset="heading2">
           <span className={styles.headerPrimary}>CoreAI DS Sandbox</span>
-          <span className={styles.headerSpacer}>{' / '}</span>
+          <span className={styles.headerSpacer}>{" / "}</span>
           <span className={styles.headerTagline}>Alpha</span>
         </Text>
 
@@ -250,8 +250,8 @@ export default function Home() {
           appearance="subtle-circular"
           aria-label="Filter recent work"
           onTabSelect={(_event, data) => {
-            setWorkFilter(data.value as WorkFilter);
-            setCurrentPage(1);
+            setWorkFilter(data.value as WorkFilter)
+            setCurrentPage(1)
           }}
           selectedValue={workFilter}
           size="small"
@@ -272,20 +272,20 @@ export default function Home() {
                 flexBasis: 0,
                 flexGrow: 1,
                 flexShrink: 1,
-                minWidth: '20ch',
+                minWidth: "20ch",
               },
               version: {
                 flexBasis: 0,
                 flexGrow: 1,
                 flexShrink: 1,
-                minWidth: '20ch',
+                minWidth: "20ch",
               },
               type: { flexBasis: 100, flexGrow: 0, flexShrink: 0 },
               lastViewed: {
                 flexBasis: 0,
                 flexGrow: 0.5,
                 flexShrink: 1,
-                minWidth: '10ch',
+                minWidth: "10ch",
               },
               endpoint: { flexBasis: 120, flexGrow: 0, flexShrink: 0 },
             }}
@@ -294,8 +294,8 @@ export default function Home() {
             items={paginatedWork}
             noNativeElements={true}
             onSortChange={(_event, nextSortState) => {
-              setSortState(nextSortState);
-              setCurrentPage(1);
+              setSortState(nextSortState)
+              setCurrentPage(1)
             }}
             size="small"
             sortable={true}
@@ -325,10 +325,10 @@ export default function Home() {
             isNextDisabled={currentPage >= totalPages}
             isPrevDisabled={currentPage <= 1}
             onNextClicked={() => {
-              setCurrentPage((page) => Math.min(totalPages, page + 1));
+              setCurrentPage((page) => Math.min(totalPages, page + 1))
             }}
             onPrevClicked={() => {
-              setCurrentPage((page) => Math.max(1, page - 1));
+              setCurrentPage((page) => Math.max(1, page - 1))
             }}
           />
         </div>
@@ -357,7 +357,7 @@ export default function Home() {
         </div>
       </section>
     </main>
-  );
+  )
 }
 
 function StartTile({ title, description, action, icon, className, illicon }: StartTileProps) {
@@ -375,16 +375,16 @@ function StartTile({ title, description, action, icon, className, illicon }: Sta
       {action}
       <Illicon className={styles.startIllicon} icon={illicon} />
     </div>
-  );
+  )
 }
 
 interface StartTileProps {
-  title: string;
-  description: string;
-  action: React.ReactNode;
-  icon: React.ReactNode;
-  className?: string;
-  illicon: IlliconProps['icon'];
+  title: string
+  description: string
+  action: React.ReactNode
+  icon: React.ReactNode
+  className?: string
+  illicon: IlliconProps["icon"]
 }
 
 function ResourceCard({ icon, title, description }: ResourceCardProps) {
@@ -400,54 +400,54 @@ function ResourceCard({ icon, title, description }: ResourceCardProps) {
         </Text>
       </div>
     </Card>
-  );
+  )
 }
 
 interface ResourceCardProps {
-  title: string;
-  description: string;
-  icon: React.ReactNode;
+  title: string
+  description: string
+  icon: React.ReactNode
 }
 
 const workFilters: Array<{ label: string; value: WorkFilter }> = [
-  { label: 'All', value: 'all' },
-  { label: 'Agents', value: 'agents' },
-  { label: 'Models', value: 'models' },
-];
+  { label: "All", value: "all" },
+  { label: "Agents", value: "agents" },
+  { label: "Models", value: "models" },
+]
 
 const recentWorkColumns: TableColumnDefinition<RecentWorkItem>[] = [
   createTableColumn<RecentWorkItem>({
-    columnId: 'name',
+    columnId: "name",
     compare: (first, second) => first.name.localeCompare(second.name),
-    renderHeaderCell: () => 'Name',
-    renderCell: (item) => <Link to={''}>{item.name}</Link>,
+    renderHeaderCell: () => "Name",
+    renderCell: (item) => <Link to={""}>{item.name}</Link>,
   }),
   createTableColumn<RecentWorkItem>({
-    columnId: 'version',
+    columnId: "version",
     compare: (first, second) => first.version.localeCompare(second.version),
-    renderHeaderCell: () => 'Version',
+    renderHeaderCell: () => "Version",
     renderCell: (item) => item.version,
   }),
   createTableColumn<RecentWorkItem>({
-    columnId: 'type',
+    columnId: "type",
     compare: (first, second) => first.type.localeCompare(second.type),
-    renderHeaderCell: () => 'Type',
+    renderHeaderCell: () => "Type",
     renderCell: (item) => item.type,
   }),
   createTableColumn<RecentWorkItem>({
-    columnId: 'lastViewed',
+    columnId: "lastViewed",
     compare: (first, second) => Date.parse(first.lastViewed) - Date.parse(second.lastViewed),
-    renderHeaderCell: () => 'Last viewed',
+    renderHeaderCell: () => "Last viewed",
     renderCell: (item) => item.lastViewed,
   }),
   createTableColumn<RecentWorkItem>({
-    columnId: 'endpoint',
+    columnId: "endpoint",
     compare: (first, second) => first.name.localeCompare(second.name),
-    renderHeaderCell: () => 'Endpoint',
+    renderHeaderCell: () => "Endpoint",
     renderCell: () => (
       <Button appearance="outline" shape="circular" size="small">
         View endpoint
       </Button>
     ),
   }),
-];
+]

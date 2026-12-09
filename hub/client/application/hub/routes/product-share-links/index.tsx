@@ -3,6 +3,8 @@ import { data, useFetcher, useLocation, useOutletContext } from "react-router"
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 
 import { ShareLinksIndexPage } from "@pages/share-links-index-page"
+import { useControlQuery } from "@hooks/use-prototype-control-query"
+import { useShareControlSettings } from "@hooks/use-prototype-share-control-settings"
 import { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import {
@@ -173,6 +175,14 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ShareLin
   const location = useLocation()
   const fetcher = useFetcher<ProductActionResult>()
   const previewPreference = useShareFullScreenPreview()
+  const controls = useControlQuery()
+  const pageData = productShareLinksData(
+    workspace,
+    loaderData,
+    new URLSearchParams(location.search),
+    window.location.origin,
+  )
+  const controlSettings = useShareControlSettings(pageData.controlSettingsIdentity, controls.values)
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
   // Each saved link or password gets a fresh generated password; failures keep the draft.
@@ -204,12 +214,12 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ShareLin
         busy={busy}
         passwordDraftKey={passwordDraft.key}
         previewPreference={previewPreference}
-        data={productShareLinksData(
-          workspace,
-          loaderData,
-          new URLSearchParams(location.search),
-          window.location.origin,
-        )}
+        sourceControlQuery={controls.query}
+        controlSettings={{
+          ...controlSettings,
+          error: controlSettings.error || controls.notice,
+        }}
+        data={pageData}
       />
     </FormBoundary>
   )

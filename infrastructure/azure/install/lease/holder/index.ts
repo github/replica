@@ -55,7 +55,10 @@ export function lockHolder(
     },
     // Marks the record finished before the lease is released, so a later holder that records nothing, such as the
     // release command, isn't shown as this run.
-    async finish(lease: string, holder: Pick<LockHolder, "operator" | "activity" | "run" | "startedAt">): Promise<void> {
+    async finish(
+      lease: string,
+      holder: Pick<LockHolder, "operator" | "activity" | "run" | "startedAt">,
+    ): Promise<void> {
       await azure(
         "storage",
         "blob",
