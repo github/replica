@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
+import { once } from "node:events"
 import { lstat, readFile, realpath } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -268,7 +269,16 @@ export function createDevServerManager({
       let owned
       let result
       if (job) {
-        const processes = await ownedByJob(job, deadline - Date.now())
+        const processes = await ownedByJob(job, deadline - Date.now()).catch(async (error) => {
+          // The helper closes its pipes as it exits with the script; report that exit instead.
+          if (child.exitCode === null && child.signalCode === null)
+            await Promise.race([
+              once(child, "exit").catch(() => {}),
+              delay(1000, undefined, { ref: false }),
+            ])
+          checkStartup()
+          throw error
+        })
         checkStartup()
         owned = processes
         result = await discover(entry.directory, {
