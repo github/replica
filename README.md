@@ -4,6 +4,9 @@
 
 # Replica: An open-source prototyping tool
 
+> [!NOTE]
+> `main` is now the TypeScript Hub. The Rails Hub is retired and preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag. Existing clones only need `git pull`. See [branch migration](docs/branch-migration.md).
+
 Replica helps your entire product team prototype with your design system. It's an open-source tool that uses AI to turn ideas into interactive prototypes, guided by your components, patterns, and documentation.
 
 Designers create and approve the guidance. People across design, product, and engineering can then describe a change in the GitHub Copilot app, try the result, and refine it with their team and users.

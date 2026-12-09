@@ -6,6 +6,8 @@ Server discovery stays below the creation form. Select **Connect** beside the se
 
 Local preview and Controls work without Hub. With a configured [Hub](../../../hub/README.md), the extension can connect a repository, publish through its existing GitHub workflow, follow the imported Build, and read or save review conversations. Hub sign-in, storage, previews, and deployment are operator-managed services; public sharing remains a separate opt-in.
 
+Review conversations update live through Hub's existing WebSocket service. The extension keeps its connection credentials and short-lived socket tickets private, forwarding only change signals to the Canvas panel. After a reconnect, Canvas reloads current comments instead of replaying missed events. When live delivery is unavailable, it checks remote comments every 30 seconds without a paused warning. Device-local comments keep a separate refresh. If Hub explicitly denies access, Canvas clears inaccessible comments and stops review retries until the connection or prototype changes; saved local comments remain on the device. See [Canvas review refresh](../../../hub/docs/prototype-canvas.md#canvas-shortcuts) for the full behavior.
+
 ## Local prototype controls
 
 **Options** in the canvas toolbar reads `/controls.replica.json` from the preview and binds its eleven supported field types to ordinary app behavior. Existing sets, flat groups and conditions render in the shared panel. Controls work independently of Hub and comments; dismissal keeps the same iframe and route.

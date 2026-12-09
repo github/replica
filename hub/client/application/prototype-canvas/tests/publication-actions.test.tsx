@@ -140,7 +140,7 @@ describe("App()", () => {
       vi.fn((input: RequestInfo | URL) => {
         const path =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-        if (path === "/api/hub/events") throw new Error("No live connection")
+        if (path.startsWith("/api/hub/events?")) throw new Error("No live connection")
         const data = isHubStatusRequest(path)
           ? {
               state: "connected",
@@ -227,7 +227,7 @@ describe("App()", () => {
     let registered = false
     const fetch = vi.fn((input: RequestInfo | URL) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-      if (path === "/api/hub/events") throw new Error("No live connection")
+      if (path.startsWith("/api/hub/events?")) throw new Error("No live connection")
       if (path === "/api/publish") registered = true
       const data =
         path === "/api/publish/prepare"

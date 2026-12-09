@@ -193,7 +193,7 @@ it("keeps more than 200 retained notes across provider restarts and sessions", a
   })
 })
 
-it("publishes only the selected source after its Build imports and retains that Build for later changes", async () => {
+it("syncs the selected source to a matching Build even when it predates the note", async () => {
   await fixture(async ({ create, anchor, root, exec }) => {
     const originalCommit = (await exec("git", ["-C", root, "rev-parse", "HEAD"])).stdout.trim()
     let build = null
@@ -281,16 +281,13 @@ it("publishes only the selected source after its Build imports and retains that 
       publishedAt: "2000-01-01T00:00:00Z",
     }
     state = await restarted.sync(state)
-    assert.equal(writes.length, 0)
-    build.publishedAt = new Date(Date.now() + 1000).toISOString()
-    await writeFile(path.join(root, "screen.txt"), "Another local edit")
-    state = await restarted.sync(state)
     assert.equal(state.notes[0].sync, "synced")
     assert.equal(state.notes[0].buildNumber, 3)
     assert.equal(writes.length, 1)
     assert.equal(writes[0].build_number, 3)
     assert.deepEqual(writes[0].anchor, anchor)
 
+    await writeFile(path.join(root, "screen.txt"), "Another local edit")
     build = null
     state = await restarted.save({
       ...state,

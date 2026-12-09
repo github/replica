@@ -301,6 +301,16 @@ describe("checkWorkflows()", () => {
       },
     },
     {
+      name: "a mutable Azure login reference",
+      mutate(workflow: Workflow) {
+        const login = workflow.jobs.deploy.steps?.find((step) =>
+          step.uses?.startsWith("azure/login@"),
+        )
+        assert(login)
+        login.uses = "azure/login@v3"
+      },
+    },
+    {
       name: "a direct bootstrap instead of the serialized release path",
       mutate(workflow: Workflow) {
         const release = workflow.jobs.deploy.steps?.find((step) =>

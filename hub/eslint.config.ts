@@ -72,6 +72,15 @@ export default defineConfig(
     },
   },
   {
+    files: [
+      ".storybook/manager.tsx",
+      ".storybook/usage-panel/**/*.tsx",
+      ".storybook/usage-view/**/*.tsx",
+    ],
+    // Storybook bundles its manager UI with the classic React.createElement JSX transform.
+    languageOptions: { parserOptions: { jsxPragma: "React" } },
+  },
+  {
     files: ["client/**/stories.tsx"],
     rules: {
       "react-refresh/only-export-components": "off",
