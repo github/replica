@@ -119,7 +119,7 @@ jobs:
           name: image-digest-${{ matrix.architecture }}
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   publish:
     name: Publish container image

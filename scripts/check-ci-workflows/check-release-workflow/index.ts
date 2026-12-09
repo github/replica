@@ -145,6 +145,11 @@ export function checkReleaseWorkflow(workflow: Workflow): number {
   )
   const upload = actionStep(build, "actions/upload-artifact").with ?? {}
   assert.equal(upload.name, "image-digest-${{ matrix.architecture }}")
+  assert.equal(
+    upload["retention-days"],
+    7,
+    "Keep digests for a week so failed publication can be rerun",
+  )
   assert(String(upload.path).includes("runner.temp") && String(upload.path).endsWith("/digests/*"))
   const exportStep = namedStep(build, "Export image digest")
   assert.equal(expression(exportStep.env?.IMAGE_DIGEST), "steps.build.outputs.digest")
