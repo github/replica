@@ -245,3 +245,34 @@ test("an empty route inventory fails instead of reporting an unchecked build as 
 
   await assert.rejects(checkStarterAccessibility(root, configPath), /route/i)
 })
+
+test("an error thrown while the scan runs still fails the route", async (t) => {
+  const { root, configPath } = await builtFixture(
+    t,
+    [{ path: "/late", heading: "Late failure" }],
+    `<!doctype html>
+    <html lang="en">
+      <head><meta charset="utf-8"><title>Late failure</title></head>
+      <body>
+        <main><h1>Late failure</h1></main>
+        <script>
+          let scanner
+          Object.defineProperty(window, "axe", {
+            configurable: true,
+            get: () => scanner,
+            set(value) {
+              scanner = value
+              setTimeout(() => { throw new Error("Crashed during scan") })
+            },
+          })
+        </script>
+      </body>
+    </html>`,
+  )
+
+  await assert.rejects(checkStarterAccessibility(root, configPath), (error) => {
+    assert.match(error.message, /\/late/)
+    assert.match(error.message, /Crashed during scan/)
+    return true
+  })
+})

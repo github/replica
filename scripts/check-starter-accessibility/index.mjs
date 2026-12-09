@@ -102,6 +102,7 @@ export async function checkStarterAccessibility(root, configPath) {
               excepted,
             }
           }, exceptions)
+          assert.equal(errors.length, 0, `Page errors: ${errors.join("; ")}`)
           for (const violation of results.violations) {
             for (const node of violation.nodes) {
               failures.push(
