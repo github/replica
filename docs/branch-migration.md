@@ -26,6 +26,8 @@ git branch -d build/hub/new
 
 Forks can use **Sync fork** on GitHub, or pull `main` from this repository.
 
+If you installed the Replica plugin from `github/replica#build/hub/new`, switch its source to `github/replica` (`main`) by following [Update or switch source](../.github/extensions/replica-prototype/README.md#update-or-switch-source).
+
 ## Work in progress
 
 - **Branches started from `build/hub/new`** need no changes. Open pull requests against `main`.
