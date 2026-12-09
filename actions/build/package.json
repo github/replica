@@ -11,7 +11,7 @@
     "test": "node --test --test-concurrency=1 scripts/*/index.test.mjs"
   },
   "dependencies": {
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "pngjs": "7.0.0"
   },
   "devDependencies": {
