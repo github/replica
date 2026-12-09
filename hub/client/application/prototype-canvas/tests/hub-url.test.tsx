@@ -183,6 +183,114 @@ describe("App()", () => {
     expect(paths).not.toContain("/api/hub/pair")
     view.unmount()
   })
+  it("reopens approval when a connected switch returns to a Hub with pending approval", async () => {
+    const first: HubStatus = {
+      ...publicationHub,
+      hubOrigin: "https://first.example.com",
+      discovery: { state: "valid", origin: "https://first.example.com" },
+    }
+    let second: HubStatus = {
+      ...first,
+      state: "disconnected",
+      hubOrigin: "https://second.example.com",
+    }
+    const pendingSecond: HubStatus = {
+      ...first,
+      state: "pairing",
+      hubOrigin: "https://second.example.com",
+      pairing: { verificationUrl: "https://second.example.com/canvas/pair/ABCD", userCode: "ABCD" },
+    }
+    let selected = "https://first.example.com"
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const path =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+        if (path.startsWith("/api/hub/events?")) throw new Error("Live connection unavailable")
+        if (path === "/api/hub/poll") return Promise.resolve(Response.json({ status: "pending" }))
+        if (path === "/api/hub/origin") {
+          selected = (JSON.parse(init?.body as string) as { origin: string }).origin
+          return Promise.resolve(Response.json({ hubOrigin: selected }))
+        }
+        if (isHubStatusRequest(path))
+          return Promise.resolve(Response.json(selected === first.hubOrigin ? first : second))
+        return Promise.resolve(Response.json(publicationState))
+      }),
+    )
+    const view = render(
+      <App config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: /^(?:Connect to )?Hub$/ }))
+    const sidebar = screen.getByRole("complementary", { name: "Hub" })
+    async function switchFromSidebar(origin: string) {
+      await within(sidebar).findByRole("link", { name: "https://first.example.com" })
+      fireEvent.click(within(sidebar).getByRole("button", { name: "Edit Hub URL" }))
+      fireEvent.change(within(sidebar).getByRole("textbox", { name: "Hub URL" }), {
+        target: { value: origin },
+      })
+      fireEvent.click(within(sidebar).getByRole("button", { name: "Save Hub" }))
+      return screen.findByRole("dialog", { name: "Connect to the Hub" })
+    }
+    let dialog = await switchFromSidebar("https://second.example.com")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Edit Hub URL" }))
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Hub URL" }), {
+      target: { value: "https://first.example.com" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Hub" }))
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Connect to the Hub" })).not.toBeInTheDocument(),
+    )
+    second = pendingSecond
+    dialog = await switchFromSidebar("https://second.example.com")
+    expect(dialog).toBeVisible()
+    view.unmount()
+  })
+  it("keeps an unsaved connected Hub URL draft when discovery changes", async () => {
+    let status: HubStatus = {
+      ...publicationHub,
+      state: "undiscovered",
+      hubOrigin: "https://first.example.com",
+      discovery: { state: "absent" },
+    }
+    let statusRequests = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const path =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+        if (path.startsWith("/api/hub/events?")) throw new Error("Live connection unavailable")
+        if (isHubStatusRequest(path)) {
+          statusRequests += 1
+          return Promise.resolve(Response.json(status))
+        }
+        return Promise.resolve(Response.json(publicationState))
+      }),
+    )
+    const view = render(
+      <App config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: /^(?:Connect to )?Hub$/ }))
+    const sidebar = screen.getByRole("complementary", { name: "Hub" })
+    await within(sidebar).findByRole("link", { name: "https://first.example.com" })
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Edit Hub URL" }))
+    fireEvent.change(within(sidebar).getByRole("textbox", { name: "Hub URL" }), {
+      target: { value: "https://second.example.com" },
+    })
+    status = {
+      ...publicationHub,
+      state: "connected",
+      hubOrigin: "https://first.example.com",
+      discovery: { state: "valid", origin: "https://first.example.com" },
+    }
+    const before = statusRequests
+    window.dispatchEvent(new Event("focus"))
+    await waitFor(() => expect(statusRequests).toBeGreaterThan(before))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(within(sidebar).getByRole("textbox", { name: "Hub URL" })).toHaveValue(
+      "https://second.example.com",
+    )
+    view.unmount()
+  })
   it("hides the old Hub during a switch and ignores stale status", async () => {
     function json(data: object) {
       return new Response(JSON.stringify(data), {

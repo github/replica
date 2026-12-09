@@ -259,7 +259,12 @@ export function PrototypeCanvasHubPanel({
   }, [selectedHubOrigin])
   useEffect(() => {
     if (!hubState || previousHubState.current === hubState) return
-    if (hubState !== "connected" && hubState !== "undiscovered") {
+    const completedConnection =
+      (hubState === "connected" || hubState === "undiscovered") &&
+      (previousHubState.current === "disconnected" ||
+        previousHubState.current === "pairing" ||
+        previousHubState.current === "unconfigured")
+    if (!completedConnection) {
       previousHubState.current = hubState
       return
     }
@@ -273,7 +278,7 @@ export function PrototypeCanvasHubPanel({
   useEffect(() => {
     if (!status || !switchingConnectedHub.current) return
     switchingConnectedHub.current = false
-    if (status.state === "disconnected") onDisconnected?.()
+    if (status.state === "disconnected" || status.state === "pairing") onDisconnected?.()
   }, [status, onDisconnected])
 
   const commentingRecovery = useCommentingRecovery({
