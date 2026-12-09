@@ -12,6 +12,8 @@ jobs:
   test:
     name: Learning checks${{ matrix.node == 26 && ' (Node 26)' || '' }}
     runs-on: ubuntu-latest
+    # A stuck test otherwise holds the job until GitHub's six-hour limit.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
