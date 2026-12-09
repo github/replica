@@ -62,7 +62,7 @@ When you add or change a supported Windows path that behaves differently from Un
 
 ### Run independent CI checks
 
-CI workflows start on every pull request and push to `main`; Hub CI also runs on pushes to `build/hub/new`. Only Hub CI uses changed paths to skip check steps on pull requests. Do not add workflow-level path filters, which can leave required checks pending, or jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
+CI workflows start on every pull request and push to `main`. Only Hub CI uses changed paths to skip check steps on pull requests. Do not add workflow-level path filters, which can leave required checks pending, or jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
 
 Hub CI's unconditional `changes` job compares the PR head with its merge base against the PR base using `git diff`. Its `hub` and `canvas` outputs set each job's `RUN_CHECKS` variable, which gates every step and PostgreSQL startup; future Canvas jobs should reuse `needs: changes` and the `canvas` output the same way. Jobs stay instantiated, because a skipped matrix job reports one check with an unexpanded name and leaves required checks such as `Hub lint` pending. Unrelated checks therefore pass without running their commands. Detection failures run both job sets rather than silently skipping checks. Pushes run everything.
 
