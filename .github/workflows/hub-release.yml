@@ -125,6 +125,10 @@ jobs:
     name: Publish container image
     needs: [prepare, build]
     runs-on: ubuntu-latest
+    # Publish one release at a time, so each tag check sees every earlier publication.
+    concurrency:
+      group: hub-release-publish
+      cancel-in-progress: false
     steps:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

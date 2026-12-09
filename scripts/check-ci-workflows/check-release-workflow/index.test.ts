@@ -93,6 +93,13 @@ describe("checkReleaseWorkflow()", () => {
         arm64.runner = "ubuntu-latest"
       },
     },
+    {
+      name: "publishes releases concurrently",
+      error: /one at a time/,
+      mutate(workflow: Workflow) {
+        delete workflow.jobs.publish.concurrency
+      },
+    },
   ])("rejects a workflow that $name", ({ error, mutate }) => {
     const workflow = committed()
     mutate(workflow)

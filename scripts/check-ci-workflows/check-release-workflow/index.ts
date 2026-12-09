@@ -154,6 +154,11 @@ export function checkReleaseWorkflow(workflow: Workflow): number {
     String(download.path).includes("runner.temp") && String(download.path).endsWith("/digests"),
   )
   assert.notEqual(download["merge-multiple"], true, "Keep architecture artifacts separate")
+  assert.deepEqual(
+    publish.concurrency,
+    { group: "hub-release-publish", "cancel-in-progress": false },
+    "Publish releases one at a time so each tag check sees earlier publications",
+  )
   const publishStep = namedStep(publish, "Publish multiarchitecture image")
   assert.equal(expression(publishStep.env?.IMAGE_TAGS), "needs.prepare.outputs.tags")
   assert.equal(expression(publishStep.env?.RELEASE_VERSION), "needs.prepare.outputs.version")
@@ -305,7 +310,7 @@ esac
     ["missing tags", undefined, {}, false],
     ["empty tags", "", {}, false],
     ["leading blank tag", `\n${stable}`, {}, false],
-    ["interior blank tag", stable.replace("\n", "\n\n"), {}, false],
+    ["interior blank tag", [...imageTags("2.1.3"), "", ...imageTags("2.1")].join("\n"), {}, false],
     ["trailing blank tag", `${stable}\n`, {}, false],
     ["unexpected tag", `${stable}\n${image}:edge`, {}, false],
   ] as const) {

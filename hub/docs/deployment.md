@@ -22,7 +22,7 @@ Maintainers publish a release image by publishing a GitHub Release tagged `hub-v
 - The tag must be a semantic version with the `hub-v` prefix, at version 2 or later. Versions below 2 belong to the Rails Hub.
 - The release's prerelease setting must match the tag.
 - The workflow builds the commit the release event names, so the workflow must exist at that commit.
-- `latest`, the major tag and the minor tag move only when the release is the newest stable version in that line. The workflow checks the repository's `hub-v*` tags each time it publishes, so rerunning an older release, or releasing a patch for an older line, publishes its exact version without moving newer tags back.
+- `latest`, the major tag and the minor tag move only when the release is the newest stable version in that line. The workflow publishes one release at a time and checks the repository's `hub-v*` tags each time, so rerunning an older release, or releasing a patch for an older line, publishes its exact version without moving newer tags back.
 - Image labels record the source, revision and version.
 
 To cut a release, create a GitHub Release from `main` with a new `hub-vX.Y.Z` tag, using the Releases page or `gh release create hub-vX.Y.Z --target main --title "Hub vX.Y.Z" --notes-file NOTES.md`. Mark it as a prerelease only when the version has a prerelease suffix, such as `-rc.1`. Publishing the release starts the workflow. Check that it succeeds, then resolve the release digest with `docker buildx imagetools inspect ghcr.io/github/replica-hub:X.Y.Z`. If it fails, rerun it or publish a newer release; until then, its tag keeps older releases from moving the shared tags.
