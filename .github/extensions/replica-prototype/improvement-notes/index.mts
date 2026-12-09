@@ -1586,10 +1586,7 @@ export function createImprovementNotes(
                 publishedTree = tree.stdout.trim()
               }
               if (!note.createdAt) fail("Saved improvement note has no valid creation time.", 500)
-              if (
-                note.source.treeSha !== publishedTree ||
-                Date.parse(build.publishedAt) < Date.parse(note.createdAt)
-              ) {
+              if (note.source.treeSha !== publishedTree) {
                 waitForBuild()
                 continue
               }

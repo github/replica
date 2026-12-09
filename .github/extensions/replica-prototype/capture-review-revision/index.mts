@@ -61,28 +61,27 @@ export async function captureReviewRevision(context: Pick<CanvasContext, "reposi
           throw new Error("Local review revisions do not support Git clean filters.")
       }
     }
-    const submodules = await git([
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--ignore-submodules=none",
-      "--name-only",
-      "-z",
-      "--diff-filter=M",
-      head,
-      "--",
-    ])
-    const changedPaths = new Set(submodules.stdout.split("\0"))
-    const entries = (await git(["ls-files", "--stage", "-z"])).stdout
-    if (
-      entries
-        .split("\0")
-        .some(
-          (entry) =>
-            entry.startsWith("160000 ") && changedPaths.has(entry.slice(entry.indexOf("\t") + 1)),
-        )
-    )
-      throw new Error("Commit or discard submodule changes before commenting on this preview.")
+    const submodules = (await git(["ls-files", "--stage", "-z"])).stdout
+      .split("\0")
+      .filter((entry) => entry.startsWith("160000 "))
+      .map((entry) => entry.slice(entry.indexOf("\t") + 1))
+    for (let offset = 0; offset < submodules.length; offset += 100) {
+      const changed = await git([
+        "--literal-pathspecs",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--ignore-submodules=none",
+        "--name-only",
+        "-z",
+        "--diff-filter=M",
+        head,
+        "--",
+        ...submodules.slice(offset, offset + 100),
+      ])
+      if (changed.stdout)
+        throw new Error("Commit or discard submodule changes before commenting on this preview.")
+    }
     await git(["add", "--all", "--", "."])
     const treeSha = (await git(["write-tree"])).stdout.trim()
     const currentHead = (await git(["rev-parse", "HEAD"])).stdout.trim()
