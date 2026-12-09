@@ -29,6 +29,9 @@ export default defineConfig(
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
+    rules: { eqeqeq: ["error", "always", { null: "ignore" }] },
+  },
+  {
     files: ["**/*.{ts,tsx,mts}", "../.github/extensions/replica-prototype/**/*.mts"],
     languageOptions: {
       globals: { ...globals.browser, ...globals.node },
@@ -44,11 +47,26 @@ export default defineConfig(
       "@typescript-eslint/no-deprecated": "error",
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-misused-promises": "error",
+      "@typescript-eslint/return-await": ["error", "error-handling-correctness-only"],
+      "@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
       "func-style": ["error", "declaration"],
       quotes: ["error", "double", { avoidEscape: true }],
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       semi: ["error", "never"],
     },
+  },
+  {
+    files: ["**/*.{ts,tsx,mts}", "../.github/extensions/replica-prototype/**/*.mts"],
+    ignores: [
+      "**/*.test.{ts,tsx,mts}",
+      "**/*.spec.{ts,tsx,mts}",
+      "**/*.d.{ts,mts}",
+      "**/test/**",
+      "**/test-support/**",
+      "**/fixtures/**",
+      "**/fixtures.{ts,tsx,mts}",
+    ],
+    rules: { "@typescript-eslint/no-misused-spread": "error" },
   },
   {
     files: ["../.github/extensions/replica-prototype/validate-controls/index.mts"],

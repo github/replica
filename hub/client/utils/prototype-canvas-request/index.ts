@@ -23,13 +23,14 @@ export async function request<T>(path: string, token: string, options: RequestIn
 
   let response: Response
   try {
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      "X-Replica-Canvas-Token": token,
+    })
+    new Headers(options.headers).forEach((value, name) => headers.set(name, value))
     response = await fetch(path, {
       ...options,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Replica-Canvas-Token": token,
-        ...options.headers,
-      },
+      headers,
     })
   } catch (cause) {
     const timeout =

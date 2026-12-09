@@ -356,7 +356,7 @@ export function createHubClient(context, options = {}) {
           if (pending?.refreshToken && Date.parse(pending.expiresAt) <= Date.now()) {
             const result = await this.poll()
             if (result.status === "approved")
-              return this.status({ register, expectedTarget, connectionScope })
+              return await this.status({ register, expectedTarget, connectionScope })
           }
           const pairing = pending && Date.parse(pending.expiresAt) > Date.now()
           const previous = await readCredential(repository)

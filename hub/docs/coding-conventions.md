@@ -29,6 +29,20 @@ Keep reusable request functions and view-model adapters in their own function di
 
 Route loaders, actions, and their URL or form readers can throw a `Response` to select React Router's status-aware error feedback. The lint exception is limited to those entry points; ordinary request and application errors remain `Error` instances.
 
+### Targeted lint checks
+
+Keep the recommended type-checked ESLint rules and these precise bug checks:
+
+- Require strict equality, except `== null` and `!= null` for checking both null and undefined.
+- Reject misused spreads in production TypeScript, including the prototype extension. Tests,
+  fixtures, test support, and declarations are excluded from this additional check. Normalize
+  `HeadersInit` with `Headers` rather than object-spreading it. Intentional Unicode code-point
+  iteration may use a line-specific exception explaining the contract it preserves.
+- Await returned promises where a local error handler must receive their rejection
+  (`return-await: error-handling-correctness-only`).
+- Type Promise rejection callback arguments as `unknown` and narrow them before reading properties
+  (`use-unknown-in-catch-callback-variable`). JavaScript promises can reject with non-Error values.
+
 ## Frontend layers
 
 Application code imports Pages, Pages import Features, and Features import Components, hooks, and utilities. Imports must not point back up these layers. Keep presentation props typed and independent of a backend framework.
