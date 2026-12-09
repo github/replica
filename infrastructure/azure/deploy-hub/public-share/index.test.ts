@@ -65,6 +65,13 @@ const update = (address: string, before: unknown, after: unknown) => ({
   change: { actions: ["update"], before, after },
 })
 
+const managed = (type: string, name: string, attributes: unknown, index_key?: number) => ({
+  mode: "managed",
+  type,
+  name,
+  instances: [{ ...(index_key !== undefined && { index_key }), schema_version: 0, attributes }],
+})
+
 function scenario({
   hub = sharingHub as Record<string, string>,
   hubOrigin = customHubOrigin,
@@ -112,40 +119,28 @@ function scenario({
     }),
     { mode: 0o600 },
   )
+  const resources = [
+    managed("azurerm_resource_group", "share", {}),
+    managed("azurerm_container_app_environment", "share", {}),
+    managed("azurerm_user_assigned_identity", "reader", {}),
+    managed("azurerm_storage_account", "exports", { name: "samplehubpub" }),
+    managed("azurerm_storage_container", "exports", { name: "public-share-exports" }),
+    ...(reader ? [managed("azurerm_container_app", "reader", reader, 0)] : []),
+    ...(domain
+      ? [managed("azurerm_container_app_custom_domain", "reader", { name: "share.example.net" }, 0)]
+      : []),
+    ...(writer
+      ? [managed("azurerm_role_assignment", "writer", { principal_id: writerPrincipal }, 0)]
+      : []),
+  ]
   const savedState = JSON.stringify({
     version: 4,
     terraform_version: "1.13.0",
     serial: 7,
     lineage,
     outputs: {},
-    resources: [],
+    resources,
   })
-  const resources = [
-    ...[
-      "azurerm_resource_group.share",
-      "azurerm_container_app_environment.share",
-      "azurerm_user_assigned_identity.reader",
-    ].map((address) => ({ address, values: {} })),
-    { address: "azurerm_storage_account.exports", values: { name: "samplehubpub" } },
-    { address: "azurerm_storage_container.exports", values: { name: "public-share-exports" } },
-    ...(reader ? [{ address: "azurerm_container_app.reader[0]", values: reader }] : []),
-    ...(domain
-      ? [
-          {
-            address: "azurerm_container_app_custom_domain.reader[0]",
-            values: { name: "share.example.net" },
-          },
-        ]
-      : []),
-    ...(writer
-      ? [
-          {
-            address: "azurerm_role_assignment.writer[0]",
-            values: { principal_id: writerPrincipal },
-          },
-        ]
-      : []),
-  ]
   const imageOnly = reader
     ? {
         resource_changes: [
@@ -190,14 +185,12 @@ function scenario({
       if (operation === "init") return ""
       if (operation === "state" && rest[0] === "pull")
         return JSON.stringify({ ...JSON.parse(savedState), lineage: openedLineage })
-      if (operation === "show" && rest.length === 1)
-        return JSON.stringify({ format_version: "1.0", values: { root_module: { resources } } })
       if (operation === "plan") {
         const file = rest.find((arg) => arg.startsWith("-var-file="))!.slice("-var-file=".length)
         planVariables.push(JSON.parse(readFileSync(file, "utf8")))
         return ""
       }
-      if (operation === "show") return JSON.stringify(plan ?? imageOnly)
+      if (operation === "show" && rest.length === 2) return JSON.stringify(plan ?? imageOnly)
       if (operation === "apply") {
         if (applyFails) throw new Error("terraform apply failed")
         return ""

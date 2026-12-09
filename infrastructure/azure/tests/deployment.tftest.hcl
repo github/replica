@@ -234,7 +234,7 @@ run "durable_state_requires_private_authenticated_access" {
     error_message = "PostgreSQL must be private, TLS-only, and retain recoverable backups."
   }
   assert {
-    condition     = contains(coalesce(azurerm_subnet.database.service_endpoints, []), "Microsoft.Storage")
+    condition     = contains(azurerm_subnet.database.service_endpoint[*].service, "Microsoft.Storage")
     error_message = "The database subnet must retain Microsoft.Storage for PostgreSQL WAL archival."
   }
   assert {

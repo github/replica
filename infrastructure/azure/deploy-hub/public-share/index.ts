@@ -12,10 +12,10 @@ import {
   ownedHubShareSettings,
 } from "../../install/public-share/hub-environment/index.ts"
 import { guardPreviewState } from "../../install/private-preview/state-guard/index.ts"
+import { snapshotFromState } from "../../../terraform/state-snapshot/index.ts"
 import { onlyImageChange, type Run } from "../private-preview/index.ts"
 
 type Env = { name?: unknown; value?: unknown }
-type StateResource = { address?: unknown; values?: Record<string, unknown> }
 type Variables = {
   subscription_id: string
   name: string
@@ -140,10 +140,9 @@ export async function keepPublicShare({
     { mode: 0o600 },
   )
   await terraform("init", "-input=false", "-lock-timeout=60s", `-backend-config=${backend}`)
-  guard.verify(JSON.parse(await terraform("state", "pull")))
-  const snapshot = JSON.parse(await terraform("show", "-json")) as {
-    values?: { root_module?: { resources?: StateResource[] } }
-  }
+  const saved: unknown = JSON.parse(await terraform("state", "pull"))
+  guard.verify(saved)
+  const snapshot = snapshotFromState(saved)
   const resources = snapshot.values?.root_module?.resources ?? []
   const find = (address: string) =>
     resources.find((resource) => resource.address === address)?.values

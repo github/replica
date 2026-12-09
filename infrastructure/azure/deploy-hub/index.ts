@@ -17,6 +17,7 @@ import {
   releaseLeaseArgs,
   stateBlob,
 } from "../../installer/command/own-lock-left/index.ts"
+import { changesAccessCondition } from "../../terraform/access-condition/index.ts"
 import { stopHub } from "../stop-hub/index.ts"
 import { keptSettingsChanged } from "./kept-settings/index.ts"
 import type { ContainerApp, DeploymentPlan, Installation, JobExecution, Revision } from "./types.ts"
@@ -101,7 +102,8 @@ export async function deployHub(
   const variablesPath = resolve(variables)
   const root = resolve(import.meta.dirname, "..")
   const planDirectory = resolve(root, process.env.TF_DATA_DIR || ".terraform")
-  const planPath = resolve(planDirectory, `deployment-${randomUUID()}.tfplan`)
+  // Each plan gets its own file, so an apply can only use the plan that was just made and checked.
+  let planPath: string | undefined
   const previousMask = process.umask(0o077)
   let lease: string | undefined
   let renewLease: (() => void) | undefined
@@ -277,10 +279,13 @@ export async function deployHub(
   async function plan(
     deploy: boolean,
     installation?: Installation,
-    target?: string,
+    { target, refreshOnly = false }: { target?: string; refreshOnly?: boolean } = {},
   ): Promise<DeploymentPlan> {
+    if (planPath) await rm(planPath, { force: true })
+    planPath = resolve(planDirectory, `deployment-${randomUUID()}.tfplan`)
     const arguments_ = [
       "plan",
+      ...(refreshOnly ? ["-refresh-only"] : []),
       "-input=false",
       "-lock-timeout=60s",
       `-var-file=${variablesPath}`,
@@ -295,9 +300,22 @@ export async function deployHub(
       terraform(["show", "-json", planPath], true),
       describeCommand("terraform", ["show", "-json", planPath]).label,
     )
+    if (
+      refreshOnly &&
+      planned.resource_changes?.some(({ change }) =>
+        change.actions.some((action) => action !== "no-op" && action !== "read"),
+      )
+    ) {
+      throw new Error("The state refresh would change resources. Review the plan separately.")
+    }
     if (planned.resource_changes?.some(({ change }) => change.actions.includes("delete"))) {
       throw new Error(
         "Release plans cannot delete or replace resources. Review recovery separately.",
+      )
+    }
+    if (planned.resource_changes?.some(changesAccessCondition)) {
+      throw new Error(
+        "Release plans cannot change a role assignment's access condition. Review the grant separately.",
       )
     }
     if (planned.variables.subscription_id?.value !== subscription) {
@@ -309,7 +327,14 @@ export async function deployHub(
     return planned
   }
   async function apply(): Promise<void> {
-    await terraformLocking(["apply", "-input=false", "-lock-timeout=60s", planPath])
+    if (!planPath) throw new Error("No checked Terraform plan is ready to apply.")
+    const path = planPath
+    planPath = undefined
+    try {
+      await terraformLocking(["apply", "-input=false", "-lock-timeout=60s", path])
+    } finally {
+      await rm(path, { force: true })
+    }
   }
   async function setup(installation: Installation): Promise<void> {
     const execution = azure<JobExecution>(
@@ -568,6 +593,15 @@ export async function deployHub(
     ) {
       throw new Error("A setup execution is still running; do not start another release.")
     }
+    // Terraform cannot show a targeted plan while untargeted resources keep state that an earlier provider wrote, so
+    // save refreshed state first. This changes no Azure resources, and Hub keeps serving if it fails.
+    await plan(installation.app_created, installation, { refreshOnly: true })
+    await apply()
+    // Terraform must not update the app until the entire setup sequence succeeds. The setup plan is checked while Hub
+    // still serves and applied once it has stopped; stopping Hub doesn't write Terraform state, so the plan stays current.
+    await plan(installation.app_created, installation, {
+      target: "azurerm_container_app_job.setup",
+    })
     if (installation.app_created) {
       hub = "stopping"
       await stopHub({
@@ -578,8 +612,6 @@ export async function deployHub(
       })
       hub = "stopped"
     }
-    // Terraform must not update the app until the entire setup sequence succeeds.
-    await plan(installation.app_created, installation, "azurerm_container_app_job.setup")
     await apply()
     setupStarted = true
     await setup(installation)
@@ -610,7 +642,7 @@ export async function deployHub(
     throw error
   } finally {
     try {
-      await rm(planPath, { force: true })
+      if (planPath) await rm(planPath, { force: true })
     } finally {
       process.umask(previousMask)
     }
