@@ -26,7 +26,8 @@ const config: DeploymentConfig = {
     resourceGroup: "test-hub-group",
   },
 }
-const vaultId = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/foundation/providers/Microsoft.KeyVault/vaults/vault"
+const vaultId =
+  "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/foundation/providers/Microsoft.KeyVault/vaults/vault"
 const inputs = {
   subscription_id: config.azure.subscriptionId,
   name: config.name,
@@ -35,11 +36,19 @@ const inputs = {
   resource_group_name: config.azure.resourceGroup,
   image: `registry.azurecr.io/replica-hub@sha256:${"a".repeat(64)}`,
   deploy_hub: true,
-  runtime_database_secret: { key_vault_id: vaultId, secret_id: `https://vault.vault.azure.net/secrets/runtime/${"a".repeat(32)}` },
-  setup_database_secret: { key_vault_id: vaultId, secret_id: `https://vault.vault.azure.net/secrets/setup/${"b".repeat(32)}` },
+  runtime_database_secret: {
+    key_vault_id: vaultId,
+    secret_id: `https://vault.vault.azure.net/secrets/runtime/${"a".repeat(32)}`,
+  },
+  setup_database_secret: {
+    key_vault_id: vaultId,
+    secret_id: `https://vault.vault.azure.net/secrets/setup/${"b".repeat(32)}`,
+  },
   runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1" },
 }
-const loaded = (terraformInputs: Record<string, unknown>): { record: SharedRecord; etag: string } => ({
+const loaded = (
+  terraformInputs: Record<string, unknown>,
+): { record: SharedRecord; etag: string } => ({
   etag: '"v1"',
   record: {
     version: 1,
@@ -56,11 +65,14 @@ async function scenario(saved: Record<string, unknown>, { conflict = false } = {
   directories.push(directory)
   const workspace = installationWorkspace(config, directory)
   await privateDirectory(workspace)
-  await writeFile(join(workspace, "installation.tfvars.json"), JSON.stringify(saved), { mode: 0o600 })
+  await writeFile(join(workspace, "installation.tfvars.json"), JSON.stringify(saved), {
+    mode: 0o600,
+  })
   const uploads: string[][] = []
   const azure = vi.fn(async (...args: string[]) => {
     const operation = args.slice(0, 3).join(" ")
-    if (operation === "account show") return JSON.stringify({ user: { name: "second@example.com" } })
+    if (operation === "account show")
+      return JSON.stringify({ user: { name: "second@example.com" } })
     if (operation === "storage blob upload") {
       uploads.push(args)
       if (conflict) throw new CommandExecutionError("ConditionNotMet", false, 1)
@@ -70,16 +82,20 @@ async function scenario(saved: Record<string, unknown>, { conflict = false } = {
     if (operation === "storage blob show") return JSON.stringify('"someone-else"')
     throw new Error(`Unexpected ${args.join(" ")}`)
   })
-  const marker = () => readFile(join(workspace, "shared-inputs-base.json"), "utf8").catch(() => undefined)
+  const marker = () =>
+    readFile(join(workspace, "shared-inputs-base.json"), "utf8").catch(() => undefined)
   return { path: join(directory, "installation.json"), azure, uploads, marker }
 }
 
 it("doesn't publish inputs that match the version post-setup loaded", async () => {
   const s = await scenario(inputs)
 
-  expect(await sharePostSetupInputs({ azure: s.azure }, { path: s.path, config, loaded: loaded(inputs) })).toBe(
-    "Shared inputs are unchanged.",
-  )
+  expect(
+    await sharePostSetupInputs(
+      { azure: s.azure },
+      { path: s.path, config, loaded: loaded(inputs) },
+    ),
+  ).toBe("Shared inputs are unchanged.")
   expect(s.uploads).toEqual([])
 })
 
@@ -87,9 +103,12 @@ it("publishes changed inputs conditionally and records the new version as this m
   const changed = { ...inputs, runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "2" } }
   const s = await scenario(changed)
 
-  expect(await sharePostSetupInputs({ azure: s.azure }, { path: s.path, config, loaded: loaded(inputs) })).toBe(
-    "Shared inputs updated to revision 2.",
-  )
+  expect(
+    await sharePostSetupInputs(
+      { azure: s.azure },
+      { path: s.path, config, loaded: loaded(inputs) },
+    ),
+  ).toBe("Shared inputs updated to revision 2.")
   expect(s.uploads[0]).toEqual(expect.arrayContaining(["--if-match", '"v1"']))
   expect(JSON.parse((await s.marker())!)).toMatchObject({ etag: '"v2"', revision: 2 })
 })

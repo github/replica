@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { allowedPreviewDeletion, listingDeniedCondition, validatePrivatePreviewPlan } from "./index.ts"
+import {
+  allowedPreviewDeletion,
+  listingDeniedCondition,
+  validatePrivatePreviewPlan,
+} from "./index.ts"
 
 const scope =
   "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.Storage/storageAccounts/samplehub/blobServices/default/containers/private-preview-artifacts"
@@ -34,12 +38,18 @@ describe("validatePrivatePreviewPlan", () => {
 
   it.each([
     ["an already conditioned grant", { before: conditioned, after: conditioned }],
-    ["a grant for another principal", {
-      before: reader(null, null),
-      after: { ...conditioned, principal_id: "22222222-2222-4222-8222-222222222222" },
-    }],
+    [
+      "a grant for another principal",
+      {
+        before: reader(null, null),
+        after: { ...conditioned, principal_id: "22222222-2222-4222-8222-222222222222" },
+      },
+    ],
     ["a grant that stays unconditioned", { before: reader(null, null), after: reader(null, null) }],
-    ["a grant with another condition version", { before: reader(null, null), after: reader(listingDeniedCondition, "1.0") }],
+    [
+      "a grant with another condition version",
+      { before: reader(null, null), after: reader(listingDeniedCondition, "1.0") },
+    ],
   ])("blocks replacing %s", (_, values) => {
     const replacement = change(grant, ["delete", "create"], values)
 
@@ -100,11 +110,17 @@ describe("validatePrivatePreviewPlan", () => {
   })
 
   it.each([
-    ["a move from an unexpected address", {
-      ...change("azurerm_container_app.reader[0]", ["no-op"]),
-      previous_address: "azurerm_container_app.hub[0]",
-    }],
-    ["an import", change("azurerm_role_assignment.writer[0]", ["no-op"], { importing: { id: "/existing" } })],
+    [
+      "a move from an unexpected address",
+      {
+        ...change("azurerm_container_app.reader[0]", ["no-op"]),
+        previous_address: "azurerm_container_app.hub[0]",
+      },
+    ],
+    [
+      "an import",
+      change("azurerm_role_assignment.writer[0]", ["no-op"], { importing: { id: "/existing" } }),
+    ],
     ["a resource outside the service", change("azurerm_storage_blob.seed", ["create"])],
     ["an update to a grant", change("azurerm_role_assignment.writer[0]", ["update"])],
   ])("blocks %s", (_, resource) => {
@@ -114,7 +130,13 @@ describe("validatePrivatePreviewPlan", () => {
   it.each([
     ["no resource changes list", {}],
     ["deferred changes", { complete: false, resource_changes: [] }],
-    ["a duplicate address", plan(change("azurerm_container_app.reader[0]", ["create"]), change("azurerm_container_app.reader[0]", ["no-op"]))],
+    [
+      "a duplicate address",
+      plan(
+        change("azurerm_container_app.reader[0]", ["create"]),
+        change("azurerm_container_app.reader[0]", ["no-op"]),
+      ),
+    ],
   ])("blocks a plan with %s", (_, value) => {
     expect(() => validatePrivatePreviewPlan(value)).toThrow(/blocked/)
   })

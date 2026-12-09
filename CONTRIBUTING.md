@@ -99,7 +99,16 @@ Read the [shared coding conventions](docs/coding-conventions.md) and existing do
 
 ## Verify the change
 
-Follow the [shared testing and review guide](docs/testing-and-review.md). For Hub code changes, run a focused test while developing, then run the complete Hub suite when the change is stable. Run this command from `hub/`:
+Follow the [shared testing and review guide](docs/testing-and-review.md).
+
+All authored code uses the same Prettier style: double quotes, no semicolons, trailing commas and a 100-character line width. Hub, the build action and each starter check their own files. Run this command from the repository root to check everything else, including infrastructure and scripts:
+
+```sh
+npm ci
+npm run format:check
+```
+
+Use `npm run format` to fix differences. Markdown, lockfiles and generated files are not formatted. For Hub code changes, run a focused test while developing, then run the complete Hub suite when the change is stable. Run this command from `hub/`:
 
 ```sh
 npm ci

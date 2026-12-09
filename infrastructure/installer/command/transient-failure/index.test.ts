@@ -47,11 +47,22 @@ it.each([
 })
 
 it.each([
-  ["a request closed by the storage service", 'Error: Failed to load state: Get "https://state.blob.core.windows.net/terraform/app.tfstate": EOF'],
-  ["a response cut short", "Error: reading blob: read tcp 192.0.2.1:50000->198.51.100.2:443: unexpected EOF"],
-  ["an SDK status code", "Error: retrieving blob: StatusCode=503 -- Original Error: autorest/azure: Service returned an error."],
+  [
+    "a request closed by the storage service",
+    'Error: Failed to load state: Get "https://state.blob.core.windows.net/terraform/app.tfstate": EOF',
+  ],
+  [
+    "a response cut short",
+    "Error: reading blob: read tcp 192.0.2.1:50000->198.51.100.2:443: unexpected EOF",
+  ],
+  [
+    "an SDK status code",
+    "Error: retrieving blob: StatusCode=503 -- Original Error: autorest/azure: Service returned an error.",
+  ],
 ])("accepts %s", (_kind, details) => {
-  expect(transientFailure(new CommandExecutionError("Command failed.", false, 1, details))).toBe(true)
+  expect(transientFailure(new CommandExecutionError("Command failed.", false, 1, details))).toBe(
+    true,
+  )
 })
 
 // Shaped like the Azure CLI's output when a pooled connection was dropped: the traceback's line numbers and
@@ -76,13 +87,27 @@ const droppedConnection = [
 ].join("\n")
 
 it("accepts a dropped connection whose traceback mentions 401, 403 and Forbidden", () => {
-  expect(transientFailure(new CommandExecutionError("Inspect the deployed Hub app failed (exit code 1).", false, 1, droppedConnection))).toBe(true)
+  expect(
+    transientFailure(
+      new CommandExecutionError(
+        "Inspect the deployed Hub app failed (exit code 1).",
+        false,
+        1,
+        droppedConnection,
+      ),
+    ),
+  ).toBe(true)
 })
 
 it.each([
   ["a 403 status", "ERROR: Operation returned an invalid status 'Forbidden'\nConnection aborted."],
-  ["a Forbidden error code", "ERROR: (Forbidden) Access to the resource is forbidden.\nConnection aborted."],
+  [
+    "a Forbidden error code",
+    "ERROR: (Forbidden) Access to the resource is forbidden.\nConnection aborted.",
+  ],
   ["an HTTP 401 response", "ERROR: Status code: 401, connection reset"],
 ])("still rejects %s beside a network error", (_kind, details) => {
-  expect(transientFailure(new CommandExecutionError("Command failed.", false, 1, details))).toBe(false)
+  expect(transientFailure(new CommandExecutionError("Command failed.", false, 1, details))).toBe(
+    false,
+  )
 })

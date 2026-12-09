@@ -1,20 +1,20 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { JSX } from 'react';
+import type { JSX } from "react"
 
-import { Button } from '@coreai-ds/react-components';
-import { ChevronLeft24Regular, ChevronRight24Regular } from '@fluentui/react-icons';
-import { clsx } from 'clsx';
+import { Button } from "@coreai-ds/react-components"
+import { ChevronLeft24Regular, ChevronRight24Regular } from "@fluentui/react-icons"
+import { clsx } from "clsx"
 
-import styles from './PaginationControls.module.css';
+import styles from "./PaginationControls.module.css"
 
 export interface PaginationControlsProps {
-  onPrevClicked: () => void;
-  onNextClicked: () => void;
-  isPrevDisabled: boolean;
-  isNextDisabled: boolean;
-  className?: string;
+  onPrevClicked: () => void
+  onNextClicked: () => void
+  isPrevDisabled: boolean
+  isNextDisabled: boolean
+  className?: string
 }
 
 export function PaginationControls({
@@ -28,25 +28,25 @@ export function PaginationControls({
     <div className={clsx(styles.paginationControls, className)}>
       <Button
         appearance="subtle"
-        aria-label={'Previous page'}
+        aria-label={"Previous page"}
         disabled={isPrevDisabled}
         icon={<ChevronLeft24Regular aria-hidden="true" />}
         onClick={onPrevClicked}
         size="small"
       >
-        {'Prev'}
+        {"Prev"}
       </Button>
       <Button
         appearance="subtle"
-        aria-label={'Next page'}
+        aria-label={"Next page"}
         disabled={isNextDisabled}
         icon={<ChevronRight24Regular aria-hidden="true" />}
         iconPosition="after"
         onClick={onNextClicked}
         size="small"
       >
-        {'Next'}
+        {"Next"}
       </Button>
     </div>
-  );
+  )
 }

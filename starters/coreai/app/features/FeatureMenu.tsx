@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Fragment } from 'react';
+import { Fragment } from "react"
 import {
   InteractionTag,
   InteractionTagPrimary,
@@ -16,10 +16,10 @@ import {
   MenuPopover,
   MenuTrigger,
   Text,
-} from '@coreai-ds/react-components';
-import packageMetadata from '../../package.json';
-import { useFeatureConfig } from './FeatureContext';
-import styles from './FeatureMenu.module.css';
+} from "@coreai-ds/react-components"
+import packageMetadata from "../../package.json"
+import { useFeatureConfig } from "./FeatureContext"
+import styles from "./FeatureMenu.module.css"
 
 export function FeatureMenu() {
   const {
@@ -29,11 +29,11 @@ export function FeatureMenu() {
     setFeatureUIVisible,
     navigateToFeature,
     storageError,
-  } = useFeatureConfig();
+  } = useFeatureConfig()
   const checkedValues = Object.fromEntries(
     Object.entries(activeVariants).map(([featureId, variantId]) => [featureId, [variantId]]),
-  );
-  checkedValues['__selector-visibility'] = featureUIVisible ? ['visible'] : [];
+  )
+  checkedValues["__selector-visibility"] = featureUIVisible ? ["visible"] : []
 
   return (
     <Menu checkedValues={checkedValues} positioning={{ autoSize: true }}>
@@ -92,5 +92,5 @@ export function FeatureMenu() {
         </div>
       </MenuPopover>
     </Menu>
-  );
+  )
 }

@@ -117,9 +117,13 @@ export function checkPrivatePreviewChoice(
       `Private preview blocked: ${reason} The private prototype service was not changed.`,
     )
   }
-  const referenced = ownedHubSettings.filter((name) => name in (inputs.runtime_secret_references ?? {}))
+  const referenced = ownedHubSettings.filter(
+    (name) => name in (inputs.runtime_secret_references ?? {}),
+  )
   if (referenced.length)
-    block(`remove the Key Vault references for ${referenced.join(", ")} from the saved Hub inputs. The wizard sets those values.`)
+    block(
+      `remove the Key Vault references for ${referenced.join(", ")} from the saved Hub inputs. The wizard sets those values.`,
+    )
   if (choice?.reader !== "on") return
   const origin = hubOrigin(inputs)
   if (!origin || !hubTrustedProxyHops(inputs) || !signInConfigured(inputs))
@@ -127,7 +131,11 @@ export function checkPrivatePreviewChoice(
       "turning on the private prototype service needs Hub's sign-in settings: HUB_APPLICATION_ORIGIN, HUB_TRUSTED_PROXY_HOPS, and complete GitHub sign-in or local administrator sign-in. Choose Off, run npm run setup:post to configure sign-in, then run Update and choose On.",
     )
   const hubHost = new URL(origin!).hostname
-  if (choice.hostname ? !sameSiteHosts(hubHost, choice.hostname) : !hubHost.endsWith(".azurecontainerapps.io"))
+  if (
+    choice.hostname
+      ? !sameSiteHosts(hubHost, choice.hostname)
+      : !hubHost.endsWith(".azurecontainerapps.io")
+  )
     block(
       choice.hostname
         ? `${choice.hostname} must be a hostname under Hub's hostname ${hubHost}, such as preview.${hubHost}.`
@@ -141,7 +149,9 @@ export function checkPrivatePreviewChoice(
 
 export function hubOrigin(inputs: HubPreviewInputs): string | undefined {
   if (inputs.runtime_secret_references?.HUB_APPLICATION_ORIGIN) return undefined
-  return inputs.hub_application_origin ?? inputs.runtime_environment_variables?.HUB_APPLICATION_ORIGIN
+  return (
+    inputs.hub_application_origin ?? inputs.runtime_environment_variables?.HUB_APPLICATION_ORIGIN
+  )
 }
 
 export function hubTrustedProxyHops(inputs: HubPreviewInputs): number | undefined {

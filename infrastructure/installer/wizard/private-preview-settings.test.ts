@@ -135,7 +135,10 @@ async function fixture({
   }
 }
 
-async function draftWith(path: string, prepare: (session: Awaited<ReturnType<typeof openSession>>) => Promise<void>) {
+async function draftWith(
+  path: string,
+  prepare: (session: Awaited<ReturnType<typeof openSession>>) => Promise<void>,
+) {
   const first = await openSession(path)
   await prepare(first)
   await first.close()
@@ -149,7 +152,12 @@ it("saves a private preview choice made during Update and deploys with it", asyn
     selects: ["on", "on"],
     texts: ["preview.replica.coreai.design", "123"],
   })
-  const choice = { reader: "on", inline: true, hostname: "preview.replica.coreai.design", writerRepositoryIds: ["123"] }
+  const choice = {
+    reader: "on",
+    inline: true,
+    hostname: "preview.replica.coreai.design",
+    writerRepositoryIds: ["123"],
+  }
 
   await runWizard({ ...options, entryAction: "update" })
 
@@ -167,7 +175,11 @@ it("leaves an earlier configuration without private preview settings when Update
 })
 
 it("resumes an interrupted deployment with the saved choice without asking again", async () => {
-  const privatePreview: PrivatePreviewChoice = { reader: "on", inline: false, writerRepositoryIds: ["123"] }
+  const privatePreview: PrivatePreviewChoice = {
+    reader: "on",
+    inline: false,
+    writerRepositoryIds: ["123"],
+  }
   const { options, path, install, ui, saved } = await fixture({ privatePreview })
   const session = await draftWith(path, (draft) => draft.phase("release"))
 
@@ -184,7 +196,9 @@ it("rejects a draft from the earlier private preview step and preserves it", asy
   const session = await draftWith(path, (draft) => draft.answer("privatePreviewStage", "prepare"))
   const before = await saved()
 
-  await expect(runWizard({ ...options, session, entryAction: "resume" })).rejects.toThrow(/draft was preserved/)
+  await expect(runWizard({ ...options, session, entryAction: "resume" })).rejects.toThrow(
+    /draft was preserved/,
+  )
 
   await session.close()
   expect((await readSession(path)).draft?.answers.privatePreviewStage).toBe("prepare")
@@ -206,12 +220,18 @@ it("keeps the reader off on Create without offering it", async () => {
 })
 
 it("asks again when On needs Hub sign-in settings, then deploys only the valid choice", async () => {
-  const { options, install, ui, saved } = await fixture({ hubSignIn: false, selects: ["on", "off", "off"] })
+  const { options, install, ui, saved } = await fixture({
+    hubSignIn: false,
+    selects: ["on", "off", "off"],
+  })
 
   await runWizard({ ...options, entryAction: "update" })
 
   expect(readerPrompts(ui)).toHaveLength(2)
-  expect(ui.notice).toHaveBeenCalledWith("error", expect.stringMatching(/^Private preview blocked: .*sign-in settings/))
+  expect(ui.notice).toHaveBeenCalledWith(
+    "error",
+    expect.stringMatching(/^Private preview blocked: .*sign-in settings/),
+  )
   expect(ui.notice.mock.invocationCallOrder[0]).toBeLessThan(install.mock.invocationCallOrder[0]!)
   expect(await saved()).not.toHaveProperty("privatePreview")
   expect(install).toHaveBeenCalledOnce()
@@ -220,7 +240,10 @@ it("asks again when On needs Hub sign-in settings, then deploys only the valid c
 
 it("asks again when Update would change the hostname of a reader that is on", async () => {
   const privatePreview: PrivatePreviewChoice = {
-    reader: "on", inline: false, hostname: "preview.replica.coreai.design", writerRepositoryIds: [],
+    reader: "on",
+    inline: false,
+    hostname: "preview.replica.coreai.design",
+    writerRepositoryIds: [],
   }
   const { options, install, ui, saved } = await fixture({
     privatePreview,
@@ -229,7 +252,10 @@ it("asks again when Update would change the hostname of a reader that is on", as
 
   await runWizard({ ...options, entryAction: "update" })
 
-  expect(ui.notice).toHaveBeenCalledWith("error", expect.stringContaining("Changing or removing its hostname"))
+  expect(ui.notice).toHaveBeenCalledWith(
+    "error",
+    expect.stringContaining("Changing or removing its hostname"),
+  )
   expect(readerPrompts(ui)).toHaveLength(2)
   expect((await saved()).privatePreview).toEqual(privatePreview)
   expect(install).toHaveBeenCalledOnce()

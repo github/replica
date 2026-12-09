@@ -17,7 +17,18 @@ it("removes credentials and keeps the error text that classifies a failure", () 
 
   const saved = redact(output)
 
-  for (const secret of ["Zm9vYmFyU2lnbmF0dXJl", "eyJhbGciOiJSUzI1NiJ9", "Sup3rS3cretPassw0rd", "dGhpc2lzYWtleXRoYXRpc2xvbmc", "hunter22", "kQ9vX2mT8rL4nB7cZ1yW6eH3jU5pS0aD", "pa'ssword42", "abc123def456", "ghi789", "0123456789abcdef0123456789abcdef01"])
+  for (const secret of [
+    "Zm9vYmFyU2lnbmF0dXJl",
+    "eyJhbGciOiJSUzI1NiJ9",
+    "Sup3rS3cretPassw0rd",
+    "dGhpc2lzYWtleXRoYXRpc2xvbmc",
+    "hunter22",
+    "kQ9vX2mT8rL4nB7cZ1yW6eH3jU5pS0aD",
+    "pa'ssword42",
+    "abc123def456",
+    "ghi789",
+    "0123456789abcdef0123456789abcdef01",
+  ])
     expect(saved).not.toContain(secret)
   expect(saved).toContain("?comp=lease&sig=[redacted]")
   expect(saved).toContain(": EOF")

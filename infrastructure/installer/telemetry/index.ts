@@ -197,9 +197,16 @@ export async function startInstallerTelemetry(configurationPath: string) {
             return await run(executable, args, options)
           } catch (error) {
             // A failed command's error output, without credentials, so the failure can be classified later.
-            const details = error instanceof CommandExecutionError && !error.aborted ? error.details() : undefined
+            const details =
+              error instanceof CommandExecutionError && !error.aborted ? error.details() : undefined
             if (details && !closing)
-              logger.info({ event: "command.failed", run_id: runId, name, exit_code: error instanceof CommandExecutionError ? error.exitCode : undefined, details: redact(details) })
+              logger.info({
+                event: "command.failed",
+                run_id: runId,
+                name,
+                exit_code: error instanceof CommandExecutionError ? error.exitCode : undefined,
+                details: redact(details),
+              })
             throw error
           }
         })

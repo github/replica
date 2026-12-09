@@ -8,14 +8,16 @@
     "node": "^24.15.0 || ^26.0.0"
   },
   "scripts": {
-    "check:starter": "npm run type-check && npm run lint && npm test && npm run build",
+    "check:starter": "npm run format:check && npm run type-check && npm run lint && npm test && npm run build",
     "dev": "react-router dev",
     "build": "react-router build",
     "preview": "npm run build && vite preview --outDir dist",
     "type-check": "react-router typegen && tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",
-    "clean": "rimraf build dist .react-router"
+    "clean": "rimraf build dist .react-router",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@griffel/react": "1.7.8",
@@ -43,6 +45,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^16.5.0",
     "jsdom": "^26.1.0",
+    "prettier": "3.10.1",
     "react-grab": "^0.2.0",
     "rimraf": "^6.0.1",
     "typescript": "~5.5.4",

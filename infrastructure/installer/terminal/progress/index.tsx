@@ -32,8 +32,8 @@ export function Progress({
   if (compact)
     return (
       <Text>
-        {complete ? "Complete" : `${blocked ? "Waiting: " : ""}${labels[activePhase]}`} ({current + 1}/
-        {phases.length})
+        {complete ? "Complete" : `${blocked ? "Waiting: " : ""}${labels[activePhase]}`} (
+        {current + 1}/{phases.length})
       </Text>
     )
   return (

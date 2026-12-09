@@ -1,17 +1,17 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Button, Text } from '@coreai-ds/react-components';
-import { ReOrderDotsVerticalRegular } from '@fluentui/react-icons';
-import { clsx } from 'clsx';
-import { TabLinkList } from '~/components/common';
-import { useFeatureConfig } from './FeatureContext';
-import { useFloatingPosition } from './useFloatingPosition';
-import styles from './FeatureFloatingUI.module.css';
+import { Button, Text } from "@coreai-ds/react-components"
+import { ReOrderDotsVerticalRegular } from "@fluentui/react-icons"
+import { clsx } from "clsx"
+import { TabLinkList } from "~/components/common"
+import { useFeatureConfig } from "./FeatureContext"
+import { useFloatingPosition } from "./useFloatingPosition"
+import styles from "./FeatureFloatingUI.module.css"
 
 export function FeatureFloatingUI() {
-  const { applicableFeatures, getVariantPath } = useFeatureConfig();
-  const { ref, style, dragging, storageError, dragProps } = useFloatingPosition();
+  const { applicableFeatures, getVariantPath } = useFeatureConfig()
+  const { ref, style, dragging, storageError, dragProps } = useFloatingPosition()
 
   return (
     <div
@@ -63,5 +63,5 @@ export function FeatureFloatingUI() {
         </Text>
       )}
     </div>
-  );
+  )
 }

@@ -12,7 +12,8 @@ export async function parseSharedRecord(
     new Error(
       `The shared inputs for ${target.name} are invalid: ${detail}. They were preserved; review the blob and its earlier versions before deploying.`,
     )
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw invalid("not an object")
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw invalid("not an object")
   const record = value as Record<string, unknown>
   if (
     Object.keys(record).some(
@@ -30,7 +31,11 @@ export async function parseSharedRecord(
     record.version !== 1
   )
     throw invalid("unsupported version or fields")
-  if (typeof record.revision !== "number" || !Number.isSafeInteger(record.revision) || record.revision < 1)
+  if (
+    typeof record.revision !== "number" ||
+    !Number.isSafeInteger(record.revision) ||
+    record.revision < 1
+  )
     throw invalid("revision")
   if (
     typeof record.updatedAt !== "string" ||

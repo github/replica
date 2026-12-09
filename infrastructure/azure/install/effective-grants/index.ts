@@ -23,7 +23,11 @@ export const deniesListing = (grant: Assignment) =>
 export function reaches(scope: string, resourceId: string) {
   const parent = scope.replace(/\/+$/, "").toLowerCase()
   const resource = resourceId.toLowerCase()
-  return !parent.startsWith("/subscriptions/") || resource === parent || resource.startsWith(`${parent}/`)
+  return (
+    !parent.startsWith("/subscriptions/") ||
+    resource === parent ||
+    resource.startsWith(`${parent}/`)
+  )
 }
 
 /*
@@ -36,18 +40,41 @@ export async function effectiveGrants(
   principalId: string,
 ): Promise<Assignment[]> {
   const list = async (...args: string[]) => {
-    const value = await read("role", "assignment", "list", ...args, "--fill-principal-name", "false", "--query", query)
-    if (!Array.isArray(value) ||
-        value.some((item) => !item || typeof item.id !== "string" || typeof item.scope !== "string" ||
-          typeof item.principalId !== "string" || typeof item.roleDefinitionName !== "string"))
+    const value = await read(
+      "role",
+      "assignment",
+      "list",
+      ...args,
+      "--fill-principal-name",
+      "false",
+      "--query",
+      query,
+    )
+    if (
+      !Array.isArray(value) ||
+      value.some(
+        (item) =>
+          !item ||
+          typeof item.id !== "string" ||
+          typeof item.scope !== "string" ||
+          typeof item.principalId !== "string" ||
+          typeof item.roleDefinitionName !== "string",
+      )
+    )
       throw new Error("Grants could not be verified: Azure returned incomplete role assignments.")
     return value as Assignment[]
   }
   return [
     ...(await list("--assignee-object-id", principalId, "--all", "--include-groups")),
     ...(await list(
-      "--assignee-object-id", principalId, "--scope", `/subscriptions/${subscriptionId}`,
-      "--include-inherited", "--include-groups",
+      "--assignee-object-id",
+      principalId,
+      "--scope",
+      `/subscriptions/${subscriptionId}`,
+      "--include-inherited",
+      "--include-groups",
     )),
-  ].filter((grant, index, all) => all.findIndex((other) => sameResource(other.id, grant.id)) === index)
+  ].filter(
+    (grant, index, all) => all.findIndex((other) => sameResource(other.id, grant.id)) === index,
+  )
 }

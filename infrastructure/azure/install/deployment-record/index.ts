@@ -7,7 +7,11 @@ import type { AzureInstallation, DeploymentSummary } from "../types.ts"
 
 // A GitHub Actions run URL, when this run is one; checked so a record never carries arbitrary text.
 function actionsRun(environment: NodeJS.ProcessEnv): string | undefined {
-  const { GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository, GITHUB_RUN_ID: id } = environment
+  const {
+    GITHUB_SERVER_URL: server,
+    GITHUB_REPOSITORY: repository,
+    GITHUB_RUN_ID: id,
+  } = environment
   if (
     server &&
     /^https:\/\/[a-z0-9.-]+$/i.test(server) &&

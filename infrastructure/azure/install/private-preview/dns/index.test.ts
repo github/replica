@@ -2,12 +2,20 @@ import { describe, expect, it } from "vitest"
 
 import { dnsRecordsReady, formatDnsRecords, readerDnsRecords, type DnsResolver } from "./index.ts"
 
-const records = readerDnsRecords("preview.replica.coreai.design", "sample-preview.example.azurecontainerapps.io", "ABC123")
+const records = readerDnsRecords(
+  "preview.replica.coreai.design",
+  "sample-preview.example.azurecontainerapps.io",
+  "ABC123",
+)
 
 describe("reader DNS records", () => {
   it("lists the exact CNAME and asuid TXT records for the reader hostname", () => {
     expect(records).toEqual([
-      { type: "CNAME", name: "preview.replica.coreai.design", value: "sample-preview.example.azurecontainerapps.io" },
+      {
+        type: "CNAME",
+        name: "preview.replica.coreai.design",
+        value: "sample-preview.example.azurecontainerapps.io",
+      },
       { type: "TXT", name: "asuid.preview.replica.coreai.design", value: "ABC123" },
     ])
     const lines = formatDnsRecords(records).split("\n")
@@ -26,8 +34,19 @@ describe("reader DNS records", () => {
   })
 
   it.each([
-    ["the CNAME points elsewhere", { cname: async () => ["elsewhere.example.com"], txt: async () => [["ABC123"]] }],
-    ["the TXT record is missing", { cname: async () => ["sample-preview.example.azurecontainerapps.io"], txt: async () => { throw new Error("ENODATA") } }],
+    [
+      "the CNAME points elsewhere",
+      { cname: async () => ["elsewhere.example.com"], txt: async () => [["ABC123"]] },
+    ],
+    [
+      "the TXT record is missing",
+      {
+        cname: async () => ["sample-preview.example.azurecontainerapps.io"],
+        txt: async () => {
+          throw new Error("ENODATA")
+        },
+      },
+    ],
   ])("is not ready when %s", async (_, resolver: DnsResolver) => {
     await expect(dnsRecordsReady(records, resolver)).resolves.toBe(false)
   })

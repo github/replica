@@ -205,7 +205,8 @@ function installationScenario({
         return JSON.stringify(revisionResponse)
       default:
         if (args.slice(0, 2).join(" ") === "containerapp show") {
-          if (args[args.indexOf("--query") + 1]?.endsWith(".env")) return JSON.stringify(liveEnvironment)
+          if (args[args.indexOf("--query") + 1]?.endsWith(".env"))
+            return JSON.stringify(liveEnvironment)
           return JSON.stringify(appResponse)
         }
         throw new Error(`Unexpected Azure command: ${command.join(" ")}`)
@@ -276,8 +277,14 @@ describe("deployHub()", () => {
     const applies = events.filter((event) => event[0] === "terraform" && event[2] === "apply")
     assert.equal(applies.length, 3)
     assert.deepEqual(applies[0], applies[1])
-    const [first, second] = events.flatMap((event, index) => (event[0] === "terraform" && event[2] === "apply" ? [index] : []))
-    assert.ok(events.slice(first, second).some((event) => event.slice(1, 5).join(" ") === "storage blob lease renew"))
+    const [first, second] = events.flatMap((event, index) =>
+      event[0] === "terraform" && event[2] === "apply" ? [index] : [],
+    )
+    assert.ok(
+      events
+        .slice(first, second)
+        .some((event) => event.slice(1, 5).join(" ") === "storage blob lease renew"),
+    )
     assert.ok(!events.flat().includes("-lock=false"))
     assert.match(String(warnings[0]), /could not take the state lock.*retry 1 of 3/)
     assert.equal(completion.mock.callCount(), 1)
@@ -286,7 +293,8 @@ describe("deployHub()", () => {
   const dropped = (message: string) =>
     Object.assign(new Error(message), {
       status: 1,
-      stderr: "ERROR: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))\nTraceback (most recent call last):\n  File \"/opt/az/lib/http/client.py\", line 403, in _read_status\n",
+      stderr:
+        "ERROR: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))\nTraceback (most recent call last):\n  File \"/opt/az/lib/http/client.py\", line 403, in _read_status\n",
     })
 
   it("retries a read of the Hub app after the connection closed without a response", async () => {
@@ -300,22 +308,38 @@ describe("deployHub()", () => {
     await deployHub(args, { retryDelays: [0] })
 
     assert.equal(completion.mock.callCount(), 1)
-    assert.match(String(warnings[0]), /Inspect the deployed Hub app hit a transient network error.*retry 1 of 1/)
+    assert.match(
+      String(warnings[0]),
+      /Inspect the deployed Hub app hit a transient network error.*retry 1 of 1/,
+    )
     assert.ok(!inspect(warnings).includes("test-hub"))
-    assert.ok(events.filter((event) => event.slice(0, 3).join(" ") === "az containerapp show").length >= 2)
+    assert.ok(
+      events.filter((event) => event.slice(0, 3).join(" ") === "az containerapp show").length >= 2,
+    )
   })
 
   it("does not retry a denied read or a job start", async () => {
     for (const [failing, error] of [
-      [["containerapp", "show"], Object.assign(new Error("denied"), { status: 1, stderr: "ERROR: (AuthorizationFailed) The client does not have authorization. Connection aborted." })],
+      [
+        ["containerapp", "show"],
+        Object.assign(new Error("denied"), {
+          status: 1,
+          stderr:
+            "ERROR: (AuthorizationFailed) The client does not have authorization. Connection aborted.",
+        }),
+      ],
       [["containerapp", "job", "start"], dropped("synthetic dropped start")],
     ] as const) {
-      const { args, events } = installationScenario({ commandFailure: { args: [...failing], error } })
+      const { args, events } = installationScenario({
+        commandFailure: { args: [...failing], error },
+      })
       mock.method(console, "error", () => undefined)
 
       await assert.rejects(deployHub(args, { retryDelays: [0] }), /Azure command failed/)
 
-      const matching = events.filter((event) => failing.every((word, index) => event[index + 1] === word))
+      const matching = events.filter((event) =>
+        failing.every((word, index) => event[index + 1] === word),
+      )
       assert.equal(matching.length, 1)
       mock.restoreAll()
     }
@@ -333,7 +357,10 @@ describe("deployHub()", () => {
       },
     })
     const backend = resolve(fixtureDirectory, "backend.hcl")
-    writeFileSync(backend, 'storage_account_name = "replicastate1a2b"\ncontainer_name = "terraform"\nkey = "hub/app.tfstate"\n')
+    writeFileSync(
+      backend,
+      'storage_account_name = "replicastate1a2b"\ncontainer_name = "terraform"\nkey = "hub/app.tfstate"\n',
+    )
     args[args.indexOf("--backend") + 1] = backend
     mock.method(console, "warn", () => undefined)
     const completion = mock.method(console, "log", () => undefined)
@@ -346,7 +373,10 @@ describe("deployHub()", () => {
     assert.equal(release[release.indexOf("--subscription") + 1], "test-subscription")
     const released = events.indexOf(release)
     assert.equal(events[released + 1]?.slice(1, 5).join(" "), "storage blob lease renew")
-    assert.equal(events.filter((event) => event[0] === "terraform" && event[2] === "plan").length, 3)
+    assert.equal(
+      events.filter((event) => event[0] === "terraform" && event[2] === "plan").length,
+      3,
+    )
     assert.equal(completion.mock.callCount(), 1)
   })
 
@@ -354,7 +384,9 @@ describe("deployHub()", () => {
     const { args, events } = installationScenario({
       commandFailure: {
         args: [`-chdir=${terraformRoot}`, "apply"],
-        error: lockError("state blob is already locked\nLock Info:\n  ID: 1\n  Operation: OperationTypeApply"),
+        error: lockError(
+          "state blob is already locked\nLock Info:\n  ID: 1\n  Operation: OperationTypeApply",
+        ),
       },
     })
     const output: unknown[][] = []
@@ -362,7 +394,10 @@ describe("deployHub()", () => {
 
     await assert.rejects(deployHub(args), /Terraform command failed/)
 
-    assert.equal(events.filter((event) => event[0] === "terraform" && event[2] === "apply").length, 1)
+    assert.equal(
+      events.filter((event) => event[0] === "terraform" && event[2] === "apply").length,
+      1,
+    )
     const rendered = inspect(output)
     assert.match(rendered, /Hub is stopped.*Database setup did not start.*safe to reactivate/s)
     assert.ok(!rendered.includes("test-hub"))
@@ -387,7 +422,10 @@ describe("deployHub()", () => {
 
     await assert.rejects(deployHub(args), /Setup failed/)
 
-    assert.match(inspect(output), /Hub is stopped.*Database setup started.*Confirm the setup execution has ended.*only if its image works with the current schema/s)
+    assert.match(
+      inspect(output),
+      /Hub is stopped.*Database setup started.*Confirm the setup execution has ended.*only if its image works with the current schema/s,
+    )
   })
 
   for (const dataDirectory of ["relative", "absolute", "empty", "unset"]) {
@@ -490,9 +528,7 @@ describe("deployHub()", () => {
     )
     assert.ok(setupSucceeded > setup)
     assert.ok(rollout > setupSucceeded)
-    const releasePlans = events.filter(
-      (event) => event[0] === "terraform" && event[2] === "plan",
-    )
+    const releasePlans = events.filter((event) => event[0] === "terraform" && event[2] === "plan")
     assert.ok(
       releasePlans.every((event) =>
         event.includes("-var=reuse_existing_postgres_admin_password=true"),
@@ -841,9 +877,12 @@ describe("deployHub()", () => {
         liveEnvironment: Object.entries(live).map(([name, value]) => ({ name, value })),
       })
       const variables = resolve(fixtureDirectory, "installation.tfvars.json")
-      writeFileSync(variables, JSON.stringify({
-        runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1", ...copied },
-      }))
+      writeFileSync(
+        variables,
+        JSON.stringify({
+          runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1", ...copied },
+        }),
+      )
       const args = [...scenario.args, "--keep-live-prefix", "HUB_PUBLIC_SHARE_"]
       args[args.indexOf("--variables") + 1] = variables
       return { ...scenario, args }
@@ -852,16 +891,29 @@ describe("deployHub()", () => {
       event.slice(0, 3).join(" ") === "az containerapp show" && event.includes("--query")
 
     it("stops before Hub when setup changed a copied setting under the release lease", async () => {
-      const { args, events } = keptRelease({ ...copied, HUB_PUBLIC_SHARE_ENABLED: "false", HUB_TRUSTED_PROXY_HOPS: "1" })
+      const { args, events } = keptRelease({
+        ...copied,
+        HUB_PUBLIC_SHARE_ENABLED: "false",
+        HUB_TRUSTED_PROXY_HOPS: "1",
+      })
 
-      await assert.rejects(deployHub(args), /HUB_PUBLIC_SHARE_ settings changed after this release copied them/)
+      await assert.rejects(
+        deployHub(args),
+        /HUB_PUBLIC_SHARE_ settings changed after this release copied them/,
+      )
 
-      const acquire = events.findIndex((event) => event.slice(0, 5).join(" ") === "az storage blob lease acquire")
+      const acquire = events.findIndex(
+        (event) => event.slice(0, 5).join(" ") === "az storage blob lease acquire",
+      )
       const read = events.findIndex(liveRead)
-      const release = events.findIndex((event) => event.slice(0, 5).join(" ") === "az storage blob lease release")
+      const release = events.findIndex(
+        (event) => event.slice(0, 5).join(" ") === "az storage blob lease release",
+      )
       assert.ok(acquire >= 0 && acquire < read && read < release)
       assert.ok(!events.some((event) => event.includes("deactivate")))
-      assert.ok(!events.some((event) => event.slice(0, 4).join(" ") === "az containerapp job start"))
+      assert.ok(
+        !events.some((event) => event.slice(0, 4).join(" ") === "az containerapp job start"),
+      )
       assert.ok(!events.some((event) => event[0] === "terraform" && event[2] === "apply"))
     })
 
@@ -880,7 +932,10 @@ describe("deployHub()", () => {
     it("rejects a kept prefix that does not name Hub settings before running commands", async () => {
       const { args, events } = keptRelease(copied)
 
-      await assert.rejects(deployHub([...args, "--keep-live-prefix", "PUBLIC_SHARE_"]), /--keep-live-prefix/)
+      await assert.rejects(
+        deployHub([...args, "--keep-live-prefix", "PUBLIC_SHARE_"]),
+        /--keep-live-prefix/,
+      )
       assert.deepEqual(events, [])
     })
   })
@@ -1031,10 +1086,7 @@ describe("deployHub()", () => {
     assert.ok(!events.some((event) => event[0] === "terraform" && event[2] === "plan"))
   })
 
-  for (const {
-    name,
-    scenario,
-  } of [
+  for (const { name, scenario } of [
     {
       name: "the released revision uses a different image digest",
       scenario: {
@@ -1074,12 +1126,7 @@ describe("deployHub()", () => {
     })
   }
 
-  for (const {
-    name,
-    path,
-    status,
-    scenario,
-  } of [
+  for (const { name, path, status, scenario } of [
     {
       name: "health check",
       path: "/api/health",
