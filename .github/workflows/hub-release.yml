@@ -8,11 +8,6 @@ permissions:
   contents: read
   packages: write
 
-# Run releases one at a time so shared tags are updated in order.
-concurrency:
-  group: hub-release
-  cancel-in-progress: false
-
 jobs:
   prepare:
     name: Prepare release metadata
@@ -40,11 +35,15 @@ jobs:
           identifier='(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
           pattern="^hub-v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-${identifier}(\\.${identifier})*)?$"
           if [[ ! "$RELEASE_TAG" =~ $pattern ]]; then
-            echo "Hub release tag must use semantic versioning, such as hub-v1.2.3." >&2
+            echo "Hub release tag must use semantic versioning, such as hub-v2.1.0." >&2
             exit 1
           fi
 
           version=${RELEASE_TAG#hub-v}
+          if (( ${version%%.*} < 2 )); then
+            echo "Hub versions below 2 are reserved for the retired Rails Hub." >&2
+            exit 1
+          fi
           stable=true
           tag_prerelease=false
           if [[ "$version" == *-* ]]; then
@@ -56,35 +55,10 @@ jobs:
             exit 1
           fi
 
-          # Shared tags move only to the newest stable release in their line,
-          # so reruns and older patch releases don't move them backwards.
-          move_latest=$stable
-          move_major=$stable
-          move_minor=$stable
-          if [[ "$stable" == true ]]; then
-            released=$(git ls-remote --tags --refs origin 'refs/tags/hub-v*')
-            while read -r _ ref; do
-              other=${ref#refs/tags/hub-v}
-              [[ "$other" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
-              newest=$(printf '%s\n' "$version" "$other" | sort -V | tail -n 1)
-              [[ "$newest" == "$version" ]] && continue
-              move_latest=false
-              if [[ "${other%%.*}" == "${version%%.*}" ]]; then
-                move_major=false
-              fi
-              if [[ "${other%.*}" == "${version%.*}" ]]; then
-                move_minor=false
-              fi
-            done <<< "$released"
-          fi
-
           {
             echo "stable=$stable"
             echo "version=$version"
             echo "revision=$(git rev-parse HEAD)"
-            echo "move_latest=$move_latest"
-            echo "move_major=$move_major"
-            echo "move_minor=$move_minor"
           } >> "$GITHUB_OUTPUT"
 
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -94,9 +68,9 @@ jobs:
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}},value=${{ steps.release.outputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.move_minor == 'true' }}
-            type=semver,pattern={{major}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.move_major == 'true' }}
-            type=raw,value=latest,enable=${{ steps.release.outputs.move_latest == 'true' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.stable == 'true' }}
+            type=semver,pattern={{major}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.stable == 'true' }}
+            type=raw,value=latest,enable=${{ steps.release.outputs.stable == 'true' }}
 
   build:
     name: Build release image (${{ matrix.architecture }})
@@ -165,14 +139,48 @@ jobs:
       - name: Publish multiarchitecture image
         env:
           IMAGE_TAGS: ${{ needs.prepare.outputs.tags }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
+          # Shared tags move only to the newest stable release in their line. Decide
+          # on every attempt, so a rerun never moves them back to an older release.
+          move_latest=true
+          move_major=true
+          move_minor=true
+          released=$(git ls-remote --tags --refs "$REPOSITORY_URL" 'refs/tags/hub-v*')
+          while read -r _ ref; do
+            other=${ref#refs/tags/hub-v}
+            [[ "$other" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+            newest=$(printf '%s\n' "$RELEASE_VERSION" "$other" | sort -V | tail -n 1)
+            [[ "$newest" == "$RELEASE_VERSION" ]] && continue
+            move_latest=false
+            if [[ "${other%%.*}" == "${RELEASE_VERSION%%.*}" ]]; then
+              move_major=false
+            fi
+            if [[ "${other%.*}" == "${RELEASE_VERSION%.*}" ]]; then
+              move_minor=false
+            fi
+          done <<< "$released"
+
           tag_args=()
           while IFS= read -r tag; do
             if [[ -z "$tag" ]]; then
               echo "Release metadata contains an empty image tag" >&2
               exit 1
             fi
-            tag_args+=(--tag "$tag")
+            case "${tag##*:}" in
+              "$RELEASE_VERSION") move=true ;;
+              "${RELEASE_VERSION%.*}") move=$move_minor ;;
+              "${RELEASE_VERSION%%.*}") move=$move_major ;;
+              latest) move=$move_latest ;;
+              *)
+                echo "Unexpected release image tag $tag" >&2
+                exit 1
+                ;;
+            esac
+            if [[ "$move" == true ]]; then
+              tag_args+=(--tag "$tag")
+            fi
           done <<< "$IMAGE_TAGS"
 
           refs=()

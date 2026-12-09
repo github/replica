@@ -31,14 +31,14 @@ describe("checkReleaseWorkflow()", () => {
       },
     },
     {
-      name: "accepts tags without the hub- prefix",
-      error: /Release version v1\.2\.3/,
+      name: "accepts major versions with leading zeros",
+      error: /Release version hub-v02\.1\.3/,
       mutate(workflow: Workflow) {
         const version = step(
           workflow.jobs.prepare.steps,
           (candidate) => candidate.name === "Read release version",
         )
-        version.run = version.run!.replace('pattern="^hub-v', 'pattern="^(hub-)?v')
+        version.run = version.run!.replace("^hub-v(0|[1-9][0-9]*)", "^hub-v([0-9]+)")
       },
     },
     {
@@ -51,16 +51,38 @@ describe("checkReleaseWorkflow()", () => {
       },
     },
     {
-      name: "moves latest for every stable release",
-      error: /newest stable release/,
+      name: "accepts versions reserved for the Rails Hub",
+      error: /Release version hub-v1\.2\.3/,
+      mutate(workflow: Workflow) {
+        const version = step(
+          workflow.jobs.prepare.steps,
+          (candidate) => candidate.name === "Read release version",
+        )
+        version.run = version.run!.replace("< 2 ))", "< 0 ))")
+      },
+    },
+    {
+      name: "moves latest for prereleases",
+      error: /Only stable releases/,
       mutate(workflow: Workflow) {
         const metadata = step(workflow.jobs.prepare.steps, (candidate) =>
           Boolean(candidate.uses?.startsWith("docker/metadata-action@")),
         )
         metadata.with!.tags = String(metadata.with!.tags).replace(
-          "move_latest == 'true'",
-          "stable == 'true'",
+          "type=raw,value=latest,enable=${{ steps.release.outputs.stable == 'true' }}",
+          "type=raw,value=latest",
         )
+      },
+    },
+    {
+      name: "moves latest without checking for newer releases",
+      error: /Shared tags for rerun after a patch/,
+      mutate(workflow: Workflow) {
+        const publish = step(
+          workflow.jobs.publish.steps,
+          (candidate) => candidate.name === "Publish multiarchitecture image",
+        )
+        publish.run = publish.run!.replace("move=$move_latest", "move=true")
       },
     },
     {
@@ -69,13 +91,6 @@ describe("checkReleaseWorkflow()", () => {
       mutate(workflow: Workflow) {
         const [, arm64] = workflow.jobs.build.strategy!.matrix.include as Record<string, string>[]
         arm64.runner = "ubuntu-latest"
-      },
-    },
-    {
-      name: "lets releases run concurrently",
-      error: /one at a time/,
-      mutate(workflow: Workflow) {
-        delete workflow.concurrency
       },
     },
   ])("rejects a workflow that $name", ({ error, mutate }) => {
