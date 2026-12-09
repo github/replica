@@ -335,6 +335,7 @@ esac
     ["first TypeScript release", "2.0.0", tagRefs("1.0.0", "1.0.1", "2.0.0"), ["2.0.0", "2.0", "2", "latest"]],
     ["numeric ordering", "2.0.10", tagRefs("2.0.9", "2.0.10"), ["2.0.10", "2.0", "2", "latest"]],
     ["newer prerelease", "2.0.0", tagRefs("2.0.0", "2.1.0-rc.1"), ["2.0.0", "2.0", "2", "latest"]],
+    ["unpublishable tag", "2.0.0", tagRefs("2.0.0", "03.0.0"), ["2.0.0", "2.0", "2", "latest"]],
     ["rerun after a patch", "2.0.0", tagRefs("2.0.0", "2.0.1"), ["2.0.0"]],
     ["older minor patch", "2.0.2", tagRefs("2.0.1", "2.1.0"), ["2.0.2", "2.0"]],
     ["older major patch", "2.4.1", tagRefs("2.4.0", "3.0.0"), ["2.4.1", "2.4", "2"]],
