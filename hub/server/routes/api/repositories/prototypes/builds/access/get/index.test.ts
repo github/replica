@@ -46,7 +46,6 @@ async function withAccessRoute(
       buildId: randomUUID(),
       startPage: "/checkout",
       artifactPath: "dist/index.html",
-      repository: { id: randomUUID(), local: false },
     }),
   }
   const preview: BuildPreviewRouteDependencies = {

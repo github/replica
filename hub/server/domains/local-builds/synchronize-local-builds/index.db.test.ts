@@ -256,7 +256,6 @@ describe("synchronizeLocalBuilds()", () => {
         buildId: build.id,
         startPage: "/",
         artifactPath: expected.path,
-        repository: { id: repository.id, local: true },
       })
       if (!target) throw new Error(`Missing ${expected.target} preview target.`)
 

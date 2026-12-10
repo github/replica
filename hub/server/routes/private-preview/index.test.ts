@@ -86,34 +86,6 @@ async function startHub(preview?: BuildPreviewRouteDependencies, inline = false)
       logger: createLogger({ level: "silent" }),
       trustedProxyHops: 1,
       preview,
-      ...(preview
-        ? {
-            authentication: {
-              currentSession: {
-                restore: vi.fn().mockResolvedValue({
-                  userId: randomUUID(),
-                  membershipId: randomUUID(),
-                  provider: "github",
-                  sessionProvider: "github",
-                  login: "reviewer",
-                  name: null,
-                  role: "MEMBER",
-                }),
-              },
-              signOut: { applicationOrigin: hubOrigin, secureCookie: true, end: vi.fn() },
-            },
-            product: {
-              isRepositoryVisible: vi.fn().mockResolvedValue(true),
-              listRepositories: vi.fn(),
-              findRepositoryIndex: vi.fn(),
-              findPrototypeDetail: vi.fn(),
-              readPrototypeWithIntroduction: vi.fn(),
-              findRepositoryAuthors: vi.fn(),
-              editPrototypeMetadata: vi.fn(),
-              findBuildPreviewTarget: vi.fn(),
-            },
-          }
-        : {}),
       privatePreview: { settings, authority, hasCurrentHubSession },
     }),
   )
@@ -520,13 +492,11 @@ describe("private preview Hub routes", () => {
         write: vi.fn(),
         delete: vi.fn(),
       },
-      findTargetById: vi.fn().mockResolvedValue({
-        buildId,
-        startPage: "/",
-        artifactPath: "dist/index.html",
-        repository: { id: randomUUID(), local: false },
-      }),
+      findTargetById: vi
+        .fn()
+        .mockResolvedValue({ buildId, startPage: "/", artifactPath: "dist/index.html" }),
       findArtifact,
+      restoreSession: vi.fn().mockResolvedValue({ userId: randomUUID() }),
       readAvailableShareLink: vi
         .fn()
         .mockResolvedValue({ expiresAt, startPage: "/", hosted: true }),

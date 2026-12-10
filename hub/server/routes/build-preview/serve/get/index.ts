@@ -16,7 +16,7 @@ import {
 } from "../../../../integrations/express/constants.ts"
 import { readCookie } from "../../../../integrations/express/read-cookie/index.ts"
 import { trackResponseReservations } from "../../../../integrations/express/track-response-reservations/index.ts"
-import type { BuildPreviewAuthorization, BuildPreviewRouteDependencies } from "../../types.ts"
+import type { BuildPreviewRouteDependencies } from "../../types.ts"
 
 function setSecurityHeaders(
   response: Parameters<RequestHandler>[1],
@@ -49,17 +49,23 @@ function setSecurityHeaders(
 
 export function get(
   dependencies: BuildPreviewRouteDependencies,
-  authorizeRepository?: BuildPreviewAuthorization,
+  canReadTemplate?: (
+    sessionDigest: string,
+    repository: { id: string; local: boolean },
+  ) => Promise<boolean>,
 ): RequestHandler {
   async function authorizePrivate(
     session: NonNullable<ReturnType<typeof readPreviewSession>>,
     buildId: string,
   ) {
+    if (!session.t && !(await dependencies.restoreSession?.(session.s))) return false
     const target = await dependencies.findTargetById(buildId, session.t ? "template" : "preview")
-    return Boolean(
-      target?.repository &&
-      (await authorizeRepository?.(session.s, target.repository, Boolean(session.t))),
-    )
+    return session.t
+      ? Boolean(
+          target?.templateRepository &&
+          (await canReadTemplate?.(session.s, target.templateRepository)),
+        )
+      : Boolean(target)
   }
 
   return async (request, response, next) => {
