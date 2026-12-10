@@ -6,7 +6,7 @@ Status: accepted on December 10, 2026. Migration has not started.
 
 Hub and the Replica prototype canvas are product interfaces: people sign in, review Builds, leave comments, and change settings. Both share their interface source under `hub/client/`.
 
-They are built on [Primer Brand](https://primer.style/brand) (`@primer/react-brand`). Brand is GitHub's design system for marketing pages. It has no dialogs, toasts, switches, segmented controls, or counters, and few other application controls.
+They are built on [Primer Brand](https://primer.style/brand) (`@primer/react-brand`). Brand is GitHub's design system for marketing pages, but needed a good amount of customization to fit our UI needs.
 
 Hub's [coding conventions](../../hub/docs/coding-conventions.md#interface) told contributors to build their own control when Brand lacked one, rather than import `@primer/react`. As a result:
 
