@@ -839,11 +839,12 @@ describe("inline private preview Hub routes", () => {
 
       expect(shell.status).toBe(200)
       expect(shell.body).toContain(`let page = ${JSON.stringify(page)};`)
-      const reuse = shell.body.match(
-        new RegExp(`frame\\.src = "${readerOrigin}${address.reuse}\\?state=([^"]+)";`),
-      )?.[1]
-      expect(reuse).toBeTruthy()
-      const state = decodeURIComponent(reuse!)
+      const prefix = `frame.src = "${readerOrigin}${address.reuse}?state=`
+      const start = shell.body.indexOf(prefix)
+      expect(start).toBeGreaterThanOrEqual(0)
+      const state = decodeURIComponent(
+        shell.body.slice(start + prefix.length, shell.body.indexOf('"', start + prefix.length)),
+      )
       // The fixture's start page is /welcome.
       expect(proof.readReuse(state, address, digest(session))).toEqual({
         buildId,
