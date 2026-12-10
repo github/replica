@@ -15,6 +15,7 @@ import {
   type PrivatePreviewAuthority,
   type PrivatePreviewTarget,
 } from "../types.ts"
+import type { ActiveFileRequest, NextRun } from "./types.ts"
 
 interface Viewer {
   userId: string
@@ -52,6 +53,30 @@ function granted<Result>(value: Result | null | typeof signedOut) {
   return value === signedOut ? null : value
 }
 
+// Runs one task per key at a time. Callers that arrive while it runs share the next run, so every
+// caller's result comes from a run that started after it asked.
+function shareNextRun<Result>(
+  queues: Map<string, NextRun<Result>>,
+  key: string,
+  run: () => Promise<Result>,
+): Promise<Result> {
+  const queue = queues.get(key) ?? { running: null, waiting: null }
+  queues.set(key, queue)
+  if (queue.waiting) return queue.waiting
+  function start() {
+    queue.waiting = null
+    const running = run().finally(() => {
+      if (queue.running === running) queue.running = null
+      if (!queue.running && !queue.waiting && queues.get(key) === queue) queues.delete(key)
+    })
+    queue.running = running
+    return running
+  }
+  if (!queue.running) return start()
+  queue.waiting = queue.running.then(start, start)
+  return queue.waiting
+}
+
 export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
   readerOrigin,
   storage,
@@ -73,11 +98,11 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
     }
   >()
   // File requests still running, so a denial or lost scope seen elsewhere also cancels them.
-  const activeFileRequests = new Set<{
-    sessionDigest: string
-    githubRepositoryId: string
-    revoked: boolean
-  }>()
+  const activeFileRequests = new Set<ActiveFileRequest>()
+  // A page load sends many files with one reader access token. They share the check before their
+  // file lookups and batch the check after them, instead of each restoring the Hub session twice.
+  const fileAccessChecks = new Map<string, ReturnType<typeof checkFileAccess>>()
+  const fileRechecks = new Map<string, NextRun<boolean | typeof signedOut>>()
 
   // A failed check forgets only that repository, so it cannot deny another repository's load.
   function forgetFilePermissions(sessionDigest: string, address?: PrivatePreviewAddress) {
@@ -104,14 +129,13 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
     return hasCurrentRepositoryAccess(viewer, target.repositoryId, BigInt(address.repositoryId))
   }
 
-  // Shares one in-flight check and remembers only an allowed result for this viewer and exact Build.
-  function filePermission(
+  function permissionKey(
     sessionDigest: string,
     viewer: CurrentViewer,
     address: PrivatePreviewAddress,
     target: PrivatePreviewTarget,
   ) {
-    const key = JSON.stringify([
+    return JSON.stringify([
       sessionDigest,
       viewer.userId,
       viewer.membershipId,
@@ -122,15 +146,49 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
       target.repositoryId,
       target.buildId,
     ])
+  }
+
+  function makeRoomForPermission() {
+    if (filePermissions.size < maximumFilePermissions) return true
+    const settled = [...filePermissions].find(([, entry]) => !entry.pending)
+    if (settled) filePermissions.delete(settled[0])
+    return Boolean(settled)
+  }
+
+  // A launch, handoff or exchange that just passed GitHub lets the opened Build's files reuse it.
+  function rememberFilePermission(
+    sessionDigest: string,
+    viewer: CurrentViewer,
+    address: PrivatePreviewAddress,
+    target: PrivatePreviewTarget,
+  ) {
+    const key = permissionKey(sessionDigest, viewer, address, target)
+    if (filePermissions.get(key)?.pending) return
+    filePermissions.delete(key)
+    if (!makeRoomForPermission()) return
+    filePermissions.set(key, {
+      sessionDigest,
+      githubRepositoryId: address.repositoryId,
+      allowed: Promise.resolve(true),
+      expiresAt: performance.now() + filePermissionLifetime,
+      pending: false,
+    })
+  }
+
+  // Shares one in-flight check and remembers only an allowed result for this viewer and exact Build.
+  function filePermission(
+    sessionDigest: string,
+    viewer: CurrentViewer,
+    address: PrivatePreviewAddress,
+    target: PrivatePreviewTarget,
+  ) {
+    const key = permissionKey(sessionDigest, viewer, address, target)
     const now = performance.now()
     const previous = filePermissions.get(key)
     if (previous && (previous.pending || previous.expiresAt > now)) return previous.allowed
     if (previous) filePermissions.delete(key)
-    if (filePermissions.size >= maximumFilePermissions) {
-      const settled = [...filePermissions].find(([, entry]) => !entry.pending)
-      if (!settled) throw new Error("Too many pending private preview permission checks.")
-      filePermissions.delete(settled[0])
-    }
+    if (!makeRoomForPermission())
+      throw new Error("Too many pending private preview permission checks.")
     const entry = {
       sessionDigest,
       githubRepositoryId: address.repositoryId,
@@ -207,8 +265,59 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
       forgetFilePermissions(sessionDigest, address)
       return null
     }
+    rememberFilePermission(sessionDigest, viewer, address, target)
     const current = await stillLocallyAuthorized(sessionDigest, viewer, address, target)
     return current === true ? result : current === signedOut ? signedOut : null
+  }
+
+  // Checks the reader session, Hub session, exact Build, scope and repository permission once.
+  async function checkFileAccess(tokenDigest: string, address: PrivatePreviewAddress) {
+    const started = performance.now()
+    // An ended reader or Hub session lets the reader renew a prototype navigation through Hub.
+    const session = await access.read(tokenDigest, readerOrigin, null)
+    if (!session) return "session-ended"
+    const { sessionDigest } = session
+    const activity = { sessionDigest, githubRepositoryId: address.repositoryId, revoked: false }
+    activeFileRequests.add(activity)
+    try {
+      const viewer = await restoreSession(sessionDigest)
+      if (!viewer) {
+        forgetFilePermissions(sessionDigest)
+        return "session-ended"
+      }
+      const target = await findTarget(address)
+      if (
+        !target ||
+        target.buildId !== session.buildId ||
+        !(await isRepositoryVisible(viewer, target.repositoryId))
+      ) {
+        forgetFilePermissions(sessionDigest, address)
+        return null
+      }
+      if (!(await filePermission(sessionDigest, viewer, address, target))) return null
+      return {
+        sessionDigest,
+        viewer,
+        target,
+        activity,
+        // Advance the lookup's database time locally rather than querying the clock again.
+        deadline: started + session.expiresAt.getTime() - session.now.getTime(),
+      }
+    } finally {
+      activeFileRequests.delete(activity)
+    }
+  }
+
+  function sharedFileAccessCheck(token: string, address: PrivatePreviewAddress) {
+    const tokenDigest = hashAuthenticationValue(token)
+    const key = JSON.stringify([tokenDigest, address.repositoryId, address.runId])
+    const shared = fileAccessChecks.get(key)
+    if (shared) return shared
+    const check = checkFileAccess(tokenDigest, address).finally(() => {
+      if (fileAccessChecks.get(key) === check) fileAccessChecks.delete(key)
+    })
+    fileAccessChecks.set(key, check)
+    return check
   }
 
   async function isCompatible(target: PrivatePreviewTarget, address: PrivatePreviewAddress) {
@@ -293,30 +402,14 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
         path === privatePreviewManifestPath
       )
         return null
-      const started = performance.now()
-      // An ended reader or Hub session lets the reader renew a prototype navigation through Hub.
-      const session = await access.read(hashAuthenticationValue(token), readerOrigin, null)
-      if (!session) return "session-ended"
-      const { sessionDigest } = session
+      const checked = await sharedFileAccessCheck(token, address)
+      if (!checked || checked === "session-ended") return checked
+      const { sessionDigest, viewer, target, deadline, activity } = checked
+      // A denial or lost scope seen while the shared check ran cancels every request that used it.
+      if (activity.revoked) return null
       const request = { sessionDigest, githubRepositoryId: address.repositoryId, revoked: false }
       activeFileRequests.add(request)
       try {
-        const viewer = await restoreSession(sessionDigest)
-        if (!viewer) {
-          forgetFilePermissions(sessionDigest)
-          return "session-ended"
-        }
-        const target = await findTarget(address)
-        if (
-          !target ||
-          target.buildId !== session.buildId ||
-          !(await isRepositoryVisible(viewer, target.repositoryId))
-        ) {
-          forgetFilePermissions(sessionDigest, address)
-          return null
-        }
-        if (!(await filePermission(sessionDigest, viewer, address, target))) return null
-
         let selectedPath = path
         let artifact = await findDistFile(target.buildId, selectedPath)
         if (!artifact && allowEntryPointFallback && path !== "dist/index.html") {
@@ -329,12 +422,14 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
           artifact.byteLength > maximumPrivatePreviewFileBytes
         )
           return null
-        const current = await stillLocallyAuthorized(sessionDigest, viewer, address, target)
+        const current = await shareNextRun(
+          fileRechecks,
+          permissionKey(sessionDigest, viewer, address, target),
+          () => stillLocallyAuthorized(sessionDigest, viewer, address, target),
+        )
         if (current === signedOut) return "session-ended"
         if (!current) return null
-        // Advance the lookup's database time locally rather than querying the clock again.
-        const now = session.now.getTime() + (performance.now() - started)
-        if (session.expiresAt.getTime() <= now) return "session-ended"
+        if (performance.now() >= deadline) return "session-ended"
         // A denial or lost scope seen by a concurrent request cancels this one too.
         if (request.revoked) return null
         return { ...artifact, path: selectedPath }

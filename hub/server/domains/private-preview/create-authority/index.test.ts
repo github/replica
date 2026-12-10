@@ -44,6 +44,7 @@ function fixture() {
   const read = vi
     .fn<Dependencies["access"]["read"]>()
     .mockImplementation(() => Promise.resolve(readerSession(sessionDigest, target.buildId)))
+  const exchange = vi.fn<Dependencies["access"]["exchange"]>().mockResolvedValue(true)
   const findDistFile = vi.fn<Dependencies["findDistFile"]>().mockResolvedValue(file)
   const authority = createPrivatePreviewAuthority({
     readerOrigin,
@@ -55,7 +56,7 @@ function fixture() {
       clock: vi.fn(() => Promise.resolve(new Date())),
       read,
       issue: vi.fn<Dependencies["access"]["issue"]>(),
-      exchange: vi.fn<Dependencies["access"]["exchange"]>(),
+      exchange,
     },
     findDistFile,
     storage: { read: vi.fn<Dependencies["storage"]["read"]>() },
@@ -103,6 +104,57 @@ describe("createPrivatePreviewAuthority()", () => {
       )
       check.resolve(true)
       await expect(Promise.all(requests)).resolves.toEqual([allowedFile, allowedFile, allowedFile])
+    })
+
+    it("shares the access check and batches later checks for concurrent requests with one access token", async () => {
+      const { viewer, restoreSession, hasCurrentRepositoryAccess, read, requestFile } = fixture()
+      const token = randomBytes(32).toString("base64url")
+      const recheck = deferred<Viewer>()
+      restoreSession.mockResolvedValueOnce(viewer).mockReturnValueOnce(recheck.promise)
+
+      const requests = Array.from({ length: 4 }, () => requestFile(address, token))
+      await vi.waitFor(() => expect(restoreSession).toHaveBeenCalledTimes(2))
+      await new Promise((settle) => setImmediate(settle))
+      recheck.resolve(viewer)
+
+      await expect(Promise.all(requests)).resolves.toEqual(requests.map(() => allowedFile))
+      expect(read).toHaveBeenCalledOnce()
+      expect(hasCurrentRepositoryAccess).toHaveBeenCalledOnce()
+      // One check before the lookups, the running recheck and one recheck shared by the rest.
+      expect(restoreSession).toHaveBeenCalledTimes(3)
+    })
+
+    it("withholds a file whose lookup finished while an earlier recheck was running when the Hub session ends", async () => {
+      const { viewer, restoreSession, findDistFile, requestFile } = fixture()
+      const token = randomBytes(32).toString("base64url")
+      const recheck = deferred<Viewer>()
+      const lookup = deferred<typeof file>()
+      restoreSession
+        .mockResolvedValueOnce(viewer)
+        .mockReturnValueOnce(recheck.promise)
+        .mockResolvedValueOnce(null)
+      findDistFile.mockResolvedValueOnce(file).mockReturnValueOnce(lookup.promise)
+
+      const requests = [requestFile(address, token), requestFile(address, token)]
+      await vi.waitFor(() => expect(restoreSession).toHaveBeenCalledTimes(2))
+      lookup.resolve(file)
+      await new Promise((settle) => setImmediate(settle))
+      recheck.resolve(viewer)
+
+      await expect(Promise.all(requests)).resolves.toEqual([allowedFile, "session-ended"])
+    })
+
+    it("reuses the repository check passed by an exchange for that Hub session's file requests", async () => {
+      const { target, hasCurrentRepositoryAccess, read, authority, requestFile } = fixture()
+
+      const exchanged = await authority.exchange("synthetic-grant", address, "synthetic-challenge")
+      expect(exchanged).toMatchObject({ buildId: target.buildId })
+      await expect(requestFile(address, exchanged!.access)).resolves.toEqual(allowedFile)
+      expect(hasCurrentRepositoryAccess).toHaveBeenCalledOnce()
+
+      read.mockResolvedValueOnce(readerSession(randomBytes(32).toString("hex"), target.buildId))
+      await expect(requestFile()).resolves.toEqual(allowedFile)
+      expect(hasCurrentRepositoryAccess).toHaveBeenCalledTimes(2)
     })
 
     it("reuses an allowed repository check for five minutes and then checks again", async () => {
