@@ -1,9 +1,6 @@
 import { FilterIcon, SearchIcon } from "@primer/octicons-react"
-import { ActionMenu, ActionList, TextInput } from "@primer/react"
+import { ActionMenu, ActionList, IconButton, TextInput, ToggleSwitch } from "@primer/react"
 import { useState } from "react"
-
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubSwitch } from "@components/hub-switch"
 
 import type { ReviewCommentFilterControlsProps } from "./types"
 import "./styles.css"
@@ -55,7 +52,7 @@ export function ReviewCommentFilterControls({
           />
         </div>
 
-        <HubIconButton
+        <IconButton
           icon={FilterIcon}
           aria-label={copy.filterLabel}
           description={copy.filterLabel}
@@ -114,7 +111,7 @@ export function ReviewCommentFilterControls({
           <div className="review-comment-filter-controls__toggle">
             <span id="review-comments-current-build">{copy.currentBuildFilterLabel}</span>
 
-            <HubSwitch
+            <ToggleSwitch
               aria-labelledby="review-comments-current-build"
               checked={filters.currentBuildOnly}
               size="small"
@@ -125,7 +122,7 @@ export function ReviewCommentFilterControls({
           <div className="review-comment-filter-controls__toggle">
             <span id="review-comments-current-page">{copy.currentPageFilterLabel}</span>
 
-            <HubSwitch
+            <ToggleSwitch
               aria-labelledby="review-comments-current-page"
               checked={filters.currentPageOnly}
               size="small"
@@ -136,7 +133,7 @@ export function ReviewCommentFilterControls({
           <div className="review-comment-filter-controls__toggle">
             <span id="review-comments-show-resolved">{copy.showResolvedLabel}</span>
 
-            <HubSwitch
+            <ToggleSwitch
               aria-labelledby="review-comments-show-resolved"
               checked={filters.showResolved}
               size="small"
@@ -148,7 +145,7 @@ export function ReviewCommentFilterControls({
             <div className="review-comment-filter-controls__toggle">
               <span id="review-comments-unread-only">{copy.unreadOnlyLabel}</span>
 
-              <HubSwitch
+              <ToggleSwitch
                 aria-labelledby="review-comments-unread-only"
                 checked={!filters.showRead}
                 size="small"
@@ -160,7 +157,7 @@ export function ReviewCommentFilterControls({
           <div className="review-comment-filter-controls__toggle">
             <span id="review-comments-only-mine">{copy.onlyMineLabel}</span>
 
-            <HubSwitch
+            <ToggleSwitch
               aria-labelledby="review-comments-only-mine"
               checked={filters.onlyMine}
               size="small"
@@ -171,7 +168,7 @@ export function ReviewCommentFilterControls({
           <div className="review-comment-filter-controls__toggle">
             <span id="review-comments-show-pins">{copy.showPinsLabel}</span>
 
-            <HubSwitch
+            <ToggleSwitch
               aria-labelledby="review-comments-show-pins"
               checked={showPins}
               size="small"

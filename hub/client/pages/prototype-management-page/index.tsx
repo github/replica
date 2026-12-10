@@ -1,8 +1,7 @@
 import { ArrowLeftIcon } from "@primer/octicons-react"
-import { Heading } from "@primer/react-brand"
+import { Heading, IconButton } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubIconButton } from "@components/hub-icon-button"
 import { PrototypeMetadataManagement } from "@features/prototype-metadata-management"
 import { RepositoryWorkspace } from "@features/repository-workspace"
 
@@ -40,7 +39,7 @@ export function PrototypeManagementPage({
     >
       <div className="prototype-management-page">
         <header className="repository-page-header prototype-management-page__header">
-          <HubIconButton
+          <IconButton
             as="a"
             href={data.prototypesPath}
             icon={ArrowLeftIcon}
@@ -48,7 +47,7 @@ export function PrototypeManagementPage({
             aria-label={data.backLabel}
           />
 
-          <Heading as="h1" size="6">
+          <Heading as="h1" variant="large">
             {data.pageTitle}
           </Heading>
         </header>

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Heading, Text } from "@primer/react"
 
 import { GithubAppBootstrapForm } from "@features/github-app-bootstrap-form"
 import { GithubAppConnectionStatus } from "@features/github-app-connection-status"
@@ -81,10 +81,10 @@ export function GithubAppSetupShowPage({
       />
       {status.status === "configured" ? (
         <section className="setup-section" aria-labelledby="github-connected-repositories">
-          <Heading as="h2" size="5" id="github-connected-repositories">
+          <Heading as="h2" variant="medium" id="github-connected-repositories">
             Connected repositories
           </Heading>
-          <Text as="p" size="100">
+          <Text as="p" size="small">
             These repositories were last synchronized from the GitHub App installation. Removed
             repositories are hidden; their prototypes and Builds are kept.
           </Text>
@@ -95,7 +95,7 @@ export function GithubAppSetupShowPage({
               ))}
             </ul>
           ) : (
-            <Text as="p" size="100">
+            <Text as="p" size="small">
               No repositories are connected. Run Test connection to synchronize the installation.
             </Text>
           )}
@@ -105,12 +105,12 @@ export function GithubAppSetupShowPage({
               href={installationUrl}
               target="_blank"
               rel="noreferrer"
-              variant="secondary"
+              variant="default"
             >
               Manage repositories on GitHub
             </Button>
           ) : (
-            <Text as="p" size="100">
+            <Text as="p" size="small">
               Run Test connection to open the installation settings. If GitHub cannot provide a
               link, open the installed App in your account or organization settings.
             </Text>

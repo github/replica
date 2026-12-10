@@ -2,7 +2,7 @@ import { SlidersIcon } from "@primer/octicons-react"
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react"
 import { createPortal } from "react-dom"
 
-import { HubIconButton } from "@components/hub-icon-button"
+import { IconButton } from "@primer/react"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ControlsConnection, type PanelState } from "@utils/prototype-controls-connection"
 import { ControlsPanel } from "@components/prototype-controls-panel"
@@ -78,10 +78,11 @@ export function BuildControls({
   }, [])
   const toggle = (
     <ShortcutTooltip text={copy.controls} shortcut="O" type="description">
-      <HubIconButton
+      <IconButton
         icon={SlidersIcon}
         aria-label={copy.controls}
         title=""
+        unsafeDisableTooltip
         aria-keyshortcuts="O"
         aria-expanded={open}
         ref={button}

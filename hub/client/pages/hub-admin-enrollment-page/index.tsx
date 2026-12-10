@@ -1,4 +1,4 @@
-import { Button, FormControl, TextInput } from "@primer/react-brand"
+import { Button, FormControl, TextInput } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { GithubAppSetupHeader } from "@features/github-app-setup-header"
@@ -25,7 +25,7 @@ export function HubAdminEnrollmentPage({ data }: { data: HubAdminEnrollmentPageD
             name="bootstrap_secret"
             type="password"
             autoComplete="current-password"
-            fullWidth
+            block
           />
         </FormControl>
         {providerActions ? (

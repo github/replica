@@ -1,7 +1,7 @@
 import { SearchIcon } from "@primer/octicons-react"
+import { Blankslate } from "@primer/react/experimental"
 import { useState } from "react"
 
-import { HubEmptyState } from "@components/hub-empty-state"
 import { TemplateCard } from "@components/template-card"
 import { PrototypeIndexHeader } from "@features/prototype-index-header"
 
@@ -55,13 +55,16 @@ export function TemplateCatalog({
           ))}
         </div>
       ) : (
-        <HubEmptyState
-          visual={<SearchIcon size={24} />}
-          heading={data.noSearchResultsHeading}
-          description={data.noSearchResultsDescription}
-          actionLabel={data.clearSearchLabel}
-          onAction={() => setQuery("")}
-        />
+        <Blankslate spacious role="status" aria-live="polite">
+          <Blankslate.Visual aria-hidden="true">
+            <SearchIcon size={24} />
+          </Blankslate.Visual>
+          <Blankslate.Heading as="h2">{data.noSearchResultsHeading}</Blankslate.Heading>
+          <Blankslate.Description>{data.noSearchResultsDescription}</Blankslate.Description>
+          <Blankslate.PrimaryAction onClick={() => setQuery("")}>
+            {data.clearSearchLabel}
+          </Blankslate.PrimaryAction>
+        </Blankslate>
       )}
     </section>
   )

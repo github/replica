@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Heading, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { ReplicaLogo } from "@components/replica-logo"
@@ -11,7 +11,7 @@ export function CurrentSessionPage({ data }: { data: CurrentSessionPageData }) {
     <main className="current-session-page">
       <ReplicaLogo />
       <section className="current-session-page__card">
-        <Heading as="h1" size="3">
+        <Heading as="h1" variant="small">
           {data.heading}
         </Heading>
         <Text as="p">{data.description}</Text>
@@ -20,7 +20,7 @@ export function CurrentSessionPage({ data }: { data: CurrentSessionPageData }) {
           <strong>{data.roleLabel}</strong>
         </Text>
         {data.administratorPath && data.administratorLabel ? (
-          <Button as="a" href={data.administratorPath} variant="secondary">
+          <Button as="a" href={data.administratorPath} variant="default">
             {data.administratorLabel}
           </Button>
         ) : null}

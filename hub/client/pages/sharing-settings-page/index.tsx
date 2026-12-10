@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Checkbox, FormControl, Heading, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubAdministrationPage } from "@features/hub-administration-page"
@@ -20,7 +20,7 @@ export function SharingSettingsPage({
         <Text as="p">{data.emptyLabel}</Text>
       ) : (
         <section className="sharing-settings-page__control">
-          <Heading as="h2" size="5">
+          <Heading as="h2" variant="small">
             {data.statusLabel}
           </Heading>
           {data.deploymentLabel ? (
@@ -44,7 +44,7 @@ export function SharingSettingsPage({
       )}
       {!data.accessDenied && data.passwordRequirement ? (
         <section className="sharing-settings-page__control">
-          <Heading as="h2" size="5">
+          <Heading as="h2" variant="small">
             {data.passwordRequirement.heading}
           </Heading>
           <Text as="p">
@@ -90,10 +90,10 @@ function SettingForm({
       <input type="hidden" name="_method" value="patch" />
       <input type="hidden" name="operation" value={operation} />
 
-      <label className="sharing-settings-page__confirmation">
-        <input type="checkbox" name="confirmed" value="1" required disabled={busy} />
-        <span>{confirmLabel}</span>
-      </label>
+      <FormControl className="sharing-settings-page__confirmation" disabled={busy} required>
+        <Checkbox name="confirmed" value="1" />
+        <FormControl.Label requiredIndicator={false}>{confirmLabel}</FormControl.Label>
+      </FormControl>
       <Button type="submit" variant="primary" disabled={busy}>
         {submitLabel}
       </Button>

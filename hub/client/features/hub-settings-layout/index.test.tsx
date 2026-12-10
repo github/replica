@@ -59,7 +59,7 @@ describe("HubSettingsLayout()", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     const sections = screen.getByRole("navigation", { name: "Settings sections" })
-    expect(within(sections).getByText("Settings")).toBeVisible()
+    expect(screen.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible()
     expect(
       within(within(sections).getByRole("list", { name: "Personal" }))
         .getAllByRole("link")

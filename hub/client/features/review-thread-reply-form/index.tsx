@@ -1,8 +1,7 @@
 import { ArrowUpRightIcon } from "@primer/octicons-react"
-import { IconButton } from "@primer/react"
+import { IconButton, VisuallyHidden } from "@primer/react"
 import { useLayoutEffect, useRef } from "react"
 
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { MentionInput } from "@components/mention-input"
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { isMacPlatform } from "@utils/is-mac-platform"
@@ -119,7 +118,7 @@ export function ReviewThreadReplyForm({
         </span>
       ) : null}
 
-      {replying ? <HubVisuallyHidden role="status">{copy.replyingLabel}</HubVisuallyHidden> : null}
+      {replying ? <VisuallyHidden role="status">{copy.replyingLabel}</VisuallyHidden> : null}
     </form>
   )
 }

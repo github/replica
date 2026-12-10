@@ -1,7 +1,7 @@
 .canvas-pairings {
   min-height: 100vh;
-  padding: var(--hub-space-24);
-  background: var(--hub-canvas-muted);
+  padding: var(--base-size-24);
+  background: var(--bgColor-muted);
 }
 
 .canvas-pairings__frame {
@@ -12,34 +12,34 @@
 .canvas-pairings__brand {
   display: flex;
   align-items: center;
-  gap: var(--hub-space-8);
-  margin-bottom: var(--hub-space-24);
+  gap: var(--base-size-8);
+  margin-bottom: var(--base-size-24);
 }
 
 .canvas-pairings__card {
   display: grid;
-  gap: var(--hub-space-16);
-  padding: var(--hub-space-24);
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
+  gap: var(--base-size-16);
+  padding: var(--base-size-24);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
 }
 
 .canvas-pairings__description,
 .canvas-pairings__explanation {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   line-height: 1.5;
 }
 
 .canvas-pairings__code,
 .canvas-pairings__repository {
   display: grid;
-  gap: var(--hub-space-8);
-  padding: var(--hub-space-16);
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-small);
-  background: var(--hub-canvas-subtle);
+  gap: var(--base-size-8);
+  padding: var(--base-size-16);
+  border: 1px solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-small);
+  background: var(--bgColor-inset);
 }
 
 .canvas-pairings__code code {
@@ -49,20 +49,20 @@
 }
 
 .canvas-pairings__label {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.875rem;
 }
 
 .canvas-pairings__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--hub-space-12);
-  margin-top: var(--hub-space-8);
+  gap: var(--base-size-12);
+  margin-top: var(--base-size-8);
 }
 
 .canvas-pairings__grants {
   display: grid;
-  gap: var(--hub-space-12);
+  gap: var(--base-size-12);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -73,12 +73,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--hub-space-16);
-  padding: var(--hub-space-16);
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-small);
+  gap: var(--base-size-16);
+  padding: var(--base-size-16);
+  border: 1px solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-small);
 }
 
 .canvas-pairings__grant p {
-  margin-top: var(--hub-space-8);
+  margin-top: var(--base-size-8);
 }

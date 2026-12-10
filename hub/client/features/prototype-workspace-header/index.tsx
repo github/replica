@@ -11,18 +11,17 @@ import {
   SunIcon,
   XIcon,
 } from "@primer/octicons-react"
-import { ActionMenu, Tooltip } from "@primer/react-brand"
-import { useState } from "react"
-import type { CSSProperties, KeyboardEvent } from "react"
+import { ActionList, ActionMenu, Avatar, IconButton } from "@primer/react"
+import { useRef, useState } from "react"
+import type { CSSProperties, KeyboardEvent, MouseEvent } from "react"
 
 import { BuildStateLabel } from "@components/build-state-label"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { PrototypeReviewControls } from "@features/prototype-review-controls"
 import { PrototypeWorkspaceHeaderLayout } from "@features/prototype-workspace-header-layout"
 import { useHubTheme } from "@hooks/use-hub-theme"
 import { useControlQuery } from "@hooks/use-prototype-control-query"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import { BuildMenuOption } from "./build-menu-option"
 import type { PrototypeWorkspaceHeaderProps } from "./types"
@@ -47,6 +46,9 @@ export function PrototypeWorkspaceHeader({
     maxWidth: null as number | null,
     height: 460,
   })
+  const [buildMenuOpen, setBuildMenuOpen] = useState(false)
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const preserveMenuOpen = useRef(false)
   const dark = resolvedColorMode === "dark"
   const themeLabel = dark ? data.useLightThemeLabel : data.useDarkThemeLabel
   const selectedBuildNumber = data.selectedBuildNumber ?? data.selectedBuild?.number
@@ -71,11 +73,44 @@ export function PrototypeWorkspaceHeader({
   function activateMenuLink(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== "Enter" && event.key !== " ") return
     event.preventDefault()
-    event.currentTarget.querySelector<HTMLAnchorElement>("a")?.click()
+    const link =
+      event.currentTarget instanceof HTMLAnchorElement
+        ? event.currentTarget
+        : event.currentTarget.querySelector<HTMLAnchorElement>("a")
+    link?.click()
+  }
+
+  function handleMenuOpenChange(setOpen: (open: boolean) => void, open: boolean) {
+    if (!open && preserveMenuOpen.current) {
+      preserveMenuOpen.current = false
+      return
+    }
+
+    setOpen(open)
+  }
+
+  function preserveMenuOnModifiedClick(event: MouseEvent<HTMLAnchorElement>) {
+    const link = event.currentTarget
+    if (
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      (!link.target || link.target === "_self") &&
+      !link.hasAttribute("download")
+    )
+      return
+
+    preserveMenuOpen.current = true
+    queueMicrotask(() => {
+      preserveMenuOpen.current = false
+    })
   }
 
   const authorAvatar = data.browseReplica ? null : (
-    <HubUserAvatar src={data.author.avatarUrl} size={28} />
+    <Avatar {...getUserAvatarProps(data.author.avatarUrl)} size={28} />
   )
 
   return (
@@ -104,7 +139,7 @@ export function PrototypeWorkspaceHeader({
       identityTrailing={
         <>
           {!data.browseReplica && editDetails ? (
-            <HubIconButton
+            <IconButton
               icon={PencilIcon}
               variant="invisible"
               size="small"
@@ -113,7 +148,7 @@ export function PrototypeWorkspaceHeader({
               onClick={editDetails.onClick}
             />
           ) : !data.browseReplica && onShowInfo && data.prototypeInfoLabel ? (
-            <HubIconButton
+            <IconButton
               icon={InfoIcon}
               variant="invisible"
               size="small"
@@ -130,7 +165,7 @@ export function PrototypeWorkspaceHeader({
       }
     >
       {fork ? (
-        <HubIconButton
+        <IconButton
           icon={RepoForkedIcon}
           aria-label={fork.label}
           description={fork.label}
@@ -138,7 +173,7 @@ export function PrototypeWorkspaceHeader({
         />
       ) : null}
 
-      <HubIconButton
+      <IconButton
         icon={dark ? SunIcon : MoonIcon}
         aria-label={themeLabel}
         description={themeLabel}
@@ -161,10 +196,14 @@ export function PrototypeWorkspaceHeader({
             } as CSSProperties
           }
         >
-          <ActionMenu selectionVariant="none" size="small" menuAlignment={buildMenu.align}>
+          <ActionMenu
+            open={buildMenuOpen}
+            onOpenChange={(open) => handleMenuOpenChange(setBuildMenuOpen, open)}
+          >
             <ActionMenu.Button
               className="review-shell__build-selector"
-              variant="secondary"
+              variant="default"
+              size="small"
               aria-label={[
                 data.buildSelectionLabel,
                 selectedVersion && `v${selectedVersion}`,
@@ -202,19 +241,22 @@ export function PrototypeWorkspaceHeader({
                 </span>
               ) : null}
             </ActionMenu.Button>
-            <ActionMenu.Overlay aria-label={data.buildSelectionLabel}>
-              {data.buildOptions.map((build) => {
-                const path = build.path ? controlPath(build.path) : null
-                return (
-                  <BuildMenuOption
-                    key={build.number}
-                    build={build}
-                    path={path}
-                    selected={build.number === selectedBuildNumber && build.state === "successful"}
-                    onKeyDown={activateMenuLink}
-                  />
-                )
-              })}
+            <ActionMenu.Overlay aria-label={data.buildSelectionLabel} align={buildMenu.align}>
+              <ActionList>
+                {data.buildOptions.map((build) => {
+                  const path = build.path ? controlPath(build.path) : null
+                  return (
+                    <BuildMenuOption
+                      key={build.number}
+                      build={build}
+                      path={path}
+                      selected={build.number === selectedBuildNumber && build.state === "successful"}
+                      onKeyDown={activateMenuLink}
+                      onClickCapture={preserveMenuOnModifiedClick}
+                    />
+                  )
+                })}
+              </ActionList>
             </ActionMenu.Overlay>
           </ActionMenu>
         </div>
@@ -226,48 +268,56 @@ export function PrototypeWorkspaceHeader({
 
       {!data.browseReplica &&
       (menuLinks.length > 0 || (data.agentReportedUseLabel && onShowAgentReportedUse)) ? (
-        <Tooltip text={data.moreActionsLabel} type="description">
-          <div className="review-shell__more-menu">
-            <ActionMenu selectionVariant="none" size="small" menuAlignment="end">
-              <ActionMenu.Button
-                className="review-shell__more-trigger"
-                variant="secondary"
-                aria-label={data.moreActionsLabel}
-                leadingVisual={<KebabHorizontalIcon size={16} />}
-              >
-                {""}
-              </ActionMenu.Button>
-              <ActionMenu.Overlay aria-label={data.moreActionsLabel}>
+        <div className="review-shell__more-menu">
+          <ActionMenu
+            open={moreMenuOpen}
+            onOpenChange={(open) => handleMenuOpenChange(setMoreMenuOpen, open)}
+          >
+            <ActionMenu.Button
+              className="review-shell__more-trigger"
+              variant="default"
+              size="small"
+              aria-label={data.moreActionsLabel}
+              title={data.moreActionsLabel}
+              leadingVisual={<KebabHorizontalIcon size={16} />}
+            >
+              {""}
+            </ActionMenu.Button>
+            <ActionMenu.Overlay aria-label={data.moreActionsLabel} align="end">
+              <ActionList>
                 {menuLinks.map(({ label, path, icon: Icon }) => (
-                  <ActionMenu.Item
+                  <ActionList.LinkItem
                     key={path}
                     as="a"
                     href={path}
-                    value={path}
-                    leadingVisual={<Icon size={16} />}
+                    onClickCapture={preserveMenuOnModifiedClick}
                     onKeyDown={activateMenuLink}
                   >
+                    <ActionList.LeadingVisual>
+                      <Icon size={16} />
+                    </ActionList.LeadingVisual>
                     {label}
-                  </ActionMenu.Item>
+                  </ActionList.LinkItem>
                 ))}
                 {data.agentReportedUseLabel && onShowAgentReportedUse ? (
-                  <ActionMenu.Item
+                  <ActionList.Item
                     className="review-shell__more-action"
-                    value="agent-reported-use"
-                    leadingVisual={<LightBulbIcon size={16} />}
-                    onClick={onShowAgentReportedUse}
+                    onSelect={onShowAgentReportedUse}
                   >
+                    <ActionList.LeadingVisual>
+                      <LightBulbIcon size={16} />
+                    </ActionList.LeadingVisual>
                     {data.agentReportedUseLabel}
-                  </ActionMenu.Item>
+                  </ActionList.Item>
                 ) : null}
-              </ActionMenu.Overlay>
-            </ActionMenu>
-          </div>
-        </Tooltip>
+              </ActionList>
+            </ActionMenu.Overlay>
+          </ActionMenu>
+        </div>
       ) : null}
 
       <div className="review-shell__actions-scroller">
-        <HubIconButton
+        <IconButton
           as="a"
           href={data.closePath ? controlPath(data.closePath) : data.repositoryPath}
           icon={XIcon}

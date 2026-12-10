@@ -1,14 +1,9 @@
 .appearance-settings-page {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
   width: 100%;
   max-width: 60rem;
   margin-inline: auto;
-  padding: 1.5rem;
+  padding: var(--base-size-24);
   box-sizing: border-box;
-}
-
-.appearance-settings-page__options {
-  display: grid;
-  gap: 1rem;
 }

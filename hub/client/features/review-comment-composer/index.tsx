@@ -1,5 +1,5 @@
 import { XIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react"
+import { Button, Heading, IconButton, VisuallyHidden } from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
@@ -7,8 +7,6 @@ import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { HubAlert } from "@components/hub-alert"
 import { MentionInput } from "@components/mention-input"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { useReviewCardPosition } from "@hooks/use-review-card-position"
 import { useReviewError } from "@hooks/use-review-error"
 import { isMacPlatform } from "@utils/is-mac-platform"
@@ -107,7 +105,7 @@ export function ReviewCommentComposer({
               {copy.composerHeading}
             </Heading>
 
-            <HubIconButton
+            <IconButton
               icon={XIcon}
               aria-label={copy.closeComposerLabel}
               description={copy.closeComposerLabel}
@@ -186,7 +184,7 @@ export function ReviewCommentComposer({
                 </Button>
               </ShortcutTooltip>
               {creating ? (
-                <HubVisuallyHidden role="status">{copy.submittingLabel}</HubVisuallyHidden>
+                <VisuallyHidden role="status">{copy.submittingLabel}</VisuallyHidden>
               ) : null}
             </footer>
           )}

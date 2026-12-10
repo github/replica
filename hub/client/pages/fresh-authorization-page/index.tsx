@@ -1,4 +1,4 @@
-import { Button, Heading, Stack, Text } from "@primer/react-brand"
+import { Button, Heading, Stack, Text } from "@primer/react"
 import type { Ref } from "react"
 
 import { HubAlert } from "@components/hub-alert"
@@ -47,7 +47,7 @@ export function FreshAuthorizationPage({
               value={data.continuation.id}
             />
           ) : null}
-          <Button type="submit" variant="subtle" block>
+          <Button type="submit" variant="invisible" block>
             {data.cancelLabel}
           </Button>
         </form>
@@ -61,7 +61,7 @@ export function FreshAuthorizationPage({
         {error ? <HubAlert variant="critical" title={error} /> : null}
         {data.roleChange ? (
           <section aria-label="Confirmed administrator role change">
-            <Heading as="h2" size="6">
+            <Heading as="h2" variant="small">
               {data.roleChange.operationLabel}
             </Heading>
             <ul>

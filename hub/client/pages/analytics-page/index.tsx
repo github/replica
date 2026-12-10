@@ -9,7 +9,7 @@ import {
   Select,
   Text,
   TextInput,
-} from "@primer/react-brand"
+} from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
@@ -36,7 +36,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
     <RepositoryWorkspace data={data}>
       <div className="analytics-page">
         <header className="repository-page-header analytics-page__header">
-          <Heading as="h1" size="6">
+          <Heading as="h1" variant="large">
             {copy.heading}
           </Heading>
         </header>
@@ -59,7 +59,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
           ) : null}
           {data.authorization ? (
             <section aria-label="Authorize destination change">
-              <Heading as="h2" size="5">
+              <Heading as="h2" variant="medium">
                 {data.authorization.authorizationUrl
                   ? "Verify with GitHub"
                   : "Finish destination change"}
@@ -89,7 +89,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                   type="submit"
                   name="analyticsAuthorization"
                   value="cancel"
-                  variant="secondary"
+                  variant="default"
                 >
                   Cancel change
                 </Button>
@@ -97,14 +97,14 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
             </section>
           ) : null}
           <div className="analytics-page__section-header">
-            <Heading as="h2" size="5">
+            <Heading as="h2" variant="medium">
               {copy.destinations}
             </Heading>
             <Button
               ref={addButton}
               type="button"
               disabled={data.readOnly}
-              variant="secondary"
+              variant="default"
               leadingVisual={<PlusIcon size={16} aria-hidden="true" />}
               aria-expanded={adding}
               onClick={() => {
@@ -136,7 +136,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                       : copy.add
                 }
               >
-                <Heading as="h3" size="6">
+                <Heading as="h3" variant="large">
                   {destination?.provider === "custom"
                     ? `${copy.custom}: ${destination.name}`
                     : destination
@@ -232,7 +232,6 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                           key={key}
                           id={`${prefix}-${key}`}
                           required={!destination}
-                          fullWidth
                         >
                           <FormControl.Label>{label}</FormControl.Label>
                           <TextInput
@@ -297,7 +296,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                           name="operation"
                           value={destination.enabled ? "pause" : "resume"}
                         />
-                        <Button type="submit" variant="secondary" disabled={data.readOnly}>
+                        <Button type="submit" variant="default" disabled={data.readOnly}>
                           {destination.enabled ? copy.pause : copy.resume}
                         </Button>
                       </form>
@@ -316,7 +315,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                   ) : (
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant="default"
                       onClick={() => {
                         setAdding(false)
                         addButton.current?.focus()

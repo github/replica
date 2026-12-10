@@ -1,10 +1,7 @@
-import { useId } from "react"
 import type { PropsWithChildren } from "react"
 
 import { ArrowLeftIcon, ArrowUpRightIcon } from "@primer/octicons-react"
-import { Text } from "@primer/react-brand"
-
-import { RepositoryNavigationItem } from "@components/repository-navigation-item"
+import { Heading, Link, NavList, VisuallyHidden } from "@primer/react"
 
 import type { HubSettingsLayoutData } from "./types"
 import "./styles.css"
@@ -14,51 +11,44 @@ export function HubSettingsLayout({
   children,
   data,
 }: PropsWithChildren<{ data: HubSettingsLayoutData }>) {
-  const groupId = useId()
-
   return (
     <div className="hub-settings-layout" data-view={data.view}>
-      <nav className="hub-settings-layout__navigation" aria-label={data.navigationLabel}>
-        <Text as="p" size="300" weight="semibold" className="hub-settings-layout__title">
+      <div className="hub-settings-layout__navigation">
+        <Heading as="h2" variant="small" className="hub-settings-layout__title">
           {data.title}
-        </Text>
+        </Heading>
 
-        {data.groups.map((group, index) => (
-          <div key={group.label} className="hub-settings-layout__group">
-            <span id={`${groupId}-${index}`} className="hub-settings-layout__group-label">
-              {group.label}
-            </span>
-
-            <ul className="hub-settings-layout__list" aria-labelledby={`${groupId}-${index}`}>
-              {group.items.map((item) => (
-                <li key={item.section} className="hub-settings-layout__item">
-                  <RepositoryNavigationItem
-                    href={item.path}
-                    icon={item.icon}
-                    label={item.label}
-                    ariaLabel={item.opensPage ? `${item.label}, ${data.opensPageLabel}` : undefined}
-                    selected={data.selectedSection === item.section}
-                  />
-
+        <NavList aria-label={data.navigationLabel}>
+          {data.groups.map((group) => (
+            <NavList.Group key={group.label} title={group.label}>
+              {group.items.map(({ icon: Icon, ...item }) => (
+                <NavList.Item
+                  key={item.section}
+                  href={item.path}
+                  aria-current={data.selectedSection === item.section ? "page" : undefined}
+                >
+                  <NavList.LeadingVisual>
+                    <Icon />
+                  </NavList.LeadingVisual>
+                  {item.label}
+                  {item.opensPage ? <VisuallyHidden>, {data.opensPageLabel}</VisuallyHidden> : null}
                   {item.opensPage ? (
-                    <ArrowUpRightIcon
-                      className="hub-settings-layout__page-hint"
-                      size={16}
-                      aria-hidden="true"
-                    />
+                    <NavList.TrailingVisual>
+                      <ArrowUpRightIcon aria-hidden="true" />
+                    </NavList.TrailingVisual>
                   ) : null}
-                </li>
+                </NavList.Item>
               ))}
-            </ul>
-          </div>
-        ))}
-      </nav>
+            </NavList.Group>
+          ))}
+        </NavList>
+      </div>
 
       <div className="hub-settings-layout__content">
-        <a className="hub-settings-layout__back" href={data.backPath}>
+        <Link className="hub-settings-layout__back" href={data.backPath}>
           <ArrowLeftIcon size={16} />
           {data.backLabel}
-        </a>
+        </Link>
 
         {children}
       </div>

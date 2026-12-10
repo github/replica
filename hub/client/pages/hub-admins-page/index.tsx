@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Heading, Text } from "@primer/react"
 
 import { AddHubAdministrators } from "@features/add-hub-administrators"
 import type { HubAdministratorSearchResults } from "@features/add-hub-administrators/types"
@@ -27,7 +27,7 @@ export function HubAdminsPage({
     <HubAdministrationPage data={data}>
       {data.addAdministrator ? (
         <div className="hub-admins-page__list-header">
-          <Heading as="h2" size="6">
+          <Heading as="h2" variant="small">
             {data.administratorsLabel}
           </Heading>
           <Button ref={trigger} type="button" variant="primary" onClick={() => setAdding(true)}>
@@ -43,13 +43,13 @@ export function HubAdminsPage({
               <div>
                 <strong>{user.name ?? user.login ?? "Profile unavailable"}</strong>
                 <Text as="p">{user.login ? `@${user.login}` : "Login unavailable"}</Text>
-                <Text as="p" size="100">
+                <Text as="p" size="small">
                   {user.identity}
                 </Text>
                 <Text as="p">{user.role}</Text>
               </div>
 
-              <Button as="a" href={user.confirmationPath} variant="secondary">
+              <Button as="a" href={user.confirmationPath} variant="default">
                 {user.actionLabel}
               </Button>
             </li>
@@ -60,7 +60,7 @@ export function HubAdminsPage({
       )}
 
       {data.nextPath ? (
-        <Button as="a" href={data.nextPath} variant="secondary">
+        <Button as="a" href={data.nextPath} variant="default">
           {data.nextLabel}
         </Button>
       ) : null}

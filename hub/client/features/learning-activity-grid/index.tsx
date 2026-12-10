@@ -6,7 +6,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react"
-import { Heading, Text } from "@primer/react-brand"
+import { Heading, SegmentedControl, Text } from "@primer/react"
 
 import type { LearningActivityDay } from "./types"
 import "./styles.css"
@@ -164,27 +164,30 @@ function CalendarYear({ activity, today }: { activity: LearningActivityDay[]; to
   return (
     <section className="learning-activity" aria-labelledby="learning-activity-heading">
       <div className="learning-activity__heading">
-        <Heading as="h2" size="4" id="learning-activity-heading">
+        <Heading as="h2" variant="small" id="learning-activity-heading">
           Learning activity
         </Heading>
-        <Text as="p" size="200" variant="muted">
+        <Text as="p" size="small" className="primer-text-muted">
           Daily runs in {today.slice(0, 4)} · UTC
         </Text>
       </div>
 
-      <div className="learning-activity__metric-switch" role="group" aria-label="Activity measure">
+      <SegmentedControl
+        aria-label="Activity measure"
+        className="learning-activity__metric-switch"
+        fullWidth
+        onChange={(index) => {
+          const option = activityMetrics[index]
+          if (option) setMetric(option.key)
+        }}
+        size="small"
+      >
         {activityMetrics.map(({ key, label }) => (
-          <button
-            aria-pressed={metric === key}
-            className="learning-activity__metric-button"
-            key={key}
-            onClick={() => setMetric(key)}
-            type="button"
-          >
+          <SegmentedControl.Button key={key} selected={metric === key} type="button">
             {label}
-          </button>
+          </SegmentedControl.Button>
         ))}
-      </div>
+      </SegmentedControl>
 
       <div className="learning-activity__graph">
         <div className="learning-activity__calendar-scroll" ref={scrollerRef}>
@@ -280,10 +283,10 @@ function CalendarYear({ activity, today }: { activity: LearningActivityDay[]; to
       {selectedDay ? (
         <div className="learning-activity__run-summary" aria-live="polite">
           <div>
-            <Heading as="h3" size="6">
+            <Heading as="h3" variant="large">
               {dayLabel(selectedDay.date)}
             </Heading>
-            <Text as="p" size="200" variant="muted">
+            <Text as="p" size="small" className="primer-text-muted">
               {runSummary(selectedDay)}
             </Text>
           </div>

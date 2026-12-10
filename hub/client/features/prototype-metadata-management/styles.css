@@ -67,26 +67,6 @@
   justify-self: center;
 }
 
-.prototype-metadata__dialog {
-  width: min(100% - 2rem, 32rem);
-  padding: 1.5rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-default);
-}
-
-.prototype-metadata__dialog::backdrop {
-  background: rgb(0 0 0 / 60%);
-}
-
-.prototype-metadata__dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--hub-space-12);
-}
-
 .prototype-metadata__form {
   display: grid;
   margin-top: 1rem;

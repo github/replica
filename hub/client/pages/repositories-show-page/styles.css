@@ -17,7 +17,7 @@
 }
 
 .repository-detail__count {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .repository-detail__body {
@@ -38,20 +38,20 @@
 
 .repository-detail__recent-branches {
   display: grid;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .repository-detail__branch-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .repository-detail__empty {
   flex: 1;
 }
 
-.repository-detail__empty .hub-empty-state__description {
+.repository-detail__empty-description {
   max-width: 68ch;
 }
 
@@ -64,7 +64,7 @@
   white-space: nowrap;
 }
 
-.repository-detail__empty .hub-empty-state__visual {
+.repository-detail__empty-visual {
   width: var(--base-size-96);
   height: var(--base-size-96);
 }
@@ -79,7 +79,7 @@
 
 .repository-detail__list th {
   padding: 0.75rem 1rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
   font-weight: 600;
   text-align: left;

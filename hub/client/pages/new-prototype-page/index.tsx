@@ -1,12 +1,12 @@
-import { XIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react-brand"
-import { useEffect, useId, useRef, useState } from "react"
-import type { KeyboardEvent, SubmitEvent } from "react"
+import { Button, FormControl, Heading, Text, Textarea } from "@primer/react"
+import { useId, useRef, useState } from "react"
+import type { SubmitEvent } from "react"
 
 import { CopilotAppContinuationDialog } from "@components/copilot-app-continuation-dialog"
 import type { CopilotAppSubmission } from "@components/copilot-app-continuation/types"
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
+import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
 import { TemplatePicker } from "@components/template-picker"
 import { RepositoryWorkspace } from "@features/repository-workspace"
@@ -34,12 +34,10 @@ export function NewPrototypePage({
   submissionDisabled?: boolean
 }) {
   const headingId = useId()
-  const detailsHeadingId = useId()
   const detailsDescriptionId = useId()
   const addDetailsButton = useRef<HTMLButtonElement>(null)
   const briefField = useRef<HTMLTextAreaElement>(null)
   const firstDetailsField = useRef<HTMLTextAreaElement>(null)
-  const dialog = useRef<HTMLDivElement>(null)
   const [brief, setBrief] = useState("")
   const [templateId, setTemplateId] = useState("default")
   const [details, setDetails] = useState<PrototypeDetails>(EMPTY_DETAILS)
@@ -104,40 +102,8 @@ export function NewPrototypePage({
     .join("\n\n")
   const copyStatus = copyResult?.prompt === prompt ? copyResult.status : null
 
-  useEffect(() => {
-    if (detailsOpen) firstDetailsField.current?.focus()
-  }, [detailsOpen])
-
   function closeDetails() {
     setDetailsOpen(false)
-    addDetailsButton.current?.focus()
-  }
-
-  function handleDialogKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault()
-      closeDetails()
-      return
-    }
-
-    if (event.key !== "Tab") return
-
-    const controls = dialog.current?.querySelectorAll<HTMLElement>(
-      "button:not([disabled]), textarea:not([disabled]), input:not([disabled]), a[href]",
-    )
-    if (!controls?.length) return
-
-    const first = controls[0]
-    const last = controls[controls.length - 1]
-    if (!first || !last) return
-
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first.focus()
-    }
   }
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -177,8 +143,7 @@ export function NewPrototypePage({
 
           <Heading
             as="h1"
-            size="5"
-            weight="normal"
+            variant="medium"
             id={headingId}
             className="new-prototype__heading"
           >
@@ -259,34 +224,19 @@ export function NewPrototypePage({
       </div>
 
       {detailsOpen ? (
-        <div className="new-prototype__modal-backdrop">
-          <div
-            ref={dialog}
-            className="new-prototype__dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={detailsHeadingId}
-            aria-describedby={detailsDescriptionId}
-            onKeyDown={handleDialogKeyDown}
-          >
-            <div className="new-prototype__dialog-header">
-              <Heading as="h2" size="6" id={detailsHeadingId}>
-                {copy.detailsHeading}
-              </Heading>
-
-              <button
-                className="new-prototype__close"
-                type="button"
-                aria-label={copy.closeDetails}
-                onClick={closeDetails}
-              >
-                <XIcon size={16} aria-hidden="true" />
-              </button>
-            </div>
-
-            <p id={detailsDescriptionId} className="new-prototype__dialog-description">
+        <CanvasDialog
+          title={copy.detailsHeading}
+          closeLabel={copy.closeDetails}
+          closeOnBackdropClick={false}
+          onClose={closeDetails}
+          returnFocusRef={addDetailsButton}
+          initialFocusRef={firstDetailsField}
+          width="35rem"
+          className="new-prototype__dialog"
+        >
+            <Text as="p" id={detailsDescriptionId} className="new-prototype__dialog-description">
               {copy.detailsDescription}
-            </p>
+            </Text>
 
             <div className="new-prototype__fields">
               {(
@@ -296,18 +246,24 @@ export function NewPrototypePage({
                   ["outcome", copy.outcomeLabel, copy.outcomePlaceholder],
                 ] as const
               ).map(([field, label, placeholder]) => (
-                <label key={field} className="new-prototype__field">
-                  <span>{label}</span>
-                  <textarea
+                <FormControl
+                  key={field}
+                  id={`new-prototype-${field}`}
+                  className="new-prototype__field"
+                >
+                  <FormControl.Label>{label}</FormControl.Label>
+                  <Textarea
                     ref={field === "change" ? firstDetailsField : undefined}
                     placeholder={placeholder}
                     rows={2}
+                    block
+                    resize="vertical"
                     value={draftDetails[field]}
                     onChange={(event) =>
                       setDraftDetails({ ...draftDetails, [field]: event.target.value })
                     }
                   />
-                </label>
+                </FormControl>
               ))}
             </div>
 
@@ -324,8 +280,7 @@ export function NewPrototypePage({
                 {copy.saveDetails}
               </Button>
             </div>
-          </div>
-        </div>
+        </CanvasDialog>
       ) : null}
     </RepositoryWorkspace>
   )

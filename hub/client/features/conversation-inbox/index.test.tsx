@@ -7,6 +7,28 @@ import { inboxActivities, inboxCopy } from "@/storybook/fixtures/inbox-activity"
 import { ConversationInbox } from "."
 
 describe("ConversationInbox()", () => {
+  it("uses the selected unread filter and reports filter changes", async () => {
+    const user = userEvent.setup()
+    const onFilter = vi.fn()
+    render(
+      <ConversationInbox
+        items={[]}
+        copy={inboxCopy}
+        mode="page"
+        unreadOnly={false}
+        onFilter={onFilter}
+        onToggleRead={() => {}}
+      />,
+    )
+
+    expect(screen.getByRole("button", { name: inboxCopy.all })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await user.click(screen.getByRole("button", { name: inboxCopy.unread }))
+    expect(onFilter).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
   it("puts the actual reaction after the quote and retains the reaction icon", () => {
     const item = inboxActivities[2]
     if (!item) throw new Error("Expected a reaction notification fixture")

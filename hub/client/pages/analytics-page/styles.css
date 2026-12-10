@@ -88,6 +88,10 @@
   color: var(--hub-fg-muted);
 }
 
+.analytics-page__monospace {
+  font-family: var(--fontStack-monospace);
+}
+
 .analytics-page__preview {
   display: grid;
   gap: 0.5rem;

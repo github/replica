@@ -1,4 +1,4 @@
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { ShareLinkRow } from "."
@@ -20,7 +20,7 @@ const meta = {
     copyLabel: "Copy link",
     copiedLabel: "Copied",
     copyErrorLabel: "Copy failed",
-    children: <Button variant="secondary">Open</Button>,
+    children: <Button variant="default">Open</Button>,
   },
   decorators: [
     (Story) => (

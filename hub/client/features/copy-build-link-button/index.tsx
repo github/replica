@@ -1,8 +1,7 @@
 import { CheckIcon, CopyIcon } from "@primer/octicons-react"
 import { useState } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
+import { IconButton, VisuallyHidden } from "@primer/react"
 import { copyBuildLinkCopy } from "./en"
 
 export function CopyBuildLinkButton({ url, buildNumber }: { url: string; buildNumber: number }) {
@@ -24,7 +23,7 @@ export function CopyBuildLinkButton({ url, buildNumber }: { url: string; buildNu
 
   return (
     <>
-      <HubIconButton
+      <IconButton
         icon={status === "copied" ? CheckIcon : CopyIcon}
         aria-label={label}
         description={label}
@@ -32,7 +31,7 @@ export function CopyBuildLinkButton({ url, buildNumber }: { url: string; buildNu
         size="small"
         onClick={() => void copy()}
       />
-      <HubVisuallyHidden aria-live="polite">{status === "copied" ? label : ""}</HubVisuallyHidden>
+      <VisuallyHidden aria-live="polite">{status === "copied" ? label : ""}</VisuallyHidden>
       {status === "failed" ? (
         <span role="alert">
           {copyBuildLinkCopy.error} <a href={url}>{copyBuildLinkCopy.build(buildNumber)}</a>

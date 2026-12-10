@@ -2,7 +2,7 @@ import { PlayIcon, StopIcon } from "@primer/octicons-react"
 import type { CSSProperties } from "react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
+import { IconButton } from "@primer/react"
 
 import "./styles.css"
 
@@ -430,7 +430,7 @@ export function AsciiGradient({
         </foreignObject>
       </svg>
 
-      <HubIconButton
+      <IconButton
         icon={paused ? PlayIcon : StopIcon}
         aria-label={paused ? resumeLabel : pauseLabel}
         className="ascii-gradient__playback"

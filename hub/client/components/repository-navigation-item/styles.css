@@ -5,11 +5,11 @@
   height: var(--base-size-40);
   padding: 0;
   border: 0;
-  border-radius: var(--brand-borderRadius-medium);
+  border-radius: var(--borderRadius-medium);
   overflow: hidden;
   background: transparent;
   align-items: center;
-  color: var(--brand-color-text-default);
+  color: var(--fgColor-default);
   cursor: pointer;
   font: inherit;
   text-align: left;
@@ -31,13 +31,16 @@
   text-decoration: none;
 }
 
-.repository-navigation-item:hover::before,
+.repository-navigation-item:hover::before {
+  background: var(--control-transparent-bgColor-hover);
+}
+
 .repository-navigation-item[data-active="true"]::before {
-  background: var(--brand-color-border-muted);
+  background: var(--control-transparent-bgColor-selected);
 }
 
 .repository-navigation-item:focus-visible {
-  outline: var(--brand-borderWidth-thick) solid var(--brand-color-focus);
+  outline: var(--focus-outline);
   outline-offset: var(--base-size-2);
 }
 
@@ -50,7 +53,7 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: var(--brand-borderRadius-medium);
+  border-radius: var(--borderRadius-medium);
 }
 
 .repository-navigation-item__label {
@@ -60,12 +63,8 @@
   min-width: 0;
   flex: 0 0 auto;
   overflow: hidden;
-  font-size: var(--brand-text-size-100);
-  font-variation-settings:
-    "wdth" 100,
-    "opsz" 0,
-    "ital" 0;
-  font-weight: var(--brand-text-weight-regular);
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-normal);
   letter-spacing: 0;
   line-height: 1.5;
   text-overflow: ellipsis;

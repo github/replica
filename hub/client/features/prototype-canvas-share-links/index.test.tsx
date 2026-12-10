@@ -279,7 +279,10 @@ describe("ShareLinksPage()", () => {
     fireEvent.click(publicOpen)
     expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(shareId)
     const remove = screen.queryByRole("button", { name: "Delete Review, Build #2" })
-    if (remove) expect(remove).toBeDisabled()
+    if (remove) {
+      expect(remove).toBeDisabled()
+      expect(remove).toHaveAccessibleDescription("Delete Review, Build #2")
+    }
   })
 
   it.each([

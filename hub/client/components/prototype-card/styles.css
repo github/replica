@@ -2,10 +2,10 @@
   display: flex;
   width: 100%;
   padding: 0.6875rem;
-  border: 1px solid var(--hub-border-muted);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.75rem;
-  background: var(--hub-canvas-default);
-  box-shadow: 0 1px 0.125rem rgb(0 0 0 / 3%);
+  background: var(--bgColor-default);
+  box-shadow: var(--shadow-resting-small);
   flex-direction: column;
   align-items: flex-start;
   gap: calc(var(--base-size-8) + var(--base-size-2));
@@ -13,18 +13,18 @@
 }
 
 .prototype-card:hover {
-  border-color: var(--hub-border-default);
+  border-color: var(--borderColor-default);
 }
 
 .prototype-card__preview {
   position: relative;
-  background: var(--hub-canvas-muted);
+  background: var(--bgColor-muted);
   width: 100%;
   flex: none;
   overflow: hidden;
-  border: 1px solid var(--hub-border-muted);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.4375rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .prototype-card__fallback {
@@ -41,7 +41,7 @@
   width: 100%;
   margin: 0;
   overflow-wrap: anywhere;
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.5;
@@ -86,7 +86,7 @@
 }
 
 .prototype-card__review-link:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: var(--focus-outline);
   outline-offset: 0.125rem;
 }
 
@@ -96,7 +96,7 @@
   z-index: 1;
   overflow: hidden;
   width: 100%;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   line-height: 1.5;
   text-overflow: ellipsis;
@@ -111,25 +111,25 @@
 
 .prototype-card__author-link:hover,
 .prototype-card__author-link:focus-visible {
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
   text-decoration: underline;
 }
 
 .prototype-card__arrow {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .prototype-card--list {
   display: table-row;
   border: 0;
-  border-bottom: 1px solid var(--hub-border-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 
 .prototype-card--list:hover {
-  background: var(--hub-canvas-muted);
+  background: var(--bgColor-muted);
 }
 
 .prototype-card--list td {
@@ -147,7 +147,7 @@
 
 .prototype-card--list .prototype-card__preview {
   width: 5.25rem;
-  border-radius: var(--hub-radius-small);
+  border-radius: var(--borderRadius-small);
 }
 
 .prototype-card--list .prototype-card__fallback {
@@ -169,18 +169,18 @@
 }
 
 .prototype-card__list-title .prototype-card__review-link {
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
   text-decoration: none;
 }
 
 .prototype-card--list .prototype-card__review-link:focus-visible::after {
-  outline: 2px solid var(--hub-focus);
+  outline: var(--focus-outline);
   outline-offset: -2px;
 }
 
 .prototype-card__list-owner {
   width: fit-content;
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
   font-size: 0.8125rem;
   text-decoration: none;
 }
@@ -197,7 +197,7 @@ a.prototype-card__list-owner:focus-visible .prototype-card__list-owner-name {
 }
 
 a.prototype-card__list-owner:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: var(--focus-outline);
   outline-offset: 0.125rem;
 }
 
@@ -209,7 +209,7 @@ a.prototype-card__list-owner:focus-visible {
 }
 
 .prototype-card__no-build {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 @media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {

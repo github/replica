@@ -1,16 +1,15 @@
 import { DotFillIcon, KebabHorizontalIcon, PencilIcon, TrashIcon } from "@primer/octicons-react"
-import { ActionMenu, Button, ActionList, IconButton } from "@primer/react"
+import { ActionMenu, Avatar, Button, ActionList, IconButton, VisuallyHidden } from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { MentionInput } from "@components/mention-input"
 import { MentionText } from "@components/mention-text"
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ReviewMessageHeading } from "@components/review-message-heading"
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { ReviewCommentReactions } from "@features/review-comment-reactions"
 import { ReviewRelativeTime } from "@features/review-relative-time"
 import { useReviewError } from "@hooks/use-review-error"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { ReviewThreadMessageProps } from "./types"
 import "./styles.css"
@@ -85,7 +84,7 @@ export function ReviewThreadMessage({
       tabIndex={notificationTarget ? -1 : undefined}
     >
       <ReviewMessageHeading
-        visual={<HubUserAvatar src={comment.author.avatarUrl} size={28} />}
+        visual={<Avatar {...getUserAvatarProps(comment.author.avatarUrl)} size={28} />}
         author={author}
         metadata={
           <>
@@ -206,7 +205,7 @@ export function ReviewThreadMessage({
                 {copy.saveEditLabel}
               </Button>
               {saving ? (
-                <HubVisuallyHidden role="status">{copy.savingEditLabel}</HubVisuallyHidden>
+                <VisuallyHidden role="status">{copy.savingEditLabel}</VisuallyHidden>
               ) : null}
             </div>
           )}

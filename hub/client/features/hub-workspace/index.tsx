@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react"
 
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { WorkspaceNav } from "@features/workspace-nav"
@@ -37,7 +37,7 @@ export function HubWorkspace({
           title="Hub could not check repository management permissions."
           variant="warning"
           action={
-            <Button size="small" variant="secondary" onClick={onRetryPermissions}>
+            <Button size="small" variant="default" onClick={onRetryPermissions}>
               Retry permission check
             </Button>
           }

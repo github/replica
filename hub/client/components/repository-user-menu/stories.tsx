@@ -21,7 +21,7 @@ const meta = {
       <div
         style={{
           width: context.args.collapsed ? "2.5rem" : "13.8125rem",
-          background: "var(--brand-color-canvas-muted)",
+          background: "var(--bgColor-muted)",
         }}
       >
         <Story />
@@ -58,5 +58,13 @@ export const LongIdentity: Story = {
       name: "The Octocat With An Extraordinarily Long Display Name",
       login: "octocat-with-a-very-long-handle",
     },
+  },
+}
+
+export const Open: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: authenticatedHeaderData.accountMenuLabel }),
+    )
   },
 }

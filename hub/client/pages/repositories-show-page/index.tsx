@@ -1,13 +1,12 @@
 import { useState } from "react"
 
 import { GearIcon, GitBranchIcon, SearchIcon } from "@primer/octicons-react"
-import { Button, Pagination, Text } from "@primer/react-brand"
+import { Button, IconButton, Pagination, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubEmptyState } from "@components/hub-empty-state"
-import { HubIconButton } from "@components/hub-icon-button"
 import { HubToast } from "@components/hub-toast"
 import { PrototypeCard } from "@components/prototype-card"
+import { Blankslate } from "@primer/react/experimental"
 import { PrototypeViewModeControl } from "@components/prototype-view-mode-control"
 import type { PrototypeViewMode } from "@components/prototype-view-mode-control/types"
 import { PrototypeIndexHeader } from "@features/prototype-index-header"
@@ -49,7 +48,6 @@ export function RepositoriesShowPage({
     ? data.emptyLabel.indexOf(data.managePrototypesLabel)
     : -1
   const emptyState = {
-    className: "repository-detail__empty",
     visual: <GitBranchIcon size={48} />,
     heading: data.emptyHeading,
     description:
@@ -73,7 +71,7 @@ export function RepositoriesShowPage({
         <PrototypeIndexHeader
           action={
             data.managePrototypesPath ? (
-              <HubIconButton
+              <IconButton
                 as="a"
                 href={data.managePrototypesPath}
                 icon={GearIcon}
@@ -81,7 +79,6 @@ export function RepositoriesShowPage({
                 size="small"
                 loading={managingPrototypes}
                 aria-label={data.managePrototypesLabel ?? ""}
-                description={data.managePrototypesLabel}
               />
             ) : null
           }
@@ -94,7 +91,7 @@ export function RepositoriesShowPage({
           searchMaxLength={200}
           tools={
             <div className="repository-detail__toolbar" data-view={view}>
-              <Text size="100" className="repository-detail__count" aria-live="polite">
+              <Text size="small" className="repository-detail__count" aria-live="polite">
                 {data.prototypesCountLabel}
                 {data.listing.matchingCount > data.prototypes.length
                   ? ` (${data.listing.copy.shown})`
@@ -135,7 +132,7 @@ export function RepositoriesShowPage({
               title={data.listing.copy.resultsFailed}
               variant="critical"
               action={
-                <Button variant="secondary" size="small" onClick={controls.onRetry}>
+                <Button size="small" onClick={controls.onRetry}>
                   {data.listing.copy.retry}
                 </Button>
               }
@@ -158,7 +155,7 @@ export function RepositoriesShowPage({
                   action={
                     <div className="repository-detail__branch-actions">
                       <form action={branch.dismissalPath} method="post">
-                        <Button type="submit" variant="subtle" size="small">
+                        <Button type="submit" variant="invisible" size="small">
                           {data.declineBranchLabel}
                         </Button>
                       </form>
@@ -167,7 +164,7 @@ export function RepositoriesShowPage({
                         <input type="hidden" name="intent" value="register_only" />
                         <input type="hidden" name="return_to" value="repository" />
                         <input type="hidden" name="prototype[name]" value={branch.branchName} />
-                        <Button type="submit" variant="secondary" size="small">
+                        <Button type="submit" size="small">
                           {data.addToHubLabel}
                         </Button>
                       </form>
@@ -183,20 +180,54 @@ export function RepositoriesShowPage({
           ) : null}
 
           {filtered && visiblePrototypes.length === 0 ? (
-            <HubEmptyState
-              visual={<SearchIcon size={24} />}
-              heading={data.noSearchResultsHeading}
-              description={data.noSearchResultsDescription}
-            />
+            <Blankslate
+              spacious
+              role="status"
+              aria-live="polite"
+              className="repository-detail__empty"
+            >
+              <Blankslate.Visual aria-hidden="true" className="repository-detail__empty-visual">
+                <SearchIcon size={24} />
+              </Blankslate.Visual>
+              <Blankslate.Heading as="h2">{data.noSearchResultsHeading}</Blankslate.Heading>
+              <Blankslate.Description className="repository-detail__empty-description">
+                {data.noSearchResultsDescription}
+              </Blankslate.Description>
+            </Blankslate>
           ) : data.prototypes.length === 0 ? (
             data.newPrototypePath ? (
-              <HubEmptyState
-                {...emptyState}
-                actionLabel={data.buildPrototypeLabel}
-                actionHref={data.newPrototypePath}
-              />
+              <Blankslate
+                spacious
+                role="status"
+                aria-live="polite"
+                className="repository-detail__empty"
+              >
+                <Blankslate.Visual aria-hidden="true" className="repository-detail__empty-visual">
+                  {emptyState.visual}
+                </Blankslate.Visual>
+                <Blankslate.Heading as="h2">{emptyState.heading}</Blankslate.Heading>
+                <Blankslate.Description className="repository-detail__empty-description">
+                  {emptyState.description}
+                </Blankslate.Description>
+                <Blankslate.PrimaryAction href={data.newPrototypePath}>
+                  {data.buildPrototypeLabel}
+                </Blankslate.PrimaryAction>
+              </Blankslate>
             ) : (
-              <HubEmptyState {...emptyState} />
+              <Blankslate
+                spacious
+                role="status"
+                aria-live="polite"
+                className="repository-detail__empty"
+              >
+                <Blankslate.Visual aria-hidden="true" className="repository-detail__empty-visual">
+                  {emptyState.visual}
+                </Blankslate.Visual>
+                <Blankslate.Heading as="h2">{emptyState.heading}</Blankslate.Heading>
+                <Blankslate.Description className="repository-detail__empty-description">
+                  {emptyState.description}
+                </Blankslate.Description>
+              </Blankslate>
             )
           ) : view === "gallery" ? (
             <div className="repository-detail__prototypes" data-view={view}>
@@ -242,12 +273,6 @@ export function RepositoriesShowPage({
               pageCount={data.listing.pageCount}
               currentPage={data.listing.page}
               hrefBuilder={pageHref}
-              labels={{
-                prev: data.listing.copy.previous,
-                prevAriaLabel: data.listing.copy.previous,
-                next: data.listing.copy.next,
-                nextAriaLabel: data.listing.copy.next,
-              }}
               onPageChange={(event, page) => {
                 if (
                   event.button === 0 &&

@@ -1,9 +1,6 @@
 import { CopyIcon } from "@primer/octicons-react"
-import { Button, InlineLink, Text } from "@primer/react-brand"
+import { Button, Link, LinkButton, Text, VisuallyHidden } from "@primer/react"
 import { useState } from "react"
-import type { MouseEvent } from "react"
-
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 
 import type { CopilotAppContinuationCopy, CopilotAppSubmission } from "./types"
 
@@ -31,21 +28,23 @@ export function CopilotAppContinuation({
 
   return (
     <div className="copilot-app-continuation">
-      <Text as="p" size="100" className="copilot-app-continuation__message">
+      <Text as="p" size="small" className="copilot-app-continuation__message">
         {copy.continueMessage} {copy.installMessage}{" "}
-        <InlineLink href={copy.downloadUrl}>{copy.downloadLabel}</InlineLink>.
+        <Link inline href={copy.downloadUrl}>
+          {copy.downloadLabel}
+        </Link>
+        .
       </Text>
 
       <div className="copilot-app-continuation__actions">
-        <Button
-          as="a"
+        <LinkButton
           href={submission.url}
           target="_blank"
           rel="noopener noreferrer"
           variant="primary"
           size="small"
           aria-label={copy.openAppLabel}
-          onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+          onClick={(event) => {
             if (onOpenApp) {
               event.preventDefault()
               onOpenApp(submission.url)
@@ -53,11 +52,11 @@ export function CopilotAppContinuation({
           }}
         >
           {copy.openAppLabel}
-        </Button>
+        </LinkButton>
 
         <Button
           type="button"
-          variant="subtle"
+          variant="invisible"
           size="small"
           leadingVisual={CopyIcon}
           onClick={() => void copyPrompt()}
@@ -66,9 +65,9 @@ export function CopilotAppContinuation({
         </Button>
       </div>
 
-      <HubVisuallyHidden role="status">
+      <VisuallyHidden role="status">
         {copyState === "copied" ? copy.copiedLabel : ""}
-      </HubVisuallyHidden>
+      </VisuallyHidden>
 
       {copyState === "error" ? (
         <p className="copilot-app-continuation__copy-error" role="alert">

@@ -1,4 +1,4 @@
-import { Stack } from "@primer/react-brand"
+import { Stack } from "@primer/react"
 import { useEffect, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 

@@ -130,8 +130,8 @@ describe("RepositoriesShowPage()", () => {
         />
       </div>,
     )
-    const next = screen.getByRole("button", { name: "Page 3" })
-    expect(screen.getByRole("button", { name: "Page 1" })).toHaveAttribute("aria-current", "page")
+    const next = screen.getByRole("link", { name: "Page 3" })
+    expect(screen.getByRole("link", { name: "Page 1" })).toHaveAttribute("aria-current", "page")
     expect(next).toHaveAttribute("href", "/repositories/2001?q=design&author=me&page=3")
     expect(screen.getByText("80 prototypes (1 shown)")).toBeInTheDocument()
     fireEvent.click(next)
@@ -175,12 +175,12 @@ describe("RepositoriesShowPage()", () => {
       "href",
       PAGE_DATA.newPrototypePath,
     )
-    const visual = container.querySelector(".hub-empty-state__visual svg")
+    const visual = container.querySelector(".repository-detail__empty-visual svg")
     expect(visual).toHaveClass("octicon-git-branch")
     expect(visual).toHaveAttribute("width", "48")
     expect(visual).toHaveAttribute("height", "48")
     expect(visual).toHaveAttribute("fill", "currentColor")
-    expect(container.querySelector(".hub-empty-state__visual")).toHaveAttribute(
+    expect(container.querySelector(".repository-detail__empty-visual")).toHaveAttribute(
       "aria-hidden",
       "true",
     )
@@ -209,16 +209,19 @@ describe("RepositoriesShowPage()", () => {
     expect(screen.queryByRole("button", { name: "Refresh branches" })).not.toBeInTheDocument()
     const managePrototypes = screen.getByRole("link", { name: "Edit prototype listings" })
     expect(managePrototypes).toHaveAttribute("href", "/repositories/1/prototypes/manage")
-    expect(managePrototypes).not.toHaveAttribute("aria-busy")
+    expect(managePrototypes).toHaveAttribute("data-loading", "false")
 
     rerender(<RepositoriesShowPage data={localPageData} managingPrototypes />)
-    const pendingManagePrototypes = screen.getByRole("link", { name: "Edit prototype listings" })
-    expect(pendingManagePrototypes).toHaveAttribute("aria-busy", "true")
+    const pendingManagePrototypes = container.querySelector(
+      'a[href="/repositories/1/prototypes/manage"]',
+    )
+    expect(pendingManagePrototypes).toHaveAttribute("aria-disabled", "true")
+    expect(pendingManagePrototypes).toHaveAttribute("data-loading", "true")
 
     rerender(<RepositoriesShowPage data={localPageData} />)
     const settledManagePrototypes = screen.getByRole("link", { name: "Edit prototype listings" })
-    expect(settledManagePrototypes).not.toHaveAttribute("aria-busy")
-    const emptyDescription = container.querySelector(".hub-empty-state__description")
+    expect(settledManagePrototypes).not.toHaveAttribute("aria-disabled")
+    const emptyDescription = container.querySelector(".repository-detail__empty-description")
     expect(emptyDescription).toHaveTextContent(
       "Hub checks committed local branches every minute. When one appears, add it under Edit prototype listings.",
     )
@@ -271,20 +274,27 @@ describe("RepositoriesShowPage()", () => {
       "aria-keyshortcuts",
       "Meta+K Control+K",
     )
-    const shortcutKey = screen.getByText("K")
-    expect(shortcutKey).toHaveClass("prototype-index-header__shortcut-key")
-    expect(shortcutKey.className).toMatch(/Text-font--monospace/)
-    expect(shortcutKey.closest("kbd")).toHaveTextContent("⌘K")
+    expect(
+      screen
+        .getByRole("searchbox", { name: "Search prototypes" })
+        .parentElement?.querySelector("kbd"),
+    ).toBeInTheDocument()
     expect(
       screen.getByRole("searchbox", { name: "Search prototypes" }).closest("header"),
     ).toHaveClass("repository-page-header")
-    expect(screen.getByRole("radio", { name: "List view" }).closest("header")).toHaveClass(
+    expect(screen.getByRole("button", { name: "List view" }).closest("header")).toHaveClass(
       "repository-page-header",
     )
     expect(screen.queryByText("github/prototype · Default branch: main")).not.toBeInTheDocument()
-    expect(screen.getByRole("radio", { name: "Gallery view" })).toBeChecked()
-    fireEvent.click(screen.getByRole("radio", { name: "List view" }))
-    expect(screen.getByRole("radio", { name: "List view" })).toBeChecked()
+    expect(screen.getByRole("button", { name: "Gallery view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    fireEvent.click(screen.getByRole("button", { name: "List view" }))
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     expect(screen.getByRole("link", { name: "Welcome" }).closest("tr")).toHaveClass(
       "prototype-card--list",
     )
@@ -357,7 +367,7 @@ describe("RepositoriesShowPage()", () => {
       "A oldest prototype",
     ])
 
-    fireEvent.click(screen.getByRole("radio", { name: "List view" }))
+    fireEvent.click(screen.getByRole("button", { name: "List view" }))
     expect(prototypeLinks().map((link) => link.textContent)).toEqual([
       "Z newest prototype",
       "A oldest prototype",
@@ -429,7 +439,7 @@ describe("RepositoriesShowPage()", () => {
     }
     const gear = screen.getByRole("link", { name: "Edit prototype listings" })
     expect(gear).toHaveAttribute("href", "/repositories/2001/prototypes/manage")
-    expect(gear).toHaveClass("hub-icon-button--invisible")
+    expect(gear).toHaveAttribute("data-variant", "invisible")
     expect(screen.queryByText("You have branches ready to add to Hub.")).not.toBeInTheDocument()
   })
 
@@ -488,7 +498,7 @@ describe("RepositoriesShowPage()", () => {
     expect(screen.queryByText("2 builds")).not.toBeInTheDocument()
     expect(document.querySelectorAll(".prototype-card__arrow")).toHaveLength(3)
 
-    fireEvent.click(screen.getByRole("radio", { name: "List view" }))
+    fireEvent.click(screen.getByRole("button", { name: "List view" }))
     expect(screen.getByRole("table")).toBeInTheDocument()
     const passingRow = screen.getByRole("row", { name: /Welcome @octocat passing/ })
     expect(passingRow.querySelector(".prototype-card__build-label svg")).toBeNull()

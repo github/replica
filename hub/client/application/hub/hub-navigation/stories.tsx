@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { createMemoryRouter, RouterProvider } from "react-router"
-import { Button, Heading } from "@primer/react-brand"
+import { Button, Heading } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { userEvent, within } from "storybook/test"
 
@@ -14,14 +14,14 @@ function NavigationStory({ loading = false }: { loading?: boolean }) {
         element: (
           <HubNavigation>
             <main style={{ padding: "2rem" }}>
-              <Heading as="h1" size="4">
+              <Heading as="h1" variant="small">
                 Example workspace
               </Heading>
               {loading ? (
                 <a href="/loading">Load another page</a>
               ) : (
                 <form method="post" action="/session">
-                  <Button type="submit" variant="secondary">
+                  <Button type="submit" variant="default">
                     Try disconnected action
                   </Button>
                 </form>

@@ -1,11 +1,13 @@
 import { ThemeProvider as BrandThemeProvider } from "@primer/react-brand"
+import { PortalContext, registerPortalRoot } from "@primer/react"
 import { ThemeProvider } from "@primer/react/next"
-import { useLayoutEffect, useState, useSyncExternalStore } from "react"
+import { useCallback, useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react"
 import type { PropsWithChildren } from "react"
 
 import { HubThemeContext } from "@hooks/use-hub-theme/context"
 import type { HubColorMode, HubResolvedColorMode } from "@hooks/use-hub-theme/context"
 import "@/tokens/primer.css"
+import styles from "./styles.module.css"
 
 function subscribeToSystemTheme(onChange: () => void) {
   const preference = window.matchMedia("(prefers-color-scheme: dark)")
@@ -40,6 +42,16 @@ export function HubThemeProvider({
     setMode(colorMode)
   }
 
+  // Primer overlays otherwise portal under <body> at z-index 1, below the fixed sidebar.
+  const portalContainerName = useId()
+  const portalContext = useMemo(() => ({ portalContainerName }), [portalContainerName])
+  const registerPortal = useCallback(
+    (element: HTMLDivElement | null) => {
+      registerPortalRoot(element ?? document.body, portalContainerName)
+    },
+    [portalContainerName],
+  )
+
   const resolvedColorMode: HubResolvedColorMode =
     mode === "auto" ? (systemDark ? "dark" : "light") : mode
 
@@ -71,7 +83,10 @@ export function HubThemeProvider({
         <HubThemeContext.Provider
           value={{ colorMode: mode, resolvedColorMode, setColorMode: setMode }}
         >
-          {children}
+          <PortalContext value={portalContext}>
+            <div ref={registerPortal} className={styles.portals} />
+            {children}
+          </PortalContext>
         </HubThemeContext.Provider>
       </BrandThemeProvider>
     </ThemeProvider>

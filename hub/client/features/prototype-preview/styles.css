@@ -57,7 +57,7 @@
   background: var(--hub-canvas-muted);
 }
 
-.review-shell__address-bar .hub-icon-button {
+.review-shell__address-bar [data-component="IconButton"] {
   --brand-button-subtle-borderColor-hover: transparent;
   --brand-button-subtle-borderColor-active: transparent;
 

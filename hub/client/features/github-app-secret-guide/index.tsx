@@ -1,7 +1,6 @@
-import { Heading, Text } from "@primer/react-brand"
+import { Heading, SegmentedControl, Text } from "@primer/react"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
-import { HubSegmentedControl } from "@components/hub-segmented-control"
 
 import type { GithubAppSecretTarget } from "./types"
 
@@ -56,21 +55,32 @@ const localCommand = "npm run env:init -- --private-key ~/Downloads/your-app.pri
 export function GithubAppSecretGuide({ target, onTargetChange }: Props) {
   return (
     <section className="setup-section" aria-labelledby="github-app-secret-heading">
-      <Heading as="h2" size="5" id="github-app-secret-heading">
+      <Heading as="h2" variant="small" id="github-app-secret-heading">
         2. Store the App&apos;s values
       </Heading>
-      <Text as="p" size="100">
+      <Text as="p" size="small">
         Hub never accepts GitHub App secrets in the browser. Store them where the server reads its
         configuration, then restart or redeploy it.
       </Text>
-      <HubSegmentedControl
+      <SegmentedControl
         aria-label="Where this Hub reads its configuration"
-        options={targetOptions}
-        value={target}
-        onChange={onTargetChange}
+        onChange={(index) => {
+          const option = targetOptions[index]
+          if (option) onTargetChange(option.value)
+        }}
         fullWidth
         size="small"
-      />
+      >
+        {targetOptions.map((option) => (
+          <SegmentedControl.Button
+            key={option.value}
+            selected={target === option.value}
+            type="button"
+          >
+            {option.label}
+          </SegmentedControl.Button>
+        ))}
+      </SegmentedControl>
 
       <div className="github-app-values">
         <table>
@@ -106,7 +116,7 @@ export function GithubAppSecretGuide({ target, onTargetChange }: Props) {
 
       {target === "key-vault" ? (
         <>
-          <Text as="p" size="100">
+          <Text as="p" size="small">
             Work in a new private directory so these commands do not overwrite existing files. Run{" "}
             <code>umask 077</code> before saving secrets to files, then store them in Key Vault and
             delete the local files. Generate the webhook secret with{" "}
@@ -118,7 +128,7 @@ export function GithubAppSecretGuide({ target, onTargetChange }: Props) {
             code={keyVaultCommands}
             label="Store GitHub App secrets in Key Vault"
           />
-          <Text as="p" size="100">
+          <Text as="p" size="small">
             Merge the identifiers into <code>runtime_environment_variables</code> and the versioned
             secret references into <code>runtime_secret_references</code>. Keep the existing Hub
             origin and shared authentication settings. If a value already uses another Terraform
@@ -131,7 +141,7 @@ export function GithubAppSecretGuide({ target, onTargetChange }: Props) {
         </>
       ) : (
         <>
-          <Text as="p" size="100">
+          <Text as="p" size="small">
             From the <code>hub</code> directory, run the helper. It encodes the private key and adds
             missing local values to <code>.env</code> without replacing existing values. Generate a
             webhook secret with <code>openssl rand -hex 32</code> and use the same value in GitHub
@@ -142,10 +152,10 @@ export function GithubAppSecretGuide({ target, onTargetChange }: Props) {
         </>
       )}
 
-      <Heading as="h3" size="6">
+      <Heading as="h3" variant="small" id="github-app-rotation-heading">
         Rotating a secret
       </Heading>
-      <ol className="github-app-rotation">
+      <ol className="github-app-rotation" aria-labelledby="github-app-rotation-heading">
         <li>Generate a new client secret or private key on GitHub. Keep the old one for now.</li>
         <li>
           {target === "key-vault" ? (

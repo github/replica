@@ -79,16 +79,15 @@ describe("Hub repository journey", () => {
     const results = await screen.findByRole("region", { name: "Prototypes" })
     expect(within(results).getByRole("link", { name: "Settings" })).toBeInTheDocument()
     expect(screen.getByRole("searchbox", { name: "Search prototypes" })).toHaveValue("journey")
-    expect(screen.getByRole("radio", { name: "List view" })).toBeChecked()
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
 
-    await router.settle(() => fireEvent.click(screen.getByRole("button", { name: "Page 1" })))
+    await router.settle(() => fireEvent.click(screen.getByRole("link", { name: "Page 1" })))
     expect(await within(results).findByRole("link", { name: "Welcome" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "User: All users" }))
-    const authorOption = await screen.findByRole(
-      "menuitemradio",
-      { name: /@mona\b/ },
-      { timeout: 5000 },
-    )
+    const authorOption = await screen.findByRole("option", { name: /@mona\b/ }, { timeout: 5000 })
     await router.settle(() => fireEvent.click(authorOption))
     await waitFor(() =>
       expect(new URLSearchParams(router.state.location.search).get("author")).toBe(author.id),
@@ -114,7 +113,10 @@ describe("Hub repository journey", () => {
 
     expect(await within(results).findByRole("link", { name: "Settings" })).toBeInTheDocument()
     expect(within(results).queryByRole("link", { name: "Welcome" })).not.toBeInTheDocument()
-    expect(screen.getByRole("radio", { name: "List view" })).toBeChecked()
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     expect(new URLSearchParams(router.state.location.search).get("page")).toBe("2")
     expect(new URLSearchParams(router.state.location.search).get("author")).toBeNull()
     expect(searchReads).toEqual([

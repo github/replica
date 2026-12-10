@@ -45,12 +45,9 @@ export interface PrototypeListing {
     moreAuthors: string
     firstAuthors: string
     noAuthors: string
-    loading: string
     retry: string
     authorsFailed: string
     resultsFailed: string
-    previous: string
-    next: string
     pagination: string
     shown: string
   }

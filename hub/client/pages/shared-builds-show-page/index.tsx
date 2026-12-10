@@ -1,6 +1,6 @@
 import { useRef } from "react"
 
-import { HubEmptyState } from "@components/hub-empty-state"
+import { Blankslate } from "@primer/react/experimental"
 import { BuildControls } from "@features/build-controls"
 
 import type { SharedBuildsShowPageData } from "./types"
@@ -14,10 +14,10 @@ export function SharedBuildsShowPage({ data }: { data: SharedBuildsShowPageData 
     <main className="shared-build">
       {data.unavailable ? (
         <div className="shared-build__unavailable">
-          <HubEmptyState
-            heading={data.unavailable.heading}
-            description={data.unavailable.description}
-          />
+          <Blankslate spacious role="status" aria-live="polite">
+            <Blankslate.Heading as="h2">{data.unavailable.heading}</Blankslate.Heading>
+            <Blankslate.Description>{data.unavailable.description}</Blankslate.Description>
+          </Blankslate>
         </div>
       ) : (
         <div className="shared-build__viewport">

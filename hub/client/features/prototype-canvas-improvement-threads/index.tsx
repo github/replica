@@ -8,22 +8,30 @@ import {
   TrashIcon,
   XIcon,
 } from "@primer/octicons-react"
-import { ActionMenu, Button, Checkbox, Heading, ActionList, IconButton, Label } from "@primer/react"
+import {
+  ActionMenu,
+  Avatar,
+  Button,
+  Checkbox,
+  Heading,
+  ActionList,
+  IconButton,
+  Label,
+} from "@primer/react"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubSidebar } from "@components/hub-sidebar"
-import { HubIconButton } from "@components/hub-icon-button"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { ReviewMessageHeading } from "@components/review-message-heading"
 import { ReviewConversationFrame } from "@components/review-conversation-frame"
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ReviewParticipantStack } from "@features/review-participant-stack"
 import { useReviewCardPosition } from "@hooks/use-review-card-position"
 import { countPendingImprovements } from "@utils/count-pending-improvements"
 import { ReviewThreadReplyForm } from "@features/review-thread-reply-form"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 import avatarPlaceholder from "@assets/avatar-placeholder.svg?raw"
 import "@features/review-comment-row/styles.css"
 import "@features/review-thread-message/styles.css"
@@ -718,7 +726,7 @@ export function ImprovementThreads({
                         {copy.resolve}
                       </Button>
                     ) : null}
-                    <HubIconButton
+                    <IconButton
                       icon={XIcon}
                       size="small"
                       variant="invisible"
@@ -756,7 +764,10 @@ export function ImprovementThreads({
                     <article className="review-thread-message">
                       <ReviewMessageHeading
                         visual={
-                          <HubUserAvatar src={thread.avatarUrl ?? fallbackAvatar} size={28} />
+                          <Avatar
+                            {...getUserAvatarProps(thread.avatarUrl ?? fallbackAvatar)}
+                            size={28}
+                          />
                         }
                         author={thread.author}
                       />
@@ -767,18 +778,20 @@ export function ImprovementThreads({
                         <ReviewMessageHeading
                           visual={
                             entry.role === "copilot" ? (
-                              <HubUserAvatar
-                                src={copilotAvatar}
+                              <Avatar
+                                {...getUserAvatarProps(
+                                  copilotAvatar,
+                                  "thread-sample__copilot-avatar",
+                                )}
                                 size={28}
-                                className="thread-sample__copilot-avatar"
                               />
                             ) : (
-                              <HubUserAvatar
-                                src={
+                              <Avatar
+                                {...getUserAvatarProps(
                                   entry.author
                                     ? (entry.avatarUrl ?? fallbackAvatar)
-                                    : (thread.avatarUrl ?? fallbackAvatar)
-                                }
+                                    : (thread.avatarUrl ?? fallbackAvatar),
+                                )}
                                 size={28}
                               />
                             )
@@ -867,7 +880,7 @@ export function ImprovementThreads({
                   onClick={(event) => show(item.id, event.currentTarget)}
                 >
                   <span className="review-comment-row__layout">
-                    <HubUserAvatar src={item.avatarUrl ?? fallbackAvatar} size={20} />
+                    <Avatar {...getUserAvatarProps(item.avatarUrl ?? fallbackAvatar)} size={20} />
                     <span className="review-comment-row__content">
                       <span className="review-comment-row__copy">
                         <span className="thread-sample__heading">

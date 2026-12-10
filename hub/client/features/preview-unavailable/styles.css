@@ -13,6 +13,6 @@
   height: auto;
 }
 
-.review-shell__unavailable .hub-empty-state {
+.review-shell__unavailable .review-shell__empty-state {
   padding-block: var(--hub-space-16);
 }

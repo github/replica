@@ -1,4 +1,5 @@
-import { HubUserAvatar } from "@components/hub-user-avatar"
+import { Avatar } from "@primer/react"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { ReviewParticipantStackProps } from "./types"
 
@@ -19,7 +20,7 @@ export function ReviewParticipantStack({ participants, size }: ReviewParticipant
       {(overflowCount > 1 ? visibleParticipants.slice(0, 3) : visibleParticipants).map(
         (participant) => (
           <span className="review-participant-stack__avatar" key={participant.login}>
-            <HubUserAvatar src={participant.avatarUrl} size={avatarSize} />
+            <Avatar {...getUserAvatarProps(participant.avatarUrl)} size={avatarSize} />
           </span>
         ),
       )}

@@ -1,9 +1,27 @@
-import { render, screen, within } from "@testing-library/react"
+import { useState } from "react"
+
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { GithubAppSecretGuide } from "."
 
 describe("GithubAppSecretGuide()", () => {
+  it("changes the displayed configuration target when a segment is selected", () => {
+    function Example() {
+      const [target, setTarget] = useState<"key-vault" | "local">("key-vault")
+      return <GithubAppSecretGuide target={target} onTargetChange={setTarget} />
+    }
+
+    render(<Example />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Local development (.env)" }))
+
+    expect(
+      within(screen.getByRole("row", { name: /App ID/ })).getByText(".env"),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("runtime_environment_variables")).not.toBeInTheDocument()
+  })
+
   it("shows GitHub values in the deployed Terraform runtime maps", () => {
     render(<GithubAppSecretGuide target="key-vault" onTargetChange={vi.fn()} />)
 
@@ -83,7 +101,7 @@ describe("GithubAppSecretGuide()", () => {
   it("advances the current GitHub provider revision when rotating a secret", () => {
     render(<GithubAppSecretGuide target="key-vault" onTargetChange={vi.fn()} />)
 
-    const rotation = within(screen.getByRole("list")).getByText(
+    const rotation = within(screen.getByRole("list", { name: "Rotating a secret" })).getByText(
       (_, element) =>
         element?.tagName === "LI" && /\bGITHUB_PROVIDER_REVISION\b/.test(element.textContent ?? ""),
     )

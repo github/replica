@@ -1,11 +1,18 @@
 import { LinkExternalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
-import { Button, Checkbox, FormControl, Heading, Tooltip } from "@primer/react"
+import {
+  Button,
+  Checkbox,
+  FormControl,
+  Heading,
+  IconButton,
+  Tooltip,
+  VisuallyHidden,
+} from "@primer/react"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
-import { HubIconButton } from "@components/hub-icon-button"
 import { PrototypeWorkspaceBody } from "@features/prototype-workspace-body"
 import { ShareLinksContent } from "@features/share-links-content"
 import { ShareLinkRow } from "@features/share-link-row"
@@ -72,6 +79,7 @@ export function ShareLinksPage({
   onAuthorize,
 }: Props) {
   const fullScreenPreviewId = useId()
+  const actionDescriptionId = useId()
   const [label, setLabel] = useState("")
   const [expiration, setExpiration] = useState("seven_days")
   const [validation, setValidation] = useState("")
@@ -224,7 +232,7 @@ export function ShareLinksPage({
           headingRef={headingRef}
           headingTrailing={
             <div className="canvas-share-close">
-              <HubIconButton
+              <IconButton
                 icon={XIcon}
                 variant="invisible"
                 aria-label={shareCopy.back}
@@ -259,7 +267,7 @@ export function ShareLinksPage({
                         copiedLabel={shareCopy.copied}
                         copyErrorLabel={shareCopy.copyError}
                       />
-                      <HubIconButton
+                      <IconButton
                         as="a"
                         href={sharedInternalUrl(internalUrl)}
                         target="_blank"
@@ -411,6 +419,8 @@ export function ShareLinksPage({
             (link) => {
               const expired = Date.parse(link.expiresAt) <= now
               const isExport = link.url !== null && isExportUrl(link.url)
+              const openLabel = shareCopy.open(link.label, link.buildNumber)
+              const deleteLabel = shareCopy.delete(link.label, link.buildNumber)
               const unavailableLabel =
                 link.status !== "active"
                   ? shareCopy.status[link.status]
@@ -421,6 +431,12 @@ export function ShareLinksPage({
                       : needsPassword(link)
                         ? shareCopy.passwordUnavailable
                         : undefined
+              const openDisabled = disabled || unavailableLabel !== undefined
+              const deleteDisabled =
+                disabled || expired || !link.viewerCanRevoke || link.status === "revoking"
+              const linkId = encodeURIComponent(link.id)
+              const openDescriptionId = `${actionDescriptionId}-${linkId}-open`
+              const deleteDescriptionId = `${actionDescriptionId}-${linkId}-delete`
               const details = buildDetails?.[link.buildNumber]
               return (
                 <ShareLinkRow
@@ -473,28 +489,38 @@ export function ShareLinksPage({
                   urlLabel={`${link.label}, Build #${link.buildNumber} URL`}
                   unavailableLabel={unavailableLabel}
                 >
-                  <HubIconButton
+                  <IconButton
                     icon={LinkExternalIcon}
-                    aria-label={shareCopy.open(link.label, link.buildNumber)}
-                    description={shareCopy.open(link.label, link.buildNumber)}
-                    disabled={disabled || unavailableLabel !== undefined}
+                    aria-label={openLabel}
+                    description={openLabel}
+                    title={openDisabled ? openLabel : undefined}
+                    aria-describedby={openDisabled ? openDescriptionId : undefined}
+                    unsafeDisableTooltip={openDisabled}
+                    disabled={openDisabled}
                     onClick={() =>
                       controlsQuery && !isExport ? onOpen(link.id, controlsQuery) : onOpen(link.id)
                     }
                   />
-                  <HubIconButton
+                  {openDisabled ? (
+                    <VisuallyHidden id={openDescriptionId}>{openLabel}</VisuallyHidden>
+                  ) : null}
+                  <IconButton
                     icon={TrashIcon}
                     variant="danger"
-                    aria-label={shareCopy.delete(link.label, link.buildNumber)}
-                    description={shareCopy.delete(link.label, link.buildNumber)}
-                    disabled={
-                      disabled || expired || !link.viewerCanRevoke || link.status === "revoking"
-                    }
+                    aria-label={deleteLabel}
+                    description={deleteLabel}
+                    title={deleteDisabled ? deleteLabel : undefined}
+                    aria-describedby={deleteDisabled ? deleteDescriptionId : undefined}
+                    unsafeDisableTooltip={deleteDisabled}
+                    disabled={deleteDisabled}
                     onClick={(event) => {
                       deleteTrigger.current = event.currentTarget
                       setPendingDelete({ id: link.id, label: link.label })
                     }}
                   />
+                  {deleteDisabled ? (
+                    <VisuallyHidden id={deleteDescriptionId}>{deleteLabel}</VisuallyHidden>
+                  ) : null}
                 </ShareLinkRow>
               )
             },

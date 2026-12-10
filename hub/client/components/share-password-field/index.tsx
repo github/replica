@@ -1,11 +1,9 @@
 import { CopyIcon, EyeClosedIcon, EyeIcon, SyncIcon } from "@primer/octicons-react"
-import { FormControl, TextInput } from "@primer/react"
+import { FormControl, IconButton, TextInput, VisuallyHidden } from "@primer/react"
 import { useId, useState } from "react"
 
 import { useNativeRequired } from "@hooks/use-native-required"
 
-import { HubIconButton } from "../hub-icon-button"
-import { HubVisuallyHidden } from "../hub-visually-hidden"
 import type { SharePasswordFieldProps } from "./types"
 import "./styles.css"
 
@@ -62,21 +60,21 @@ export function SharePasswordField({
           block
           className="share-password-field__input"
         />
-        <HubIconButton
+        <IconButton
           icon={visible ? EyeClosedIcon : EyeIcon}
           aria-label={visible ? labels.hide : labels.show}
           variant="invisible"
           disabled={disabled}
           onClick={() => setVisible(!visible)}
         />
-        <HubIconButton
+        <IconButton
           icon={CopyIcon}
           aria-label={status === "copied" ? labels.copied : labels.copy}
           variant="invisible"
           disabled={disabled || !value}
           onClick={() => void copy()}
         />
-        <HubIconButton
+        <IconButton
           icon={SyncIcon}
           aria-label={labels.regenerate}
           variant="invisible"
@@ -85,9 +83,9 @@ export function SharePasswordField({
         />
       </div>
       <FormControl.Caption id={`${id}-hint`}>{labels.hint}</FormControl.Caption>
-      <HubVisuallyHidden aria-live="polite" aria-atomic="true">
+      <VisuallyHidden aria-live="polite" aria-atomic="true">
         {status === "copied" ? labels.copied : ""}
-      </HubVisuallyHidden>
+      </VisuallyHidden>
       {status === "failed" ? (
         <span role="alert" className="share-password-field__error">
           {labels.copyError}

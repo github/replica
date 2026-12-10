@@ -1,61 +1,12 @@
 import { useRef } from "react"
 
 import { DeviceDesktopIcon, MoonIcon, SignOutIcon, SunIcon } from "@primer/octicons-react"
-import { ActionMenu } from "@primer/react-brand"
+import { ActionList, ActionMenu, Avatar, IconButton } from "@primer/react"
 
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { useOptionalHubTheme } from "@hooks/use-optional-hub-theme"
-import type { HubColorMode } from "@hooks/use-hub-theme/context"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import "./styles.css"
-
-function ThemeModeControl({
-  colorMode,
-  options,
-  onChange,
-}: {
-  colorMode: HubColorMode
-  options: Array<{
-    icon: typeof DeviceDesktopIcon
-    label: string
-    value: HubColorMode
-  }>
-  onChange: (value: HubColorMode) => void
-}) {
-  return (
-    <li
-      className="repository-user-menu__theme-control"
-      role="none"
-      tabIndex={-1}
-      onFocus={(event) => {
-        if (event.target === event.currentTarget) {
-          event.currentTarget.querySelector("button")?.focus()
-        }
-      }}
-    >
-      <div className="repository-user-menu__theme-options" role="group">
-        {options.map(({ icon: Icon, label, value }) => {
-          const selected = colorMode === value
-
-          return (
-            <button
-              key={value}
-              type="button"
-              role="menuitemradio"
-              className="repository-user-menu__theme-option"
-              aria-label={label}
-              aria-checked={selected}
-              data-selected={selected ? "true" : undefined}
-              onClick={() => onChange(value)}
-            >
-              <Icon size={16} />
-            </button>
-          )
-        })}
-      </div>
-    </li>
-  )
-}
 
 /** Keeps repository workspace account actions behind the current user. */
 export function RepositoryUserMenu({
@@ -85,59 +36,81 @@ export function RepositoryUserMenu({
   const signOutForm = useRef<HTMLFormElement>(null)
   const theme = useOptionalHubTheme()
   const themeOptions =
-    systemThemeLabel && lightThemeLabel && darkThemeLabel
+    theme && systemThemeLabel && lightThemeLabel && darkThemeLabel
       ? [
           { icon: DeviceDesktopIcon, label: systemThemeLabel, value: "auto" as const },
           { icon: SunIcon, label: lightThemeLabel, value: "light" as const },
           { icon: MoonIcon, label: darkThemeLabel, value: "dark" as const },
         ]
       : null
-  const showThemeOptions = theme && themeOptions
+  const avatar = <Avatar {...getUserAvatarProps(currentUser.avatarUrl)} size={20} />
+  const login =
+    !currentUser.provider || currentUser.provider === "github"
+      ? `@${currentUser.login}`
+      : currentUser.name
+        ? currentUser.login
+        : null
 
   return (
     <>
       <div className={`repository-user-menu${collapsed ? " repository-user-menu--collapsed" : ""}`}>
-        <ActionMenu size="small" selectionVariant="none" menuAlignment="start">
-          <ActionMenu.Button
-            className="repository-user-menu__trigger"
-            variant="subtle"
-            size="small"
-            aria-label={accountMenuLabel}
-            leadingVisual={<HubUserAvatar src={currentUser.avatarUrl} size={20} />}
-          >
-            <span className="repository-user-menu__identity">
-              <span className="repository-user-menu__name">
-                {currentUser.name ?? currentUser.login}
-              </span>
-              {!currentUser.provider || currentUser.provider === "github" ? (
-                <span className="repository-user-menu__login">@{currentUser.login}</span>
-              ) : currentUser.name ? (
-                <span className="repository-user-menu__login">{currentUser.login}</span>
-              ) : null}
-            </span>
-          </ActionMenu.Button>
-          <ActionMenu.Overlay aria-label={accountMenuLabel}>
-            {showThemeOptions ? (
-              <ThemeModeControl
-                colorMode={theme.colorMode}
-                options={themeOptions}
-                onChange={theme.setColorMode}
+        <ActionMenu>
+          {collapsed ? (
+            <ActionMenu.Anchor>
+              <IconButton
+                className="repository-user-menu__trigger"
+                icon={() => avatar}
+                variant="invisible"
+                size="large"
+                aria-label={accountMenuLabel}
               />
-            ) : null}
-            <ActionMenu.Item
-              className="repository-user-menu__sign-out"
-              value="sign-out"
-              leadingVisual={<SignOutIcon className="repository-user-menu__item-icon" size={16} />}
-              onClick={() => signOutForm.current?.requestSubmit()}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault()
-                  signOutForm.current?.requestSubmit()
-                }
-              }}
+            </ActionMenu.Anchor>
+          ) : (
+            <ActionMenu.Button
+              className="repository-user-menu__trigger"
+              variant="invisible"
+              size="large"
+              block
+              alignContent="start"
+              aria-label={accountMenuLabel}
+              leadingVisual={avatar}
             >
-              {signOutLabel}
-            </ActionMenu.Item>
+              <span className="repository-user-menu__identity">
+                <span className="repository-user-menu__name">
+                  {currentUser.name ?? currentUser.login}
+                </span>
+                {login ? <span className="repository-user-menu__login">{login}</span> : null}
+              </span>
+            </ActionMenu.Button>
+          )}
+          <ActionMenu.Overlay width="small" align="start">
+            <ActionList>
+              {themeOptions ? (
+                <>
+                  <ActionList.Group selectionVariant="single">
+                    {themeOptions.map(({ icon: Icon, label, value }) => (
+                      <ActionList.Item
+                        key={value}
+                        selected={theme?.colorMode === value}
+                        onSelect={() => theme?.setColorMode(value)}
+                      >
+                        <ActionList.LeadingVisual>
+                          <Icon />
+                        </ActionList.LeadingVisual>
+                        {label}
+                      </ActionList.Item>
+                    ))}
+                  </ActionList.Group>
+                  <ActionList.Divider />
+                </>
+              ) : null}
+              <ActionList.Item onSelect={() => signOutForm.current?.requestSubmit()}>
+                <ActionList.LeadingVisual>
+                  <SignOutIcon />
+                </ActionList.LeadingVisual>
+                {signOutLabel}
+              </ActionList.Item>
+            </ActionList>
           </ActionMenu.Overlay>
         </ActionMenu>
       </div>

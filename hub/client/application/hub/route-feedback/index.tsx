@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Heading, Text } from "@primer/react"
 
 import { ReplicaLogo } from "@components/replica-logo"
 
@@ -30,11 +30,11 @@ export function RouteFeedback({
         <div className="hub-route-feedback__logo" aria-hidden="true">
           <ReplicaLogo />
         </div>
-        {status !== undefined ? <Text size="100">{status}</Text> : null}
-        <Heading as="h1" size="4">
+        {status !== undefined ? <Text size="small">{status}</Text> : null}
+        <Heading as="h1" variant="small">
           {heading}
         </Heading>
-        <Text as="p" variant="muted">
+        <Text as="p" className="primer-text-muted">
           {description}
         </Text>
         {kind === "error" ? (
@@ -44,7 +44,7 @@ export function RouteFeedback({
                 {retrying ? "Retrying…" : "Try again"}
               </Button>
             ) : null}
-            <Button as="a" href={embedded ? "/repositories" : "/"} variant="secondary">
+            <Button as="a" href={embedded ? "/repositories" : "/"} variant="default">
               Repositories
             </Button>
           </div>

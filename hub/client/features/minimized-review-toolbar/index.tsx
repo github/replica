@@ -2,7 +2,7 @@ import { GrabberIcon, ScreenFullIcon } from "@primer/octicons-react"
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import type { KeyboardEvent, PointerEvent } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
+import { IconButton } from "@primer/react"
 import { PrototypeReviewControls } from "@features/prototype-review-controls"
 
 import type { MinimizedReviewToolbarProps } from "./types"
@@ -192,7 +192,7 @@ export function MinimizedReviewToolbar({
       aria-label={reviewControls?.copy.heading ?? maximizeLabel}
       data-dragging={dragging || undefined}
     >
-      <HubIconButton
+      <IconButton
         icon={GrabberIcon}
         variant="invisible"
         size="small"
@@ -224,7 +224,7 @@ export function MinimizedReviewToolbar({
 
       {controlsSlotRef ? <span ref={controlsSlotRef} /> : null}
 
-      <HubIconButton
+      <IconButton
         icon={ScreenFullIcon}
         variant="invisible"
         size="small"

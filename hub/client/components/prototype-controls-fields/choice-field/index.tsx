@@ -1,14 +1,13 @@
-import {
-  Checkbox,
+import {Checkbox,
   CheckboxGroup,
   FormControl,
   Radio,
   RadioGroup,
   SegmentedControl,
   Select,
+  VisuallyHidden,
 } from "@primer/react"
 
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import type { Control } from "@utils/prototype-controls/controls.mjs"
 import type { ControlFieldResult } from "@utils/prototype-controls-connection/types"
 
@@ -143,7 +142,7 @@ export function ChoiceField({
                 <FormControl.Caption>
                   {message ? <span role="status">{message}</span> : null}
                   {field.error ? (
-                    <HubVisuallyHidden role="status">{field.error}</HubVisuallyHidden>
+                    <VisuallyHidden role="status">{field.error}</VisuallyHidden>
                   ) : null}
                 </FormControl.Caption>
               ) : null}

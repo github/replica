@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { prototypeListing } from "@/storybook/fixtures/prototype-listing"
 import type { PrototypeListingControls } from "@utils/prototype-listing/types"
@@ -7,27 +8,38 @@ import type { PrototypeListingControls } from "@utils/prototype-listing/types"
 import { PrototypeAuthorFilter } from "."
 
 describe("PrototypeAuthorFilter()", () => {
-  it("pins Me first and supports selecting and clearing an author with the keyboard", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+  })
+
+  it("pins Me first and supports selecting and clearing an author with the keyboard", async () => {
+    const user = userEvent.setup()
     const onChange = vi.fn()
     const onSearch = vi.fn(() => Promise.resolve({ authors: [], nextCursor: null }))
     const { rerender } = render(
       <PrototypeAuthorFilter listing={prototypeListing} onChange={onChange} onSearch={onSearch} />,
     )
     const trigger = screen.getByRole("button", { name: "User: All users" })
-    fireEvent.click(trigger)
-    const menu = screen.getByRole("menu", { name: "User" })
-    expect(within(menu).getAllByRole("menuitemradio")[0]).toHaveTextContent("Me")
-    expect(within(menu).getByRole("searchbox")).toHaveFocus()
-    expect(
-      within(menu).getByRole("menuitemradio", { name: "All users", checked: true }),
-    ).toBeInTheDocument()
-    fireEvent.keyDown(within(menu).getByRole("searchbox"), { key: "ArrowDown" })
-    const me = within(menu).getByRole("menuitemradio", { name: "Me @octocat" })
-    expect(me).toHaveFocus()
-    fireEvent.keyDown(me, { key: " " })
+    await user.click(trigger)
+    const listbox = await screen.findByRole("listbox")
+    expect(within(listbox).getAllByRole("option")[0]).toHaveTextContent("Me")
+    expect(screen.getByRole("combobox", { name: "Search users" })).toHaveFocus()
+    expect(within(listbox).getByRole("option", { name: "All users" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await user.keyboard("{Enter}")
     expect(onChange).toHaveBeenCalledExactlyOnceWith("me")
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument()
-    expect(trigger).toHaveFocus()
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
+
     rerender(
       <PrototypeAuthorFilter
         listing={{ ...prototypeListing, author: "me", authorLabel: "Me" }}
@@ -35,17 +47,14 @@ describe("PrototypeAuthorFilter()", () => {
         onSearch={onSearch}
       />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "User: Me" }))
-    const all = screen.getByRole("menuitemradio", { name: "All users", checked: false })
-    all.focus()
-    fireEvent.keyDown(all, { key: "Enter" })
-    expect(onChange).toHaveBeenCalledTimes(2)
+    await user.click(screen.getByRole("button", { name: "User: Me" }))
+    await user.keyboard("{ArrowDown}{Enter}")
     expect(onChange).toHaveBeenLastCalledWith("")
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument()
-    expect(trigger).toHaveFocus()
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument())
   })
 
   it("replaces author pages and ignores stale results after the search changes", async () => {
+    const user = userEvent.setup()
     let finishOldSearch!: (
       results: Awaited<ReturnType<PrototypeListingControls["loadAuthors"]>>,
     ) => void
@@ -68,21 +77,22 @@ describe("PrototypeAuthorFilter()", () => {
     render(
       <PrototypeAuthorFilter listing={prototypeListing} onChange={vi.fn()} onSearch={onSearch} />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "User: All users" }))
-    expect(await screen.findByRole("menuitemradio", { name: "@octocat" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "More" }))
-    expect(await screen.findByRole("menuitemradio", { name: "@mona" })).toBeInTheDocument()
-    expect(screen.queryByRole("menuitemradio", { name: "@octocat" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "User: All users" }))
+    expect(await screen.findByRole("option", { name: "@octocat" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "More" }))
+    expect(await screen.findByRole("option", { name: "@mona" })).toBeInTheDocument()
+    expect(screen.queryByRole("option", { name: "@octocat" })).not.toBeInTheDocument()
     onSearch.mockReturnValueOnce(oldSearch)
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "old" } })
+    const input = screen.getByRole("combobox", { name: "Search users" })
+    fireEvent.change(input, { target: { value: "old" } })
     await waitFor(() =>
       expect(onSearch).toHaveBeenLastCalledWith("old", null, expect.any(AbortSignal)),
     )
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "mona" } })
+    fireEvent.change(input, { target: { value: "mona" } })
     await waitFor(() =>
       expect(onSearch).toHaveBeenLastCalledWith("mona", null, expect.any(AbortSignal)),
     )
-    expect(await screen.findByRole("menuitemradio", { name: "@mona" })).toBeInTheDocument()
+    expect(await screen.findByRole("option", { name: "@mona" })).toBeInTheDocument()
     await act(async () => {
       finishOldSearch({
         authors: [{ id: "3", login: "outdated", name: null, avatarUrl: null }],
@@ -90,46 +100,51 @@ describe("PrototypeAuthorFilter()", () => {
       })
       await oldSearch
     })
-    expect(screen.queryByRole("menuitemradio", { name: "@outdated" })).not.toBeInTheDocument()
-    expect(screen.getByRole("menuitemradio", { name: "@mona" })).toBeInTheDocument()
-    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" })
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument()
+    expect(screen.queryByRole("option", { name: "@outdated" })).not.toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "@mona" })).toBeInTheDocument()
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument())
   })
 
   it("recognizes the signed-in username as the pinned Me choice", async () => {
+    const user = userEvent.setup()
     const onSearch = vi.fn(() => Promise.resolve({ authors: [], nextCursor: null }))
     const onChange = vi.fn()
     render(
       <PrototypeAuthorFilter listing={prototypeListing} onChange={onChange} onSearch={onSearch} />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "User: All users" }))
-    const menu = within(screen.getByRole("menu", { name: "User" }))
-    fireEvent.change(menu.getByRole("searchbox", { name: "Search users" }), {
+    await user.click(screen.getByRole("button", { name: "User: All users" }))
+    fireEvent.change(screen.getByRole("combobox", { name: "Search users" }), {
       target: { value: "@OCTOCAT" },
     })
 
-    await waitFor(() => expect(menu.queryByRole("status")).not.toBeInTheDocument())
-    const me = menu.getByRole("menuitemradio", { name: "Me @octocat" })
-    expect(menu.getAllByRole("menuitemradio")).toHaveLength(2)
-    fireEvent.click(me)
+    await waitFor(() =>
+      expect(onSearch).toHaveBeenLastCalledWith("@OCTOCAT", null, expect.anything()),
+    )
+    expect(screen.queryByText(prototypeListing.copy.noAuthors)).not.toBeInTheDocument()
+    expect(screen.getAllByRole("option")).toHaveLength(2)
+    await user.click(screen.getByRole("option", { name: "Me", description: "@octocat" }))
     expect(onChange).toHaveBeenCalledExactlyOnceWith("me")
   })
 
   it("reports lookup failures and retries without losing the pinned Me option", async () => {
+    const user = userEvent.setup()
     const onSearch = vi
       .fn(() => Promise.resolve({ authors: [], nextCursor: null }))
       .mockRejectedValueOnce(new Error("Unavailable"))
     render(
       <PrototypeAuthorFilter listing={prototypeListing} onChange={vi.fn()} onSearch={onSearch} />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "User: All users" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent(prototypeListing.copy.authorsFailed)
-    expect(screen.getByRole("menuitemradio", { name: "Me @octocat" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }))
-    expect(await screen.findByRole("status")).toHaveTextContent(prototypeListing.copy.loading)
-    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument())
-    expect(screen.getByRole("menuitemradio", { name: "Me @octocat" })).toBeInTheDocument()
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "missing" } })
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("No matching users"))
+    await user.click(screen.getByRole("button", { name: "User: All users" }))
+    expect(await screen.findByText(prototypeListing.copy.authorsFailed)).toBeVisible()
+    expect(screen.getByRole("option", { name: "Me", description: "@octocat" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(onSearch).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText(prototypeListing.copy.authorsFailed)).not.toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Me", description: "@octocat" })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole("combobox", { name: "Search users" }), {
+      target: { value: "missing" },
+    })
+    expect(await screen.findByText("No matching users")).toBeVisible()
   })
 })

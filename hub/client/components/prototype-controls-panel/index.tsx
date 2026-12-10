@@ -5,7 +5,7 @@ import {
   LinkExternalIcon,
   SyncIcon,
 } from "@primer/octicons-react"
-import { Button, Details, Link, Text } from "@primer/react"
+import { Button, Details, IconButton, Link, Text, VisuallyHidden } from "@primer/react"
 import {
   useEffect,
   useId,
@@ -21,8 +21,6 @@ import { copy } from "@utils/prototype-canvas/en"
 import { nonDefaultValues } from "@utils/prototype-controls-url/non-default-values"
 import { controlStatus } from "@utils/prototype-control-status"
 
-import { HubIconButton } from "../hub-icon-button"
-import { HubVisuallyHidden } from "../hub-visually-hidden"
 import { ControlsFields } from "../prototype-controls-fields"
 import type { ControlsPanelLayout } from "./types"
 import { usePanelPosition } from "./use-panel-position"
@@ -180,7 +178,7 @@ export function ControlsPanel({
         }}
       >
         <header className={`canvas-controls-header ${styles.header}`}>
-          <HubIconButton
+          <IconButton
             icon={GrabberIcon}
             ref={handleRef}
             size="small"
@@ -189,6 +187,7 @@ export function ControlsPanel({
             aria-label={copy.controlsMove}
             aria-describedby={moveHintId}
             title=""
+            unsafeDisableTooltip
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -196,7 +195,7 @@ export function ControlsPanel({
             onLostPointerCapture={onLostPointerCapture}
             onKeyDown={onKeyDown}
           />
-          <HubVisuallyHidden id={moveHintId}>{copy.controlsMoveHint}</HubVisuallyHidden>
+          <VisuallyHidden id={moveHintId}>{copy.controlsMoveHint}</VisuallyHidden>
           <Button
             type="button"
             size="small"
@@ -215,7 +214,7 @@ export function ControlsPanel({
           >
             {copy.controls}
           </Button>
-          <HubIconButton
+          <IconButton
             icon={SyncIcon}
             size="small"
             variant="invisible"

@@ -418,11 +418,17 @@ describe("real prototype index", () => {
     expect(
       screen.queryByRole("button", { name: /edit prototype listings/i }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole("radio", { name: "Gallery view" })).toBeChecked()
+    expect(screen.getByRole("button", { name: "Gallery view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     expect(requests()).not.toContain("/api/session")
 
-    await router.settle(() => fireEvent.click(screen.getByRole("radio", { name: "List view" })))
-    expect(screen.getByRole("radio", { name: "List view" })).toBeChecked()
+    await router.settle(() => fireEvent.click(screen.getByRole("button", { name: "List view" })))
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     const listResults = await screen.findByRole("region", { name: "Prototypes" })
     expect(within(listResults).getByText("Welcome flow")).toBeVisible()
     expect(within(listResults).getByText("Unattributed flow")).toBeVisible()

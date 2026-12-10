@@ -9,7 +9,5 @@
 }
 
 .sharing-settings-page__confirmation {
-  display: flex;
-  align-items: start;
-  gap: 0.5rem;
+  align-items: flex-start;
 }

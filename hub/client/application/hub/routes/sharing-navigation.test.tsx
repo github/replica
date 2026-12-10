@@ -56,8 +56,8 @@ describe("Public sharing navigation", () => {
       "Public sharing",
       "End all Hub sessions",
       "Copilot connection",
-      "GitHub App",
-      "Security audit",
+      "GitHub App, opens a full page",
+      "Security audit, opens a full page",
     ])
     const sharing = within(sections).getByRole("link", { name: "Public sharing" })
     expect(sharing).toHaveAttribute("href", `/settings/sharing?repositoryId=${second.id}`)

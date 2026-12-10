@@ -1,10 +1,8 @@
 import { ArrowLeftIcon } from "@primer/octicons-react"
-import { Heading, Text } from "@primer/react-brand"
+import { Heading, IconButton, Text, ToggleSwitch } from "@primer/react"
 
 import { AutomatedEvaluations } from "./automated-evaluations"
 import { HubAlert } from "@components/hub-alert"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubSwitch } from "@components/hub-switch"
 
 import type {
   LearningSettingRecord,
@@ -38,14 +36,14 @@ function EvidenceSetting({
 }) {
   return (
     <section aria-labelledby={`${id}-heading`} className="learning-settings__section">
-      <Heading as="h2" id={`${id}-heading`} size="4">
+      <Heading as="h2" id={`${id}-heading`} variant="small">
         {heading}
       </Heading>
       <div className="learning-settings__row">
         <Text as="p" className="learning-settings__label" id={id}>
           {label}
         </Text>
-        <HubSwitch
+        <ToggleSwitch
           aria-describedby={`${id}-hint`}
           aria-labelledby={id}
           checked={setting.allowed}
@@ -53,12 +51,12 @@ function EvidenceSetting({
           onChange={onChange}
           size="small"
         />
-        <Text as="p" id={`${id}-hint`} size="200" variant="muted">
+        <Text as="p" className="learning-settings__muted" id={`${id}-hint`}>
           {hint}
         </Text>
       </div>
       {changedLabel(setting) ? (
-        <Text as="p" size="200" variant="muted">
+        <Text as="p" className="learning-settings__muted">
           {changedLabel(setting)}
         </Text>
       ) : null}
@@ -82,19 +80,19 @@ export function LearningSettingsPage({
   return (
     <section aria-labelledby="learning-settings-title" className="learning-settings">
       <header className="repository-page-header learning-settings__header">
-        <HubIconButton
+        <IconButton
           as="a"
           aria-label="Back to learnings"
           href={data.learningsPath}
           icon={ArrowLeftIcon}
           variant="invisible"
         />
-        <Heading as="h1" id="learning-settings-title" size="6">
+        <Heading as="h1" id="learning-settings-title" variant="small">
           Learning settings
         </Heading>
       </header>
       <div className="learning-settings__content">
-        <Text as="p" variant="muted">
+        <Text as="p" className="learning-settings__intro">
           {data.repositorySettings
             ? `Choose what Hub can learn from ${data.repositoryName}.`
             : "Manage Hub’s shared evaluation budget."}

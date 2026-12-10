@@ -1,6 +1,6 @@
 import { AppsIcon, ListUnorderedIcon } from "@primer/octicons-react"
+import { SegmentedControl } from "@primer/react"
 
-import { HubSegmentedControl } from "@components/hub-segmented-control"
 import type { PrototypeViewMode } from "./types"
 
 /** Switches the prototype collection between gallery and list layouts. */
@@ -23,12 +23,21 @@ export function PrototypeViewModeControl({
   ] as const
 
   return (
-    <HubSegmentedControl
+    <SegmentedControl
       aria-label={ariaLabel}
-      options={options}
-      value={value}
-      variant="icon"
-      onChange={onChange}
-    />
+      onChange={(index) => {
+        const option = options[index]
+        if (option) onChange(option.value)
+      }}
+    >
+      {options.map((option) => (
+        <SegmentedControl.IconButton
+          key={option.value}
+          icon={option.icon}
+          aria-label={option.label}
+          selected={value === option.value}
+        />
+      ))}
+    </SegmentedControl>
   )
 }

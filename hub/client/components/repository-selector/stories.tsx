@@ -18,7 +18,7 @@ const meta = {
       <div
         style={{
           width: context.args.collapsed ? "2.5rem" : "13.8125rem",
-          background: "var(--brand-color-canvas-muted)",
+          background: "var(--bgColor-muted)",
         }}
       >
         <Story />

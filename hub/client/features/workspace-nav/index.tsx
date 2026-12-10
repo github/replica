@@ -10,7 +10,7 @@ import {
   PlusIcon,
   RepoIcon,
 } from "@primer/octicons-react"
-import { Tooltip } from "@primer/react-brand"
+import { Tooltip } from "@primer/react"
 
 import { RepositoryNavigationItem } from "@components/repository-navigation-item"
 import { RepositorySelector } from "@components/repository-selector"

@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { ThemeProvider } from "@primer/react/next"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -18,20 +18,25 @@ function candidate(index: number, login: string, name: string): HubAdministrator
 
 describe("AddHubAdministrators()", () => {
   it("tracks independent dialog and result fades as searches, selections and viewport size change", async () => {
-    const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = []
-    const disconnect = vi.fn()
+    const observers: {
+      callback: ResizeObserverCallback
+      targets: Element[]
+      disconnected: boolean
+    }[] = []
     vi.stubGlobal(
       "ResizeObserver",
       class {
         record: (typeof observers)[number]
         constructor(callback: ResizeObserverCallback) {
-          this.record = { callback, targets: [] }
+          this.record = { callback, targets: [], disconnected: false }
           observers.push(this.record)
         }
         observe(target: Element) {
           this.record.targets.push(target)
         }
-        disconnect = disconnect
+        disconnect() {
+          this.record.disconnected = true
+        }
       },
     )
     let bodyHeight = 100
@@ -48,7 +53,7 @@ describe("AddHubAdministrators()", () => {
         : this.querySelectorAll("li").length * 40
     })
     const users = [candidate(1, "octocat", "The Octocat"), candidate(2, "mona", "Mona Lisa")]
-    const { container, unmount } = render(
+    const { unmount } = render(
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
@@ -57,14 +62,18 @@ describe("AddHubAdministrators()", () => {
         />
       </ThemeProvider>,
     )
-    const body = container.querySelector<HTMLElement>(".add-hub-administrators__body")!
-    const results = container.querySelector<HTMLElement>(".add-hub-administrators__results")!
+    const dialog = screen.getByRole("dialog")
+    const body = dialog.querySelector<HTMLElement>(".add-hub-administrators__body")!
+    const results = dialog.querySelector<HTMLElement>(".add-hub-administrators__results")!
+    const observedElements = [body, body.firstElementChild, results, results.firstElementChild]
+    const fadeObservers = () =>
+      observers.filter(({ targets }) => targets.some((target) => observedElements.includes(target)))
     function resize() {
-      for (const observer of observers) observer.callback([], {} as ResizeObserver)
+      for (const observer of fadeObservers()) observer.callback([], {} as ResizeObserver)
     }
     expect(body).toHaveAttribute("data-scroll-end")
     expect(results).not.toHaveAttribute("data-scroll-end")
-    expect(observers.map((observer) => observer.targets)).toEqual([
+    expect(fadeObservers().map((observer) => observer.targets)).toEqual([
       [body, body.firstElementChild],
       [results, results.firstElementChild],
     ])
@@ -97,7 +106,7 @@ describe("AddHubAdministrators()", () => {
     expect(body).not.toHaveAttribute("data-scroll-start")
     expect(body).not.toHaveAttribute("data-scroll-end")
     unmount()
-    expect(disconnect).toHaveBeenCalledTimes(2)
+    expect(fadeObservers().map((observer) => observer.disconnected)).toEqual([true, true])
   })
 
   it("searches on opening and requires selection and deliberate confirmation", async () => {
@@ -107,7 +116,7 @@ describe("AddHubAdministrators()", () => {
         more: false,
       }),
     )
-    const { container } = render(
+    render(
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
@@ -133,14 +142,15 @@ describe("AddHubAdministrators()", () => {
     expect(submit).toBeDisabled()
     fireEvent.click(screen.getByRole("checkbox", { name: addHubAdministratorsData.confirmLabel }))
     expect(submit).toBeEnabled()
-    expect(container.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
+    const form = submit.closest("form")!
+    expect(form.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(
-      Array.from(container.querySelectorAll<HTMLInputElement>('input[name="user_ids[]"]')).map(
+      Array.from(form.querySelectorAll<HTMLInputElement>('input[name="user_ids[]"]')).map(
         (input) => input.value,
       ),
     ).toEqual([candidate(2, "mona", "Mona Lisa").id, candidate(1, "octocat", "The Octocat").id])
-    expect(container.querySelector("form")).toHaveAttribute("action", "/hub_admins")
-    expect(container.querySelector("form")).toHaveAttribute("method", "post")
+    expect(form).toHaveAttribute("action", "/hub_admins")
+    expect(form).toHaveAttribute("method", "post")
     expect(onSearch).toHaveBeenCalledWith("")
     expect(screen.getAllByRole("list")).toHaveLength(1)
     expect(screen.getAllByRole("checkbox", { name: /Mona Lisa/ })).toHaveLength(1)
@@ -170,7 +180,7 @@ describe("AddHubAdministrators()", () => {
         more: !query,
       }),
     )
-    const { container } = render(
+    render(
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
@@ -185,7 +195,10 @@ describe("AddHubAdministrators()", () => {
     expect(screen.getByText(addHubAdministratorsData.loadingLabel)).toBeInTheDocument()
     expect(screen.getByRole("checkbox", { name: /The Octocat/ })).toBeChecked()
     fireEvent.click(await screen.findByRole("checkbox", { name: /Mona Lisa/ }))
-    expect(container.querySelectorAll('input[name="user_ids[]"]')).toHaveLength(2)
+    const form = screen
+      .getByRole("button", { name: "Add selected administrators" })
+      .closest("form")!
+    expect(form.querySelectorAll('input[name="user_ids[]"]')).toHaveLength(2)
     expect(onSearch).toHaveBeenLastCalledWith("mona")
     expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
       expect.stringContaining("The Octocat@octocat"),
@@ -331,5 +344,43 @@ describe("AddHubAdministrators()", () => {
     expect(new FormData(form).getAll("targetMembershipIds")).toEqual([membershipId])
     expect(screen.getByRole("button", { name: "Add selected administrators" })).toBeDisabled()
     expect(fireEvent.submit(form)).toBe(false)
+  })
+
+  it("blocks Escape, backdrop and close actions after submission starts", async () => {
+    const onClose = vi.fn()
+    render(
+      <ThemeProvider>
+        <AddHubAdministrators
+          data={addHubAdministratorsData}
+          onSearch={() =>
+            Promise.resolve({
+              users: [candidate(1, "octocat", "The Octocat")],
+              more: false,
+            })
+          }
+          onClose={onClose}
+        />
+      </ThemeProvider>,
+    )
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: /The Octocat/ }))
+    fireEvent.click(screen.getByRole("checkbox", { name: addHubAdministratorsData.confirmLabel }))
+    const dialog = screen.getByRole("dialog", { name: addHubAdministratorsData.heading })
+    const form = screen
+      .getByRole("button", { name: "Add selected administrators" })
+      .closest("form")!
+    expect(fireEvent.submit(form)).toBe(true)
+
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" })
+    expect(dialog).toBeInTheDocument()
+    const closeButtons = screen.getAllByRole("button", {
+      name: addHubAdministratorsData.cancelLabel,
+    })
+    expect(closeButtons).toHaveLength(2)
+    closeButtons.forEach((button) => expect(button).toBeDisabled())
+    expect(screen.getByRole("button", { name: "Add selected administrators" })).toBeDisabled()
+    fireEvent.click(dialog.parentElement!)
+    expect(dialog).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

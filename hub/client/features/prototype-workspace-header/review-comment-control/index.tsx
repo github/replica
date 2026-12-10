@@ -1,10 +1,8 @@
 import { ChatIcon, CommentIcon, EyeIcon, XIcon } from "@primer/octicons-react"
-import { ActionMenu, ActionList, IconButton } from "@primer/react"
+import { ActionMenu, ActionList, IconButton, VisuallyHidden } from "@primer/react"
 import { KeybindingHint } from "@primer/react/experimental"
 import { useId } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
 
 import type { ReviewCommentControlProps } from "./types"
@@ -36,7 +34,7 @@ export function ReviewCommentControl({
         shortcut={shortcuts ? "C" : undefined}
         type="description"
       >
-        <HubIconButton
+        <IconButton
           icon={XIcon}
           aria-label={copy.cancelSelectionLabel}
           aria-keyshortcuts={shortcuts ? "C" : undefined}
@@ -96,7 +94,7 @@ export function ReviewCommentControl({
     return (
       <div title={actionDescription}>
         {menu}
-        <HubVisuallyHidden id={descriptionId}>{actionDescription}</HubVisuallyHidden>
+        <VisuallyHidden id={descriptionId}>{actionDescription}</VisuallyHidden>
       </div>
     )
   }
