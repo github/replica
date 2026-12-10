@@ -11,7 +11,18 @@ import { discoverPrototypeServers } from "./index.mjs"
 
 const markerPath = "/__replica/preview/v1"
 const appPath = "/prototype/"
-const windows = { platform: "win32", runCommand: async () => ({ ok: true, stdout: "" }) }
+const windowsSystem = String.raw`C:\Windows`
+const windows = {
+  platform: "win32",
+  runCommand: async () => ({ ok: true, stdout: "" }),
+  systemPaths: async () => ({
+    systemRoot: windowsSystem,
+    system32: path.win32.join(windowsSystem, "System32"),
+    netstat: path.win32.join(windowsSystem, "System32", "NETSTAT.EXE"),
+    powershell: path.win32.join(windowsSystem, "System32", "powershell.exe"),
+    env: {},
+  }),
+}
 
 async function createCheckout(t) {
   const checkout = await mkdtemp(path.resolve(".replica-preview-test-"))
@@ -73,7 +84,9 @@ describe("discoverPrototypeServers()", () => {
     requests.length = 0
     assert.deepEqual((await discoverPrototypeServers(repositoryPath, options)).servers, [])
     assert.deepEqual(requests, [markerPath])
-    assert.equal(runCommand.mock.callCount(), 0)
+    assert.ok(
+      runCommand.mock.calls.every(({ arguments: [command] }) => /\\netstat\.exe$/i.test(command)),
+    )
   })
 
   it("on Windows rejects redirects at either endpoint and a successful non-HTML page", async (t) => {
