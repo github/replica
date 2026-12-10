@@ -19,8 +19,8 @@ const systemDark = window.matchMedia("(prefers-color-scheme: dark)")
 
 // Mirrors the story color mode toolbar in hub/.storybook/preview.tsx.
 function managerTheme(colorMode: unknown) {
-  if (colorMode === "day") return lightTheme
-  if (colorMode === "night") return darkTheme
+  if (colorMode === "day" || colorMode === "light") return lightTheme
+  if (colorMode === "night" || colorMode === "dark") return darkTheme
 
   return systemDark.matches ? darkTheme : lightTheme
 }
