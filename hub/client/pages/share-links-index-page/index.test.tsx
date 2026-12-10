@@ -383,7 +383,10 @@ describe("ShareLinksIndexPage()", () => {
     // The browser's confirm() keeps the browser theme, so Hub asks inside its own theme instead.
     fireEvent.click(deleteButton)
     const dialog = screen.getByRole("dialog", { name: link.deletePrompt })
-    expect(dialog.closest(".hub-theme")).not.toBeNull()
+    expect(dialog.closest("[data-color-mode]")).toHaveAttribute(
+      "data-color-mode",
+      document.documentElement.getAttribute("data-color-mode"),
+    )
     expect(submitted).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!)
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()

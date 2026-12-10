@@ -19,66 +19,15 @@
   position: relative;
   display: flex;
   align-items: flex-end;
+  gap: var(--base-size-8);
 }
 
 .review-thread-reply-form__composer textarea {
-  display: block;
-  width: 100%;
-  min-height: 2.5rem;
   max-height: min(7.5rem, 20dvh);
-  padding: 0.5rem 2.75rem 0.625rem 1rem;
-  resize: none;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-default);
-  font-size: var(--brand-text-size-100);
-  line-height: 1.25rem;
-}
-
-.review-thread-reply-form__composer textarea:focus {
-  border-color: var(--hub-focus);
-  outline: none;
-}
-
-.review-thread-reply-form__composer textarea::placeholder {
-  color: var(--hub-fg-muted);
-}
-
-.review-thread-reply-form__composer textarea:placeholder-shown {
-  white-space: nowrap;
 }
 
 .review-thread-reply-form__submit {
-  position: absolute;
-  right: 0.3125rem;
-  bottom: 0.3125rem;
-  display: flex;
-  width: 1.875rem;
-  height: 1.875rem;
-  padding: 0;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 0.375rem;
-  background: var(--brand-button-primary-bgColor-rest);
-  color: var(--brand-button-primary-fgColor-rest);
-  cursor: pointer;
-}
-
-.review-thread-reply-form__submit:hover:not(:disabled) {
-  opacity: 0.85;
-}
-
-.review-thread-reply-form__submit:disabled {
-  background: var(--hub-border-default);
-  color: var(--hub-fg-muted);
-  cursor: default;
-}
-
-.review-thread-reply-form__submit:focus-visible {
-  outline: 2px solid var(--hub-focus);
-  outline-offset: 2px;
+  flex-shrink: 0;
 }
 
 .review-thread-reply-form__error {

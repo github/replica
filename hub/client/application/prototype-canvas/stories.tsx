@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, waitFor } from "storybook/test"
+import { expect, waitFor, within } from "storybook/test"
 import { z } from "zod"
 
 import { App } from "."
@@ -569,9 +569,8 @@ export const PickAndPolishNotesSidebar: Story = {
 export const PickAndPolishPicking: Story = {
   ...CommentsAndPickAndPolish,
   play: async ({ canvas, userEvent }) => {
-    const picker = await canvas.findByRole("button", { name: "Pick & polish" })
-    await waitFor(() => expect(picker).toBeEnabled())
-    await userEvent.click(picker)
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Pick & polish" })).toBeEnabled())
+    await userEvent.click(canvas.getByRole("button", { name: "Pick & polish" }))
     await canvas.findByRole("button", { name: "Fix 1" })
   },
 }
@@ -599,16 +598,17 @@ export const PickAndPolishQueued: Story = {
 export const PickAndPolishComposer: Story = {
   ...CommentsAndPickAndPolish,
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const picker = await canvas.findByRole("button", { name: "Pick & polish" })
-    await waitFor(() => expect(picker).toBeEnabled())
-    await userEvent.click(picker)
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Pick & polish" })).toBeEnabled())
+    await userEvent.click(canvas.getByRole("button", { name: "Pick & polish" }))
     const target = canvasElement.querySelector("iframe")?.contentDocument?.querySelector("button")
     if (!target) throw new Error("The preview save action is unavailable.")
     await waitFor(() => expect(target).toHaveAttribute("data-selection-active", "true"))
     await userEvent.click(target)
-    await canvas.findByRole("dialog", { name: "Add improvement note" })
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+      name: "Add improvement note",
+    })
     await userEvent.type(
-      canvas.getByRole("textbox", { name: "What should change?" }),
+      within(dialog).getByRole("textbox", { name: "What should change?" }),
       "Keep the save action aligned with the project name.",
     )
   },

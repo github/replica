@@ -1,12 +1,12 @@
-import { Button, Heading } from "@primer/react-brand"
+import { Button, Heading, Textarea } from "@primer/react"
 import { useId, useRef, useState } from "react"
 
 import { HubAlert } from "@components/hub-alert"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
 import { TemplatePicker } from "@components/template-picker"
+import type { CreationProps } from "@utils/prototype-creation/types"
 
 import { copy } from "./en"
-import type { CreationProps } from "@utils/prototype-creation/types"
 import "./styles.css"
 
 export function CanvasPrototypeCreation({
@@ -34,10 +34,9 @@ export function CanvasPrototypeCreation({
     : ((data?.templates.find((template) => template.id === "default") ?? data?.templates[0])?.id ??
       templateId)
   const labels = data?.copy
-
   return (
     <section className="canvas-prototype-creation" aria-labelledby={headingId}>
-      <Heading as="h1" size="5" weight="normal" id={headingId}>
+      <Heading as="h1" id={headingId} variant="small">
         {labels?.heading || copy.heading}
       </Heading>
 
@@ -45,7 +44,7 @@ export function CanvasPrototypeCreation({
       {catalog.kind === "disconnected" ? (
         <div>
           <p>{catalog.message || copy.disconnected}</p>
-          <Button type="button" size="small" variant="secondary" onClick={onConnect}>
+          <Button type="button" size="small" onClick={onConnect} variant="default">
             {copy.connect}
           </Button>
         </div>
@@ -56,7 +55,7 @@ export function CanvasPrototypeCreation({
           layout="compact"
           title={catalog.kind === "failed" ? catalog.message : copy.empty}
           action={
-            <Button type="button" size="small" variant="secondary" onClick={onRetry}>
+            <Button type="button" size="small" onClick={onRetry} variant="default">
               {copy.retry}
             </Button>
           }
@@ -103,7 +102,7 @@ export function CanvasPrototypeCreation({
             />
             {detailsOpen ? (
               <section className="canvas-prototype-creation__details" aria-labelledby={detailsId}>
-                <Heading as="h2" size="subhead-medium" id={detailsId}>
+                <Heading as="h2" id={detailsId} variant="small">
                   {labels.detailsHeading}
                 </Heading>
                 <p>{labels.detailsDescription}</p>
@@ -116,7 +115,8 @@ export function CanvasPrototypeCreation({
                 ).map(([field, label, placeholder]) => (
                   <label key={field}>
                     <span>{label}</span>
-                    <textarea
+                    <Textarea
+                      block
                       rows={2}
                       maxLength={4000}
                       value={details[field]}
@@ -149,7 +149,7 @@ export function CanvasPrototypeCreation({
           layout="compact"
           title={error}
           action={
-            <Button type="button" size="small" variant="secondary" onClick={onRetry}>
+            <Button type="button" size="small" onClick={onRetry} variant="default">
               {copy.retry}
             </Button>
           }

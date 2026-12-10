@@ -1,9 +1,42 @@
-import { createRef } from "react"
+import { createRef, useCallback, useState, type ComponentProps } from "react"
+import { createPortal } from "react-dom"
+import { Button } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, waitFor } from "storybook/test"
 
-import { ToolbarWithDisabledCounters } from "@/storybook/fixtures/toolbar-with-disabled-counters"
+import { HubCounter } from "@components/hub-counter"
 
 import { Toolbar } from "."
+
+function ToolbarWithDisabledCounters(props: ComponentProps<typeof Toolbar>) {
+  const [targets, setTargets] = useState<{ review: Element; notes: Element } | null>(null)
+  const findTargets = useCallback((node: HTMLDivElement | null) => {
+    const review = node?.querySelector("#canvas-review-controls")
+    const notes = node?.querySelector("#canvas-improvement-controls")
+    setTargets(review && notes ? { review, notes } : null)
+  }, [])
+  return (
+    <div ref={findTargets}>
+      <Toolbar {...props} />
+      {targets
+        ? createPortal(
+            <Button size="small" aria-label="Comments, 1" disabled>
+              <HubCounter>1</HubCounter>
+            </Button>,
+            targets.review,
+          )
+        : null}
+      {targets
+        ? createPortal(
+            <Button size="small" aria-label="Open improvement notes (2)" disabled>
+              <HubCounter>2</HubCounter>
+            </Button>,
+            targets.notes,
+          )
+        : null}
+    </div>
+  )
+}
 
 const config = {
   name: "Prototype",
@@ -18,7 +51,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Neutral toolbar toggles use the standard Brand hover fill when selected, and the darker pressed fill when a selected button is hovered or pressed. Unselected and disabled styling stays with the original components. The Hub toggle reads **Connect to Hub** with a plug icon until a Hub is connected, then **Hub** with a server icon. Below 1024px, the Hub toggle and the live canvas Pick & polish control retain their icons, accessible names, and tooltips while hiding their labels.",
+          "Toolbar actions use default Primer React controls. The Hub toggle reads **Connect to Hub** with a plug icon until a Hub is connected, then **Hub** with a server icon. Below 1024px, the Hub toggle and the live canvas Pick & polish control retain their icons, accessible names, and tooltips while hiding their labels.",
       },
     },
   },
@@ -55,10 +88,32 @@ type Story = StoryObj<typeof meta>
 
 export const NotPublished: Story = {}
 
-export const OptionsShortcut: Story = {
+export const MoreActions: Story = {
+  args: { onImproveContext: () => undefined },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.hover(canvas.getByRole("button", { name: "Options" }))
-    await canvas.findByRole("tooltip")
+    await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
+  },
+}
+
+export const ImprovingContext: Story = {
+  args: { onImproveContext: () => undefined, improvingContext: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
+  },
+}
+
+export const OptionsShortcut: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Options" })
+    await userEvent.hover(button)
+    await waitFor(async () => {
+      const description = canvasElement.ownerDocument.getElementById(
+        button.getAttribute("aria-describedby") ?? "",
+      )
+      await expect(button).toHaveAccessibleDescription(/Options/)
+      await expect(description).toBeVisible()
+      await expect(description?.closest("[popover]")?.matches(":popover-open")).toBe(true)
+    })
   },
 }
 
@@ -128,7 +183,7 @@ export const DisabledCounters: Story = {
     docs: {
       description: {
         story:
-          "While a selection or composer is active in one surface, the other surface's counter button is disabled. It uses the standard disabled button border and a muted count that stays readable in both themes.",
+          "While a selection or composer is active in one surface, the other surface's counter button is disabled. Its dashed border and muted count show it is disabled, while the count stays readable in both themes.",
       },
     },
   },

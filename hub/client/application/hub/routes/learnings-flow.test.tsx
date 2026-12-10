@@ -182,7 +182,7 @@ describe("Learnings frontend integration", () => {
       "href",
       "/repositories/2001/learnings?status=suggested&learning=mem_suggestion",
     )
-    expect(screen.getByRole("link", { name: /Active\s*2/ })).toBeVisible()
+    expect(screen.getByRole("link", { name: /^Active\s*\(?2\)?$/ })).toBeVisible()
     expect(screen.queryByRole("button", { name: /connect copilot/i })).not.toBeInTheDocument()
     expect(
       server.requests
@@ -859,7 +859,7 @@ describe("Learnings frontend integration", () => {
       }),
     )
     const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
-    const toggle = await screen.findByRole("switch", { name: "Share across Hub" })
+    const toggle = await screen.findByRole("button", { name: "Share across Hub" })
     await router.settle(() => fireEvent.click(toggle))
 
     expect(await screen.findByText("Sharing is temporarily unavailable.")).toBeVisible()
@@ -948,7 +948,7 @@ describe("Learnings frontend integration", () => {
       screen.getByText("Agents in this repository don't get shared learnings yet."),
     ).toBeVisible()
     expect(screen.queryByRole("button", { name: "Edit learning" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("switch", { name: "Share across Hub" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Share across Hub" })).not.toBeInTheDocument()
     expect(historyRequests).not.toHaveBeenCalled()
   })
 

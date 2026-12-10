@@ -3,8 +3,8 @@
   padding: 0.5rem 1rem 1rem;
   flex-direction: column;
   gap: 0.125rem;
-  font-size: var(--brand-text-size-100);
-  line-height: var(--brand-text-lineHeight-100);
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-thread-message + .review-thread-message {
@@ -29,8 +29,8 @@
 
 .review-thread-message__body {
   margin: 0 0 0 2.25rem;
-  font-size: var(--brand-text-size-100);
-  line-height: var(--brand-text-lineHeight-100);
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -53,49 +53,6 @@
   color: var(--hub-fg-danger);
 }
 
-.review-thread-message .review-thread-message__menu-trigger:is(button) {
-  width: var(--brand-control-small-size);
-  min-width: var(--brand-control-small-size);
-  height: var(--brand-control-small-size);
-  min-height: var(--brand-control-small-size);
-  padding: 0;
-  gap: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.review-thread-message .review-thread-message__menu-trigger:not(:disabled):hover {
-  background: var(--brand-color-border-muted);
-}
-
-.review-thread-message [role="menu"] li {
-  column-gap: var(--brand-control-medium-gap);
-}
-
-.review-thread-message__menu-trigger > [data-testid="Button-trailing-visual"],
-.review-thread-message__menu-trigger > span:nth-child(2) {
-  display: none;
-}
-
-.review-thread-message__header:has(.review-thread-message__menu-trigger[aria-expanded="true"])
-  > [role="tooltip"] {
-  display: none;
-}
-
-.review-thread-message__delete-item {
-  color: var(--hub-fg-danger);
-}
-
-.review-thread-message__menu-divider {
-  border-top: 1px solid var(--hub-border-muted);
-  margin-block: var(--hub-space-4);
-  list-style: none;
-}
-
-.review-thread-message__delete-item span {
-  color: var(--hub-fg-danger);
-}
 .review-thread-message[data-notification-target="true"] {
   outline: 2px solid var(--hub-focus);
   outline-offset: -2px;

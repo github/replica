@@ -40,19 +40,24 @@ Object.defineProperty(window, "matchMedia", {
   }),
 })
 
-// jsdom does not implement the popover and modal APIs used by canvas controls.
-Object.defineProperties(HTMLElement.prototype, {
-  showPopover: {
-    configurable: true,
-    writable: true,
-    value(this: HTMLElement) {
-      if (!this.hasAttribute("popover"))
-        throw new Error("Tooltip was focused before popover initialization.")
-    },
+// eslint-disable-next-line @typescript-eslint/unbound-method -- The original receiver is supplied with call below.
+const nativeMatches = Element.prototype.matches
+Object.defineProperty(Element.prototype, "matches", {
+  configurable: true,
+  writable: true,
+  value(this: Element, selector: string) {
+    // jsdom retains stale :focus-visible state; Primer's real polyfill tracks keyboard modality.
+    if (
+      selector === ":focus-visible" &&
+      document.documentElement.hasAttribute("data-js-focus-visible")
+    ) {
+      return this === document.activeElement && this.classList.contains("focus-visible")
+    }
+    return nativeMatches.call(this, selector)
   },
-  hidePopover: { configurable: true, writable: true, value() {} },
 })
 
+// jsdom does not implement the modal APIs used by native dialogs.
 Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
   configurable: true,
   writable: true,

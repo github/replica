@@ -1,14 +1,13 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 import { createControls } from "@utils/prototype-controls/controls.mjs"
 import { scopeProjection } from "@utils/prototype-controls-protocol/scope-projection"
 import type { PanelState } from "@utils/prototype-controls-connection"
 import { ControlsPanel } from "."
 import type { ControlsPanelLayout } from "./types"
-import styles from "./styles.css?inline"
 
 const controller = createControls({
   version: 1,
@@ -207,8 +206,9 @@ describe("ControlsPanel()", () => {
     expect(connection.command).not.toHaveBeenCalled()
     expect(connection.retry).not.toHaveBeenCalled()
 
-    act(() => disclosure.focus())
-    expect(disclosure).toHaveFocus()
+    const currentDisclosure = screen.getByText("Technical details").closest("summary")!
+    act(() => currentDisclosure.focus())
+    expect(currentDisclosure).toHaveFocus()
     controller.bindingStatus("search", "")
     controller.bindingStatus("title", "")
     view.rerender(
@@ -440,26 +440,6 @@ describe("ControlsPanel()", () => {
     },
   )
 
-  it("spaces the full-width title and trailing chevron apart with 8px insets despite later Brand styles", () => {
-    render(<Example />)
-    const title = screen.getByRole("button", { name: "Collapse options" })
-    expect(title).toHaveAttribute("type", "button")
-    expect(title.className).toContain("Button--block")
-    expect(title).toHaveTextContent("Options")
-    expect(within(title).getByTestId("Button-trailing-visual")).toContainElement(
-      title.querySelector(".octicon-chevron-up"),
-    )
-    const headerRule = [...styles.matchAll(/([^{}]+)\{([^{}]+)\}/g)].find(
-      ([, selector]) => selector?.trim() === ".canvas-controls-header .canvas-controls-title",
-    )
-    if (!headerRule?.[1]) throw new Error("The panel title needs a scoped alignment rule.")
-    expect(headerRule[2]).toContain("flex: 1;")
-    expect(headerRule[2]).toContain("min-width: 0;")
-    expect(headerRule[2]).toContain("justify-content: space-between;")
-    expect(headerRule[2]).toContain("padding-inline: var(--hub-space-8);")
-    expect(title.matches(headerRule[1].trim())).toBe(true)
-  })
-
   it("keeps the same disclosure, body association, focus and fields through panel folding", () => {
     render(<Example />)
     const title = screen.getByRole("button", { name: "Collapse options" })
@@ -474,7 +454,6 @@ describe("ControlsPanel()", () => {
     expect(title).toHaveFocus()
     expect(body).not.toBeVisible()
     expect(field).toHaveValue("Preview")
-    expect(title.querySelector(".octicon-chevron-down")).toHaveAttribute("aria-hidden", "true")
     fireEvent.click(title)
     expect(title).toHaveAccessibleName("Collapse options")
     expect(title).toHaveAttribute("aria-expanded", "true")
@@ -495,7 +474,6 @@ describe("ControlsPanel()", () => {
     )
     fireEvent.mouseOver(handle)
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
-    expect(screen.getByText(/Drag to move/)).toHaveClass("hub-visually-hidden")
   })
 
   it("names failed scopes without disabling valid fields or Reset", () => {

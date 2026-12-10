@@ -1,12 +1,11 @@
-import { Button, Checkbox, FormControl, Stack } from "@primer/react-brand"
+import { Button, Checkbox, FormControl, Stack } from "@primer/react"
 import { useId, useState, type RefObject } from "react"
 
 import { HubAlert } from "@components/hub-alert"
-
-import { CanvasDialog } from "../prototype-canvas-dialog"
 import type { PublishMode, PublishPreparation } from "@utils/prototype-canvas/types"
 import { publishChangesCopy as copy } from "@hooks/use-canvas-publish-preference/en"
 
+import { CanvasDialog } from "../prototype-canvas-dialog"
 import "./styles.css"
 
 export function PublishChangesDialog({
@@ -36,7 +35,6 @@ export function PublishChangesDialog({
   const paths = changes?.files.paths.slice(0, 4) ?? []
   const remaining = (changes?.files.total ?? 0) - paths.length
   const fileSummary = remaining > 0 ? [...paths, copy.moreChanges(remaining)] : paths
-
   return (
     <CanvasDialog
       title={checkError ? copy.checkFailedTitle : copy.title}
@@ -62,12 +60,8 @@ export function PublishChangesDialog({
           <p>{copy.localSkills(changes.localSkills.total)}</p>
         ) : null}
         {!checkError ? (
-          <FormControl id={checkboxId} fullWidth>
-            <Checkbox
-              checked={remember}
-              disabled={busy}
-              onChange={(event) => setRemember(event.target.checked)}
-            />
+          <FormControl id={checkboxId} disabled={busy}>
+            <Checkbox checked={remember} onChange={(event) => setRemember(event.target.checked)} />
             <FormControl.Label>{copy.remember}</FormControl.Label>
           </FormControl>
         ) : null}

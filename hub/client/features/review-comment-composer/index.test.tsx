@@ -232,9 +232,6 @@ describe("ReviewCommentComposer()", () => {
     fireEvent.click(cancelButton)
 
     expect(screen.getByText("Keep this draft?")).toBeInTheDocument()
-    expect(screen.getByText("Keep this draft?").closest(".review-confirmation-panel")).toHaveClass(
-      "review-confirmation-panel--condensed",
-    )
     const confirmationButtons = screen
       .getByText("Keep this draft?")
       .closest(".review-confirmation-panel")
@@ -243,8 +240,6 @@ describe("ReviewCommentComposer()", () => {
       "Discard",
       "Keep",
     ])
-    expect(screen.getByRole("button", { name: "Discard" }).className).toContain("Button--secondary")
-    expect(screen.getByRole("button", { name: "Keep" }).className).toContain("Button--primary")
     expect(onDiscard).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Keep" }))
     expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("Keep this thought.")
@@ -269,24 +264,6 @@ describe("ReviewCommentComposer()", () => {
     )
 
     expect(screen.getByRole("textbox", { name: "Comment" })).toHaveAccessibleDescription(notice)
-  })
-
-  it("uses small action buttons", () => {
-    render(
-      <div style={{ position: "relative", width: 600, height: 500 }}>
-        <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
-          bodyMaximumBytes={10_000}
-          copy={COPY}
-          creating={false}
-          onSubmit={vi.fn()}
-          onDiscard={vi.fn()}
-        />
-      </div>,
-    )
-
-    const actions = document.querySelector(".review-comment-composer__actions")
-    expect(actions?.querySelectorAll('[class*="Button--size-small"]')).toHaveLength(2)
   })
 
   it("keeps a draft on outside click and returns focus after Escape", () => {

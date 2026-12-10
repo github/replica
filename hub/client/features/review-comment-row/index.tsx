@@ -1,11 +1,10 @@
-import { Label } from "@primer/react-brand"
+import { Label } from "@primer/react"
 import { useId } from "react"
 
 import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ReviewRelativeTime } from "@features/review-relative-time"
 
 import type { ReviewCommentRowProps } from "./types"
-
 import "./styles.css"
 
 export function ReviewCommentRow({
@@ -46,14 +45,12 @@ export function ReviewCommentRow({
   } else if (resolution.status === "route-mismatch") {
     statusLabel = copy.routeMismatchLabel
   }
-
   return (
     <article
       className={`review-comment-row${selected ? " review-comment-row--selected" : ""}${thread.unread ? " review-comment-row--unread" : ""}`}
       onClick={(event) => {
         if (selectionDisabled || (event.target instanceof Element && event.target.closest("a")))
           return
-
         onSelect(thread)
       }}
     >

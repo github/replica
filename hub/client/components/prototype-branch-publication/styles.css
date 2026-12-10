@@ -25,11 +25,6 @@
   color: var(--hub-fg-muted);
 }
 
-.canvas-branch-publication .canvas-branch-publication__workflow-link {
-  --brand-InlineLink-color-rest: var(--hub-accent);
-  --brand-InlineLink-color-pressed: var(--hub-accent);
-}
-
 .canvas-branch-publication__actions [aria-busy="true"] svg {
   animation: canvas-publication-spin 1s linear infinite;
 }

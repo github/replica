@@ -59,19 +59,6 @@
   gap: 0.5rem;
 }
 
-.review-confirmation-panel__danger {
-  border-color: var(--hub-danger-emphasis);
-  background: var(--hub-danger-emphasis);
-  color: var(--hub-fg-on-danger);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .review-confirmation-panel__danger:not(:disabled):hover {
-    border-color: color-mix(in srgb, var(--hub-danger-emphasis) 85%, var(--hub-fg-default));
-    background: color-mix(in srgb, var(--hub-danger-emphasis) 85%, var(--hub-fg-default));
-  }
-}
-
 .review-confirmation-panel__error {
   color: var(--hub-fg-danger);
 }

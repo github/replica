@@ -39,7 +39,10 @@ describe("Learning settings", () => {
     )
     await renderHubFlow(api, `/repositories/${uuid.id.toUpperCase()}/learnings/settings`)
 
-    expect(screen.getByRole("switch", { name: "Learn from Pick & polish notes" })).toBeChecked()
+    expect(screen.getByRole("button", { name: "Learn from Pick & polish notes" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
   })
 
   it("shows the agent connection command for a repository whose identifier is written in uppercase", async () => {
@@ -79,18 +82,18 @@ describe("Learning settings", () => {
       "href",
       `/repositories/${repository.id}/learnings`,
     )
-    const notes = screen.getByRole("switch", { name: "Learn from Pick & polish notes" })
-    const comments = screen.getByRole("switch", { name: "Learn from review comments" })
+    const notes = screen.getByRole("button", { name: "Learn from Pick & polish notes" })
+    const comments = screen.getByRole("button", { name: "Learn from review comments" })
 
     await router.settle(() => fireEvent.click(notes))
     expect(changes).toEqual([{ notes: true }])
-    expect(notes).toBeChecked()
-    expect(comments).toBeChecked()
+    expect(notes).toHaveAttribute("aria-pressed", "true")
+    expect(comments).toHaveAttribute("aria-pressed", "true")
 
     await router.settle(() => fireEvent.click(comments))
     expect(changes).toEqual([{ notes: true }, { reviewComments: false }])
-    expect(notes).toBeChecked()
-    expect(comments).not.toBeChecked()
+    expect(notes).toHaveAttribute("aria-pressed", "true")
+    expect(comments).toHaveAttribute("aria-pressed", "false")
   })
 
   it("saves a Hub budget without allowing that administrator to change repository consent", async () => {
@@ -114,7 +117,12 @@ describe("Learning settings", () => {
       }),
     )
     const router = await renderHubFlow(api, `/repositories/${repository.id}/learnings/evaluations`)
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Learn from Pick & polish notes" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Learn from review comments" }),
+    ).not.toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Review comments" })).not.toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Pick & polish notes" })).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText("Shared Hub budget", { selector: "input" }), {
@@ -151,16 +159,16 @@ describe("Learning settings", () => {
       ),
       settings,
     )
-    const evaluate = screen.getByRole("switch", { name: `Evaluate ${repository.nameWithOwner}` })
-    const images = screen.getByRole("switch", { name: "Allow screenshots" })
+    const evaluate = screen.getByRole("button", { name: `Evaluate ${repository.nameWithOwner}` })
+    const images = screen.getByRole("button", { name: "Allow screenshots" })
     expect(screen.queryByRole("textbox", { name: "Shared Hub budget" })).not.toBeInTheDocument()
-    expect(images).toBeDisabled()
+    expect(images).toHaveAttribute("aria-disabled", "true")
     await router.settle(() => fireEvent.click(evaluate))
     await router.settle(() => fireEvent.click(images))
-    expect(images).toBeChecked()
+    expect(images).toHaveAttribute("aria-pressed", "true")
     await router.settle(() => fireEvent.click(evaluate))
-    expect(images).toBeDisabled()
-    expect(images).not.toBeChecked()
+    expect(images).toHaveAttribute("aria-disabled", "true")
+    expect(images).toHaveAttribute("aria-pressed", "false")
     expect(changes).toEqual([{ enabled: true }, { screenshots: true }, { enabled: false }])
   })
 
@@ -178,19 +186,19 @@ describe("Learning settings", () => {
       }),
     )
     const router = await renderHubFlow(api, settings)
-    const notes = screen.getByRole("switch", { name: "Learn from Pick & polish notes" })
-    const comments = screen.getByRole("switch", { name: "Learn from review comments" })
+    const notes = screen.getByRole("button", { name: "Learn from Pick & polish notes" })
+    const comments = screen.getByRole("button", { name: "Learn from review comments" })
 
     fireEvent.click(notes)
-    await waitFor(() => expect(notes).toBeDisabled())
-    expect(comments).toBeDisabled()
+    await waitFor(() => expect(notes).toHaveAttribute("aria-disabled", "true"))
+    expect(comments).toHaveAttribute("aria-disabled", "true")
     await router.settle(() => pending.resolve())
 
     const page = within(screen.getByRole("region", { name: "Learning settings" }))
     expect(page.getByRole("alert")).toHaveTextContent("Hub could not save this setting.")
-    expect(notes).not.toBeChecked()
-    expect(comments).toBeChecked()
-    expect(notes).toBeEnabled()
-    expect(comments).toBeEnabled()
+    expect(notes).toHaveAttribute("aria-pressed", "false")
+    expect(comments).toHaveAttribute("aria-pressed", "true")
+    expect(notes).not.toHaveAttribute("aria-disabled", "true")
+    expect(comments).not.toHaveAttribute("aria-disabled", "true")
   })
 })

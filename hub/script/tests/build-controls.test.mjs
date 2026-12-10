@@ -60,7 +60,7 @@ const definitions = {
 const sources = {
   [hostEntry]: `
     import { createRoot } from "react-dom/client"
-    import { ThemeProvider } from "@primer/react-brand"
+    import { CanvasThemeProvider } from "${root}client/components/canvas-theme-provider/index.tsx"
     import { createRef } from "react"
     import { BuildControls } from "${root}client/features/build-controls/index.tsx"
     const frame = createRef()
@@ -68,10 +68,10 @@ const sources = {
     const root = createRoot(document.getElementById("controls"))
     window.fixtureUnmount = () => root.unmount()
     root.render(
-      <ThemeProvider colorMode="auto"><BuildControls
+      <CanvasThemeProvider colorMode="auto"><BuildControls
         iframeRef={frame} identity={window.fixtureIdentity || "fixture"}
         origin="http://b123.preview.local" toolbar={document.getElementById("toolbar")} />
-      </ThemeProvider>)
+      </CanvasThemeProvider>)
   `,
   [appEntry]: `
     const fields = ${JSON.stringify(declaration.controls)}
@@ -345,7 +345,7 @@ it("uses the real Build iframe handshake and renders all eleven controls without
   await change(parent, "Items", "4")
   await change(parent, "Layout", "grid")
   await change(parent, "3")
-  await change(parent, "B")
+  button(parent, "B").click()
   await change(parent, "Opacity", "0.5")
   await change(parent, "badges")
   await change(parent, "Title", "Build title")

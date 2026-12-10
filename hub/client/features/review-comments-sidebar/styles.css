@@ -26,24 +26,10 @@
 
 .review-comments-sidebar__heading h2 {
   margin: 0;
-  font-size: 1rem;
-}
-
-.review-comments-sidebar .review-comments-sidebar__close {
-  --brand-button-subtle-bgColor-hover: var(--brand-color-border-muted);
-  --brand-button-subtle-borderColor-hover: transparent;
-
-  border-color: transparent;
-  background: transparent;
 }
 
 .review-comments-sidebar > .review-comment-filter-controls {
   padding-inline: var(--hub-space-16);
-}
-
-.review-comments-sidebar__close:focus-visible {
-  outline: 2px solid var(--hub-focus);
-  outline-offset: 1px;
 }
 
 .review-comments-sidebar__body {

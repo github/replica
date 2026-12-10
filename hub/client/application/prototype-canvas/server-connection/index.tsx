@@ -1,6 +1,6 @@
-import { ThemeProvider } from "@primer/react-brand"
 import type { ReactNode } from "react"
 
+import { CanvasThemeProvider } from "@components/canvas-theme-provider"
 import { HubAlert } from "@components/hub-alert"
 import { BrowserBar } from "@components/prototype-browser-bar"
 import { CanvasServerConnection } from "@features/canvas-server-connection"
@@ -27,7 +27,7 @@ export function ServerConnectionShell({
   const { appearance, setAppearance } = useCanvasAppearance(initialAppearance)
 
   return (
-    <ThemeProvider colorMode={appearance} className="canvas-base">
+    <CanvasThemeProvider colorMode={appearance}>
       <main className="canvas-shell canvas-shell--waiting">
         <BrowserBar appearance={appearance} onAppearanceChange={setAppearance} />
         <div className="canvas-shell__connection">
@@ -38,6 +38,6 @@ export function ServerConnectionShell({
           <CanvasServerConnection connection={connection} onConnected={onConnected} />
         </div>
       </main>
-    </ThemeProvider>
+    </CanvasThemeProvider>
   )
 }

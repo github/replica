@@ -6,26 +6,6 @@
   display: flex;
 }
 
-.improvement-demo__split button:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.improvement-demo__split button:last-child {
-  margin-inline-start: -1px;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-
-.improvement-demo__split button[aria-pressed="true"] {
-  background: var(--brand-button-secondary-bgColor-active);
-}
-
-.improvement-demo__split button:focus-visible {
-  position: relative;
-  z-index: 1;
-}
-
 .improvement-demo__notice {
   flex: none;
   margin: 0;

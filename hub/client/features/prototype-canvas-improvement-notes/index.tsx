@@ -1,5 +1,5 @@
 import { CrosshairsIcon } from "@primer/octicons-react"
-import { Button, FormControl, Textarea } from "@primer/react-brand"
+import { Button, FormControl, Textarea } from "@primer/react"
 import {
   useCallback,
   useEffect,
@@ -16,15 +16,16 @@ import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeCanvasFixPill } from "@components/prototype-canvas-fix-pill"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ImprovementThreads } from "@features/prototype-canvas-improvement-threads"
+import { useNativeRequired } from "@hooks/use-native-required"
 import { useReviewError } from "@hooks/use-review-error"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
 import type { ReviewAnchor } from "@utils/review-anchor/types"
 import { countPendingImprovements } from "@utils/count-pending-improvements"
+
 import { copy } from "./en"
 import { improvementThreadView } from "./thread-view"
 import { usePreviewSelection } from "./use-preview-selection"
 import { useSavedNotes } from "./use-saved-notes"
-
 import "./styles.css"
 
 type Props = {
@@ -44,9 +45,17 @@ type Props = {
     onNavigate: (url: string) => void
   }
 }
-type Source = { identity: string; sourceId: string }
-type CaptureResult = { source: Source | null; error: string }
-type Confirmed = { value: string | undefined }
+type Source = {
+  identity: string
+  sourceId: string
+}
+type CaptureResult = {
+  source: Source | null
+  error: string
+}
+type Confirmed = {
+  value: string | undefined
+}
 // One picking attempt owns one source capture; its note is saved only with that capture.
 type CaptureAttempt = {
   identity: Promise<string | undefined>
@@ -62,7 +71,6 @@ type Selection = {
   capture?: CaptureResult
   anchor: ReviewAnchor
 }
-
 // The checkout's branch at activation, at the pick, in a captured source and now must all agree.
 function selectionMatches(selection: Selection, identity: string | undefined) {
   const source = selection.capture?.source
@@ -73,7 +81,6 @@ function selectionMatches(selection: Selection, identity: string | undefined) {
     (!source || source.identity === identity)
   )
 }
-
 // A settled check that names another branch; pending checks don't conflict yet.
 function selectionConflicts(selection: Selection, identity: string | undefined) {
   return [
@@ -82,13 +89,11 @@ function selectionConflicts(selection: Selection, identity: string | undefined) 
     selection.capture?.source?.identity,
   ].some((value) => value !== undefined && value !== identity)
 }
-
 function selectionUnconfirmed(selection: Selection) {
   return [selection.activation, selection.picked].some(
     (check) => check !== undefined && check.value === undefined,
   )
 }
-
 export function ImprovementNotesPrototype({ canvas }: Props) {
   const [route, setRoute] = useState("")
   const [annotating, setAnnotating] = useState(false)
@@ -99,7 +104,10 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const [discarding, setDiscarding] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const [message, setMessage] = useState("")
-  const [routeProblem, setRouteProblem] = useState<{ id: number; identity?: string } | null>(null)
+  const [routeProblem, setRouteProblem] = useState<{
+    id: number
+    identity?: string
+  } | null>(null)
   const [threadInteraction, setThreadInteraction] = useState(false)
   const active = canvas.active !== false
   const notesVisible = active && (panelOpen || annotating) && !canvas.hubOpen && !selection
@@ -116,6 +124,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   const currentIdentity = useRef(saved.state?.identity)
   const annotateRef = useRef<HTMLButtonElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
+  const draftInputRef = useNativeRequired(true, draftRef)
   const notesToggleRef = useRef<HTMLButtonElement>(null)
   const closeNotesRef = useRef<(() => void) | null>(null)
   const selectionChanged =
@@ -156,15 +165,12 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     ? [saved.error, activeCaptureError].filter(Boolean).join(" ")
     : reviewError
   const showDetachedError = useReviewError(active && !composerOpen && !panelOpen && reviewError)
-
   useLayoutEffect(() => {
     currentIdentity.current = saved.state?.identity
   }, [saved.state?.identity])
-
   useLayoutEffect(() => {
     onInteractionChange?.(annotating || selection !== null || threadInteraction)
   }, [onInteractionChange, annotating, selection, threadInteraction])
-
   function receiveSelection(anchor: ReviewAnchor) {
     const attempt = captureAttempt.current
     // The checkout can change between polls, so read its branch at the pick itself.
@@ -214,7 +220,6 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
   })
   const threads = notes.map((note) => improvementThreadView(note, preview.resolutions.get(note.id)))
   const pending = countPendingImprovements(threads)
-
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (isAnnotationShortcut(event) && toggleSelection()) event.preventDefault()
   })
@@ -225,17 +230,14 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     window.addEventListener("keydown", keydown)
     return () => window.removeEventListener("keydown", keydown)
   }, [])
-
   useLayoutEffect(() => {
     if (composerOpen) draftRef.current?.focus()
   }, [composerOpen])
-
   function openNotes() {
     if (canvas.selectionDisabled) return
     setPanelOpen(true)
     canvas.onOpenNotes()
   }
-
   function toggleSelection() {
     if (
       !preview.ready ||
@@ -251,7 +253,6 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     else beginSelection()
     return true
   }
-
   function beginSelection() {
     if (canvas.selectionDisabled || !saved.state) return
     canvas.onOpenNotes()
@@ -278,7 +279,6 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       if (generation === captureGeneration.current) setCaptureError(settled.error)
     })
   }
-
   function closeComposer() {
     if (submitting === "writing") return
     // Nothing has been written while Save waits for its checks, so closing abandons that wait.
@@ -293,7 +293,6 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     setSelection(null)
     cancelPreviewSelection()
   }
-
   async function save(fixNow = false) {
     if (!selection || !draft.trim() || submitting || selectionNotice) return
     const picked = selection
@@ -346,7 +345,6 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     } else beginSelection()
     setMessage(copy.saved)
   }
-
   return (
     <section
       aria-label={copy.title}
@@ -359,11 +357,10 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       {canvas.toolbarTarget &&
         createPortal(
           <div role="group" aria-label={copy.title} className="improvement-demo__split">
-            <ShortcutTooltip ref={annotateRef} text={copy.annotate} shortcut="S" type="description">
+            <ShortcutTooltip text={copy.annotate} shortcut="S" type="description">
               <Button
                 ref={annotateRef}
                 size="small"
-                variant="secondary"
                 className="canvas-toolbar-compact-button"
                 aria-label={copy.annotate}
                 aria-keyshortcuts="S"
@@ -374,6 +371,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
                   if (annotating) cancelPreviewSelection()
                   else beginSelection()
                 }}
+                variant="default"
               >
                 <span className="canvas-toolbar-button-label">{copy.annotate}</span>
               </Button>
@@ -381,11 +379,11 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
             <Button
               ref={notesToggleRef}
               size="small"
-              variant="secondary"
               aria-label={copy.openNotes(notesCount)}
               aria-expanded={notesOpen}
               disabled={canvas.selectionDisabled}
               onClick={() => (notesOpen ? closeNotesRef.current?.() : openNotes())}
+              variant="default"
             >
               <HubCounter>{notesCount}</HubCounter>
             </Button>
@@ -522,26 +520,26 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
               void save()
             }}
           >
-            <FormControl fullWidth>
-              <FormControl.Label>{copy.label}</FormControl.Label>
+            <FormControl required>
+              <FormControl.Label requiredIndicator={false}>{copy.label}</FormControl.Label>
               <Textarea
-                ref={draftRef}
+                ref={draftInputRef}
+                block
                 value={draft}
                 maxLength={10000}
                 rows={4}
                 readOnly={Boolean(submitting)}
                 placeholder={copy.placeholder}
                 onChange={(event) => setDraft(event.target.value)}
-                required
               />
             </FormControl>
             <div className="improvement-demo__dialog-actions">
               <Button
                 type="button"
                 size="small"
-                variant="secondary"
                 disabled={!canSave}
                 onClick={() => void save(true)}
+                variant="default"
               >
                 {copy.fixNow}
               </Button>
@@ -561,7 +559,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         >
           <p>{copy.discardBody}</p>
           <div className="improvement-demo__dialog-actions">
-            <Button size="small" variant="secondary" onClick={() => setDiscarding(false)}>
+            <Button size="small" onClick={() => setDiscarding(false)} variant="default">
               {copy.keep}
             </Button>
             <Button

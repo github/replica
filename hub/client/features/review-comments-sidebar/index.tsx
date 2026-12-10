@@ -1,5 +1,5 @@
 import { XIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react-brand"
+import { Button, Heading } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubCounter } from "@components/hub-counter"
@@ -10,7 +10,6 @@ import { ReviewCommentFilterControls } from "@features/review-comment-filter-con
 import { ReviewCommentRow } from "@features/review-comment-row"
 
 import type { ReviewCommentsSidebarProps } from "./types"
-
 import "./styles.css"
 
 export function ReviewCommentsSidebar({
@@ -40,7 +39,6 @@ export function ReviewCommentsSidebar({
   onSelect,
 }: ReviewCommentsSidebarProps) {
   const emptyLabel = hasThreads ? copy.noMatchesLabel : copy.emptyLabel
-
   const content = (
     <>
       {notice}
@@ -104,7 +102,6 @@ export function ReviewCommentsSidebar({
       </div>
     </>
   )
-
   if (frame)
     return (
       <HubSidebar
@@ -119,12 +116,11 @@ export function ReviewCommentsSidebar({
         {content}
       </HubSidebar>
     )
-
   return (
     <aside className="review-comments-sidebar" aria-label={copy.heading}>
       <header className="review-comments-sidebar__header">
         <span className="review-comments-sidebar__heading">
-          <Heading as="h2" size="6">
+          <Heading as="h2" variant="small">
             {copy.heading}
           </Heading>
           <HubCounter>{totalCount}</HubCounter>

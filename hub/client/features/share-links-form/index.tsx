@@ -1,11 +1,12 @@
 import { LinkIcon } from "@primer/octicons-react"
-import { Button, FormControl, Select, TextInput } from "@primer/react-brand"
+import { Button, FormControl, Select, TextInput } from "@primer/react"
 import { useId, useState } from "react"
 
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { SharePasswordFields } from "@features/share-password-fields"
-import type { ShareLinksFormProps } from "./types"
+import { useNativeRequired } from "@hooks/use-native-required"
 
+import type { ShareLinksFormProps } from "./types"
 import "./styles.css"
 
 export function ShareLinksForm({
@@ -24,6 +25,7 @@ export function ShareLinksForm({
   passwordDraftKey,
 }: ShareLinksFormProps) {
   const labelId = useId()
+  const requiredLabelRef = useNativeRequired<HTMLInputElement>(true)
   const expirationId = useId()
   const versionId = useId()
   const [chosenVersion, setChosenVersion] = useState<number>()
@@ -41,7 +43,6 @@ export function ShareLinksForm({
       </Button>
     </div>
   )
-
   return (
     <div className="share-links-form">
       <form
@@ -54,9 +55,15 @@ export function ShareLinksForm({
         {hiddenFields}
 
         <div className="share-links__form-row">
-          <FormControl id={labelId} required fullWidth className="share-links__field">
+          <FormControl
+            id={labelId}
+            required
+            disabled={fieldsDisabled}
+            className="share-links__field"
+          >
             <FormControl.Label>{data.labelLabel}</FormControl.Label>
             <TextInput
+              ref={requiredLabelRef}
               aria-label={data.labelLabel}
               aria-invalid={Boolean(error)}
               name="share_link[label]"
@@ -64,11 +71,10 @@ export function ShareLinksForm({
               maxLength={data.labelMaximumBytes}
               value={label}
               onChange={onLabelChange}
-              disabled={fieldsDisabled}
-              fullWidth
+              block
             />
             {error ? (
-              <FormControl.Validation validationStatus="error" className="share-links__validation">
+              <FormControl.Validation variant="error" className="share-links__validation">
                 {error}
               </FormControl.Validation>
             ) : null}
@@ -76,16 +82,19 @@ export function ShareLinksForm({
           {error ? <HubVisuallyHidden role="alert">{error}</HubVisuallyHidden> : null}
 
           <div className="share-links__form-options">
-            <FormControl id={versionId} fullWidth className="share-links__field">
+            <FormControl
+              id={versionId}
+              required
+              disabled={fieldsDisabled}
+              className="share-links__field"
+            >
               <FormControl.Label>Version</FormControl.Label>
               <Select
                 aria-label="Version"
                 name="share_link[build_number]"
                 value={versionAvailable ? String(version) : ""}
                 onChange={(event) => setChosenVersion(Number(event.target.value))}
-                disabled={fieldsDisabled}
-                required
-                fullWidth
+                block
               >
                 {!versionAvailable ? (
                   <Select.Option value="" disabled>
@@ -99,7 +108,7 @@ export function ShareLinksForm({
                 ))}
               </Select>
             </FormControl>
-            <FormControl id={expirationId} fullWidth className="share-links__field">
+            <FormControl id={expirationId} disabled={fieldsDisabled} className="share-links__field">
               <FormControl.Label>{data.expirationLabel}</FormControl.Label>
               <Select
                 aria-label={data.expirationLabel}
@@ -112,8 +121,7 @@ export function ShareLinksForm({
                 }
                 value={expiration}
                 onChange={onExpirationChange}
-                disabled={fieldsDisabled}
-                fullWidth
+                block
               >
                 {data.expirationOptions.map((option) => (
                   <Select.Option key={option.value} value={option.value}>

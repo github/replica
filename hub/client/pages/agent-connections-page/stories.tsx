@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { within } from "storybook/test"
 
 import { RepositoryWorkspace } from "@features/repository-workspace"
 import type { RepositoryWorkspaceData } from "@features/repository-workspace/types"
@@ -97,9 +98,11 @@ export const LocalRepository: Story = {
   args: { data: { ...connections, repositoryName: "local/prototype", mcpUrl: null } },
 }
 export const RevokeConfirmation: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Revoke Visual Studio Code access" }))
-    await canvas.findByRole("dialog", { name: "Revoke agent access?" })
+    await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+      name: "Revoke agent access?",
+    })
   },
 }
 export const Revoked: Story = {

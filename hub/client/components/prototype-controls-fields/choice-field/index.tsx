@@ -4,16 +4,16 @@ import {
   FormControl,
   Radio,
   RadioGroup,
+  SegmentedControl,
   Select,
-  Text,
-} from "@primer/react-brand"
+} from "@primer/react"
 
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
-
 import type { Control } from "@utils/prototype-controls/controls.mjs"
-
 import type { ControlFieldResult } from "@utils/prototype-controls-connection/types"
+
 import { useControlDraft } from "../use-control-draft"
+import styles from "../styles.module.css"
 
 type ChoiceControl = Extract<
   Control,
@@ -36,129 +36,129 @@ export function ChoiceField({
   onCommit: (value: unknown) => ControlFieldResult | Promise<ControlFieldResult>
 }) {
   const field = useControlDraft(value, onCommit)
-  const description =
-    [message ? `${id}-unavailable` : undefined, field.error ? `${id}-validation` : undefined]
-      .filter(Boolean)
-      .join(" ") || undefined
-  if (control.type === "boolean" || control.type === "select")
+  if (control.type === "segmented") {
+    const description =
+      [message ? `${id}-caption` : undefined, field.error ? `${id}-validationMessage` : undefined]
+        .filter(Boolean)
+        .join(" ") || undefined
     return (
-      <FormControl
-        id={id}
-        className={
-          control.type === "boolean"
-            ? "controls-field controls-choice-row"
-            : "controls-field controls-field--select"
-        }
-        fullWidth={control.type === "boolean"}
-        validationStatus={field.error ? "error" : undefined}
-      >
-        {control.type === "select" ? (
-          <FormControl.Label className="controls-field-label">{control.label}</FormControl.Label>
-        ) : null}
-        {control.type === "boolean" ? (
-          <Checkbox
-            className="controls-choice-mark"
-            disabled={disabled}
-            aria-describedby={description}
-            checked={field.draft === true}
-            onChange={(event) => field.commit(event.target.checked)}
-          />
-        ) : (
-          <Select
-            className="controls-select-input"
-            disabled={disabled}
-            aria-describedby={description}
-            value={field.draft as string}
-            onChange={(event) => field.commit(event.target.value)}
-          >
-            {control.options.map((option) => (
-              <Select.Option key={option} value={option}>
-                {option}
-              </Select.Option>
-            ))}
-          </Select>
-        )}
-        {control.type === "boolean" ? (
-          <FormControl.Label className="controls-choice-label">{control.label}</FormControl.Label>
-        ) : null}
+      <FormControl id={id} disabled={disabled} className={`controls-field ${styles.field}`}>
+        <FormControl.Label as="span" id={`${id}-label`}>
+          {control.label}
+        </FormControl.Label>
+        <SegmentedControl
+          fullWidth
+          aria-labelledby={`${id}-label`}
+          aria-describedby={description}
+          onChange={(index) => field.commit(control.options[index])}
+        >
+          {control.options.map((option) => (
+            <SegmentedControl.Button
+              key={option}
+              selected={field.draft === option}
+              disabled={disabled}
+              aria-describedby={description}
+            >
+              {option}
+            </SegmentedControl.Button>
+          ))}
+        </SegmentedControl>
         {message ? (
-          <FormControl.Hint>
+          <FormControl.Caption>
             <span role="status">{message}</span>
-          </FormControl.Hint>
+          </FormControl.Caption>
         ) : null}
         {field.error ? (
-          <FormControl.Validation className="controls-field-validation" aria-live="polite">
-            {field.error}
+          <FormControl.Validation variant="error">
+            <span role="status">{field.error}</span>
           </FormControl.Validation>
         ) : null}
       </FormControl>
     )
+  }
+  if (control.type === "select")
+    return (
+      <FormControl id={id} disabled={disabled} className={`controls-field ${styles.field}`}>
+        <FormControl.Label>{control.label}</FormControl.Label>
+        <Select
+          value={field.draft as string}
+          onChange={(event) => field.commit(event.target.value)}
+        >
+          {control.options.map((option) => (
+            <Select.Option key={option} value={option}>
+              {option}
+            </Select.Option>
+          ))}
+        </Select>
+        {message ? (
+          <FormControl.Caption>
+            <span role="status">{message}</span>
+          </FormControl.Caption>
+        ) : null}
+        {field.error ? (
+          <FormControl.Validation variant="error">
+            <span role="status">{field.error}</span>
+          </FormControl.Validation>
+        ) : null}
+      </FormControl>
+    )
+  const boolean = control.type === "boolean"
   const multiple = control.type === "checkboxGroup"
-  const segmented = control.type === "segmented"
-  const Group = multiple ? CheckboxGroup : RadioGroup
-  const Input = multiple ? Checkbox : Radio
+  const Group = multiple || boolean ? CheckboxGroup : RadioGroup
+  const Input = multiple || boolean ? Checkbox : Radio
+  const options = boolean ? [control.label] : control.options
   return (
-    <Group
-      id={id}
-      className="controls-field"
-      aria-disabled={disabled || undefined}
-      aria-describedby={description}
-    >
-      <Group.Label className="controls-choice-group-label">{control.label}</Group.Label>
-      <div className={segmented ? "controls-segments" : "controls-options"}>
-        {control.options.map((option, index) => {
+    <Group id={id} name={id} className={`controls-field ${styles.field}`} disabled={disabled}>
+      <Group.Label visuallyHidden={boolean}>{control.label}</Group.Label>
+      <div className={styles.options}>
+        {options.map((option, index) => {
           const optionId = `${id}-${index}`
-          const checked = multiple
-            ? (field.draft as string[]).includes(option)
-            : field.draft === option
-          const input = (
-            <Input
-              className={
-                multiple
-                  ? "controls-choice-mark"
-                  : "controls-choice-mark controls-choice-mark--radio"
-              }
-              id={optionId}
-              name={id}
-              value={option}
-              checked={checked}
-              disabled={disabled}
-              aria-describedby={description}
-              onChange={(event) => {
-                const values = field.current() as string[]
-                field.commit(
-                  multiple
-                    ? event.target.checked
-                      ? [...values, option]
-                      : values.filter((item) => item !== option)
-                    : option,
-                )
-              }}
-            />
-          )
-          return segmented ? (
-            <label key={option} htmlFor={optionId} className="controls-segment" title={option}>
-              <HubVisuallyHidden>{input}</HubVisuallyHidden>
-              <Text as="span" size="100" weight="medium">
-                {option}
-              </Text>
-            </label>
-          ) : (
-            <FormControl key={option} id={optionId} className="controls-field controls-choice-row">
-              {input}
-              <FormControl.Label className="controls-choice-label">{option}</FormControl.Label>
+          const checked = boolean
+            ? field.draft === true
+            : multiple
+              ? (field.draft as string[]).includes(option)
+              : field.draft === option
+          return (
+            <FormControl key={option} id={optionId}>
+              <Input
+                name={id}
+                value={option}
+                checked={checked}
+                aria-invalid={field.error ? true : undefined}
+                onChange={(event) => {
+                  const values = field.current() as string[]
+                  field.commit(
+                    boolean
+                      ? event.target.checked
+                      : multiple
+                        ? event.target.checked
+                          ? [...values, option]
+                          : values.filter((item) => item !== option)
+                        : option,
+                  )
+                }}
+              />
+              <FormControl.Label>{option}</FormControl.Label>
+              {boolean && (message || field.error) ? (
+                <FormControl.Caption>
+                  {message ? <span role="status">{message}</span> : null}
+                  {field.error ? (
+                    <HubVisuallyHidden role="status">{field.error}</HubVisuallyHidden>
+                  ) : null}
+                </FormControl.Caption>
+              ) : null}
             </FormControl>
           )
         })}
       </div>
-      {message ? (
-        <Text as="span" id={`${id}-unavailable`} size="100" variant="muted" role="status">
-          {message}
-        </Text>
+      {message && !boolean ? (
+        <Group.Caption>
+          <span role="status">{message}</span>
+        </Group.Caption>
       ) : null}
       {field.error ? (
-        <Group.Validation variant="error" role="status">
-          {field.error}
+        <Group.Validation variant="error">
+          <span role="status">{field.error}</span>
         </Group.Validation>
       ) : null}
     </Group>

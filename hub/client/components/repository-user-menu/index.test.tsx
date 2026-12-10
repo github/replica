@@ -38,7 +38,6 @@ describe("RepositoryUserMenu()", () => {
 
     expect(screen.getByText("The Octocat")).toBeVisible()
     const trigger = screen.getByRole("button", { name: data.accountMenuLabel })
-    expect(trigger.className).toContain("Button--size-small")
     fireEvent.click(trigger)
     expect(screen.getByRole("menuitem", { name: data.signOutLabel })).toBeInTheDocument()
   })
@@ -53,7 +52,7 @@ describe("RepositoryUserMenu()", () => {
     expect(screen.getByRole("menuitem", { name: data.signOutLabel })).toBeInTheDocument()
   })
 
-  it("uses a Brand avatar image when the user has one", () => {
+  it("uses the supplied avatar image when the user has one", () => {
     render(
       <RepositoryUserMenu
         {...data}
@@ -64,7 +63,6 @@ describe("RepositoryUserMenu()", () => {
 
     const avatar = screen.getByRole("button", { name: data.accountMenuLabel }).querySelector("img")
     expect(avatar).toHaveAttribute("src", "/avatar.png")
-    expect(avatar?.closest(".hub-user-avatar--20")).toBeInTheDocument()
   })
 
   it.each(["Enter", " "])("submits sign-out once with %s", (key) => {

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
+import { within } from "storybook/test"
 
 import { copy as canvasCopy } from "@utils/prototype-canvas/en"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
@@ -15,7 +16,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "The icon trigger and small menu use Primer Brand ActionMenu; unavailable and blocked states retain their disabled labels.",
+          "The icon trigger and small menu use default Primer React controls; unavailable and blocked states retain their disabled labels.",
       },
     },
   },
@@ -58,9 +59,11 @@ export const Selecting: Story = {
 }
 
 export const MenuOpen: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
-    await canvas.findByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel })
+    await within(canvasElement.ownerDocument.body).findByRole("menuitem", {
+      name: reviewCommentsCopy.commentMenuLabel,
+    })
   },
 }
 
@@ -80,9 +83,11 @@ export const CanvasVisibilityMenu: Story = {
     }
     return <CanvasControl />
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
-    await canvas.findByRole("menuitem", { name: canvasCopy.hideComments })
+    await within(canvasElement.ownerDocument.body).findByRole("menuitem", {
+      name: canvasCopy.hideComments,
+    })
   },
 }
 
@@ -93,11 +98,12 @@ export const CanvasVisibilityWithoutCreation: Story = {
 
 export const CanvasCommentsHidden: Story = {
   ...CanvasVisibilityMenu,
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body)
     const trigger = canvas.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel })
     await userEvent.click(trigger)
-    await userEvent.click(await canvas.findByRole("menuitem", { name: canvasCopy.hideComments }))
+    await userEvent.click(await page.findByRole("menuitem", { name: canvasCopy.hideComments }))
     await userEvent.click(trigger)
-    await canvas.findByRole("menuitem", { name: canvasCopy.showComments })
+    await page.findByRole("menuitem", { name: canvasCopy.showComments })
   },
 }

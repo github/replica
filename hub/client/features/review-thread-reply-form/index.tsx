@@ -1,5 +1,5 @@
 import { ArrowUpRightIcon } from "@primer/octicons-react"
-import { Tooltip } from "@primer/react-brand"
+import { IconButton } from "@primer/react"
 import { useLayoutEffect, useRef } from "react"
 
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
@@ -10,7 +10,6 @@ import { isSubmitShortcut } from "@utils/is-submit-shortcut"
 import { useReviewError } from "@hooks/use-review-error"
 
 import type { ReviewThreadReplyFormProps } from "./types"
-
 import "./styles.css"
 
 /** Shows one reply composer or the thread state that prevents new replies. */
@@ -45,7 +44,6 @@ export function ReviewThreadReplyForm({
   const submitTooltip = isMacPlatform()
     ? copy.replySubmitTooltipMacLabel
     : copy.replySubmitTooltipOtherLabel
-
   useLayoutEffect(() => {
     if (!inputRef.current) return
     inputRef.current.style.height = "auto"
@@ -53,7 +51,6 @@ export function ReviewThreadReplyForm({
       ? `${Math.min(inputRef.current.scrollHeight, 120)}px`
       : "2.5rem"
   }, [replyDraft])
-
   if (confirmingDiscard) {
     return (
       <ReviewConfirmationPanel
@@ -67,11 +64,9 @@ export function ReviewThreadReplyForm({
       />
     )
   }
-
   if (blockedLabel) {
     return <span className="review-thread-reply-form__blocked">{blockedLabel}</span>
   }
-
   return (
     <form
       className="review-thread-reply-form"
@@ -93,23 +88,23 @@ export function ReviewThreadReplyForm({
             if (!canSubmit || !isSubmitShortcut(event.nativeEvent, { allowPlainEnter: true })) {
               return
             }
-
             event.preventDefault()
             event.currentTarget.form?.requestSubmit()
           }}
         />
 
-        <Tooltip text={submitTooltip} type="description">
-          <button
-            type="submit"
-            className="review-thread-reply-form__submit"
-            disabled={!canSubmit}
-            aria-label={copy.replySubmitLabel}
-            aria-busy={replying}
-          >
-            <ArrowUpRightIcon size={16} />
-          </button>
-        </Tooltip>
+        <IconButton
+          type="submit"
+          className="review-thread-reply-form__submit"
+          disabled={!canSubmit}
+          aria-label={copy.replySubmitLabel}
+          description={submitTooltip}
+          title={!canSubmit ? submitTooltip : undefined}
+          aria-busy={replying}
+          icon={ArrowUpRightIcon}
+          variant="primary"
+          size="small"
+        />
       </div>
 
       {showLengthError ? (

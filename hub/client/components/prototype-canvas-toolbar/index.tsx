@@ -8,10 +8,9 @@ import {
   SyncIcon,
   UploadIcon,
 } from "@primer/octicons-react"
-import { ActionMenu, Button, Tooltip } from "@primer/react-brand"
+import { ActionMenu, Button, Tooltip, ActionList, IconButton } from "@primer/react"
 import type { Ref, RefObject } from "react"
 
-import { ControlsToggle } from "../prototype-controls-toggle"
 import { HubIconButton } from "@components/hub-icon-button"
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import { copy } from "@utils/prototype-canvas/en"
@@ -19,6 +18,7 @@ import { publicationCopy } from "@utils/resolve-prototype-publication/en"
 import type { Publication } from "@utils/resolve-prototype-publication"
 import type { CanvasConfig, PrototypeState, PublishState } from "@utils/prototype-canvas/types"
 
+import { ControlsToggle } from "../prototype-controls-toggle"
 import "./styles.css"
 
 type Props = {
@@ -45,9 +45,10 @@ type Props = {
   shareButtonRef?: RefObject<HTMLButtonElement | null>
   onImproveContext?: () => void
   improvingContext?: boolean
-  feedbackMessage?: { message: string }
+  feedbackMessage?: {
+    message: string
+  }
 }
-
 export function Toolbar({
   toolbarRef,
   improvementControlsRef,
@@ -110,32 +111,31 @@ export function Toolbar({
     !publishBusy && (publication ? publication.kind === "ready" : status.state === "published")
   const publishButton = (
     <Button
-      type="button"
       ref={publishButtonRef}
+      type="button"
       className="canvas-publish-button"
-      variant="secondary"
       size="small"
       leadingVisual={publishBusy ? <SyncIcon size={16} /> : publishIcon(status.state)}
       disabled={publishDisabled && !published}
       aria-busy={publishBusy}
       title={published ? undefined : publication?.detail || status.detail}
       onClick={publishDisabled || published ? undefined : onPublish}
+      variant="default"
     >
       {publication?.label || copy.publishLabels[status.state]}
     </Button>
   )
-
   return (
     <header ref={toolbarRef} className="canvas-toolbar">
       <Button
         type="button"
         className="canvas-title"
         ref={titleButtonRef}
-        variant="subtle"
         size="small"
         title={title}
         disabled={!state}
         onClick={onBuildDetails}
+        variant="invisible"
       >
         {displayName}
       </Button>
@@ -158,13 +158,13 @@ export function Toolbar({
           type="button"
           ref={hubButtonRef}
           size="small"
-          variant="secondary"
           className="canvas-toolbar-compact-button"
           leadingVisual={hubDisconnected ? <PlugIcon size={16} /> : <ServerIcon size={16} />}
           aria-label={hubDisconnected ? copy.hubConnect : copy.hubButton}
           title={hubDisconnected ? copy.hubConnect : copy.hubButton}
           aria-expanded={hubOpen}
           onClick={onHub}
+          variant="default"
         >
           <span className="canvas-toolbar-button-label">
             {hubDisconnected ? copy.hubConnect : copy.hubButton}
@@ -173,11 +173,7 @@ export function Toolbar({
       ) : null}
       <div className="canvas-publish-share" role="group" aria-label={shareCopy.group}>
         {published ? (
-          <Tooltip
-            ref={publishButtonRef}
-            text={publicationCopy.alreadyPublished}
-            type="description"
-          >
+          <Tooltip text={publicationCopy.alreadyPublished} type="description">
             {publishButton}
           </Tooltip>
         ) : (
@@ -195,31 +191,24 @@ export function Toolbar({
         ) : null}
       </div>
       {onImproveContext ? (
-        <ActionMenu
-          size="small"
-          selectionVariant="none"
-          menuAlignment="end"
-          disabled={improvingContext}
-        >
-          <ActionMenu.IconButton
-            icon={KebabHorizontalIcon}
-            variant="secondary"
-            aria-label={copy.moreActions}
-            aria-busy={improvingContext}
-          />
-          <ActionMenu.Overlay aria-label={copy.moreActions}>
-            <ActionMenu.Item
-              leadingVisual={<SparkleIcon size={16} />}
-              onClick={onImproveContext}
-              onKeyDown={(event) => {
-                if (event.key === " " || event.key === "Enter") {
-                  event.preventDefault()
-                  event.currentTarget.click()
-                }
-              }}
-            >
-              {copy.improveContext}
-            </ActionMenu.Item>
+        <ActionMenu>
+          <ActionMenu.Anchor>
+            <IconButton
+              icon={KebabHorizontalIcon}
+              aria-label={copy.moreActions}
+              aria-busy={improvingContext}
+              variant="default"
+              disabled={improvingContext}
+              size="small"
+            />
+          </ActionMenu.Anchor>
+          <ActionMenu.Overlay aria-label={copy.moreActions} align="end">
+            <ActionList>
+              <ActionList.Item onSelect={onImproveContext}>
+                <ActionList.LeadingVisual>{<SparkleIcon size={16} />}</ActionList.LeadingVisual>
+                {copy.improveContext}
+              </ActionList.Item>
+            </ActionList>
           </ActionMenu.Overlay>
         </ActionMenu>
       ) : null}
@@ -236,7 +225,6 @@ export function Toolbar({
     </header>
   )
 }
-
 function publishIcon(state: PublishState) {
   if (state === "published") return <CheckCircleIcon size={16} />
   if (state === "failed" || state === "in_progress" || state === "requested")

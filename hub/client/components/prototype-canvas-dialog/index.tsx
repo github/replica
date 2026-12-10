@@ -1,18 +1,11 @@
 import { XIcon } from "@primer/octicons-react"
-import { Heading } from "@primer/react-brand"
-import {
-  useCallback,
-  useContext,
-  useId,
-  useLayoutEffect,
-  useRef,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { Dialog, PortalContext, registerPortalRoot } from "@primer/react"
+import { useCallback, useContext, useId, useMemo, type ReactNode, type RefObject } from "react"
+
 import { HubIconButton } from "@components/hub-icon-button"
 import { ReviewErrorContext } from "@hooks/use-review-error/context"
 
-import "./styles.css"
+import styles from "./styles.module.css"
 
 export function CanvasDialog({
   title,
@@ -20,6 +13,7 @@ export function CanvasDialog({
   closeDisabled = false,
   onClose,
   returnFocusRef,
+  initialFocusRef,
   descriptionId,
   className,
   children,
@@ -29,74 +23,72 @@ export function CanvasDialog({
   closeDisabled?: boolean
   onClose: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
+  initialFocusRef?: RefObject<HTMLElement | null>
   descriptionId?: string
   className?: string
   children: ReactNode
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
   const feedback = useContext(ReviewErrorContext)
+  const portalContainerName = useId()
+  const portalContext = useMemo(() => ({ portalContainerName }), [portalContainerName])
+  const registerPortals = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return
+      registerPortalRoot(element, portalContainerName)
+      return () => registerPortalRoot(document.body, portalContainerName)
+    },
+    [portalContainerName],
+  )
   const registerDialog = feedback?.registerDialog
   const attachDialog = useCallback(
-    (dialog: HTMLDialogElement | null) => {
-      dialogRef.current = dialog
-      // Keep canvas notifications in the modal's top layer, outside its content.
-      if (dialog) return registerDialog?.(dialog)
+    (dialog: HTMLDivElement | null) => {
+      if (!dialog) return
+      // Primer generates a subtitle ID but does not expose a caller-supplied description ID.
+      if (descriptionId) dialog.setAttribute("aria-describedby", descriptionId)
+      else dialog.removeAttribute("aria-describedby")
+      return registerDialog?.(dialog)
     },
-    [registerDialog],
+    [descriptionId, registerDialog],
   )
 
-  // Open the dialog before child effects try to focus its controls.
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current
-    const returnFocus =
-      returnFocusRef?.current ??
-      (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-    dialog?.showModal()
-    return () => {
-      dialog?.close()
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- The caller can replace a deleted opener with a live fallback.
-      const target = returnFocusRef?.current ?? returnFocus
-      target?.focus()
-    }
-  }, [returnFocusRef])
-
   return (
-    <dialog
+    <Dialog
       ref={attachDialog}
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
-      className={className ? `canvas-dialog ${className}` : "canvas-dialog"}
-      onCancel={(event) => {
-        event.preventDefault()
+      title={title}
+      width="large"
+      returnFocusRef={returnFocusRef}
+      initialFocusRef={initialFocusRef}
+      onClose={() => {
         if (!closeDisabled) onClose()
       }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return
-        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
-        if (
-          event.clientX < left ||
-          event.clientX > right ||
-          event.clientY < top ||
-          event.clientY > bottom
-        )
-          if (!closeDisabled) onClose()
-      }}
+      className={`canvas-dialog${className ? ` ${className}` : ""}`}
+      renderBody={({ children }) => (
+        <Dialog.Body>
+          <PortalContext value={portalContext}>
+            <div ref={registerPortals} className={styles.portals} />
+            {children}
+          </PortalContext>
+        </Dialog.Body>
+      )}
+      renderHeader={({ dialogLabelId }) => (
+        <Dialog.Header>
+          <div className={styles.header}>
+            <Dialog.Title id={dialogLabelId}>{title}</Dialog.Title>
+            <HubIconButton
+              variant="invisible"
+              size="small"
+              icon={XIcon}
+              aria-label={closeLabel}
+              disabled={closeDisabled}
+              onClick={() => {
+                if (!closeDisabled) onClose()
+              }}
+            />
+          </div>
+        </Dialog.Header>
+      )}
     >
-      <header className="canvas-dialog-header">
-        <Heading as="h2" size="5" id={titleId}>
-          {title}
-        </Heading>
-        <HubIconButton
-          variant="default"
-          size="small"
-          icon={XIcon}
-          aria-label={closeLabel}
-          disabled={closeDisabled}
-          onClick={onClose}
-        />
-      </header>
       {children}
-    </dialog>
+    </Dialog>
   )
 }

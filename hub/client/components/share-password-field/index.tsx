@@ -1,11 +1,12 @@
 import { CopyIcon, EyeClosedIcon, EyeIcon, SyncIcon } from "@primer/octicons-react"
-import { FormControl, TextInput } from "@primer/react-brand"
+import { FormControl, TextInput } from "@primer/react"
 import { useId, useState } from "react"
+
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import { HubIconButton } from "../hub-icon-button"
 import { HubVisuallyHidden } from "../hub-visually-hidden"
 import type { SharePasswordFieldProps } from "./types"
-
 import "./styles.css"
 
 /** A password input prefilled with a generated password that can be copied, shown or replaced. */
@@ -19,6 +20,7 @@ export function SharePasswordField({
   onValueChange,
 }: SharePasswordFieldProps) {
   const id = useId()
+  const requiredInputRef = useNativeRequired<HTMLInputElement>(required)
   const [value, setValue] = useState(generate)
   const [visible, setVisible] = useState(true)
   const [copyResult, setCopyResult] = useState<{
@@ -26,12 +28,10 @@ export function SharePasswordField({
     status: "copied" | "failed"
   } | null>(null)
   const status = copyResult?.value === value ? copyResult.status : null
-
   function change(next: string) {
     setValue(next)
     onValueChange?.(next)
   }
-
   async function copy() {
     try {
       await navigator.clipboard.writeText(value)
@@ -40,13 +40,13 @@ export function SharePasswordField({
       setCopyResult({ value, status: "failed" })
     }
   }
-
   return (
-    <FormControl id={id} required={required} fullWidth className="share-password-field">
+    <FormControl id={id} required={required} disabled={disabled} className="share-password-field">
       <FormControl.Label>{labels.label}</FormControl.Label>
       <div className="share-password-field__control">
         {/* FormControl links only direct children, so this input links its label and hint itself. */}
         <TextInput
+          ref={requiredInputRef}
           id={id}
           required={required}
           aria-describedby={`${id}-hint`}
@@ -59,7 +59,7 @@ export function SharePasswordField({
           minLength={minLength}
           maxLength={256}
           disabled={disabled}
-          fullWidth
+          block
           className="share-password-field__input"
         />
         <HubIconButton
@@ -84,7 +84,7 @@ export function SharePasswordField({
           onClick={() => change(generate())}
         />
       </div>
-      <FormControl.Hint>{labels.hint}</FormControl.Hint>
+      <FormControl.Caption id={`${id}-hint`}>{labels.hint}</FormControl.Caption>
       <HubVisuallyHidden aria-live="polite" aria-atomic="true">
         {status === "copied" ? labels.copied : ""}
       </HubVisuallyHidden>

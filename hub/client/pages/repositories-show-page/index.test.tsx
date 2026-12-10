@@ -214,7 +214,6 @@ describe("RepositoriesShowPage()", () => {
     rerender(<RepositoriesShowPage data={localPageData} managingPrototypes />)
     const pendingManagePrototypes = screen.getByRole("link", { name: "Edit prototype listings" })
     expect(pendingManagePrototypes).toHaveAttribute("aria-busy", "true")
-    expect(pendingManagePrototypes.querySelector(".hub-spinner")).toBeInTheDocument()
 
     rerender(<RepositoriesShowPage data={localPageData} />)
     const settledManagePrototypes = screen.getByRole("link", { name: "Edit prototype listings" })

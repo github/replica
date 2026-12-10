@@ -1,9 +1,8 @@
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 
 import type { ReviewConfirmationPanelProps } from "./types"
-
 import "./styles.css"
 
 /** Presents a consistent confirmation before discarding review content. */
@@ -35,7 +34,7 @@ export function ReviewConfirmationPanel({
     <Button
       type="button"
       size="small"
-      variant={condensed ? "secondary" : "primary"}
+      variant={condensed ? "default" : "danger"}
       className={condensed ? undefined : "review-confirmation-panel__danger"}
       disabled={loading}
       aria-busy={loading}
@@ -44,12 +43,9 @@ export function ReviewConfirmationPanel({
       {confirmLabel}
     </Button>
   )
-
   return (
     <div
-      className={`review-confirmation-panel${
-        compact || condensed ? " review-confirmation-panel--compact" : ""
-      }${condensed ? " review-confirmation-panel--condensed" : ""}`}
+      className={`review-confirmation-panel${compact || condensed ? " review-confirmation-panel--compact" : ""}${condensed ? " review-confirmation-panel--condensed" : ""}`}
       role="alert"
     >
       <div className="review-confirmation-panel__copy">

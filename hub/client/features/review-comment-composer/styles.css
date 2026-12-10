@@ -35,17 +35,10 @@
 
 .review-comment-composer__header h2 {
   margin: 0;
-  font-size: var(--brand-text-size-100);
-  font-weight: 600;
 }
 
 .review-comment-composer__actions {
   justify-content: flex-end;
-}
-
-.review-comment-composer textarea {
-  font-size: var(--brand-text-size-100);
-  line-height: var(--brand-text-lineHeight-100);
 }
 
 .review-comment-composer__error {

@@ -1,0 +1,5 @@
+.counters {
+  display: flex;
+  gap: var(--base-size-16);
+  align-items: center;
+}

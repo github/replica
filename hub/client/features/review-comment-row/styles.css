@@ -3,11 +3,11 @@
   padding: var(--hub-space-8) var(--hub-space-12);
   margin-inline-start: var(--hub-space-12);
   border: 0;
-  border-radius: var(--brand-borderRadius-medium);
+  border-radius: var(--borderRadius-medium);
   position: relative;
   isolation: isolate;
-  font-size: var(--brand-text-size-100);
-  line-height: var(--brand-text-lineHeight-100);
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-comment-row::before {
@@ -22,7 +22,7 @@
 
 .review-comment-row:hover::before,
 .review-comment-row--selected::before {
-  background: var(--brand-color-border-muted);
+  background: var(--bgColor-muted);
 }
 
 .review-comment-row__button {
@@ -45,7 +45,7 @@
   position: absolute;
   inset-block: 0;
   inset-inline: calc(-1 * var(--hub-space-16) - var(--hub-space-4)) calc(-1 * var(--hub-space-4));
-  border-radius: var(--brand-borderRadius-medium);
+  border-radius: var(--borderRadius-medium);
 }
 
 .review-comment-row__button:focus-visible {
