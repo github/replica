@@ -1,9 +1,7 @@
 import { CheckIcon, CopyIcon } from "@primer/octicons-react"
-import { Button, ButtonGroup } from "@primer/react"
+import { Button, ButtonGroup, IconButton, VisuallyHidden } from "@primer/react"
 import { useEffect, useRef, useState } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 
@@ -44,7 +42,7 @@ export function HubApproval({ pairing }: { pairing: NonNullable<HubStatus["pairi
         >
           {copy.connectToHub}
         </Button>
-        <HubIconButton
+        <IconButton
           icon={copyStatus === "copied" ? CheckIcon : CopyIcon}
           size="medium"
           className="hub-connection-approval-copy"
@@ -52,9 +50,9 @@ export function HubApproval({ pairing }: { pairing: NonNullable<HubStatus["pairi
           onClick={() => void copyApprovalLink()}
         />
       </ButtonGroup>
-      <HubVisuallyHidden role="status">
+      <VisuallyHidden role="status">
         {copyStatus === "copied" ? copy.approvalLinkCopied : ""}
-      </HubVisuallyHidden>
+      </VisuallyHidden>
       {copyStatus === "failed" ? <p role="alert">{copy.approvalCopyFailed}</p> : null}
     </section>
   )

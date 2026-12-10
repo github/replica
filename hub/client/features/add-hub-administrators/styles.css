@@ -1,18 +1,3 @@
-.add-hub-administrators {
-  width: min(100% - 2rem, 36rem);
-  max-height: calc(100dvh - 2rem);
-  padding: 1.5rem;
-  overflow: hidden;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-default);
-}
-
-.add-hub-administrators::backdrop {
-  background: rgb(0 0 0 / 60%);
-}
-
 .add-hub-administrators__content > *,
 .add-hub-administrators form > * {
   margin: 0;

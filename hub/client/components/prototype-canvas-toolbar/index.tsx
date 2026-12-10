@@ -11,7 +11,6 @@ import {
 import { ActionMenu, Button, ButtonGroup, Tooltip, ActionList, IconButton } from "@primer/react"
 import type { Ref, RefObject } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import { copy } from "@utils/prototype-canvas/en"
 import { publicationCopy } from "@utils/resolve-prototype-publication/en"
@@ -180,7 +179,7 @@ export function Toolbar({
           publishButton
         )}
         {onShare ? (
-          <HubIconButton
+          <IconButton
             ref={shareButtonRef}
             icon={LinkIcon}
             size="small"

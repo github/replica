@@ -1,4 +1,4 @@
-import { Button, FormControl, TextInput } from "@primer/react-brand"
+import { Button, FormControl, TextInput } from "@primer/react"
 import { useState } from "react"
 import type { SubmitEvent } from "react"
 
@@ -31,11 +31,11 @@ export function GithubAppBootstrapForm({ error, pending, onSubmit }: Props) {
           autoComplete="current-password"
           value={secret}
           onChange={(event) => setSecret(event.target.value)}
-          fullWidth
+          block
         />
-        <FormControl.Hint>
+        <FormControl.Caption>
           Use the HUB_BOOTSTRAP_SECRET value from this Hub&apos;s host configuration.
-        </FormControl.Hint>
+        </FormControl.Caption>
       </FormControl>
       <Button type="submit" variant="primary" disabled={pending || !secret} block>
         {pending ? "Checking…" : "Continue"}

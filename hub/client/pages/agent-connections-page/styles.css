@@ -28,14 +28,15 @@
   gap: 0.75rem;
 }
 
+.agent-connections__intro,
 .agent-connections__section > p,
 .agent-connections__approval > p {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .agent-connections__section {
   padding-block: 1.25rem;
-  border-top: 1px solid var(--hub-border-default);
+  border-top: 1px solid var(--borderColor-default);
 }
 
 .agent-connections__list {
@@ -52,8 +53,8 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
 }
 
 .agent-connections__item > div {
@@ -62,7 +63,7 @@
 }
 
 .agent-connections__item span {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.875rem;
 }
 
@@ -70,9 +71,9 @@
   max-width: 36rem;
   margin: 10vh auto;
   padding: 1.5rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
 }
 
 .agent-connections__actions {

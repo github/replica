@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 
 import { inboxActivities } from "@/storybook/fixtures/inbox-activity"
 import { signedInRepository, signedInWorkspace } from "@/storybook/fixtures/signed-in-workspace"

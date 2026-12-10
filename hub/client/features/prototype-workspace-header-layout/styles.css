@@ -37,7 +37,7 @@
   flex-wrap: wrap;
 }
 
-.review-shell__name .hub-icon-button {
+.review-shell__name [data-component="IconButton"] {
   flex: none;
 }
 

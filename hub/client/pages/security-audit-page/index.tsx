@@ -1,5 +1,5 @@
 import { CheckIcon } from "@primer/octicons-react"
-import { ActionMenu, Button, Text } from "@primer/react-brand"
+import { ActionList, ActionMenu, Button, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubContentPageHeader } from "@components/hub-content-page-header"
@@ -17,33 +17,33 @@ export function SecurityAuditPage({ data }: { data: SecurityAuditPageData }) {
       <HubContentPageHeader headingAs="h1" title={data.heading} description={data.description} />
       <div className="security-audit-page__scope">
         <Text as="span">{data.scopeLabel}</Text>
-        <ActionMenu size="small" selectionVariant="none" menuAlignment="start">
-          <ActionMenu.Button aria-label={data.scopeLabel} variant="subtle" size="small">
+        <ActionMenu>
+          <ActionMenu.Button aria-label={data.scopeLabel} size="small">
             {data.scopes.find((scope) => scope.id === data.selectedScopeId)?.label}
           </ActionMenu.Button>
-          <ActionMenu.Overlay aria-label={data.scopeLabel}>
-            {data.scopes.map((scope) => (
-              <ActionMenu.Item
-                as="a"
-                key={scope.id}
-                href={scope.path}
-                aria-current={scope.id === data.selectedScopeId ? "page" : undefined}
-                leadingVisual={
-                  scope.id === data.selectedScopeId ? <CheckIcon size={16} /> : undefined
-                }
-                onKeyDown={(event) => {
-                  if (
-                    event.key === " " ||
-                    (event.key === "Enter" && event.target === event.currentTarget)
-                  ) {
-                    event.preventDefault()
-                    event.currentTarget.querySelector("a")?.click()
-                  }
-                }}
-              >
-                {scope.label}
-              </ActionMenu.Item>
-            ))}
+          <ActionMenu.Overlay align="start" width="medium">
+            <ActionList>
+              <ActionList.Group>
+                {data.scopes.map((scope) => {
+                  const selected = scope.id === data.selectedScopeId
+                  return (
+                    <ActionList.LinkItem
+                      key={scope.id}
+                      href={scope.path}
+                      aria-current={selected ? "page" : undefined}
+                      active={selected}
+                    >
+                      {selected ? (
+                        <ActionList.LeadingVisual>
+                          <CheckIcon size={16} />
+                        </ActionList.LeadingVisual>
+                      ) : null}
+                      {scope.label}
+                    </ActionList.LinkItem>
+                  )
+                })}
+              </ActionList.Group>
+            </ActionList>
           </ActionMenu.Overlay>
         </ActionMenu>
       </div>
@@ -54,13 +54,13 @@ export function SecurityAuditPage({ data }: { data: SecurityAuditPageData }) {
       <Text as="p">{data.retention}</Text>
       {!data.workspace && !data.administrationWorkspace ? (
         <div className="security-audit-page__actions">
-          <Button as="a" href={data.repositoriesPath} variant="secondary">
+          <Button as="a" href={data.repositoriesPath} variant="default">
             {data.repositoriesLabel}
           </Button>
           <form action={data.signOutPath} method="post">
             <input type="hidden" name="_method" value="delete" />
 
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="default">
               {data.signOutLabel}
             </Button>
           </form>
@@ -118,7 +118,7 @@ export function SecurityAuditPage({ data }: { data: SecurityAuditPageData }) {
         <Text as="p">{data.emptyLabel}</Text>
       )}
       {data.nextPath ? (
-        <Button as="a" href={data.nextPath} variant="secondary">
+        <Button as="a" href={data.nextPath} variant="default">
           {data.nextLabel}
         </Button>
       ) : null}

@@ -10,56 +10,14 @@
 
 .hub-settings-layout__navigation {
   display: flex;
-  padding: 1.5rem 1rem;
+  padding: var(--base-size-24) var(--base-size-16);
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--base-size-8);
 }
 
 .hub-settings-layout__title {
   margin: 0;
-  padding: 0 0.75rem;
-}
-
-.hub-settings-layout__group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.hub-settings-layout__group-label {
-  padding: 0 0.75rem;
-  color: var(--hub-fg-muted);
-  font-size: var(--brand-text-size-100);
-  font-weight: var(--brand-text-weight-semibold);
-  line-height: 2;
-}
-
-.hub-settings-layout__list {
-  display: flex;
-  margin: 0;
-  padding: 0;
-  flex-direction: column;
-  gap: var(--base-size-2);
-  list-style: none;
-}
-
-.hub-settings-layout__item {
-  position: relative;
-}
-
-.hub-settings-layout__item .repository-navigation-item__label {
-  width: auto;
-  padding-right: 2rem;
-  flex: 1 1 auto;
-}
-
-.hub-settings-layout__page-hint {
-  position: absolute;
-  top: 50%;
-  right: 0.75rem;
-  color: var(--hub-fg-muted);
-  pointer-events: none;
-  transform: translateY(-50%);
+  padding: 0 var(--base-size-8);
 }
 
 .hub-settings-layout__content {
@@ -68,22 +26,10 @@
 
 .hub-settings-layout__back {
   display: inline-flex;
-  margin: 1rem 1.5rem 0;
+  margin: var(--base-size-16) var(--base-size-24) 0;
   align-items: center;
-  gap: 0.5rem;
-  color: var(--hub-fg-link);
-  font-size: var(--brand-text-size-100);
-  text-decoration: none;
-}
-
-.hub-settings-layout__back:hover {
-  text-decoration: underline;
-}
-
-.hub-settings-layout__back:focus-visible {
-  outline: var(--brand-borderWidth-thick) solid var(--brand-color-focus);
-  outline-offset: var(--base-size-2);
-  border-radius: var(--hub-radius-small);
+  gap: var(--base-size-8);
+  font-size: var(--text-body-size-medium);
 }
 
 .hub-settings-layout[data-view="list"] .hub-settings-layout__content,
@@ -93,9 +39,9 @@
 
 @media (min-width: 64rem) {
   .hub-settings-layout {
-    padding-inline: 1.5rem;
+    padding-inline: var(--base-size-24);
     grid-template-columns: 16rem minmax(0, 1fr);
-    gap: 1.5rem;
+    gap: var(--base-size-24);
   }
 
   .hub-settings-layout__navigation {

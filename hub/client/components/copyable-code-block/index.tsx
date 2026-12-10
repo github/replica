@@ -1,9 +1,7 @@
 import { CopyIcon } from "@primer/octicons-react"
 import { useState } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
-
+import { IconButton, VisuallyHidden } from "@primer/react"
 import "./styles.css"
 
 type Props = {
@@ -38,19 +36,20 @@ export function CopyableCodeBlock({
         <code>{code}</code>
       </pre>
 
-      <HubIconButton
+      <IconButton
         icon={CopyIcon}
         aria-label={`${status === "copied" ? copiedLabel : copyLabel}: ${label}`}
         title={status === "copied" ? copiedLabel : copyLabel}
+        unsafeDisableTooltip
         variant="invisible"
         size="small"
         className="copyable-code-block__button"
         onClick={() => void copy()}
       />
 
-      <HubVisuallyHidden aria-live="polite" aria-atomic="true">
+      <VisuallyHidden aria-live="polite" aria-atomic="true">
         {status === "copied" ? copiedLabel : ""}
-      </HubVisuallyHidden>
+      </VisuallyHidden>
 
       {status === "failed" ? (
         <span role="alert" className="copyable-code-block__error">

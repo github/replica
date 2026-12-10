@@ -210,7 +210,7 @@ describe("App()", () => {
       },
     )
     expect(closeHub).toHaveFocus()
-    expect(closeHub).toHaveClass("hub-sidebar__close", "hub-icon-button--invisible")
+    expect(closeHub).toHaveClass("hub-sidebar__close")
     fireEvent.keyDown(document, { key: "Escape" })
     expect(screen.queryByRole("complementary", { name: "Hub" })).not.toBeInTheDocument()
     expect(hubButton).toHaveFocus()

@@ -1,8 +1,7 @@
 import { LinkIcon } from "@primer/octicons-react"
-import { Button, FormControl, Select, TextInput } from "@primer/react"
+import { Button, FormControl, Select, TextInput, VisuallyHidden } from "@primer/react"
 import { useId, useState } from "react"
 
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { SharePasswordFields } from "@features/share-password-fields"
 import { useNativeRequired } from "@hooks/use-native-required"
 
@@ -79,7 +78,7 @@ export function ShareLinksForm({
               </FormControl.Validation>
             ) : null}
           </FormControl>
-          {error ? <HubVisuallyHidden role="alert">{error}</HubVisuallyHidden> : null}
+          {error ? <VisuallyHidden role="alert">{error}</VisuallyHidden> : null}
 
           <div className="share-links__form-options">
             <FormControl

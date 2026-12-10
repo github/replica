@@ -42,42 +42,11 @@
 }
 
 .learning-activity__metric-switch {
-  display: grid;
   grid-area: measures;
   align-self: center;
-  gap: 0.25rem;
   min-width: 11rem;
   translate: 0 calc((var(--calendar-month-height) + var(--calendar-gap)) / 2);
 }
-
-.learning-activity__metric-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2rem;
-  padding: 0.375rem 0.75rem;
-  border: 0;
-  border-radius: var(--hub-radius-medium);
-  background: transparent;
-  color: var(--hub-fg-muted);
-  cursor: pointer;
-  font-size: 0.8125rem;
-  white-space: nowrap;
-  justify-content: flex-start;
-  text-align: start;
-}
-
-.learning-activity__metric-button:hover {
-  background: var(--hub-canvas-subtle);
-  color: var(--hub-fg-default);
-}
-
-.learning-activity__metric-button[aria-pressed="true"] {
-  background: var(--hub-primary-bg);
-  color: var(--hub-primary-fg);
-}
-
-.learning-activity__metric-button:focus-visible,
 .learning-activity__day:focus-visible {
   outline: 2px solid var(--hub-focus);
   outline-offset: 2px;
@@ -253,15 +222,6 @@
   }
 
   .learning-activity__metric-switch {
-    display: flex;
-    flex-wrap: wrap;
-    min-width: 0;
     translate: none;
-  }
-
-  .learning-activity__metric-button {
-    flex: 1;
-    justify-content: center;
-    white-space: normal;
   }
 }

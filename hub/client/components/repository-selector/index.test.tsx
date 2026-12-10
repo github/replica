@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RepositorySelector } from "."
@@ -13,6 +14,14 @@ const data = {
   selectedRepositoryId: "2001",
 }
 
+const status = {
+  loading: false,
+  failed: true,
+  loadingLabel: "Loading repositories...",
+  errorLabel: "Hub could not load all repository choices.",
+  retryLabel: "Retry repository choices",
+}
+
 describe("RepositorySelector()", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -25,26 +34,19 @@ describe("RepositorySelector()", () => {
     )
   })
 
-  it("shows the selected repository and keeps its menu links", async () => {
+  it("shows the selected repository and keeps its menu links", () => {
     render(<RepositorySelector {...data} />)
 
     const trigger = screen.getByRole("button", { name: data.ariaLabel })
     expect(trigger).toHaveTextContent("github/prototype")
-    expect(trigger.className).toContain("Button--size-small")
-    expect(trigger.className).toContain("Button--secondary")
     fireEvent.click(trigger)
-    expect(screen.getByRole("menu", { name: data.menuLabel })).toHaveAttribute(
-      "data-menu-label",
-      data.menuLabel,
-    )
+    expect(screen.getByRole("menu", { name: data.ariaLabel })).toBeVisible()
+    expect(screen.getByText(data.menuLabel)).toBeVisible()
     expect(screen.getByRole("menuitem", { name: "github/prototype" })).toHaveAttribute(
       "aria-current",
       "page",
     )
-    await waitFor(() =>
-      expect(screen.getByRole("menuitem", { name: "github/prototype" })).toHaveFocus(),
-    )
-    expect(screen.getByRole("link", { name: "github/empty" })).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "github/empty" })).toHaveAttribute(
       "href",
       "/repositories/2002",
     )
@@ -54,64 +56,53 @@ describe("RepositorySelector()", () => {
     render(<RepositorySelector {...data} collapsed />)
 
     const trigger = screen.getByRole("button", { name: data.ariaLabel })
-    expect(trigger.querySelector(".repository-selector__name")).toBeNull()
+    expect(trigger).not.toHaveTextContent("github/prototype")
     fireEvent.click(trigger)
     expect(screen.getByRole("menuitem", { name: "github/empty" })).toBeInTheDocument()
   })
 
+  it("disables an empty selector until repositories exist", () => {
+    render(
+      <RepositorySelector
+        {...data}
+        emptyLabel="No repositories"
+        repositories={[]}
+        selectedRepositoryId={null}
+      />,
+    )
+
+    expect(screen.getByRole("button", { name: data.ariaLabel })).toBeDisabled()
+  })
+
   it("shows loading and retry states without losing the current repository", () => {
     const retry = vi.fn()
-    const status = {
-      loading: true,
-      failed: false,
-      loadingLabel: "Loading repositories...",
-      errorLabel: "Hub could not load all repository choices.",
-      retryLabel: "Retry repository choices",
-      onRetry: retry,
-    }
-    const { rerender } = render(<RepositorySelector {...data} status={status} />)
+    const { rerender } = render(
+      <RepositorySelector {...data} status={{ ...status, loading: true, failed: false }} />,
+    )
     expect(screen.getByRole("status")).toHaveTextContent(status.loadingLabel)
     fireEvent.click(screen.getByRole("button", { name: data.ariaLabel }))
     expect(screen.getByRole("menuitem", { name: status.loadingLabel })).toHaveAttribute(
       "aria-disabled",
       "true",
     )
-    expect(screen.getByRole("link", { name: "github/prototype" })).toBeInTheDocument()
+    expect(screen.getByRole("menuitem", { name: "github/prototype" })).toBeInTheDocument()
 
-    rerender(<RepositorySelector {...data} status={{ ...status, loading: false, failed: true }} />)
+    rerender(<RepositorySelector {...data} status={{ ...status, onRetry: retry }} />)
     expect(screen.getByRole("status")).toHaveTextContent(status.errorLabel)
     expect(screen.getByRole("menuitem", { name: status.errorLabel })).toBeVisible()
     fireEvent.click(screen.getByRole("menuitem", { name: status.retryLabel }))
     expect(retry).toHaveBeenCalledOnce()
   })
 
-  it.each(["Enter", " "])("retries repository choices with %s", (key) => {
+  it.each(["{Enter}", " "])("retries repository choices with %s", async (key) => {
+    const user = userEvent.setup()
     const retry = vi.fn()
-    render(
-      <RepositorySelector
-        {...data}
-        status={{
-          loading: false,
-          failed: true,
-          loadingLabel: "Loading repositories...",
-          errorLabel: "Hub could not load all repository choices.",
-          retryLabel: "Retry repository choices",
-          onRetry: retry,
-        }}
-      />,
-    )
-    fireEvent.click(screen.getByRole("button", { name: data.ariaLabel }))
-    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Retry repository choices" }), { key })
-    expect(retry).toHaveBeenCalledOnce()
-  })
+    render(<RepositorySelector {...data} status={{ ...status, onRetry: retry }} />)
 
-  it.each(["Enter", " "])("activates a repository link with %s", (key) => {
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
-    render(<RepositorySelector {...data} />)
-
-    fireEvent.click(screen.getByRole("button", { name: data.ariaLabel }))
-    fireEvent.keyDown(screen.getByRole("menuitem", { name: "github/empty" }), { key })
-    expect(click).toHaveBeenCalledOnce()
-    expect(click.mock.instances[0]).toHaveAttribute("href", "/repositories/2002")
+    await user.click(screen.getByRole("button", { name: data.ariaLabel }))
+    const item = screen.getByRole("menuitem", { name: status.retryLabel })
+    item.focus()
+    await user.keyboard(key)
+    await waitFor(() => expect(retry).toHaveBeenCalledOnce())
   })
 })

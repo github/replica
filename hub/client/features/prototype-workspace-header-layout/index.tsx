@@ -1,4 +1,4 @@
-import { Heading, Stack } from "@primer/react-brand"
+import { Heading, Stack } from "@primer/react"
 import type { PropsWithChildren, ReactNode } from "react"
 
 import "./styles.css"
@@ -28,7 +28,7 @@ export function PrototypeWorkspaceHeaderLayout({
           gap="condensed"
           className="review-shell__name"
         >
-          <Heading as="h1" size="5" className="review-shell__branch">
+          <Heading as="h1" variant="medium" className="review-shell__branch">
             {title}
           </Heading>
           {identityTrailing}

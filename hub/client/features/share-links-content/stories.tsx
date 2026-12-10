@@ -1,4 +1,4 @@
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { PrototypeWorkspaceBody } from "@features/prototype-workspace-body"
@@ -52,7 +52,7 @@ const meta = {
         }}
       >
         <PrototypeWorkspaceHeaderLayout title="prototype/welcome">
-          <Button variant="secondary" size="small">
+          <Button variant="default" size="small">
             Close
           </Button>
         </PrototypeWorkspaceHeaderLayout>
@@ -89,7 +89,7 @@ export const Multiple: Story = {
         copiedLabel="Copied"
         copyErrorLabel="Copy failed"
       >
-        <Button variant="secondary">Open</Button>
+        <Button variant="default">Open</Button>
       </ShareLinkRow>
     )),
   },

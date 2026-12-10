@@ -1,4 +1,4 @@
-import { Heading } from "@primer/react-brand"
+import { Heading } from "@primer/react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { githubAppRequirements } from "@utils/github-app-requirements"
@@ -22,7 +22,7 @@ export function GithubAppFields({ urls }: { urls: GithubAppSetupUrls }) {
       <CopyableTextInput {...copyProps} label="Webhook URL" value={urls.webhook} />
       <div className="github-app-fields__lists">
         <div>
-          <Heading as="h3" size="6">
+          <Heading as="h3" variant="large">
             Repository permissions
           </Heading>
           <ul>
@@ -33,7 +33,7 @@ export function GithubAppFields({ urls }: { urls: GithubAppSetupUrls }) {
             ))}
             <li>Metadata: Read-only (added automatically by GitHub)</li>
           </ul>
-          <Heading as="h3" size="6">
+          <Heading as="h3" variant="large">
             Organization permissions
           </Heading>
           <ul>
@@ -43,7 +43,7 @@ export function GithubAppFields({ urls }: { urls: GithubAppSetupUrls }) {
           </ul>
         </div>
         <div>
-          <Heading as="h3" size="6">
+          <Heading as="h3" variant="large">
             Webhook events
           </Heading>
           <ul>

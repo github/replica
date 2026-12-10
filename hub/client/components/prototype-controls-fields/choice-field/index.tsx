@@ -1,15 +1,13 @@
-import {
-  ActionList,
-  ActionMenu,
-  Checkbox,
+import {Checkbox,
   CheckboxGroup,
   FormControl,
   Radio,
   RadioGroup,
   SegmentedControl,
+  Select,
+  VisuallyHidden,
 } from "@primer/react"
 
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import type { Control } from "@utils/prototype-controls/controls.mjs"
 import type { ControlFieldResult } from "@utils/prototype-controls-connection/types"
 
@@ -77,39 +75,20 @@ export function ChoiceField({
       </FormControl>
     )
   }
-  if (control.type === "select") {
-    const description =
-      [message ? `${id}-caption` : undefined, field.error ? `${id}-validationMessage` : undefined]
-        .filter(Boolean)
-        .join(" ") || undefined
+  if (control.type === "select")
     return (
       <FormControl id={id} disabled={disabled} className={`controls-field ${styles.field}`}>
-        <FormControl.Label as="span" id={`${id}-label`}>
-          {control.label}
-        </FormControl.Label>
-        <ActionMenu>
-          <ActionMenu.Button
-            id={`${id}-button`}
-            disabled={disabled}
-            aria-labelledby={`${id}-label ${id}-button`}
-            aria-describedby={description}
-          >
-            {field.draft as string}
-          </ActionMenu.Button>
-          <ActionMenu.Overlay>
-            <ActionList selectionVariant="single" aria-label={control.label}>
-              {control.options.map((option) => (
-                <ActionList.Item
-                  key={option}
-                  selected={field.draft === option}
-                  onSelect={() => field.commit(option)}
-                >
-                  {option}
-                </ActionList.Item>
-              ))}
-            </ActionList>
-          </ActionMenu.Overlay>
-        </ActionMenu>
+        <FormControl.Label>{control.label}</FormControl.Label>
+        <Select
+          value={field.draft as string}
+          onChange={(event) => field.commit(event.target.value)}
+        >
+          {control.options.map((option) => (
+            <Select.Option key={option} value={option}>
+              {option}
+            </Select.Option>
+          ))}
+        </Select>
         {message ? (
           <FormControl.Caption>
             <span role="status">{message}</span>
@@ -122,7 +101,6 @@ export function ChoiceField({
         ) : null}
       </FormControl>
     )
-  }
   const boolean = control.type === "boolean"
   const multiple = control.type === "checkboxGroup"
   const Group = multiple || boolean ? CheckboxGroup : RadioGroup
@@ -164,7 +142,7 @@ export function ChoiceField({
                 <FormControl.Caption>
                   {message ? <span role="status">{message}</span> : null}
                   {field.error ? (
-                    <HubVisuallyHidden role="status">{field.error}</HubVisuallyHidden>
+                    <VisuallyHidden role="status">{field.error}</VisuallyHidden>
                   ) : null}
                 </FormControl.Caption>
               ) : null}

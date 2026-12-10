@@ -75,6 +75,31 @@ Object.defineProperty(HTMLDialogElement.prototype, "close", {
   },
 })
 
+// jsdom does not implement element scrolling, which Primer lists call while moving focus.
+Object.defineProperty(Element.prototype, "scrollTo", {
+  configurable: true,
+  writable: true,
+  value() {},
+})
+
+// Vitest resolves @primer/live-region-element's Node export, which does not define the element.
+if (!customElements.get("live-region")) {
+  customElements.define(
+    "live-region",
+    class extends HTMLElement {
+      announce() {
+        return Promise.resolve()
+      }
+
+      announceFromElement() {
+        return Promise.resolve()
+      }
+
+      clear() {}
+    },
+  )
+}
+
 beforeEach(() => {
   cleanup()
   window.localStorage.clear()

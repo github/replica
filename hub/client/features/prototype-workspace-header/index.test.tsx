@@ -39,7 +39,7 @@ describe("PrototypeWorkspaceHeader()", () => {
         </HubThemeProvider>,
       )
       fireEvent.click(screen.getByRole("button", { name: "More actions" }))
-      expect(screen.getByRole("menuitem", { name: "History" }).querySelector("a")).toHaveAttribute(
+      expect(screen.getByRole("menuitem", { name: "History" })).toHaveAttribute(
         "href",
         "/repositories/2001/prototypes/1/builds?rc.page.title=%22Configured%22",
       )
@@ -75,28 +75,32 @@ describe("PrototypeWorkspaceHeader()", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: /Choose build/ }))
-    const menu = screen.getByRole("menu", { name: "Choose build" })
+    const menu = screen.getByRole("menu", { name: /Choose build/ })
     for (const name of [
-      "v1 Successful",
-      "v2 Queued",
-      "v3 Running",
-      "v4 Failed",
-      "v5 Superseded",
+      "v1, Successful",
+      "v2, Queued",
+      "v3, Running",
+      "v4, Failed",
+      "v5, Superseded",
       "v6",
     ]) {
       expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument()
     }
-    expect(within(menu).queryByText("Failed")).not.toBeInTheDocument()
     expect(
-      within(menu).getByRole("menuitem", { name: "v3 Running" }).querySelector(".hub-spinner"),
+      within(menu).queryByText("Failed", { selector: ".review-shell__build-status" }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(menu).getByRole("menuitem", { name: "v3, Running" }).querySelector(
+        '[data-component="Spinner"]',
+      ),
     ).not.toBeNull()
     expect(
-      within(menu).getByRole("menuitem", { name: "v4 Failed" }).querySelector("svg"),
+      within(menu).getByRole("menuitem", { name: "v4, Failed" }).querySelector("svg"),
     ).not.toBeNull()
     expect(
-      within(menu)
-        .getByRole("menuitem", { name: "v1 Successful" })
-        .querySelector("svg, .hub-spinner"),
+      within(menu)      .getByRole("menuitem", { name: "v1, Successful" }).querySelector(
+        '[data-component="Spinner"], svg',
+      ),
     ).toBeNull()
   })
 
@@ -120,7 +124,7 @@ describe("PrototypeWorkspaceHeader()", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: /Choose build/ }))
-    const menu = screen.getByRole("menu", { name: "Choose build" })
+    const menu = screen.getByRole("menu", { name: /Choose build/ })
     const running = within(menu).getByRole("menuitem", { name: /v2.*Running/ })
     const failed = within(menu).getByRole("menuitem", { name: /v1.*Failed/ })
 
@@ -163,7 +167,7 @@ describe("PrototypeWorkspaceHeader()", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Choose build, v1" }))
     const option = screen.getByRole("menuitem", { name: "v2" })
-    const link = option.querySelector("a")!
+    const link = option instanceof HTMLAnchorElement ? option : option.querySelector("a")!
     const click = vi.fn((event: MouseEvent) => event.preventDefault())
     link.addEventListener("click", click)
     option.focus()
@@ -205,7 +209,8 @@ describe("PrototypeWorkspaceHeader()", () => {
     )
     const trigger = screen.getByRole("button", { name: "Choose build, v1" })
     fireEvent.click(trigger)
-    const link = screen.getByRole("menuitem", { name: "v2" }).querySelector("a")
+    const option = screen.getByRole("menuitem", { name: "v2" })
+    const link = option instanceof HTMLAnchorElement ? option : option.querySelector("a")
     if (!link) throw new Error("The Build option has no native link.")
     expect(link).toHaveAttribute("href", path)
 

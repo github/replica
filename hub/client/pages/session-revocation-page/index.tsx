@@ -1,4 +1,4 @@
-import { Button, Text } from "@primer/react-brand"
+import { Button, Checkbox, FormControl, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubAdministrationPage } from "@features/hub-administration-page"
@@ -30,14 +30,14 @@ export function SessionRevocationPage({ data }: { data: SessionRevocationPageDat
               <input type="hidden" name="authorizationId" value={data.authorizationId} />
             ) : null}
             {data.confirmLabel ? (
-              <label className="session-revocation-page__checkbox">
-                <input type="checkbox" name="confirmed" value="1" required />
-                <span>{data.confirmLabel}</span>
-              </label>
+              <FormControl className="session-revocation-page__checkbox" required>
+                <Checkbox name="confirmed" value="1" />
+                <FormControl.Label requiredIndicator={false}>{data.confirmLabel}</FormControl.Label>
+              </FormControl>
             ) : null}
 
             <div className="hub-administration-page__actions">
-              <Button type="submit" name="cancelled" value="1" formNoValidate variant="secondary">
+              <Button type="submit" name="cancelled" value="1" formNoValidate variant="default">
                 {data.cancelLabel}
               </Button>
               <Button type="submit" variant="primary">

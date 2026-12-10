@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 

@@ -56,13 +56,13 @@
   min-width: 52rem;
   table-layout: fixed;
   border-collapse: collapse;
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
 }
 
 .security-audit-page th,
 .security-audit-page td {
   padding: 0.75rem;
-  border-bottom: 1px solid var(--hub-border-default);
+  border-bottom: 1px solid var(--borderColor-default);
   text-align: start;
   vertical-align: top;
   overflow-wrap: break-word;

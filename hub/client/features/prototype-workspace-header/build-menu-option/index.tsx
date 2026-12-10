@@ -1,8 +1,6 @@
 import { XCircleIcon } from "@primer/octicons-react"
-import { ActionMenu } from "@primer/react-brand"
-import type { ComponentProps, KeyboardEvent } from "react"
-
-import { HubSpinner } from "@components/hub-spinner"
+import { ActionList, Spinner, VisuallyHidden } from "@primer/react"
+import type { KeyboardEvent, MouseEvent } from "react"
 
 import type { PrototypeWorkspaceHeaderData } from "../types"
 
@@ -11,24 +9,24 @@ export function BuildMenuOption({
   path,
   selected,
   onKeyDown,
-  handler,
-  type,
-}: Pick<ComponentProps<typeof ActionMenu.Item>, "handler" | "type"> & {
+  onClickCapture,
+}: {
   build: PrototypeWorkspaceHeaderData["buildOptions"][number]
   path: string | null
   selected: boolean
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
+  onClickCapture: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
-  const accessibleName = build.stateLabel ? `${build.label} ${build.stateLabel}` : undefined
   const content = (
     <span className="review-shell__build-option-content">
       <span className="review-shell__build-option-label">{build.label}</span>
+      {build.stateLabel ? <VisuallyHidden>, {build.stateLabel}</VisuallyHidden> : null}
       {build.stateLabel && ["queued", "running", "failed"].includes(build.state) ? (
         <span className="review-shell__build-status" title={build.stateLabel}>
           {build.state === "failed" ? (
             <XCircleIcon size={16} className="review-shell__build-status-failed" />
           ) : (
-            <HubSpinner decorative size="small" />
+            <Spinner size="small" srText={null} />
           )}
         </span>
       ) : null}
@@ -38,51 +36,25 @@ export function BuildMenuOption({
   // Failed and running Builds stay listed without navigation.
   if (!path)
     return (
-      <ActionMenu.Item
+      <ActionList.Item
         disabled
-        value={String(build.number)}
-        type={type}
         className="review-shell__build-option"
-        aria-label={accessibleName}
       >
         {content}
-      </ActionMenu.Item>
+      </ActionList.Item>
     )
 
   return (
-    <ActionMenu.Item
+    <ActionList.LinkItem
       as="a"
       href={path}
-      value={String(build.number)}
-      type={type}
+      active={selected}
       className="review-shell__build-option"
-      aria-label={accessibleName}
       aria-current={selected ? "page" : undefined}
       onKeyDown={onKeyDown}
-      onClick={(event) => {
-        const link =
-          event.target instanceof Element
-            ? event.target.closest<HTMLAnchorElement>("a[href]")
-            : null
-        if (
-          event.defaultPrevented ||
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey ||
-          !link ||
-          !event.currentTarget.contains(link) ||
-          (link.target && link.target !== "_self") ||
-          link.hasAttribute("download")
-        )
-          return
-
-        // Brand's anchor items do not invoke the overlay's close-and-focus handler.
-        handler?.(String(build.number))
-      }}
+      onClickCapture={onClickCapture}
     >
       {content}
-    </ActionMenu.Item>
+    </ActionList.LinkItem>
   )
 }

@@ -1,4 +1,4 @@
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import { useRef, useState } from "react"
 
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
@@ -16,7 +16,7 @@ export function RequestLearningRun({
 
   return (
     <>
-      <Button ref={trigger} type="button" variant="secondary" onClick={() => setConfirming(true)}>
+      <Button ref={trigger} type="button" variant="default" onClick={() => setConfirming(true)}>
         Find learnings now
       </Button>
       {confirming ? (
@@ -38,7 +38,7 @@ export function RequestLearningRun({
             method="post"
             onSubmit={() => setConfirming(false)}
           >
-            <Button type="button" variant="subtle" onClick={() => setConfirming(false)}>
+            <Button type="button" variant="invisible" onClick={() => setConfirming(false)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary">

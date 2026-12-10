@@ -657,7 +657,7 @@ describe("real workspace navigation", () => {
     await waitFor(() => expect([...permissionReads.keys()]).toEqual([first.id]))
 
     fireEvent.click(await selectedRepository(first.nameWithOwner))
-    fireEvent.click(await screen.findByRole("link", { name: next.nameWithOwner }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: next.nameWithOwner }))
     expect(await selectedRepository(next.nameWithOwner)).toBeVisible()
     await waitFor(() => expect([...permissionReads.keys()]).toEqual([first.id, next.id]))
     expect(navigationReads).toHaveBeenCalledTimes(4)
@@ -708,7 +708,7 @@ describe("real workspace navigation", () => {
 
     const picker = await selectedRepository(repository.nameWithOwner)
     fireEvent.click(picker)
-    expect(screen.getByRole("link", { name: removedRepository.nameWithOwner })).toBeVisible()
+    expect(screen.getByRole("menuitem", { name: removedRepository.nameWithOwner })).toBeVisible()
     fireEvent.click(picker)
 
     repositories = [repository]
@@ -716,9 +716,9 @@ describe("real workspace navigation", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?author="))
     expect(galleryReads.mock.calls).toEqual([["prototype"], ["prototype"], [null], [null]])
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
-    expect(screen.getByRole("link", { name: repository.nameWithOwner })).toBeVisible()
+    expect(screen.getByRole("menuitem", { name: repository.nameWithOwner })).toBeVisible()
     expect(
-      screen.queryByRole("link", { name: removedRepository.nameWithOwner }),
+      screen.queryByRole("menuitem", { name: removedRepository.nameWithOwner }),
     ).not.toBeInTheDocument()
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
     expect(workspaceReads).toHaveBeenCalledTimes(4)
@@ -1113,7 +1113,7 @@ describe("real workspace navigation", () => {
     ])
 
     fireEvent.click(await selectedRepository(first.nameWithOwner))
-    fireEvent.click(await screen.findByRole("link", { name: selected.nameWithOwner }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: selected.nameWithOwner }))
     const pickerName = `Choose repository. ${selected.nameWithOwner} selected`
     expect(await selectedRepository(selected.nameWithOwner)).toBeVisible()
     await waitFor(() => expect(selectedPermissionReads).toHaveBeenCalledOnce())

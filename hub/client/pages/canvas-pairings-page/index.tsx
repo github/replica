@@ -1,5 +1,5 @@
 import { MarkGithubIcon } from "@primer/octicons-react"
-import { Button, Heading, InlineLink, Text } from "@primer/react-brand"
+import { Button, Heading, Link, Text } from "@primer/react"
 
 import { HubToast } from "@components/hub-toast"
 
@@ -29,7 +29,7 @@ export function CanvasPairingsPage({
         ) : null}
 
         <section className="canvas-pairings__card">
-          <Heading as="h1" size="3">
+          <Heading as="h1" variant="small">
             {data.heading}
           </Heading>
           <Text as="p" className="canvas-pairings__description">
@@ -59,7 +59,10 @@ export function CanvasPairingsPage({
               </Text>
               <Text as="p" className="canvas-pairings__explanation">
                 {data.expiration}{" "}
-                <InlineLink href={data.connectionsPath}>{data.connectionsLabel}</InlineLink>.
+                <Link href={data.connectionsPath} inline>
+                  {data.connectionsLabel}
+                </Link>
+                .
               </Text>
 
               <form action={data.approvePath} method="post" className="canvas-pairings__actions">
@@ -77,7 +80,7 @@ export function CanvasPairingsPage({
                 >
                   {data.approveLabel}
                 </Button>
-                <Button as="a" href={data.cancelPath} variant="secondary">
+                <Button as="a" href={data.cancelPath} variant="default">
                   {data.cancelLabel}
                 </Button>
               </form>
@@ -102,7 +105,7 @@ export function CanvasPairingsPage({
                       </div>
                       <form action={grant.revokePath} method="post">
                         <input type="hidden" name="_method" value="delete" />
-                        <Button type="submit" variant="secondary" size="small" disabled={busy}>
+                        <Button type="submit" variant="default" size="small" disabled={busy}>
                           {data.revokeLabel}
                         </Button>
                       </form>
@@ -114,7 +117,7 @@ export function CanvasPairingsPage({
                   {data.emptyLabel}
                 </Text>
               )}
-              <Button as="a" href={data.backPath} variant="secondary">
+              <Button as="a" href={data.backPath} variant="default">
                 {data.backLabel}
               </Button>
             </>

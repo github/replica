@@ -53,7 +53,7 @@
   overflow: auto;
 }
 
-.review-shell__empty > .hub-empty-state {
+.review-shell__empty-state {
   flex: 1;
 }
 

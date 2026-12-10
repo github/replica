@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, it, vi } from "vitest"
 
 import { PrototypeMetadataManagement } from "."
@@ -168,7 +168,7 @@ describe("PrototypeMetadataManagement()", () => {
     const dialog = screen.getByRole("dialog", { name: "Add branch to Hub" })
     const form = within(dialog).getByRole("button", { name: "Add to Hub" }).closest("form")
 
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveFocus()
+    expect(within(dialog).getByRole("textbox", { name: /^Name/ })).toHaveFocus()
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/2/registration")
     expect(Object.fromEntries(new FormData(form as HTMLFormElement))).toEqual({
       _method: "patch",
@@ -201,6 +201,26 @@ describe("PrototypeMetadataManagement()", () => {
       target: { value: "" },
     })
     expect(form).toHaveFormValues({ "prototype[start_page]": "" })
+  })
+
+  it("keeps the editor open while saving, then closes and restores focus", async () => {
+    const view = render(<PrototypeMetadataManagement data={data} />)
+    const edit = screen.getByRole("button", { name: "Edit details: prototype/welcome" })
+    fireEvent.click(edit)
+
+    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
+    fireEvent.click(dialog.parentElement!)
+    expect(dialog).toBeInTheDocument()
+
+    view.rerender(<PrototypeMetadataManagement data={data} saving />)
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" })
+    expect(dialog).toBeInTheDocument()
+    expect(within(dialog).getByRole("button", { name: data.closeDialogLabel })).toBeDisabled()
+    expect(within(dialog).getByRole("button", { name: data.cancelLabel })).toBeDisabled()
+
+    view.rerender(<PrototypeMetadataManagement data={data} saved />)
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    expect(edit).toHaveFocus()
   })
 
   it("keeps registered edits available when branch checks fail", () => {

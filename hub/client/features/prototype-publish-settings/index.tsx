@@ -1,8 +1,7 @@
-import { Button, Heading } from "@primer/react"
+import { Button, Heading, ToggleSwitch } from "@primer/react"
 import { useId } from "react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubSwitch } from "@components/hub-switch"
 import { publishChangesCopy as copy } from "@hooks/use-canvas-publish-preference/en"
 import type { usePublishPreference } from "@hooks/use-canvas-publish-preference"
 
@@ -17,7 +16,6 @@ export function PublishSettings({
 }) {
   const headingId = useId()
   const labelId = useId()
-  const inputId = useId()
   const errorId = useId()
   return (
     <section className="canvas-hub-section" aria-labelledby={headingId}>
@@ -25,17 +23,17 @@ export function PublishSettings({
         {copy.settings}
       </Heading>
       <div className="canvas-publish-settings__option">
-        <label id={labelId} htmlFor={inputId}>
+        <label id={labelId}>
           {copy.alwaysCommit}
         </label>
-        <HubSwitch
+        <ToggleSwitch
           className="canvas-publish-settings__toggle"
-          id={inputId}
           aria-labelledby={labelId}
           aria-describedby={preference.error ? errorId : undefined}
           checked={preference.remember === true}
-          disabled={preference.loading || preference.remember === null}
-          aria-disabled={preference.saving || disabled || undefined}
+          disabled={
+            preference.loading || preference.remember === null || preference.saving || disabled
+          }
           onChange={(remember) => {
             if (!preference.saving && !disabled) void preference.save(remember)
           }}

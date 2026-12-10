@@ -1,6 +1,4 @@
-import { Button } from "@primer/react"
-
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
+import { Button, VisuallyHidden } from "@primer/react"
 
 import type { ReviewConfirmationPanelProps } from "./types"
 import "./styles.css"
@@ -51,7 +49,7 @@ export function ReviewConfirmationPanel({
       <div className="review-confirmation-panel__copy">
         <strong>{heading}</strong>
         {condensed ? (
-          <HubVisuallyHidden>{description}</HubVisuallyHidden>
+          <VisuallyHidden>{description}</VisuallyHidden>
         ) : (
           <span>{description}</span>
         )}
@@ -63,7 +61,7 @@ export function ReviewConfirmationPanel({
         {condensed ? confirmButton : cancelButton}
         {condensed ? cancelButton : confirmButton}
         {loading && loadingAnnouncement ? (
-          <HubVisuallyHidden role="status">{loadingAnnouncement}</HubVisuallyHidden>
+          <VisuallyHidden role="status">{loadingAnnouncement}</VisuallyHidden>
         ) : null}
       </div>
     </div>
