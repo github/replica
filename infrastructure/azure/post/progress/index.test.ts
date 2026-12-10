@@ -160,7 +160,9 @@ it.each(["verified", "changed deployment", "disabled deployment"] as const)(
     const desired = {
       ...test.desired,
       image:
-        change === "changed deployment" ? `registry.azurecr.io/hub@sha256:${"c".repeat(64)}` : image,
+        change === "changed deployment"
+          ? `registry.azurecr.io/hub@sha256:${"c".repeat(64)}`
+          : image,
       deploy_hub: change !== "disabled deployment",
     }
 
@@ -209,7 +211,10 @@ it.each([
     }
     if (change === "origin name")
       references.HUB_APPLICATION_ORIGIN.secret_id =
-        references.HUB_APPLICATION_ORIGIN.secret_id.replace("hub-application-origin", "other-origin")
+        references.HUB_APPLICATION_ORIGIN.secret_id.replace(
+          "hub-application-origin",
+          "other-origin",
+        )
     if (change === "origin version")
       references.HUB_APPLICATION_ORIGIN.secret_id =
         references.HUB_APPLICATION_ORIGIN.secret_id.replace("a".repeat(32), "b".repeat(32))
@@ -218,8 +223,10 @@ it.each([
       desired.hub_application_origin = "https://sample.example.com"
     }
     if (change === "shared reference")
-      references.HUB_BOOTSTRAP_SECRET.secret_id =
-        references.HUB_BOOTSTRAP_SECRET.secret_id.replace("a".repeat(32), "b".repeat(32))
+      references.HUB_BOOTSTRAP_SECRET.secret_id = references.HUB_BOOTSTRAP_SECRET.secret_id.replace(
+        "a".repeat(32),
+        "b".repeat(32),
+      )
     const saved = await readFile(progress.path)
 
     await expect(postSetupProgress(test.context, "sign-in", desired)).rejects.toThrow(

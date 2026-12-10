@@ -1,19 +1,19 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { JSX } from 'react';
-import { useId } from 'react';
-import { Text, Tooltip } from '@coreai-ds/react-components';
-import { clsx } from 'clsx';
-import { Link } from '~/components/common';
-import type { LeftNavRoute } from '~/routes';
-import styles from './LeftNav.module.css';
+import type { JSX } from "react"
+import { useId } from "react"
+import { Text, Tooltip } from "@coreai-ds/react-components"
+import { clsx } from "clsx"
+import { Link } from "~/components/common"
+import type { LeftNavRoute } from "~/routes"
+import styles from "./LeftNav.module.css"
 
 export interface LeftNavLinkListProps {
-  routes: LeftNavRoute[];
-  isCollapsed?: boolean;
-  onNavigate?: () => void;
-  className?: string;
+  routes: LeftNavRoute[]
+  isCollapsed?: boolean
+  onNavigate?: () => void
+  className?: string
 }
 
 export function LeftNavLinkList({
@@ -22,14 +22,14 @@ export function LeftNavLinkList({
   onNavigate,
   className,
 }: LeftNavLinkListProps): JSX.Element {
-  const headingId = useId();
-  const groups: { title?: string; routes: LeftNavRoute[] }[] = [];
+  const headingId = useId()
+  const groups: { title?: string; routes: LeftNavRoute[] }[] = []
 
   for (const route of routes) {
     if (route.sectionTitle || groups.length === 0) {
-      groups.push({ title: route.sectionTitle, routes: [] });
+      groups.push({ title: route.sectionTitle, routes: [] })
     }
-    groups[groups.length - 1].routes.push(route);
+    groups[groups.length - 1].routes.push(route)
   }
 
   return (
@@ -52,7 +52,7 @@ export function LeftNavLinkList({
             aria-labelledby={group.title ? `${headingId}-${groupIndex}` : undefined}
           >
             {group.routes.map((route) => {
-              const { regular: RegularIcon, selected: SelectedIcon } = route.icon;
+              const { regular: RegularIcon, selected: SelectedIcon } = route.icon
               const link = (
                 <Link
                   className={styles.navLink}
@@ -64,7 +64,7 @@ export function LeftNavLinkList({
                   <SelectedIcon aria-hidden={true} className={styles.selectedIcon} />
                   <span className={styles.navLinkText}>{route.content}</span>
                 </Link>
-              );
+              )
 
               return (
                 <li key={route.path}>
@@ -81,11 +81,11 @@ export function LeftNavLinkList({
                     link
                   )}
                 </li>
-              );
+              )
             })}
           </ul>
         </div>
       ))}
     </div>
-  );
+  )
 }

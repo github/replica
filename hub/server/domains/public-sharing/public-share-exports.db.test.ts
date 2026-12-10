@@ -224,6 +224,7 @@ describe("public share exports", () => {
     const input = { repositoryId: target.repository.id, prototypeId: target.prototype.id }
 
     expect(await hub.sharing.isShareableBuild({ ...input, buildNumber: 1 })).toBe(false)
+    expect(await hub.sharing.listShareableBuilds(input)).toEqual([])
     await expect(hub.create()).rejects.toMatchObject({
       code: "unavailable_build",
       message: "This Build can't be shared publicly.",
@@ -234,6 +235,20 @@ describe("public share exports", () => {
       data: { privatePreviewState: "ready" },
     })
     expect(await hub.sharing.isShareableBuild({ ...input, buildNumber: 1 })).toBe(true)
+    expect(await hub.sharing.listShareableBuilds(input)).toEqual([1])
+
+    const sibling = await prisma.prototype.create({
+      data: { repositoryId: target.repository.id, branchName: "proto/sibling" },
+    })
+    await prisma.build.create({
+      data: {
+        prototypeId: sibling.id,
+        number: 1,
+        state: "successful",
+        githubWorkflowRunId: target.build.githubWorkflowRunId,
+      },
+    })
+    expect(await hub.sharing.listShareableBuilds(input)).toEqual([])
   })
 
   it("stays pending through storage failures, finishes on retry and fails on a conflicting copy", async () => {

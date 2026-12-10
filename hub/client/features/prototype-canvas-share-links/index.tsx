@@ -1,6 +1,6 @@
 import { LinkExternalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
-import { Button, Heading, Tooltip } from "@primer/react-brand"
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { Button, Checkbox, FormControl, Heading, Tooltip } from "@primer/react-brand"
+import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { HubAlert } from "@components/hub-alert"
@@ -13,7 +13,9 @@ import { ShareLinksForm } from "@features/share-links-form"
 import { ShareControlSettings } from "./share-control-settings"
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import type { ShareLink, SharingState } from "@hooks/use-canvas-share-links/types"
+import type { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
+import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 
 import "./styles.css"
 
@@ -26,7 +28,12 @@ type Props = {
   onClose: () => void
   onConnect?: () => void
   onRefresh: () => void
-  onCreate: (label: string, expiration: string, password?: string) => Promise<boolean>
+  onCreate: (
+    label: string,
+    expiration: string,
+    buildNumber: number,
+    password?: string,
+  ) => Promise<boolean>
   onDelete: (id: string) => Promise<boolean>
   onOpen: (id: string, controlsQuery?: string) => void
   onAuthorize?: () => void
@@ -38,6 +45,8 @@ type Props = {
     blocked?: boolean
     pending?: boolean
   }
+  /** Remembers whether the internal link opens the preview without Hub's interface. */
+  previewPreference?: ReturnType<typeof useShareFullScreenPreview>
 }
 
 export function ShareLinksPage({
@@ -53,8 +62,10 @@ export function ShareLinksPage({
   onDelete,
   onOpen,
   controlSettings,
+  previewPreference,
   onAuthorize,
 }: Props) {
+  const fullScreenPreviewId = useId()
   const [label, setLabel] = useState("")
   const [expiration, setExpiration] = useState("seven_days")
   const [validation, setValidation] = useState("")
@@ -79,19 +90,23 @@ export function ShareLinksPage({
       expirationOptions[0]?.value ??
       "")
   const build = prototype?.published ? prototype.build : null
+  const buildNumbers = state.context?.shareableBuilds ?? (build ? [build.number] : [])
+  const noShareableBuilds = Boolean(build && !buildNumbers.length)
+  const publishedVersionDiffers =
+    Boolean(build && currentCommit && currentCommit !== build.commitSha) || hasLocalChanges
   const candidateUrl = build?.url
   const internalDestination =
     candidateUrl && URL.canParse(candidateUrl) ? new URL(candidateUrl) : null
+  // Without a Build number, Hub opens the latest successful Build.
+  internalDestination?.searchParams.delete("build")
   const internalUrl =
     internalDestination &&
     internalDestination.origin === state.context?.hubOrigin &&
     ["http:", "https:"].includes(internalDestination.protocol) &&
     !internalDestination.username &&
     !internalDestination.password
-      ? candidateUrl
+      ? internalDestination.toString()
       : null
-  const publishedVersionDiffers =
-    Boolean(build && currentCommit && currentCommit !== build.commitSha) || hasLocalChanges
   const canManage = prototype?.canManageShareLinks === true
   const sharingEnabled = !state.sharingDisabled && prototype?.publicSharingEnabled !== false
   const disabled = state.busy || state.loading || state.stale || !canManage || !sharingEnabled
@@ -99,6 +114,10 @@ export function ShareLinksPage({
   const controlsBlocked = Boolean(controlSettings?.blocked)
   function sharedUrl(url: string) {
     return withControlQuery(url, controlsQuery)
+  }
+  function sharedInternalUrl(url: string) {
+    const shared = sharedUrl(url)
+    return previewPreference ? withViewMode(shared, previewPreference.fullScreenPreview) : shared
   }
   function isExportUrl(url: string) {
     return new URL(url).origin !== state.context?.hubOrigin
@@ -139,10 +158,10 @@ export function ShareLinksPage({
     ;(next || headingRef.current)?.focus()
   }, [state.busy, state.links])
 
-  async function create(password: string | null) {
+  async function create(buildNumber: number, password: string | null) {
     const saved = password
-      ? await onCreate(label, selectedExpiration, password)
-      : await onCreate(label, selectedExpiration)
+      ? await onCreate(label, selectedExpiration, buildNumber, password)
+      : await onCreate(label, selectedExpiration, buildNumber)
     if (saved) setPasswordDraftKey((previous) => previous + 1)
   }
 
@@ -188,8 +207,14 @@ export function ShareLinksPage({
         <ShareLinksContent
           labels={{
             heading: shareCopy.title,
-            noBuildHeading: shareCopy.noBuildHeading,
-            noBuildLabel: shareCopy.noBuild,
+            noBuildHeading: noShareableBuilds
+              ? shareCopy.noShareableBuilds
+              : shareCopy.noBuildHeading,
+            noBuildLabel: noShareableBuilds
+              ? passwordRequirement
+                ? shareCopy.noExportableBuild
+                : shareCopy.noShareableBuild
+              : shareCopy.noBuild,
             emptyHeading: shareCopy.emptyHeading,
             emptyLabel: shareCopy.empty,
           }}
@@ -222,24 +247,38 @@ export function ShareLinksPage({
                 </Heading>
                 <p>{shareCopy.internalDescription}</p>
                 {internalUrl && !controlsBlocked ? (
-                  <div className="share-link-item__actions canvas-share-internal-actions">
-                    <CopyableTextInput
-                      value={sharedUrl(internalUrl)}
-                      label={shareCopy.internal}
-                      copyLabel={shareCopy.internalCopy}
-                      copiedLabel={shareCopy.copied}
-                      copyErrorLabel={shareCopy.copyError}
-                    />
-                    <HubIconButton
-                      as="a"
-                      href={sharedUrl(internalUrl)}
-                      target="_blank"
-                      rel="noopener"
-                      icon={LinkExternalIcon}
-                      aria-label={shareCopy.internalOpen}
-                      description={shareCopy.internalOpen}
-                    />
-                  </div>
+                  <>
+                    <div className="share-link-item__actions canvas-share-internal-actions">
+                      <CopyableTextInput
+                        value={sharedInternalUrl(internalUrl)}
+                        label={shareCopy.internal}
+                        copyLabel={shareCopy.internalCopy}
+                        copiedLabel={shareCopy.copied}
+                        copyErrorLabel={shareCopy.copyError}
+                      />
+                      <HubIconButton
+                        as="a"
+                        href={sharedInternalUrl(internalUrl)}
+                        target="_blank"
+                        rel="noopener"
+                        icon={LinkExternalIcon}
+                        aria-label={shareCopy.internalOpen}
+                        description={shareCopy.internalOpen}
+                      />
+                    </div>
+                    {previewPreference ? (
+                      <FormControl id={fullScreenPreviewId}>
+                        <Checkbox
+                          checked={previewPreference.fullScreenPreview}
+                          onChange={(event) => previewPreference.onChange(event.target.checked)}
+                        />
+                        <FormControl.Label>{shareCopy.fullScreenPreview}</FormControl.Label>
+                      </FormControl>
+                    ) : null}
+                    {previewPreference?.error ? (
+                      <p role="alert">{previewPreference.error}</p>
+                    ) : null}
+                  </>
                 ) : !internalUrl ? (
                   <p role="status">{shareCopy.internalUnavailable}</p>
                 ) : null}
@@ -279,10 +318,11 @@ export function ShareLinksPage({
             </>
           }
           form={
-            build && canManage && sharingEnabled ? (
+            buildNumbers.length > 0 && canManage && sharingEnabled ? (
               <ShareLinksForm
+                key={`${state.context?.target}:${state.context?.shareableBuilds === undefined ? "legacy" : "listed"}`}
                 data={{
-                  buildLabel: null,
+                  buildNumbers,
                   labelLabel: shareCopy.label,
                   labelPlaceholder: shareCopy.labelPlaceholder,
                   labelMaximumBytes: 100,
@@ -319,36 +359,28 @@ export function ShareLinksPage({
                     setValidation(shareCopy.labelInvalid)
                     return
                   }
-                  const password = passwordRequirement
-                    ? new FormData(event.currentTarget).get("share_link[password]")
-                    : null
+                  const fields = new FormData(event.currentTarget)
+                  const buildNumber = Number(fields.get("share_link[build_number]"))
+                  if (!buildNumbers.includes(buildNumber)) {
+                    setValidation(shareCopy.invalidBuild)
+                    return
+                  }
+                  const password = passwordRequirement ? fields.get("share_link[password]") : null
                   if (password !== null && typeof password !== "string") {
                     setValidation(shareCopy.invalidPassword)
                     return
                   }
                   setValidation("")
-                  void create(password)
+                  void create(buildNumber, password)
                 }}
                 disabled={disabled}
                 fieldsDisabled={state.busy}
                 busy={state.busy}
                 error={validation}
-                details={
-                  <div className="canvas-share-build-details">
-                    <p>
-                      {shareCopy.target} <strong>{shareCopy.build(build.number)}</strong>
-                      {" - "}
-                      <code>{build.commitSha.slice(0, 7)}</code>
-                      {" - "}
-                      <time dateTime={build.publishedAt}>{date(build.publishedAt)}</time>
-                    </p>
-                    {publishedVersionDiffers ? <p>{shareCopy.oldBuild}</p> : null}
-                  </div>
-                }
               />
             ) : null
           }
-          formUnavailable={canManage && sharingEnabled && !build ? undefined : null}
+          formUnavailable={canManage && sharingEnabled && !buildNumbers.length ? undefined : null}
           beforeLinks={
             <>
               {state.notice ? <p role="status">{state.notice}</p> : null}

@@ -8,7 +8,7 @@ export async function runCommand(command, args, cwd, options = {}) {
       cwd,
       encoding: "utf8",
       maxBuffer: 1024 * 1024,
-      timeout: 10_000,
+      timeout: options.timeout ?? 10_000,
       windowsHide: true,
       env: options.env,
     })

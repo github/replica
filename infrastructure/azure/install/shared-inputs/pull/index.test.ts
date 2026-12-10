@@ -33,8 +33,14 @@ const terraformInputs = {
   resource_group_name: config.azure.resourceGroup,
   image: `registry.azurecr.io/replica-hub@sha256:${"a".repeat(64)}`,
   deploy_hub: true,
-  runtime_database_secret: { key_vault_id: "vault", secret_id: "https://vault.vault.azure.net/secrets/runtime/" + "a".repeat(32) },
-  setup_database_secret: { key_vault_id: "vault", secret_id: "https://vault.vault.azure.net/secrets/setup/" + "b".repeat(32) },
+  runtime_database_secret: {
+    key_vault_id: "vault",
+    secret_id: "https://vault.vault.azure.net/secrets/runtime/" + "a".repeat(32),
+  },
+  setup_database_secret: {
+    key_vault_id: "vault",
+    secret_id: "https://vault.vault.azure.net/secrets/setup/" + "b".repeat(32),
+  },
   runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1" },
 }
 const target = { name: config.name, subscriptionId: config.azure.subscriptionId }
@@ -57,7 +63,8 @@ async function scenario() {
     const operation = args.slice(0, 3).join(" ")
     if (operation.startsWith("group exists")) return JSON.stringify(stateGroup)
     if (!readable) throw new CommandExecutionError("The storage account was not found", false, 1)
-    if (operation === "storage blob exists") return JSON.stringify({ exists: content !== undefined })
+    if (operation === "storage blob exists")
+      return JSON.stringify({ exists: content !== undefined })
     if (operation === "storage blob show") return JSON.stringify(etag)
     if (operation === "storage blob download") {
       await writeFile(args[args.indexOf("--file") + 1]!, content!)
@@ -74,7 +81,8 @@ async function scenario() {
     select: vi.fn(async () => "shared"),
   }
   const path = join(directory, "installation.json")
-  const inputsPath = () => join(installationWorkspace(config, directory), "installation.tfvars.json")
+  const inputsPath = () =>
+    join(installationWorkspace(config, directory), "installation.tfvars.json")
   return {
     directory,
     path,
@@ -92,7 +100,10 @@ async function scenario() {
 it("writes the shared configuration and inputs on a machine that has neither", async () => {
   const s = await scenario()
 
-  const { config: loaded, shared } = await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
+  const { config: loaded, shared } = await pullSharedInputs(
+    { azure: s.azure, ui: s.ui },
+    { path: s.path, target },
+  )
 
   expect(loaded).toEqual(config)
   expect(shared?.record.revision).toBe(3)
@@ -118,7 +129,10 @@ it("ignores values that setup regenerates on every run, such as after a failed r
   s.republish()
   await writeFile(
     s.inputsPath(),
-    JSON.stringify({ ...terraformInputs, image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}` }),
+    JSON.stringify({
+      ...terraformInputs,
+      image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}`,
+    }),
     { mode: 0o600 },
   )
 
@@ -130,7 +144,10 @@ it("ignores values that setup regenerates on every run, such as after a failed r
 it("replaces a copy based on an older revision only with consent, and keeps a private backup of it", async () => {
   const s = await scenario()
   await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
-  const stale = JSON.stringify({ ...terraformInputs, runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "2" } })
+  const stale = JSON.stringify({
+    ...terraformInputs,
+    runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "2" },
+  })
   await writeFile(s.inputsPath(), stale, { mode: 0o600 })
   s.republish()
 
@@ -141,7 +158,9 @@ it("replaces a copy based on an older revision only with consent, and keeps a pr
   )
   expect(JSON.parse(await readFile(s.inputsPath(), "utf8"))).toEqual(terraformInputs)
   const workspace = installationWorkspace(config, s.directory)
-  const backup = (await readdir(workspace)).find((file) => file.startsWith("installation.tfvars.json.local-"))
+  const backup = (await readdir(workspace)).find((file) =>
+    file.startsWith("installation.tfvars.json.local-"),
+  )
   expect(await readFile(join(workspace, backup!), "utf8")).toBe(stale)
 })
 
@@ -150,9 +169,9 @@ it("never replaces a differing local copy in an unattended run", async () => {
   await saveConfig(s.path, { ...config, npmRegistry: "https://proxy.example/npm/" })
   const unattended = { ...s.ui, select: undefined }
 
-  await expect(pullSharedInputs({ azure: s.azure, ui: unattended }, { path: s.path })).rejects.toThrow(
-    /configuration npmRegistry.*Unattended setup does not replace local files/s,
-  )
+  await expect(
+    pullSharedInputs({ azure: s.azure, ui: unattended }, { path: s.path }),
+  ).rejects.toThrow(/configuration npmRegistry.*Unattended setup does not replace local files/s)
 
   expect((await loadConfig(s.path)).npmRegistry).toBe("https://proxy.example/npm/")
 })
@@ -162,11 +181,16 @@ it("keeps using an unpublished local installation and says how it will be shared
   await saveConfig(s.path, config)
   s.unpublish()
 
-  const { config: loaded, shared } = await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })
+  const { config: loaded, shared } = await pullSharedInputs(
+    { azure: s.azure, ui: s.ui },
+    { path: s.path },
+  )
 
   expect(loaded).toEqual(config)
   expect(shared).toBeUndefined()
-  expect(vi.mocked(s.ui.status).mock.calls.flat().join("\n")).toMatch(/successful Update publishes them/)
+  expect(vi.mocked(s.ui.status).mock.calls.flat().join("\n")).toMatch(
+    /successful Update publishes them/,
+  )
 })
 
 it("uses this machine's configuration for a first installation without state storage yet", async () => {
@@ -183,16 +207,18 @@ it("uses this machine's configuration when the state account cannot be read yet"
   s.unreadable()
 
   expect(await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })).toEqual({ config })
-  expect(vi.mocked(s.ui.status).mock.calls.flat().join("\n")).toMatch(/could not be read yet.*checks again/s)
+  expect(vi.mocked(s.ui.status).mock.calls.flat().join("\n")).toMatch(
+    /could not be read yet.*checks again/s,
+  )
 })
 
 it("fails when loading an installation that is only in Azure cannot read its shared inputs", async () => {
   const s = await scenario()
   s.unreadable()
 
-  await expect(pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })).rejects.toThrow(
-    /storage account was not found/,
-  )
+  await expect(
+    pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target }),
+  ).rejects.toThrow(/storage account was not found/)
 })
 
 it("treats public sharing settings derived from the saved choice as regenerated, not as edits", async () => {
@@ -203,7 +229,10 @@ it("treats public sharing settings derived from the saved choice as regenerated,
     s.inputsPath(),
     JSON.stringify({
       ...terraformInputs,
-      runtime_environment_variables: { ...terraformInputs.runtime_environment_variables, HUB_PUBLIC_SHARE_ENABLED: "false" },
+      runtime_environment_variables: {
+        ...terraformInputs.runtime_environment_variables,
+        HUB_PUBLIC_SHARE_ENABLED: "false",
+      },
     }),
     { mode: 0o600 },
   )
@@ -218,15 +247,18 @@ it("lists a differing public sharing choice by name", async () => {
   await saveConfig(s.path, { ...config, publicShare: { reader: "on" } })
   const unattended = { ...s.ui, select: undefined }
 
-  await expect(pullSharedInputs({ azure: s.azure, ui: unattended }, { path: s.path })).rejects.toThrow(
-    /configuration publicShare/,
-  )
+  await expect(
+    pullSharedInputs({ azure: s.azure, ui: unattended }, { path: s.path }),
+  ).rejects.toThrow(/configuration publicShare/)
 })
 
 it("refreshes regenerated values such as the image from a newer shared version", async () => {
   const s = await scenario()
   await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
-  const older = { ...terraformInputs, image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}` }
+  const older = {
+    ...terraformInputs,
+    image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}`,
+  }
   await writeFile(s.inputsPath(), JSON.stringify(older), { mode: 0o600 })
   s.republish()
 
@@ -238,11 +270,18 @@ it("refreshes regenerated values such as the image from a newer shared version",
 it("keeps the saved inputs that an unfinished post-setup action depends on", async () => {
   const s = await scenario()
   await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path, target })
-  const pending = JSON.stringify({ ...terraformInputs, image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}` })
-  await writeFile(s.inputsPath(), pending, { mode: 0o600 })
-  await writeFile(join(installationWorkspace(config, s.directory), "post-desired.json"), JSON.stringify({ phase: "pending" }), {
-    mode: 0o600,
+  const pending = JSON.stringify({
+    ...terraformInputs,
+    image: `registry.azurecr.io/replica-hub@sha256:${"c".repeat(64)}`,
   })
+  await writeFile(s.inputsPath(), pending, { mode: 0o600 })
+  await writeFile(
+    join(installationWorkspace(config, s.directory), "post-desired.json"),
+    JSON.stringify({ phase: "pending" }),
+    {
+      mode: 0o600,
+    },
+  )
   s.republish()
 
   await pullSharedInputs({ azure: s.azure, ui: s.ui }, { path: s.path })

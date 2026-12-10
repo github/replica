@@ -70,7 +70,9 @@ describe("private preview settings", () => {
   it("keeps an existing binding when DNS cannot be rechecked", () => {
     const choice = on({ hostname: "preview.replica.example.com" })
 
-    expect(targetVariables(choice, enabledState, { dnsReady: false }).bind_custom_hostname).toBe(true)
+    expect(targetVariables(choice, enabledState, { dnsReady: false }).bind_custom_hostname).toBe(
+      true,
+    )
   })
 
   it.each([
@@ -83,7 +85,11 @@ describe("private preview settings", () => {
   })
 
   it("removes the reader and writer on rollback", () => {
-    const removed: PrivatePreviewChoice = { reader: "removed", inline: false, writerRepositoryIds: [] }
+    const removed: PrivatePreviewChoice = {
+      reader: "removed",
+      inline: false,
+      writerRepositoryIds: [],
+    }
 
     expect(targetVariables(removed, enabledState, { dnsReady: true })).toEqual({
       reader: "absent",
@@ -96,7 +102,10 @@ describe("private preview settings", () => {
 
   it.each([
     ["turning the reader off", offChoice],
-    ["removing the reader", { reader: "removed", inline: false, writerRepositoryIds: [] } as PrivatePreviewChoice],
+    [
+      "removing the reader",
+      { reader: "removed", inline: false, writerRepositoryIds: [] } as PrivatePreviewChoice,
+    ],
   ])("keeps everything Hub may still use before %s, then applies the target", (_, choice) => {
     const target = targetVariables(choice, enabledState, { dnsReady: false })
     const expand = expandVariables(enabledState, target, { hubUsesReader: true })
@@ -114,29 +123,58 @@ describe("private preview settings", () => {
   })
 
   it.each([
-    { hubUsesReader: true, current: enabledState, choice: on({ inline: true, hostname: "preview.replica.example.com", writerRepositoryIds: ["123"] }) },
-    { hubUsesReader: false, current: { reader: "disabled", inline: false, writer: false } as PreviewState, choice: offChoice },
+    {
+      hubUsesReader: true,
+      current: enabledState,
+      choice: on({
+        inline: true,
+        hostname: "preview.replica.example.com",
+        writerRepositoryIds: ["123"],
+      }),
+    },
+    {
+      hubUsesReader: false,
+      current: { reader: "disabled", inline: false, writer: false } as PreviewState,
+      choice: offChoice,
+    },
     { hubUsesReader: false, current: noPreviewState, choice: offChoice },
-  ])("re-running unchanged needs no contract step for a $current.reader reader", ({ hubUsesReader, current, choice }) => {
-    const target = targetVariables(choice, current, { dnsReady: false })
+  ])(
+    "re-running unchanged needs no contract step for a $current.reader reader",
+    ({ hubUsesReader, current, choice }) => {
+      const target = targetVariables(choice, current, { dnsReady: false })
 
-    expect(sameVariables(expandVariables(current, target, { hubUsesReader }), target)).toBe(true)
-  })
+      expect(sameVariables(expandVariables(current, target, { hubUsesReader }), target)).toBe(true)
+    },
+  )
 
   it.each([
     { hubUsesReader: true, expected: { custom_hostname: null, bind_custom_hostname: false } },
-    { hubUsesReader: false, expected: { custom_hostname: "preview.replica.example.com", bind_custom_hostname: true } },
-  ])("binds a new hostname before the release only if Hub does not use the reader yet ($hubUsesReader)", ({ hubUsesReader, expected }) => {
-    const current: PreviewState = { reader: "enabled", inline: false, writer: false }
-    const target = targetVariables(on({ hostname: "preview.replica.example.com" }), current, { dnsReady: true })
+    {
+      hubUsesReader: false,
+      expected: { custom_hostname: "preview.replica.example.com", bind_custom_hostname: true },
+    },
+  ])(
+    "binds a new hostname before the release only if Hub does not use the reader yet ($hubUsesReader)",
+    ({ hubUsesReader, expected }) => {
+      const current: PreviewState = { reader: "enabled", inline: false, writer: false }
+      const target = targetVariables(on({ hostname: "preview.replica.example.com" }), current, {
+        dnsReady: true,
+      })
 
-    expect(target).toMatchObject({ custom_hostname: "preview.replica.example.com", bind_custom_hostname: true })
-    expect(expandVariables(current, target, { hubUsesReader })).toMatchObject(expected)
-  })
+      expect(target).toMatchObject({
+        custom_hostname: "preview.replica.example.com",
+        bind_custom_hostname: true,
+      })
+      expect(expandVariables(current, target, { hubUsesReader })).toMatchObject(expected)
+    },
+  )
 })
 
 describe("readPreviewState", () => {
-  const app = (address: string, { ingress = [] as unknown[], env = [] as { name: string; value: string }[] } = {}) => ({
+  const app = (
+    address: string,
+    { ingress = [] as unknown[], env = [] as { name: string; value: string }[] } = {},
+  ) => ({
     address,
     values: { name: "sample-preview", ingress, template: [{ container: [{ env }] }] },
   })
@@ -161,7 +199,10 @@ describe("readPreviewState", () => {
     ]
     const state = snapshot([
       app("azurerm_container_app.reader[0]", { ingress: [{ external_enabled: true }], env }),
-      { address: "azurerm_container_app_custom_domain.reader[0]", values: { name: "preview.replica.example.com" } },
+      {
+        address: "azurerm_container_app_custom_domain.reader[0]",
+        values: { name: "preview.replica.example.com" },
+      },
       { address: "azurerm_role_assignment.writer[0]", values: {} },
     ])
 
@@ -175,7 +216,10 @@ describe("readPreviewState", () => {
   it.each([
     ["an unknown format", { format_version: "2.0", values: { root_module: { resources: [] } } }],
     ["child modules", { format_version: "1.0", values: { root_module: { child_modules: [{}] } } }],
-    ["a non-list of resources", { format_version: "1.0", values: { root_module: { resources: {} } } }],
+    [
+      "a non-list of resources",
+      { format_version: "1.0", values: { root_module: { resources: {} } } },
+    ],
   ])("rejects a state with %s", (_, state) => {
     expect(() => readPreviewState(state)).toThrow(/unexpected shape/)
   })

@@ -30,6 +30,7 @@ export function detectHubCiChanges(base: string, head: string, cwd = process.cwd
     /^actions\/build\/package[^/]*\.json$/,
     /^hub\/(client|script|public)\//,
     /^starters\/shared\/\.agents\/skills\/prototype-controls\/references\/sets\.md$/,
+    /^starters\/shared\/\.agents\/skills\/review-hub-feedback\//,
     /^hub\/\.storybook\/preview-fixtures\/build-controls\//,
     /^hub\/server\/assets\/hosted-(preview|review)-bridge\.ts$/,
     /^hub\/package[^/]*\.json$/,

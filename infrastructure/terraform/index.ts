@@ -16,6 +16,8 @@ import {
 import { promptForRecovery } from "../installer/prompt-for-recovery/index.ts"
 import { privateDirectory } from "../installer/private-files/index.ts"
 import { applyOutcomes, type ApplyOutcome } from "./apply-outcomes/index.ts"
+import { changesAccessCondition } from "./access-condition/index.ts"
+import { snapshotFromState } from "./state-snapshot/index.ts"
 
 export type PlannedCreate = { address: string; type?: string; after?: unknown }
 
@@ -85,8 +87,12 @@ export function terraformModule({
   // Read-only lookup of an existing cloud resource that a create-only change would duplicate.
   findUntracked?(change: PlannedCreate): Promise<string | undefined>
   requireUntrackedCheck?: boolean
-  // Reviewed exceptions to the deletion and replacement guard; validatePlan must also accept them.
-  allowDeletion?(change: { address: string; change: { actions: string[] } }): boolean
+  // Reviewed exceptions to the guard against deletions, replacements and access-condition changes;
+  // validatePlan must also accept them.
+  allowDeletion?(change: {
+    address: string
+    change: { actions: string[]; before?: unknown; after?: unknown }
+  }): boolean
 }) {
   const command = (args: string[]) => {
     signal?.throwIfAborted()
@@ -105,11 +111,15 @@ export function terraformModule({
     if (!blob) return false
     for (let attempt = 0; ; attempt++) {
       try {
-        await run("az", releaseLeaseArgs(blob, id, env.ARM_SUBSCRIPTION_ID), { recoverable: true, ...(signal && { signal }) })
+        await run("az", releaseLeaseArgs(blob, id, env.ARM_SUBSCRIPTION_ID), {
+          recoverable: true,
+          ...(signal && { signal }),
+        })
         return true
       } catch (error) {
         if (leaseAlreadyReleased(error)) return true
-        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientFailure(error)) return false
+        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientFailure(error))
+          return false
         await delay(lockRetryDelays[attempt]!, undefined, signal && { signal })
       }
     }
@@ -119,7 +129,8 @@ export function terraformModule({
       try {
         return await command(args)
       } catch (error) {
-        const own = attempt < lockRetryDelays.length && !signal?.aborted ? ownLockLeft(error) : undefined
+        const own =
+          attempt < lockRetryDelays.length && !signal?.aborted ? ownLockLeft(error) : undefined
         if (own && (await releaseOwnLock(own))) {
           // Only the lock release failed: an apply finished and saved state, and a plan can simply run again.
           ui.status(
@@ -132,7 +143,8 @@ export function terraformModule({
           }
           continue
         }
-        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientLockFailure(error)) throw error
+        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientLockFailure(error))
+          throw error
         const wait = lockRetryDelays[attempt]!
         ui.status(
           `Terraform could not take the state lock because the connection to state storage failed; nothing was ${args[0] === "apply" ? "applied" : "planned"}. Retrying in ${wait / 1_000}s (retry ${attempt + 1} of ${lockRetryDelays.length}).`,
@@ -186,7 +198,7 @@ export function terraformModule({
       return JSON.parse(await command(["state", "pull"]))
     },
     async stateSnapshot<T>(): Promise<T> {
-      return JSON.parse(await command(["show", "-json"])) as T
+      return snapshotFromState(JSON.parse(await command(["state", "pull"]))) as T
     },
     async output<T>(name: string): Promise<T> {
       return JSON.parse(await command(["output", "-json", name])) as T
@@ -287,6 +299,7 @@ export function terraformModule({
               change: {
                 actions: string[]
                 replace_paths?: (string | number)[][]
+                before?: unknown
                 after?: unknown
               }
             }[]
@@ -296,14 +309,16 @@ export function terraformModule({
             change.actions.some((action) => action !== "no-op" && action !== "read"),
           )
           const destructive = changes.filter(
-            (change) => change.change.actions.includes("delete") && !allowDeletion?.(change),
+            (change) =>
+              (change.change.actions.includes("delete") || changesAccessCondition(change)) &&
+              !allowDeletion?.(change),
           )
           if (!destroy && destructive.length) {
             const details = destructive.map(({ address, change }) => {
               const paths = change.replace_paths?.map((path) => path.join("."))
               return `${change.actions.join("/")} ${address}${paths?.length ? ` (replacement attributes: ${paths.join(", ")})` : ""}`
             })
-            const message = `Terraform plan blocked: it deletes or replaces existing resources.\n${details.join("\n")}\nNo changes from this plan were applied. Review the Terraform configuration and state before retrying.`
+            const message = `Terraform plan blocked: it deletes or replaces existing resources, or changes a role assignment's access condition.\n${details.join("\n")}\nNo changes from this plan were applied. Review the Terraform configuration and state before retrying.`
             ui.notice?.("error", message)
             throw new Error(message)
           }

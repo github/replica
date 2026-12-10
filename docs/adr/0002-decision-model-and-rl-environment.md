@@ -1,6 +1,6 @@
 # ADR 0002: Decision model and reinforcement learning environment
 
-Status: proposed on November 7, 2026. This proposal needs review by the Replica maintainers.
+Status: the environment, customer-operated reference runtime, and opt-in Hub control plane are implemented. Formal maintainer acceptance of this ADR is not recorded.
 
 ## Context
 
@@ -18,9 +18,9 @@ Replica's host-neutral contracts and build artifacts can represent what a decisi
 4. The build action captures Build screenshots of the start page and each declared template, at desktop and narrow widths, in light and dark themes.
 5. The learning store enforces consent with a training purpose that permits nothing else, and a training export records what left the store.
 
-## Requirements from the request
+## Requirements captured by this ADR
 
-The Replica maintainers have not agreed on these yet:
+The requirements are:
 
 - A repository administrator eventually chooses a base model, the starting pretrained model before team-specific training. The host-neutral catalogue holds vision-language models under 10 billion parameters from US-based companies.
 - The model checks Build screenshots against the repository's accepted learnings. The questions come from the accepted learnings, so nobody writes them by hand.
@@ -52,7 +52,7 @@ flowchart LR
 - One choice question asks which learning the page breaks most clearly, or none.
 - One score question asks how far the page is from the learnings, on four levels.
 
-A learning's text is normalized onto one line, the way recall writes it, and kept in a data field separate from the question's static instructions. One set of questions covers at most 64 learnings. A future host integration can show the questions and learning text before anyone trains.
+A learning's text is normalized onto one line, the way recall writes it, and kept in a data field separate from the question's static instructions. One set of questions covers at most 64 learnings. Hub now prepares tasksets from accepted learnings and review evidence without changing this question contract.
 
 ### Labels come from review outcomes
 
@@ -78,7 +78,7 @@ These rules follow ADR 0001's evidence rules. Theme labels from Copilot on later
 
 `replica-learning decision taskset` splits tasks into training, development, and test sets by prototype, so two Builds of one prototype never land in different sets. A prototype's Builds look alike, and a model could otherwise pass the test set by remembering earlier Builds of the same prototype.
 
-The Builds file identifies the Hub origin and repository ID so task generation cannot join records from another installation. It lists reviewed prototypes' Builds with creation and publication times and names every captured screenshot by page, width, and theme. Each page is named by the path a browser reports for it. A screenshot belongs to a comment's page only when its path, including the query and fragment, matches the page the comment points to. This layer defines and consumes that file. Producing it from the new TypeScript Hub is later integration work.
+The Builds file identifies the Hub origin and repository ID so task generation cannot join records from another installation. It lists reviewed prototypes' Builds with creation and publication times and names every captured screenshot by page, width, and theme. Each page is named by the path a browser reports for it. A screenshot belongs to a comment's page only when its path, including the query and fragment, matches the page the comment points to. The standalone command consumes this file. Hub stages it from immutable Build screenshot artifacts when it prepares a pinned taskset.
 
 A task shows every screenshot of its page. Review comments record the page but not the width or theme the reviewer saw, so a problem the reviewer found at a narrow width or in dark theme may not show in the desktop light screenshot. A page gets a "breaks" label only when all four of its screenshots exist, so a problem that shows when the page loads, at either width in either theme, shows in at least one of them. The yes-or-no question asks whether the page follows the learning in every screenshot.
 
@@ -122,9 +122,9 @@ The list leaves out models above 10 billion parameters and models built on a bas
 
 ### A person promotes a trained model
 
-A trained model should replace the base model only when a repository administrator approves it. The evaluation command writes a report with two numbers to compare against the base model on the test set: the mean reward, which should be higher, and the calibration error, which should not be worse. The command does not record a promotion decision or serve a model.
+A trained model should replace the base model only when a repository administrator approves it. The standalone evaluation command writes a report with two numbers to compare against the base model on the test set: the mean reward, which should be higher, and the calibration error, which should not be worse. That command does not record a promotion decision or serve a model.
 
-The customer-operated, single-node reference Replica decision runtime records that decision outside Hub. It accepts a taskset, tracks a job bounded by update, wall-time, and required credit limits, writes authoritative connector usage with the immutable candidate and durable job, and serves only the candidate an operator explicitly promotes. Promotion and rollback require the generation the operator read; the connector compares and advances that generation atomically, preserves exact idempotent retries, and appends every successful decision. A deterministic fixture backend runs this lifecycle without a GPU or external model download. Fixture candidates are for development and tests only and cannot be promoted in production. The real local backend trains d1-omni on NVIDIA CUDA or Apple silicon MPS and serves the verified pinned base model plus the promoted adapter; CPU mode is inference-only and does not claim model-quality validation. Provider-neutral infrastructure contracts separate taskset and artifact access, durable jobs and leases, candidates and promotion generations, content-free copy inventory and deletion receipts, training, inference, credentials, and usage reporting. Local and hosted implementations must preserve tenant and repository scope, hard-budget failure behavior, consent-withdrawal revocation, restart recovery, and the same conformance suite.
+The customer-operated, single-node reference Replica decision runtime accepts a taskset, tracks a job bounded by update, wall-time, and required credit limits, writes authoritative connector usage with the immutable candidate and durable job, and serves only the candidate an operator explicitly promotes. Promotion and rollback require the generation the operator read; the connector compares and advances that generation atomically, preserves exact idempotent retries, and appends every successful decision. A deterministic fixture backend runs this lifecycle without a GPU or external model download. Fixture candidates are for development and tests only and cannot be promoted in production. The real local backend trains d1-omni on NVIDIA CUDA or Apple silicon MPS and serves the verified pinned base model plus the promoted adapter; CPU mode is inference-only and does not claim model-quality validation. Provider-neutral infrastructure contracts separate taskset and artifact access, durable jobs and leases, candidates and promotion generations, content-free copy inventory and deletion receipts, training, inference, credentials, and usage reporting. Local and hosted implementations must preserve tenant and repository scope, hard-budget failure behavior, consent-withdrawal revocation, restart recovery, and the same conformance suite. Hub's opt-in control plane stores candidate and evaluation references, administrator decisions, and usage metadata while model artifacts remain in the customer runtime.
 
 ## Consequences
 
@@ -140,7 +140,7 @@ The customer-operated, single-node reference Replica decision runtime records th
 - `replica-learning decision taskset` can label only pages with screenshots, and it counts comments on other pages as skipped. A repository with few resolved threads gets few "follows" labels.
 - The LFM Open License limits commercial use by company revenue. A larger company needs another model or a license from Liquid AI.
 - A general model needs a way to turn its output into probabilities, such as reading the probability of each option's answer token. The environment accepts probabilities from any policy, so this choice stays with the trainer.
-- A later TypeScript Hub layer can present the catalogue, prepare Builds files, record promotion decisions, and invoke inference without changing the environment contract.
+- Hub now has an opt-in TypeScript control plane for taskset preparation, candidate review, promotion and rollback, Build evaluation, and inference. It uses saved Build artifacts directly and keeps model artifacts in the customer runtime.
 
 ## Alternatives considered
 
@@ -159,10 +159,8 @@ This version proves the environment, labels, and reward. RL gains more in places
 2. **Learning from reviewers' answers to the model's checks:** Once Hub shows the model's flags on new Builds, reviewers confirm or dismiss them. That feedback covers only what the model flagged, which is the setting a contextual bandit learns from.
 3. **Labeling comments with a trained model:** Labeling is the only step that pays for Copilot today. A small model trained on accepted labels could take over the common cases.
 
-## Next steps
+## Remaining work
 
-1. Add the explicit TypeScript Hub integration for Builds-file creation, catalogue display, and training preparation.
-2. Record evaluation reports and an administrator's promotion decision in Hub.
-3. Capture screenshots of every page a comment points to, not just the start page and templates.
-4. Record the width, theme, and final address of what each reviewer and each screenshot saw, so a task can show exactly what the reviewer saw.
-5. Add an environment where an agent builds a prototype and the decision model is one of its graders.
+1. Capture and pin screenshots for every page referenced by review comments, beyond the start page and declared templates.
+2. Record the width, theme, and final address each reviewer saw. Review comments identify a page but do not record the width or theme, so tasks cannot yet reproduce the exact view that led to a comment.
+3. Add an RL environment where an agent builds a prototype and the decision model grades it. The prototype canvas now offers explicit visual-critic feedback, but that is not an agent-training environment or a training reward.

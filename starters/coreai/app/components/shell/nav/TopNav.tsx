@@ -1,26 +1,26 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { JSX } from 'react';
-import { useEffect, useState } from 'react';
-import { Text } from '@coreai-ds/react-components';
-import { CoreAILogo, Link } from '~/components/common';
-import styles from './TopNav.module.css';
-import { ProfileButton } from './profile/ProfileButton';
-import { ProjectSwitcher } from './ProjectSwitcher';
-import { SlashForward12Regular } from '@fluentui/react-icons';
-import { FeedbackButton } from '../feedback/FeedbackButton';
-import { NotificationButton } from '../notifications/NotificationButton';
-import { SearchButton } from '../search/SearchButton';
-import { SearchDialog } from '../search/SearchDialog';
-import { AgentHelperToggleButton } from './AgentHelperToggleButton';
-import { topNavRoutes } from '~/routes';
-import { MobileLeftNav } from './MobileLeftNav';
-import { FeatureMenu } from '~/features/FeatureMenu';
+import type { JSX } from "react"
+import { useEffect, useState } from "react"
+import { Text } from "@coreai-ds/react-components"
+import { CoreAILogo, Link } from "~/components/common"
+import styles from "./TopNav.module.css"
+import { ProfileButton } from "./profile/ProfileButton"
+import { ProjectSwitcher } from "./ProjectSwitcher"
+import { SlashForward12Regular } from "@fluentui/react-icons"
+import { FeedbackButton } from "../feedback/FeedbackButton"
+import { NotificationButton } from "../notifications/NotificationButton"
+import { SearchButton } from "../search/SearchButton"
+import { SearchDialog } from "../search/SearchDialog"
+import { AgentHelperToggleButton } from "./AgentHelperToggleButton"
+import { topNavRoutes } from "~/routes"
+import { MobileLeftNav } from "./MobileLeftNav"
+import { FeatureMenu } from "~/features/FeatureMenu"
 
 export function TopNav(): JSX.Element {
-  const [isSearchDialogOpen, setIsSearchDialogOpen] = useState(false);
-  const [isMobileLeftNavOpen, setIsMobileLeftNavOpen] = useState(false);
+  const [isSearchDialogOpen, setIsSearchDialogOpen] = useState(false)
+  const [isMobileLeftNavOpen, setIsMobileLeftNavOpen] = useState(false)
 
   useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent) => {
@@ -30,16 +30,16 @@ export function TopNav(): JSX.Element {
         event.altKey ||
         event.shiftKey ||
         !(event.metaKey || event.ctrlKey) ||
-        event.key.toLowerCase() !== 'k'
+        event.key.toLowerCase() !== "k"
       ) {
-        return;
+        return
       }
-      event.preventDefault();
-      setIsSearchDialogOpen(true);
-    };
-    window.addEventListener('keydown', handleSearchShortcut);
-    return () => window.removeEventListener('keydown', handleSearchShortcut);
-  }, []);
+      event.preventDefault()
+      setIsSearchDialogOpen(true)
+    }
+    window.addEventListener("keydown", handleSearchShortcut)
+    return () => window.removeEventListener("keydown", handleSearchShortcut)
+  }, [])
 
   return (
     <div className={styles.container}>
@@ -48,7 +48,7 @@ export function TopNav(): JSX.Element {
           <Link
             className={styles.brandLink}
             aria-label="CoreAI Sandbox home"
-            to={'/'} //{logoPathToNavigate}
+            to={"/"} //{logoPathToNavigate}
           >
             <div className={styles.logoWrapper}>
               <CoreAILogo />
@@ -78,7 +78,7 @@ export function TopNav(): JSX.Element {
             </Text>
           </Text>
         </SearchButton>
-        <AgentHelperToggleButton className={styles.searchAgentHelperButton} />{' '}
+        <AgentHelperToggleButton className={styles.searchAgentHelperButton} />{" "}
       </div>
 
       <div className={styles.rightSection}>
@@ -108,7 +108,7 @@ export function TopNav(): JSX.Element {
             buttonClassname={styles.menuButton}
             buttonsAboveNav={
               <>
-                <SearchButton onClick={() => setIsSearchDialogOpen(true)} />{' '}
+                <SearchButton onClick={() => setIsSearchDialogOpen(true)} />{" "}
                 <AgentHelperToggleButton />
                 <NotificationButton />
                 <FeedbackButton />
@@ -123,5 +123,5 @@ export function TopNav(): JSX.Element {
 
       <SearchDialog isOpen={isSearchDialogOpen} onClose={() => setIsSearchDialogOpen(false)} />
     </div>
-  );
+  )
 }

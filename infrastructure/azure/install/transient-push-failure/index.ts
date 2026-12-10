@@ -9,9 +9,14 @@ export function transientPushFailure(error: unknown): error is CommandExecutionE
   if (
     !details ||
     deniedStatus.test(details) ||
-    /unauthorized|authentication required|denied|insufficient_scope|forbidden|manifest invalid|blob unknown|name unknown/i.test(details)
+    /unauthorized|authentication required|denied|insufficient_scope|forbidden|manifest invalid|blob unknown|name unknown/i.test(
+      details,
+    )
   )
     return false
   const errors = details.split("\n").filter((line) => /(?:^|\s)ERROR:/.test(line))
-  return errors.length > 0 && errors.every((line) => /failed to push\b/i.test(line) && networkFailure(line))
+  return (
+    errors.length > 0 &&
+    errors.every((line) => /failed to push\b/i.test(line) && networkFailure(line))
+  )
 }

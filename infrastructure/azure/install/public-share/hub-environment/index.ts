@@ -31,9 +31,13 @@ export class PublicShareChoiceError extends Error {}
 const generatedDomain = ".azurecontainerapps.io"
 
 function rejectOwnedReferences(inputs: HubPreviewInputs, block: (reason: string) => never) {
-  const referenced = ownedHubShareSettings.filter((name) => name in (inputs.runtime_secret_references ?? {}))
+  const referenced = ownedHubShareSettings.filter(
+    (name) => name in (inputs.runtime_secret_references ?? {}),
+  )
   if (referenced.length)
-    block(`remove the Key Vault references for ${referenced.join(", ")} from the saved Hub inputs. The wizard sets those values.`)
+    block(
+      `remove the Key Vault references for ${referenced.join(", ")} from the saved Hub inputs. The wizard sets those values.`,
+    )
 }
 
 // Returns Hub's inputs with exactly the public sharing settings this run releases.
@@ -79,7 +83,9 @@ export function checkPublicShareChoice(
   previous?: PublicShareChoice,
 ): void {
   const block = (reason: string): never => {
-    throw new PublicShareChoiceError(`Public sharing blocked: ${reason} Public sharing was not changed.`)
+    throw new PublicShareChoiceError(
+      `Public sharing blocked: ${reason} Public sharing was not changed.`,
+    )
   }
   rejectOwnedReferences(inputs, block)
   if (choice?.reader !== "on") return

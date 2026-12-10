@@ -12,7 +12,9 @@ import {
 } from "../startup-error/index.mjs"
 
 const SCAN_ERROR =
-  "Could not scan for running servers. Check that lsof is installed and can inspect this checkout, then scan again."
+  process.platform === "win32"
+    ? "Could not scan for running servers. Check that netstat and PowerShell are available, then scan again."
+    : "Could not scan for running servers. Check that lsof is installed and can inspect this checkout, then scan again."
 const CONNECT_ERROR =
   "Could not connect to that server. Make sure it is running, then scan again or choose another server."
 const DISCONNECTED_MESSAGE =
@@ -141,7 +143,7 @@ export async function startMissingPrototypeServer({
             ],
             ...(devServer
               ? {
-                  development: await devServer.describe().catch((error) => ({
+                  development: await devServer.describe().catch((error: unknown) => ({
                     scripts: [],
                     message: publicStartupError(error, DESCRIPTION_ERROR),
                   })),

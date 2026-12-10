@@ -11,7 +11,9 @@ function context(states: string[], register: () => Promise<string> = async () =>
     return JSON.stringify({ registrationState: states.shift() ?? "Registered" })
   })
   const ui = { status: vi.fn(), confirm: vi.fn(), wait: vi.fn(async () => {}) }
-  const config = { azure: { subscriptionId: "00000000-0000-0000-0000-000000000001" } } as AzureInstallation["config"]
+  const config = {
+    azure: { subscriptionId: "00000000-0000-0000-0000-000000000001" },
+  } as AzureInstallation["config"]
   return { calls, azure, ui, config }
 }
 
@@ -32,7 +34,9 @@ it("asks an administrator when registration is refused, then rechecks", async ()
 
   await registerProviders(test, ["Microsoft.App"], { pollDelays: [0] })
 
-  expect(test.ui.wait).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("An administrator must register Microsoft.App"))
+  expect(test.ui.wait).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("An administrator must register Microsoft.App"),
+  )
 })
 
 it("asks to recheck, without registering again, when registration is still running after the timeout", async () => {
@@ -40,6 +44,8 @@ it("asks to recheck, without registering again, when registration is still runni
 
   await registerProviders(test, ["Microsoft.App"], { pollDelays: [0], timeout: 0 })
 
-  expect(test.ui.wait).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("has not finished registering"))
+  expect(test.ui.wait).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("has not finished registering"),
+  )
   expect(test.calls.filter((args) => args[1] === "register")).toHaveLength(0)
 })

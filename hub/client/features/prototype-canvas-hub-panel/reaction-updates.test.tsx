@@ -25,6 +25,8 @@ describe("PrototypeCanvasHubPanel() reactions", () => {
       let loads = 0
       let settled = false
       const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, options) => {
+        if (typeof input === "string" && input.startsWith("/api/hub/events?"))
+          return Promise.resolve(Response.json({ error: "Offline" }, { status: 503 }))
         if (input === "/api/hub/comments/1/reactions" && options?.method === "POST") {
           return new Promise<Response>((resolve) => {
             finishSave = resolve

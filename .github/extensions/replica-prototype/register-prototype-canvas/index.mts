@@ -465,19 +465,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function statusText(value: unknown, field: string, maxLength = 255) {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > maxLength ||
-    [...value].some(
-      (character) =>
-        character.charCodeAt(0) < 32 ||
-        character.charCodeAt(0) === 127 ||
-        character === "\u2028" ||
-        character === "\u2029",
-    )
-  )
+  if (typeof value !== "string" || value.length === 0 || value.length > maxLength)
     throw new HubStatusError(`Hub returned an invalid ${field}.`)
+  for (const character of value) {
+    if (
+      character.charCodeAt(0) < 32 ||
+      character.charCodeAt(0) === 127 ||
+      character === "\u2028" ||
+      character === "\u2029"
+    )
+      throw new HubStatusError(`Hub returned an invalid ${field}.`)
+  }
   return value
 }
 
@@ -1018,13 +1016,16 @@ export async function registerPrototypeCanvas(
               const entry = requireOpenPrototypeEntry(ctx.instanceId)
 
               try {
-                const [state, hubStatus] = await Promise.all([
+                // Settle both reads so a failed refresh never leaves Git running in the checkout.
+                const [state, hubStatus] = await Promise.allSettled([
                   refreshPrototypeStatus(await currentCanvasContext(entry.context)),
                   entry.prototype.getHubStatus(),
                 ])
+                if (state.status === "rejected") throw state.reason
+                if (hubStatus.status === "rejected") throw hubStatus.reason
                 return {
-                  ...projectPrototypeStatus(state),
-                  hubStatus: projectHubStatus(hubStatus, hubPublicIds),
+                  ...projectPrototypeStatus(state.value),
+                  hubStatus: projectHubStatus(hubStatus.value, hubPublicIds),
                 }
               } catch (error) {
                 throw new CanvasError(

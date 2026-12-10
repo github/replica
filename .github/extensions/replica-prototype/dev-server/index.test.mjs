@@ -112,6 +112,27 @@ describe("readDevScripts()", () => {
         (await readDevScripts(repositoryPath)).scripts.map((script) => script.name),
         ["start", "serve"],
       )
+      await manifest(repositoryPath, {
+        scripts: {
+          dev: "react-router dev",
+          start: "react-router-serve ./build/server/index.js",
+          serve: "react-router devx",
+          watch: "react-router dev:x",
+        },
+      })
+      assert.deepEqual(
+        (await readDevScripts(repositoryPath)).scripts.map((script) => script.name),
+        ["dev"],
+      )
+      // cmd.exe expands these on Windows, where package managers run scripts through it.
+      await manifest(repositoryPath, {
+        scripts: { dev: "react-router dev --port %PORT%", start: "vite ^", serve: "vite !x!" },
+      })
+      assert.deepEqual(
+        (await readDevScripts(repositoryPath, "linux")).scripts.map((script) => script.name),
+        ["dev", "start", "serve"],
+      )
+      assert.deepEqual((await readDevScripts(repositoryPath, "win32")).scripts, [])
     })
   })
 

@@ -29,10 +29,13 @@ const readerLocation = (hostname: string | undefined) =>
   hostname ? `on ${hostname} (DNS records are printed if missing)` : "on its generated hostname"
 
 export async function approveDeployment(
-  { config, directory, run, ui, signal }: Pick<
-    AzureInstallation,
-    "config" | "directory" | "run" | "ui" | "signal"
-  >,
+  {
+    config,
+    directory,
+    run,
+    ui,
+    signal,
+  }: Pick<AzureInstallation, "config" | "directory" | "run" | "ui" | "signal">,
   postgres: PostgresProfile = guidedPostgresProfile,
   {
     lastDeployment,
@@ -54,8 +57,12 @@ export async function approveDeployment(
     throw new Error(
       "Unattended deployment requires a clean source checkout. Commit the intended changes, or rerun interactively to review publication of the working tree. No cloud changes were started.",
     )
-  const deployed = lastDeployment && `${lastDeployment.sourceCommit} by ${lastDeployment.operator} at ${lastDeployment.finishedAt ?? lastDeployment.startedAt}`
-  const ancestry = lastDeployment ? await sourceAncestry(run, lastDeployment.sourceCommit) : undefined
+  const deployed =
+    lastDeployment &&
+    `${lastDeployment.sourceCommit} by ${lastDeployment.operator} at ${lastDeployment.finishedAt ?? lastDeployment.startedAt}`
+  const ancestry = lastDeployment
+    ? await sourceAncestry(run, lastDeployment.sourceCommit)
+    : undefined
   if (ancestry === "older" && !ui.select)
     throw new Error(
       `This checkout does not contain the last deployed commit ${deployed}. Unattended deployment refuses to roll back. Update the checkout, or run setup interactively to review a deliberate rollback. No cloud changes were started.`,
@@ -109,7 +116,9 @@ export async function approveDeployment(
     "",
     `Source: ${sourceRevision}${sourceStatus ? " with uncommitted changes" : " (clean checkout)"}.`,
     ...(lineage ? [lineage] : []),
-    ...(provenance ? [`WARNING: ${provenance} Continuing may remove changes that are running now.`] : []),
+    ...(provenance
+      ? [`WARNING: ${provenance} Continuing may remove changes that are running now.`]
+      : []),
     ...(localChanges
       ? [
           `This machine changed these shared settings on top of shared revision ${localChanges.revision}: ${localChanges.names.join(", ")}. They are deployed and published for other operators after success.`,

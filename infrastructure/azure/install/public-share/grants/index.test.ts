@@ -21,7 +21,12 @@ const expected: ExpectedShareGrants = {
 }
 
 let next = 0
-function grant(principalId: string, roleDefinitionName: string, scope: string, condition: string | null = null) {
+function grant(
+  principalId: string,
+  roleDefinitionName: string,
+  scope: string,
+  condition: string | null = null,
+) {
   next += 1
   return {
     id: `${scope}/providers/Microsoft.Authorization/roleAssignments/${next}`,
@@ -33,8 +38,10 @@ function grant(principalId: string, roleDefinitionName: string, scope: string, c
   }
 }
 const acrPull = () => grant(readerPrincipalId, "AcrPull", acrId)
-const readerExports = (principalId = readerPrincipalId, condition: string | null = listingDeniedCondition) =>
-  grant(principalId, "Storage Blob Data Reader", containerId, condition)
+const readerExports = (
+  principalId = readerPrincipalId,
+  condition: string | null = listingDeniedCondition,
+) => grant(principalId, "Storage Blob Data Reader", containerId, condition)
 const hubWriter = () => grant(hubPrincipalId, "Storage Blob Data Contributor", containerId)
 
 // Azure returns each identity's effective grants, including those made to its groups.
@@ -49,7 +56,9 @@ function azure(reader: ReturnType<typeof grant>[], hub: ReturnType<typeof grant>
 
 describe("verifyShareGrants", () => {
   it("accepts the reader's image pull and listing-denied export grant with exactly one Hub writer grant", async () => {
-    await expect(verifyShareGrants(azure([acrPull(), readerExports()], [hubWriter()]), expected)).resolves.toEqual([])
+    await expect(
+      verifyShareGrants(azure([acrPull(), readerExports()], [hubWriter()]), expected),
+    ).resolves.toEqual([])
   })
 
   it.each([
@@ -62,9 +71,16 @@ describe("verifyShareGrants", () => {
   })
 
   it("counts a Hub grant inherited from the subscription as access the wizard does not manage", async () => {
-    const inherited = grant(hubPrincipalId, "Storage Blob Data Contributor", `/subscriptions/${subscriptionId}`)
+    const inherited = grant(
+      hubPrincipalId,
+      "Storage Blob Data Contributor",
+      `/subscriptions/${subscriptionId}`,
+    )
 
-    const problems = await verifyShareGrants(azure([acrPull(), readerExports()], [hubWriter(), inherited]), expected)
+    const problems = await verifyShareGrants(
+      azure([acrPull(), readerExports()], [hubWriter(), inherited]),
+      expected,
+    )
 
     expect(problems).toEqual([expect.stringContaining(`does not manage: ${inherited.id}`)])
   })
@@ -75,7 +91,9 @@ describe("verifyShareGrants", () => {
   ])("flags %s Hub writer grants when Hub writes exports", async (_, hub) => {
     const problems = await verifyShareGrants(azure([acrPull(), readerExports()], hub()), expected)
 
-    expect(problems).toEqual([expect.stringContaining("does not have exactly one Storage Blob Data Contributor grant")])
+    expect(problems).toEqual([
+      expect.stringContaining("does not have exactly one Storage Blob Data Contributor grant"),
+    ])
   })
 
   it("before a change, skips missing grants but still flags a reader grant that may list exports", async () => {

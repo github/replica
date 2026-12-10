@@ -50,6 +50,10 @@ function fixture() {
     write: async (identity, included) => {
       savedPreferences.set(identity, included)
     },
+    readFullScreenPreview: async () => savedPreferences.get("full-screen-preview") ?? true,
+    writeFullScreenPreview: async (fullScreenPreview) => {
+      savedPreferences.set("full-screen-preview", fullScreenPreview)
+    },
   }
   const hub = {
     origin: "https://replica.example",
@@ -552,6 +556,29 @@ describe("createShareLinks()", () => {
     assert.ok(f.calls.every((call) => !call.method))
   })
 
+  it("restores the full-screen preview choice when the canvas reopens", async () => {
+    const f = fixture()
+    const context = await f.sharing("context")
+    assert.equal(context.fullScreenPreview, true)
+    assert.deepEqual(
+      await f.sharing("preview-preference", { target: context.target, fullScreenPreview: false }),
+      { fullScreenPreview: false },
+    )
+    f.changePrototype({ id: 2 })
+    assert.equal((await f.reopen()("context")).fullScreenPreview, false)
+    await assert.rejects(
+      f.sharing("preview-preference", { target: context.target, fullScreenPreview: "no" }),
+      { statusCode: 422 },
+    )
+    f.preferences.readFullScreenPreview = async () => {
+      throw new Error("unreadable")
+    }
+    const fallback = await f.reopen()("context")
+    assert.equal(fallback.fullScreenPreview, true)
+    assert.match(fallback.fullScreenPreviewError, /could not be read/)
+    assert.ok(f.calls.every((call) => !call.method))
+  })
+
   for (const mode of ["reader", "sharing disabled"]) {
     it(`saves internal sharing preferences for ${mode} without granting public sharing`, async () => {
       const f = fixture()
@@ -868,6 +895,21 @@ describe("createShareLinks()", () => {
       branch: "prototype/welcome",
     })
     assert.equal(create.connectionScope.identity, "test-connection")
+  })
+
+  it("creates a link for the chosen listed Build and rejects it after it becomes unavailable", async () => {
+    const f = fixture()
+    const { target } = await f.sharing("context")
+    const page = { shareLinks: [], hasMore: false, nextCursor: null, shareableBuilds: [2, 1] }
+    f.respond((_route, options) => (options.method === "POST" ? { ...link, buildNumber: 1 } : page))
+    assert.deepEqual((await f.sharing("list", { target })).shareableBuilds, [2, 1])
+    const input = { target, buildNumber: 1, label: "Review", expiration: "seven_days" }
+    await f.sharing("create", input)
+    assert.equal(f.calls.at(-1).body.share_link.build_number, 1)
+    f.respond(() => ({ ...page, shareableBuilds: [] }))
+    await f.sharing("list", { target })
+    await assert.rejects(f.sharing("create", input), { statusCode: 422 })
+    assert.equal(f.calls.filter(({ method }) => method === "POST").length, 1)
   })
 
   it("forwards opaque cursors and opens and revokes retrieved UUIDs on the scoped routes", async () => {

@@ -1,12 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { TableColumnDefinition } from './DataGridWithFilters';
+import type { TableColumnDefinition } from "./DataGridWithFilters"
 
-import { Button, Tooltip } from '@coreai-ds/react-components';
-import { InfoRegular, LockClosedRegular } from '@fluentui/react-icons';
+import { Button, Tooltip } from "@coreai-ds/react-components"
+import { InfoRegular, LockClosedRegular } from "@fluentui/react-icons"
 
-import styles from './DataGridWithFilters.module.css';
+import styles from "./DataGridWithFilters.module.css"
 
 /**
  * Enhances a column definition with optional disabled state and/or info tooltip.
@@ -44,40 +44,40 @@ export function createColumn<T>(
   column: TableColumnDefinition<T>,
   options?: {
     disabled?: {
-      isDisabled: boolean;
-      tooltip?: string;
-    };
+      isDisabled: boolean
+      tooltip?: string
+    }
     infoTooltip?: {
-      content: string;
-    };
+      content: string
+    }
   },
 ): TableColumnDefinition<T> {
   if (!options) {
-    return column;
+    return column
   }
 
-  const isDisabled = options.disabled?.isDisabled === true;
-  const originalRenderHeaderCell = column.renderHeaderCell;
+  const isDisabled = options.disabled?.isDisabled === true
+  const originalRenderHeaderCell = column.renderHeaderCell
 
-  const result: TableColumnDefinition<T> = { ...column };
+  const result: TableColumnDefinition<T> = { ...column }
 
   // Info tooltip: add headerTooltip and info icon to header
   if (options.infoTooltip && !isDisabled) {
-    result.headerTooltip = options.infoTooltip.content;
+    result.headerTooltip = options.infoTooltip.content
     result.renderHeaderCell = (data?: unknown) => (
       <span className={styles.infoTooltipHeaderCell}>
         <span>{originalRenderHeaderCell(data)}</span>
         <InfoRegular aria-hidden={true} className={styles.infoTooltipHeaderIcon} fontSize={16} />
       </span>
-    );
+    )
   }
 
   // Disabled: lock icon, no sorting, optional tooltip
   if (isDisabled) {
-    const disabledTooltip = options.disabled?.tooltip;
-    result.headerTooltip = undefined;
-    result.compare = (() => 0) as typeof column.compare;
-    result.interactiveHeaderChildren = 'single';
+    const disabledTooltip = options.disabled?.tooltip
+    result.headerTooltip = undefined
+    result.compare = (() => 0) as typeof column.compare
+    result.interactiveHeaderChildren = "single"
     result.renderHeaderCell = (data?: unknown) => {
       const innerContent = (
         <>
@@ -88,13 +88,13 @@ export function createColumn<T>(
             fontSize={16}
           />
         </>
-      );
+      )
 
       const content = (
         <Button appearance="subtle" className={styles.disabledHeaderCell} disabledFocusable={true}>
           {innerContent}
         </Button>
-      );
+      )
 
       return disabledTooltip ? (
         <Tooltip content={disabledTooltip} positioning="below-start" relationship="description">
@@ -102,9 +102,9 @@ export function createColumn<T>(
         </Tooltip>
       ) : (
         content
-      );
-    };
+      )
+    }
   }
 
-  return result;
+  return result
 }

@@ -14,11 +14,18 @@ import { sharedBase } from "../base/index.ts"
 import { installationNames } from "../../settings.ts"
 
 async function pendingPostSetup(workspace: string): Promise<boolean> {
-  const marker = await readPrivateFile(join(workspace, "post-desired.json"), { createDirectory: false })
+  const marker = await readPrivateFile(join(workspace, "post-desired.json"), {
+    createDirectory: false,
+  })
   if (marker === undefined) return false
   try {
     const value: unknown = JSON.parse(marker)
-    return !(typeof value === "object" && value !== null && "phase" in value && value.phase === "complete")
+    return !(
+      typeof value === "object" &&
+      value !== null &&
+      "phase" in value &&
+      value.phase === "complete"
+    )
   } catch {
     // An unreadable marker is kept for review, and so is the file it describes.
     return true
@@ -43,8 +50,15 @@ export async function pullSharedInputs(
   const { ui } = context
   const local = await readLocalConfig(path)
   const identity = local ? { name: local.name, subscriptionId: local.azure.subscriptionId } : target
-  if (!identity) throw new Error(`No configuration exists at ${path}. Name the installation and subscription to load it from Azure.`)
-  if (local && target && (target.name !== local.name || target.subscriptionId !== local.azure.subscriptionId))
+  if (!identity)
+    throw new Error(
+      `No configuration exists at ${path}. Name the installation and subscription to load it from Azure.`,
+    )
+  if (
+    local &&
+    target &&
+    (target.name !== local.name || target.subscriptionId !== local.azure.subscriptionId)
+  )
     throw new Error(
       `${path} belongs to installation ${local.name} in subscription ${local.azure.subscriptionId}, not the requested one. It was preserved; choose another config-file path.`,
     )
@@ -53,9 +67,11 @@ export async function pullSharedInputs(
   if (local) {
     // A first installation may not have state storage, or this identity's access to it, yet.
     // Deployment checks the shared inputs again under the installation lease before changing anything.
-    const notice = (message: string) => (ui.notice ? ui.notice("warning", message) : ui.status(message))
+    const notice = (message: string) =>
+      ui.notice ? ui.notice("warning", message) : ui.status(message)
     const group = installationNames(local).stateGroup
-    if (!JSON.parse(await context.azure("group", "exists", "--name", group))) return { config: local }
+    if (!JSON.parse(await context.azure("group", "exists", "--name", group)))
+      return { config: local }
     try {
       loaded = await shared.read()
     } catch (error) {
@@ -86,7 +102,9 @@ export async function pullSharedInputs(
     const summary = `revision ${record.revision}, updated by ${record.updatedBy} at ${record.updatedAt}`
     if (!local && inputs === undefined) {
       await saveConfig(path, record.config, { exclusive: true })
-      await writePrivateFile(inputsPath, JSON.stringify(record.terraformInputs), { exclusive: true })
+      await writePrivateFile(inputsPath, JSON.stringify(record.terraformInputs), {
+        exclusive: true,
+      })
       await base.write(loaded.etag, record.revision)
       ui.status(`Loaded the shared inputs for ${record.config.name} (${summary}) into ${path}.`)
       return { config: record.config, shared: loaded }
@@ -123,14 +141,20 @@ export async function pullSharedInputs(
         `${explanation} Unattended setup does not replace local files. Run setup interactively to load the shared inputs, or, if this machine's copy is newer and already deployed, publish it with --publish-inputs. Nothing was changed.`,
       )
     const choice = await ui.select(explanation, [
-      { label: "Use the shared inputs (keep a private backup of this machine's copy)", value: "shared" },
+      {
+        label: "Use the shared inputs (keep a private backup of this machine's copy)",
+        value: "shared",
+      },
       { label: "Exit and keep this machine's copy", value: "exit" },
     ])
     if (choice !== "shared")
-      throw new Error("Setup stopped. This machine's copy and the shared inputs were both preserved.")
+      throw new Error(
+        "Setup stopped. This machine's copy and the shared inputs were both preserved.",
+      )
     const suffix = `local-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}.bak`
     if (local) await saveConfig(`${path}.${suffix}`, local, { exclusive: true })
-    if (inputs !== undefined) await writePrivateFile(`${inputsPath}.${suffix}`, inputs, { exclusive: true })
+    if (inputs !== undefined)
+      await writePrivateFile(`${inputsPath}.${suffix}`, inputs, { exclusive: true })
     await saveConfig(path, record.config, local ? undefined : { exclusive: true })
     await writePrivateFile(inputsPath, JSON.stringify(record.terraformInputs))
     await base.write(loaded.etag, record.revision)

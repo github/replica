@@ -19,14 +19,14 @@ export async function runCommand(
   command: string,
   args: string[],
   cwd?: string,
-  options: { env?: NodeJS.ProcessEnv } = {},
+  options: { env?: NodeJS.ProcessEnv; timeout?: number } = {},
 ): Promise<CommandResult> {
   try {
     const { stdout } = await execFileAsync(command, args, {
       cwd,
       encoding: "utf8",
       maxBuffer: 1024 * 1024,
-      timeout: 10_000,
+      timeout: options.timeout ?? 10_000,
       windowsHide: true,
       env: options.env,
     })

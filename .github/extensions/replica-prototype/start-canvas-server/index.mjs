@@ -18,6 +18,7 @@ import { readPrototypeStartPage } from "../read-prototype-start-page/index.mjs"
 import { refreshPrototypeStatus } from "../refresh-prototype-status/index.mjs"
 import { renderCanvasHtml } from "../render-canvas-html/index.mjs"
 import { requestPublish } from "../request-publish/index.mjs"
+import { requestFeedbackReview } from "../request-feedback-review/index.mjs"
 import { requestPrototypeCreation } from "../request-prototype-creation/index.mjs"
 import { MAXIMUM_CREATION_REQUEST_BYTES } from "../request-prototype-creation/constants.mjs"
 import { preparePublish } from "../prepare-publish/index.mjs"
@@ -36,6 +37,7 @@ import { createLocalReviewComments } from "../create-local-review-comments/index
 import { createReviewerProfile } from "../create-reviewer-profile/index.mjs"
 import { readHubObject } from "../read-hub-object/index.mjs"
 import { readHubError } from "../read-hub-error/index.mjs"
+import { relayReviewEvents } from "../relay-review-events/index.mjs"
 import { uuidInputPattern } from "../identity-patterns/index.mjs"
 const ASSET_PATHS = new Map([
   [
@@ -85,6 +87,11 @@ export async function startCanvasServer(initialContext, session, options = {}) {
   const comments = createCommentStore(initialContext.sessionWorkspacePath)
   const source = await readFile(new URL("../assets/canvas-bridge.js", import.meta.url), "utf8")
   const hubConnection = createHubConnection(() => context, options.hubOptions)
+  const reviewStreams = new Set()
+  function closeReviewStreams() {
+    for (const close of reviewStreams) close()
+    reviewStreams.clear()
+  }
   const { hubClient, refreshDiscovery, selectHubOrigin, discoveries } = hubConnection
   const improvementNotes = createImprovementNotes(() => context, session, hubClient, {
     directory: options.improvementNotesDirectory,
@@ -345,6 +352,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
       if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
         throw httpError(403, "Invalid canvas host.")
       }
+      const hubSelectionRevision = hubConnection.selectionRevision
       await routeRequest(
         request,
         response,
@@ -367,8 +375,24 @@ export async function startCanvasServer(initialContext, session, options = {}) {
         improvementNotes,
         localComments,
         localScope,
+        reviewStreams,
+        (expectedContext) => {
+          if (
+            context.stateFile !== expectedContext.stateFile ||
+            context.normalizedUrl !== expectedContext.normalizedUrl ||
+            hubConnection.selectionRevision !== hubSelectionRevision
+          )
+            throw httpError(
+              409,
+              "Hub or canvas changed. Refresh before requesting a feedback review.",
+            )
+        },
       )
     } catch (caught) {
+      if (response.headersSent) {
+        response.end()
+        return
+      }
       const error = readHubError(caught)
       sendJson(
         response,
@@ -444,6 +468,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
             if (!committed && nextPreview !== previous) await nextPreview?.close()
           }
           if (!committed) return false
+          closeReviewStreams()
           options.agentCommands?.close()
           context = nextContext
           preview = nextPreview
@@ -469,6 +494,7 @@ export async function startCanvasServer(initialContext, session, options = {}) {
     updateMetadata,
     improvementNotes,
     close: async () => {
+      closeReviewStreams()
       stopWatchingAborts?.()
       browserPreview.close()
       options.agentCommands?.close()
@@ -506,6 +532,8 @@ async function routeRequest(
   improvementNotes,
   localComments,
   localScope,
+  reviewStreams,
+  verifyFeedbackContext,
 ) {
   const requestUrl = new URL(request.url || "/", "http://127.0.0.1")
   if (request.method === "GET" && requestUrl.pathname === "/browser") {
@@ -604,9 +632,6 @@ async function routeRequest(
     )
   if (!context.normalizedUrl && !connectionRoute)
     throw httpError(409, "Connect to a prototype server first.")
-  if (requestUrl.pathname === "/api/hub/events" && request.method === "GET") {
-    throw httpError(501, "Live review updates have not been built for the new Hub.")
-  }
   if (requestUrl.pathname === "/api/improvement-notes/capture" && request.method === "POST") {
     sendJson(response, 200, await improvementNotes.capture())
     return
@@ -628,7 +653,7 @@ async function routeRequest(
     return
   }
   const sharingRoute =
-    /^\/api\/hub\/share-links\/(context|list|create|delete|open|controls-preference|authorize)$/.exec(
+    /^\/api\/hub\/share-links\/(context|list|create|delete|open|controls-preference|preview-preference|authorize)$/.exec(
       requestUrl.pathname,
     )
   if (sharingRoute?.[1]) {
@@ -737,6 +762,16 @@ async function routeRequest(
     throw httpError(409, "Enter a Hub URL before connecting.")
   }
   if (hub) {
+    if (request.method === "POST" && requestUrl.pathname === "/api/hub/feedback-review") {
+      sendJson(
+        response,
+        202,
+        await requestFeedbackReview(context, session, hub, await readJson(request), {
+          verifyCurrent: () => verifyFeedbackContext(context),
+        }),
+      )
+      return
+    }
     if (
       request.method === "POST" &&
       ["/api/hub/pair", "/api/hub/connect"].includes(requestUrl.pathname)
@@ -770,6 +805,7 @@ async function routeRequest(
       return
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/hub/disconnect") {
+      for (const close of reviewStreams) close()
       await hub.disconnect()
       sendJson(response, 200, { state: "disconnected" })
       return
@@ -778,14 +814,52 @@ async function routeRequest(
       sendJson(response, 200, await updateMetadata(await readJson(request)))
       return
     }
+    if (requestUrl.pathname === "/api/hub/events" && request.method === "GET") {
+      const status = await hub.status()
+      if (status.state === "denied" || status.state === "disconnected")
+        throw httpError(403, "Connect to Hub before loading live comments.")
+      if (status.state !== "connected")
+        throw httpError(409, "Live comments require a discovered Hub prototype.")
+      if (
+        requestUrl.searchParams.get("prototypeId") !== String(status.prototype.id) ||
+        requestUrl.searchParams.get("connectionId") !== status.reviewConnectionId ||
+        requestUrl.searchParams.get("branch") !== status.branch ||
+        requestUrl.searchParams.get("hubOrigin") !== hub.origin ||
+        requestUrl.searchParams.get("repository") !== status.repository
+      )
+        throw httpError(409, "The Hub review target changed. Refresh before loading comments.")
+      for (const close of reviewStreams) close()
+      reviewStreams.clear()
+      const close = relayReviewEvents({
+        request,
+        response,
+        hub,
+        status,
+        isCurrent: async () => {
+          const currentHub = await hubClient()
+          if (!currentHub || currentHub.origin !== hub.origin) return false
+          const target = await currentHub.checkout()
+          return (
+            target.repository === status.repository &&
+            target.branch === status.branch &&
+            (await currentHub.connectionKey(status.repository)) === status.reviewConnectionId
+          )
+        },
+      })
+      reviewStreams.add(close)
+      response.once("close", () => reviewStreams.delete(close))
+      return
+    }
     if (requestUrl.pathname === "/api/hub/comments" && request.method === "GET") {
       const status = await hub.status()
+      if (status.state === "unavailable")
+        throw httpError(503, "Hub is unavailable. Try loading comments again.")
       if (status.state !== "connected" && status.state !== "undiscovered")
         throw httpError(403, "Connect to Hub before commenting.")
       const scope = await localScope(hub, status)
       const cursor = requestUrl.searchParams.get("cursor")
       const page =
-        status.state === "connected"
+        status.state === "connected" && requestUrl.searchParams.get("local_only") !== "true"
           ? await hub.request(
               `${await reviewPath(hub)}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
             )
@@ -820,6 +894,10 @@ async function routeRequest(
       const body = await readJson(request, 32_768)
       const expected = readHubObject(body.review_revision)
       const status = await hub.status()
+      if (status.state === "unavailable")
+        throw httpError(503, "Hub is unavailable. Try saving the comment again.")
+      if (status.state === "denied" || status.state === "disconnected")
+        throw httpError(403, "Connect to Hub before commenting.")
       if (
         !expected ||
         expected.hubOrigin !== hub.origin ||
@@ -915,6 +993,8 @@ async function routeRequest(
           ? await readJson(request)
           : undefined
       const status = await hub.status()
+      if (status.state === "unavailable")
+        throw httpError(503, "Hub is unavailable. Try updating the comment again.")
       if (status.state !== "connected" && status.state !== "undiscovered")
         throw httpError(403, "Connect to Hub before commenting.")
       const scope = await localScope(hub, status)
@@ -1032,6 +1112,8 @@ async function routeRequest(
     sendJson(response, 200, { remember: input.remember })
     return
   }
+  if (requestUrl.pathname === "/api/hub/events")
+    throw httpError(409, "Connect to Hub before loading live comments.")
   sendJson(response, 404, { error: "Not found." })
 }
 function readPublishTarget(input) {

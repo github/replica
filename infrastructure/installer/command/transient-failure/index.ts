@@ -3,7 +3,8 @@ import { CommandExecutionError } from "../index.ts"
 const transient =
   /\b(?:ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EPIPE)\b|timed out|i\/o timeout|TLS handshake timeout|socket hang up|IncompleteRead|connection (?:aborted|reset)|Remote end closed connection|RemoteDisconnected|connection may have been reset|HTTP response was nil|use of closed network connection|temporarily unavailable|TooManyRequests|Too Many Requests|ServiceUnavailable|Service Unavailable|InternalServerError|Internal Server Error|GatewayTimeout|Gateway Timeout|Bad Gateway|status ?(?:code)?[ :=]+(?:429|50[0234])\b/i
 // A connection that closed mid-request or mid-response, as Go's HTTP client reports it.
-const closed = /\b(?:GET|HEAD|PUT|POST|PATCH|DELETE) "https:\/\/[^"\s]+": (?:unexpected )?EOF\b|\bread tcp \S+->\S+: (?:unexpected )?EOF\b/i
+const closed =
+  /\b(?:GET|HEAD|PUT|POST|PATCH|DELETE) "https:\/\/[^"\s]+": (?:unexpected )?EOF\b|\bread tcp \S+->\S+: (?:unexpected )?EOF\b/i
 
 // An HTTP status that denies access or reports a conflicting lease, only where a status or error code is reported,
 // not in names, URLs, or the line numbers and source of a traceback.

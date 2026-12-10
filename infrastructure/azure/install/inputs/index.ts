@@ -159,10 +159,7 @@ export async function readInstallationInputs(
     result.postgres_sku = inputs.postgres_sku
   }
   if (inputs.postgres_version !== undefined) {
-    if (
-      typeof inputs.postgres_version !== "string" ||
-      !/^(?:17|18)$/.test(inputs.postgres_version)
-    )
+    if (typeof inputs.postgres_version !== "string" || !/^(?:17|18)$/.test(inputs.postgres_version))
       throw invalid()
     result.postgres_version = inputs.postgres_version
   }

@@ -55,7 +55,7 @@ describe("App()", () => {
       vi.fn((input: RequestInfo | URL) => {
         const path =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-        if (path === "/api/hub/events") throw new Error("No live connection")
+        if (path.startsWith("/api/hub/events?")) throw new Error("No live connection")
         if (path === "/api/publish/prepare")
           return Promise.resolve(json(publishPreparation(currentState)))
         return Promise.resolve(

@@ -12,7 +12,7 @@ A designer or design-system maintainer leads the guidance and starting pages. An
 
 The person preparing the repository needs the [GitHub Copilot app](https://github.com/features/ai/github-app), [Git](https://git-scm.com/), [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm), and [Node.js](https://nodejs.org/). Use a Node.js version matching `engines.node` in the selected starter's `package.json`, such as [Minimal's](../starters/minimal/package.json). Reuse an existing compatible installation, or arrange an approved installation with an engineer. The starter does not install these tools.
 
-Users of the canvas preview workflow need macOS or Linux, with `lsof` available on the machine running the extension for server discovery. Install `lsof` with the system's package manager if needed. The canvas's **Start dev server** action supports only macOS and Linux.
+On macOS and Linux, server discovery needs `lsof` on the machine running the extension. Install it with the system's package manager if needed. On Windows, discovery uses the built-in `netstat` and PowerShell. On Windows, the canvas's **Start dev server** action also uses PowerShell to run the script in a private Job Object.
 
 ## 1. Create the team's prototype repository
 

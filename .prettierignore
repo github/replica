@@ -1,0 +1,25 @@
+# Projects with their own Prettier check
+hub/
+actions/build/
+starters/minimal/
+starters/coreai/
+
+# Generated files
+.github/extensions/replica-prototype/assets/
+packages/learning/src/contracts-validators.cjs
+
+# Private and runtime data not covered by the root .gitignore
+infrastructure/.tools/
+infrastructure/.local/
+**/.terraform/
+**/*.tfstate*
+**/*.tfvars.json
+packages/learning/environments/*/.venv/
+packages/learning/environments/*/build/
+packages/learning/environments/*/dist/
+packages/learning/environments/*/models/
+packages/learning/environments/*/runs/
+packages/learning/environments/*/deploy/
+
+**/package-lock.json
+**/*.md

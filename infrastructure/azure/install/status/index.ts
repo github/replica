@@ -25,7 +25,10 @@ export async function describeInstallation(
       throw error
     return `could not be read (${error instanceof Error ? error.message : "unknown error"})`
   }
-  const names = installationNames({ name: target.name, azure: { subscriptionId: target.subscriptionId } })
+  const names = installationNames({
+    name: target.name,
+    azure: { subscriptionId: target.subscriptionId },
+  })
   const lines = [`Installation ${target.name} in subscription ${target.subscriptionId}`]
   let loaded: Awaited<ReturnType<ReturnType<typeof sharedInputs>["read"]>> = undefined
   try {
@@ -39,22 +42,43 @@ export async function describeInstallation(
     lines.push(`Shared inputs: ${unreadable(error)}.`)
   }
   const last = loaded?.record.lastDeployment
-  lines.push(last ? `Last successful deployment: ${describeRun(last)}` : "Last successful deployment: not recorded.")
+  lines.push(
+    last
+      ? `Last successful deployment: ${describeRun(last)}`
+      : "Last successful deployment: not recorded.",
+  )
   try {
     const listed: unknown = JSON.parse(
       await azure(
-        "storage", "blob", "list", "--account-name", names.stateAccount, "--container-name", "terraform",
-        "--prefix", `${target.name}/deployments/`, "--auth-mode", "login", "--query", "[].name",
+        "storage",
+        "blob",
+        "list",
+        "--account-name",
+        names.stateAccount,
+        "--container-name",
+        "terraform",
+        "--prefix",
+        `${target.name}/deployments/`,
+        "--auth-mode",
+        "login",
+        "--query",
+        "[].name",
       ),
     )
-    const recent = (Array.isArray(listed) ? listed.filter((name): name is string => typeof name === "string") : [])
+    const recent = (
+      Array.isArray(listed) ? listed.filter((name): name is string => typeof name === "string") : []
+    )
       .sort()
       .reverse()
       .slice(0, 5)
     lines.push(recent.length ? "Recent runs (newest first):" : "Recent runs: none recorded.")
     for (const blob of recent) {
       try {
-        const run = await blobJson(context, { account: names.stateAccount, container: "terraform", blob }).read()
+        const run = await blobJson(context, {
+          account: names.stateAccount,
+          container: "terraform",
+          blob,
+        }).read()
         lines.push(`- ${run ? describeRun(parseDeploymentSummary(run.value)) : "removed"}`)
       } catch (error) {
         lines.push(`- ${blob} ${unreadable(error)}`)
@@ -68,7 +92,10 @@ export async function describeInstallation(
     ["Release lock", `${target.name.replaceAll("-", "")}hub`, "releases", "deployment.lock"],
   ] as const) {
     try {
-      const lease = (await readBlobLease(context, account, container, blob)) as Record<string, unknown> | null
+      const lease = (await readBlobLease(context, account, container, blob)) as Record<
+        string,
+        unknown
+      > | null
       lines.push(
         lease?.status === "unlocked"
           ? `${label}: unlocked.`

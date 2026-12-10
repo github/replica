@@ -92,11 +92,6 @@
   color: var(--hub-fg-default);
 }
 
-/* Brand only dims the border, which is barely visible in dark mode. */
-.canvas-toolbar button:is(:disabled, [aria-disabled="true"]):has(.hub-counter) {
-  border-style: dashed;
-}
-
 .canvas-toolbar button:is(:disabled, [aria-disabled="true"]) .hub-counter {
   background: color-mix(in srgb, var(--hub-fg-muted) 10%, transparent);
   color: var(--hub-fg-muted);
@@ -121,6 +116,13 @@
 .canvas-review-controls-slot {
   display: flex;
   align-items: center;
+}
+
+.canvas-feedback-message {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--hub-fg-danger);
+  font-size: var(--brand-text-size-100);
 }
 
 .canvas-publish-button[aria-busy="true"] svg {

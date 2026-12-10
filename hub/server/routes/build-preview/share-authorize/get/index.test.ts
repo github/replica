@@ -95,6 +95,7 @@ async function withRoute(
     revokeLink: vi.fn(),
     changePassword: vi.fn(),
     isShareableBuild: vi.fn(),
+    listShareableBuilds: vi.fn().mockResolvedValue([]),
     readPublicLink: vi.fn(),
     readAvailableLink,
   }

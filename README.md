@@ -55,7 +55,7 @@ Read the Replica README at https://github.com/github/replica. Ask which getting-
 
 ### What you need
 
-**Local prototyping** uses the GitHub Copilot app, Git, and Node.js with npm. The canvas preview runs on macOS or Linux. Each guide lists its exact requirements.
+**Local prototyping** uses the GitHub Copilot app, Git, and Node.js with npm. The canvas preview runs on macOS, Linux, and Windows; Windows has [startup and policy limitations](.github/extensions/replica-prototype/README.md#start-a-dev-server). Each guide lists its exact requirements.
 
 **A shared Hub** also needs an operator to run its container image with PostgreSQL, artifact storage, a sign-in provider, and a GitHub App. See [Hub deployment](hub/docs/deployment.md).
 

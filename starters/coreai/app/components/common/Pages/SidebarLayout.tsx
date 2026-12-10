@@ -1,34 +1,34 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { ReactNode } from 'react';
-import type { ButtonProps } from '@coreai-ds/react-components';
+import type { ReactNode } from "react"
+import type { ButtonProps } from "@coreai-ds/react-components"
 
-import { Button } from '@coreai-ds/react-components';
-import { useId, useRef, useState } from 'react';
+import { Button } from "@coreai-ds/react-components"
+import { useId, useRef, useState } from "react"
 
-import { useContainerQuery } from '../hooks/useContainerQuery';
-import { PageBody } from './PageBody';
-import { ResponsivePanel } from './ResponsivePanel';
-import styles from './PanelLayouts.module.css';
+import { useContainerQuery } from "../hooks/useContainerQuery"
+import { PageBody } from "./PageBody"
+import { ResponsivePanel } from "./ResponsivePanel"
+import styles from "./PanelLayouts.module.css"
 
 /** Left-panel content and explicit main-body spacing and scrolling. */
 export interface SidebarLayoutProps {
-  sidebarTitle: string;
-  sidebar: ReactNode;
-  header?: (sidebarTrigger: ReactNode) => ReactNode;
+  sidebarTitle: string
+  sidebar: ReactNode
+  header?: (sidebarTrigger: ReactNode) => ReactNode
   /** Render a supplied mobile trigger once within custom content, or use the default toolbar. */
-  children: ReactNode | ((sidebarTrigger: ReactNode) => ReactNode);
+  children: ReactNode | ((sidebarTrigger: ReactNode) => ReactNode)
   /** Sidebar body inset; use none when sections own padding and full-width dividers. */
-  sidebarPadding?: 'default' | 'none';
-  sidebarWidth?: number;
-  triggerLabel?: string;
-  triggerIcon?: ButtonProps['icon'];
-  triggerAppearance?: ButtonProps['appearance'];
+  sidebarPadding?: "default" | "none"
+  sidebarWidth?: number
+  triggerLabel?: string
+  triggerIcon?: ButtonProps["icon"]
+  triggerAppearance?: ButtonProps["appearance"]
   /** Use none when nesting a grid, details layout, or other inset-owning content. */
-  contentPadding?: 'default' | 'none';
+  contentPadding?: "default" | "none"
   /** Defaults to true; disable when descendants own scrolling. */
-  scrollable?: boolean;
+  scrollable?: boolean
 }
 
 /** Presents an inline left sidebar or a button-opened drawer at narrow widths.
@@ -39,27 +39,27 @@ export function SidebarLayout({
   sidebar,
   header,
   children,
-  sidebarPadding = 'default',
+  sidebarPadding = "default",
   sidebarWidth,
   triggerLabel = sidebarTitle,
   triggerIcon,
   triggerAppearance,
-  contentPadding = 'default',
+  contentPadding = "default",
   scrollable = true,
 }: SidebarLayoutProps) {
-  const isOverlay = useContainerQuery('(max-width: 1024px)');
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelId = useId();
+  const isOverlay = useContainerQuery("(max-width: 1024px)")
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelId = useId()
 
-  if (!isOverlay && mobileOpen) setMobileOpen(false);
+  if (!isOverlay && mobileOpen) setMobileOpen(false)
 
-  const iconOnly = Boolean(triggerIcon);
+  const iconOnly = Boolean(triggerIcon)
   const sidebarTrigger = isOverlay ? (
     <Button
       ref={triggerRef}
       icon={triggerIcon}
-      appearance={triggerAppearance ?? (iconOnly ? 'subtle' : 'secondary')}
+      appearance={triggerAppearance ?? (iconOnly ? "subtle" : "secondary")}
       aria-label={triggerLabel}
       title={iconOnly ? triggerLabel : undefined}
       aria-controls={mobileOpen ? panelId : undefined}
@@ -69,8 +69,8 @@ export function SidebarLayout({
     >
       {iconOnly ? null : triggerLabel}
     </Button>
-  ) : null;
-  const hasCustomTriggerPlacement = typeof children === 'function';
+  ) : null
+  const hasCustomTriggerPlacement = typeof children === "function"
 
   return (
     <>
@@ -100,5 +100,5 @@ export function SidebarLayout({
         </div>
       </div>
     </>
-  );
+  )
 }

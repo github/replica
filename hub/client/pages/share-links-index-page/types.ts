@@ -21,7 +21,7 @@ export interface ShareLinksIndexPageData extends PrototypeWorkspaceData {
   internalCopyLabel: string
   internalOpenLabel: string
   internalUnavailableLabel: string
-  /** The Hub prototype page pinned to the selected successful Build. */
+  /** The Hub prototype page, which opens the latest successful Build. */
   internalPath?: string
   fullScreenPreviewLabel: string
   emptyHeading: string

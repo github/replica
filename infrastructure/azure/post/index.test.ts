@@ -195,23 +195,31 @@ async function scenario() {
           resource_group: config.azure.resourceGroup,
           storage_account: "samplehubhub",
         })
-      if (args[1] === "show" && !args[3])
+      if (args[1] === "state" && args[2] === "pull")
         return JSON.stringify({
-          values: {
-            root_module: {
-              resources: [
-                { address: "azurerm_container_app.hub[0]", values: appValues(state.environment) },
-                {
-                  address: "azurerm_user_assigned_identity.hub",
-                  values: { principal_id: principalId },
-                },
-                {
-                  address: "azurerm_postgresql_flexible_server.database",
-                  values: { administrator_password: "synthetic-existing-database-password" },
-                },
+          version: 4,
+          resources: [
+            {
+              mode: "managed",
+              type: "azurerm_container_app",
+              name: "hub",
+              instances: [{ index_key: 0, attributes: appValues(state.environment) }],
+            },
+            {
+              mode: "managed",
+              type: "azurerm_user_assigned_identity",
+              name: "hub",
+              instances: [{ attributes: { principal_id: principalId } }],
+            },
+            {
+              mode: "managed",
+              type: "azurerm_postgresql_flexible_server",
+              name: "database",
+              instances: [
+                { attributes: { administrator_password: "synthetic-existing-database-password" } },
               ],
             },
-          },
+          ],
         })
       if (args[1] === "plan") {
         const desired = JSON.parse(await readFile(inputsPath, "utf8")) as PostInputs
@@ -1063,9 +1071,9 @@ it("blocks an origin change with Entra configured before creating shared secrets
   expect(test.uploads).toEqual([])
   expect(test.plans).toEqual([])
   expect(test.applies).toBe(0)
-  expect((await readdir(test.directory)).filter((name) => name.startsWith("post-bootstrap-"))).toEqual(
-    [],
-  )
+  expect(
+    (await readdir(test.directory)).filter((name) => name.startsWith("post-bootstrap-")),
+  ).toEqual([])
 })
 
 it.each(["plain", "secret-backed"] as const)(
@@ -1105,7 +1113,9 @@ it.each(["plain", "secret-backed"] as const)(
       .privateKey.export({ type: "pkcs8", format: "pem" })
       .toString()
     const values = ["synthetic-client-secret", pem, "synthetic-webhook-secret-for-tests-only"]
-    const paths = values.map((_, index) => join(test.directory, `custom-origin-credential-${index}`))
+    const paths = values.map((_, index) =>
+      join(test.directory, `custom-origin-credential-${index}`),
+    )
     await Promise.all(paths.map((path, index) => writeFile(path, values[index]!, { mode: 0o600 })))
     vi.mocked(test.ui.text)
       .mockReset()
@@ -1578,9 +1588,7 @@ it.each([
         args.slice(0, 3).join(" ") === "keyvault secret set" &&
         args[args.indexOf("--name") + 1] === "hub-bootstrap-secret"
       ) {
-        expect(test.uploads.map(({ name }) => name)).toEqual([
-          "hub-authentication-encryption-key",
-        ])
+        expect(test.uploads.map(({ name }) => name)).toEqual(["hub-authentication-encryption-key"])
         throw new command.CommandExecutionError("Synthetic secret write failure", false, 1)
       }
       return execute(executable, args, options)
@@ -1896,7 +1904,9 @@ it.each([
                 principalId,
                 roleDefinitionId: lookup === "filtered duplicate" ? roleId.toUpperCase() : roleId,
                 roleDefinitionName:
-                  lookup === "conflicting retry" ? "Key Vault Administrator" : "Key Vault Secrets User",
+                  lookup === "conflicting retry"
+                    ? "Key Vault Administrator"
+                    : "Key Vault Secrets User",
               },
             ]
       return JSON.stringify(
@@ -1976,10 +1986,9 @@ it.each([
     expect(
       test.run.mock.calls.some(
         ([executable, args]) =>
-          (executable === "terraform" && ["import", "state"].includes(args[1]!)) ||
-          (executable === "az" &&
-            args[0] === "role" &&
-            ["create", "delete"].includes(args[2]!)),
+          (executable === "terraform" &&
+            (args[1] === "import" || (args[1] === "state" && args[2] !== "pull"))) ||
+          (executable === "az" && args[0] === "role" && ["create", "delete"].includes(args[2]!)),
       ),
     ).toBe(false)
   },

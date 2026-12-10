@@ -29,11 +29,20 @@ async function shareableBuild(buildId: string) {
   })
 }
 
-it("lets the extension list, create and revoke share links while sharing is on", async () => {
+it("lists shareable Builds newest first and lets the extension share an older Build", async () => {
   const publicSharing = await localSharing(true)
   await withCanvas(
-    async ({ extension, raw, build, prototypeBase }) => {
+    async ({ extension, raw, prototype, build, prototypeBase }) => {
       await shareableBuild(build.id)
+      const newerBuild = await prisma.build.create({
+        data: {
+          prototypeId: prototype.id,
+          number: 2,
+          commitSha: "b".repeat(40),
+          state: "successful",
+        },
+      })
+      await shareableBuild(newerBuild.id)
       await expect(
         extension.request("/api/canvas/prototype?branch=prototype%2Fexample"),
       ).resolves.toMatchObject({
@@ -41,6 +50,10 @@ it("lets the extension list, create and revoke share links while sharing is on",
         canManageShareLinks: true,
         publicShareOrigin: null,
         shareLinkExpirationOptions: ["one_day", "seven_days"],
+      })
+      await expect(extension.request(`${prototypeBase}/share_links`)).resolves.toMatchObject({
+        shareableBuilds: [2, 1],
+        shareLinks: [],
       })
 
       const created = await raw(`${prototypeBase}/share_links`, {
@@ -66,6 +79,7 @@ it("lets the extension list, create and revoke share links while sharing is on",
       await expect(extension.request(`${prototypeBase}/share_links`)).resolves.toEqual({
         publicShareOrigin: null,
         shareLinkPasswordRequirement: null,
+        shareableBuilds: [2, 1],
         shareLinks: [link],
         hasMore: false,
         nextCursor: null,
@@ -186,6 +200,7 @@ it("pages active share links newest first", async () => {
         `${prototypeBase}/share_links?cursor=${first.nextCursor}`,
       )) as { shareLinks: { label: string }[]; hasMore: boolean }
       expect(rest).toMatchObject({ hasMore: false, nextCursor: null })
+      expect(rest).not.toHaveProperty("shareableBuilds")
       expect(
         new Set([...first.shareLinks, ...rest.shareLinks].map(({ label }) => label)).size,
       ).toBe(26)
@@ -298,6 +313,9 @@ it("keeps another prototype's share links, Builds and pages out of this prototyp
         `${repositoryBase}/prototypes/${other.canvasId}/share_links`,
       )) as { nextCursor: string }
 
+      await expect(extension.request(`${prototypeBase}/share_links`)).resolves.toMatchObject({
+        shareableBuilds: [],
+      })
       expect((await raw(`${prototypeBase}/share_links?cursor=${nextCursor}`)).status).toBe(400)
       await expect(
         extension.request(`${prototypeBase}/share_links/${links[0]!.publicId}`, {
@@ -321,9 +339,13 @@ it("keeps another prototype's share links, Builds and pages out of this prototyp
 it("refuses to share a Build that cannot be shared", async () => {
   const publicSharing = await localSharing(true)
   await withCanvas(
-    async ({ raw, prototype, prototypeBase }) => {
-      await prisma.build.create({
+    async ({ extension, raw, prototype, prototypeBase }) => {
+      const failed = await prisma.build.create({
         data: { prototypeId: prototype.id, number: 2, commitSha: "c".repeat(40), state: "failed" },
+      })
+      await shareableBuild(failed.id)
+      await expect(extension.request(`${prototypeBase}/share_links`)).resolves.toMatchObject({
+        shareableBuilds: [],
       })
 
       // Build 1 succeeded without a preview, Build 2 failed and Build 9 does not exist.

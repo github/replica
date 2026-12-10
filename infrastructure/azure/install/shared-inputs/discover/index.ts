@@ -15,7 +15,9 @@ export async function chooseSharedInstallation(
   )
   const subscriptions = (Array.isArray(accounts) ? accounts : []).filter(
     (account): account is { id: string; name: string; state: string } =>
-      typeof account?.id === "string" && typeof account?.name === "string" && account.state === "Enabled",
+      typeof account?.id === "string" &&
+      typeof account?.name === "string" &&
+      account.state === "Enabled",
   )
   if (!subscriptions.length)
     throw new Error(
@@ -45,15 +47,13 @@ export async function chooseSharedInstallation(
   )
   const installations = [
     ...new Set(
-      (Array.isArray(found) ? found : []).filter(
-        (name): name is string => {
-          try {
-            return configurationFields.name.parse(name) === name
-          } catch {
-            return false
-          }
-        },
-      ),
+      (Array.isArray(found) ? found : []).filter((name): name is string => {
+        try {
+          return configurationFields.name.parse(name) === name
+        } catch {
+          return false
+        }
+      }),
     ),
   ].sort()
   if (!installations.length) {

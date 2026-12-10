@@ -145,6 +145,36 @@ describe("BuildsIndexPage()", () => {
     )
   })
 
+  it("keeps the current option settings on Build, copy and pagination links", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    render(
+      <BuildsIndexPage
+        data={PAGE_DATA}
+        controlQuery="rc.page.title=%22Configured%22"
+        fullScreenPreview={false}
+        preferenceError="Could not save."
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    const settings = "rc.page.title=%22Configured%22"
+
+    expect(screen.getByRole("link", { name: /build 2/ })).toHaveAttribute(
+      "href",
+      `/repositories/2001/prototypes/1?build=2&${settings}`,
+    )
+    expect(screen.getByRole("link", { name: "Older builds" })).toHaveAttribute(
+      "href",
+      `${PAGE_DATA.nextPagePath}&${settings}`,
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save.")
+    fireEvent.click(screen.getByRole("button", { name: "Copy link to Build 2" }))
+    await screen.findByRole("button", { name: "Link to Build 2 copied" })
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+      new URL(`/repositories/2001/prototypes/1?build=2&${settings}`, window.location.href).href,
+    )
+  })
+
   it("keeps an unlinked author and avatar aligned in the history", () => {
     const { container } = render(
       <BuildsIndexPage

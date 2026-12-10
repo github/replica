@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parse } from "yaml"
 
+import { checkReleaseWorkflow } from "./check-release-workflow/index.ts"
 import type { Workflow } from "./types.ts"
 
 const expression = (value: unknown) =>
@@ -33,16 +34,13 @@ export function checkWorkflows(root: string): void {
     ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
     ["scripts-ci", ["check"]],
+    ["format", ["check"]],
   ] as const) {
     const { jobs, on: triggers } = workflow(name)
     assert(triggers, `${name}: missing workflow triggers`)
     assert("pull_request" in triggers, `${name}: run on every pull request`)
     assert.equal(triggers.pull_request, null, `${name}: pull requests must not filter changes`)
-    assert.deepEqual(
-      triggers.push,
-      { branches: name === "hub-ci" ? ["main", "build/hub/new"] : ["main"] },
-      `${name}: run on every configured branch push`,
-    )
+    assert.deepEqual(triggers.push, { branches: ["main"] }, `${name}: run on every push to main`)
     assert.deepEqual(Object.keys(jobs).sort(), [...ids].sort(), `${name}: individual checks only`)
     for (const [id, job] of Object.entries(jobs)) {
       if (name === "hub-ci" && id !== "changes") {
@@ -133,7 +131,8 @@ export function checkWorkflows(root: string): void {
   assert(
     starterCheck.steps?.some(
       (step) =>
-        step.run === 'bash scripts/check-starter.sh "${{ matrix.starter.id }}" "$RUNNER_TEMP/prototype"',
+        step.run ===
+        'bash scripts/check-starter.sh "${{ matrix.starter.id }}" "$RUNNER_TEMP/prototype"',
     ),
     "starter-ci/test: run scripts/check-starter.sh for each catalog starter",
   )
@@ -306,7 +305,10 @@ export function checkWorkflows(root: string): void {
       `Deployment must read ${name} from the protected Environment`,
     )
   }
-  assert(!JSON.stringify(deployment).includes("secrets."), "Deployment must not read GitHub secrets")
+  assert(
+    !JSON.stringify(deployment).includes("secrets."),
+    "Deployment must not read GitHub secrets",
+  )
   assert(
     deploy.steps?.every(
       (step) => !step.uses || step.uses.startsWith("./") || /@[a-f0-9]{40}$/.test(step.uses),
@@ -323,7 +325,9 @@ export function checkWorkflows(root: string): void {
     ),
     "Deployment must authenticate to Azure with the protected environment's OIDC identity",
   )
-  const image = deploy.steps?.find((step) => step.name === "Build and publish the checked-out commit")
+  const image = deploy.steps?.find(
+    (step) => step.name === "Build and publish the checked-out commit",
+  )
   assert(
     image?.run?.includes("docker buildx build") &&
       image.run.includes("--metadata-file") &&
@@ -363,8 +367,10 @@ export function checkWorkflows(root: string): void {
     preview?.run?.includes("node infrastructure/azure/deploy-hub/private-preview/index.ts") &&
       preview.run.includes('--image "$HUB_IMAGE"') &&
       preview.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
-      names.indexOf("Prepare non-secret deployment configuration") < names.indexOf("Keep the private prototype service") &&
-      names.indexOf("Keep the private prototype service") < names.indexOf("Run the serialized maintenance-window release"),
+      names.indexOf("Prepare non-secret deployment configuration") <
+        names.indexOf("Keep the private prototype service") &&
+      names.indexOf("Keep the private prototype service") <
+        names.indexOf("Run the serialized maintenance-window release"),
     "Deployment must keep the private prototype service settings and image before the release",
   )
   const share = deploy.steps?.find((step) => step.name === "Keep public sharing")
@@ -373,7 +379,8 @@ export function checkWorkflows(root: string): void {
       share.run.includes('--image "$HUB_IMAGE"') &&
       share.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
       names.indexOf("Keep the private prototype service") < names.indexOf("Keep public sharing") &&
-      names.indexOf("Keep public sharing") < names.indexOf("Run the serialized maintenance-window release"),
+      names.indexOf("Keep public sharing") <
+        names.indexOf("Run the serialized maintenance-window release"),
     "Deployment must keep the public sharing settings and image before the release",
   )
   const release = deploy.steps?.find(
@@ -387,6 +394,8 @@ export function checkWorkflows(root: string): void {
       release.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}",
     "Deployment must use the serialized Hub release path and recheck the settings it kept",
   )
+
+  checkReleaseWorkflow(workflow("hub-release"))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

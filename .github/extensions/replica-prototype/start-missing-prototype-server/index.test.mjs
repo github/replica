@@ -213,7 +213,9 @@ describe("startMissingPrototypeServer()", () => {
       await assert.rejects(server.request("/servers"), {
         statusCode: 500,
         message:
-          "Could not scan for running servers. Check that lsof is installed and can inspect this checkout, then scan again.",
+          process.platform === "win32"
+            ? "Could not scan for running servers. Check that netstat and PowerShell are available, then scan again."
+            : "Could not scan for running servers. Check that lsof is installed and can inspect this checkout, then scan again.",
       })
 
       failScan = false

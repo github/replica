@@ -106,6 +106,10 @@ The canvas extension has no Hub cookie, so it admits a socket with a ticket inst
 
 Hub ignores the `Origin` header for ticket sockets, because the ticket is a credential the extension must hold rather than ambient browser authority. The socket can subscribe only to its ticket's prototype channel. Before each delivery and at every heartbeat, Hub checks that the connection is still active, that its user can still read the repository, and that the prototype is still reviewable. If any check fails, Hub closes the socket with code 4403.
 
+The extension keeps the ticket and socket outside the Canvas panel. Its token-protected local `/api/hub/events` route streams newline-delimited `ready`, `changed`, `unavailable`, and `denied` messages without credentials or comment text. `ready` follows Hub's subscription confirmation, not the socket opening. The panel then fetches current comments through the existing authenticated local route. A change during a read or save queues another refresh.
+
+The extension retries temporary socket failures with backoff and a fresh ticket. The panel reconnects a dropped local stream separately. Remote comment polling runs every 30 seconds until a subscription is ready and resumes during outages. Local-only comment refresh continues independently. An explicit ticket denial, forbidden subscription, or 4403 close stops retries and comment polling for that scope. Closing Canvas or changing its connection releases the stream and socket.
+
 ## Delivery limits
 
 The generic broadcaster still reaches only this API process. Review uses PostgreSQL for its cross-process signal. Other channels need their own shared signaling layer before they can deliver across processes.
