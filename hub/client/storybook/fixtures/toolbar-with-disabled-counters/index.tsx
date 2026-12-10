@@ -55,6 +55,7 @@ export function ToolbarWithDisabledCounters(props: ComponentProps<typeof Toolbar
             <div className="improvement-demo__split" role="group" aria-label={copy.title}>
               <Button
                 className="canvas-toolbar-compact-button"
+                aria-label={copy.annotate}
                 variant="secondary"
                 size="small"
                 leadingVisual={<CrosshairsIcon />}
