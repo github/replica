@@ -17,7 +17,7 @@ Check that you have:
 - **[Git](https://git-scm.com/)**, with `user.name` and `user.email` configured. The installer uses them for the new repository's first commit.
 - **[Node.js](https://nodejs.org/) and npm**, matching `engines.node` in the chosen starter's `package.json`. npm comes with Node.js.
 - **Bash, `curl`, and `tar`** to download and run the starter installer. On native Windows, use [Git Bash](prototype-repository-setup.md#2-choose-and-create-the-independent-starter).
-- **macOS or Linux** for the canvas preview, with `lsof` installed for server discovery.
+- **`lsof`** on macOS and Linux for canvas server discovery. Windows uses the built-in `netstat` and PowerShell, which **Start dev server** also uses to contain the scripts it starts.
 
 The installer does not install Node.js or change your shell configuration. Creating a local starter does not need GitHub repository access or [GitHub CLI](https://cli.github.com/). Install and sign in to GitHub CLI later, with `gh auth login --hostname github.com`, when you push the repository to GitHub or connect it to Hub; the canvas uses it for branch and Hub checks. You can use a Copilot plan or [connect your own model provider](https://docs.github.com/en/copilot/how-tos/github-copilot-app/use-byok-models).
 

@@ -1323,7 +1323,9 @@ export function PrototypeCanvasHubPanel({
               .then(() => {
                 setHubEditorOpen(false)
               })
-              .catch((cause: Error) => setError(cause.message))
+              .catch((cause: unknown) =>
+                setError(cause instanceof Error ? cause.message : String(cause)),
+              )
               .finally(() => setSavingHub(false))
           }}
         >
@@ -1361,7 +1363,9 @@ export function PrototypeCanvasHubPanel({
                     setHubOrigin(next.discovery.origin)
                     await onStatusChange()
                   })
-                  .catch((cause: Error) => setError(cause.message))
+                  .catch((cause: unknown) =>
+                    setError(cause instanceof Error ? cause.message : String(cause)),
+                  )
                   .finally(() => setResettingHub(false))
               }}
               variant="invisible"
@@ -1582,7 +1586,9 @@ export function PrototypeCanvasHubPanel({
                         setEditing(false)
                         await onStatusChange()
                       })
-                      .catch((cause: Error) => setError(cause.message))
+                      .catch((cause: unknown) =>
+                        setError(cause instanceof Error ? cause.message : String(cause)),
+                      )
                   }}
                 >
                   <div className="canvas-hub-publication__title">
@@ -1765,9 +1771,12 @@ export function PrototypeCanvasHubPanel({
                         await onStatusChange()
                         onDisconnected?.()
                       })
-                      .catch((cause: Error) => {
+                      .catch((cause: unknown) => {
                         setDisconnectWarning(
-                          copy.disconnectFailed(status.hubOrigin || "", cause.message),
+                          copy.disconnectFailed(
+                            status.hubOrigin || "",
+                            cause instanceof Error ? cause.message : String(cause),
+                          ),
                         )
                         setHubOrigin(
                           (status.discovery?.mismatch && status.discovery.origin) ||

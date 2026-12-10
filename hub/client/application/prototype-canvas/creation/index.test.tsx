@@ -69,10 +69,10 @@ describe("Canvas creation integration", () => {
       ({ options }) => options?.method === "POST" && options.body !== "{}",
     )
     expect(submissions).toHaveLength(1)
-    expect(submissions[0]).toMatchObject({
-      path: "/api/prototypes/new",
-      options: { headers: { "X-Replica-Canvas-Token": "local" } },
-    })
+    expect(submissions[0]?.path).toBe("/api/prototypes/new")
+    expect(new Headers(submissions[0]?.options?.headers).get("X-Replica-Canvas-Token")).toBe(
+      "local",
+    )
     const body = submissions[0]?.options?.body
     if (typeof body !== "string") throw new Error("Expected a JSON creation request.")
     expect(JSON.parse(body)).toEqual({

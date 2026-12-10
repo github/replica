@@ -38,6 +38,7 @@ function readText(value: string | null | undefined, maximum: number, label: stri
       `Remove unsupported characters from the ${label}.`,
     )
   }
+  // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Metadata limits count Unicode code points, not graphemes.
   if (text && [...text].length > maximum) {
     throw new PrototypeMetadataError(
       "invalid_input",
@@ -106,6 +107,7 @@ export async function editPrototypeMetadata(
         .map((candidate) => (candidate === null ? "" : trimPrototypeMetadata(candidate)))
         .find(
           (candidate) =>
+            // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Apply the same code-point limit as explicit name edits.
             candidate && !/[\p{Cs}\0]/u.test(candidate) && [...candidate].length <= 255,
         )
       if (!savedName) throw new PrototypeMetadataError("invalid_input", "Enter a prototype name.")

@@ -1,4 +1,5 @@
 import type { Preview } from "@storybook/react-vite"
+import { GLOBALS_UPDATED, SET_GLOBALS } from "storybook/internal/core-events"
 import { addons } from "storybook/preview-api"
 import componentUsageIndex from "virtual:storybook-component-usage"
 
@@ -8,8 +9,50 @@ import "@/tokens/base.css"
 
 import "./preview.css"
 
+function hubColorMode(value: unknown): "auto" | "light" | "dark" {
+  if (value === "light" || value === "dark") return value
+  if (value === "day") return "light"
+  if (value === "night") return "dark"
+
+  return "auto"
+}
+
+function resolvedHubColorMode(value: unknown): "light" | "dark" {
+  const colorMode = hubColorMode(value)
+
+  if (colorMode !== "auto") return colorMode
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+}
+
+function urlColorMode() {
+  const globals = new URLSearchParams(window.location.search).get("globals") ?? ""
+
+  return /(?:^|;)colorMode:(\w+)/.exec(globals)?.[1]
+}
+
+const channel = addons.getChannel()
+let currentColorMode: unknown = urlColorMode()
+
+function syncDocumentColorMode(value: unknown) {
+  currentColorMode = value
+  document.documentElement.dataset.colorMode = resolvedHubColorMode(value)
+}
+
+function syncGlobalsColorMode({ globals }: { globals: Record<string, unknown> }) {
+  syncDocumentColorMode(globals.colorMode)
+}
+
+function syncSystemColorMode() {
+  if (hubColorMode(currentColorMode) === "auto") syncDocumentColorMode(currentColorMode)
+}
+
+channel.on(SET_GLOBALS, syncGlobalsColorMode)
+channel.on(GLOBALS_UPDATED, syncGlobalsColorMode)
+
+const systemColorMode = window.matchMedia("(prefers-color-scheme: dark)")
+systemColorMode.addEventListener("change", syncSystemColorMode)
+
 if (import.meta.hot) {
-  const channel = addons.getChannel()
   function sendUsageIndex() {
     channel.emit("storybook/component-usage", componentUsageIndex)
   }
@@ -18,15 +61,12 @@ if (import.meta.hot) {
     Object.assign(componentUsageIndex, index)
     sendUsageIndex()
   })
-  import.meta.hot.dispose(() => channel.off("storybook/component-usage/request", sendUsageIndex))
-}
-
-function hubColorMode(value: unknown): "auto" | "light" | "dark" {
-  if (value === "light" || value === "dark") return value
-  if (value === "day") return "light"
-  if (value === "night") return "dark"
-
-  return "auto"
+  import.meta.hot.dispose(() => {
+    channel.off("storybook/component-usage/request", sendUsageIndex)
+    channel.off(SET_GLOBALS, syncGlobalsColorMode)
+    channel.off(GLOBALS_UPDATED, syncGlobalsColorMode)
+    systemColorMode.removeEventListener("change", syncSystemColorMode)
+  })
 }
 
 const preview: Preview = {

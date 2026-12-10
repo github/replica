@@ -55,6 +55,7 @@ export function useBrowserPreviewLaunch({
         signal,
         body: JSON.stringify({
           url: address,
+          // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Match the server name limit in Unicode code points.
           name: name && !/\p{Cs}/u.test(name) && [...name].length <= 255 ? name : undefined,
         }),
       })
