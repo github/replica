@@ -6,7 +6,7 @@ Status: accepted on November 29, 2026, with the [policy decisions](#accepted-pol
 
 A signed-in Hub user can create a public link to one successful Build. Anyone with the link can open that Build without signing in until the link expires or is revoked.
 
-Today's links ([Build share links](../../hub/docs/share-links.md)) are `ShareLink` rows with a random UUID, a label, an expiry and a revocation tombstone. Hub serves them through the legacy Build-specific preview origin, which needs wildcard DNS and TLS that the Azure reference installation does not provision. Rails used `/share/:public_id` with the same idea and no password. No Rails share data was imported.
+Hub supports legacy hosted share links and newer public share exports. Legacy links ([Build share links](../../hub/docs/share-links.md#legacy-links)) are `ShareLink` rows with a random UUID, a label, an expiry and a revocation tombstone. Hub serves them through the legacy Build-specific preview origin, which needs wildcard DNS and TLS that the Azure reference installation does not provision. Rails used `/share/:public_id` with the same idea and no password. No Rails share data was imported.
 
 The [private prototype service](../../hub/docs/build-previews.md#private-prototype-service) now serves eligible Builds at `/previews/github/<repositoryId>/<runId>/`. These Builds are compiled for that exact path, so they do not work under a different path.
 
@@ -42,7 +42,7 @@ Isolation is by identity and settings, not network. The reader has no network pa
 
 | Component | Can do | Cannot do |
 | --- | --- | --- |
-| Hub API and on-demand worker | Read Build files; create, overwrite and delete objects in the export container | Nothing new outside that container |
+| Hub API and on-demand worker | Read Build files; create, overwrite, read, list and delete objects in the export container | Nothing new outside that container |
 | Public export storage | Separate storage account and container; shared keys and anonymous access off | Serve anything without the reader |
 | Public reader | Read exact export objects with its own identity | List, write or delete blobs; reach Hub's database, which accepts only private-network connections; use Hub's Key Vault, storage or API, for which it holds no credentials or grants |
 
@@ -93,7 +93,7 @@ Each link is an opaque entry that leads into the Build's own mount on the public
 1. Hub gives out `https://<public-origin>/s/<shareId>`. The share ID is the existing random `publicId` UUID.
 2. The reader checks the policy. For a password link, it asks for the password first.
 3. The reader sets a host-only, HTTP-only cookie named `__Secure-replica-share-<shareId>` with `Path=<mount>` and redirects to `<mount><entry>`.
-4. Every file request under the mount reads the share cookies the browser sent, rechecks each share's policy, and serves from the first active share whose mount matches.
+4. Every file request under the mount checks the newest 8 share cookies the browser sent, rechecks their policies, and serves from the active share whose mount matches. Opening a link makes its cookie the newest.
 
 Two shares of one Build use two cookies with the same path. Revoking one leaves the other working only for viewers who opened the other link. A password link's cookie holds an HMAC keyed by the stored password hash, so changing or removing the password ends existing password sessions.
 
@@ -134,7 +134,7 @@ The reader runs these checks for every request, including assets and `HEAD`:
 - The policy is `active` and `expiresAt` is in the future, checked again after the file read.
 - A password link has a valid cookie proof.
 - File, manifest and policy reads are size-bounded and time out. Files share a 100 MiB in-memory allowance per process, and policies and manifests share a separate 40 MiB one. A file's reservation lasts until both its read and its response end, and a stalled download is dropped after 30 seconds without progress. Manifests may list up to 2,000 files, matching a Build's limit.
-- Password attempts are limited to 5 per caller address and link in 10 minutes, as a temporary cooldown that never locks or turns off the link, counted before each check, with at most 4 checks running at once. Each replica counts separately, so the limit grows with the number of replicas. A shared count would need the reader to write storage or another service, so the per-replica limit is accepted; passwords need at least 8 characters and scrypt keeps each guess slow.
+- Password attempts are limited to 5 per caller address and link in 10 minutes, as a temporary cooldown that never locks or turns off the link, counted before each check, with at most 4 checks running at once. Each replica counts separately, so the limit grows with the number of replicas. A shared count would need the reader to write storage or another service, so the per-replica limit is accepted; passwords need at least 16 characters and scrypt keeps each guess slow.
 
 Exact files are served first, then a directory's `index.html`; a directory requested without its trailing slash redirects to add it. The mount root without its slash redirects to the mount before any share is read, because share cookies cover only the slash-terminated mount. An extensionless document navigation falls back to the export's `index.html`. Missing assets return 404.
 
@@ -142,17 +142,17 @@ Responses send a strict content security policy, `X-Robots-Tag: noindex, nofollo
 
 ### Revocation
 
-Hub revokes by overwriting `policy.json` with `state: "revoked"` during the user's request; a worker retries if the write fails and the UI shows the revocation as pending. Each reader replica caches a policy for at most 5 seconds, so revocation reaches every replica within 5 seconds of the write. Expiry is exact because it is compared on each request. Bytes already sent cannot be recalled. A worker then deletes the copied files within 24 hours of revocation or expiry. Private Builds and Hub share records are never deleted. Turning sharing off closes the reader's ingress and permanently revokes every existing export link. Hub keeps its export access with `HUB_PUBLIC_SHARE_ENABLED=false`, so it writes those revocations and deletes the copies within 24 hours. Turning sharing on again allows only new links. When sharing is turned back on, ingress opens only after Hub is released with sharing on.
+Hub revokes by overwriting `policy.json` with `state: "revoked"` during the user's request; a worker retries if the write fails and the UI shows the revocation as pending. Each reader replica caches a policy for at most 5 seconds, so revocation reaches every replica within 5 seconds of the write. Expiry is exact because it is compared on each request. Bytes already sent cannot be recalled. Scheduled cleanup deletes copied files within a few hours while the worker and storage are healthy. Private Builds and Hub share records are never deleted. Turning public share exports off puts them into drain mode: Hub permanently revokes export links and workers delete their copies, while legacy hosted sharing is controlled separately. Removing the reader immediately stops export links, not legacy links. Re-enabling exports allows only new links.
 
-## Pull requests
+## Implementation history
 
 | PR | Scope | Depends on |
 | --- | --- | --- |
-| 1. Public reader and export contract | Reader, start command, manifest and policy schemas, storage keys, password hashing, adapters, tests and docs. Not deployed or enabled. | None |
-| 2. Hub export and share records | Additive `ShareLink` columns for backend, export state and password flag; export and revoke jobs; share API and **Share links** UI; eligibility message; refusal to enable while Hub's own hostname is a generated `azurecontainerapps.io` one, unless `HUB_PUBLIC_SHARE_ALLOW_SHARED_SITE=true`; legacy links unchanged | PR 1 contract |
-| 3. Terraform and setup wizard | Export storage account and container, reader Container App and identity, container-scoped grants, the reader's generated hostname with an optional custom domain setting, settings on Hub and reader, disabled by default and refused while Hub uses a generated hostname; the wizard sets the shared-site override only for non-production installations | PR 1 start command and settings |
+| [#438](https://github.com/github/replica/pull/438) — merged | Public reader and export contract: reader, start command, manifest and policy schemas, storage keys, password hashing, adapters, tests and docs | None |
+| [#448](https://github.com/github/replica/pull/448) — merged | Hub export and share records, export and revoke jobs, share API and **Share links** UI; legacy links remain unchanged | #438 |
+| [#449](https://github.com/github/replica/pull/449) — merged | Terraform and setup wizard for export storage, reader identity and app, settings, and non-production shared-site override | #438 |
 
-PR 2 and PR 3 can proceed in parallel after PR 1. Enabling public sharing needs all three, plus a non-production end-to-end check with a real framework-built `proto/*` Build.
+Public share exports remain opt-in and are off by default. Before enabling them in an installation, complete a non-production end-to-end check with a real framework-built `proto/*` Build. The PR history does not establish whether that check was completed or whether exports are enabled in any deployment.
 
 ## Accepted policy decisions
 
@@ -162,7 +162,7 @@ The Replica maintainers accepted these on November 29, 2026:
 | --- | --- |
 | Extending an active link's expiry | Not allowed. Create a new link. Deadlines never grow. |
 | Passwords | Required per link by default, at least 16 characters, prefilled with a generated password and replaceable later. A Hub administrator can allow links without a password; the policy's `passwordOptional` flag tells the reader. The shared-origin exposure above is accepted. |
-| Copied files after revocation or expiry | Deleted within 24 hours. The Hub record stays for history. Sharing again makes a new copy. |
+| Copied files after revocation or expiry | Scheduled cleanup deletes copies within a few hours while the worker and storage are healthy. The Hub record stays for history. Sharing again makes a new copy. |
 | Viewing during a Hub outage | Active links stay viewable. Revocations made during an outage take effect when Hub can write the policy again. |
 | Existing `ShareLink` rows | Left unchanged on the legacy backend. They are not converted or redirected to exports. |
 | Mount path in the address bar | Accepted. Hiding it would need response rewriting or rebuilds. A copied mount address works only in the browser that opened the link, because only that browser holds the share cookie; elsewhere the reader asks the viewer to use the share link (added December 1, 2026). Showing the prototype in a frame under `/s/<shareId>`, so the address bar keeps the share link, is deferred future work. |
