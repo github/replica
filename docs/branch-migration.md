@@ -48,7 +48,7 @@ If you installed the Replica plugin from `github/replica#build/hub/new`, switch 
 
 ## Rails Hub images
 
-Rails images published to `ghcr.io/github/replica-hub` keep their `1.x` tags, but they won't be updated. Later Hub releases use the same image name for the TypeScript Hub, so pin a `1.x` tag if you need to stay on Rails. To run the current Hub, follow [Hub deployment](../hub/docs/deployment.md).
+Rails images published to `ghcr.io/github/replica-hub` keep their `1.x` tags, but they won't be updated. Hub releases from `2.0.0` onward publish the TypeScript Hub under the same image name and move the `latest` tag, so pin a `1.x` tag or digest if you need to stay on Rails. To run the current Hub, follow [Hub deployment](../hub/docs/deployment.md) and its [release images](../hub/docs/deployment.md#release-images).
 
 ## Get help
 

@@ -10,6 +10,27 @@ Host npm configuration is not inherited by the image build. Without `NPM_REGISTR
 
 Publishing is an explicit operator step, not a side effect of CI. From the approved checkout, authenticate to an authorized registry, then run `docker buildx build --file hub/Dockerfile --platform linux/amd64 --tag YOUR_REGISTRY/replica-hub:YOUR_COMMIT --push .`. Resolve the published digest with `docker buildx imagetools inspect YOUR_REGISTRY/replica-hub:YOUR_COMMIT` and give deployment the `registry/repository@sha256:...` reference, never the mutable tag.
 
+### Release images
+
+Maintainers publish a release image by publishing a GitHub Release tagged `hub-vX.Y.Z`. The [Hub release workflow](../../.github/workflows/hub-release.yml) then builds the image the same way as deployments, from the repository root with `hub/Dockerfile`, for `linux/amd64` and `linux/arm64`. It publishes one multi-architecture image to `ghcr.io/github/replica-hub`:
+
+| Release | Image tags |
+| --- | --- |
+| Stable, such as `hub-v2.1.0` | `2.1.0`, `2.1`, `2` and `latest` |
+| Prerelease, such as `hub-v2.1.0-rc.1` | `2.1.0-rc.1` only |
+
+- The tag must be a semantic version with the `hub-v` prefix, at version 2 or later. Versions below 2 belong to the Rails Hub.
+- The release's prerelease setting must match the tag.
+- The workflow builds the commit the release event names, so the workflow must exist at that commit.
+- `latest`, the major tag and the minor tag move only when the release is the newest stable version in that line. The workflow publishes one release at a time and checks the repository's `hub-v*` tags each time, so rerunning an older release, or releasing a patch for an older line, publishes its exact version without moving newer tags back.
+- Image labels record the source, revision and version.
+
+To cut a release, create a GitHub Release from `main` with a new `hub-vX.Y.Z` tag, using the Releases page or `gh release create hub-vX.Y.Z --target main --title "Hub vX.Y.Z" --notes-file NOTES.md`. Mark it as a prerelease only when the version has a prerelease suffix, such as `-rc.1`. Publishing the release starts the workflow. Check that it succeeds, then resolve the release digest with `docker buildx imagetools inspect ghcr.io/github/replica-hub:X.Y.Z`. If it fails, rerun it or publish a newer release; until then, its tag keeps older releases from moving the shared tags. The build jobs keep their image digests for 7 days, so **Re-run failed jobs** can finish publishing within that time. After that, use **Re-run all jobs**, which rebuilds the same commit.
+
+Deploy a release by its digest, as above, not by a tag. Tags such as `2` and `latest` move to newer releases.
+
+Images tagged `1.x` are the retired Rails Hub. They stay published but are not updated, and the TypeScript Hub does not import Rails records. The Rails source is preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag; see [branch migration](../../docs/branch-migration.md#rails-hub-images).
+
 The guided Azure setup stores each installation's inputs and deployment history in Azure, so another authorized operator can update it from a clean checkout. See [Deploying someone else's installation](../../infrastructure/README.md#deploying-someone-elses-installation).
 
 | Setting                                                  | Contract                                                                                                                                       |
