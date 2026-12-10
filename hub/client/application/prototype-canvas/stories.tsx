@@ -488,7 +488,9 @@ export const CommentsSidebar: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: /^Comments, 3/ }, { timeout: 5_000 }),
     )
-    await canvas.findByRole("complementary", { name: "Comments" })
+    const sidebar = await canvas.findByRole("complementary", { name: "Comments" })
+    await userEvent.click(within(sidebar).getByRole("heading", { name: "Comments" }))
+    await expect(canvas.getByRole("button", { name: /^Comments, 3/ })).not.toHaveFocus()
     await canvas.findByRole("link", { name: "build 1" })
     await canvas.findByText("1 reply")
     await canvas.findByText("2 replies")
@@ -552,7 +554,9 @@ export const CommentsWithPickAndPolishSidebar: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: /^Comments, 3/ }, { timeout: 5_000 }),
     )
-    await canvas.findByRole("complementary", { name: "Comments" })
+    const sidebar = await canvas.findByRole("complementary", { name: "Comments" })
+    await userEvent.click(within(sidebar).getByRole("heading", { name: "Comments" }))
+    await expect(canvas.getByRole("button", { name: /^Comments, 3/ })).not.toHaveFocus()
   },
 }
 
@@ -562,16 +566,22 @@ export const PickAndPolishNotesSidebar: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: "Open improvement notes (1)" }, { timeout: 5_000 }),
     )
-    await canvas.findByRole("complementary", { name: "Pick & polish" })
+    const sidebar = await canvas.findByRole("complementary", { name: "Pick & polish" })
+    await userEvent.click(within(sidebar).getByRole("heading", { name: "Pick & polish" }))
+    await expect(
+      canvas.getByRole("button", { name: "Open improvement notes (1)" }),
+    ).not.toHaveFocus()
   },
 }
 
 export const PickAndPolishPicking: Story = {
   ...CommentsAndPickAndPolish,
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Pick & polish" })).toBeEnabled())
     await userEvent.click(canvas.getByRole("button", { name: "Pick & polish" }))
     await canvas.findByRole("button", { name: "Fix 1" })
+    await userEvent.click(canvasElement)
+    await expect(canvas.getByRole("button", { name: "Cancel selection" })).not.toHaveFocus()
   },
 }
 
@@ -588,10 +598,12 @@ export const PickAndPolishQueued: Story = {
     await waitFor(() =>
       expect(context.canvas.queryByRole("button", { name: "Fix 1" })).not.toBeInTheDocument(),
     )
-    await expect(context.canvas.getByRole("button", { name: "Pick & polish" })).toHaveAttribute(
+    await expect(context.canvas.getByRole("button", { name: "Cancel selection" })).toHaveAttribute(
       "aria-pressed",
       "true",
     )
+    await context.userEvent.click(context.canvasElement)
+    await expect(context.canvas.getByRole("button", { name: "Cancel selection" })).not.toHaveFocus()
   },
 }
 

@@ -157,12 +157,8 @@ export function PrototypeBriefComposer({
                   className="prototype-brief-composer__add-details"
                   type="button"
                   onClick={onAddDetails}
+                  leadingVisual={hasSavedDetails ? PencilIcon : PlusIcon}
                 >
-                  {hasSavedDetails ? (
-                    <PencilIcon size={16} aria-hidden="true" />
-                  ) : (
-                    <PlusIcon size={16} aria-hidden="true" />
-                  )}
                   {addDetails}
                 </Button>
               ) : null}

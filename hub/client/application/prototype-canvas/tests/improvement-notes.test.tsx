@@ -1033,7 +1033,7 @@ describe("App()", () => {
     )
     expect(picker).toHaveAttribute("aria-pressed", "true")
     expect(
-      focus === "address" ? address : screen.getByRole("button", { name: copy.annotate }),
+      focus === "address" ? address : screen.getByRole("button", { name: copy.cancelSelection }),
     ).toHaveFocus()
     const body = fetch.mock.calls.find(([path]) => path.endsWith("/fix"))?.[1]?.body
     if (typeof body !== "string") throw new Error("Expected a serialized Fix all request.")
@@ -1294,7 +1294,13 @@ describe("App()", () => {
     fireEvent.click(picker)
     ready()
     await waitFor(() => expect(captures.get(1)).toBeTypeOf("function"))
-    fireEvent.click(screen.getByRole("button", { name: copy.annotate }))
+    const cancel = screen.getByRole("button", { name: copy.cancelSelection })
+    expect(cancel).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(cancel)
+    expect(screen.getByRole("button", { name: copy.annotate })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
     fireEvent.click(screen.getByRole("button", { name: copy.annotate }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
     await act(() => {
@@ -1315,7 +1321,7 @@ describe("App()", () => {
       expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument()
     })
     ready()
-    expect(screen.getByRole("button", { name: copy.annotate })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: copy.cancelSelection })).toHaveAttribute(
       "aria-pressed",
       "true",
     )

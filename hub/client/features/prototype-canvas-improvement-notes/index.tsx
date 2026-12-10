@@ -1,4 +1,4 @@
-import { CrosshairsIcon } from "@primer/octicons-react"
+import { CrosshairsIcon, XIcon } from "@primer/octicons-react"
 import { Button, ButtonGroup, FormControl, Textarea } from "@primer/react"
 import {
   useCallback,
@@ -357,14 +357,18 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       {canvas.toolbarTarget &&
         createPortal(
           <ButtonGroup role="group" aria-label={copy.title}>
-            <ShortcutTooltip text={copy.annotate} shortcut="S" type="description">
+            <ShortcutTooltip
+              text={annotating ? copy.cancelSelection : copy.annotate}
+              shortcut="S"
+              type="description"
+            >
               <Button
                 ref={annotateRef}
                 size="small"
                 className="canvas-toolbar-compact-button"
-                aria-label={copy.annotate}
+                aria-label={annotating ? copy.cancelSelection : copy.annotate}
                 aria-keyshortcuts="S"
-                leadingVisual={<CrosshairsIcon />}
+                leadingVisual={annotating ? <XIcon /> : <CrosshairsIcon />}
                 aria-pressed={annotating}
                 disabled={canvas.selectionDisabled || !preview.ready || !saved.state}
                 onClick={() => {
@@ -373,7 +377,9 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
                 }}
                 variant="default"
               >
-                <span className="canvas-toolbar-button-label">{copy.annotate}</span>
+                {!annotating && (
+                  <span className="canvas-toolbar-button-label">{copy.annotate}</span>
+                )}
               </Button>
             </ShortcutTooltip>
             <Button

@@ -9,6 +9,7 @@ type Props = Omit<HTMLAttributes<HTMLElement>, "title" | "children" | "role"> & 
   action?: ReactNode
   variant: "critical" | "warning" | "info" | "success"
   layout?: "compact"
+  flush?: boolean
 } & ({ onDismiss: () => void; dismissLabel: string } | { onDismiss?: never; dismissLabel?: never })
 
 export function HubAlert({
@@ -18,6 +19,7 @@ export function HubAlert({
   action,
   variant,
   layout,
+  flush,
   onDismiss,
   dismissLabel,
   className,
@@ -29,6 +31,7 @@ export function HubAlert({
       role={variant === "critical" || variant === "warning" ? "alert" : "status"}
       variant={variant}
       layout={layout}
+      flush={flush}
       className={`hub-alert${className ? ` ${className}` : ""}`}
       primaryAction={action}
       secondaryAction={

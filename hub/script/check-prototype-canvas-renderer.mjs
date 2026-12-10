@@ -74,7 +74,9 @@ await withCanvasBrowser(
       ),
       page.goto(canvas.url),
     ])
-    const picker = page.getByRole("button", { name: "Pick & polish", exact: true })
+    const picker = page
+      .getByRole("group", { name: "Pick & polish", exact: true })
+      .getByRole("button", { name: /^(Pick & polish|Cancel selection)$/ })
     assert.equal(await picker.getAttribute("aria-pressed"), "false")
     assert.equal(await picker.getAttribute("aria-keyshortcuts"), "S")
     const emptyNotesToggle = page.getByRole("button", {

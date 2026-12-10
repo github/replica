@@ -84,21 +84,27 @@ describe("Controls examples", () => {
   it("keeps inline dropdowns and centered radio rows labelled and interactive", async () => {
     render(<ThemeProvider colorMode="auto">{ChoiceRows.render()}</ThemeProvider>)
     fireEvent.click(screen.getByRole("button", { name: "Reset example" }))
-    const layout = screen.getByRole("combobox", { name: "Layout" })
-    fireEvent.change(layout, { target: { value: "Grid" } })
-    await waitFor(() => expect(layout).toHaveValue("Grid"))
-    const longOption = screen.getByRole("combobox", { name: "Layout options" })
+    const layout = screen.getByRole("button", { name: "Layout List" })
+    fireEvent.click(layout)
+    expect(screen.getByRole("menuitemradio", { name: "List" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    )
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Grid" }))
+    await waitFor(() => expect(layout).toHaveAccessibleName("Layout Grid"))
+    const longOption = screen.getByRole("button", { name: "Layout options List" })
+    fireEvent.click(longOption)
     expect(
-      within(longOption).getByRole("option", {
+      screen.getByRole("menuitemradio", {
         name: "A detailed grid with additional information",
       }),
     ).toBeInTheDocument()
-    expect(longOption).toHaveValue("List")
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
     expect(
-      screen.getByRole("combobox", {
-        name: "Layout of the notes displayed in the current preview",
+      screen.getByRole("button", {
+        name: "Layout of the notes displayed in the current preview List",
       }),
-    ).toHaveValue("List")
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByText("Center all the notes and their descriptions in the preview"))
     await waitFor(() =>
       expect(
@@ -177,9 +183,11 @@ describe("Controls examples", () => {
     expect(label).toHaveAttribute("aria-pressed", "false")
     fireEvent.click(label)
     await waitFor(() => expect(label).toHaveAttribute("aria-pressed", "true"))
-    expect(screen.getByRole("combobox", { name: "Long labels in a dropdown" })).toHaveValue(
-      "Comfortable reading layout",
-    )
+    expect(
+      screen.getByRole("button", {
+        name: "Long labels in a dropdown Comfortable reading layout",
+      }),
+    ).toBeInTheDocument()
   })
 
   it("updates live values and resets all fields", async () => {
@@ -206,9 +214,8 @@ describe("Controls examples", () => {
     expect(count).toHaveValue(2)
     expect(screen.queryByText("must be <= max")).not.toBeInTheDocument()
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Layout" }), {
-      target: { value: "grid" },
-    })
+    fireEvent.click(screen.getByRole("button", { name: "Layout list" }))
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "grid" }))
     fireEvent.click(screen.getByRole("radio", { name: "high" }))
     fireEvent.click(screen.getByRole("button", { name: "B" }))
     fireEvent.click(screen.getByRole("checkbox", { name: "badges" }))

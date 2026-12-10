@@ -49,6 +49,11 @@
   min-width: 0;
 }
 
+/* Primer marks expanded invisible buttons as pressed; this disclosure header stays flat at rest. */
+.title[aria-expanded="true"]:not(:hover, :active) {
+  background-color: transparent;
+}
+
 .body {
   display: flex;
   flex-direction: column;
@@ -68,6 +73,7 @@
   min-height: 0;
   min-width: 0;
   padding: var(--base-size-12);
+  --controls-group-bleed: var(--base-size-12);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;

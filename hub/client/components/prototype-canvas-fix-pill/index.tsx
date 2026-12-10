@@ -3,7 +3,7 @@ import { Button } from "@primer/react"
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react"
 
 import { copy } from "./en"
-import "./styles.css"
+import styles from "./styles.module.css"
 
 export function PrototypeCanvasFixPill({
   count,
@@ -33,13 +33,14 @@ export function PrototypeCanvasFixPill({
   }, [count, returnFocusRef])
   if (!count) return null
   return (
-    <div className="canvas-fix-pill">
+    <div className={styles.pill}>
       <Button
         ref={attachButton}
+        className={styles.button}
         size="small"
         count={count}
         variant="primary"
-        leadingVisual={<SparkleIcon size={16} />}
+        leadingVisual={<SparkleIcon size={14} />}
         disabled={disabled}
         aria-busy={busy}
         aria-label={copy.label(count)}

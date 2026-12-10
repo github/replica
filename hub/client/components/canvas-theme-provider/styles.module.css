@@ -8,6 +8,8 @@
 
 .base {
   position: relative;
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
   color-scheme: light;
   background: var(--bgColor-default);
 }
