@@ -12,7 +12,11 @@ import type { AzureInstallation, SharedRecord } from "../../install/types.ts"
 // After post-setup applies new settings, other operators must load them rather than the previous inputs.
 export async function sharePostSetupInputs(
   context: Pick<AzureInstallation, "azure">,
-  { path, config, loaded }: {
+  {
+    path,
+    config,
+    loaded,
+  }: {
     path: string
     config: DeploymentConfig
     loaded?: { record: SharedRecord; etag: string }
@@ -23,7 +27,10 @@ export async function sharePostSetupInputs(
   if (content === undefined) throw new Error("Post-setup finished without saved inputs to share.")
   if (loaded && canonicalJson(JSON.parse(content)) === canonicalJson(loaded.record.terraformInputs))
     return "Shared inputs are unchanged."
-  const { record, etag } = await sharedInputs(context, { name: config.name, subscriptionId: config.azure.subscriptionId }).publish(
+  const { record, etag } = await sharedInputs(context, {
+    name: config.name,
+    subscriptionId: config.azure.subscriptionId,
+  }).publish(
     {
       config,
       terraformInputs: JSON.parse(content) as Record<string, unknown>,

@@ -29,7 +29,8 @@ const config: DeploymentConfig = {
   },
 }
 const image = `registry.azurecr.io/replica-hub@sha256:${"a".repeat(64)}`
-const vaultId = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/foundation/providers/Microsoft.KeyVault/vaults/vault"
+const vaultId =
+  "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/foundation/providers/Microsoft.KeyVault/vaults/vault"
 const runtimeUrl = `https://vault.vault.azure.net/secrets/runtime/${"a".repeat(32)}`
 const inputs = {
   subscription_id: config.azure.subscriptionId,
@@ -40,7 +41,10 @@ const inputs = {
   image,
   deploy_hub: true,
   runtime_database_secret: { key_vault_id: vaultId, secret_id: runtimeUrl },
-  setup_database_secret: { key_vault_id: vaultId, secret_id: `https://vault.vault.azure.net/secrets/setup/${"b".repeat(32)}` },
+  setup_database_secret: {
+    key_vault_id: vaultId,
+    secret_id: `https://vault.vault.azure.net/secrets/setup/${"b".repeat(32)}`,
+  },
   runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1" },
 }
 let live: PostDeployment
@@ -72,7 +76,9 @@ async function scenario(saved: Record<string, unknown> = inputs) {
   await saveConfig(path, config, { exclusive: true })
   const workspace = installationWorkspace(config, directory)
   await privateDirectory(workspace)
-  await writeFile(join(workspace, "installation.tfvars.json"), JSON.stringify(saved), { mode: 0o600 })
+  await writeFile(join(workspace, "installation.tfvars.json"), JSON.stringify(saved), {
+    mode: 0o600,
+  })
   const uploads: unknown[] = []
   const leases: string[] = []
   let held = false
@@ -91,7 +97,8 @@ async function scenario(saved: Record<string, unknown> = inputs) {
     if (operation === "storage blob metadata") return "{}"
     if (operation === "storage blob list") return "[]"
     if (operation === "storage blob exists") return JSON.stringify({ exists: false })
-    if (operation === "storage blob show") return JSON.stringify({ status: "unlocked", state: "available" })
+    if (operation === "storage blob show")
+      return JSON.stringify({ status: "unlocked", state: "available" })
     if (operation === "account show") return JSON.stringify({ user: { name: "first@example.com" } })
     if (operation === "storage blob upload") {
       expect(args).toContain("--overwrite")
@@ -111,7 +118,12 @@ it("publishes saved inputs once they match the running Hub, without replacing an
   await expect(publishLocalInputs(s.context, s.path)).resolves.toMatch(/shared revision 1/)
 
   expect(s.uploads).toEqual([
-    expect.objectContaining({ revision: 1, updatedBy: "first@example.com", config, terraformInputs: inputs }),
+    expect.objectContaining({
+      revision: 1,
+      updatedBy: "first@example.com",
+      config,
+      terraformInputs: inputs,
+    }),
   ])
   // The installation lease is held from the comparison through publication.
   expect(s.leases).toEqual(["acquire", "release"])
@@ -132,10 +144,13 @@ it("refuses to publish saved inputs that differ from the running Hub, naming onl
 
 it("compares the learning database reference with the running Hub", async () => {
   const learningUrl = `https://vault.vault.azure.net/secrets/learning/${"d".repeat(32)}`
-  const s = await scenario({ ...inputs, learning_database_secret: {
+  const s = await scenario({
+    ...inputs,
+    learning_database_secret: {
       key_vault_id: vaultId,
       secret_id: learningUrl,
-    } })
+    },
+  })
   live.environment.AZURE_KEY_VAULT_SECRET_REFERENCES = JSON.stringify({
     DATABASE_URL: runtimeUrl,
     REPLICA_LEARNING_DATABASE_URL: learningUrl,

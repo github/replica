@@ -117,9 +117,14 @@ export async function acquireLease(
     if (recover) await recoverLease(context, account, container, blob)
     else {
       const metadata = await readBlobLease(context, account, container, blob)
-      if (!metadata || typeof metadata !== "object" ||
-          !("status" in metadata) || metadata.status !== "unlocked" ||
-          !("state" in metadata) || !["available", "broken", "expired"].includes(String(metadata.state)))
+      if (
+        !metadata ||
+        typeof metadata !== "object" ||
+        !("status" in metadata) ||
+        metadata.status !== "unlocked" ||
+        !("state" in metadata) ||
+        !["available", "broken", "expired"].includes(String(metadata.state))
+      )
         throw new Error(unavailable)
     }
     await ownership.save(proposed)

@@ -19,7 +19,10 @@ export async function publishImage(
     // Waits before building again after the push, or the request starting the build in Azure, lost its connection.
     pushRetryDelays = [10_000, 30_000, 60_000],
     registryBuild,
-  }: { pushRetryDelays?: readonly number[]; registryBuild?: Parameters<typeof buildInRegistry>[2] } = {},
+  }: {
+    pushRetryDelays?: readonly number[]
+    registryBuild?: Parameters<typeof buildInRegistry>[2]
+  } = {},
 ): Promise<string> {
   const { run, azure, config, directory, ui, saveNpmRegistry, signal } = context
   const repository = resolve(import.meta.dirname, "../../../..")
@@ -137,7 +140,11 @@ export async function publishImage(
       actions: [
         { label: "Retry image build and publication", value: "retry" },
         local
-          ? { label: "Build in Azure instead (uploads only the source; Azure must reach the npm proxy)", value: "azure" }
+          ? {
+              label:
+                "Build in Azure instead (uploads only the source; Azure must reach the npm proxy)",
+              value: "azure",
+            }
           : { label: "Build on this machine and push instead", value: "local" },
         ...(saveNpmRegistry && (ui.field || ui.text)
           ? [{ label: "Set or change the npm proxy, then retry", value: "registry" }]

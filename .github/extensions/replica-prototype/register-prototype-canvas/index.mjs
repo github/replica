@@ -366,19 +366,17 @@ function isRecord(value) {
   )
 }
 function statusText(value, field, maxLength = 255) {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > maxLength ||
-    [...value].some(
-      (character) =>
-        character.charCodeAt(0) < 32 ||
-        character.charCodeAt(0) === 127 ||
-        character === "\u2028" ||
-        character === "\u2029",
-    )
-  )
+  if (typeof value !== "string" || value.length === 0 || value.length > maxLength)
     throw new HubStatusError(`Hub returned an invalid ${field}.`)
+  for (const character of value) {
+    if (
+      character.charCodeAt(0) < 32 ||
+      character.charCodeAt(0) === 127 ||
+      character === "\u2028" ||
+      character === "\u2029"
+    )
+      throw new HubStatusError(`Hub returned an invalid ${field}.`)
+  }
   return value
 }
 function nonnegativeInteger(value, field) {

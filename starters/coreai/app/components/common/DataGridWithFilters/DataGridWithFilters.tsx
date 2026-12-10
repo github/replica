@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { ResourceNotFoundProps } from '../ResourceNotFound/ResourceNotFound';
+import type { ResourceNotFoundProps } from "../ResourceNotFound/ResourceNotFound"
 import type {
   DataGridCellFocusMode,
   DataGridProps,
@@ -10,8 +10,8 @@ import type {
   TableColumnDefinition as FluentTableColumnDefinition,
   TableColumnId,
   TableRowId,
-} from '@coreai-ds/react-components';
-import type { JSX } from 'react';
+} from "@coreai-ds/react-components"
+import type { JSX } from "react"
 
 import {
   Combobox,
@@ -26,38 +26,38 @@ import {
   Text,
   Tooltip,
   useComboboxFilter,
-} from '@coreai-ds/react-components';
-import { clsx } from 'clsx';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { PaginationControls } from '../PaginationControls/PaginationControls';
-import { ResourceNotFound } from '../ResourceNotFound/ResourceNotFound';
+} from "@coreai-ds/react-components"
+import { clsx } from "clsx"
+import { useCallback, useMemo, useRef, useState } from "react"
+import { PaginationControls } from "../PaginationControls/PaginationControls"
+import { ResourceNotFound } from "../ResourceNotFound/ResourceNotFound"
 
-import styles from './DataGridWithFilters.module.css';
+import styles from "./DataGridWithFilters.module.css"
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 25
 
-type GridState = 'normal' | 'empty' | 'loading' | 'filtered-empty';
+type GridState = "normal" | "empty" | "loading" | "filtered-empty"
 
-type InteractiveChildren = 'none' | 'single' | 'multiple';
+type InteractiveChildren = "none" | "single" | "multiple"
 type InteractiveChildrenWithFunction<T = never> =
-  InteractiveChildren | ((item: T) => InteractiveChildren);
+  InteractiveChildren | ((item: T) => InteractiveChildren)
 
 interface ColumnFilterOptions<T = never> {
   /**
    * Whether to show a filter dropdown for this column.
    */
-  showFilter: boolean;
+  showFilter: boolean
   /**
    * Label for the filter dropdown. Must be a localized string, and cannot be empty.
    */
-  label: string;
+  label: string
   /**
    * The list of options to show in the filter dropdown.
    * For simple columns (`renderCell` returns string, number, null, or undefined),
    * if this is not provided, options will be derived from the returned cell values.
    * For complex columns (`renderCell` returns JSX.Element), this must be provided.
    */
-  options?: { children: string; value: string }[] | string[]; // If not provided, options will be derived from the returned cell values
+  options?: { children: string; value: string }[] | string[] // If not provided, options will be derived from the returned cell values
   /**
    * In uncontrolled mode, this is used to determine if an item matches the selected filter option.
    * If not provided, the column's `onSearch` function will be used when available. Otherwise,
@@ -65,12 +65,12 @@ interface ColumnFilterOptions<T = never> {
    * Typically, search is done with a partial, case-insesitive match, but column filters use exact match, so having
    * different implementations is common.
    */
-  onFilter?: (item: T, option: string) => boolean;
+  onFilter?: (item: T, option: string) => boolean
   /**
    * Callback invoked when the user selects an option from the filter dropdown.
    * Must be provided if the DataGrid is used in controlled mode (i.e., parent manages the filter state).
    */
-  onFilterChange?: (selectedOption: string) => void;
+  onFilterChange?: (selectedOption: string) => void
 }
 
 interface BaseTableColumnDefinition<T = never> extends FluentTableColumnDefinition<T> {
@@ -86,7 +86,7 @@ interface BaseTableColumnDefinition<T = never> extends FluentTableColumnDefiniti
    * @param item
    * @returns true if row matches the search term, false otherwise
    */
-  onSearch?: (searchTerm: string, item: T) => boolean;
+  onSearch?: (searchTerm: string, item: T) => boolean
   /**
    * Defines how the cell should handle focus when it contains interactive elements.
    *
@@ -103,7 +103,7 @@ interface BaseTableColumnDefinition<T = never> extends FluentTableColumnDefiniti
    * Alternatively, this property can be a function that takes the row item as an argument
    * and returns one of the above values. This allows for dynamic focus behavior based on the row data.
    */
-  interactiveChildren?: InteractiveChildrenWithFunction<T>;
+  interactiveChildren?: InteractiveChildrenWithFunction<T>
   /**
    * Focus behavior for interactive elements in the column header.
    * - 'none': The header cell contains no interactive elements (default)
@@ -112,98 +112,98 @@ interface BaseTableColumnDefinition<T = never> extends FluentTableColumnDefiniti
    * - 'multiple': The header cell contains multiple focusable elements.
    *               The user can press Enter to enter a focus trap and navigate between elements using Tab.
    */
-  interactiveHeaderChildren?: InteractiveChildren;
+  interactiveHeaderChildren?: InteractiveChildren
   /**
    * Tooltip text to display when the header cell receives keyboard focus or hover.
    * The tooltip is rendered by the DataGrid on the header cell element itself,
    * so it works with arrow key navigation without changing focusMode.
    */
-  headerTooltip?: string;
+  headerTooltip?: string
 }
 
 interface SimpleTableColumnDefinition<T = never> extends BaseTableColumnDefinition<T> {
-  renderCell: (item: T) => string | number | null | undefined;
-  interactiveChildren?: 'none';
-  filterOptions?: ColumnFilterOptions<T>;
+  renderCell: (item: T) => string | number | null | undefined
+  interactiveChildren?: "none"
+  filterOptions?: ColumnFilterOptions<T>
 }
 
 interface ComplexTableColumnDefinition<T = never> extends BaseTableColumnDefinition<T> {
-  renderCell: (item: T) => JSX.Element;
-  interactiveChildren: InteractiveChildrenWithFunction<T>;
-  filterOptions?: Omit<ColumnFilterOptions<T>, 'options'> &
-    Required<Pick<ColumnFilterOptions<T>, 'options'>>;
+  renderCell: (item: T) => JSX.Element
+  interactiveChildren: InteractiveChildrenWithFunction<T>
+  filterOptions?: Omit<ColumnFilterOptions<T>, "options"> &
+    Required<Pick<ColumnFilterOptions<T>, "options">>
 }
 
 export type TableColumnDefinition<T = never> =
-  SimpleTableColumnDefinition<T> | ComplexTableColumnDefinition<T>;
+  SimpleTableColumnDefinition<T> | ComplexTableColumnDefinition<T>
 
 // Common pagination properties
 export interface BasePaginationOptions {
-  currentPage?: number;
-  maxItemsPerPage?: number;
+  currentPage?: number
+  maxItemsPerPage?: number
 }
 
 // Controlled pagination options (parent manages state)
 export interface ControlledPaginationOptions extends BasePaginationOptions {
-  onNextClicked: () => void;
-  onPrevClicked: () => void;
-  isNextEnabled: () => boolean;
-  isPrevEnabled: () => boolean;
-  onSort?: (columnId: TableColumnId, direction: SortOrder) => void;
-  totalItems?: number;
+  onNextClicked: () => void
+  onPrevClicked: () => void
+  isNextEnabled: () => boolean
+  isPrevEnabled: () => boolean
+  onSort?: (columnId: TableColumnId, direction: SortOrder) => void
+  totalItems?: number
 }
 
-export type PaginationOptions = BasePaginationOptions | ControlledPaginationOptions;
+export type PaginationOptions = BasePaginationOptions | ControlledPaginationOptions
 
-export type SortOrder = 'ascending' | 'descending';
+export type SortOrder = "ascending" | "descending"
 
 export type DataGridWithFiltersProps<T = never> = Omit<
   DataGridProps,
-  'columns' | 'items' | 'getRowId'
+  "columns" | "items" | "getRowId"
 > & {
-  columns: TableColumnDefinition<T>[];
-  items: T[];
-  getRowId?: (item: T) => TableRowId;
+  columns: TableColumnDefinition<T>[]
+  items: T[]
+  getRowId?: (item: T) => TableRowId
   /**
    * Whether to show the search box.
    * @default true
    */
-  enableSearch?: boolean;
-  searchLabel?: string;
-  onSearch?: (searchTerm: string) => void;
-  searchValue?: string;
+  enableSearch?: boolean
+  searchLabel?: string
+  onSearch?: (searchTerm: string) => void
+  searchValue?: string
   /**
    * Optional accessible label for the select row radio button or checkbox
    * when `selectionMode` is set to 'single' or 'multiselect'.
    * Will default to "Select row" if not provided.
    */
-  selectRowIndicatorLabel?: string;
+  selectRowIndicatorLabel?: string
   /**
    * Optional accessible label for the select all checkbox
    * when `selectionMode` is set to 'multiselect'.
    * Will default to "Select all rows" if not provided.
    */
-  selectAllIndicatorLabel?: string;
+  selectAllIndicatorLabel?: string
   /**
    * Configuration for pagination.
    * Pagination is enabled by default.
    */
-  paginationOptions?: PaginationOptions;
+  paginationOptions?: PaginationOptions
   /**
    * Whether to show pagination controls (previous/next buttons).
    * @default true
    */
-  showPaginationControls?: boolean;
+  showPaginationControls?: boolean
   /**
    * Whether to show pagination info (e.g., "Showing 1-25 of 100 items").
    * @default true
    */
-  showPaginationInfo?: boolean;
+  showPaginationInfo?: boolean
   /**
    * Configuration for empty state when the list is empty with no search/filters.
    * Will be shown instead of the table when there are no items to display.
    */
-  emptyState?: ResourceNotFoundProps;
+  emptyState?: ResourceNotFoundProps
   /**
    * Configuration for when the list is empty with any search or filter.
    * Will be shown instead of the table when there are no items to display.
@@ -213,25 +213,25 @@ export type DataGridWithFiltersProps<T = never> = Omit<
    * whenever the prefiltered data is not empty, but the applied filters or search query result
    * in no matching items.
    */
-  noResultsState?: ResourceNotFoundProps;
+  noResultsState?: ResourceNotFoundProps
   /**
    * If true, will show a loading indicator instead of the table content.
    */
-  isLoading?: boolean;
+  isLoading?: boolean
   /**
    * Message to show next to the loading indicator. Should be a localized string. Will use a default if not provided.
    */
-  loadingMessage?: string;
+  loadingMessage?: string
   /**
    * Optional JSX elements to render as actions in the controls bar,
    * positioned after the search box on the left side.
    */
-  actions?: JSX.Element | JSX.Element[];
+  actions?: JSX.Element | JSX.Element[]
   /**
    * Position of the optional actions, relative to the search box.
    * @default 'after-search'
    */
-  actionsPosition?: 'before-search' | 'after-search';
+  actionsPosition?: "before-search" | "after-search"
   /**
    * Actions are aligned in a row on large screens.
    * This property controls their vertical alignment.
@@ -240,21 +240,21 @@ export type DataGridWithFiltersProps<T = never> = Omit<
    * On small screens actions will be aligned in a column and this property has no effect.
    * @default 'center'
    */
-  actionsVerticalAlign?: 'center' | 'end';
+  actionsVerticalAlign?: "center" | "end"
   /**
    * Optional JSX elements to render as actions at the end (right side) of the controls bar.
    */
-  endActions?: JSX.Element | JSX.Element[];
+  endActions?: JSX.Element | JSX.Element[]
   /**
    * Optional JSX content to render below the controls bar and above the grid.
    */
-  belowControls?: JSX.Element;
+  belowControls?: JSX.Element
   /**
    * Optional function to get a custom className for a row based on the item.
    * Useful for applying conditional styling to rows.
    */
-  getRowClassName?: (item: T) => string | undefined;
-};
+  getRowClassName?: (item: T) => string | undefined
+}
 
 /**
  * This is a wrapper around Fluent's DataGrid component with better type safety
@@ -275,8 +275,8 @@ export function DataGridWithFilters<T = never>({
   isLoading,
   loadingMessage,
   actions,
-  actionsPosition = 'after-search',
-  actionsVerticalAlign = 'center',
+  actionsPosition = "after-search",
+  actionsVerticalAlign = "center",
   endActions,
   belowControls,
   enableSearch = true,
@@ -288,16 +288,16 @@ export function DataGridWithFilters<T = never>({
   getRowClassName,
   ...props
 }: DataGridWithFiltersProps<T>): JSX.Element {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const searchRef = useRef<HTMLInputElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const searchRef = useRef<HTMLInputElement | null>(null)
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [sortColumn, setSortColumn] = useState<string | number | undefined>(undefined);
-  const [sortDirection, setSortDirection] = useState<'ascending' | 'descending'>('ascending');
+  const [searchTerm, setSearchTerm] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [sortColumn, setSortColumn] = useState<string | number | undefined>(undefined)
+  const [sortDirection, setSortDirection] = useState<"ascending" | "descending">("ascending")
   const [appliedFilters, setAppliedFilters] = useState<ReadonlyMap<TableColumnId, string>>(
     new Map(),
-  );
+  )
 
   // Wrap setAppliedFilters so any change to column filters resets pagination
   // to page 1, mirroring the search and sort handlers. Without this, the
@@ -305,69 +305,69 @@ export function DataGridWithFilters<T = never>({
   const handleAppliedFiltersChange = useCallback<
     React.Dispatch<React.SetStateAction<ReadonlyMap<TableColumnId, string>>>
   >((update) => {
-    setAppliedFilters(update);
-    setCurrentPage(1);
-  }, []);
+    setAppliedFilters(update)
+    setCurrentPage(1)
+  }, [])
 
-  const isControlled = isControlledPagination(paginationOptions);
+  const isControlled = isControlledPagination(paginationOptions)
 
   const filteredItems = useMemo(() => {
-    const trimmedSearchTerm = searchTerm.trim();
+    const trimmedSearchTerm = searchTerm.trim()
 
     // If the component is controlled, we don't apply any filtering or sorting.
-    let filtered = items;
+    let filtered = items
 
     // For uncontrolled mode, apply filtering from searchbox and column filters, and sort by selected column
     if (!isControlled) {
       // Apply search term filtering first; skip if search is controlled by parent
       if (onSearch == null) {
         filtered =
-          trimmedSearchTerm === ''
+          trimmedSearchTerm === ""
             ? filtered
             : filtered.filter((item) =>
                 columns.some((column) => {
-                  const found = column.onSearch?.(trimmedSearchTerm, item);
+                  const found = column.onSearch?.(trimmedSearchTerm, item)
                   if (found) {
-                    return true;
+                    return true
                   }
-                  return false;
+                  return false
                 }),
-              );
+              )
       }
 
       // Apply column filters
       for (const [columnId, option] of appliedFilters.entries()) {
-        const column = columns.find((col) => col.columnId === columnId);
+        const column = columns.find((col) => col.columnId === columnId)
         if (column?.filterOptions?.onFilterChange) {
           // Filter is controlled by parent, skip
         } else if (column?.filterOptions?.onFilter) {
-          filtered = filtered.filter((item) => column.filterOptions?.onFilter?.(item, option));
+          filtered = filtered.filter((item) => column.filterOptions?.onFilter?.(item, option))
         } else if (column?.onSearch) {
-          filtered = filtered.filter((item) => column.onSearch?.(option, item));
+          filtered = filtered.filter((item) => column.onSearch?.(option, item))
         } else if (column) {
           filtered = filtered.filter((item) => {
-            const cellValue = column.renderCell(item);
+            const cellValue = column.renderCell(item)
             return (
-              (typeof cellValue === 'string' || typeof cellValue === 'number') &&
+              (typeof cellValue === "string" || typeof cellValue === "number") &&
               String(cellValue).trim() === option
-            );
-          });
+            )
+          })
         }
       }
 
       // Apply sorting for uncontrolled mode
       if (sortColumn !== undefined) {
-        const column = columns.find((col) => col.columnId === sortColumn);
+        const column = columns.find((col) => col.columnId === sortColumn)
         if (column?.compare) {
           filtered = [...filtered].sort((a, b) => {
-            const result = column.compare(a, b);
-            return sortDirection === 'ascending' ? result : -result;
-          });
+            const result = column.compare(a, b)
+            return sortDirection === "ascending" ? result : -result
+          })
         }
       }
     }
 
-    return filtered;
+    return filtered
   }, [
     searchTerm,
     items,
@@ -377,40 +377,40 @@ export function DataGridWithFilters<T = never>({
     columns,
     appliedFilters,
     sortDirection,
-  ]);
+  ])
 
   const columnInteractiveChildren = useMemo(
     () => Object.fromEntries(columns.map((col) => [col.columnId, col.interactiveChildren])),
     [columns],
-  );
+  )
 
   // Calculate pagination values
-  let totalPages = 1;
-  let paginatedItems;
+  let totalPages = 1
+  let paginatedItems
 
   if (isControlled) {
     // For controlled pagination, we don't track total pages
-    paginatedItems = items;
+    paginatedItems = items
   } else {
     const uncontrolledOptions = isUncontrolledPagination(paginationOptions)
       ? paginationOptions
-      : undefined;
+      : undefined
 
-    const maxItemsPerPage = uncontrolledOptions?.maxItemsPerPage ?? DEFAULT_PAGE_SIZE;
+    const maxItemsPerPage = uncontrolledOptions?.maxItemsPerPage ?? DEFAULT_PAGE_SIZE
 
-    totalPages = Math.max(1, Math.ceil(filteredItems.length / maxItemsPerPage));
-    const startIndex = (currentPage - 1) * maxItemsPerPage;
-    paginatedItems = filteredItems.slice(startIndex, startIndex + maxItemsPerPage);
+    totalPages = Math.max(1, Math.ceil(filteredItems.length / maxItemsPerPage))
+    const startIndex = (currentPage - 1) * maxItemsPerPage
+    paginatedItems = filteredItems.slice(startIndex, startIndex + maxItemsPerPage)
   }
 
-  const handleSearch: NonNullable<FluentSearchBoxProps['onChange']> = (ev, data) => {
-    setSearchTerm(data.value);
-    setCurrentPage(1);
+  const handleSearch: NonNullable<FluentSearchBoxProps["onChange"]> = (ev, data) => {
+    setSearchTerm(data.value)
+    setCurrentPage(1)
 
     if (onSearch) {
-      onSearch(data.value);
+      onSearch(data.value)
     }
-  };
+  }
 
   const scrollToTop = () => {
     // This must be wrapped in a setTimeout to push to the next event loop cycle,
@@ -418,143 +418,143 @@ export function DataGridWithFilters<T = never>({
     // I cannot figure out exactly why...
     window.setTimeout(() => {
       containerRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
+        behavior: "smooth",
+        block: "start",
+      })
       // Move focus to search box after pagination for logical focus order (MAS 2.4.3)
-      searchRef.current?.focus();
-    }, 0);
-  };
+      searchRef.current?.focus()
+    }, 0)
+  }
 
   const handlePreviousPage = () => {
     if (isControlled) {
-      paginationOptions.onPrevClicked();
+      paginationOptions.onPrevClicked()
     } else {
-      setCurrentPage((prev) => Math.max(1, prev - 1));
+      setCurrentPage((prev) => Math.max(1, prev - 1))
     }
-    scrollToTop();
-  };
+    scrollToTop()
+  }
 
   const handleNextPage = () => {
     if (isControlled) {
-      paginationOptions.onNextClicked();
+      paginationOptions.onNextClicked()
     } else {
-      setCurrentPage((prev) => Math.min(totalPages, prev + 1));
+      setCurrentPage((prev) => Math.min(totalPages, prev + 1))
     }
-    scrollToTop();
-  };
+    scrollToTop()
+  }
 
-  const handleSortChange: NonNullable<DataGridProps['onSortChange']> = (e, sortState) => {
+  const handleSortChange: NonNullable<DataGridProps["onSortChange"]> = (e, sortState) => {
     if (!isControlled) {
       // Reset to first page when sort changes for uncontrolled pagination
-      setCurrentPage(1);
+      setCurrentPage(1)
 
       if (sortState.sortColumn === undefined) {
         // Clear sorting when no column is selected
-        setSortColumn(undefined);
-        setSortDirection('ascending');
+        setSortColumn(undefined)
+        setSortDirection("ascending")
       } else {
         // Update sort state for uncontrolled mode
-        setSortColumn(sortState.sortColumn);
-        setSortDirection(sortState.sortDirection);
+        setSortColumn(sortState.sortColumn)
+        setSortDirection(sortState.sortDirection)
       }
     } else if (paginationOptions.onSort && sortState.sortColumn !== undefined) {
-      paginationOptions.onSort(sortState.sortColumn, sortState.sortDirection);
+      paginationOptions.onSort(sortState.sortColumn, sortState.sortDirection)
     }
-  };
+  }
 
   const displayCurrentPage = isControlled
     ? (paginationOptions.currentPage ?? currentPage)
-    : currentPage;
+    : currentPage
 
   const itemRangeText = useMemo(() => {
     if (isControlled && paginationOptions.totalItems === undefined) {
-      return '';
+      return ""
     }
 
     const totalItems =
       isControlled && paginationOptions.totalItems !== undefined
         ? paginationOptions.totalItems
-        : filteredItems.length;
+        : filteredItems.length
 
-    const pageSize = paginationOptions?.maxItemsPerPage ?? DEFAULT_PAGE_SIZE;
+    const pageSize = paginationOptions?.maxItemsPerPage ?? DEFAULT_PAGE_SIZE
 
-    const start = totalItems === 0 ? 0 : (displayCurrentPage - 1) * pageSize + 1;
-    const end = totalItems === 0 ? 0 : Math.min(start + pageSize - 1, totalItems);
+    const start = totalItems === 0 ? 0 : (displayCurrentPage - 1) * pageSize + 1
+    const end = totalItems === 0 ? 0 : Math.min(start + pageSize - 1, totalItems)
 
-    return `${start}-${end} of ${totalItems}`;
-  }, [filteredItems.length, displayCurrentPage, isControlled, paginationOptions]);
+    return `${start}-${end} of ${totalItems}`
+  }, [filteredItems.length, displayCurrentPage, isControlled, paginationOptions])
 
-  const searchLabelText = searchLabel ?? 'Search';
+  const searchLabelText = searchLabel ?? "Search"
 
   const sortable =
-    props.sortable === true || (isControlled && paginationOptions.onSort !== undefined);
+    props.sortable === true || (isControlled && paginationOptions.onSort !== undefined)
 
   const isPrevButtonDisabled = isControlled
     ? !paginationOptions.isPrevEnabled()
-    : displayCurrentPage <= 1;
+    : displayCurrentPage <= 1
 
   const isNextButtonDisabled = isControlled
     ? !paginationOptions.isNextEnabled()
-    : displayCurrentPage >= totalPages;
+    : displayCurrentPage >= totalPages
 
-  const selectionCell: DataGridRowProps['selectionCell'] =
-    selectionMode === 'single'
+  const selectionCell: DataGridRowProps["selectionCell"] =
+    selectionMode === "single"
       ? {
           radioIndicator: {
-            'aria-label': selectRowIndicatorLabel ?? 'Select row',
+            "aria-label": selectRowIndicatorLabel ?? "Select row",
           },
         }
-      : selectionMode === 'multiselect'
+      : selectionMode === "multiselect"
         ? {
             checkboxIndicator: {
-              'aria-label': selectRowIndicatorLabel ?? 'Select row',
+              "aria-label": selectRowIndicatorLabel ?? "Select row",
             },
           }
-        : undefined;
+        : undefined
 
-  const headerSelectionCell: DataGridRowProps['selectionCell'] =
-    selectionMode === 'multiselect'
+  const headerSelectionCell: DataGridRowProps["selectionCell"] =
+    selectionMode === "multiselect"
       ? {
           checkboxIndicator: {
-            'aria-label': selectAllIndicatorLabel ?? 'Select all rows',
+            "aria-label": selectAllIndicatorLabel ?? "Select all rows",
           },
         }
-      : selectionMode === 'single'
+      : selectionMode === "single"
         ? {
             invisible: true,
             radioIndicator: {
-              'aria-label': selectAllIndicatorLabel ?? 'Select all rows',
+              "aria-label": selectAllIndicatorLabel ?? "Select all rows",
               disabled: true, // Header radio button is always disabled
             },
           }
-        : undefined;
+        : undefined
 
   const gridState: GridState = isLoading
-    ? 'loading'
+    ? "loading"
     : filteredItems.length === 0
       ? items.length > 0
-        ? 'filtered-empty'
-        : 'empty'
-      : 'normal';
+        ? "filtered-empty"
+        : "empty"
+      : "normal"
 
   const emptyStateFinal = useGridEmptyState({
-    isFiltered: searchTerm !== '' || appliedFilters.size > 0,
+    isFiltered: searchTerm !== "" || appliedFilters.size > 0,
     emptyState,
     noResultsState,
-  });
+  })
 
-  const minWidth = getGridMinimumWidth(columns, columnSizingOptions, selectionMode);
+  const minWidth = getGridMinimumWidth(columns, columnSizingOptions, selectionMode)
 
   return (
     <div ref={containerRef} className={styles.datagridContainer}>
       <div
         className={clsx(
           styles.controlsBar,
-          actionsVerticalAlign === 'end' && styles.controlsVerticalAlignEnd,
+          actionsVerticalAlign === "end" && styles.controlsVerticalAlignEnd,
         )}
       >
-        {actionsPosition === 'before-search' ? actions : null}
+        {actionsPosition === "before-search" ? actions : null}
         {enableSearch ? (
           <SearchBox
             ref={searchRef}
@@ -571,7 +571,7 @@ export function DataGridWithFilters<T = never>({
           items={items}
           setAppliedFilters={handleAppliedFiltersChange}
         />
-        {actionsPosition === 'after-search' ? actions : null}
+        {actionsPosition === "after-search" ? actions : null}
         {endActions ? (
           <>
             <div className={styles.flexSpacer} />
@@ -580,7 +580,7 @@ export function DataGridWithFilters<T = never>({
         ) : null}
       </div>
       {belowControls}
-      {gridState === 'normal' ? (
+      {gridState === "normal" ? (
         <>
           <div className={styles.scrollContainer}>
             <DataGrid
@@ -595,7 +595,7 @@ export function DataGridWithFilters<T = never>({
               sortable={sortable}
               style={
                 {
-                  '--gridMinWidth': minWidth,
+                  "--gridMinWidth": minWidth,
                 } as React.CSSProperties
               }
               {...props}
@@ -603,7 +603,7 @@ export function DataGridWithFilters<T = never>({
               <DataGridHeader>
                 <DataGridRow selectionCell={headerSelectionCell}>
                   {({ renderHeaderCell, columnId }) => {
-                    const column = columns.find((col) => col.columnId === columnId);
+                    const column = columns.find((col) => col.columnId === columnId)
                     const headerCell = (
                       <DataGridHeaderCell
                         className={styles.gridCell}
@@ -612,13 +612,13 @@ export function DataGridWithFilters<T = never>({
                           ? {}
                           : {
                               style: {
-                                '--cellMinWidth': columnSizingOptions?.[columnId]?.minWidth,
+                                "--cellMinWidth": columnSizingOptions?.[columnId]?.minWidth,
                               } as React.CSSProperties,
                             })}
                       >
                         {renderHeaderCell()}
                       </DataGridHeaderCell>
-                    );
+                    )
                     return column?.headerTooltip ? (
                       <Tooltip
                         content={column.headerTooltip}
@@ -629,7 +629,7 @@ export function DataGridWithFilters<T = never>({
                       </Tooltip>
                     ) : (
                       headerCell
-                    );
+                    )
                   }}
                 </DataGridRow>
               </DataGridHeader>
@@ -650,7 +650,7 @@ export function DataGridWithFilters<T = never>({
                           ? {}
                           : {
                               style: {
-                                '--cellMinWidth': columnSizingOptions?.[columnId]?.minWidth,
+                                "--cellMinWidth": columnSizingOptions?.[columnId]?.minWidth,
                               } as React.CSSProperties,
                             })}
                       >
@@ -681,14 +681,14 @@ export function DataGridWithFilters<T = never>({
           ) : null}
         </>
       ) : null}
-      {gridState === 'loading' ? (
+      {gridState === "loading" ? (
         <div className={styles.loadingContainer} role="status">
-          <Spinner label={loadingMessage ?? 'Loading...'} />
+          <Spinner label={loadingMessage ?? "Loading..."} />
         </div>
       ) : null}
       {searchTerm || searchValue ? (
         <div aria-live="polite" role="status">
-          {gridState === 'empty' ? (
+          {gridState === "empty" ? (
             <div key={searchTerm} className={styles.emptyStateContainer}>
               <ResourceNotFound
                 className={emptyStateFinal.className}
@@ -702,7 +702,7 @@ export function DataGridWithFilters<T = never>({
             </div>
           ) : null}
         </div>
-      ) : gridState === 'empty' ? (
+      ) : gridState === "empty" ? (
         <div className={styles.emptyStateContainer}>
           <ResourceNotFound
             className={emptyStateFinal.className}
@@ -716,7 +716,7 @@ export function DataGridWithFilters<T = never>({
         </div>
       ) : null}
       <div aria-live="polite" role="status">
-        {gridState === 'filtered-empty' ? (
+        {gridState === "filtered-empty" ? (
           <div key={searchTerm} className={styles.emptyStateContainer}>
             <ResourceNotFound {...emptyStateFinal} />
           </div>
@@ -725,24 +725,24 @@ export function DataGridWithFilters<T = never>({
       <SearchResultAnnouncement
         appliedFiltersSize={appliedFilters.size}
         currentPage={displayCurrentPage}
-        filteredItemsLength={gridState === 'normal' ? filteredItems.length : 0}
+        filteredItemsLength={gridState === "normal" ? filteredItems.length : 0}
         maxItemsPerPage={paginationOptions?.maxItemsPerPage}
         searchTerm={isControlled ? (searchValue ?? searchTerm) : searchTerm}
         totalItems={isControlled ? paginationOptions.totalItems : filteredItems.length}
         visibleItemsLength={paginatedItems.length}
       />
     </div>
-  );
+  )
 }
 
 interface SearchResultAnnouncementProps {
-  searchTerm: string;
-  appliedFiltersSize: number;
-  filteredItemsLength: number;
-  currentPage: number;
-  totalItems?: number;
-  maxItemsPerPage?: number;
-  visibleItemsLength: number;
+  searchTerm: string
+  appliedFiltersSize: number
+  filteredItemsLength: number
+  currentPage: number
+  totalItems?: number
+  maxItemsPerPage?: number
+  visibleItemsLength: number
 }
 
 function SearchResultAnnouncement({
@@ -756,34 +756,34 @@ function SearchResultAnnouncement({
 }: SearchResultAnnouncementProps): JSX.Element {
   const announcement = useMemo(() => {
     // Only announce when there's an active search term or filter
-    const trimmedSearchTerm = searchTerm.trim();
-    const hasActiveFilter = trimmedSearchTerm !== '' || appliedFiltersSize > 0;
+    const trimmedSearchTerm = searchTerm.trim()
+    const hasActiveFilter = trimmedSearchTerm !== "" || appliedFiltersSize > 0
     if (!hasActiveFilter || filteredItemsLength === 0 || visibleItemsLength === 0) {
       // No announcement needed - empty state is handled separately with its own aria-live
-      return '';
+      return ""
     }
 
-    const pageSize = maxItemsPerPage ?? DEFAULT_PAGE_SIZE;
-    const searchContext = trimmedSearchTerm ? ` for "${trimmedSearchTerm}"` : '';
+    const pageSize = maxItemsPerPage ?? DEFAULT_PAGE_SIZE
+    const searchContext = trimmedSearchTerm ? ` for "${trimmedSearchTerm}"` : ""
     const filterContext =
       appliedFiltersSize > 0
         ? trimmedSearchTerm
-          ? ' with the selected filters'
-          : ' matching the selected filters'
-        : '';
-    const context = `${searchContext}${filterContext}`;
+          ? " with the selected filters"
+          : " matching the selected filters"
+        : ""
+    const context = `${searchContext}${filterContext}`
 
     // Use simple announcement when pagination doesn't matter (single page)
     if (totalItems !== undefined && totalItems <= pageSize) {
-      return `${totalItems} ${totalItems === 1 ? 'result' : 'results'} found${context}.`;
+      return `${totalItems} ${totalItems === 1 ? "result" : "results"} found${context}.`
     }
 
-    const start = (currentPage - 1) * pageSize + 1;
-    const end = start + visibleItemsLength - 1;
-    const range = visibleItemsLength === 1 ? `${start}` : `${start}-${end}`;
-    const total = totalItems === undefined ? '' : ` of ${totalItems}`;
+    const start = (currentPage - 1) * pageSize + 1
+    const end = start + visibleItemsLength - 1
+    const range = visibleItemsLength === 1 ? `${start}` : `${start}-${end}`
+    const total = totalItems === undefined ? "" : ` of ${totalItems}`
 
-    return `Showing ${visibleItemsLength === 1 ? 'result' : 'results'} ${range}${total}${context}.`;
+    return `Showing ${visibleItemsLength === 1 ? "result" : "results"} ${range}${total}${context}.`
   }, [
     searchTerm,
     appliedFiltersSize,
@@ -792,32 +792,32 @@ function SearchResultAnnouncement({
     totalItems,
     maxItemsPerPage,
     visibleItemsLength,
-  ]);
+  ])
 
   return (
     <span aria-live="polite" className={styles.visuallyHidden} role="status">
       {announcement}
     </span>
-  );
+  )
 }
 
 function isControlledPagination(
   options?: PaginationOptions,
 ): options is ControlledPaginationOptions {
   if (!options) {
-    return false;
+    return false
   }
 
   return (
-    'onNextClicked' in options &&
-    'onPrevClicked' in options &&
-    'isPrevEnabled' in options &&
-    'isNextEnabled' in options
-  );
+    "onNextClicked" in options &&
+    "onPrevClicked" in options &&
+    "isPrevEnabled" in options &&
+    "isNextEnabled" in options
+  )
 }
 
 function isUncontrolledPagination(options?: PaginationOptions): options is BasePaginationOptions {
-  return Boolean(options) && !isControlledPagination(options);
+  return Boolean(options) && !isControlledPagination(options)
 }
 
 function getFocusMode<T = never>(
@@ -825,20 +825,20 @@ function getFocusMode<T = never>(
   item: T,
 ): DataGridCellFocusMode | undefined {
   const finalInteractiveChildren: InteractiveChildren | undefined =
-    typeof interactiveChildren === 'function' ? interactiveChildren(item) : interactiveChildren;
+    typeof interactiveChildren === "function" ? interactiveChildren(item) : interactiveChildren
 
   switch (finalInteractiveChildren) {
-    case 'none': {
-      return 'cell';
+    case "none": {
+      return "cell"
     }
-    case 'single': {
-      return 'none';
+    case "single": {
+      return "none"
     }
-    case 'multiple': {
-      return 'group';
+    case "multiple": {
+      return "group"
     }
     case undefined: {
-      return undefined;
+      return undefined
     }
   }
 }
@@ -849,18 +849,18 @@ function FilterDropdowns<T = never>({
   appliedFilters,
   setAppliedFilters,
 }: {
-  items: T[];
-  columns: TableColumnDefinition<T>[];
-  appliedFilters: ReadonlyMap<TableColumnId, string>;
-  setAppliedFilters: React.Dispatch<React.SetStateAction<ReadonlyMap<TableColumnId, string>>>;
+  items: T[]
+  columns: TableColumnDefinition<T>[]
+  appliedFilters: ReadonlyMap<TableColumnId, string>
+  setAppliedFilters: React.Dispatch<React.SetStateAction<ReadonlyMap<TableColumnId, string>>>
 }) {
   const columnsWithFilters = useMemo(
     () => columns.filter((col) => col.filterOptions?.showFilter === true),
     [columns],
-  );
+  )
 
   if (columnsWithFilters.length === 0) {
-    return null;
+    return null
   }
 
   return (
@@ -872,20 +872,20 @@ function FilterDropdowns<T = never>({
           items={items}
           onSelectionChange={(option) => {
             setAppliedFilters((prev) => {
-              const newMap = new Map(prev);
-              if (option === '') {
-                newMap.delete(col.columnId);
+              const newMap = new Map(prev)
+              if (option === "") {
+                newMap.delete(col.columnId)
               } else {
-                newMap.set(col.columnId, option);
+                newMap.set(col.columnId, option)
               }
-              return newMap;
-            });
+              return newMap
+            })
           }}
           selectedOption={appliedFilters.get(col.columnId)}
         />
       ))}
     </>
-  );
+  )
 }
 
 function FilterDropdown<T = never>({
@@ -894,81 +894,81 @@ function FilterDropdown<T = never>({
   selectedOption,
   onSelectionChange,
 }: {
-  items: T[];
-  column: TableColumnDefinition<T>;
-  selectedOption: string | undefined;
-  onSelectionChange: (option: string) => void;
+  items: T[]
+  column: TableColumnDefinition<T>
+  selectedOption: string | undefined
+  onSelectionChange: (option: string) => void
 }) {
-  const { filterOptions } = column;
+  const { filterOptions } = column
 
   const options = useMemo(() => {
     if (!filterOptions?.showFilter) {
-      return [];
+      return []
     }
 
-    let currentOptions: Required<ColumnFilterOptions<T>['options']> = filterOptions.options;
+    let currentOptions: Required<ColumnFilterOptions<T>["options"]> = filterOptions.options
 
     if (currentOptions == null) {
       const uniqueOptions = new Set(
         items.map((item) => {
-          const cellValue = column.renderCell(item);
-          if (typeof cellValue === 'string' || typeof cellValue === 'number') {
-            return String(cellValue).trim();
+          const cellValue = column.renderCell(item)
+          if (typeof cellValue === "string" || typeof cellValue === "number") {
+            return String(cellValue).trim()
           }
-          return null;
+          return null
         }),
-      );
+      )
 
       currentOptions = [...uniqueOptions]
         .filter((o) => o != null)
-        .filter((o) => o !== '')
-        .sort();
+        .filter((o) => o !== "")
+        .sort()
     }
 
-    return currentOptions;
-  }, [column, filterOptions, items]);
+    return currentOptions
+  }, [column, filterOptions, items])
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("")
   const filteredOptions = useComboboxFilter<(typeof options)[number]>(query, options, {
-    noOptionsMessage: 'No results found',
-    optionToText: (o) => (typeof o === 'string' ? o : o.children),
-  });
+    noOptionsMessage: "No results found",
+    optionToText: (o) => (typeof o === "string" ? o : o.children),
+  })
 
   const handleSelectionChange = useCallback(
     (option: string) => {
-      setQuery('');
-      onSelectionChange(option);
+      setQuery("")
+      onSelectionChange(option)
 
       if (filterOptions?.onFilterChange) {
-        filterOptions.onFilterChange(option);
+        filterOptions.onFilterChange(option)
       }
     },
     [filterOptions, onSelectionChange],
-  );
+  )
 
   const visibleSelection: string = useMemo(() => {
     if (query) {
-      return query;
+      return query
     }
 
     if (selectedOption) {
-      if (typeof options.at(0) === 'string') {
-        return selectedOption;
+      if (typeof options.at(0) === "string") {
+        return selectedOption
       }
 
-      if (typeof options.at(0) === 'object') {
+      if (typeof options.at(0) === "object") {
         const matchingOption = (options as { children: string; value: string }[]).find(
-          (o) => typeof o === 'object' && o.value === selectedOption,
-        );
-        return matchingOption?.children ?? selectedOption;
+          (o) => typeof o === "object" && o.value === selectedOption,
+        )
+        return matchingOption?.children ?? selectedOption
       }
     }
 
-    return '';
-  }, [options, query, selectedOption]);
+    return ""
+  }, [options, query, selectedOption])
 
   if (!filterOptions?.showFilter) {
-    return null;
+    return null
   }
 
   return (
@@ -978,11 +978,11 @@ function FilterDropdown<T = never>({
       dynamicWidth={true}
       label={filterOptions.label}
       onChange={(ev) => {
-        setQuery(ev.target.value);
+        setQuery(ev.target.value)
       }}
       onOptionSelect={(ev, data) => {
-        const option = data.optionValue ?? '';
-        handleSelectionChange(option);
+        const option = data.optionValue ?? ""
+        handleSelectionChange(option)
       }}
       placeholder="Type to filter..."
       selectedOptions={selectedOption ? [selectedOption] : []}
@@ -990,7 +990,7 @@ function FilterDropdown<T = never>({
     >
       {filteredOptions}
     </Combobox>
-  );
+  )
 }
 
 function useGridEmptyState({
@@ -998,85 +998,85 @@ function useGridEmptyState({
   emptyState,
   noResultsState,
 }: {
-  isFiltered: boolean;
-  emptyState?: ResourceNotFoundProps;
-  noResultsState?: ResourceNotFoundProps;
+  isFiltered: boolean
+  emptyState?: ResourceNotFoundProps
+  noResultsState?: ResourceNotFoundProps
 }): ResourceNotFoundProps {
   // If empty state is not provided, use default empty text.
   const emptyStateToUse = emptyState ?? {
-    title: 'No data available',
-    description: '',
-  };
+    title: "No data available",
+    description: "",
+  }
 
   // If no results state is not provided, fall back to empty state.
   // If that is also not provided, use default no results text.
   const noResultsStateToUse = noResultsState ??
     emptyState ?? {
-      title: 'No results found',
-      description: '',
-    };
+      title: "No results found",
+      description: "",
+    }
 
-  return isFiltered ? noResultsStateToUse : emptyStateToUse;
+  return isFiltered ? noResultsStateToUse : emptyStateToUse
 }
 
-const DEFAULT_COLUMN_MIN_WIDTH = 100;
+const DEFAULT_COLUMN_MIN_WIDTH = 100
 /**
  * Width of the selection column in pixels.
  * This value matches TABLE_SELECTION_CELL_WIDTH from @fluentui/react-table.
  * @see https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-table/library/src/components/TableSelectionCell/useTableSelectionCell.ts
  */
-const SELECTION_COLUMN_WIDTH = 44;
+const SELECTION_COLUMN_WIDTH = 44
 function getGridMinimumWidth<T = never>(
   columns: TableColumnDefinition<T>[],
-  columnSizingOptions: DataGridProps['columnSizingOptions'],
-  selectionMode: DataGridProps['selectionMode'],
+  columnSizingOptions: DataGridProps["columnSizingOptions"],
+  selectionMode: DataGridProps["selectionMode"],
 ): number {
-  let totalMinWidth = 0;
+  let totalMinWidth = 0
 
   // Add selection column width if selection is enabled
-  if (selectionMode === 'single' || selectionMode === 'multiselect') {
-    totalMinWidth += SELECTION_COLUMN_WIDTH;
+  if (selectionMode === "single" || selectionMode === "multiselect") {
+    totalMinWidth += SELECTION_COLUMN_WIDTH
   }
 
   for (const column of columns) {
-    const { columnId } = column;
-    const columnSizing = columnSizingOptions?.[columnId];
-    totalMinWidth += columnSizing?.minWidth ?? DEFAULT_COLUMN_MIN_WIDTH;
+    const { columnId } = column
+    const columnSizing = columnSizingOptions?.[columnId]
+    totalMinWidth += columnSizing?.minWidth ?? DEFAULT_COLUMN_MIN_WIDTH
   }
 
-  return totalMinWidth;
+  return totalMinWidth
 }
 
 function stopPropagation(e: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>) {
   // Stop propagation if event originated from a button, link, or other interactive element.
   // This prevents the row from being selected
-  const target = e.target as HTMLElement;
+  const target = e.target as HTMLElement
   const interactiveTargetElement = target.closest(
-    'button, a, input, textarea, select, [role=button], [role=menu]',
-  );
+    "button, a, input, textarea, select, [role=button], [role=menu]",
+  )
   if (interactiveTargetElement) {
-    e.stopPropagation();
+    e.stopPropagation()
   }
 }
 
-function getRowClickSelectionPreventer(selectionMode: DataGridProps['selectionMode']) {
-  if (selectionMode === 'single' || selectionMode === 'multiselect') {
+function getRowClickSelectionPreventer(selectionMode: DataGridProps["selectionMode"]) {
+  if (selectionMode === "single" || selectionMode === "multiselect") {
     return (e: React.MouseEvent<HTMLElement>) => {
-      stopPropagation(e);
-    };
+      stopPropagation(e)
+    }
   }
 
-  return undefined;
+  return undefined
 }
 
-function getRowKeyboardSelectionPreventer(selectionMode: DataGridProps['selectionMode']) {
-  if (selectionMode === 'single' || selectionMode === 'multiselect') {
+function getRowKeyboardSelectionPreventer(selectionMode: DataGridProps["selectionMode"]) {
+  if (selectionMode === "single" || selectionMode === "multiselect") {
     return (e: React.KeyboardEvent<HTMLElement>) => {
-      if (e.key === ' ' || e.key === 'Enter') {
-        stopPropagation(e);
+      if (e.key === " " || e.key === "Enter") {
+        stopPropagation(e)
       }
-    };
+    }
   }
 
-  return undefined;
+  return undefined
 }

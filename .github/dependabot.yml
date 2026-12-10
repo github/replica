@@ -2,6 +2,7 @@ version: 2
 updates:
   - package-ecosystem: npm
     directories:
+      - "/"
       - "/hub"
       - "/actions/build"
       - "/starters/minimal"

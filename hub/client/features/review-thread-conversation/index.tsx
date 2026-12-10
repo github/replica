@@ -39,6 +39,7 @@ function updateMenuRoom(button: HTMLElement) {
 
 export function ReviewThreadConversation({
   thread,
+  drafts,
   anchorPoint,
   bodyMaximumBytes,
   mutation,
@@ -77,6 +78,7 @@ export function ReviewThreadConversation({
   const { burst, canvas } = useEmojiBurst()
   const conversation = useReviewThreadConversation({
     thread,
+    drafts,
     bodyMaximumBytes,
     mutation,
     onClose,

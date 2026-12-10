@@ -8,6 +8,7 @@ import { HubEmptyState } from "@components/hub-empty-state"
 import { HubUserAvatar } from "@components/hub-user-avatar"
 import { CopyBuildLinkButton } from "@features/copy-build-link-button"
 import { PrototypeWorkspace } from "@features/prototype-workspace"
+import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
 import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 
 import type { BuildsIndexPageData } from "./types"
@@ -17,16 +18,27 @@ import "./styles.css"
 /** Lists every Build recorded for one prototype branch. */
 export function BuildsIndexPage({
   data,
+  controlQuery = "",
   fullScreenPreview = true,
+  preferenceError = "",
 }: {
   data: BuildsIndexPageData
+  /** Current Options settings, kept on Build and pagination links. */
+  controlQuery?: string
   /** Copied Build links open the preview without Hub's interface when set. */
   fullScreenPreview?: boolean
+  preferenceError?: string
 }) {
+  function controlPath(path: string) {
+    const url = new URL(withControlQuery(path, controlQuery))
+    return `${url.pathname}${url.search}${url.hash}`
+  }
+
   return (
     <PrototypeWorkspace data={data}>
       <Stack gap="normal">
         <HubContentPageHeader title={data.buildsHeading} />
+        {preferenceError ? <p role="alert">{preferenceError}</p> : null}
 
         {data.builds.length === 0 ? (
           <HubEmptyState visual={<GitCommitIcon size={24} />} description={data.emptyLabel} />
@@ -41,7 +53,10 @@ export function BuildsIndexPage({
                 <span className="build-history__entry">
                   <span className="build-history__heading">
                     {build.path ? (
-                      <InlineLink href={build.path} className="build-history__build-link">
+                      <InlineLink
+                        href={controlPath(build.path)}
+                        className="build-history__build-link"
+                      >
                         {build.numberLabel}
                       </InlineLink>
                     ) : (
@@ -54,7 +69,10 @@ export function BuildsIndexPage({
 
                     {build.path ? (
                       <CopyBuildLinkButton
-                        url={withViewMode(build.path, fullScreenPreview)}
+                        url={withViewMode(
+                          withControlQuery(build.path, controlQuery),
+                          fullScreenPreview,
+                        )}
                         buildNumber={build.number}
                       />
                     ) : null}
@@ -100,13 +118,15 @@ export function BuildsIndexPage({
             gap="normal"
           >
             {data.newestPagePath ? (
-              <InlineLink href={data.newestPagePath}>{data.newestPageLabel}</InlineLink>
+              <InlineLink href={controlPath(data.newestPagePath)}>
+                {data.newestPageLabel}
+              </InlineLink>
             ) : (
               <span />
             )}
 
             {data.nextPagePath ? (
-              <InlineLink href={data.nextPagePath}>{data.nextPageLabel}</InlineLink>
+              <InlineLink href={controlPath(data.nextPagePath)}>{data.nextPageLabel}</InlineLink>
             ) : null}
           </Stack>
         ) : null}

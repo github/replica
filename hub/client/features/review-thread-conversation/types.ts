@@ -1,4 +1,5 @@
 import type { ReviewCommentMutation } from "@hooks/use-review-comments/types"
+import type { ReviewConversationDraft } from "@hooks/use-review-thread-conversation/types"
 import type { AnchorPoint } from "@utils/review-anchor/types"
 import type {
   ReviewCommentsCopy,
@@ -12,6 +13,7 @@ export type ReviewConversationAction =
 
 export interface ReviewThreadConversationProps {
   thread: ReviewThread
+  drafts?: Map<number, ReviewConversationDraft>
   anchorPoint: AnchorPoint | null
   bodyMaximumBytes: number
   mutation: ReviewCommentMutation | null

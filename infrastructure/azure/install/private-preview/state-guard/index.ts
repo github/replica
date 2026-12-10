@@ -18,8 +18,12 @@ interface Snapshot {
 function readSnapshot(value: unknown): Snapshot | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
   const { version, lineage, serial } = value as Record<string, unknown>
-  return version === 4 && typeof lineage === "string" && /^[0-9a-f-]{36}$/.test(lineage) &&
-      typeof serial === "number" && Number.isSafeInteger(serial) && serial >= 0
+  return version === 4 &&
+    typeof lineage === "string" &&
+    /^[0-9a-f-]{36}$/.test(lineage) &&
+    typeof serial === "number" &&
+    Number.isSafeInteger(serial) &&
+    serial >= 0
     ? { lineage, serial }
     : undefined
 }
@@ -45,8 +49,14 @@ export async function guardPreviewState({
   subject?: string
 }) {
   const blob = [
-    "--account-name", target.account, "--container-name", target.container, "--name", target.key,
-    "--auth-mode", "login",
+    "--account-name",
+    target.account,
+    "--container-name",
+    target.container,
+    "--name",
+    target.key,
+    "--auth-mode",
+    "login",
   ]
   const block = (reason: string): never => {
     throw new Error(
@@ -78,7 +88,15 @@ export async function guardPreviewState({
   } else {
     if (await resourcesExist())
       return block(`saved state is missing, but ${subject.toLowerCase()} resources exist.`)
-    const seed = { version: 4, terraform_version: "1.13.0", serial: 0, lineage: randomUUID(), outputs: {}, resources: [], check_results: null }
+    const seed = {
+      version: 4,
+      terraform_version: "1.13.0",
+      serial: 0,
+      lineage: randomUUID(),
+      outputs: {},
+      resources: [],
+      check_results: null,
+    }
     const file = join(directory, `preview-seed-${randomBytes(8).toString("hex")}.json`)
     try {
       await writePrivateFile(file, JSON.stringify(seed))
@@ -86,7 +104,9 @@ export async function guardPreviewState({
       await azure("storage", "blob", "upload", ...blob, "--file", file, "--if-none-match", "*")
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") throw error
-      return block("the empty state could not be created exclusively. Another process may have written it.")
+      return block(
+        "the empty state could not be created exclusively. Another process may have written it.",
+      )
     } finally {
       await rm(file, { force: true })
     }

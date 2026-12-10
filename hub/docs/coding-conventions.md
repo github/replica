@@ -29,6 +29,20 @@ Keep reusable request functions and view-model adapters in their own function di
 
 Route loaders, actions, and their URL or form readers can throw a `Response` to select React Router's status-aware error feedback. The lint exception is limited to those entry points; ordinary request and application errors remain `Error` instances.
 
+### Targeted lint checks
+
+Keep the recommended type-checked ESLint rules and these precise bug checks:
+
+- Require strict equality, except `== null` and `!= null` for checking both null and undefined.
+- Reject misused spreads in production TypeScript, including the prototype extension. Tests,
+  fixtures, test support, and declarations are excluded from this additional check. Normalize
+  `HeadersInit` with `Headers` rather than object-spreading it. Intentional Unicode code-point
+  iteration may use a line-specific exception explaining the contract it preserves.
+- Await returned promises where a local error handler must receive their rejection
+  (`return-await: error-handling-correctness-only`).
+- Type Promise rejection callback arguments as `unknown` and narrow them before reading properties
+  (`use-unknown-in-catch-callback-variable`). JavaScript promises can reject with non-Error values.
+
 ## Frontend layers
 
 Application code imports Pages, Pages import Features, and Features import Components, hooks, and utilities. Imports must not point back up these layers. Keep presentation props typed and independent of a backend framework.
@@ -37,9 +51,10 @@ Preserve the existing `client/{application,pages,features,components,hooks,utils
 
 ## Interface
 
-- Use Primer Brand components and tokens first. Hub-owned styles use the semantic `--hub-*` mappings in `client/tokens/base.css`.
-- Verify every exact `--hub-*` token exists in the semantic mappings. Stories and tests must use states reachable through the runtime contract rather than inventing presentation-only states.
-- When Brand lacks an app primitive, build a focused, accessible Hub-owned control instead of importing `@primer/react`.
+- Use Primer React components and Primer Primitives tokens first, as decided in [ADR 0004](../../docs/adr/0004-primer-react-and-primitives.md). New styles use Primer Primitives CSS variables directly rather than new `--hub-*` mappings.
+- When changing a screen, replace the `hub-*` components and `--hub-*` variables it uses that have direct Primer equivalents. Until then, verify every exact `--hub-*` token you use exists in `client/tokens/base.css`.
+- Build a focused, accessible Hub-owned control only when Primer React has no suitable component or composition.
+- Stories and tests must use states reachable through the runtime contract rather than inventing presentation-only states.
 - Keep `HubThemeProvider` around application and Storybook content so portals inherit the resolved theme.
 - Use Storybook as the presentation workbench and add or update colocated stories for meaningful visual changes.
 - Keep fixtures isolated from APIs and saved data. Preserve the canonical synthetic personas in the TypeScript fixture modules.

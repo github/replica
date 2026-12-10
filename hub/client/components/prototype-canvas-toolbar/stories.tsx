@@ -1,46 +1,9 @@
-import { createRef, useCallback, useState, type ComponentProps } from "react"
-import { createPortal } from "react-dom"
-import { Button } from "@primer/react-brand"
+import { createRef } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { HubCounter } from "@components/hub-counter"
+import { ToolbarWithDisabledCounters } from "@/storybook/fixtures/toolbar-with-disabled-counters"
 
 import { Toolbar } from "."
-
-function ToolbarWithDisabledCounters(props: ComponentProps<typeof Toolbar>) {
-  const [targets, setTargets] = useState<{ review: Element; notes: Element } | null>(null)
-  const findTargets = useCallback((node: HTMLDivElement | null) => {
-    const review = node?.querySelector("#canvas-review-controls")
-    const notes = node?.querySelector("#canvas-improvement-controls")
-    setTargets(review && notes ? { review, notes } : null)
-  }, [])
-  return (
-    <div ref={findTargets}>
-      <Toolbar {...props} />
-      {targets
-        ? createPortal(
-            <Button variant="secondary" size="small" aria-label="Comments, 1" disabled>
-              <HubCounter>1</HubCounter>
-            </Button>,
-            targets.review,
-          )
-        : null}
-      {targets
-        ? createPortal(
-            <Button
-              variant="secondary"
-              size="small"
-              aria-label="Open improvement notes (2)"
-              disabled
-            >
-              <HubCounter>2</HubCounter>
-            </Button>,
-            targets.notes,
-          )
-        : null}
-    </div>
-  )
-}
 
 const config = {
   name: "Prototype",
@@ -165,7 +128,7 @@ export const DisabledCounters: Story = {
     docs: {
       description: {
         story:
-          "While a selection or composer is active in one surface, the other surface's counter button is disabled. Its dashed border and muted count show it is disabled, while the count stays readable in both themes.",
+          "While a selection or composer is active in one surface, the other surface's counter button is disabled. It uses the standard disabled button border and a muted count that stays readable in both themes.",
       },
     },
   },

@@ -9,6 +9,7 @@ import { promptForRecovery } from "../../installer/prompt-for-recovery/index.ts"
 import { describeCommand } from "../../installer/command/describe/index.ts"
 import type { PostSetupAction, RunCommand, WizardUI } from "../../installer/types.ts"
 import { terraformModule } from "../../terraform/index.ts"
+import { snapshotFromState } from "../../terraform/state-snapshot/index.ts"
 import { existingRoleAssignment } from "../install/existing-role-assignment/index.ts"
 import { acquireLease } from "../install/lease/index.ts"
 import { readInstallationInputs } from "../install/inputs/index.ts"
@@ -279,7 +280,7 @@ export async function postSetupAzure(
             ]
           : action === "learning"
             ? ["REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"]
-          : []
+            : []
     const deploymentSettings = [
       "NODE_ENV",
       "RUNTIME_MODE",
@@ -324,9 +325,16 @@ export async function postSetupAzure(
     await checkConfig()
     const strict = { ...context, ui: { ...ui, select: undefined } }
     locks.push(
-      await acquireLease(strict, names.stateAccount, "terraform", `${config.name}/installer.lock`, false, {
-        activity: "post-setup",
-      }),
+      await acquireLease(
+        strict,
+        names.stateAccount,
+        "terraform",
+        `${config.name}/installer.lock`,
+        false,
+        {
+          activity: "post-setup",
+        },
+      ),
     )
     locks.push(
       await acquireLease(
@@ -544,15 +552,13 @@ export async function postSetupAzure(
         throw new Error(
           "Terraform backend does not describe this deployed Hub. No configuration apply was started.",
         )
-      const state = JSON.parse(
-        await execute("terraform", [`-chdir=${moduleDirectory}`, "show", "-json"], {
-          env: { ...env, TF_DATA_DIR: dataDirectory },
-        }),
-      ) as {
-        values?: {
-          root_module?: { resources?: { address?: string; values?: Record<string, unknown> }[] }
-        }
-      }
+      const state = snapshotFromState(
+        JSON.parse(
+          await execute("terraform", [`-chdir=${moduleDirectory}`, "state", "pull"], {
+            env: { ...env, TF_DATA_DIR: dataDirectory },
+          }),
+        ),
+      )
       const resources = state.values?.root_module?.resources
       const database = resources?.find(
         (resource) => resource.address === "azurerm_postgresql_flexible_server.database",
@@ -649,9 +655,12 @@ export async function postSetupAzure(
           : action === "sign-in"
             ? "Setup access is available. GitHub sign-in remains dependent on the configured App credentials."
             : "Learning consent was saved. Connect or reconnect Copilot to record the administrator's consent; reconnect while the setting is off to clear it."
-    const setupUrl = action === "restart" ? publicOrigin
-      : action === "learning" ? `${publicOrigin}/settings/copilot`
-      : `${publicOrigin}/settings/github/setup`
+    const setupUrl =
+      action === "restart"
+        ? publicOrigin
+        : action === "learning"
+          ? `${publicOrigin}/settings/copilot`
+          : `${publicOrigin}/settings/github/setup`
     return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${setupUrl}\n${result}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}${shared ? `\n${shared}` : ""}`
   } catch (error) {
     if (changesStarted) {

@@ -31,10 +31,7 @@ async function writeDigest(args: string[], value: string) {
 }
 
 async function buildFingerprint(parent: string) {
-  const snapshot = await createBuildSnapshot(
-    resolve(import.meta.dirname, "../../../.."),
-    parent,
-  )
+  const snapshot = await createBuildSnapshot(resolve(import.meta.dirname, "../../../.."), parent)
   try {
     return snapshot.fingerprint
   } finally {
@@ -153,12 +150,10 @@ it("retries publication with fresh source approval, ACR login, metadata and tag,
     expect(relative(s.context.directory, snapshot)).not.toMatch(/^\.\./)
     expect(args).toContain("--file")
     expect(args[args.indexOf("--file") + 1]).toBe(join(snapshot, "hub/Dockerfile"))
-    await expect(readFile(join(snapshot, "hub/Dockerfile"), "utf8")).resolves.toContain(
-      "COPY hub/",
-    )
-    await expect(readFile(join(snapshot, "packages/learning/package.json"), "utf8")).resolves.toContain(
-      '"name"',
-    )
+    await expect(readFile(join(snapshot, "hub/Dockerfile"), "utf8")).resolves.toContain("COPY hub/")
+    await expect(
+      readFile(join(snapshot, "packages/learning/package.json"), "utf8"),
+    ).resolves.toContain('"name"')
     if (attempts.length === 1) {
       await writeDigest(args, `sha256:${"a".repeat(64)}`)
       throw new CommandExecutionError("Image push failed", false, 1)
@@ -369,8 +364,7 @@ it.each(["revision", "working-tree status"] as const)(
     s.context.run = async (executable, args, options) => {
       const result = await run(executable, args, options)
       if (executable !== "git") return result
-      if (args[0] === "rev-parse")
-        return changed === "revision" ? "c".repeat(40) : sourceRevision
+      if (args[0] === "rev-parse") return changed === "revision" ? "c".repeat(40) : sourceRevision
       return changed === "working-tree status" ? " M hub/server/index.ts" : sourceStatus
     }
     s.context.ui.select = vi.fn(async () => "exit")
@@ -577,7 +571,9 @@ it("builds and pushes again without a recovery menu after the push loses its con
   )
 
   expect(build).toHaveBeenCalledTimes(2)
-  expect(s.messages).toContainEqual(expect.stringMatching(/lost its network connection.*retry 1 of 3/))
+  expect(s.messages).toContainEqual(
+    expect.stringMatching(/lost its network connection.*retry 1 of 3/),
+  )
   expect(await readdir(s.context.directory)).toEqual([])
 })
 
@@ -595,16 +591,29 @@ it("stops after three push retries", async () => {
 })
 
 it.each([
-  ["a failed build step", 'ERROR: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 1\nnpm error code ECONNRESET'],
-  ["a denied push", "ERROR: failed to solve: failed to push registry.azurecr.io/replica-hub:abc: 401 Unauthorized"],
+  [
+    "a failed build step",
+    'ERROR: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 1\nnpm error code ECONNRESET',
+  ],
+  [
+    "a denied push",
+    "ERROR: failed to solve: failed to push registry.azurecr.io/replica-hub:abc: 401 Unauthorized",
+  ],
 ])("does not build again automatically after %s", async (_case, details) => {
-  const failure = new CommandExecutionError("Build and publish the Hub image failed (exit code 1).", false, 1, details)
+  const failure = new CommandExecutionError(
+    "Build and publish the Hub image failed (exit code 1).",
+    false,
+    1,
+    details,
+  )
   const build = vi.fn(async () => {
     throw failure
   })
   const s = await scenario(build)
 
-  await expect(publishImage(s.context, foundation, { pushRetryDelays: [0, 0, 0] })).rejects.toBe(failure)
+  await expect(publishImage(s.context, foundation, { pushRetryDelays: [0, 0, 0] })).rejects.toBe(
+    failure,
+  )
 
   expect(build).toHaveBeenCalledOnce()
 })
@@ -644,15 +653,21 @@ describe("building in the registry", () => {
       expect(await readdir(join(context, "hub"))).toContain("Dockerfile")
       // The Azure CLI discards the run with --no-wait and reports its ID only as a warning.
       const id = start ? await start() : "ca1"
-      options?.onStderr?.(`WARNING: Packing source code into tar to upload...\nWARNING: Queued a run with ID: ${id}`)
+      options?.onStderr?.(
+        `WARNING: Packing source code into tar to upload...\nWARNING: Queued a run with ID: ${id}`,
+      )
       return ""
     })
     s.azure.mockImplementation(async (...args: string[]) => {
       const command = args.slice(0, 3).join(" ")
       if (command === "acr task show-run")
-        return showRun?.(++reads) ?? JSON.stringify({ runId: "ca1", status: statuses.shift() ?? "Succeeded" })
+        return (
+          showRun?.(++reads) ??
+          JSON.stringify({ runId: "ca1", status: statuses.shift() ?? "Succeeded" })
+        )
       if (command === "acr repository show") return JSON.stringify(digest)
-      if (command === "acr task logs") return "Step 3/9 : RUN npm ci\n\u001b[31mnpm error ECONNREFUSED proxy.example\u001b[0m"
+      if (command === "acr task logs")
+        return "Step 3/9 : RUN npm ci\n\u001b[31mnpm error ECONNREFUSED proxy.example\u001b[0m"
       if (args.slice(0, 2).join(" ") === "acr login") return ""
       throw new Error(`Unexpected Azure command ${args.join(" ")}`)
     })
@@ -671,7 +686,9 @@ describe("building in the registry", () => {
     })
     s.context.config.npmRegistry = "https://packages.example/npm/"
 
-    await expect(publishImage(s.context, foundation, options)).resolves.toBe(`registry.azurecr.io/replica-hub@${digest}`)
+    await expect(publishImage(s.context, foundation, options)).resolves.toBe(
+      `registry.azurecr.io/replica-hub@${digest}`,
+    )
 
     expect(s.build).not.toHaveBeenCalled()
     const commands = s.azure.mock.calls.map((args) => args.slice(0, 3).join(" "))
@@ -681,9 +698,13 @@ describe("building in the registry", () => {
     expect(start).toContain("00000000-0000-0000-0000-000000000001")
     expect(s.tasks[0]).toContain("stepTimeout: 3600")
     expect(s.tasks[0]).toContain('env: ["DOCKER_BUILDKIT=1"]')
-    expect(s.tasks[0]).toMatch(/-f hub\/Dockerfile --platform linux\/amd64 --build-arg NPM_REGISTRY=https:\/\/packages\.example\/npm\/ \./)
+    expect(s.tasks[0]).toMatch(
+      /-f hub\/Dockerfile --platform linux\/amd64 --build-arg NPM_REGISTRY=https:\/\/packages\.example\/npm\/ \./,
+    )
     const tag = /replica-hub:([\w-]+)/.exec(s.tasks[0]!)![1]
-    expect(s.azure.mock.calls.find((args) => args[1] === "repository")).toContain(`replica-hub:${tag}`)
+    expect(s.azure.mock.calls.find((args) => args[1] === "repository")).toContain(
+      `replica-hub:${tag}`,
+    )
     expect(commands.filter((command) => command === "acr task show-run")).toHaveLength(4)
     expect(digestReads).toBe(2)
     expect(s.run.mock.calls.filter(([executable]) => executable === "az")).toHaveLength(1)
@@ -699,18 +720,27 @@ describe("building in the registry", () => {
       },
     })
 
-    await expect(publishImage(s.context, foundation, options)).resolves.toBe(`registry.azurecr.io/replica-hub@${digest}`)
+    await expect(publishImage(s.context, foundation, options)).resolves.toBe(
+      `registry.azurecr.io/replica-hub@${digest}`,
+    )
 
     expect(attempts).toBe(2)
   })
 
   it("does not start another build after a refused start or a failed run, and names the local option", async () => {
-    const refused = new CommandExecutionError("Build and publish the Hub image in Azure failed (exit code 1).", false, 1, "ERROR: (AuthorizationFailed) The client does not have authorization.")
+    const refused = new CommandExecutionError(
+      "Build and publish the Hub image in Azure failed (exit code 1).",
+      false,
+      1,
+      "ERROR: (AuthorizationFailed) The client does not have authorization.",
+    )
     for (const s of [
       await registry({ start: () => Promise.reject(refused) }),
       await registry({ statuses: ["Running", "Failed"] }),
     ]) {
-      const failure = (await publishImage(s.context, foundation, options).catch((error: unknown) => error)) as CommandExecutionError
+      const failure = (await publishImage(s.context, foundation, options).catch(
+        (error: unknown) => error,
+      )) as CommandExecutionError
 
       expect(s.run.mock.calls.filter(([executable]) => executable === "az")).toHaveLength(1)
       if (failure === refused) continue
@@ -731,7 +761,9 @@ describe("building in the registry", () => {
       return "azure"
     })
 
-    await expect(publishImage(s.context, foundation, options)).resolves.toBe(`registry.azurecr.io/replica-hub@${digest}`)
+    await expect(publishImage(s.context, foundation, options)).resolves.toBe(
+      `registry.azurecr.io/replica-hub@${digest}`,
+    )
 
     // One push and one automatic retry, then the recovery choice starts a single run in Azure.
     expect(s.build).toHaveBeenCalledTimes(2)
@@ -746,7 +778,9 @@ describe("building in the registry", () => {
       return "local"
     })
 
-    await expect(publishImage(s.context, foundation, options)).resolves.toBe(`registry.azurecr.io/replica-hub@${digest}`)
+    await expect(publishImage(s.context, foundation, options)).resolves.toBe(
+      `registry.azurecr.io/replica-hub@${digest}`,
+    )
 
     expect(s.build).toHaveBeenCalledOnce()
     expect(s.azure.mock.calls.map((args) => args.slice(0, 2).join(" "))).toContain("acr login")

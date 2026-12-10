@@ -50,7 +50,10 @@ export async function publishLocalInputs(
       )
     await readInstallationInputs(workspace.directory, config)
     const inputs = JSON.parse(content) as Record<string, unknown>
-    const shared = sharedInputs(installation, { name: config.name, subscriptionId: config.azure.subscriptionId })
+    const shared = sharedInputs(installation, {
+      name: config.name,
+      subscriptionId: config.azure.subscriptionId,
+    })
     const existing = await shared.read()
     // Compare everything, including the image and release record, so a missed publication after an Update is caught.
     if (
@@ -101,24 +104,37 @@ export async function publishLocalInputs(
             .map(([key, value]) => [key, String(value)]),
         ),
       }
-      for (const key of [...new Set([...Object.keys(desired), ...Object.keys(deployment.environment)])].sort())
-        if (!deploymentSettings.has(key) && desired[key] !== deployment.environment[key]) mismatched.push(key)
-      const references = (inputs.runtime_secret_references ?? {}) as Record<string, { secret_id: string }>
+      for (const key of [
+        ...new Set([...Object.keys(desired), ...Object.keys(deployment.environment)]),
+      ].sort())
+        if (!deploymentSettings.has(key) && desired[key] !== deployment.environment[key])
+          mismatched.push(key)
+      const references = (inputs.runtime_secret_references ?? {}) as Record<
+        string,
+        { secret_id: string }
+      >
       const database = inputs.runtime_database_secret as { secret_id?: string } | undefined
       const learning = inputs.learning_database_secret as { secret_id?: string } | undefined
       const desiredReferences: Record<string, string | undefined> = {
         DATABASE_URL: database?.secret_id,
         ...(learning ? { REPLICA_LEARNING_DATABASE_URL: learning.secret_id } : {}),
-        ...Object.fromEntries(Object.entries(references).map(([key, value]) => [key, value.secret_id])),
+        ...Object.fromEntries(
+          Object.entries(references).map(([key, value]) => [key, value.secret_id]),
+        ),
       }
       let liveReferences: Record<string, unknown> = {}
       try {
-        liveReferences = JSON.parse(deployment.environment.AZURE_KEY_VAULT_SECRET_REFERENCES ?? "{}") as Record<string, unknown>
+        liveReferences = JSON.parse(
+          deployment.environment.AZURE_KEY_VAULT_SECRET_REFERENCES ?? "{}",
+        ) as Record<string, unknown>
       } catch {
         mismatched.push("AZURE_KEY_VAULT_SECRET_REFERENCES")
       }
-      for (const key of [...new Set([...Object.keys(desiredReferences), ...Object.keys(liveReferences)])].sort())
-        if (desiredReferences[key] !== liveReferences[key]) mismatched.push(`secret reference ${key}`)
+      for (const key of [
+        ...new Set([...Object.keys(desiredReferences), ...Object.keys(liveReferences)]),
+      ].sort())
+        if (desiredReferences[key] !== liveReferences[key])
+          mismatched.push(`secret reference ${key}`)
       if (mismatched.length)
         throw new Error(
           `This machine's saved inputs for ${config.name} do not match the running Hub: ${mismatched.join(", ")}. Values were not printed. Run Update to deploy these inputs, or reconcile the saved inputs first. Nothing was published.`,

@@ -67,7 +67,8 @@ if (values.help) {
   let message: string | undefined
   const interrupt = () => abort.abort()
   // Retries are operational activity, not unresolved notices: the wizard's activity log when it is open, otherwise standard error.
-  const retrying = (message: string) => (terminal ? terminal.status(message) : console.error(message))
+  const retrying = (message: string) =>
+    terminal ? terminal.status(message) : console.error(message)
   const reading = retryReadOnly(execute, { onRetry: retrying })
   process.once("SIGINT", interrupt)
   process.once("SIGTERM", interrupt)
@@ -86,7 +87,10 @@ if (values.help) {
     if (
       special > 1 ||
       (special &&
-        (values.post || values["non-interactive"] || values["configure-only"] || values["approve-deployment"])) ||
+        (values.post ||
+          values["non-interactive"] ||
+          values["configure-only"] ||
+          values["approve-deployment"])) ||
       (values["publish-inputs"] && (!values.config || target)) ||
       (values.status && !!values.config === !!target) ||
       (target && !values.status && !values["non-interactive"])
@@ -96,7 +100,8 @@ if (values.help) {
       )
     if (values.status) {
       const subject = target ?? (await loadConfig(path))
-      const subscriptionId = "subscriptionId" in subject ? subject.subscriptionId : subject.azure.subscriptionId
+      const subscriptionId =
+        "subscriptionId" in subject ? subject.subscriptionId : subject.azure.subscriptionId
       message = await describeInstallation(
         { azure: azureFor(reading, subscriptionId) },
         { name: subject.name, subscriptionId },
@@ -149,12 +154,19 @@ if (values.help) {
           if (!chosen) return undefined
           const known = configurations.find(
             ({ existing }) =>
-              existing?.name === chosen.name && existing.azure.subscriptionId === chosen.subscriptionId,
+              existing?.name === chosen.name &&
+              existing.azure.subscriptionId === chosen.subscriptionId,
           )
           // A known configuration may have a draft or another writer; Update checks those, then loads the shared inputs.
           if (known) return known.path
-          const file = join(directory, `installation-${chosen.name}-${chosen.subscriptionId.slice(0, 8)}.json`)
-          await pullSharedInputs({ azure: azureFor(reading, chosen.subscriptionId), ui }, { path: file, target: chosen })
+          const file = join(
+            directory,
+            `installation-${chosen.name}-${chosen.subscriptionId.slice(0, 8)}.json`,
+          )
+          await pullSharedInputs(
+            { azure: azureFor(reading, chosen.subscriptionId), ui },
+            { path: file, target: chosen },
+          )
           return file
         },
       })

@@ -12,12 +12,13 @@ import { ShareLinksForm } from "@features/share-links-form"
 import { ShareLinksContent } from "@features/share-links-content"
 import type { ShareLinksIndexPageData } from "./types"
 import { ShareControlSettings } from "@features/prototype-canvas-share-links/share-control-settings"
+import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
 import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 import type { useShareControlSettings } from "@hooks/use-prototype-share-control-settings"
 import type { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 
-/** Offers the internal link to the selected Build and manages its public links. */
+/** Offers the internal link to the latest successful Build and manages its public links. */
 export function ShareLinksIndexPage({
   data,
   sourceControlQuery = "",
@@ -36,6 +37,7 @@ export function ShareLinksIndexPage({
   passwordDraftKey?: number
 }) {
   const fullScreenPreviewId = useId()
+  const hasExportLinks = data.shareLinks.some((link) => link.publicExport)
   const internalUrl =
     data.internalPath && !controlSettings?.blocked
       ? withViewMode(
@@ -48,50 +50,64 @@ export function ShareLinksIndexPage({
       <ShareLinksContent
         labels={data}
         feedback={
-          <section className="share-links__internal" aria-label={data.internalHeading}>
-            <div>
-              <Heading as="h2" size="5">
-                {data.internalHeading}
-              </Heading>
+          <>
+            {controlSettings ? (
+              <ShareControlSettings
+                {...controlSettings}
+                publishedVersionDiffers={false}
+                copy={data.controlSettingsCopy}
+              />
+            ) : null}
+            {controlSettings?.included && data.publicSharingEnabled && hasExportLinks ? (
               <Text as="p" className="share-links__group-description">
-                {data.internalDescription}
+                {shareCopy.exportControlSettingsUnavailable}
               </Text>
-            </div>
-            {internalUrl ? (
-              <>
-                <div className="share-link-item__actions">
-                  <CopyableTextInput
-                    value={internalUrl}
-                    label={data.internalHeading}
-                    copyLabel={data.internalCopyLabel}
-                    copiedLabel={data.copiedLabel}
-                    copyErrorLabel={data.copyErrorLabel}
-                  />
-                  <HubIconButton
-                    as="a"
-                    href={internalUrl}
-                    target="_blank"
-                    rel="noopener"
-                    icon={LinkExternalIcon}
-                    aria-label={data.internalOpenLabel}
-                    description={data.internalOpenLabel}
-                  />
-                </div>
-                {previewPreference ? (
-                  <FormControl id={fullScreenPreviewId}>
-                    <Checkbox
-                      checked={previewPreference.fullScreenPreview}
-                      onChange={(event) => previewPreference.onChange(event.target.checked)}
+            ) : null}
+            <section className="share-links__internal" aria-label={data.internalHeading}>
+              <div>
+                <Heading as="h2" size="5">
+                  {data.internalHeading}
+                </Heading>
+                <Text as="p" className="share-links__group-description">
+                  {data.internalDescription}
+                </Text>
+              </div>
+              {internalUrl ? (
+                <>
+                  <div className="share-link-item__actions">
+                    <CopyableTextInput
+                      value={internalUrl}
+                      label={data.internalHeading}
+                      copyLabel={data.internalCopyLabel}
+                      copiedLabel={data.copiedLabel}
+                      copyErrorLabel={data.copyErrorLabel}
                     />
-                    <FormControl.Label>{data.fullScreenPreviewLabel}</FormControl.Label>
-                  </FormControl>
-                ) : null}
-                {previewPreference?.error ? <p role="alert">{previewPreference.error}</p> : null}
-              </>
-            ) : (
-              <p role="status">{data.internalUnavailableLabel}</p>
-            )}
-          </section>
+                    <HubIconButton
+                      as="a"
+                      href={internalUrl}
+                      target="_blank"
+                      rel="noopener"
+                      icon={LinkExternalIcon}
+                      aria-label={data.internalOpenLabel}
+                      description={data.internalOpenLabel}
+                    />
+                  </div>
+                  {previewPreference ? (
+                    <FormControl id={fullScreenPreviewId}>
+                      <Checkbox
+                        checked={previewPreference.fullScreenPreview}
+                        onChange={(event) => previewPreference.onChange(event.target.checked)}
+                      />
+                      <FormControl.Label>{data.fullScreenPreviewLabel}</FormControl.Label>
+                    </FormControl>
+                  ) : null}
+                  {previewPreference?.error ? <p role="alert">{previewPreference.error}</p> : null}
+                </>
+              ) : (
+                <p role="status">{data.internalUnavailableLabel}</p>
+              )}
+            </section>
+          </>
         }
         externalWarning={
           data.publicLinkWarning && data.publicSharingEnabled && data.canManage !== false ? (
@@ -119,10 +135,11 @@ export function ShareLinksIndexPage({
         }
         form={
           data.publicSharingEnabled &&
-          data.selectedBuild &&
+          data.form.buildNumbers.length > 0 &&
           data.canManage !== false &&
           !data.unshareableHeading ? (
             <ShareLinksForm
+              key={data.form.createPath}
               data={data.form}
               action={data.form.createPath}
               busy={busy}
@@ -139,21 +156,7 @@ export function ShareLinksIndexPage({
                       value={data.managementBuildNumber}
                     />
                   ) : null}
-                  <input
-                    type="hidden"
-                    name="share_link[build_number]"
-                    value={data.selectedBuild.number}
-                  />
                 </>
-              }
-              afterFields={
-                controlSettings ? (
-                  <ShareControlSettings
-                    {...controlSettings}
-                    publishedVersionDiffers={false}
-                    copy={data.controlSettingsCopy}
-                  />
-                ) : null
               }
             />
           ) : null
@@ -182,7 +185,10 @@ export function ShareLinksIndexPage({
               key={shareLink.id}
               shareLink={{
                 ...shareLink,
-                url: withControlQuery(shareLink.url, controlSettings?.query ?? ""),
+                // The public export reader ignores option settings.
+                url: shareLink.publicExport
+                  ? shareLink.url
+                  : withControlQuery(shareLink.url, controlSettings?.query ?? ""),
               }}
               controlQuery={sourceControlQuery}
               managementBuildNumber={data.managementBuildNumber}

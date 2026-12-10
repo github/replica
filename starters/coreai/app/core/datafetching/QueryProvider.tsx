@@ -1,13 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { JSX, ReactNode } from 'react';
+import type { JSX, ReactNode } from "react"
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useState } from "react"
 
 export interface QueryProviderProps {
-  children: ReactNode;
+  children: ReactNode
 }
 
 /**
@@ -27,7 +27,7 @@ export function QueryProvider({ children }: QueryProviderProps): JSX.Element {
           },
         },
       }),
-  );
+  )
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }

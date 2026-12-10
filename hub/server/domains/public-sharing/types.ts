@@ -141,6 +141,8 @@ export interface PublicSharingService {
     actorMembershipId?: string
     approval?: HostedSharingApproval
   }): Promise<"written" | "pending">
+  /** Build numbers available for new links, newest first. */
+  listShareableBuilds(input: { repositoryId: string; prototypeId: string }): Promise<number[]>
   /** Whether new links can share this Build; exports accept only private-preview Builds. */
   isShareableBuild(input: {
     repositoryId: string

@@ -33,13 +33,19 @@ export function blobJson({ azure }: Pick<AzureInstallation, "azure">, location: 
   }
   async function etag(): Promise<string | undefined> {
     const exists: unknown = JSON.parse(await azure("storage", "blob", "exists", ...target))
-    if (typeof exists !== "object" || exists === null || !("exists" in exists) || typeof exists.exists !== "boolean")
+    if (
+      typeof exists !== "object" ||
+      exists === null ||
+      !("exists" in exists) ||
+      typeof exists.exists !== "boolean"
+    )
       throw new Error(`Azure did not return valid metadata for ${location.blob}.`)
     if (!exists.exists) return undefined
     const value: unknown = JSON.parse(
       await azure("storage", "blob", "show", ...target, "--query", "properties.etag"),
     )
-    if (typeof value !== "string" || !value) throw new Error(`Azure did not return a version for ${location.blob}.`)
+    if (typeof value !== "string" || !value)
+      throw new Error(`Azure did not return a version for ${location.blob}.`)
     return value
   }
   return {
@@ -50,12 +56,24 @@ export function blobJson({ azure }: Pick<AzureInstallation, "azure">, location: 
       if (current === undefined) return undefined
       return withFile(async (path) => {
         // The condition makes the content and its version one consistent read.
-        await azure("storage", "blob", "download", ...target, "--file", path, "--if-match", current, "--no-progress")
+        await azure(
+          "storage",
+          "blob",
+          "download",
+          ...target,
+          "--file",
+          path,
+          "--if-match",
+          current,
+          "--no-progress",
+        )
         let value: unknown
         try {
           value = JSON.parse(await readFile(path, "utf8"))
         } catch {
-          throw new Error(`${location.blob} in ${location.account} is not valid JSON. It was not changed.`)
+          throw new Error(
+            `${location.blob} in ${location.account} is not valid JSON. It was not changed.`,
+          )
         }
         return { value, etag: current }
       })
@@ -75,11 +93,16 @@ export function blobJson({ azure }: Pick<AzureInstallation, "azure">, location: 
           "--content-type",
           "application/json",
           "--no-progress",
-          ...(expected === undefined ? ["--overwrite", "false"] : ["--overwrite", "true", "--if-match", expected]),
+          ...(expected === undefined
+            ? ["--overwrite", "false"]
+            : ["--overwrite", "true", "--if-match", expected]),
         )
         try {
           const result: unknown = JSON.parse(output)
-          return typeof result === "object" && result !== null && "etag" in result && typeof result.etag === "string"
+          return typeof result === "object" &&
+            result !== null &&
+            "etag" in result &&
+            typeof result.etag === "string"
             ? result.etag
             : undefined
         } catch {

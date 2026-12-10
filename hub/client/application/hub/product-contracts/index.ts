@@ -100,6 +100,7 @@ export const minimumSharePasswordCharacters = 16
 const productSharePasswordSchema = z
   .string()
   .refine(
+    // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Match the server password minimum in normalized Unicode code points.
     (value) => [...value.normalize("NFC")].length >= minimumSharePasswordCharacters,
     `Use a password with at least ${minimumSharePasswordCharacters} characters.`,
   )
@@ -138,6 +139,7 @@ export const productSharingResponseSchema = z.object({
   // Export links only: false while an administrator allows links without a password.
   passwordRequired: z.boolean().optional(),
   selectedBuildShareable: z.boolean().optional(),
+  shareableBuilds: z.array(identifier).optional(),
 })
 
 export const productSharingSettingsSchema = z.object({

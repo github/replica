@@ -22,6 +22,7 @@ Use a Node.js version matching `engines.node` in [package.json](package.json). I
 From this app's directory:
 
 ```sh
+npm run format:check
 npm run type-check
 npm run lint
 npm test
@@ -32,7 +33,7 @@ npm run preview
 The preview command builds the app before serving it from `dist`. A production host must serve
 `index.html` as the fallback for application routes.
 
-Vitest runs automated hook tests in jsdom with React Testing Library. Chat tests exercise the local reply cycle and cancellation with simulated timers. Run only chat tests with `npm test -- app/hooks/useChat.test.ts`. `npm run check:starter` runs type checks, lint, tests and the build. Use manual browser checks for visual changes.
+Vitest runs automated hook tests in jsdom with React Testing Library. Chat tests exercise the local reply cycle and cancellation with simulated timers. Run only chat tests with `npm test -- app/hooks/useChat.test.ts`. `npm run check:starter` runs the formatting check, type checks, lint, tests and the build. Use `npm run format` to format authored code. Use manual browser checks for visual changes.
 
 ## Features and variants
 

@@ -62,7 +62,7 @@ When you add or change a supported Windows path that behaves differently from Un
 
 ### Run independent CI checks
 
-CI workflows start on every pull request and push to `main`; Hub CI also runs on pushes to `build/hub/new`. Only Hub CI uses changed paths to skip check steps on pull requests. Do not add workflow-level path filters, which can leave required checks pending, or jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
+CI workflows start on every pull request and push to `main`. Only Hub CI uses changed paths to skip check steps on pull requests. Do not add workflow-level path filters, which can leave required checks pending, or jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
 
 Hub CI's unconditional `changes` job compares the PR head with its merge base against the PR base using `git diff`. Its `hub` and `canvas` outputs set each job's `RUN_CHECKS` variable, which gates every step and PostgreSQL startup; future Canvas jobs should reuse `needs: changes` and the `canvas` output the same way. Jobs stay instantiated, because a skipped matrix job reports one check with an unexpanded name and leaves required checks such as `Hub lint` pending. Unrelated checks therefore pass without running their commands. Detection failures run both job sets rather than silently skipping checks. Pushes run everything.
 
@@ -72,11 +72,11 @@ The path rules live in [the change detector](../scripts/detect-hub-ci-changes/in
 | --- | --- |
 | Both | `.github/workflows/hub-ci.yml`, `.github/extensions/replica-prototype/**`, `packages/learning/**`, `starters/shared/scripts/register-preview-server.mts`, `scripts/detect-hub-ci-changes/**`, `.gitattributes` |
 | Hub | `hub/**`, `eslint.config.mjs`, `actions/build/**`, `starters/**`, `scripts/create-prototype-repo.sh`, `scripts/starter-catalog.sh` |
-| Canvas | `.github/plugin/**`, `actions/build/package*.json`, `starters/shared/.agents/skills/prototype-controls/references/sets.md`, `hub/client/**`, `hub/script/**`, `hub/public/**`, `hub/.storybook/preview-fixtures/build-controls/**`, `hub/server/assets/hosted-preview-bridge.ts`, `hub/server/assets/hosted-review-bridge.ts`, `hub/package*.json`, `hub/vite-aliases.ts`, `hub/vite.prototype-canvas.config.mjs`, `hub/vitest.config.ts`, `hub/test/setup.ts`, `hub/tsconfig.json`, `hub/.npmrc`, `hub/.gitattributes`, `hub/.prettierrc.json` |
+| Canvas | `.github/plugin/**`, `actions/build/package*.json`, `starters/shared/.agents/skills/prototype-controls/references/sets.md`, `starters/shared/.agents/skills/review-hub-feedback/**`, `hub/client/**`, `hub/script/**`, `hub/public/**`, `hub/.storybook/preview-fixtures/build-controls/**`, `hub/server/assets/hosted-preview-bridge.ts`, `hub/server/assets/hosted-review-bridge.ts`, `hub/package*.json`, `hub/vite-aliases.ts`, `hub/vite.prototype-canvas.config.mjs`, `hub/vitest.config.ts`, `hub/test/setup.ts`, `hub/tsconfig.json`, `hub/.npmrc`, `hub/.gitattributes`, `hub/.prettierrc.json` |
 
 Hub lint and type checks read the plugin, and Canvas tests import Learning, so those paths intentionally trigger both job sets. Hub tests, the build, and Storybook also use the build action, starters, and the starter creator scripts. Canvas includes all shared client sources because its renderer, Controls, and preview bridges import across client features and utilities. The Canvas asset checks also compare generated Storybook and server bridge files. Keep these inputs aligned when builds or tests gain dependencies.
 
-Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Only the database test command starts PostgreSQL. Image smoke testing remains independent CI; the protected Azure release workflow is manual and is not a required pull request or push check.
+Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Only the database test command starts PostgreSQL. Image smoke testing remains independent CI and runs on native amd64 and arm64 runners, the two architectures release images ship; the protected Azure release workflow is manual and is not a required pull request or push check. The Hub release workflow runs only when a `hub-v*` GitHub Release is published.
 
 Maintainers must update branch rules when required checks change. Editing a workflow does not update those rules.
 

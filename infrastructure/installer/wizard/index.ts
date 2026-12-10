@@ -165,10 +165,15 @@ export async function runWizard({
   // The default needs no saved setting, so earlier configurations stay unchanged.
   if (
     privatePreview &&
-    (existing?.privatePreview || privatePreview.reader !== "off" || privatePreview.writerRepositoryIds.length)
+    (existing?.privatePreview ||
+      privatePreview.reader !== "off" ||
+      privatePreview.writerRepositoryIds.length)
   )
     config.privatePreview = privatePreview
-  if (publicShare && (existing?.publicShare || publicShare.reader !== "off" || publicShare.hostname))
+  if (
+    publicShare &&
+    (existing?.publicShare || publicShare.reader !== "off" || publicShare.hostname)
+  )
     config.publicShare = publicShare
   await ui.phase?.("review")
   const save = async (next: DeploymentConfig, previous?: DeploymentConfig) =>

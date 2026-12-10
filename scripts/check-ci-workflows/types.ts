@@ -1,4 +1,4 @@
-interface Step {
+export interface Step {
   id?: string
   name?: string
   uses?: string
@@ -9,7 +9,7 @@ interface Step {
   "working-directory"?: string
 }
 
-interface Job {
+export interface Job {
   outputs?: Record<string, string>
   name?: string
   "runs-on"?: string
@@ -36,6 +36,7 @@ export interface Workflow {
     pull_request?: null | Record<string, unknown>
     push?: Record<string, unknown>
     workflow_dispatch?: null | Record<string, unknown>
+    release?: Record<string, unknown>
   }
   permissions?: Record<string, string>
   concurrency?: {

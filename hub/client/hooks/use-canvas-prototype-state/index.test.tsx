@@ -92,10 +92,10 @@ describe("usePrototypeState()", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/refresh", {
       method: "POST",
       body: "{}",
-      headers: {
+      headers: new Headers({
         "Content-Type": "application/json",
         "X-Replica-Canvas-Token": "local-token",
-      },
+      }),
     })
     expect(result.current.state).toEqual(state)
   })

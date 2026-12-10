@@ -6209,8 +6209,9 @@ describe("startAnalysis()", () => {
     const root = path.join(work, "private-worker-failure")
     mkdirSync(root)
     const originalSpawn = childProcess.spawn
-    const spawn = t.mock.method(childProcess, "spawn", (command, args, options) =>
-      originalSpawn(
+    let closed
+    const spawn = t.mock.method(childProcess, "spawn", (command, args, options) => {
+      const child = originalSpawn(
         command,
         args.map((value) =>
           value.endsWith("/src/local-learning.mjs")
@@ -6218,8 +6219,14 @@ describe("startAnalysis()", () => {
             : value,
         ),
         options,
-      ),
-    )
+      )
+      // The worker can fail before startAnalysis() returns, so listen from the start.
+      closed = new Promise((resolve, reject) => {
+        child.once("error", reject)
+        child.once("close", resolve)
+      })
+      return child
+    })
     syncBuiltinESMExports()
     t.after(() => {
       spawn.mock.restore()
@@ -6232,10 +6239,7 @@ describe("startAnalysis()", () => {
       args: [],
     })
     worker.ref()
-    const code = await new Promise((resolve, reject) => {
-      worker.once("error", reject)
-      worker.once("close", resolve)
-    })
+    const code = await closed
     assert.equal(code, 1)
     assert.equal(
       readFileSync(path.join(root, "analysis.log"), "utf8").trim(),

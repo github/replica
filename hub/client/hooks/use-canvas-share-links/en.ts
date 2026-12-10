@@ -1,26 +1,30 @@
 export const shareCopy = {
   title: "Share prototype",
-  internal: "Internal prototype link",
-  internalDescription: "Requires GitHub sign-in and repository access.",
+  noShareableBuilds: "No shareable Builds",
+  noShareableBuild: "Publish a successful Build with a preview before creating an external link.",
+  noExportableBuild: "Publish a Build that Hub can open in its private preview before sharing.",
+  internal: "Internal link",
+  internalDescription:
+    "Viewers need access to the Hub and the prototyping repository to view and comment.",
   internalUnavailable: "Internal prototype link unavailable.",
   internalCopy: "Copy internal prototype link",
   internalOpen: "Open internal prototype link",
-  public: "Public share links",
+  fullScreenPreview: "Full screen preview",
+  public: "External links",
   permissionUnknown: "Hub has not confirmed permission to manage public share links.",
   group: "Publish and share",
   back: "Back to preview",
   warning:
-    "Anyone with a link can view its Build without signing in. The prototype may expose sensitive or customer information. Check its content before sharing. Local and uncommitted changes are not included.",
+    "Anyone with a link can view the build without signing in. Local and uncommitted changes are not included.",
   exportWarning:
     "Anyone with the link and its password can view the published Build, including people outside your company. Check your company's guidance and data policies before sharing. Local and uncommitted changes are not included.",
-  target: "New links share this published Build:",
-  oldBuild: "This is the last published Build, not the current local preview.",
-  includeControlSettings: "Include current control settings",
+  includeControlSettings: "Include current option settings",
   controlSettingsDescription:
-    "Adds settings for all configured pages to the links you copy or open. Saved share links stay unchanged.",
-  exportControlSettingsUnavailable: "Public export links do not include your current settings.",
+    "Adds your current Options panel values to new links. Existing links stay unchanged.",
+  exportControlSettingsUnavailable:
+    "Public export links do not include your current option settings.",
   controlSettingsWarning:
-    "Settings for controls that have not been published will not take effect for shared links.",
+    "Settings for options that have not been published will not take effect for shared links.",
   controlSettingsWarningTitle: "Local changes are not in the shared Build",
   label: "Label",
   labelPlaceholder: "Usability review",
@@ -63,6 +67,7 @@ export const shareCopy = {
     "Hub changed its public reader address. Review the links and open it again.",
   noBuild: "A successful published Build is required before creating a share link.",
   noBuildHeading: "No successful Build",
+  invalidBuild: "Choose an available Build.",
   build: (number: number) => `Build ${number}`,
   buildDetails: (commit: string, author: string, published: string) =>
     `Commit: ${commit}\nCommitted by: @${author}\nPublished: ${published}`,

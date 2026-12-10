@@ -78,21 +78,24 @@ export function existingRoleAssignment(
 ) {
   const builtInRolePath = `/providers/microsoft.authorization/roledefinitions/${keyVaultSecretsUser.id}`
   const matchesBuiltInRole = (id: string) =>
-    same(id, builtInRolePath) ||
-    same(id, `/subscriptions/${subscriptionId}${builtInRolePath}`)
+    same(id, builtInRolePath) || same(id, `/subscriptions/${subscriptionId}${builtInRolePath}`)
 
   return async ({ type, after }: PlannedCreate): Promise<string | undefined> => {
     if (type !== "azurerm_role_assignment" || !after || typeof after !== "object") return
-    const { scope, principal_id, role_definition_id, role_definition_name, condition, condition_version } =
-      after as Record<string, unknown>
+    const {
+      scope,
+      principal_id,
+      role_definition_id,
+      role_definition_name,
+      condition,
+      condition_version,
+    } = after as Record<string, unknown>
     const roleId = typeof role_definition_id === "string" ? role_definition_id : undefined
-    const plannedName =
-      typeof role_definition_name === "string" ? role_definition_name : undefined
+    const plannedName = typeof role_definition_name === "string" ? role_definition_name : undefined
     if (typeof scope !== "string" || typeof principal_id !== "string") return
     if (roleId === undefined && plannedName === undefined) return
     if (!scope.toLowerCase().startsWith(`/subscriptions/${subscriptionId.toLowerCase()}/`)) return
-    const knownName =
-      plannedName !== undefined && sameName(plannedName, keyVaultSecretsUser.name)
+    const knownName = plannedName !== undefined && sameName(plannedName, keyVaultSecretsUser.name)
     const knownId = roleId !== undefined && matchesBuiltInRole(roleId)
     const knownRole = knownName || knownId
     if (
@@ -109,18 +112,14 @@ export function existingRoleAssignment(
     const value: unknown = JSON.parse(
       await azure("role", "assignment", "list", "--scope", scope, "--include-inherited"),
     )
-    if (!Array.isArray(value))
-      throw new Error("Azure returned an incomplete role-assignment list.")
+    if (!Array.isArray(value)) throw new Error("Azure returned an incomplete role-assignment list.")
     const assignments: unknown[] = value
     const matches: string[] = []
     for (const item of assignments) {
       if (!item || typeof item !== "object" || Array.isArray(item))
         throw new Error("Azure returned incomplete role-assignment data.")
       const assignment = item as Record<string, unknown>
-      if (
-        !azureScope(assignment.scope) ||
-        !assignmentId(assignment.id, assignment.scope)
-      )
+      if (!azureScope(assignment.scope) || !assignmentId(assignment.id, assignment.scope))
         throw new Error("Azure returned incomplete role-assignment data.")
       if (!same(assignment.scope, scope)) continue
       if (!nonempty(assignment.principalId) || !guid.test(assignment.principalId))
@@ -153,13 +152,13 @@ export function existingRoleAssignment(
       // A grant is the planned one only if its ABAC condition and version match too.
       if (
         conditionText(assignment.condition) !== conditionText(condition) ||
-        (conditionText(condition) !== undefined && assignment.conditionVersion !== condition_version)
+        (conditionText(condition) !== undefined &&
+          assignment.conditionVersion !== condition_version)
       )
         throw new ConflictingRoleAssignment(assignment.id)
       matches.push(assignment.id)
     }
-    if (matches.length > 1)
-      throw new Error("Azure returned multiple matching role assignments.")
+    if (matches.length > 1) throw new Error("Azure returned multiple matching role assignments.")
     return matches[0]
   }
 }

@@ -179,6 +179,7 @@ export const prototypeEditSchema = z
       .refine((value) => value.length > 0, "Enter a prototype name.")
       .refine((value) => !/[\p{Cs}\0]/u.test(value), "Remove unsupported characters from the name.")
       .refine(
+        // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Match server metadata limits in Unicode code points.
         (value) => [...value].length <= 255,
         "Use at most 255 characters for the prototype name.",
       ),
@@ -191,6 +192,7 @@ export const prototypeEditSchema = z
         "Remove unsupported characters from the description.",
       )
       .refine(
+        // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Match server metadata limits in Unicode code points.
         (value) => !value || [...value].length <= 500,
         "Use at most 500 characters for the description.",
       ),

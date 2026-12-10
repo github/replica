@@ -1,4 +1,5 @@
 import type { PrismaClient, Prisma } from "../../../generated/prisma/client.ts"
+import { shareableBuildFilter } from "../../../utils/shareable-build-filter/index.ts"
 
 export function findShareableBuild(
   database: PrismaClient | Prisma.TransactionClient,
@@ -7,22 +8,8 @@ export function findShareableBuild(
 ) {
   return database.build.findFirst({
     where: {
+      ...shareableBuildFilter(input, hosted),
       number: input.buildNumber,
-      prototypeId: input.prototypeId,
-      state: "successful",
-      artifacts: { some: { path: "dist/index.html", ...(hosted ? { kind: "dist" } : {}) } },
-      prototype: {
-        repositoryId: input.repositoryId,
-        replica: false,
-        branchDeletedAt: null,
-        branchName: { not: "replica/install-workflow" },
-        repository: {
-          ...(hosted
-            ? { githubRepositoryId: { not: null }, localPath: null }
-            : { localPath: { not: null } }),
-          removedAt: null,
-        },
-      },
     },
     select: {
       id: true,

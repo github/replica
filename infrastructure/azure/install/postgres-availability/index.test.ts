@@ -6,18 +6,22 @@ import { guidedPostgresProfile } from "../profile.ts"
 import { createPostgresAvailability } from "./index.ts"
 
 function catalogue() {
-  return JSON.stringify([{
-    status: null,
-    reason: null,
-    restricted: null,
-    supportedServerVersions: [{ name: "17", status: null, reason: null }],
-    supportedServerEditions: [{
-      name: "Burstable",
+  return JSON.stringify([
+    {
       status: null,
       reason: null,
-      supportedServerSkus: [{ name: "Standard_B1ms", status: null, reason: null }],
-    }],
-  }])
+      restricted: null,
+      supportedServerVersions: [{ name: "17", status: null, reason: null }],
+      supportedServerEditions: [
+        {
+          name: "Burstable",
+          status: null,
+          reason: null,
+          supportedServerSkus: [{ name: "Standard_B1ms", status: null, reason: null }],
+        },
+      ],
+    },
+  ])
 }
 
 it("shares pending and completed catalogues across profiles while explicitly scoping the read-only command", async () => {
@@ -31,18 +35,30 @@ it("shares pending and completed catalogues across profiles while explicitly sco
   })
 
   expect(run).toHaveBeenCalledOnce()
-  expect(run).toHaveBeenCalledWith("az", [
-    "postgres", "flexible-server", "list-skus",
-    "--subscription", "SYNTHETIC-SUBSCRIPTION", "--location", "EastUS2",
-    "--query",
-    "[].{status:status,restricted:restricted,supportedServerVersions:supportedServerVersions[].{name:name,status:status},supportedServerEditions:supportedServerEditions[].{name:name,status:status,supportedServerSkus:supportedServerSkus[].{name:name,status:status}}}",
-    "--output", "json", "--only-show-errors",
-  ], { label: "Check regional PostgreSQL SKUs and versions" })
+  expect(run).toHaveBeenCalledWith(
+    "az",
+    [
+      "postgres",
+      "flexible-server",
+      "list-skus",
+      "--subscription",
+      "SYNTHETIC-SUBSCRIPTION",
+      "--location",
+      "EastUS2",
+      "--query",
+      "[].{status:status,restricted:restricted,supportedServerVersions:supportedServerVersions[].{name:name,status:status},supportedServerEditions:supportedServerEditions[].{name:name,status:status,supportedServerSkus:supportedServerSkus[].{name:name,status:status}}}",
+      "--output",
+      "json",
+      "--only-show-errors",
+    ],
+    { label: "Check regional PostgreSQL SKUs and versions" },
+  )
   pending.resolve(catalogue())
   await expect(supported).resolves.toBe(true)
   await expect(unsupported).resolves.toBe(false)
-  await expect(availability("synthetic-subscription", "eastus2", guidedPostgresProfile))
-    .resolves.toBe(true)
+  await expect(
+    availability("synthetic-subscription", "eastus2", guidedPostgresProfile),
+  ).resolves.toBe(true)
   expect(run).toHaveBeenCalledOnce()
 })
 

@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { JSX } from 'react';
+import type { JSX } from "react"
 
 import {
   Button,
@@ -9,27 +9,27 @@ import {
   DrawerBody,
   useRestoreFocusSource,
   useRestoreFocusTarget,
-} from '@coreai-ds/react-components';
-import { TabLinkList, useContainerQuery } from '~/components/common';
-import { NavigationRegular, PanelLeftContractRegular } from '@fluentui/react-icons';
-import { useMemo } from 'react';
-import { useLocation } from 'react-router';
+} from "@coreai-ds/react-components"
+import { TabLinkList, useContainerQuery } from "~/components/common"
+import { NavigationRegular, PanelLeftContractRegular } from "@fluentui/react-icons"
+import { useMemo } from "react"
+import { useLocation } from "react-router"
 
-import { getLeftNavRoutes } from '~/routes';
-import { LeftNavLinkList } from './LeftNavLinkList';
+import { getLeftNavRoutes } from "~/routes"
+import { LeftNavLinkList } from "./LeftNavLinkList"
 
-import leftNavStyles from './LeftNav.module.css';
-import styles from './MobileLeftNav.module.css';
+import leftNavStyles from "./LeftNav.module.css"
+import styles from "./MobileLeftNav.module.css"
 
 export interface MobileLeftNavProps {
-  isOpen: boolean;
-  setIsOpen: (isOpen: boolean) => void;
+  isOpen: boolean
+  setIsOpen: (isOpen: boolean) => void
   topNavRoutes: {
-    path: string;
-    content: string;
-  }[];
-  buttonClassname?: string;
-  buttonsAboveNav?: JSX.Element;
+    path: string
+    content: string
+  }[]
+  buttonClassname?: string
+  buttonsAboveNav?: JSX.Element
 }
 
 export function MobileLeftNav({
@@ -39,14 +39,14 @@ export function MobileLeftNav({
   buttonClassname,
   buttonsAboveNav,
 }: MobileLeftNavProps): JSX.Element {
-  const location = useLocation();
+  const location = useLocation()
   // The drawer is portaled outside the app container, so measure the same width TopNav uses.
-  const showButtonsAboveNav = useContainerQuery('(width <= 620px)');
+  const showButtonsAboveNav = useContainerQuery("(width <= 620px)")
 
-  const leftNavRoutes = useMemo(() => getLeftNavRoutes(location.pathname), [location.pathname]);
+  const leftNavRoutes = useMemo(() => getLeftNavRoutes(location.pathname), [location.pathname])
 
-  const restoreFocusTargetAttributes = useRestoreFocusTarget();
-  const restoreFocusSourceAttributes = useRestoreFocusSource();
+  const restoreFocusTargetAttributes = useRestoreFocusTarget()
+  const restoreFocusSourceAttributes = useRestoreFocusSource()
 
   return (
     <>
@@ -57,7 +57,7 @@ export function MobileLeftNav({
         className={buttonClassname}
         icon={<NavigationRegular aria-hidden={true} />}
         onClick={() => {
-          setIsOpen(true);
+          setIsOpen(true)
         }}
       />
 
@@ -67,7 +67,7 @@ export function MobileLeftNav({
         className={styles.drawer}
         modalType="modal"
         onOpenChange={(_, { open }) => {
-          setIsOpen(open);
+          setIsOpen(open)
         }}
         open={isOpen}
         position="start"
@@ -85,7 +85,7 @@ export function MobileLeftNav({
                 label: route.content,
                 to: route.path,
                 onClick() {
-                  setIsOpen(false);
+                  setIsOpen(false)
                 },
               }))}
               size="medium"
@@ -95,17 +95,17 @@ export function MobileLeftNav({
           {/* Left Navigation Links */}
           <nav aria-label="Left navigation">
             <LeftNavLinkList
-              routes={leftNavRoutes.filter((route) => route.placement !== 'bottom')}
+              routes={leftNavRoutes.filter((route) => route.placement !== "bottom")}
               className={styles.linkList}
               onNavigate={() => setIsOpen(false)}
             />
           </nav>
         </DrawerBody>
         <div className={leftNavStyles.bottomSection}>
-          {leftNavRoutes.some((route) => route.placement === 'bottom') && (
+          {leftNavRoutes.some((route) => route.placement === "bottom") && (
             <nav aria-label="Bottom navigation">
               <LeftNavLinkList
-                routes={leftNavRoutes.filter((route) => route.placement === 'bottom')}
+                routes={leftNavRoutes.filter((route) => route.placement === "bottom")}
                 onNavigate={() => setIsOpen(false)}
               />
             </nav>
@@ -122,5 +122,5 @@ export function MobileLeftNav({
         </div>
       </Drawer>
     </>
-  );
+  )
 }

@@ -37,9 +37,8 @@ resource "azurerm_storage_container" "releases" {
 }
 
 resource "azurerm_storage_blob" "release_lock" {
-  name                   = "deployment.lock"
-  storage_account_name   = azurerm_storage_account.artifacts.name
-  storage_container_name = azurerm_storage_container.releases.name
-  type                   = "Block"
-  source_content         = "Replica Hub release lock. Do not delete while a release is running.\n"
+  name                 = "deployment.lock"
+  storage_container_id = azurerm_storage_container.releases.id
+  type                 = "Block"
+  source_content       = "Replica Hub release lock. Do not delete while a release is running.\n"
 }

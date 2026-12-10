@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { ThemeProvider } from "@primer/react-brand"
 import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
@@ -16,6 +17,82 @@ const props = {
 }
 
 describe("Toolbar()", () => {
+  it("places More actions after Publish and Share only when an action is available", () => {
+    const onImproveContext = vi.fn()
+    const view = render(
+      <ThemeProvider>
+        <Toolbar {...props} state={null} onShare={() => undefined} />
+      </ThemeProvider>,
+    )
+    expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument()
+
+    view.rerender(
+      <ThemeProvider>
+        <Toolbar
+          {...props}
+          state={null}
+          onShare={() => undefined}
+          onImproveContext={onImproveContext}
+        />
+      </ThemeProvider>,
+    )
+    const more = screen.getByRole("button", { name: "More actions" })
+    const share = screen.getByRole("button", { name: "Share prototype" })
+    expect(share.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole("menuitem", { name: "Improve context" })).not.toBeInTheDocument()
+    fireEvent.click(more)
+    fireEvent.click(screen.getByRole("menuitem", { name: "Improve context" }))
+    expect(onImproveContext).toHaveBeenCalledOnce()
+    expect(more).toHaveAttribute("aria-expanded", "false")
+    expect(more).toHaveFocus()
+
+    view.rerender(
+      <ThemeProvider>
+        <Toolbar {...props} state={null} />
+      </ThemeProvider>,
+    )
+    expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument()
+  })
+
+  it.each(["{Enter}", " "])("runs Improve context once with %j and restores focus", async (key) => {
+    const user = userEvent.setup()
+    const onImproveContext = vi.fn()
+    render(
+      <ThemeProvider>
+        <Toolbar {...props} state={null} onImproveContext={onImproveContext} />
+      </ThemeProvider>,
+    )
+    const more = screen.getByRole("button", { name: "More actions" })
+    await user.click(more)
+    const item = await screen.findByRole("menuitem", { name: "Improve context" })
+    await waitFor(() => expect(item).toHaveFocus())
+
+    await user.keyboard(key)
+
+    expect(onImproveContext).toHaveBeenCalledOnce()
+    expect(more).toHaveAttribute("aria-expanded", "false")
+    expect(more).toHaveFocus()
+  })
+
+  it("dismisses the menu with Escape without running the action", () => {
+    const onImproveContext = vi.fn()
+    render(
+      <ThemeProvider>
+        <Toolbar {...props} state={null} onImproveContext={onImproveContext} />
+      </ThemeProvider>,
+    )
+    const more = screen.getByRole("button", { name: "More actions" })
+    fireEvent.click(more)
+
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Improve context" }), {
+      key: "Escape",
+    })
+
+    expect(onImproveContext).not.toHaveBeenCalled()
+    expect(screen.queryByRole("menuitem", { name: "Improve context" })).not.toBeInTheDocument()
+    expect(more).toHaveFocus()
+  })
+
   it("preserves the full long branch in its accessible name and hover title", () => {
     const branch = "prototype/refine-project-navigation-and-review-workflow"
     render(

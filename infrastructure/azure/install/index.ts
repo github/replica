@@ -180,7 +180,10 @@ async function install(
   const names = installationNames(config)
   context.runId = randomUUID()
   const operator = await operatorIdentity(context)
-  const shared = sharedInputs(context, { name: config.name, subscriptionId: config.azure.subscriptionId })
+  const shared = sharedInputs(context, {
+    name: config.name,
+    subscriptionId: config.azure.subscriptionId,
+  })
   const { loaded, unreadable } = await loadSharedInputs(context, shared)
   const base = sharedBase(directory)
   let localChanges: string[] = []
@@ -232,7 +235,10 @@ async function install(
   context.approval = await approveDeployment(context, postgres, {
     liveImage,
     lastDeployment: loaded?.record.lastDeployment,
-    localChanges: loaded && localChanges.length ? { revision: loaded.record.revision, names: localChanges } : undefined,
+    localChanges:
+      loaded && localChanges.length
+        ? { revision: loaded.record.revision, names: localChanges }
+        : undefined,
   })
   signal?.throwIfAborted()
   await ui.phase?.("provision")
@@ -334,10 +340,7 @@ async function install(
     }
     const appCreated = appState.includes("azurerm_container_app.hub[0]")
     const databaseProvisioned = await secrets.provisioned()
-    if (
-      (appCreated || databaseProvisioned) &&
-      !operatorInputs.learning_database_secret
-    ) {
+    if ((appCreated || databaseProvisioned) && !operatorInputs.learning_database_secret) {
       throw new Error(
         "An existing installation cannot be released without durable learning storage. Import and verify any SQLite learning history, configure learning_database_secret, then retry.",
       )
@@ -398,13 +401,35 @@ async function install(
     // A failed earlier release can retain the release lock. Offer the usual recovery first,
     // unless the preview or sharing step itself retained it and can resume by proof of ownership.
     const previewLease = (
-      await leaseOwnership(context, installation.storage_account, "releases", "deployment.lock", "private-preview")
+      await leaseOwnership(
+        context,
+        installation.storage_account,
+        "releases",
+        "deployment.lock",
+        "private-preview",
+      )
     ).lease
-    const previewOwnsLock = previewLease !== undefined && await azure(
-      "storage", "blob", "lease", "renew", "--account-name", installation.storage_account,
-      "--container-name", "releases", "--blob-name", "deployment.lock", "--auth-mode", "login",
-      "--lease-id", previewLease,
-    ).then(() => true, () => false)
+    const previewOwnsLock =
+      previewLease !== undefined &&
+      (await azure(
+        "storage",
+        "blob",
+        "lease",
+        "renew",
+        "--account-name",
+        installation.storage_account,
+        "--container-name",
+        "releases",
+        "--blob-name",
+        "deployment.lock",
+        "--auth-mode",
+        "login",
+        "--lease-id",
+        previewLease,
+      ).then(
+        () => true,
+        () => false,
+      ))
     if (!previewOwnsLock)
       await recoverLease(context, installation.storage_account, "releases", "deployment.lock")
     const preview = await preparePrivatePreview(context, {
@@ -491,7 +516,10 @@ async function install(
       const published = await shared.publish(
         {
           config,
-          terraformInputs: JSON.parse((await readPrivateFile(variables))!) as Record<string, unknown>,
+          terraformInputs: JSON.parse((await readPrivateFile(variables))!) as Record<
+            string,
+            unknown
+          >,
           updatedBy: operator,
           lastDeployment: deployed,
         },
@@ -513,7 +541,9 @@ async function install(
       throw new Error(message, { cause: unverified })
     }
     if (unpublished)
-      throw new Error(`Hub was deployed and is ready at ${result.url}, but ${publication}`, { cause: unpublished })
+      throw new Error(`Hub was deployed and is ready at ${result.url}, but ${publication}`, {
+        cause: unpublished,
+      })
     return result
   } catch (error) {
     await record?.fail()

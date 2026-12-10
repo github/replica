@@ -42,7 +42,8 @@ export function validatePostPlan(
     // Release record tags describe the last full release; post-setup may restore or keep them.
     if (copy.tags && typeof copy.tags === "object") {
       const tags = Object.entries(copy.tags as Record<string, unknown>).filter(
-        ([key]) => !["replica_source_commit", "replica_deployed_by", "replica_deployed_at"].includes(key),
+        ([key]) =>
+          !["replica_source_commit", "replica_deployed_by", "replica_deployed_at"].includes(key),
       )
       if (tags.length) copy.tags = Object.fromEntries(tags)
       else delete copy.tags

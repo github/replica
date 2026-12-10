@@ -128,6 +128,7 @@ describe("Hub Build share links", () => {
           links: link ? [link] : [],
           enabled: true,
           canManage: true,
+          shareableBuilds: [latest.number, historical.number],
           expirationOptions: ["seven_days"],
         }),
       ),
@@ -157,7 +158,10 @@ describe("Hub Build share links", () => {
     const first = within(within(menu).getByRole("menuitem", { name: /v1/i })).getByRole("link")
     expect(first).toHaveAttribute("href", `${sharePath}?build=1`)
     await router.settle(() => fireEvent.click(first))
-    expect(screen.getByRole("heading", { name: "Build 1" })).toBeVisible()
+    const version = screen.getByRole("combobox", { name: "Version" })
+    expect(version).toHaveDisplayValue(`Build ${latest.number} (latest)`)
+    expect(within(version).getAllByRole("option")).toHaveLength(2)
+    fireEvent.change(version, { target: { value: "1" } })
 
     fireEvent.change(screen.getByRole("textbox", { name: "Label" }), {
       target: { value: "Stakeholder review" },
@@ -334,29 +338,37 @@ describe("Hub Build share links", () => {
     expect(within(row).getByRole("button", { name: "Save password" })).toBeVisible()
   })
 
-  it("explains that a Build the private prototype service cannot play can't be shared publicly", async () => {
-    const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
-    const api = stubHubFetch(
-      ...authenticatedWorkspace([repository]),
-      http.get(`/api${path}/share-links`, () =>
-        Response.json({
-          resource: { repository, prototype, selectedBuild: latest },
-          links: [],
-          enabled: true,
-          canManage: true,
-          expirationOptions: ["seven_days"],
-          backend: "export",
-          selectedBuildShareable: false,
-        }),
-      ),
-    )
-    await renderHubFlow(api, `${path}/share-links?build=3`)
+  it.each([
+    ["export", "Publish a Build that Hub can open in its private preview before sharing."],
+    ["legacy", "Publish a successful Build with a preview before creating an external link."],
+  ] as const)(
+    "explains why a successful Build cannot be shared through %s",
+    async (backend, copy) => {
+      const { path, repository, prototype, latest } = previewRecords({ canManageSharing: true })
+      const api = stubHubFetch(
+        ...authenticatedWorkspace([repository]),
+        http.get(`/api${path}/share-links`, () =>
+          Response.json({
+            resource: { repository, prototype, selectedBuild: { ...latest, previewUrl: null } },
+            links: [],
+            enabled: true,
+            canManage: true,
+            expirationOptions: ["seven_days"],
+            backend,
+            selectedBuildShareable: false,
+            shareableBuilds: [],
+          }),
+        ),
+      )
+      await renderHubFlow(api, `${path}/share-links?build=3`)
 
-    expect(
-      screen.getByRole("heading", { name: "This Build can't be shared publicly" }),
-    ).toBeVisible()
-    expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
-  })
+      expect(
+        screen.getByRole("heading", { name: "This Build can't be shared publicly" }),
+      ).toBeVisible()
+      expect(screen.getByText(copy)).toBeVisible()
+      expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
+    },
+  )
 
   it.each([
     [
@@ -385,13 +397,40 @@ describe("Hub Build share links", () => {
 
     const internal = screen.getByRole("region", { name: "Internal link" })
     expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(
-      new URL(`${path}?build=3&view=minimized`, window.location.href).href,
+      new URL(`${path}?view=minimized`, window.location.href).href,
     )
     expect(
       within(screen.getByRole("region", { name: "External links" })).getByText(explanation),
     ).toBeVisible()
     expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
     expect(screen.queryByText(/You can view share links/)).not.toBeInTheDocument()
+  })
+
+  it("includes current option settings in the internal link when public sharing is off", async () => {
+    localStorage.clear()
+    const { path, repository, prototype, latest } = previewRecords({ canManageSharing: false })
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([repository]),
+      http.get(`/api${path}/share-links`, () =>
+        Response.json(
+          { code: "public_sharing_disabled", error: "Public sharing is disabled." },
+          { status: 403 },
+        ),
+      ),
+      http.get(`/api${path}`, () =>
+        Response.json({ repository, prototype, selectedBuild: latest }),
+      ),
+    )
+    const settings = "rc.page.title=%22Configured%22"
+    await renderHubFlow(api, `${path}/share-links?${settings}`)
+
+    const internal = screen.getByRole("textbox", { name: "Internal link" })
+    expect(internal).toHaveValue(new URL(`${path}?view=minimized`, window.location.href).href)
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include current option settings" }))
+    expect(internal).toHaveValue(
+      new URL(`${path}?${settings}&view=minimized`, window.location.href).href,
+    )
+    localStorage.clear()
   })
 
   it("hides creation controls and previously created URLs when deployment sharing is disabled", async () => {

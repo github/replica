@@ -4,7 +4,12 @@ import { verifyInstallationGroup } from "../../group/index.ts"
 import { installationNames } from "../../settings.ts"
 import type { AzureInstallation, RecoveryInspection } from "../../types.ts"
 import { readBlobLease } from "../read/index.ts"
-import { activeHolderMilliseconds, describeHolder, holderIsActive, lockHolder } from "../holder/index.ts"
+import {
+  activeHolderMilliseconds,
+  describeHolder,
+  holderIsActive,
+  lockHolder,
+} from "../holder/index.ts"
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -94,7 +99,9 @@ export async function inspectRecovery(
     // Azure cannot see a run that is building an image or waiting at a prompt; its heartbeat can.
     const locks: [string, string, string][] = [
       [names.stateAccount, "terraform", `${config.name}/installer.lock`],
-      ...(releaseAccount ? [[releaseAccount, "releases", "deployment.lock"] as [string, string, string]] : []),
+      ...(releaseAccount
+        ? [[releaseAccount, "releases", "deployment.lock"] as [string, string, string]]
+        : []),
     ]
     for (const [account, container, blob] of locks) {
       const holder = await lockHolder(context, account, container, blob).read()

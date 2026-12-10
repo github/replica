@@ -144,9 +144,14 @@ function scenario({ existing = false, release = false, canonical = false } = {})
     }
     if (operation === "storage blob metadata" && args[3] === "update") {
       const metadata = Object.fromEntries(
-        args.slice(args.indexOf("--metadata") + 1).map((pair) => pair.split("=", 2) as [string, string]),
+        args
+          .slice(args.indexOf("--metadata") + 1)
+          .map((pair) => pair.split("=", 2) as [string, string]),
       )
-      evidence.holders[option(args, "--name")!] = { metadata, lastModified: new Date().toISOString() }
+      evidence.holders[option(args, "--name")!] = {
+        metadata,
+        lastModified: new Date().toISOString(),
+      }
       return "{}"
     }
     if (args.slice(0, 2).join(" ") === "account show")
@@ -484,7 +489,9 @@ it("routes a recorded lease that Azure reports another owner holds to guarded re
       throw new CommandExecutionError("Failed", false, 1, "(LeaseIdMismatchWithLeaseOperation)")
     return azure(...args)
   }
-  s.evidence.holders[s.target.blob]!.lastModified = new Date(Date.now() - 20 * 60 * 1000).toISOString()
+  s.evidence.holders[s.target.blob]!.lastModified = new Date(
+    Date.now() - 20 * 60 * 1000,
+  ).toISOString()
   s.choices.push("recover")
 
   await s.acquire()
@@ -1404,9 +1411,7 @@ it("keeps a failed acquisition error through retry and clears it once the lease 
   await s.acquire()
 
   expect(recovery).toEqual(["1", undefined])
-  expect(vi.mocked(s.ui.recoveryNotice).mock.calls[0]?.[0]).toMatch(
-    /Could not acquire the lease/,
-  )
+  expect(vi.mocked(s.ui.recoveryNotice).mock.calls[0]?.[0]).toMatch(/Could not acquire the lease/)
   expect(s.notices.filter(({ level }) => level === "error")).toEqual([])
 })
 
@@ -1483,7 +1488,9 @@ it("refuses to clear a lock whose holder reported activity recently, and names t
 
   await expect(s.acquire()).rejects.toThrow(/reported activity in the last 15 minutes/)
 
-  expect(s.messages.join("\n")).toMatch(/Holder: first@example\.com; activity: deployment; run other-run/)
+  expect(s.messages.join("\n")).toMatch(
+    /Holder: first@example\.com; activity: deployment; run other-run/,
+  )
   expect(s.breaks()).toHaveLength(0)
 })
 
@@ -1507,7 +1514,8 @@ it("refreshes the holder record while the lock is held and stops after release",
     const s = scenario()
     s.unlock()
     const lock = await acquireLease(s.context, s.target.account, s.target.container, s.target.blob)
-    const updates = () => s.commands.filter((args) => args.slice(0, 4).join(" ") === "storage blob metadata update")
+    const updates = () =>
+      s.commands.filter((args) => args.slice(0, 4).join(" ") === "storage blob metadata update")
     expect(updates()).toHaveLength(1)
 
     await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
@@ -1531,7 +1539,10 @@ it("keeps the lease held when a holder refresh fails", async () => {
     s.unlock()
     const lock = await acquireLease(s.context, s.target.account, s.target.container, s.target.blob)
     s.onCommand((args) => {
-      if (args.slice(0, 4).join(" ") === "storage blob metadata update" && !args.includes("replica_state=released"))
+      if (
+        args.slice(0, 4).join(" ") === "storage blob metadata update" &&
+        !args.includes("replica_state=released")
+      )
         throw new CommandExecutionError("Refresh failed", false, 1)
     })
 
@@ -1549,7 +1560,11 @@ it("shows no holder for a lock taken after a finished run released it", async ()
   const s = scenario()
   // A run finished a minute ago; a holder that records nothing, such as the release command, took the lock next.
   s.evidence.holders[s.target.blob] = {
-    metadata: { replica_operator: "first@example.com", replica_run: "finished-run", replica_state: "released" },
+    metadata: {
+      replica_operator: "first@example.com",
+      replica_run: "finished-run",
+      replica_state: "released",
+    },
     lastModified: new Date(Date.now() - 60 * 1000).toISOString(),
   }
   s.choices.push("recover")

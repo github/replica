@@ -96,7 +96,9 @@ describe("private installer telemetry", () => {
     expect(error.message).not.toContain(secret)
     const saved = await readFile(telemetry.path, "utf8")
     expect(saved).not.toContain(secret)
-    expect((await records(telemetry.path)).find((entry) => entry.event === "command.failed")).toMatchObject({
+    expect(
+      (await records(telemetry.path)).find((entry) => entry.event === "command.failed"),
+    ).toMatchObject({
       exit_code: 29,
       details: "Remote end closed connection without response; password=[redacted]",
     })

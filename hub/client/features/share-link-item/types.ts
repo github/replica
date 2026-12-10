@@ -10,6 +10,8 @@ export interface ShareLinkData extends ShareLinkDisplayData {
   unavailable?: boolean
   /** False while a revocation is finishing. */
   canDelete?: boolean
+  /** True for a public export link, whose reader ignores option settings. */
+  publicExport?: boolean
   /** Present when the link's password can be added, replaced or, if optional, removed. */
   password?: { hasPassword: boolean; path: string }
 }

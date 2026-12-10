@@ -40,10 +40,14 @@ export async function askPrivatePreview(
     ui.status(
       "The private prototype service reader stays off on a new installation. After configuring sign-in with npm run setup:post, run Update to turn it on.",
     )
-  const reader = firstInstall ? "off" : (await ui.select(
-    "Private prototype service. Off is the default; turning it on exposes a reader that serves private Builds to signed-in users.",
-    [...readerOptions].sort((left, right) => Number(right.value === current) - Number(left.value === current)),
-  )) as PrivatePreviewChoice["reader"]
+  const reader = firstInstall
+    ? "off"
+    : ((await ui.select(
+        "Private prototype service. Off is the default; turning it on exposes a reader that serves private Builds to signed-in users.",
+        [...readerOptions].sort(
+          (left, right) => Number(right.value === current) - Number(left.value === current),
+        ),
+      )) as PrivatePreviewChoice["reader"])
   if (!readerOptions.some(({ value }) => value === reader))
     throw new Error("Choose a supported private preview setting.")
   if (reader === "removed") return { reader, inline: false, writerRepositoryIds: [] }
@@ -53,16 +57,24 @@ export async function askPrivatePreview(
     inline =
       (await ui.select("Play private Builds inline on the Build page?", [
         ...(saved?.inline
-          ? [{ label: "Inline and new tab", value: "on" }, { label: "New tab only", value: "off" }]
-          : [{ label: "New tab only", value: "off" }, { label: "Inline and new tab", value: "on" }]),
+          ? [
+              { label: "Inline and new tab", value: "on" },
+              { label: "New tab only", value: "off" },
+            ]
+          : [
+              { label: "New tab only", value: "off" },
+              { label: "Inline and new tab", value: "on" },
+            ]),
       ])) === "on"
-    hostname = await ask(
-      ui,
-      "Reader hostname under Hub's hostname, such as preview.replica.example.com. Leave blank to use the generated Container Apps hostname when Hub also uses one.",
-      saved?.hostname ?? "",
-      (value) => (!value ? null : value.length <= 253 && readerHostname.test(value) ? value : undefined),
-      "Enter one lowercase hostname without a scheme, path, port, or wildcard.",
-    ) ?? undefined
+    hostname =
+      (await ask(
+        ui,
+        "Reader hostname under Hub's hostname, such as preview.replica.example.com. Leave blank to use the generated Container Apps hostname when Hub also uses one.",
+        saved?.hostname ?? "",
+        (value) =>
+          !value ? null : value.length <= 253 && readerHostname.test(value) ? value : undefined,
+        "Enter one lowercase hostname without a scheme, path, port, or wildcard.",
+      )) ?? undefined
   }
   const writerRepositoryIds = await ask(
     ui,

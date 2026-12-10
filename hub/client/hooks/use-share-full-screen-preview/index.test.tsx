@@ -56,3 +56,37 @@ describe("useShareFullScreenPreview()", () => {
     write.mockRestore()
   })
 })
+
+describe("useShareFullScreenPreview() with a durable store", () => {
+  it("restores the stored choice instead of this page's local storage and saves changes", async () => {
+    localStorage.setItem("replica:share-full-screen-preview:v1", "true")
+    const onChange = vi.fn(() => Promise.resolve())
+    const { result } = renderHook(() =>
+      useShareFullScreenPreview({ fullScreenPreview: false, revision: "target-1", onChange }),
+    )
+    expect(result.current.fullScreenPreview).toBe(false)
+
+    await act(() => Promise.resolve(result.current.onChange(true)))
+
+    expect(onChange).toHaveBeenCalledWith(true)
+    expect(result.current).toMatchObject({ fullScreenPreview: true, error: "" })
+  })
+
+  it("keeps a failed change for this link and reports that it was not saved", async () => {
+    const onChange = vi.fn(() =>
+      Promise.reject(
+        new Error("This setting could not be saved. It will only apply to this link."),
+      ),
+    )
+    const { result } = renderHook(() =>
+      useShareFullScreenPreview({ fullScreenPreview: true, revision: "target-1", onChange }),
+    )
+
+    await act(() => Promise.resolve(result.current.onChange(false)))
+
+    expect(result.current.fullScreenPreview).toBe(false)
+    expect(result.current.error).toBe(
+      "This setting could not be saved. It will only apply to this link.",
+    )
+  })
+})

@@ -6,6 +6,8 @@ Server discovery stays below the creation form. Select **Connect** beside the se
 
 Local preview and Controls work without Hub. With a configured [Hub](../../../hub/README.md), the extension can connect a repository, publish through its existing GitHub workflow, follow the imported Build, and read or save review conversations. Hub sign-in, storage, previews, and deployment are operator-managed services; public sharing remains a separate opt-in.
 
+Review conversations update live through Hub's existing WebSocket service. The extension keeps its connection credentials and short-lived socket tickets private, forwarding only change signals to the Canvas panel. After a reconnect, Canvas reloads current comments instead of replaying missed events. When live delivery is unavailable, it checks remote comments every 30 seconds without a paused warning. Device-local comments keep a separate refresh. If Hub explicitly denies access, Canvas clears inaccessible comments and stops review retries until the connection or prototype changes; saved local comments remain on the device. See [Canvas review refresh](../../../hub/docs/prototype-canvas.md#canvas-shortcuts) for the full behavior.
+
 ## Local prototype controls
 
 **Options** in the canvas toolbar reads `/controls.replica.json` from the preview and binds its eleven supported field types to ordinary app behavior. Existing sets, flat groups and conditions render in the shared panel. Controls work independently of Hub and comments; dismissal keeps the same iframe and route.
@@ -22,7 +24,7 @@ After a live action times out, `get_action_diagnostics` reads bounded request an
 
 ## Install
 
-Choose either the current main branch or your organization's approved release. Both use [the same catalog](../../plugin/marketplace.json) and install the plugin with its bundled renderer, publish skill, and Pick & polish skill. If the `replica` marketplace is already registered, follow [Update or switch source](#update-or-switch-source) instead of adding it again.
+Choose either the current main branch or your organization's approved release. Both use [the same catalog](../../plugin/marketplace.json) and install the plugin with its bundled renderer, publish skill, Pick & polish skill, and feedback-review skill. If the `replica` marketplace is already registered, follow [Update or switch source](#update-or-switch-source) instead of adding it again.
 
 To follow the repository's default branch:
 
@@ -33,7 +35,7 @@ copilot plugin install replica-prototype@replica
 
 Use `github/replica#main` to select `main` explicitly.
 
-To keep using one release, replace `<approved-release-tag>` with an approved existing tag containing the catalog. Hub has no release workflow:
+To keep using one release, replace `<approved-release-tag>` with an approved existing tag containing the catalog, such as a `hub-v*` release tag:
 
 ```sh
 copilot plugin marketplace add 'github/replica#<approved-release-tag>'
@@ -103,6 +105,12 @@ Screenshot upload is off by default. Start Copilot with `REPLICA_ALLOW_PROTOTYPE
 The action uses the repository's approved Hub connection and sends no user prompt, Copilot session ID, local preview origin, Hub credential, or runtime credential. Results are unverified authoring guidance. They never change code, publish, promote a model, or create a verified review outcome. Fixture results explicitly disable production guidance.
 
 Use the result to inspect one intentional iteration. Do not chase model probabilities, omit disagreeing views, or present the result as reviewer-confirmed improvement.
+
+## Feedback reviews
+
+When connected to Hub and authorized to read the repository, select **More actions → Improve context** in the canvas toolbar to request `/review-hub-feedback` in the current conversation. Read and Triage access is enough; the repository does not need a registered prototype or published Build. The review uses Hub feedback but does not edit context, propose fixes, publish, or change Hub data. The plugin bundles the current shared review skill and its references.
+
+The extension checks the current repository, branch, Hub connection, and skill before sending. If access or skill checks fail, resolve the reported issue and try again. If sending reports uncertain delivery, check the conversation before making another request.
 
 ## Agent access to Hub comments
 

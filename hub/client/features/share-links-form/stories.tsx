@@ -8,7 +8,7 @@ const meta = {
   component: ShareLinksForm,
   args: {
     data: {
-      buildLabel: "Build 1",
+      buildNumbers: [2, 1],
       labelLabel: "Label",
       labelPlaceholder: "For example, usability review",
       labelMaximumBytes: 100,

@@ -11,6 +11,7 @@ function isWellFormed(value: string) {
 }
 
 function containsControls(text: string) {
+  // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Inspect individual control code points, not displayed graphemes.
   return [...text].some((character) => {
     const code = character.charCodeAt(0)
     return code < 32 || code === 127
@@ -109,6 +110,7 @@ export function validateBuildTemplates(value: unknown): void {
         typeof text !== "string" ||
         !isWellFormed(text) ||
         !text.trim() ||
+        // eslint-disable-next-line @typescript-eslint/no-misused-spread -- The template contract bounds Unicode code points.
         [...text].length > maximum ||
         containsControls(text)
       ) {

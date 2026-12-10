@@ -1,8 +1,16 @@
 {
   "name": "@replica/commands",
   "private": true,
+  "engines": {
+    "node": "^24.15.0 || ^26.0.0"
+  },
   "scripts": {
     "setup:server": "npm start --prefix infrastructure --",
-    "setup:post": "npm start --prefix infrastructure -- --post"
+    "setup:post": "npm start --prefix infrastructure -- --post",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "3.10.1"
   }
 }

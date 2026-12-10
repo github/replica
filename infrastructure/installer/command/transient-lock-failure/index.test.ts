@@ -33,7 +33,10 @@ it.each([
       "╵",
     ].join("\n"),
   ],
-  ["an older lock message", 'Error: Error locking state: Error acquiring the state lock: Put "https://state.blob.core.windows.net/x?comp=lease": EOF'],
+  [
+    "an older lock message",
+    'Error: Error locking state: Error acquiring the state lock: Put "https://state.blob.core.windows.net/x?comp=lease": EOF',
+  ],
 ])("accepts %s", (_case, details) => {
   expect(transientLockFailure(failure(details))).toBe(true)
 })
@@ -45,14 +48,17 @@ it.each([
   ],
   [
     "a lease left by an earlier request",
-    "Error: Error acquiring the state lock\n\nError message: 2 errors occurred:\n* LeaseAlreadyPresent: There is already a lease present.\n* blob metadata \"terraformlockid\" was empty",
+    'Error: Error acquiring the state lock\n\nError message: 2 errors occurred:\n* LeaseAlreadyPresent: There is already a lease present.\n* blob metadata "terraformlockid" was empty',
   ],
   [
     "denied access with a reset",
     "Error: Error acquiring the state lock\n\nError message: StatusCode=403 AuthorizationPermissionMismatch; connection reset",
   ],
   ["a reset outside the lock", "Error: reading resource: connection reset by peer"],
-  ["a lock failure beside a resource error", `${resetLock}\nError: creating Container App: Conflict`],
+  [
+    "a lock failure beside a resource error",
+    `${resetLock}\nError: creating Container App: Conflict`,
+  ],
   ["a cancelled command", resetLock, true],
   ["truncated details", `${resetLock}\nError details truncated after 64 KiB.`],
 ] as [string, string, boolean?][])("rejects %s", (_case, details, aborted = false) => {
