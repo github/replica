@@ -985,7 +985,9 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
   fireEvent.click(within(hubPanel).getByRole("button", { name: "Edit details" }))
   fireEvent.click(within(hubPanel).getByRole("button", { name: "Cancel" }))
   expect(document.getElementById("canvas-review-controls")).toContainElement(commentsToggle)
-  expect(commentsToggle.closest(".review-shell__comment-actions")).toBeInTheDocument()
+  expect(screen.getByRole("group", { name: reviewCommentsCopy.heading })).toContainElement(
+    commentsToggle,
+  )
   expect(commentsToggle).toHaveAttribute("aria-expanded", "false")
   fireEvent.click(commentsToggle)
   expect(onClose).toHaveBeenCalledOnce()

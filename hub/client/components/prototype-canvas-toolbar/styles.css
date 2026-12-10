@@ -12,7 +12,6 @@
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
-.canvas-publish-share,
 .canvas-review-controls-slot {
   display: flex;
   align-items: center;

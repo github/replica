@@ -8,7 +8,7 @@ import {
   SyncIcon,
   UploadIcon,
 } from "@primer/octicons-react"
-import { ActionMenu, Button, Tooltip, ActionList, IconButton } from "@primer/react"
+import { ActionMenu, Button, ButtonGroup, Tooltip, ActionList, IconButton } from "@primer/react"
 import type { Ref, RefObject } from "react"
 
 import { HubIconButton } from "@components/hub-icon-button"
@@ -171,7 +171,7 @@ export function Toolbar({
           </span>
         </Button>
       ) : null}
-      <div className="canvas-publish-share" role="group" aria-label={shareCopy.group}>
+      <ButtonGroup role="group" aria-label={shareCopy.group}>
         {published ? (
           <Tooltip text={publicationCopy.alreadyPublished} type="description">
             {publishButton}
@@ -189,7 +189,7 @@ export function Toolbar({
             onClick={onShare}
           />
         ) : null}
-      </div>
+      </ButtonGroup>
       {onImproveContext ? (
         <ActionMenu>
           <ActionMenu.Anchor>

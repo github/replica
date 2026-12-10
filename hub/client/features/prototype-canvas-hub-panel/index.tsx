@@ -1,5 +1,13 @@
 import { GitBranchIcon, SyncIcon } from "@primer/octicons-react"
-import { Button, FormControl, Heading, Label, Textarea, TextInput } from "@primer/react"
+import {
+  Button,
+  ButtonGroup,
+  FormControl,
+  Heading,
+  Label,
+  Textarea,
+  TextInput,
+} from "@primer/react"
 import {
   useCallback,
   useEffect,
@@ -1389,8 +1397,8 @@ export function PrototypeCanvasHubPanel({
       {commentingRecovery.visible ? <CommentingRecovery {...commentingRecovery} /> : null}
       {canLoadComments && reviewControlsTarget
         ? createPortal(
-            <div
-              className="canvas-review-controls review-shell__comment-actions"
+            <ButtonGroup
+              className="canvas-review-controls"
               role="group"
               aria-label={reviewCommentsCopy.heading}
             >
@@ -1436,7 +1444,7 @@ export function PrototypeCanvasHubPanel({
                   ) : null}
                 </Button>
               </ShortcutTooltip>
-            </div>,
+            </ButtonGroup>,
             reviewControlsTarget,
           )
         : null}
