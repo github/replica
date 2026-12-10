@@ -2,10 +2,6 @@
   display: contents;
 }
 
-.improvement-demo__split {
-  display: flex;
-}
-
 .improvement-demo__notice {
   flex: none;
   margin: 0;

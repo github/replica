@@ -228,12 +228,6 @@ a.canvas-hub-publication__branch:hover {
   pointer-events: none;
 }
 
-.canvas-review-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-}
-
 .canvas-comments-unread-badge {
   width: var(--hub-space-8);
   height: var(--hub-space-8);

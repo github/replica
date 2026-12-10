@@ -1,5 +1,5 @@
 import { CrosshairsIcon } from "@primer/octicons-react"
-import { Button, FormControl, Textarea } from "@primer/react"
+import { Button, ButtonGroup, FormControl, Textarea } from "@primer/react"
 import {
   useCallback,
   useEffect,
@@ -356,7 +356,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
     >
       {canvas.toolbarTarget &&
         createPortal(
-          <div role="group" aria-label={copy.title} className="improvement-demo__split">
+          <ButtonGroup role="group" aria-label={copy.title}>
             <ShortcutTooltip text={copy.annotate} shortcut="S" type="description">
               <Button
                 ref={annotateRef}
@@ -387,7 +387,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
             >
               <HubCounter>{notesCount}</HubCounter>
             </Button>
-          </div>,
+          </ButtonGroup>,
           canvas.toolbarTarget,
         )}
       <ImprovementThreads
