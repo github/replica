@@ -51,9 +51,10 @@ Preserve the existing `client/{application,pages,features,components,hooks,utils
 
 ## Interface
 
-- Use Primer Brand components and tokens first. Hub-owned styles use the semantic `--hub-*` mappings in `client/tokens/base.css`.
-- Verify every exact `--hub-*` token exists in the semantic mappings. Stories and tests must use states reachable through the runtime contract rather than inventing presentation-only states.
-- When Brand lacks an app primitive, build a focused, accessible Hub-owned control instead of importing `@primer/react`.
+- Use Primer React components and Primer Primitives tokens first, as decided in [ADR 0004](../../docs/adr/0004-primer-react-and-primitives.md). New styles use Primer Primitives CSS variables directly rather than new `--hub-*` mappings.
+- When changing a screen, replace the `hub-*` components and `--hub-*` variables it uses that have direct Primer equivalents. Until then, verify every exact `--hub-*` token you use exists in `client/tokens/base.css`.
+- Build a focused, accessible Hub-owned control only when Primer React has no suitable component or composition.
+- Stories and tests must use states reachable through the runtime contract rather than inventing presentation-only states.
 - Keep `HubThemeProvider` around application and Storybook content so portals inherit the resolved theme.
 - Use Storybook as the presentation workbench and add or update colocated stories for meaningful visual changes.
 - Keep fixtures isolated from APIs and saved data. Preserve the canonical synthetic personas in the TypeScript fixture modules.
