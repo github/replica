@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto"
 import type { Response } from "express"
 
-/** Hands a signed state to the Hub launch shell that frames this reader document. */
+/** Hands a signed state, or a request for a full launch, to the Hub launch shell that frames this reader document. */
 export function sendPrivatePreviewMessage(
   response: Response,
   hubOrigin: string,
-  name: "continuation" | "resume",
+  name: "continuation" | "resume" | "launch",
   value: string,
 ) {
   const nonce = randomBytes(18).toString("base64url")

@@ -8,17 +8,27 @@ import type { PrivatePreviewAddress } from "../../../utils/private-preview-addre
 const readerReplyGrace = 3_000
 const readerReplyLimit = 20_000
 
+// Keeps a value from closing the inline script when it is written into the page.
+function scriptValue(value: unknown) {
+  return JSON.stringify(value).replaceAll("<", "\\u003c")
+}
+
 /**
- * Renders the Hub shell that the Build page frames. It starts the reader handoff in a nested
- * frame, asks Hub for each grant with a same-origin request, and never shows prototype content.
+ * Renders the Hub shell that the Build page frames. It first opens the Build directly, so a
+ * reader session this browser already holds is reused. Only when the reader asks for a launch does
+ * it fetch a launch intent from Hub, start the reader handoff, and ask Hub for the grant. It runs
+ * that launch at most once and never shows prototype content itself.
  */
 export function renderInlineLaunch(
   response: Response,
   { hubOrigin, readerOrigin }: { hubOrigin: string; readerOrigin: string },
   address: PrivatePreviewAddress,
-  grantPath: string,
-  intent: string,
-  page?: string,
+  {
+    intentPath,
+    grantPath,
+    directPage,
+    page,
+  }: { intentPath: string; grantPath: string; directPage: string; page?: string },
 ) {
   const nonce = randomBytes(18).toString("base64url")
   // The Origin header on each form POST must name Hub without revealing the shell URL.
@@ -42,14 +52,15 @@ export function renderInlineLaunch(
 <style nonce="${nonce}">html,body{height:100%;margin:0}iframe{display:block;width:100%;height:100%;border:0}iframe[hidden]{display:none}p{margin:1rem;font:0.875rem system-ui,sans-serif}</style>
 <p id="status" role="status" hidden></p>
 <iframe name="prototype" title="Prototype" sandbox="allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts"></iframe>
-<form hidden method="post" target="prototype" action="${readerOrigin}${address.begin}"><input type="hidden" name="intent" value="${intent}"></form>
+<form hidden method="post" target="prototype" action="${readerOrigin}${address.begin}"><input type="hidden" name="intent"></form>
 <form hidden method="post" target="prototype" action="${readerOrigin}${address.exchange}"><input type="hidden" name="grant"><input type="hidden" name="page"><input type="hidden" name="resume"></form>
 <script nonce="${nonce}">
   const frame = document.querySelector("iframe");
   const [begin, exchange] = document.forms;
   const status = document.getElementById("status");
-  let page = ${JSON.stringify(page ?? "")};
+  let page = ${scriptValue(page ?? "")};
   let pending = false;
+  let launched = false;
   let awaiting = null;
   let grace = null;
   function settle() {
@@ -72,32 +83,64 @@ export function renderInlineLaunch(
     return data !== null && typeof data === "object" && !Array.isArray(data) &&
       typeof data.type === "string" && data.type.startsWith("replica:bridge:");
   }
+  // Runs the full launch once. A second request means the launch itself did not open the Build.
+  async function launch() {
+    launched = true;
+    pending = true;
+    try {
+      const response = await fetch(${scriptValue(intentPath)}, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ start: "inline" }),
+      });
+      if (response.status === 401) return fail("Sign in to Hub again, then reload this page.");
+      if (response.status === 404) return fail("This prototype cannot open here. Open it in a new tab.");
+      if (response.status === 409) return fail("This Build does not support private previews. Open it in a new tab.");
+      if (!response.ok) throw new Error("unavailable");
+      const { intent } = await response.json();
+      if (typeof intent !== "string" || intent.length > 768 || !/^[A-Za-z0-9_.-]+$/.test(intent))
+        throw new Error("unavailable");
+      begin.elements.intent.value = intent;
+      expectReply();
+      begin.submit();
+      begin.elements.intent.value = "";
+    } catch {
+      fail("Private preview is temporarily unavailable. Open it in a new tab or try again.");
+    } finally {
+      pending = false;
+    }
+  }
   frame.addEventListener("load", () => {
     if (awaiting && !grace)
       grace = setTimeout(() => fail("This prototype did not open. Open it in a new tab."), ${readerReplyGrace});
     // Each new reader document must answer a fresh readiness request before Hub trusts it.
-    if (parent !== window) parent.postMessage({ type: "replica:inline:frame-loaded" }, ${JSON.stringify(hubOrigin)});
+    if (parent !== window) parent.postMessage({ type: "replica:inline:frame-loaded" }, ${scriptValue(hubOrigin)});
   });
   addEventListener("message", async (event) => {
-    if (event.source === parent && parent !== window && event.origin === ${JSON.stringify(hubOrigin)}) {
+    if (event.source === parent && parent !== window && event.origin === ${scriptValue(hubOrigin)}) {
       if (bridgeMessage(event.data) && frame.contentWindow)
-        frame.contentWindow.postMessage(event.data, ${JSON.stringify(readerOrigin)});
+        frame.contentWindow.postMessage(event.data, ${scriptValue(readerOrigin)});
       return;
     }
-    if (event.origin !== ${JSON.stringify(readerOrigin)} || event.source !== frame.contentWindow) return;
+    if (event.origin !== ${scriptValue(readerOrigin)} || event.source !== frame.contentWindow) return;
     const data = event.data;
     if (bridgeMessage(data)) {
-      if (parent !== window) parent.postMessage(data, ${JSON.stringify(hubOrigin)});
+      if (parent !== window) parent.postMessage(data, ${scriptValue(hubOrigin)});
       return;
     }
     if (pending) return;
+    if (data !== null && typeof data === "object" && data.launch === "required") {
+      if (launched) return fail("This prototype did not open. Open it in a new tab.");
+      settle();
+      return launch();
+    }
     const name = data && typeof data.continuation === "string" ? "continuation"
       : data && typeof data.resume === "string" ? "resume" : null;
     if (!name || data[name].length > ${maximumResumeTokenLength} || !/^[A-Za-z0-9_.-]+$/.test(data[name])) return;
     settle();
     pending = true;
     try {
-      const response = await fetch(${JSON.stringify(grantPath)}, {
+      const response = await fetch(${scriptValue(grantPath)}, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ [name]: data[name] }),
@@ -123,7 +166,7 @@ export function renderInlineLaunch(
       pending = false;
     }
   });
-  expectReply();
-  begin.submit();
+  // Reuse this browser's reader session for the Build when it still has one.
+  frame.src = ${scriptValue(`${readerOrigin}${address.mount}${directPage.slice(1)}`)};
 </script>`)
 }

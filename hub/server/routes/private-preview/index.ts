@@ -36,6 +36,7 @@ const resumeForm = z.strictObject({
 })
 const returnForm = z.union([continuationForm, resumeForm])
 const launchForm = z.strictObject({ start: z.literal("one-click"), buildId: z.uuid() })
+const intentForm = z.strictObject({ start: z.literal("inline") })
 const formParser = express.urlencoded({
   extended: false,
   limit: "16kb",
@@ -219,7 +220,8 @@ export function mountPrivatePreview(
   )
 
   if (settings.inline) {
-    // Only the Build page may frame this shell, and only by requesting it from Hub itself.
+    // Only the Build page may frame this shell, and only by requesting it from Hub itself. The shell
+    // first reuses the reader's session for the Build and asks for a launch only when it cannot.
     router.get("/inline/:repositoryId/:runId/:buildId", async (request, response) => {
       const address = launchAddress(request)
       const buildId = inlineBuildId(request)
@@ -233,22 +235,47 @@ export function mountPrivatePreview(
         return response.sendStatus(404)
       if (!session) return renderInlineFailure(response, settings.hubOrigin, 401)
       try {
-        const sessionDigest = hashAuthenticationValue(session)
-        const status = await authority.launch(sessionDigest, address, buildId)
-        if (status !== "allowed")
-          return renderInlineFailure(response, settings.hubOrigin, status === "denied" ? 404 : 409)
-        return renderInlineLaunch(
-          response,
-          settings,
+        const located = await authority.locateInline(
+          hashAuthenticationValue(session),
           address,
-          `${address.inline}/${buildId}/grant`,
-          proof.start(address, buildId, sessionDigest, await authority.launchDeadline()),
-          inlinePage(request, address),
+          buildId,
         )
+        if (!located) return renderInlineFailure(response, settings.hubOrigin, 404)
+        const page = inlinePage(request, address)
+        return renderInlineLaunch(response, settings, address, {
+          intentPath: `${address.inline}/${buildId}/intent`,
+          grantPath: `${address.inline}/${buildId}/grant`,
+          directPage: page ?? located.startPage,
+          page,
+        })
       } catch {
         return renderInlineFailure(response, settings.hubOrigin, 503)
       }
     })
+
+    router.post(
+      "/inline/:repositoryId/:runId/:buildId/intent",
+      requireFormFrom(settings.hubOrigin, "same-origin"),
+      formParser,
+      async (request, response) => {
+        const address = launchAddress(request)
+        const buildId = inlineBuildId(request)
+        if (!address || !buildId || !intentForm.safeParse(request.body).success)
+          return response.sendStatus(404)
+        const session = readCookie(request, secureHubSessionCookieName)
+        if (!session) return response.sendStatus(401)
+        try {
+          const sessionDigest = hashAuthenticationValue(session)
+          const status = await authority.launch(sessionDigest, address, buildId)
+          if (status !== "allowed") return response.sendStatus(status === "denied" ? 404 : 409)
+          return response.json({
+            intent: proof.start(address, buildId, sessionDigest, await authority.launchDeadline()),
+          })
+        } catch {
+          return response.sendStatus(503)
+        }
+      },
+    )
 
     router.post(
       "/inline/:repositoryId/:runId/:buildId/grant",

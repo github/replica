@@ -355,12 +355,24 @@ export function createPrivatePreviewReader({
         resume: state.token,
       })
     }
+    // The Hub launch shell first opens the Build directly. When this browser has no usable session
+    // for it, ask the shell to run a full launch instead of returning an empty frame.
+    function relaunch() {
+      if (
+        !inFrame ||
+        request.method !== "GET" ||
+        request.get("sec-fetch-site") !== "same-site" ||
+        request.get("sec-fetch-mode") !== "navigate"
+      )
+        return null
+      return sendPrivatePreviewMessage(response, settings.hubOrigin, "launch", "required")
+    }
     const access =
       browser &&
       readSignedCookie(request, accessCookie(address), (value) =>
         proof.openAccess(value, address, browser),
       )
-    if (!access) return renew() ?? response.sendStatus(404)
+    if (!access) return renew() ?? relaunch() ?? response.sendStatus(404)
     let relative: string
     try {
       relative = decodeURIComponent(relativePath)
@@ -376,8 +388,8 @@ export function createPrivatePreviewReader({
     try {
       const file = await authorizeFile(access, address, path, allowEntryPointFallback)
       if (response.destroyed) return
-      if (file === "session-ended") return renew() ?? response.sendStatus(404)
-      if (!file) return response.sendStatus(404)
+      if (file === "session-ended") return renew() ?? relaunch() ?? response.sendStatus(404)
+      if (!file) return relaunch() ?? response.sendStatus(404)
       if (
         !previewStorageKeyPattern.test(file.storageKey) ||
         !Number.isSafeInteger(file.byteLength) ||

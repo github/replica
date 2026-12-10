@@ -383,6 +383,15 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
     async launchDeadline() {
       return new Date((await access.clock()).getTime() + grantLifetime)
     },
+    async locateInline(sessionDigest, address, buildId) {
+      const viewer = await restoreSession(sessionDigest)
+      if (!viewer) return null
+      const target = await findTarget(address)
+      if (target?.buildId !== buildId || !(await isRepositoryVisible(viewer, target.repositoryId)))
+        return null
+      const startPage = normalizeStartPage(target.startPage)
+      return startPage ? { startPage } : null
+    },
     async launch(sessionDigest, address, buildId) {
       return (
         granted(

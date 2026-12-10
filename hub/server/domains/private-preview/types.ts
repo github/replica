@@ -37,6 +37,12 @@ export interface PrivatePreviewIntent {
 
 export interface PrivatePreviewAuthority {
   launchDeadline(): Promise<Date>
+  // Checks the session, exact Build and scope without GitHub, so a reader session can be reused.
+  locateInline(
+    session: string,
+    address: PrivatePreviewAddress,
+    buildId: string,
+  ): Promise<{ startPage: string } | null>
   launch(
     session: string,
     address: PrivatePreviewAddress,

@@ -49,6 +49,13 @@ function navigationHeaders(...cookies: string[]) {
   }
 }
 
+// A navigation the Hub launch shell starts in its reader frame, including the exchange's redirect.
+const shellNavigationHeaders = {
+  "sec-fetch-dest": "iframe",
+  "sec-fetch-mode": "navigate",
+  "sec-fetch-site": "same-site",
+}
+
 function formValue(body: string, action: string, field: string) {
   expect(body).toContain(`<form method="post" action="${action}">`)
   return body.match(new RegExp(`name="${field}" value="([^"]+)"`))?.[1]
@@ -434,6 +441,67 @@ describe("createPrivatePreviewReader()", () => {
     expect(topLevel.headers["x-frame-options"]).toBe("DENY")
     expect(topLevel.headers["content-security-policy"]).toContain("frame-ancestors 'none'")
   })
+
+  it("serves the Build's page to the launch shell's direct navigation with a valid reader session", async () => {
+    const { request, signIn, authorizeFile, readArtifact } = await startReader("/", true)
+    const { cookie, browser } = await signIn()
+    const html = Buffer.from("<!doctype html><title>Synthetic preview</title>")
+    authorizeFile.mockResolvedValue({
+      path: "dist/checkout/index.html",
+      storageKey: "synthetic-html",
+      byteLength: html.length,
+    })
+    readArtifact.mockResolvedValue({ status: "ok", bytes: html })
+
+    const page = await request(`${address.mount}checkout/`, {
+      headers: { cookie: pairs(cookie, browser), ...shellNavigationHeaders },
+    })
+
+    expect(page.status).toBe(200)
+    expect(page.body).toContain("<title>Synthetic preview</title>")
+    expect(page.body).not.toContain('"launch"')
+    expect(authorizeFile).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      address,
+      "dist/checkout/index.html",
+      true,
+    )
+  })
+
+  it.each([
+    { reason: "has no reader session", access: false, authorized: undefined },
+    { reason: "has a reader session whose Hub session ended", authorized: "session-ended" },
+    // Hub withholds the page when the run now has another Build or the repository is hidden.
+    { reason: "is withheld by Hub", authorized: null },
+  ] as const)(
+    "asks the launch shell for a full launch when its direct navigation $reason",
+    async ({ access = true, authorized }) => {
+      const { request, signIn, authorizeFile, readArtifact } = await startReader("/", true)
+      const { cookie, marker, browser } = await signIn()
+      if (authorized !== undefined) authorizeFile.mockResolvedValueOnce(authorized)
+
+      const response = await request(`${address.mount}checkout`, {
+        headers: {
+          cookie: access ? pairs(cookie, marker, browser) : pairs(marker, browser),
+          ...shellNavigationHeaders,
+        },
+      })
+
+      expect(response.status).toBe(200)
+      expect(response.body).not.toContain("<form")
+      expect(response.body).toContain(
+        `parent.postMessage({"launch":"required"}, "${settings.hubOrigin}")`,
+      )
+      expect(response.body).not.toContain(fixtureBytes.toString())
+      expect(response.headers["set-cookie"]).toBeUndefined()
+      expect(response.headers["x-frame-options"]).toBeUndefined()
+      expect(response.headers["content-security-policy"]).toContain(
+        `frame-ancestors ${settings.hubOrigin}`,
+      )
+      expect(authorizeFile).toHaveBeenCalledTimes(access ? 1 : 0)
+      expect(readArtifact).not.toHaveBeenCalled()
+    },
+  )
 
   it("serves the inline review bridge only for inline playback and only to the exact Hub origin", async () => {
     const { request: framedReader } = await startReader("/", true)
@@ -913,6 +981,32 @@ describe("createPrivatePreviewReader()", () => {
     { reason: "a user-initiated frame", site: "none", destination: "iframe", inline: true },
     { reason: "a frame outside inline playback", site: "same-origin", destination: "iframe" },
     {
+      reason: "a same-site top-level navigation during inline playback",
+      site: "same-site",
+      destination: "document",
+      inline: true,
+    },
+    { reason: "a cross-site frame", site: "cross-site", destination: "iframe", inline: true },
+    {
+      reason: "a same-site frame request that is not a navigation",
+      site: "same-site",
+      destination: "iframe",
+      inline: true,
+      mode: "no-cors",
+    },
+    {
+      reason: "a same-site frame HEAD request",
+      site: "same-site",
+      destination: "iframe",
+      inline: true,
+      method: "HEAD",
+    },
+    {
+      reason: "a same-site frame outside inline playback",
+      site: "same-site",
+      destination: "iframe",
+    },
+    {
       reason: "a user-initiated HEAD request",
       site: "none",
       destination: "document",
@@ -926,7 +1020,7 @@ describe("createPrivatePreviewReader()", () => {
     },
   ])(
     "does not renew or show an interstitial for $reason",
-    async ({ site, destination, marker = true, inline = false, method }) => {
+    async ({ site, destination, marker = true, inline = false, method, mode = "navigate" }) => {
       const { request, signIn, authorizeFile } = await startReader("/", inline)
       const { marker: markerCookie, browser } = await signIn()
 
@@ -935,7 +1029,7 @@ describe("createPrivatePreviewReader()", () => {
         headers: {
           ...(marker ? { cookie: pairs(markerCookie, browser) } : {}),
           ...(destination ? { "sec-fetch-dest": destination } : {}),
-          "sec-fetch-mode": "navigate",
+          "sec-fetch-mode": mode,
           ...(site ? { "sec-fetch-site": site } : {}),
         },
       })
