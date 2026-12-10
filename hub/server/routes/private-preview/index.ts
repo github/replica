@@ -48,6 +48,11 @@ const exchangeBody = z.strictObject({
   grant: z.string().regex(previewTokenPattern),
   challengeDigest: z.string().regex(previewDigestPattern),
 })
+const reuseBody = z.strictObject({
+  ...addressShape,
+  access: z.string().regex(previewTokenPattern),
+  state: z.string().max(maximumResumeTokenLength).regex(resumeTokenPattern),
+})
 const fileBody = z.strictObject({
   ...addressShape,
   access: z.string().regex(previewTokenPattern),
@@ -235,17 +240,16 @@ export function mountPrivatePreview(
         return response.sendStatus(404)
       if (!session) return renderInlineFailure(response, settings.hubOrigin, 401)
       try {
-        const located = await authority.locateInline(
-          hashAuthenticationValue(session),
-          address,
-          buildId,
-        )
+        const sessionDigest = hashAuthenticationValue(session)
+        const located = await authority.locateInline(sessionDigest, address, buildId)
         if (!located) return renderInlineFailure(response, settings.hubOrigin, 404)
         const page = inlinePage(request, address)
+        const reuse = proof.startReuse(address, buildId, sessionDigest, page ?? located.startPage)
+        if (!reuse) return renderInlineFailure(response, settings.hubOrigin, 404)
         return renderInlineLaunch(response, settings, address, {
           intentPath: `${address.inline}/${buildId}/intent`,
           grantPath: `${address.inline}/${buildId}/grant`,
-          directPage: page ?? located.startPage,
+          reuse,
           page,
         })
       } catch {
@@ -325,7 +329,7 @@ export function mountPrivatePreview(
     (request, response, next) => {
       if (isReader(request, response)) next()
     },
-    express.json({ limit: "4kb", inflate: false }),
+    express.json({ limit: "16kb", inflate: false }),
   )
   router.post("/reader/exchange", async (request, response) => {
     const parsed = exchangeBody.safeParse(request.body)
@@ -336,6 +340,23 @@ export function mountPrivatePreview(
     try {
       const session = await authority.exchange(grant, address, challengeDigest)
       return session ? response.json(session) : response.sendStatus(404)
+    } catch {
+      return response.sendStatus(503)
+    }
+  })
+  // The inline shell reuses a reader session only when it belongs to the Hub session that asked.
+  router.post("/reader/reuse", async (request, response) => {
+    const parsed = reuseBody.safeParse(request.body)
+    if (!parsed.success) return response.sendStatus(400)
+    const { repositoryId, runId, access, state } = parsed.data
+    const address = privatePreviewAddress(repositoryId, runId)
+    if (!address) return response.sendStatus(400)
+    try {
+      const session = await authority.readerSession(access)
+      const reuse = session && proof.readReuse(state, address, session.sessionDigest)
+      return reuse && reuse.buildId === session.buildId
+        ? response.json({ page: reuse.page })
+        : response.sendStatus(404)
     } catch {
       return response.sendStatus(503)
     }

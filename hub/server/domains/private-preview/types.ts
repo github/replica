@@ -12,6 +12,7 @@ export const resumeTokenPattern = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/
 export const maximumResumeTokenLength = 12_000
 export const readerExchangePath = "/api/private-preview/reader/exchange"
 export const readerAuthorizePath = "/api/private-preview/reader/file"
+export const readerReusePath = "/api/private-preview/reader/reuse"
 
 export const previewTokenPattern = /^[A-Za-z0-9_-]{43}$/
 export const previewDigestPattern = /^[0-9a-f]{64}$/
@@ -59,6 +60,8 @@ export interface PrivatePreviewAuthority {
     address: PrivatePreviewAddress,
     challengeDigest: string,
   ): Promise<{ access: string; startPage: string; buildId: string } | null>
+  // Reads which Hub session and Build a reader session belongs to, without checking access.
+  readerSession(access: string): Promise<{ sessionDigest: string; buildId: string } | null>
   authorizeFile(
     access: string,
     address: PrivatePreviewAddress,

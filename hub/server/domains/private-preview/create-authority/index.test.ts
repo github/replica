@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { describe, expect, it, vi } from "vitest"
 
 import { privatePreviewAddress } from "../../../utils/private-preview-address"
@@ -674,6 +674,26 @@ describe("createPrivatePreviewAuthority()", () => {
       else target.startPage = "/../admin"
 
       await expect(authority.locateInline(sessionDigest, address, buildId)).resolves.toBeNull()
+    })
+  })
+
+  describe("readerSession()", () => {
+    it("reads the Hub session and Build that a reader session belongs to", async () => {
+      const { target, sessionDigest, read, authority } = fixture()
+      const token = randomBytes(32).toString("base64url")
+
+      await expect(authority.readerSession(token)).resolves.toEqual({
+        sessionDigest,
+        buildId: target.buildId,
+      })
+      expect(read).toHaveBeenCalledExactlyOnceWith(
+        createHash("sha256").update(token).digest("hex"),
+        readerOrigin,
+        null,
+      )
+
+      read.mockResolvedValueOnce(null)
+      await expect(authority.readerSession(token)).resolves.toBeNull()
     })
   })
 })

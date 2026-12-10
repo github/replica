@@ -449,6 +449,10 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
       })
       return exchanged ? { access: token, startPage, buildId: handoff.buildId } : null
     },
+    async readerSession(token) {
+      const session = await access.read(hashAuthenticationValue(token), readerOrigin, null)
+      return session && { sessionDigest: session.sessionDigest, buildId: session.buildId }
+    },
     async authorizeFile(token, address, path, allowEntryPointFallback) {
       if (
         normalizeBuildArtifactPath(path) !== path ||

@@ -19,6 +19,7 @@ import {
   maximumResumeTokenLength,
   previewStorageKeyPattern,
   previewTokenPattern,
+  resumeTokenPattern,
   sessionLifetime,
   type PrivatePreviewAuthority,
 } from "../../domains/private-preview/types.ts"
@@ -67,6 +68,13 @@ const contentPolicy = [
 ].join("; ")
 
 interface ReaderOptions extends Pick<PrivatePreviewAuthority, "exchange" | "authorizeFile"> {
+  // Returns the page to open when this reader session belongs to the Hub session that signed state.
+  reuse(
+    this: void,
+    access: string,
+    address: PrivatePreviewAddress,
+    state: string,
+  ): Promise<string | null>
   settings: Pick<PrivatePreviewSettings, "hubOrigin" | "readerOrigin" | "readerSecret" | "inline">
   trustedProxyHops?: number
   readArtifact(
@@ -134,6 +142,7 @@ export function createPrivatePreviewReader({
   settings,
   trustedProxyHops = 0,
   exchange,
+  reuse,
   authorizeFile,
   readArtifact,
 }: ReaderOptions) {
@@ -357,14 +366,16 @@ export function createPrivatePreviewReader({
     }
     // The Hub launch shell first opens the Build directly. When this browser has no usable session
     // for it, ask the shell to run a full launch instead of returning an empty frame.
-    function relaunch() {
-      if (
-        !inFrame ||
-        request.method !== "GET" ||
-        request.get("sec-fetch-site") !== "same-site" ||
-        request.get("sec-fetch-mode") !== "navigate"
+    function relaunchable() {
+      return (
+        inFrame &&
+        request.method === "GET" &&
+        request.get("sec-fetch-site") === "same-site" &&
+        request.get("sec-fetch-mode") === "navigate"
       )
-        return null
+    }
+    function relaunch() {
+      if (!relaunchable()) return null
       return sendPrivatePreviewMessage(response, settings.hubOrigin, "launch", "required")
     }
     const access =
@@ -372,6 +383,30 @@ export function createPrivatePreviewReader({
       readSignedCookie(request, accessCookie(address), (value) =>
         proof.openAccess(value, address, browser),
       )
+    // The inline shell opens here first. Hub confirms the reader session belongs to the Hub session
+    // that signed the state before the frame moves on to the page.
+    if (request.path === address.reuse) {
+      const state = request.query.state
+      if (
+        !relaunchable() ||
+        typeof state !== "string" ||
+        state.length > maximumResumeTokenLength ||
+        !resumeTokenPattern.test(state)
+      )
+        return response.sendStatus(404)
+      if (!access) return relaunch()
+      try {
+        const page = await reuse(access, address, state)
+        if (response.destroyed) return
+        if (!page || normalizeStartPage(page) !== page) return relaunch()
+        return response
+          .status(303)
+          .location(`${address.mount}${page.slice(1)}`)
+          .end()
+      } catch {
+        return relaunch()
+      }
+    }
     if (!access) return renew() ?? relaunch() ?? response.sendStatus(404)
     let relative: string
     try {

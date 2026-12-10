@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { createLaunchProof } from "../../domains/private-preview/create-launch-proof"
+import { maximumResumeTokenLength } from "../../domains/private-preview/types"
 import { privatePreviewAddress } from "../../utils/private-preview-address"
 import { createPrivatePreviewReader } from "."
 
@@ -56,6 +57,10 @@ const shellNavigationHeaders = {
   "sec-fetch-site": "same-site",
 }
 
+function reuseState() {
+  return proof.startReuse(address, buildId, digest("session"), "/checkout?step=2")!
+}
+
 function formValue(body: string, action: string, field: string) {
   expect(body).toContain(`<form method="post" action="${action}">`)
   return body.match(new RegExp(`name="${field}" value="([^"]+)"`))?.[1]
@@ -75,6 +80,7 @@ async function startReader(startPage = "/", inline = false) {
     .fn<ReaderOptions["exchange"]>()
     .mockResolvedValue({ access, startPage, buildId })
   const authorizeFile = vi.fn<ReaderOptions["authorizeFile"]>().mockResolvedValue(asset)
+  const reuse = vi.fn<ReaderOptions["reuse"]>().mockResolvedValue(null)
   const readArtifact = vi
     .fn<ReaderOptions["readArtifact"]>()
     .mockResolvedValue({ status: "ok", bytes: fixtureBytes })
@@ -82,6 +88,7 @@ async function startReader(startPage = "/", inline = false) {
     settings: { ...settings, inline },
     trustedProxyHops: 1,
     exchange,
+    reuse,
     authorizeFile,
     readArtifact,
   })
@@ -169,7 +176,17 @@ async function startReader(startPage = "/", inline = false) {
     return { begun, challenge, continuation, id, grant, exchanged, cookie, marker, browser }
   }
 
-  return { request, begin, exchangeTicket, signIn, access, exchange, authorizeFile, readArtifact }
+  return {
+    request,
+    begin,
+    exchangeTicket,
+    signIn,
+    access,
+    exchange,
+    reuse,
+    authorizeFile,
+    readArtifact,
+  }
 }
 
 describe("createPrivatePreviewReader()", () => {
@@ -500,6 +517,99 @@ describe("createPrivatePreviewReader()", () => {
       )
       expect(authorizeFile).toHaveBeenCalledTimes(access ? 1 : 0)
       expect(readArtifact).not.toHaveBeenCalled()
+    },
+  )
+
+  it("opens the page Hub confirms for a reused reader session, which still authorizes each file", async () => {
+    const { request, signIn, access, reuse, authorizeFile, readArtifact } = await startReader(
+      "/",
+      true,
+    )
+    const { cookie, browser } = await signIn()
+    const state = reuseState()
+    reuse.mockResolvedValue("/checkout?step=2")
+    const headers = { cookie: pairs(cookie, browser), ...shellNavigationHeaders }
+
+    const reused = await request(`${address.reuse}?state=${state}`, { headers })
+
+    expect(reused.status).toBe(303)
+    expect(reused.headers.location).toBe(`${address.mount}checkout?step=2`)
+    expect(reuse).toHaveBeenCalledExactlyOnceWith(access, address, state)
+    expect(authorizeFile).not.toHaveBeenCalled()
+
+    // The redirect keeps the shell's same-site navigation, so a withheld page asks for a launch.
+    authorizeFile.mockResolvedValueOnce(null)
+    const page = await request(reused.headers.location!, { headers })
+    expect(authorizeFile).toHaveBeenCalledExactlyOnceWith(access, address, "dist/checkout", true)
+    expect(page.body).toContain(`parent.postMessage({"launch":"required"}`)
+    expect(readArtifact).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { reason: "is missing", access: false, reply: "/checkout" },
+    { reason: "is not confirmed by Hub", reply: null },
+    { reason: "cannot be checked", reply: new Error("synthetic authority outage") },
+    { reason: "is confirmed for a page outside the mount", reply: "/../admin" },
+  ])(
+    "asks the launch shell for a full launch when the reader session to reuse $reason",
+    async ({ access = true, reply }) => {
+      const { request, signIn, reuse, authorizeFile } = await startReader("/", true)
+      const { cookie, marker, browser } = await signIn()
+      if (reply instanceof Error) reuse.mockRejectedValue(reply)
+      else reuse.mockResolvedValue(reply)
+
+      const response = await request(`${address.reuse}?state=${reuseState()}`, {
+        headers: {
+          cookie: access ? pairs(cookie, marker, browser) : pairs(marker, browser),
+          ...shellNavigationHeaders,
+        },
+      })
+
+      expect(response.status).toBe(200)
+      expect(response.headers.location).toBeUndefined()
+      expect(response.body).toContain(
+        `parent.postMessage({"launch":"required"}, "${settings.hubOrigin}")`,
+      )
+      expect(reuse).toHaveBeenCalledTimes(access ? 1 : 0)
+      expect(authorizeFile).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    { reason: "a prototype's own navigation", headers: { "sec-fetch-site": "same-origin" } },
+    { reason: "a top-level navigation", headers: { "sec-fetch-dest": "document" } },
+    { reason: "a cross-site frame", headers: { "sec-fetch-site": "cross-site" } },
+    {
+      reason: "a frame request that is not a navigation",
+      headers: { "sec-fetch-mode": "no-cors" },
+    },
+    { reason: "a reader without inline playback", inline: false },
+    { reason: "a missing state", state: "" },
+    { reason: "a malformed state", state: "?state=not-a-state" },
+    {
+      reason: "an oversized state",
+      state: `?state=${"A".repeat(maximumResumeTokenLength)}.${"B".repeat(43)}`,
+    },
+  ])(
+    "does not reuse a reader session for $reason",
+    async ({ headers = {}, inline = true, state = `?state=${reuseState()}` }) => {
+      const { request, signIn, reuse, authorizeFile } = await startReader("/", inline)
+      const { cookie, marker, browser } = await signIn()
+      reuse.mockResolvedValue("/checkout")
+
+      const response = await request(`${address.reuse}${state}`, {
+        headers: {
+          cookie: pairs(cookie, marker, browser),
+          ...shellNavigationHeaders,
+          ...headers,
+        },
+      })
+
+      expect(response.status).toBe(404)
+      expect(response.headers.location).toBeUndefined()
+      expect(response.body).not.toContain(settings.hubOrigin)
+      expect(reuse).not.toHaveBeenCalled()
+      expect(authorizeFile).not.toHaveBeenCalled()
     },
   )
 

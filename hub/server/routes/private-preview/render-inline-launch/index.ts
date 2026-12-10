@@ -26,9 +26,9 @@ export function renderInlineLaunch(
   {
     intentPath,
     grantPath,
-    directPage,
+    reuse,
     page,
-  }: { intentPath: string; grantPath: string; directPage: string; page?: string },
+  }: { intentPath: string; grantPath: string; reuse: string; page?: string },
 ) {
   const nonce = randomBytes(18).toString("base64url")
   // The Origin header on each form POST must name Hub without revealing the shell URL.
@@ -63,6 +63,8 @@ export function renderInlineLaunch(
   let launched = false;
   let awaiting = null;
   let grace = null;
+  // Until the reused page answers, a reader error that cannot be framed would leave the frame blank.
+  let reusing = true;
   function settle() {
     clearTimeout(awaiting);
     clearTimeout(grace);
@@ -111,6 +113,8 @@ export function renderInlineLaunch(
     }
   }
   frame.addEventListener("load", () => {
+    if (reusing && !grace)
+      grace = setTimeout(() => fail("This prototype did not open. Open it in a new tab."), ${readerReplyGrace});
     if (awaiting && !grace)
       grace = setTimeout(() => fail("This prototype did not open. Open it in a new tab."), ${readerReplyGrace});
     // Each new reader document must answer a fresh readiness request before Hub trusts it.
@@ -125,12 +129,18 @@ export function renderInlineLaunch(
     if (event.origin !== ${scriptValue(readerOrigin)} || event.source !== frame.contentWindow) return;
     const data = event.data;
     if (bridgeMessage(data)) {
+      // The reused page runs the review bridge, so it opened.
+      if (reusing) {
+        reusing = false;
+        settle();
+      }
       if (parent !== window) parent.postMessage(data, ${scriptValue(hubOrigin)});
       return;
     }
     if (pending) return;
     if (data !== null && typeof data === "object" && data.launch === "required") {
       if (launched) return fail("This prototype did not open. Open it in a new tab.");
+      reusing = false;
       settle();
       return launch();
     }
@@ -166,7 +176,8 @@ export function renderInlineLaunch(
       pending = false;
     }
   });
-  // Reuse this browser's reader session for the Build when it still has one.
-  frame.src = ${scriptValue(`${readerOrigin}${address.mount}${directPage.slice(1)}`)};
+  // Reuse this browser's reader session for the Build when it belongs to this Hub session.
+  awaiting = setTimeout(() => fail("This prototype did not open. Open it in a new tab."), ${readerReplyLimit});
+  frame.src = ${scriptValue(`${readerOrigin}${address.reuse}?state=${encodeURIComponent(reuse)}`)};
 </script>`)
 }

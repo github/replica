@@ -17,6 +17,7 @@ import {
   privatePreviewManifestPath,
   readerAuthorizePath,
   readerExchangePath,
+  readerReusePath,
   type PrivatePreviewAuthority,
 } from "../../domains/private-preview/types"
 import { createSharePreviewSession } from "../../domains/public-sharing/create-share-preview-session"
@@ -80,6 +81,7 @@ async function startHub(preview?: BuildPreviewRouteDependencies, inline = false)
     exchange: vi
       .fn<PrivatePreviewAuthority["exchange"]>()
       .mockResolvedValue({ access, startPage: "/", buildId }),
+    readerSession: vi.fn<PrivatePreviewAuthority["readerSession"]>().mockResolvedValue(null),
     authorizeFile: vi.fn<PrivatePreviewAuthority["authorizeFile"]>(),
   }
   const hasCurrentHubSession = vi.fn<(digest: string) => Promise<boolean>>().mockResolvedValue(true)
@@ -608,6 +610,78 @@ describe("private preview Hub routes", () => {
   })
 })
 
+describe("private preview reader reuse", () => {
+  async function startReuse(page = "/checkout?step=2") {
+    const hub = await startHub(undefined, true)
+    const sessionDigest = digest(randomBytes(32).toString("base64url"))
+    const state = hub.proof.startReuse(address, hub.buildId, sessionDigest, page)!
+    hub.authority.readerSession.mockResolvedValue({ sessionDigest, buildId: hub.buildId })
+    const body = JSON.stringify({
+      repositoryId: address.repositoryId,
+      runId: address.runId,
+      access: hub.access,
+      state,
+    })
+    const headers = { "content-type": "application/json" }
+    function reuse(credential = true) {
+      return hub.request(
+        readerReusePath,
+        credential ? { ...headers, authorization: `Bearer ${hub.readerSecret}` } : headers,
+        body,
+      )
+    }
+    return { ...hub, sessionDigest, body, reuse }
+  }
+
+  it("returns the signed page only to the reader for the Hub session and Build that signed it", async () => {
+    const { reuse, authority, access } = await startReuse()
+
+    const noCredential = await reuse(false)
+    expect(noCredential.status).toBe(404)
+    expect(authority.readerSession).not.toHaveBeenCalled()
+
+    const reused = await reuse()
+    expect(reused.status).toBe(200)
+    expect(JSON.parse(reused.body)).toEqual({ page: "/checkout?step=2" })
+    expect(authority.readerSession).toHaveBeenCalledExactlyOnceWith(access)
+  })
+
+  it.each([
+    { reason: "belongs to another Hub session, as after switching accounts", status: 404 },
+    { reason: "is for another Build", status: 404 },
+    { reason: "is unknown", status: 404 },
+    { reason: "was checked after its state expired", status: 404 },
+    { reason: "cannot be read", status: 503 },
+  ] as const)("does not reuse a reader session that $reason", async ({ reason, status }) => {
+    const { reuse, authority, sessionDigest, buildId } = await startReuse()
+    if (reason === "belongs to another Hub session, as after switching accounts")
+      authority.readerSession.mockResolvedValue({ sessionDigest: digest("other"), buildId })
+    else if (reason === "is for another Build")
+      authority.readerSession.mockResolvedValue({ sessionDigest, buildId: randomUUID() })
+    else if (reason === "is unknown") authority.readerSession.mockResolvedValue(null)
+    else if (reason === "cannot be read")
+      authority.readerSession.mockRejectedValue(new Error("outage"))
+    else vi.spyOn(Date, "now").mockReturnValue(Date.now() + 30_000)
+
+    const refused = await reuse()
+
+    expect(refused.status).toBe(status)
+    expect(refused.body).not.toContain("checkout")
+  })
+
+  it("accepts the state of a deep link at the start page size limit", async () => {
+    // JSON escapes each quote, so this 2,048-byte route signs the longest state.
+    const page = `/${'"'.repeat(2047)}`
+    const { reuse, body } = await startReuse(page)
+    expect(body.length).toBeGreaterThan(4096)
+
+    const reused = await reuse()
+
+    expect(reused.status).toBe(200)
+    expect(JSON.parse(reused.body)).toEqual({ page })
+  })
+})
+
 describe("inline private preview Hub routes", () => {
   const frameHeaders = { "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin" }
 
@@ -753,20 +827,29 @@ describe("inline private preview Hub routes", () => {
     { query: "?route=%2F..%2Fadmin&route_kind=logical", page: "" },
     { query: "", page: "" },
   ])(
-    "opens the shell at a deep-linked route inside the mount, or else the start page ($query)",
+    "reuses the reader session for this Hub session at a deep-linked route inside the mount, or else the start page ($query)",
     async ({ query, page }) => {
-      const { request, buildId } = await startHub(undefined, true)
+      const { request, buildId, proof } = await startHub(undefined, true)
+      const session = randomBytes(32).toString("base64url")
 
       const shell = await request(`${inlinePath(buildId)}${query}`, {
         ...frameHeaders,
-        cookie: `__Host-hub_session=${randomBytes(32).toString("base64url")}`,
+        cookie: `__Host-hub_session=${session}`,
       })
 
       expect(shell.status).toBe(200)
       expect(shell.body).toContain(`let page = ${JSON.stringify(page)};`)
+      const reuse = shell.body.match(
+        new RegExp(`frame\\.src = "${readerOrigin}${address.reuse}\\?state=([^"]+)";`),
+      )?.[1]
+      expect(reuse).toBeTruthy()
+      const state = decodeURIComponent(reuse!)
       // The fixture's start page is /welcome.
-      const direct = `${readerOrigin}${address.mount}${(page || "/welcome").slice(1)}`
-      expect(shell.body).toContain(`frame.src = ${JSON.stringify(direct)};`)
+      expect(proof.readReuse(state, address, digest(session))).toEqual({
+        buildId,
+        page: page || "/welcome",
+      })
+      expect(proof.readReuse(state, address, digest("another Hub session"))).toBeNull()
     },
   )
 
