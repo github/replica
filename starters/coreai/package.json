@@ -43,7 +43,7 @@
     "bippy": "^0.6.1",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^16.5.0",
+    "globals": "^17.15.0",
     "jsdom": "^26.1.0",
     "prettier": "3.10.1",
     "react-grab": "^0.2.0",
