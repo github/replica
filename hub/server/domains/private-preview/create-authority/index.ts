@@ -97,11 +97,11 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
       pending: boolean
     }
   >()
-  // File requests still running, so a denial or lost scope seen elsewhere also cancels them.
+  // Work still relying on a repository check, so a denial or lost scope seen elsewhere cancels it.
   const activeFileRequests = new Set<ActiveFileRequest>()
   // A page load sends many files with one reader access token. They share the check before their
   // file lookups and batch the check after them, instead of each restoring the Hub session twice.
-  const fileAccessChecks = new Map<string, ReturnType<typeof checkFileAccess>>()
+  const fileAccessChecks = new Map<string, SharedFileAccessCheck>()
   const fileRechecks = new Map<string, NextRun<boolean | typeof signedOut>>()
 
   // A failed check forgets only that repository, so it cannot deny another repository's load.
@@ -161,6 +161,7 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
     viewer: CurrentViewer,
     address: PrivatePreviewAddress,
     target: PrivatePreviewTarget,
+    checkedAt: number,
   ) {
     const key = permissionKey(sessionDigest, viewer, address, target)
     if (filePermissions.get(key)?.pending) return
@@ -170,7 +171,8 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
       sessionDigest,
       githubRepositoryId: address.repositoryId,
       allowed: Promise.resolve(true),
-      expiresAt: performance.now() + filePermissionLifetime,
+      // The lifetime starts when the check started, so a slow GitHub reply cannot extend it.
+      expiresAt: checkedAt + filePermissionLifetime,
       pending: false,
     })
   }
@@ -261,63 +263,106 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
       return null
     }
     const result = await read(target)
-    if (!(await checkRepositoryAccess(viewer, target, address))) {
+    // Track the check so a denial seen elsewhere while it runs stops this result from being reused.
+    const check = { sessionDigest, githubRepositoryId: address.repositoryId, revoked: false }
+    const checkedAt = performance.now()
+    activeFileRequests.add(check)
+    let allowed: boolean
+    try {
+      allowed = await checkRepositoryAccess(viewer, target, address)
+    } finally {
+      activeFileRequests.delete(check)
+    }
+    if (!allowed) {
       forgetFilePermissions(sessionDigest, address)
       return null
     }
-    rememberFilePermission(sessionDigest, viewer, address, target)
+    if (!check.revoked) rememberFilePermission(sessionDigest, viewer, address, target, checkedAt)
     const current = await stillLocallyAuthorized(sessionDigest, viewer, address, target)
     return current === true ? result : current === signedOut ? signedOut : null
   }
 
+  type SharedFileAccessCheck = {
+    result: ReturnType<typeof checkFileAccess>
+    sessionDigest: string | null
+    // Marked like a request when a denial is seen, so later requests start a fresh check instead.
+    tracking: ActiveFileRequest
+    // Requests that joined before the reader session was read; they are tracked once it is known.
+    untracked: ActiveFileRequest[]
+  }
+
+  function trackFileRequest(request: ActiveFileRequest, sessionDigest: string) {
+    request.sessionDigest = sessionDigest
+    activeFileRequests.add(request)
+  }
+
   // Checks the reader session, Hub session, exact Build, scope and repository permission once.
-  async function checkFileAccess(tokenDigest: string, address: PrivatePreviewAddress) {
+  async function checkFileAccess(
+    tokenDigest: string,
+    address: PrivatePreviewAddress,
+    sessionRead: (sessionDigest: string) => void,
+  ) {
     const started = performance.now()
     // An ended reader or Hub session lets the reader renew a prototype navigation through Hub.
     const session = await access.read(tokenDigest, readerOrigin, null)
     if (!session) return "session-ended"
     const { sessionDigest } = session
-    const activity = { sessionDigest, githubRepositoryId: address.repositoryId, revoked: false }
-    activeFileRequests.add(activity)
-    try {
-      const viewer = await restoreSession(sessionDigest)
-      if (!viewer) {
-        forgetFilePermissions(sessionDigest)
-        return "session-ended"
-      }
-      const target = await findTarget(address)
-      if (
-        !target ||
-        target.buildId !== session.buildId ||
-        !(await isRepositoryVisible(viewer, target.repositoryId))
-      ) {
-        forgetFilePermissions(sessionDigest, address)
-        return null
-      }
-      if (!(await filePermission(sessionDigest, viewer, address, target))) return null
-      return {
-        sessionDigest,
-        viewer,
-        target,
-        activity,
-        // Advance the lookup's database time locally rather than querying the clock again.
-        deadline: started + session.expiresAt.getTime() - session.now.getTime(),
-      }
-    } finally {
-      activeFileRequests.delete(activity)
+    sessionRead(sessionDigest)
+    const viewer = await restoreSession(sessionDigest)
+    if (!viewer) {
+      forgetFilePermissions(sessionDigest)
+      return "session-ended"
+    }
+    const target = await findTarget(address)
+    if (
+      !target ||
+      target.buildId !== session.buildId ||
+      !(await isRepositoryVisible(viewer, target.repositoryId))
+    ) {
+      forgetFilePermissions(sessionDigest, address)
+      return null
+    }
+    if (!(await filePermission(sessionDigest, viewer, address, target))) return null
+    return {
+      sessionDigest,
+      viewer,
+      target,
+      // Advance the lookup's database time locally rather than querying the clock again.
+      deadline: started + session.expiresAt.getTime() - session.now.getTime(),
     }
   }
 
-  function sharedFileAccessCheck(token: string, address: PrivatePreviewAddress) {
+  // Each request is tracked from the moment its reader session is known until it returns, so a
+  // denial seen anywhere in between withholds its file.
+  function sharedFileAccessCheck(
+    token: string,
+    address: PrivatePreviewAddress,
+    request: ActiveFileRequest,
+  ) {
     const tokenDigest = hashAuthenticationValue(token)
     const key = JSON.stringify([tokenDigest, address.repositoryId, address.runId])
-    const shared = fileAccessChecks.get(key)
-    if (shared) return shared
-    const check = checkFileAccess(tokenDigest, address).finally(() => {
-      if (fileAccessChecks.get(key) === check) fileAccessChecks.delete(key)
-    })
-    fileAccessChecks.set(key, check)
-    return check
+    let shared = fileAccessChecks.get(key)
+    if (!shared || shared.tracking.revoked) {
+      const created: SharedFileAccessCheck = {
+        result: checkFileAccess(tokenDigest, address, (sessionDigest) => {
+          created.sessionDigest = sessionDigest
+          trackFileRequest(created.tracking, sessionDigest)
+          for (const waiting of created.untracked) trackFileRequest(waiting, sessionDigest)
+          created.untracked = []
+        }).finally(() => {
+          activeFileRequests.delete(created.tracking)
+          if (fileAccessChecks.get(key) === created) fileAccessChecks.delete(key)
+        }),
+        sessionDigest: null,
+        tracking: { sessionDigest: "", githubRepositoryId: address.repositoryId, revoked: false },
+        untracked: [],
+      }
+      fileAccessChecks.set(key, created)
+      shared = created
+    }
+    if (shared.sessionDigest) trackFileRequest(request, shared.sessionDigest)
+    else shared.untracked.push(request)
+    return shared.result
   }
 
   async function isCompatible(target: PrivatePreviewTarget, address: PrivatePreviewAddress) {
@@ -402,14 +447,16 @@ export function createPrivatePreviewAuthority<CurrentViewer extends Viewer>({
         path === privatePreviewManifestPath
       )
         return null
-      const checked = await sharedFileAccessCheck(token, address)
-      if (!checked || checked === "session-ended") return checked
-      const { sessionDigest, viewer, target, deadline, activity } = checked
-      // A denial or lost scope seen while the shared check ran cancels every request that used it.
-      if (activity.revoked) return null
-      const request = { sessionDigest, githubRepositoryId: address.repositoryId, revoked: false }
-      activeFileRequests.add(request)
+      const request = {
+        sessionDigest: "",
+        githubRepositoryId: address.repositoryId,
+        revoked: false,
+      }
       try {
+        const checked = await sharedFileAccessCheck(token, address, request)
+        if (!checked || checked === "session-ended") return checked
+        const { sessionDigest, viewer, target, deadline } = checked
+        if (request.revoked) return null
         let selectedPath = path
         let artifact = await findDistFile(target.buildId, selectedPath)
         if (!artifact && allowEntryPointFallback && path !== "dist/index.html") {

@@ -79,10 +79,12 @@ function fixture() {
 
 function deferred<Value = boolean>() {
   let resolve!: (value: Value) => void
-  const promise = new Promise<Value>((settle) => {
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<Value>((settle, fail) => {
     resolve = settle
+    reject = fail
   })
-  return { promise, resolve }
+  return { promise, resolve, reject }
 }
 
 describe("createPrivatePreviewAuthority()", () => {
@@ -144,6 +146,62 @@ describe("createPrivatePreviewAuthority()", () => {
       await expect(Promise.all(requests)).resolves.toEqual([allowedFile, "session-ended"])
     })
 
+    it("starts the next recheck for waiting requests after the running recheck fails", async () => {
+      const { viewer, restoreSession, requestFile } = fixture()
+      const token = randomBytes(32).toString("base64url")
+      const recheck = deferred<Viewer>()
+      const unavailable = new Error("Synthetic database outage")
+      restoreSession.mockResolvedValueOnce(viewer).mockReturnValueOnce(recheck.promise)
+
+      const requests = Array.from({ length: 3 }, () => requestFile(address, token))
+      await vi.waitFor(() => expect(restoreSession).toHaveBeenCalledTimes(2))
+      await new Promise((settle) => setImmediate(settle))
+      recheck.reject(unavailable)
+
+      await expect(Promise.allSettled(requests)).resolves.toEqual([
+        { status: "rejected", reason: unavailable },
+        { status: "fulfilled", value: allowedFile },
+        { status: "fulfilled", value: allowedFile },
+      ])
+      await expect(requestFile(address, token)).resolves.toEqual(allowedFile)
+    })
+
+    it("checks again for an access token after its shared check fails", async () => {
+      const { restoreSession, read, requestFile } = fixture()
+      const token = randomBytes(32).toString("base64url")
+      const unavailable = new Error("Synthetic database outage")
+      restoreSession.mockRejectedValueOnce(unavailable)
+
+      const requests = Array.from({ length: 3 }, () => requestFile(address, token))
+
+      await expect(Promise.allSettled(requests)).resolves.toEqual(
+        requests.map(() => ({ status: "rejected", reason: unavailable })),
+      )
+      await expect(requestFile(address, token)).resolves.toEqual(allowedFile)
+      expect(read).toHaveBeenCalledTimes(2)
+    })
+
+    it("ends every request sharing an access token whose reader session expires while its file is looked up", async () => {
+      vi.useFakeTimers({ toFake: ["performance"] })
+      const { target, sessionDigest, read, findDistFile, requestFile } = fixture()
+      const token = randomBytes(32).toString("base64url")
+      const now = new Date()
+      read.mockResolvedValue({
+        ...readerSession(sessionDigest, target.buildId),
+        now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      })
+      const lookup = deferred<typeof file>()
+      findDistFile.mockReturnValue(lookup.promise)
+
+      const requests = Array.from({ length: 3 }, () => requestFile(address, token))
+      await vi.waitFor(() => expect(findDistFile).toHaveBeenCalledTimes(3))
+      vi.advanceTimersByTime(60_000)
+      lookup.resolve(file)
+
+      await expect(Promise.all(requests)).resolves.toEqual(requests.map(() => "session-ended"))
+    })
+
     it("reuses the repository check passed by an exchange for that Hub session's file requests", async () => {
       const { target, hasCurrentRepositoryAccess, read, authority, requestFile } = fixture()
 
@@ -154,6 +212,45 @@ describe("createPrivatePreviewAuthority()", () => {
 
       read.mockResolvedValueOnce(readerSession(randomBytes(32).toString("hex"), target.buildId))
       await expect(requestFile()).resolves.toEqual(allowedFile)
+      expect(hasCurrentRepositoryAccess).toHaveBeenCalledTimes(2)
+    })
+
+    it("does not reuse an exchange's repository check when a file request sees GitHub deny access while it runs", async () => {
+      const { hasCurrentRepositoryAccess, authority, requestFile } = fixture()
+      const check = deferred()
+      hasCurrentRepositoryAccess.mockReturnValueOnce(check.promise).mockResolvedValueOnce(false)
+
+      const exchanging = authority.exchange("synthetic-grant", address, "synthetic-challenge")
+      await vi.waitFor(() => expect(hasCurrentRepositoryAccess).toHaveBeenCalledOnce())
+      await expect(requestFile()).resolves.toBeNull()
+      check.resolve(true)
+      await exchanging
+
+      await expect(requestFile()).resolves.toEqual(allowedFile)
+      expect(hasCurrentRepositoryAccess).toHaveBeenCalledTimes(3)
+    })
+
+    it("reuses an exchange's repository check for five minutes from when the check started", async () => {
+      vi.useFakeTimers({ toFake: ["performance"] })
+      const { hasCurrentRepositoryAccess, authority, requestFile } = fixture()
+      const check = deferred()
+      let checkStarted = 0
+      hasCurrentRepositoryAccess.mockImplementationOnce(() => {
+        checkStarted = performance.now()
+        return check.promise
+      })
+
+      const exchanging = authority.exchange("synthetic-grant", address, "synthetic-challenge")
+      await vi.waitFor(() => expect(hasCurrentRepositoryAccess).toHaveBeenCalledOnce())
+      vi.advanceTimersByTime(2 * 60_000)
+      check.resolve(true)
+      const exchanged = await exchanging
+      vi.advanceTimersByTime(checkStarted + 5 * 60_000 - 1 - performance.now())
+      await expect(requestFile(address, exchanged!.access)).resolves.toEqual(allowedFile)
+      expect(hasCurrentRepositoryAccess).toHaveBeenCalledOnce()
+
+      vi.advanceTimersByTime(1)
+      await expect(requestFile(address, exchanged!.access)).resolves.toEqual(allowedFile)
       expect(hasCurrentRepositoryAccess).toHaveBeenCalledTimes(2)
     })
 
@@ -329,6 +426,75 @@ describe("createPrivatePreviewAuthority()", () => {
       lookup.resolve(file)
 
       await expect(waiting).resolves.toBeNull()
+    })
+
+    it("withholds the files of requests sharing an allowed check whenever a launch sees GitHub deny access before they finish", async () => {
+      const outcomes = []
+      // Lands the denial at each point from the shared check passing to the requests' file lookups.
+      for (let delay = 0; delay <= 12; delay += 1) {
+        const {
+          target,
+          sessionDigest,
+          hasCurrentRepositoryAccess,
+          findDistFile,
+          authority,
+          requestFile,
+        } = fixture()
+        const token = randomBytes(32).toString("base64url")
+        const shared = deferred()
+        const launchCheck = deferred()
+        const lookup = deferred<typeof file>()
+        hasCurrentRepositoryAccess
+          .mockReturnValueOnce(shared.promise)
+          .mockReturnValueOnce(launchCheck.promise)
+        findDistFile.mockImplementation((_, requested) =>
+          requested === path ? lookup.promise : Promise.resolve(null),
+        )
+
+        const first = requestFile(address, token)
+        await vi.waitFor(() => expect(hasCurrentRepositoryAccess).toHaveBeenCalledOnce())
+        const joined = requestFile(address, token)
+        const launching = authority.launch(sessionDigest, address, target.buildId)
+        await vi.waitFor(() => expect(hasCurrentRepositoryAccess).toHaveBeenCalledTimes(2))
+        shared.resolve(true)
+        for (let tick = 0; tick < delay; tick += 1) await Promise.resolve()
+        launchCheck.resolve(false)
+        await expect(launching).resolves.toBe("denied")
+        lookup.resolve(file)
+
+        outcomes.push({ delay, files: await Promise.all([first, joined]) })
+      }
+
+      expect(outcomes).toEqual(outcomes.map(({ delay }) => ({ delay, files: [null, null] })))
+    })
+
+    it("checks GitHub again for an access token whose shared check is still waiting when a launch sees GitHub deny access", async () => {
+      const {
+        target,
+        sessionDigest,
+        hasCurrentRepositoryAccess,
+        findDistFile,
+        authority,
+        requestFile,
+      } = fixture()
+      const token = randomBytes(32).toString("base64url")
+      const check = deferred()
+      hasCurrentRepositoryAccess
+        .mockReturnValueOnce(check.promise)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false)
+      findDistFile.mockImplementation((_, requested) =>
+        Promise.resolve(requested === path ? file : null),
+      )
+
+      const waiting = requestFile(address, token)
+      await vi.waitFor(() => expect(hasCurrentRepositoryAccess).toHaveBeenCalledOnce())
+      await expect(authority.launch(sessionDigest, address, target.buildId)).resolves.toBe("denied")
+      const later = requestFile(address, token)
+      check.resolve(true)
+
+      await expect(Promise.all([waiting, later])).resolves.toEqual([null, null])
+      expect(hasCurrentRepositoryAccess).toHaveBeenCalledTimes(3)
     })
 
     it("withholds a file whose allowed check was in use when its renewal is denied", async () => {
