@@ -11,6 +11,7 @@ export function isSignInReturnPath(value: unknown): value is string {
     !value.startsWith("/") ||
     value.startsWith("//") ||
     /[\s\\#]/.test(value) ||
+    // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Check individual ASCII controls; grapheme segmentation is unnecessary.
     [...value].some((character) => character < " " || character === "\u007f") ||
     serverOwnedPath.test(value)
   ) {

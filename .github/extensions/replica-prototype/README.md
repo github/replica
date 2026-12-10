@@ -35,7 +35,7 @@ copilot plugin install replica-prototype@replica
 
 Use `github/replica#main` to select `main` explicitly.
 
-To keep using one release, replace `<approved-release-tag>` with an approved existing tag containing the catalog. Hub has no release workflow:
+To keep using one release, replace `<approved-release-tag>` with an approved existing tag containing the catalog, such as a `hub-v*` release tag:
 
 ```sh
 copilot plugin marketplace add 'github/replica#<approved-release-tag>'

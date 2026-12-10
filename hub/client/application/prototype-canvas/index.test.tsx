@@ -225,7 +225,7 @@ describe("App()", () => {
     expect(options).toBeDefined()
     if (!options) throw new Error("Diagnosis must send failure evidence.")
     expect(options.method).toBe("POST")
-    expect(options.headers).toMatchObject({ "X-Replica-Canvas-Token": "local" })
+    expect(new Headers(options.headers).get("X-Replica-Canvas-Token")).toBe("local")
     if (typeof options.body !== "string") throw new Error("Diagnosis evidence must be JSON.")
     expect(JSON.parse(options.body)).toEqual({
       status: "invalid-config",

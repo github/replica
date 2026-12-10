@@ -221,7 +221,7 @@ export function createDevServerManager({
       )
       if (entry.child === child) {
         entry.message = failure.message
-        stop(entry).catch((error) => {
+        stop(entry).catch((error: unknown) => {
           entry.message = publicStartupError(error, "Could not clean up the exited dev server.")
         })
       }
@@ -341,7 +341,7 @@ export function createDevServerManager({
                 throw error
               }
             })
-            .catch((error) => {
+            .catch((error: unknown) => {
               entry.message = publicStartupError(error)
               throw error
             })
