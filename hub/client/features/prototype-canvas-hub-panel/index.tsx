@@ -1,5 +1,5 @@
 import { GitBranchIcon, SyncIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react-brand"
+import { Button, FormControl, Heading, Label, Textarea, TextInput } from "@primer/react"
 import {
   useCallback,
   useEffect,
@@ -39,6 +39,7 @@ import type { ReviewCommentMutation } from "@hooks/use-review-comments/types"
 import type { ReviewConversationDraft } from "@hooks/use-review-thread-conversation/types"
 import type { ReviewConversationAction } from "@features/review-thread-conversation/types"
 import { useReviewError } from "@hooks/use-review-error"
+import { useNativeRequired } from "@hooks/use-native-required"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
 import { reviewThreadMatchesFilters } from "@utils/review-thread-matches-filters"
 import { githubLoginPattern } from "@utils/github/constants"
@@ -56,7 +57,6 @@ import type { CanvasConfig, HubStatus } from "@utils/prototype-canvas/types"
 
 import { CanvasReviewOverlays } from "../prototype-review-overlays"
 import { PublishSettings } from "../prototype-publish-settings"
-
 import "./styles.css"
 
 type Props = {
@@ -83,11 +83,9 @@ type Props = {
   selectionDisabled?: boolean
   onInteractionChange?: (blocked: boolean) => void
 }
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
-
 function reviewRoute(value: unknown): ReviewRoute | null {
   if (
     !isRecord(value) ||
@@ -98,7 +96,6 @@ function reviewRoute(value: unknown): ReviewRoute | null {
     return null
   return { pathname: value.pathname, search: value.search, hash: value.hash }
 }
-
 export function PrototypeCanvasHubPanel({
   config,
   frameRef,
@@ -123,7 +120,10 @@ export function PrototypeCanvasHubPanel({
   selectionDisabled = false,
   onInteractionChange,
 }: Props) {
-  const [commentState, setCommentState] = useState<{ identity: string; items: ReviewComment[] }>({
+  const [commentState, setCommentState] = useState<{
+    identity: string
+    items: ReviewComment[]
+  }>({
     identity: "",
     items: [],
   })
@@ -136,7 +136,6 @@ export function PrototypeCanvasHubPanel({
       searchesByQuery: false,
       load: async (_query: string, signal: AbortSignal) => {
         if (!mentionConnected || !mentionHubOrigin) throw new Error(copy.mentionSuggestionsError)
-
         return MENTION_CANDIDATES_SCHEMA.parse(
           await request(
             `/api/hub/mention-candidates?repositoryId=${mentionRepositoryId}&prototypeId=${mentionPrototypeId}`,
@@ -170,6 +169,7 @@ export function PrototypeCanvasHubPanel({
   const [loading, setLoading] = useState(false)
   const [commentsLoadFailed, setCommentsLoadFailed] = useState(false)
   const [hubEditorOpen, setHubEditorOpen] = useState(false)
+  const requiredInputRef = useNativeRequired<HTMLInputElement>(true)
   const [hubOrigin, setHubOrigin] = useState(
     (status?.discovery?.mismatch && status.discovery.origin) || status?.hubOrigin || "",
   )
@@ -187,7 +187,12 @@ export function PrototypeCanvasHubPanel({
       {
         x: number
         y: number
-        rect: { x: number; y: number; width: number; height: number }
+        rect: {
+          x: number
+          y: number
+          width: number
+          height: number
+        }
       }
     >
   >(new Map())
@@ -264,7 +269,6 @@ export function PrototypeCanvasHubPanel({
     }, 0)
     return () => window.clearTimeout(initial)
   }, [hubState])
-
   const commentingRecovery = useCommentingRecovery({
     identity,
     enabled: status?.repositoryAuthorized === true,
@@ -485,7 +489,6 @@ export function PrototypeCanvasHubPanel({
   const anchorKey = JSON.stringify(
     reviewActive ? threads.map(({ root }) => ({ id: root.id, anchor: root.anchor })) : [],
   )
-
   const denyComments = useCallback(
     (message: string = copy.commentAccessDenied) => {
       deniedCommentScopeRef.current = identity
@@ -603,7 +606,6 @@ export function PrototypeCanvasHubPanel({
   useLayoutEffect(() => {
     loadCommentsRef.current = loadComments
   }, [loadComments])
-
   useEffect(() => {
     const initial = window.setTimeout(() => {
       setCommentState({ identity: commentIdentityRef.current, items: [] })
@@ -634,13 +636,11 @@ export function PrototypeCanvasHubPanel({
     }, 0)
     return () => window.clearTimeout(initial)
   }, [identity])
-
   useEffect(() => {
     if (!canLoadComments) return
     const initial = window.setTimeout(() => void loadComments(), 0)
     return () => window.clearTimeout(initial)
   }, [canLoadComments, loadComments])
-
   const liveConnectionId = status?.reviewConnectionId ?? status?.reviewRevision?.connectionId
   useCanvasReviewUpdates({
     enabled: canLoadComments && deniedCommentScope !== identity,
@@ -658,7 +658,6 @@ export function PrototypeCanvasHubPanel({
     refresh: (localOnly) => void loadComments(true, localOnly),
     deny: () => denyComments(),
   })
-
   const sendBridge = useCallback(
     (type: string, payload: Record<string, unknown> = {}) => {
       const frame = frameRef.current
@@ -671,7 +670,6 @@ export function PrototypeCanvasHubPanel({
     },
     [config.prototypeUrl, config.previewUrl, frameRef],
   )
-
   const startSelection = useCallback(async () => {
     if (!bridgeReady || !canCreateComment || selectionUnavailable) return
     onActivate?.()
@@ -734,7 +732,6 @@ export function PrototypeCanvasHubPanel({
     sendBridge,
     status,
   ])
-
   const cancelSelection = useCallback(() => {
     if (!selectionMode) return
     selectionRequestRef.current += 1
@@ -745,12 +742,10 @@ export function PrototypeCanvasHubPanel({
     sendBridge("replica:canvas:clear-selection")
     setSelectionMode(null)
   }, [captureSelectionRevision, selectionMode, sendBridge])
-
   function openThread(thread: ReviewThread) {
     cancelSelection()
     setSelected(thread.root.id)
   }
-
   const toggleCommentSelection = useEffectEvent(() => {
     if (
       !bridgeReady ||
@@ -764,7 +759,6 @@ export function PrototypeCanvasHubPanel({
     else void startSelection()
     return true
   })
-
   const toggleCommentVisibility = useCallback(() => {
     if (
       !canLoadComments ||
@@ -780,7 +774,6 @@ export function PrototypeCanvasHubPanel({
       onActivate?.()
     }
   }, [bridgeReady, canLoadComments, onActivate, reviewActive, selectionBlocked, selectionMode])
-
   const handleCommentsShortcut = useEffectEvent(() => {
     if (
       !canLoadComments ||
@@ -792,7 +785,6 @@ export function PrototypeCanvasHubPanel({
     toggleComments()
     return true
   })
-
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (
@@ -806,7 +798,6 @@ export function PrototypeCanvasHubPanel({
     window.addEventListener("keydown", keydown)
     return () => window.removeEventListener("keydown", keydown)
   }, [])
-
   useEffect(() => {
     if (!bridgeReady) return
     const frame = frameRef.current
@@ -839,7 +830,6 @@ export function PrototypeCanvasHubPanel({
     open,
     selectionUnavailable,
   ])
-
   const clearSelection = useCallback(() => {
     selectionRequestRef.current += 1
     captureSelectionRevision(undefined)
@@ -850,7 +840,6 @@ export function PrototypeCanvasHubPanel({
     setSelectionFailure(null)
     setCreateError("")
   }, [captureSelectionRevision, sendBridge])
-
   const receiveSelection = useEffectEvent((data: Record<string, unknown>) => {
     if (!reviewActive || !selectionMode) return
     if (data.type === "replica:canvas:selected") {
@@ -882,7 +871,6 @@ export function PrototypeCanvasHubPanel({
       cancelSelection()
     }
   })
-
   useEffect(() => {
     const frame = frameRef.current
     if (!frame) {
@@ -891,7 +879,10 @@ export function PrototypeCanvasHubPanel({
       return
     }
     const origin = new URL(config.previewUrl ?? config.prototypeUrl).origin
-    const anchors = JSON.parse(anchorKey) as { id: number; anchor: unknown }[]
+    const anchors = JSON.parse(anchorKey) as {
+      id: number
+      anchor: unknown
+    }[]
     const anchorIds = new Set(anchors.map(({ id }) => id))
     let lastResponse = Date.now()
     let incompatible = false
@@ -981,7 +972,12 @@ export function PrototypeCanvasHubPanel({
           {
             x: number
             y: number
-            rect: { x: number; y: number; width: number; height: number }
+            rect: {
+              x: number
+              y: number
+              width: number
+              height: number
+            }
           }
         >()
         for (const entry of data.results as unknown[]) {
@@ -1037,7 +1033,7 @@ export function PrototypeCanvasHubPanel({
     window.addEventListener("message", receive)
     requestBridgeState()
     const interval = window.setInterval(() => {
-      if (Date.now() - lastResponse >= 20_000) {
+      if (Date.now() - lastResponse >= 20000) {
         setBridgeReady(false)
         setMarkers(new Map())
         setBridgeProblem(incompatible ? copy.commentingIncompatible : copy.commentingMissing)
@@ -1047,7 +1043,7 @@ export function PrototypeCanvasHubPanel({
         origin,
       )
       resolveAnchors()
-    }, 2_000)
+    }, 2000)
     return () => {
       frame.removeEventListener("load", onFrameLoad)
       window.removeEventListener("message", receive)
@@ -1062,18 +1058,19 @@ export function PrototypeCanvasHubPanel({
     onRouteChange,
     sendBridge,
   ])
-
   useEffect(() => {
     if (selectionMode && reviewActive && !pendingSelectionAnchorRef.current)
       sendBridge("replica:canvas:select", { mode: "comment" })
   }, [selectionMode, reviewActive, sendBridge])
-
   async function change(
     path: string,
     method: "POST" | "PATCH" | "DELETE",
     body?: object,
     action?: ReviewCommentMutation,
-    failure?: { action: ReviewConversationAction; commentId: number },
+    failure?: {
+      action: ReviewConversationAction
+      commentId: number
+    },
   ) {
     if (deniedCommentScopeRef.current === identity) return false
     const requestedIdentity = identity
@@ -1160,7 +1157,6 @@ export function PrototypeCanvasHubPanel({
       }
     }
   }
-
   async function createComment(body: string) {
     if (deniedCommentScopeRef.current === identity) {
       setCreateError(copy.commentAccessDenied)
@@ -1242,7 +1238,6 @@ export function PrototypeCanvasHubPanel({
       }
     }
   }
-
   function toggleComments() {
     if (selectionUnavailable) return
     if (commentsOpen && reviewActive) {
@@ -1254,7 +1249,6 @@ export function PrototypeCanvasHubPanel({
     setCommentsOpen(true)
     if (open) onClose()
   }
-
   const branchUrl =
     // Local Hub development repositories have no GitHub page.
     status?.repository && status.branch && status.discovery?.state !== "local"
@@ -1281,10 +1275,9 @@ export function PrototypeCanvasHubPanel({
         <span>{status.branch}</span>
       </span>
     ) : null
-
   const hubOriginControls = (
     <>
-      <Heading as="h3" size="subhead-medium" id="canvas-hub-origin-title">
+      <Heading as="h3" id="canvas-hub-origin-title" variant="small">
         Hub
       </Heading>
       {status && status.state !== "unconfigured" ? (
@@ -1327,21 +1320,20 @@ export function PrototypeCanvasHubPanel({
           }}
         >
           <div className="canvas-hub-origin-field">
-            <label>
-              {copy.hubUrl}
-              <input
+            <FormControl required disabled={savingHub || resettingHub}>
+              <FormControl.Label requiredIndicator={false}>{copy.hubUrl}</FormControl.Label>
+              <TextInput
+                ref={requiredInputRef}
+                block
                 type="url"
-                required
                 value={hubOrigin}
                 placeholder="https://hub.example.com"
-                disabled={savingHub || resettingHub}
                 onChange={(event) => setHubOrigin(event.target.value)}
               />
-            </label>
+            </FormControl>
             <Button
               type="button"
               size="small"
-              variant="subtle"
               className="canvas-icon-button"
               leadingVisual={<SyncIcon size={16} />}
               aria-label={copy.resetHubUrl}
@@ -1364,6 +1356,7 @@ export function PrototypeCanvasHubPanel({
                   .catch((cause: Error) => setError(cause.message))
                   .finally(() => setResettingHub(false))
               }}
+              variant="invisible"
             >
               <span className="visually-hidden">{copy.resetHubUrl}</span>
             </Button>
@@ -1379,9 +1372,9 @@ export function PrototypeCanvasHubPanel({
               <Button
                 type="button"
                 size="small"
-                variant="subtle"
                 disabled={savingHub || resettingHub}
                 onClick={() => setHubEditorOpen(false)}
+                variant="invisible"
               >
                 Cancel
               </Button>
@@ -1391,7 +1384,6 @@ export function PrototypeCanvasHubPanel({
       ) : null}
     </>
   )
-
   return (
     <MentionProvider source={mentionSource}>
       {commentingRecovery.visible ? <CommentingRecovery {...commentingRecovery} /> : null}
@@ -1416,7 +1408,6 @@ export function PrototypeCanvasHubPanel({
                 onStartSelection={() => void startSelection()}
               />
               <ShortcutTooltip
-                ref={commentsButtonRef}
                 text={
                   selectionUnavailable
                     ? reviewCommentsCopy.selectionBlockedLabel
@@ -1426,14 +1417,15 @@ export function PrototypeCanvasHubPanel({
                 type="description"
               >
                 <Button
+                  ref={commentsButtonRef}
                   className="canvas-comments-toggle review-shell__comments-toggle"
-                  variant="secondary"
                   size="small"
                   aria-label={`${reviewCommentsCopy.heading}, ${visibleThreadCount}${hasUnreadVisibleThreads ? `, ${reviewCommentsCopy.unreadLabel}` : ""}`}
                   aria-expanded={commentsOpen && reviewActive}
                   aria-keyshortcuts="Shift+C"
                   disabled={selectionUnavailable}
                   onClick={toggleComments}
+                  variant="default"
                 >
                   <HubCounter>{visibleThreadCount}</HubCounter>
                   {hasUnreadVisibleThreads ? (
@@ -1586,44 +1578,46 @@ export function PrototypeCanvasHubPanel({
                   }}
                 >
                   <div className="canvas-hub-publication__title">
-                    <label className="canvas-hub-publication__name-field">
-                      <span className="visually-hidden">Name</span>
-                      <input
-                        required
+                    <FormControl required className="canvas-hub-publication__name-field">
+                      <FormControl.Label visuallyHidden requiredIndicator={false}>
+                        Name
+                      </FormControl.Label>
+                      <TextInput
+                        ref={requiredInputRef}
+                        block
                         maxLength={255}
                         value={name}
                         onChange={(event) => setName(event.target.value)}
                       />
-                    </label>
-                    <span className="canvas-hub-publication__status">
+                    </FormControl>
+                    <Label className="canvas-hub-publication__status">
                       {prototype.published
                         ? "Published"
                         : prototype.registered
                           ? "Registered"
                           : "Not registered"}
-                    </span>
+                    </Label>
                   </div>
                   {branchControl}
-                  <label className="canvas-hub-publication__description-field">
-                    <span className="visually-hidden">Description</span>
-                    <textarea
+                  <FormControl className="canvas-hub-publication__description-field">
+                    <FormControl.Label visuallyHidden>Description</FormControl.Label>
+                    <Textarea
+                      block
                       value={description}
                       placeholder="Add a description"
                       onChange={(event) => setDescription(event.target.value)}
                     />
-                  </label>
-                  <label className="canvas-hub-publication__start-page-field">
-                    {copy.startPage}
-                    <input
+                  </FormControl>
+                  <FormControl className="canvas-hub-publication__start-page-field">
+                    <FormControl.Label>{copy.startPage}</FormControl.Label>
+                    <TextInput
+                      block
                       value={startPage}
                       placeholder="/"
-                      aria-describedby="canvas-start-page-hint"
                       onChange={(event) => setStartPage(event.target.value)}
                     />
-                  </label>
-                  <p id="canvas-start-page-hint" className="canvas-hub-publication__hint">
-                    {copy.startPageHint}
-                  </p>
+                    <FormControl.Caption>{copy.startPageHint}</FormControl.Caption>
+                  </FormControl>
                   <div className="canvas-hub-form-actions">
                     <Button type="submit" size="small">
                       Save metadata
@@ -1631,8 +1625,8 @@ export function PrototypeCanvasHubPanel({
                     <Button
                       type="button"
                       size="small"
-                      variant="subtle"
                       onClick={() => setEditing(false)}
+                      variant="invisible"
                     >
                       Cancel
                     </Button>
@@ -1641,16 +1635,16 @@ export function PrototypeCanvasHubPanel({
               ) : (
                 <>
                   <div className="canvas-hub-publication__title">
-                    <Heading as="h3" size="subhead-large">
+                    <Heading as="h3" variant="small">
                       {prototype.name || status?.branch}
                     </Heading>
-                    <span className="canvas-hub-publication__status">
+                    <Label className="canvas-hub-publication__status">
                       {prototype.published
                         ? "Published"
                         : prototype.registered
                           ? "Registered"
                           : "Not registered"}
-                    </span>
+                    </Label>
                   </div>
                   {branchControl}
                   {prototype.description ? (
@@ -1662,7 +1656,6 @@ export function PrototypeCanvasHubPanel({
                   {canManage ? (
                     <Button
                       size="small"
-                      variant="subtle"
                       onClick={() => {
                         setName(prototype.name || "")
                         setDescription(prototype.description || "")
@@ -1670,6 +1663,7 @@ export function PrototypeCanvasHubPanel({
                         setDraftIdentity(identity)
                         setEditing(true)
                       }}
+                      variant="invisible"
                     >
                       {copy.editDetails}
                     </Button>
@@ -1678,7 +1672,7 @@ export function PrototypeCanvasHubPanel({
               )}
             </section>
             <section className="canvas-hub-section" aria-labelledby="canvas-hub-build-title">
-              <Heading as="h3" size="subhead-medium" id="canvas-hub-build-title">
+              <Heading as="h3" id="canvas-hub-build-title" variant="small">
                 {copy.latestBuild}
               </Heading>
               {prototype.build ? (
@@ -1747,7 +1741,6 @@ export function PrototypeCanvasHubPanel({
               <div className="canvas-hub-disconnect">
                 <Button
                   size="small"
-                  variant="subtle"
                   onClick={() => {
                     setDisconnectWarning("")
                     void request("/api/hub/disconnect", config.token, {
@@ -1776,6 +1769,7 @@ export function PrototypeCanvasHubPanel({
                         setHubEditorOpen(true)
                       })
                   }}
+                  variant="invisible"
                 >
                   Disconnect Hub
                 </Button>
@@ -1850,7 +1844,7 @@ export function PrototypeCanvasHubPanel({
           selectedAnchor && selectedAnchorPoint
             ? {
                 anchorPoint: selectedAnchorPoint,
-                bodyMaximumBytes: 10_000,
+                bodyMaximumBytes: 10000,
                 copy: reviewCommentsCopy,
                 creating: mutation?.kind === "create",
                 submitError: createError,
@@ -1868,7 +1862,7 @@ export function PrototypeCanvasHubPanel({
                 thread: active,
                 drafts: conversationDrafts.current,
                 anchorPoint: markers.get(active.root.id) ?? null,
-                bodyMaximumBytes: 10_000,
+                bodyMaximumBytes: 10000,
                 mutation,
                 copy: reviewCommentsCopy,
                 onClose: () => setSelected(null),

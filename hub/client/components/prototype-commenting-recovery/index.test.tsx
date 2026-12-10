@@ -1,16 +1,9 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { fireEvent, render, screen } from "@testing-library/react"
-import { beforeAll, describe, expect, it, vi } from "vitest"
-import { CommentingRecovery } from "."
+import { describe, expect, it, vi } from "vitest"
 
-beforeAll(() => {
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value(this: HTMLDialogElement) {
-      this.open = true
-    },
-  })
-})
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
+
+import { CommentingRecovery } from "."
 
 describe("CommentingRecovery()", () => {
   it("uses the shared dialog with the short copy and only fix and dismiss actions", () => {
@@ -25,10 +18,6 @@ describe("CommentingRecovery()", () => {
       </ThemeProvider>,
     )
     const dialog = screen.getByRole("dialog", { name: "Commenting needs attention" })
-    expect(dialog).toHaveClass("canvas-dialog")
-    expect(screen.getByRole("button", { name: "Close commenting dialog" })).toHaveClass(
-      "hub-icon-button",
-    )
     expect(dialog).toHaveAccessibleDescription(
       "The canvas could not connect to the preview's commenting bridge.",
     )
@@ -38,7 +27,7 @@ describe("CommentingRecovery()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }))
     expect(onFix).toHaveBeenCalledOnce()
     expect(onDismiss).toHaveBeenCalledOnce()
-    fireEvent(dialog, new Event("cancel", { cancelable: true }))
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" })
     expect(onDismiss).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByRole("button", { name: "Close commenting dialog" }))
     expect(onDismiss).toHaveBeenCalledTimes(3)

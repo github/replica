@@ -1,19 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { ThemeProvider } from "@primer/react-brand"
-import { createRef, useState } from "react"
-import { beforeAll, describe, expect, it, vi } from "vitest"
+import { createRef, useRef, useState } from "react"
+import { describe, expect, it, vi } from "vitest"
 
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 import type { PrototypeState } from "@utils/prototype-canvas/types"
 import { BuildDetailsDialog } from "."
-
-beforeAll(() => {
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value(this: HTMLDialogElement) {
-      this.open = true
-    },
-  })
-})
 
 const state: PrototypeState = {
   name: "Example",
@@ -39,14 +30,9 @@ function renderDialog(dialogState = state) {
 describe("BuildDetailsDialog()", () => {
   it("shows the real branch, session ID, and explicitly local comparison", () => {
     renderDialog()
-    expect(screen.getByRole("dialog", { name: "Build details" })).toHaveAttribute("open")
-    expect(screen.getByRole("dialog")).toHaveClass("canvas-dialog")
-    expect(screen.getByRole("button", { name: "Close build details" })).toHaveClass(
-      "hub-icon-button",
-    )
+    expect(screen.getByRole("dialog", { name: "Build details" })).toBeVisible()
     const branch = screen.getByText("prototype/welcome")
     expect(branch).toBeInTheDocument()
-    expect(branch.closest("dd")?.querySelector(".octicon-git-branch")).toBeInTheDocument()
     expect(screen.getByText("session-123")).toBeInTheDocument()
     expect(screen.getByText("Behind main (local)")).toBeInTheDocument()
     expect(screen.getByText("Up to date")).toBeInTheDocument()
@@ -114,7 +100,7 @@ describe("BuildDetailsDialog()", () => {
   it("closes on Escape or backdrop and restores focus to the title", () => {
     function DialogWithTrigger() {
       const [open, setOpen] = useState(true)
-      const buttonRef = createRef<HTMLButtonElement>()
+      const buttonRef = useRef<HTMLButtonElement>(null)
       return (
         <ThemeProvider colorMode="auto">
           <button ref={buttonRef} onClick={() => setOpen(true)}>
@@ -132,20 +118,15 @@ describe("BuildDetailsDialog()", () => {
     }
 
     render(<DialogWithTrigger />)
-    const trigger = screen.getByRole("button", { name: "prototype/welcome" })
     let dialog = screen.getByRole("dialog", { name: "Build details" })
-    const focus = trigger.focus.bind(trigger)
-    vi.spyOn(trigger, "focus").mockImplementation(() => {
-      expect(dialog).not.toHaveAttribute("open")
-      focus()
-    })
-    fireEvent(dialog, new Event("cancel", { cancelable: true }))
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" })
     expect(screen.queryByRole("dialog", { name: "Build details" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "prototype/welcome" })).toHaveFocus()
 
     fireEvent.click(screen.getByRole("button", { name: "prototype/welcome" }))
     dialog = screen.getByRole("dialog", { name: "Build details" })
-    fireEvent.click(dialog, { clientX: 1000 })
+    fireEvent.mouseDown(dialog.parentElement!)
+    fireEvent.click(dialog.parentElement!)
     expect(screen.queryByRole("dialog", { name: "Build details" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "prototype/welcome" })).toHaveFocus()
   })

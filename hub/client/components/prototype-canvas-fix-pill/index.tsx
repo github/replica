@@ -1,10 +1,8 @@
 import { SparkleIcon } from "@primer/octicons-react"
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react"
 
-import { HubCounter } from "@components/hub-counter"
 import { copy } from "./en"
-
 import "./styles.css"
 
 export function PrototypeCanvasFixPill({
@@ -33,14 +31,13 @@ export function PrototypeCanvasFixPill({
     if (!count && removed && !removed.isConnected && document.activeElement === document.body)
       returnFocusRef?.current?.focus()
   }, [count, returnFocusRef])
-
   if (!count) return null
-
   return (
     <div className="canvas-fix-pill">
       <Button
         ref={attachButton}
         size="small"
+        count={count}
         variant="primary"
         leadingVisual={<SparkleIcon size={16} />}
         disabled={disabled}
@@ -49,9 +46,6 @@ export function PrototypeCanvasFixPill({
         onClick={onFix}
       >
         {copy.fix}
-        <span key={count} className="canvas-fix-pill__count">
-          <HubCounter aria-hidden="true">{count}</HubCounter>
-        </span>
       </Button>
     </div>
   )

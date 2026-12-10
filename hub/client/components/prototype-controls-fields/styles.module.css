@@ -1,0 +1,54 @@
+.fields,
+.scope,
+.groupBody,
+.options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--base-size-12);
+}
+
+.field {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.number {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.slider {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--bgColor-accent-emphasis);
+}
+
+.divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group > legend {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+}
+
+.groupBody {
+  padding-block-start: var(--base-size-12);
+}
+
+.groupBody[hidden] {
+  display: none;
+}

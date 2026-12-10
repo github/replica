@@ -5,16 +5,12 @@ import { HubAlert } from "."
 
 describe("HubAlert()", () => {
   it("announces a failed Build and its explanation", () => {
-    const { container } = render(
+    render(
       <HubAlert variant="critical" title="Build failed" description="Check the workflow log." />,
     )
 
     expect(screen.getByRole("alert")).toHaveTextContent("Build failed")
     expect(screen.getByRole("alert")).toHaveTextContent("Check the workflow log.")
-    expect(container.querySelector("strong.hub-alert__title")).toHaveTextContent("Build failed")
-    expect(container.querySelector("span.hub-alert__description")).toHaveTextContent(
-      "Check the workflow log.",
-    )
   })
 
   it("uses a polite status for an informational message", () => {
@@ -23,13 +19,10 @@ describe("HubAlert()", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Changes saved")
   })
 
-  it("uses the reference Note layout for warnings and keeps the icon decorative", () => {
-    const { container } = render(<HubAlert variant="warning" title="Repository access changed" />)
+  it("announces warnings", () => {
+    render(<HubAlert variant="warning" title="Repository access changed" />)
 
     expect(screen.getByRole("alert")).toHaveTextContent("Repository access changed")
-    expect(container.querySelector("div.hub-alert--warning")).toBeInTheDocument()
-    expect(container.querySelector(".hub-alert__icon")).toHaveAttribute("aria-hidden", "true")
-    expect(container.querySelector("p.hub-alert__message")).toBeInTheDocument()
   })
 
   it("keeps inline actions clickable and dismissal labeled", () => {

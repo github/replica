@@ -11,13 +11,6 @@
 .review-thread-conversation__header h2 {
   margin: 0;
   flex: 1;
-  font-size: var(--brand-text-size-100);
-  font-weight: 600;
-}
-
-.review-thread-conversation__close {
-  border-color: transparent;
-  background: transparent;
 }
 
 .review-thread-conversation__banner {
@@ -28,20 +21,6 @@
   min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
-}
-
-.review-thread-conversation__messages [data-testid="ActionMenu"] {
-  position: static;
-}
-
-.review-thread-conversation__messages [data-testid="ActionMenu"] [role="menu"] {
-  max-height: min(460px, var(--review-thread-menu-room-bottom, calc(100dvh - 2rem)));
-}
-
-.review-thread-conversation__messages
-  [data-testid="ActionMenu"]
-  [role="menu"][class*="ActionMenu__menu--pos-outside-top"] {
-  max-height: min(460px, var(--review-thread-menu-room-top, calc(100dvh - 2rem)));
 }
 
 .review-thread-conversation__footer {

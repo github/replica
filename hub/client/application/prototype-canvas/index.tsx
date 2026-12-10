@@ -1,4 +1,3 @@
-import { ThemeProvider } from "@primer/react-brand"
 import {
   lazy,
   Suspense,
@@ -10,6 +9,7 @@ import {
   useState,
 } from "react"
 
+import { CanvasThemeProvider } from "@components/canvas-theme-provider"
 import { AppDialogs } from "@features/prototype-canvas-dialogs"
 import { BrowserBar } from "@components/prototype-browser-bar"
 import { CanvasReviewFeedback } from "@components/canvas-review-feedback"
@@ -327,7 +327,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
   }
 
   return (
-    <ThemeProvider colorMode={appearance} className="canvas-base">
+    <CanvasThemeProvider colorMode={appearance}>
       <CanvasReviewFeedback>
         <main
           ref={shellRef}
@@ -517,6 +517,6 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
           titleButtonRef={titleButtonRef}
         />
       </CanvasReviewFeedback>
-    </ThemeProvider>
+    </CanvasThemeProvider>
   )
 }

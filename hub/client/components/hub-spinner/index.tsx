@@ -1,4 +1,4 @@
-import "./styles.css"
+import { Spinner } from "@primer/react"
 
 type Props = {
   size?: "small" | "medium"
@@ -6,12 +6,19 @@ type Props = {
 } & ({ label: string; decorative?: false } | { decorative: true; label?: never })
 
 export function HubSpinner({ size = "medium", className, label }: Props) {
-  return (
-    <span
-      role={label ? "status" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-      className={`hub-spinner hub-spinner--${size}${className ? ` ${className}` : ""}`}
+  const spinner = (
+    <Spinner
+      size={size}
+      srText={null}
+      className={`hub-spinner${className ? ` ${className}` : ""}`}
     />
+  )
+
+  return label ? (
+    <span role="status" aria-label={label}>
+      {spinner}
+    </span>
+  ) : (
+    spinner
   )
 }

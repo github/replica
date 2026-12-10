@@ -1,0 +1,80 @@
+.example {
+  max-width: 64rem;
+  margin-inline: auto;
+  overflow: hidden;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--base-size-8) var(--base-size-16);
+  background: var(--bgColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
+}
+
+.preview {
+  position: relative;
+  height: 36rem;
+  background: var(--bgColor-muted);
+}
+
+.content {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--base-size-16);
+  height: 100%;
+  padding: var(--base-size-32);
+  overflow: auto;
+}
+
+.allControls {
+  height: 48rem;
+}
+
+.notes {
+  display: block;
+  padding-left: min(50%, 22rem);
+}
+
+.notes > * + * {
+  margin-top: var(--base-size-16);
+}
+
+.cards {
+  display: grid;
+  gap: var(--base-size-16);
+}
+
+.cards[data-layout="Grid"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.card {
+  min-width: 0;
+  padding: var(--base-size-24);
+  background: var(--bgColor-default);
+  border: var(--borderWidth-thick) solid;
+  border-radius: var(--borderRadius-medium);
+}
+
+.card > * + * {
+  margin-top: var(--base-size-8);
+}
+
+.cards[data-density="Compact"] .card {
+  padding: var(--base-size-12);
+}
+
+@media (max-width: 40rem) {
+  .notes {
+    padding: var(--base-size-16);
+  }
+
+  .cards[data-layout="Grid"] {
+    grid-template-columns: 1fr;
+  }
+}

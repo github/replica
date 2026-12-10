@@ -1,8 +1,9 @@
 import { XIcon } from "@primer/octicons-react"
-import { Button, Heading, Tooltip } from "@primer/react-brand"
+import { Button, Heading } from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
+import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { HubAlert } from "@components/hub-alert"
 import { MentionInput } from "@components/mention-input"
@@ -14,11 +15,9 @@ import { isMacPlatform } from "@utils/is-mac-platform"
 import { isSubmitShortcut } from "@utils/is-submit-shortcut"
 
 import type { ReviewCommentComposerProps } from "./types"
-
 import "./styles.css"
 
 const TEXT_ENCODER = new TextEncoder()
-
 export function ReviewCommentComposer({
   anchorPoint,
   bodyMaximumBytes,
@@ -48,7 +47,6 @@ export function ReviewCommentComposer({
   )
   const canSubmit = draft.trim() !== "" && !bodyTooLong && !creating && !confirmingDiscard
   const submitTooltip = isMacPlatform() ? copy.submitTooltipMacLabel : copy.submitTooltipOtherLabel
-
   useEffect(() => {
     if (confirmingDiscard) {
       cardRef.current
@@ -61,26 +59,20 @@ export function ReviewCommentComposer({
     }
     wasConfirmingDiscard.current = confirmingDiscard
   }, [cardRef, confirmingDiscard])
-
   function requestDismissal() {
     if (creating) return
-
     if (draft.trim() === "") {
       onDiscard()
       return
     }
-
     setConfirmingDiscard(true)
   }
-
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!canSubmit) return
-
     const saved = await onSubmit(draft)
     if (!saved) setCreateFailed(true)
   }
-
   return (
     <>
       <button
@@ -105,14 +97,13 @@ export function ReviewCommentComposer({
           }}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.defaultPrevented) return
-
             event.preventDefault()
             if (confirmingDiscard) setConfirmingDiscard(false)
             else requestDismissal()
           }}
         >
           <header className="review-comment-composer__header">
-            <Heading as="h2" size="6" id={headingId}>
+            <Heading as="h2" id={headingId} variant="small">
               {copy.composerHeading}
             </Heading>
 
@@ -147,7 +138,6 @@ export function ReviewCommentComposer({
             }}
             onKeyDown={(event) => {
               if (!canSubmit || !isSubmitShortcut(event.nativeEvent)) return
-
               event.preventDefault()
               event.currentTarget.form?.requestSubmit()
             }}
@@ -184,7 +174,7 @@ export function ReviewCommentComposer({
                 {copy.closeComposerLabel}
               </Button>
 
-              <Tooltip text={submitTooltip} type="description">
+              <ShortcutTooltip text={submitTooltip} type="description">
                 <Button
                   type="submit"
                   size="small"
@@ -194,7 +184,7 @@ export function ReviewCommentComposer({
                 >
                   {copy.submitLabel}
                 </Button>
-              </Tooltip>
+              </ShortcutTooltip>
               {creating ? (
                 <HubVisuallyHidden role="status">{copy.submittingLabel}</HubVisuallyHidden>
               ) : null}

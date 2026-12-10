@@ -1,12 +1,4 @@
-import {
-  act,
-  createEvent,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
+import { act, createEvent, fireEvent, render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { reviewCommentsCopy } from "@utils/review-comment/en"
@@ -298,28 +290,17 @@ describe("MinimizedReviewToolbar()", () => {
     expect(props.onMaximize).toHaveBeenCalledOnce()
   })
 
-  it("opens a viewport-fitted menu above the bottom toolbar and starts commenting", async () => {
-    const { toolbar } = renderToolbar()
+  it.each(["bottom", "top"])("starts commenting from the menu at the %s viewport edge", (edge) => {
+    const { handle } = renderToolbar()
+    if (edge === "top") {
+      fireEvent.pointerDown(handle, { clientX: 300, clientY: 560 })
+      fireEvent.pointerMove(handle, { clientX: 2000, clientY: -1000 })
+      fireEvent.pointerUp(handle)
+    }
     fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
-    await waitFor(() => {
-      expect(toolbar.style.getPropertyValue("--minimized-review-menu-top")).toBe("464px")
-      expect(toolbar.style.getPropertyValue("--minimized-review-menu-left")).toBe("334px")
-    })
+
     fireEvent.click(screen.getByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel }))
     expect(reviewControls.onStartSelection).toHaveBeenCalledOnce()
-  })
-
-  it("positions the menu below a top-edge toolbar and clamps its measured width", async () => {
-    const { toolbar, handle } = renderToolbar()
-    fireEvent.pointerDown(handle, { clientX: 300, clientY: 560 })
-    fireEvent.pointerMove(handle, { clientX: 2000, clientY: -1000 })
-    fireEvent.pointerUp(handle)
-    fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
-
-    await waitFor(() => {
-      expect(toolbar.style.getPropertyValue("--minimized-review-menu-top")).toBe("48px")
-      expect(toolbar.style.getPropertyValue("--minimized-review-menu-left")).toBe("492px")
-    })
   })
 
   it("preserves unavailable, blocked and cancel-selection states", () => {

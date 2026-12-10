@@ -1,5 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
-
+import { CanvasThemeProvider } from "@components/canvas-theme-provider"
 import { ControlsPanel } from "@components/prototype-controls-panel"
 import { controlStatus } from "@utils/prototype-control-status"
 import { copy } from "@utils/prototype-canvas/en"
@@ -33,7 +32,7 @@ export function BrowserPrototypePreviewSurface({
       (state.status !== "ready" && state.status !== "no-controls"))
 
   return (
-    <ThemeProvider colorMode={appearance} className="canvas-base">
+    <CanvasThemeProvider colorMode={appearance}>
       <main ref={shellRef} className="canvas-shell browser-prototype-preview">
         <iframe
           key={frameKey}
@@ -55,6 +54,6 @@ export function BrowserPrototypePreviewSurface({
           />
         ) : null}
       </main>
-    </ThemeProvider>
+    </CanvasThemeProvider>
   )
 }

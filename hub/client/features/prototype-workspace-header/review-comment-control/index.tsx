@@ -1,30 +1,13 @@
 import { ChatIcon, CommentIcon, EyeIcon, XIcon } from "@primer/octicons-react"
-import { ActionMenu } from "@primer/react-brand"
+import { ActionMenu, ActionList, IconButton } from "@primer/react"
+import { KeybindingHint } from "@primer/react/experimental"
 import { useId } from "react"
+
 import { HubIconButton } from "@components/hub-icon-button"
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
 
 import type { ReviewCommentControlProps } from "./types"
-
-import "./styles.css"
-
-function MenuLabel({ children, shortcut }: { children: string; shortcut?: string[] }) {
-  return (
-    <span className="review-comment-control__menu-label">
-      {children}
-      {shortcut ? (
-        <span aria-hidden="true" className="review-comment-control__shortcut">
-          {shortcut.map((key) => (
-            <kbd key={key} className="review-comment-control__key">
-              {key}
-            </kbd>
-          ))}
-        </span>
-      ) : null}
-    </span>
-  )
-}
 
 /** Starts or cancels selecting a target for a review comment. */
 export function ReviewCommentControl({
@@ -39,13 +22,13 @@ export function ReviewCommentControl({
   onStartSelection,
 }: ReviewCommentControlProps) {
   const descriptionId = useId()
+  const commentLabelId = useId()
   const unavailable = !bridgeReady || selectionBlocked || (!canCreateComment && !visibilityAction)
   const actionDescription = !bridgeReady
     ? copy.bridgeUnavailableLabel
     : selectionBlocked
       ? copy.selectionBlockedLabel
       : copy.commentMenuLabel
-
   if (selecting) {
     return (
       <ShortcutTooltip
@@ -66,67 +49,49 @@ export function ReviewCommentControl({
       </ShortcutTooltip>
     )
   }
-
   const menu = (
-    <ActionMenu selectionVariant="none" size="small" menuAlignment="start" disabled={unavailable}>
-      <ActionMenu.Button
-        className="review-comment-control__trigger"
-        variant="secondary"
-        aria-label={copy.commentMenuLabel}
-        aria-describedby={descriptionId}
-        aria-keyshortcuts={shortcuts ? "C" : undefined}
-        leadingVisual={<ChatIcon size={16} />}
-        onClick={(event) => {
-          const button = event.currentTarget
-          const scrollport = button
-            .closest(".repository-workspace__content")
-            ?.getBoundingClientRect()
-          const bottom = Math.min(window.innerHeight, scrollport?.bottom ?? window.innerHeight)
-          const height = Math.max(0, bottom - button.getBoundingClientRect().bottom - 8)
-          button
-            .closest<HTMLElement>('[data-testid="ActionMenu"]')
-            ?.style.setProperty("--review-comment-control-menu-height", `${height}px`)
-        }}
-      >
-        {""}
-      </ActionMenu.Button>
-      <ActionMenu.Overlay aria-label={copy.commentMenuLabel}>
-        <ActionMenu.Item
-          className="review-comment-control__menu-item"
-          value="comment"
-          leadingVisual={<CommentIcon size={16} />}
+    <ActionMenu>
+      <ActionMenu.Anchor>
+        <IconButton
+          className="review-comment-control__trigger"
+          aria-label={copy.commentMenuLabel}
+          aria-describedby={unavailable ? descriptionId : undefined}
+          description={actionDescription}
+          keybindingHint={shortcuts ? "C" : undefined}
+          unsafeDisableTooltip={unavailable}
           aria-keyshortcuts={shortcuts ? "C" : undefined}
-          disabled={!canCreateComment}
-          onClick={onStartSelection}
-          onKeyDown={(event) => {
-            if (canCreateComment && (event.key === "Enter" || event.key === " ")) {
-              event.preventDefault()
-              onStartSelection()
-            }
-          }}
-        >
-          <MenuLabel shortcut={shortcuts ? ["C"] : undefined}>{copy.commentMenuLabel}</MenuLabel>
-        </ActionMenu.Item>
-        {visibilityAction ? (
-          <ActionMenu.Item
-            className="review-comment-control__menu-item"
-            value="visibility"
-            leadingVisual={<EyeIcon size={16} />}
-            onClick={visibilityAction.onToggle}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault()
-                visibilityAction.onToggle()
-              }
-            }}
+          icon={ChatIcon}
+          variant="default"
+          disabled={unavailable}
+          size="small"
+        />
+      </ActionMenu.Anchor>
+      <ActionMenu.Overlay aria-label={copy.commentMenuLabel} align="start">
+        <ActionList>
+          <ActionList.Item
+            aria-labelledby={commentLabelId}
+            aria-keyshortcuts={shortcuts ? "C" : undefined}
+            disabled={!canCreateComment}
+            onSelect={onStartSelection}
           >
-            {visibilityAction.label}
-          </ActionMenu.Item>
-        ) : null}
+            <ActionList.LeadingVisual>{<CommentIcon size={16} />}</ActionList.LeadingVisual>
+            <span id={commentLabelId}>{copy.commentMenuLabel}</span>
+            {shortcuts ? (
+              <ActionList.TrailingVisual>
+                <KeybindingHint keys="C" />
+              </ActionList.TrailingVisual>
+            ) : null}
+          </ActionList.Item>
+          {visibilityAction ? (
+            <ActionList.Item onSelect={visibilityAction.onToggle}>
+              <ActionList.LeadingVisual>{<EyeIcon size={16} />}</ActionList.LeadingVisual>
+              {visibilityAction.label}
+            </ActionList.Item>
+          ) : null}
+        </ActionList>
       </ActionMenu.Overlay>
     </ActionMenu>
   )
-
   if (unavailable) {
     return (
       <div title={actionDescription}>
@@ -135,15 +100,5 @@ export function ReviewCommentControl({
       </div>
     )
   }
-
-  return (
-    <ShortcutTooltip
-      id={descriptionId}
-      text={actionDescription}
-      shortcut={shortcuts ? "C" : undefined}
-      type="description"
-    >
-      <div>{menu}</div>
-    </ShortcutTooltip>
-  )
+  return menu
 }

@@ -216,6 +216,27 @@ The browser tab uses the Hub prototype name if available, then an explicitly sup
 
 Use the existing browser workflow for rendered checks. Source and jsdom tests do not prove browser isolation or a live authenticated Hub connection.
 
+## Interface components
+
+The canvas uses Primer React components and Primitives tokens, with their default appearance. Buttons, fields, menus, dialogs, switches, avatars, counters, tooltips, and loading indicators use the stock components. Shared widgets use the same implementation in Hub; unrelated Hub UI still uses Primer Brand.
+
+`CanvasThemeProvider` scopes the base styles, semantic tokens, and portal container to the canvas appearance. Menus and dialogs stay in that scope. Dialogs give nested overlays their own portal root inside the dialog so keyboard focus stays within the modal. Browser chrome follows the system preference independently of the prototype appearance. Canvas stories use the same provider.
+
+Primer fields expose required state through ARIA. Fields that also need native browser validation use `useNativeRequired` to preserve the HTML requirement.
+
+Some behavior remains specific to Replica:
+
+| Surface | Retained implementation |
+| --- | --- |
+| Controls | Native range and color inputs have no matching Primer React fields. Panel dragging and persisted position remain custom; the panel and other fields use Primer. |
+| Sidebars | Nonmodal, independently open sidebars keep their positioning and lifecycle. Primer headings and actions supply their controls; a modal Dialog would block the preview. |
+| Mentions | Primer Textarea, Overlay, and ActionList supply the presentation. Async lookup, caret insertion, and textarea keyboard handling remain custom because the stock autocomplete is a single-line input. |
+| Template picker | Primer AnchoredOverlay and ActionList host the screenshot thumbnails and route labels. Nonmodal focus dismissal, letter-key browsing, screenshot selection, and failure fallback remain custom behavior. |
+| Brief composer | Primer buttons and textarea host branch selection, expanding content, shortcuts, and draft behavior. |
+| Reviews and Pick & polish | Preview pins, target selection geometry, rich thread cards, reaction animation, and iframe coordination remain custom. Their actions, menus, fields, and confirmations use Primer. |
+
+These are composition or behavior gaps, not reasons to recreate Brand styling. Prefer stock component props; use layout styles only where the canvas needs them.
+
 ## Contributor workflow
 
 Frontend source stays under `client/application/prototype-canvas/`, with startup code in `application/start-prototype-canvas/` and the preview bridge in `application/prototype-preview-bridge/`. The **Prototype canvas / Server connection** stories use the real preview shell with isolated fixtures for discovery, startup, and unverified saved previews. The **Prototype canvas / Preview frame** story shows the health-check alert while the preview stays open. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.

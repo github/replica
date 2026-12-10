@@ -1,6 +1,5 @@
 import type { ReactNode, Ref } from "react"
-
-import { Heading, Text } from "@primer/react-brand"
+import { Heading, Text } from "@primer/react"
 
 import "./styles.css"
 
@@ -20,7 +19,12 @@ export function HubContentPageHeader({
   return (
     <header className="hub-content-page-header">
       <div className="hub-content-page-header__top">
-        <Heading as={headingAs} size="4" ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+        <Heading
+          as={headingAs}
+          ref={headingRef}
+          tabIndex={headingRef ? -1 : undefined}
+          variant="small"
+        >
           {title}
         </Heading>
 

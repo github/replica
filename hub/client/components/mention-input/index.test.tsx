@@ -3,6 +3,8 @@ import { useMemo, useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { MentionProvider } from "@components/mention-provider"
+import { HubThemeProvider } from "@components/hub-theme-provider"
+import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import type { MentionCandidate, MentionSource } from "@hooks/use-mention-source/context"
 import { isSubmitShortcut } from "@utils/is-submit-shortcut"
 
@@ -53,6 +55,60 @@ function Composer({
 }
 
 describe("MentionInput()", () => {
+  it("inserts a mention in a modal and dismisses suggestions with Escape without closing the modal", async () => {
+    const onClose = vi.fn()
+    const submit = vi.fn()
+    render(
+      <HubThemeProvider>
+        <CanvasDialog title="Edit comment" closeLabel="Close comment" onClose={onClose}>
+          <Composer
+            load={vi.fn().mockResolvedValue([{ login: "mona", avatarUrl: null }])}
+            submit={submit}
+          />
+        </CanvasDialog>
+      </HubThemeProvider>,
+    )
+    const input = screen.getByRole("textbox", { name: "Comment" })
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: "Please @mo" } })
+    await screen.findByRole("option", { name: "@mona" })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(input).toHaveValue("Please @mona ")
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: "Please @mona and @mo" } })
+    await screen.findByRole("option", { name: "@mona" })
+    fireEvent.keyDown(input, { key: "Escape" })
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
+    expect(input).toHaveValue("Please @mona and @mo")
+    expect(input).toHaveFocus()
+    expect(screen.getByRole("dialog", { name: "Edit comment" })).toBeVisible()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it("keeps a failed mention lookup's Retry reachable inside a modal", async () => {
+    const onClose = vi.fn()
+    const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue([])
+    render(
+      <HubThemeProvider>
+        <CanvasDialog title="Edit comment" closeLabel="Close comment" onClose={onClose}>
+          <Composer load={load} submit={vi.fn()} />
+        </CanvasDialog>
+      </HubThemeProvider>,
+    )
+    const input = screen.getByRole("textbox", { name: "Comment" })
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: "Keep @mo" } })
+    const retry = await screen.findByRole("button", { name: "Retry" })
+    fireEvent.keyDown(input, { key: "Tab" })
+    expect(retry).toHaveFocus()
+    fireEvent.keyDown(retry, { key: "Escape" })
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue("Keep @mo")
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it("blocks an eleventh distinct login and accepts ten per message", () => {
     render(<Composer load={vi.fn().mockResolvedValue([])} submit={vi.fn()} />)
     const input = screen.getByRole("textbox")

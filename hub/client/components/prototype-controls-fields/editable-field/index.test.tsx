@@ -1,132 +1,88 @@
-import { ThemeProvider } from "@primer/react-brand"
-import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+import { HubThemeProvider } from "@components/hub-theme-provider"
 
 import { EditableField } from "."
-import styles from "../styles.css?inline"
-import tokenStyles from "../../../tokens/base.css?inline"
 
 describe("EditableField()", () => {
-  it("gives the slider its full row without stretching the numeric value", () => {
-    render(
-      <ThemeProvider>
-        <EditableField
-          id="items"
-          control={{
-            id: "items",
-            label: "Items",
-            type: "slider",
-            default: 3,
-            min: 0,
-            max: 8,
-          }}
-          value={3}
-          disabled={false}
-          onCommit={() => undefined}
-        />
-      </ThemeProvider>,
-    )
-    expect(
-      screen.getByRole("slider", { name: "Items" }).closest(".controls-field")?.className,
-    ).toContain("FormControl--fullWidth")
-    expect(screen.getByRole("spinbutton", { name: "Items" }).className).not.toContain(
-      "TextInput--fullWidth",
-    )
-  })
-  it("gives both browser slider thumbs a thin theme-aware border and surface", () => {
-    const rules = [...styles.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
-    for (const selector of [
-      ".controls-native-slider::-webkit-slider-thumb",
-      ".controls-native-slider::-moz-range-thumb",
-    ]) {
-      const rule = rules.find(([, candidate]) => candidate?.trim() === selector)
-      expect(rule?.[2]).toContain(
-        "border: var(--brand-borderWidth-thin) solid var(--hub-border-default);",
+  it("keeps a pending draft, restores the applied value on rejection, and permits retry", async () => {
+    let reject!: (error: Error) => void
+    const onCommit = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, fail) => {
+            reject = fail
+          }),
       )
-      expect(rule?.[2]).toContain("box-sizing: border-box;")
-      expect(rule?.[2]).toContain("background: var(--hub-canvas-default);")
-      expect(rule?.[2]).toContain("box-shadow: var(--controls-selection-shadow);")
-    }
-  })
+      .mockResolvedValueOnce({ value: "Retried title" })
+    render(
+      <HubThemeProvider>
+        <EditableField
+          id="title"
+          control={{ id: "title", label: "Title", type: "text", default: "Saved title" }}
+          value="Saved title"
+          disabled={false}
+          onCommit={onCommit}
+        />
+      </HubThemeProvider>,
+    )
+    const input = screen.getByRole("textbox", { name: "Title" })
+    fireEvent.change(input, { target: { value: "Unsaved title" } })
+    await waitFor(() => expect(onCommit).toHaveBeenCalledWith("Unsaved title"))
+    expect(input).toHaveValue("Unsaved title")
+    await act(async () => {
+      reject(new Error("Preview rejected the update"))
+      await Promise.resolve()
+    })
+    expect(input).toHaveValue("Saved title")
+    expect(input).toHaveAttribute("aria-invalid", "true")
+    expect(input).toHaveAccessibleDescription(/not applied/i)
 
-  it("keeps a six-pixel rounded slider track and shares the selected segment's soft shadow", () => {
-    const rules = [...styles.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
-    function body(selector: string) {
-      return rules.find(([, candidate]) => candidate?.trim() === selector)?.[2]
-    }
-    expect(body(".controls-native-slider")).toContain("--controls-slider-track-size: 0.375rem;")
-    for (const selector of [
-      ".controls-native-slider::-webkit-slider-runnable-track",
-      ".controls-native-slider::-moz-range-track",
-    ]) {
-      expect(body(selector)).toContain("height: var(--controls-slider-track-size);")
-      expect(body(selector)).toContain("border-radius: var(--controls-slider-track-size);")
-      expect(body(selector)).toContain("background: var(--controls-slider-track-background);")
-    }
-    expect(body(".controls-fields")).toContain(
-      "--controls-selection-shadow: var(--hub-shadow-selection);",
-    )
-    expect(tokenStyles).toContain("--hub-shadow-selection: 0 0.0625rem 0.1875rem rgb(0 0 0 / 12%);")
-    expect(tokenStyles).toContain("--hub-shadow-selection: 0 0.0625rem 0.1875rem rgb(0 0 0 / 35%);")
-    expect(body(".controls-segment:has(input:checked)")).toContain(
-      "box-shadow: var(--controls-selection-shadow);",
-    )
+    fireEvent.change(input, { target: { value: "Retried title" } })
+    await waitFor(() => expect(onCommit).toHaveBeenLastCalledWith("Retried title"))
+    await waitFor(() => expect(input).not.toHaveAttribute("aria-invalid", "true"))
+    expect(input).toHaveValue("Retried title")
   })
 
   it.each([
-    { min: 0, max: 10, value: 0, progress: 0 },
-    { min: 0, max: 10, value: 10, progress: 100 },
-    { min: 0.2, max: 1, value: 0.5, progress: 37.5 },
-    { min: -10, max: 10, value: -5, progress: 25 },
-    { min: 3, max: 3, value: 3, progress: 100 },
+    { min: 0, max: 10, value: 0 },
+    { min: 0, max: 10, value: 10 },
+    { min: 0.2, max: 1, value: 0.5 },
+    { min: -10, max: 10, value: -5 },
+    { min: 3, max: 3, value: 3 },
   ])(
-    "keeps the slider fill in sync for $min to $max at $value",
-    ({ min, max, value, progress }) => {
-      const { rerender } = render(
-        <ThemeProvider>
-          <EditableField
-            id="opacity"
-            control={{
-              id: "opacity",
-              label: "Opacity",
-              type: "slider",
-              default: value,
-              min,
-              max,
-              step: 0.1,
-            }}
-            value={value}
-            disabled={false}
-            onCommit={() => undefined}
-          />
-        </ThemeProvider>,
-      )
+    "keeps slider and numeric values synchronized for $min to $max at $value",
+    ({ min, max, value }) => {
+      function Example({ current }: { current: number }) {
+        return (
+          <HubThemeProvider>
+            <EditableField
+              id="opacity"
+              control={{
+                id: "opacity",
+                label: "Opacity",
+                type: "slider",
+                default: value,
+                min,
+                max,
+                step: 0.1,
+              }}
+              value={current}
+              disabled={false}
+              onCommit={() => undefined}
+            />
+          </HubThemeProvider>
+        )
+      }
+      const { rerender } = render(<Example current={value} />)
       const slider = screen.getByRole("slider", { name: "Opacity" })
-      expect(parseFloat(slider.style.getPropertyValue("--controls-slider-progress"))).toBeCloseTo(
-        progress,
-      )
       expect(slider).toHaveValue(String(value))
       expect(screen.getByRole("spinbutton", { name: "Opacity" })).toHaveValue(value)
-      rerender(
-        <ThemeProvider>
-          <EditableField
-            id="opacity"
-            control={{
-              id: "opacity",
-              label: "Opacity",
-              type: "slider",
-              default: value,
-              min,
-              max,
-              step: 0.1,
-            }}
-            value={max}
-            disabled={false}
-            onCommit={() => undefined}
-          />
-        </ThemeProvider>,
-      )
-      expect(slider.style.getPropertyValue("--controls-slider-progress")).toBe("100%")
+      rerender(<Example current={max} />)
+      expect(slider).toHaveValue(String(max))
+      expect(screen.getByRole("spinbutton", { name: "Opacity" })).toHaveValue(max)
     },
   )
 })

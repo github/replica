@@ -1,6 +1,7 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
+
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 
 import meta from "./stories"
 

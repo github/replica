@@ -1,43 +1,47 @@
-import type { InputHTMLAttributes } from "react"
-
-import { Checkbox } from "@primer/react-brand"
-
-import "./styles.css"
+import { useCallback, useId, type ComponentProps } from "react"
+import { ToggleSwitch, VisuallyHidden, useMergedRefs } from "@primer/react"
 
 type Props = Omit<
-  InputHTMLAttributes<HTMLInputElement>,
-  "type" | "checked" | "defaultChecked" | "onChange" | "size" | "children"
+  ComponentProps<typeof ToggleSwitch>,
+  "aria-labelledby" | "checked" | "defaultChecked" | "onChange" | "children"
 > & {
   checked: boolean
   onChange: (checked: boolean) => void
-  size?: "small" | "medium"
 } & (
     | { "aria-label": string; "aria-labelledby"?: string }
     | { "aria-labelledby": string; "aria-label"?: string }
   )
 
-export function HubSwitch({ checked, onChange, size = "medium", className, ...props }: Props) {
-  const { value, ...checkboxProps } = props
+export function HubSwitch({
+  "aria-label": label,
+  "aria-labelledby": labelledBy,
+  "aria-disabled": ariaDisabled,
+  disabled,
+  id,
+  ref,
+  ...props
+}: Props) {
+  const labelId = useId()
+  const attachButton = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button) return
+      // ToggleSwitch puts its id on a wrapper; external labels must target the actual control.
+      if (id) button.id = id
+      else button.removeAttribute("id")
+    },
+    [id],
+  )
+  const switchRef = useMergedRefs(ref, attachButton)
 
   return (
-    <label
-      className={`hub-switch hub-switch--${size}${className ? ` ${className}` : ""}`}
-      data-disabled={props.disabled || undefined}
-    >
-      <span className="hub-switch__native-control">
-        <Checkbox
-          {...checkboxProps}
-          value={value === undefined ? undefined : String(value)}
-          role="switch"
-          checked={checked}
-          onChange={(event) => {
-            if (!props.disabled) onChange(event.currentTarget.checked)
-          }}
-        />
-      </span>
-      <span className="hub-switch__track" data-checked={checked} aria-hidden="true">
-        <span className="hub-switch__thumb" />
-      </span>
-    </label>
+    <>
+      {label ? <VisuallyHidden id={labelId}>{label}</VisuallyHidden> : null}
+      <ToggleSwitch
+        {...props}
+        ref={switchRef}
+        aria-labelledby={label ? labelId : (labelledBy ?? labelId)}
+        disabled={disabled || ariaDisabled === true || ariaDisabled === "true"}
+      />
+    </>
   )
 }

@@ -1,7 +1,8 @@
 import { createRef, useCallback, useState, type ComponentProps } from "react"
 import { createPortal } from "react-dom"
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, waitFor } from "storybook/test"
 
 import { HubCounter } from "@components/hub-counter"
 
@@ -19,7 +20,7 @@ function ToolbarWithDisabledCounters(props: ComponentProps<typeof Toolbar>) {
       <Toolbar {...props} />
       {targets
         ? createPortal(
-            <Button variant="secondary" size="small" aria-label="Comments, 1" disabled>
+            <Button size="small" aria-label="Comments, 1" disabled>
               <HubCounter>1</HubCounter>
             </Button>,
             targets.review,
@@ -27,12 +28,7 @@ function ToolbarWithDisabledCounters(props: ComponentProps<typeof Toolbar>) {
         : null}
       {targets
         ? createPortal(
-            <Button
-              variant="secondary"
-              size="small"
-              aria-label="Open improvement notes (2)"
-              disabled
-            >
+            <Button size="small" aria-label="Open improvement notes (2)" disabled>
               <HubCounter>2</HubCounter>
             </Button>,
             targets.notes,
@@ -55,7 +51,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Neutral toolbar toggles use the standard Brand hover fill when selected, and the darker pressed fill when a selected button is hovered or pressed. Unselected and disabled styling stays with the original components. The Hub toggle reads **Connect to Hub** with a plug icon until a Hub is connected, then **Hub** with a server icon. Below 1024px, the Hub toggle and the live canvas Pick & polish control retain their icons, accessible names, and tooltips while hiding their labels.",
+          "Toolbar actions use default Primer React controls. The Hub toggle reads **Connect to Hub** with a plug icon until a Hub is connected, then **Hub** with a server icon. Below 1024px, the Hub toggle and the live canvas Pick & polish control retain their icons, accessible names, and tooltips while hiding their labels.",
       },
     },
   },
@@ -92,10 +88,32 @@ type Story = StoryObj<typeof meta>
 
 export const NotPublished: Story = {}
 
-export const OptionsShortcut: Story = {
+export const MoreActions: Story = {
+  args: { onImproveContext: () => undefined },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.hover(canvas.getByRole("button", { name: "Options" }))
-    await canvas.findByRole("tooltip")
+    await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
+  },
+}
+
+export const ImprovingContext: Story = {
+  args: { onImproveContext: () => undefined, improvingContext: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
+  },
+}
+
+export const OptionsShortcut: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Options" })
+    await userEvent.hover(button)
+    await waitFor(async () => {
+      const description = canvasElement.ownerDocument.getElementById(
+        button.getAttribute("aria-describedby") ?? "",
+      )
+      await expect(button).toHaveAccessibleDescription(/Options/)
+      await expect(description).toBeVisible()
+      await expect(description?.closest("[popover]")?.matches(":popover-open")).toBe(true)
+    })
   },
 }
 

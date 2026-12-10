@@ -1,6 +1,7 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
+
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 
 import { PageControlsExample } from "."
 
@@ -37,17 +38,6 @@ describe("PageControlsExample()", () => {
     )
     const content = within(dashboard).getByRole("group", { name: "Content" })
     const appearance = within(dashboard).getByRole("group", { name: "Appearance" })
-    expect(content.matches(".controls-group:not(:has(+ .controls-group))")).toBe(false)
-    expect(appearance.matches(".controls-group:not(:has(+ .controls-group))")).toBe(true)
-    expect(within(content).getByRole("button", { name: "Collapse Content" })).toHaveClass(
-      "controls-ghost-button",
-    )
-    expect(within(panel).getByRole("button", { name: "Collapse options" })).toHaveClass(
-      "controls-ghost-button",
-    )
-    expect(content.querySelector(".controls-group-body")?.childElementCount).toBe(2)
-    expect(appearance.querySelector(".controls-group-body")?.childElementCount).toBe(2)
-    expect(dashboard.querySelectorAll(":scope > .controls-field")).toHaveLength(3)
     const footer = within(dashboard).getByRole("textbox", { name: "Footer" })
     const changelog = within(dashboard).getByRole("checkbox", { name: "Show changelog" })
     expect(content.compareDocumentPosition(appearance) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(

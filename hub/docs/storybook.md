@@ -16,7 +16,7 @@ For Hub pages, use a story's own state and callbacks to exercise actions such as
 
 Collection surfaces normally need Empty, Single, and Multiple stories. Add cases only for distinct product states such as loading, failure, permissions, draft protection, or recovery. Use the existing theme and viewport controls instead of duplicating light, dark, or narrow stories.
 
-The top-level decorator uses `HubThemeProvider` so portals inherit Brand and Hub theme tokens. Retained pages are presentation examples, not evidence that their old links or server actions are implemented.
+The top-level decorator uses `HubThemeProvider` so shared Primer React widgets and unrelated Brand UI receive the resolved Hub theme. Canvas groups also use `CanvasThemeProvider` for canvas-scoped Primitives tokens and portals. Retained pages are presentation examples, not evidence that their old links or server actions are implemented.
 
 ## Route-to-story map
 

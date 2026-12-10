@@ -7,7 +7,8 @@ import {
   SyncIcon,
 } from "@primer/octicons-react"
 import { useState, type Ref, type SubmitEvent } from "react"
-import { ThemeProvider } from "@primer/react-brand"
+import { IconButton, SegmentedControl, TextInput } from "@primer/react"
+import { ThemeProvider } from "@primer/react/next"
 
 import { browserDisconnected, copy } from "@utils/prototype-canvas/en"
 
@@ -69,37 +70,42 @@ export function BrowserBar({
   }
 
   return (
-    <ThemeProvider colorMode="auto" className="canvas-browser-theme">
+    <ThemeProvider colorMode="auto">
       <nav className="canvas-browser-bar" aria-label={copy.browserNavigation}>
         <div className="canvas-browser-bar__navigation">
-          <button
+          <IconButton
             type="button"
             aria-label={copy.browserBack}
             disabled={!canGoBack || !onBack}
             onClick={onBack}
-          >
-            <ArrowLeftIcon size={16} />
-          </button>
-          <button
+            icon={ArrowLeftIcon}
+            size="small"
+            variant="invisible"
+          />
+          <IconButton
             type="button"
             aria-label={copy.browserForward}
             disabled={!canGoForward || !onForward}
             onClick={onForward}
-          >
-            <ArrowRightIcon size={16} />
-          </button>
-          <button
+            icon={ArrowRightIcon}
+            size="small"
+            variant="invisible"
+          />
+          <IconButton
             type="button"
             aria-label={copy.browserReload}
             disabled={!address || !onReload}
             onClick={onReload}
-          >
-            <SyncIcon size={16} />
-          </button>
+            icon={SyncIcon}
+            size="small"
+            variant="invisible"
+          />
         </div>
 
         <form className="canvas-browser-bar__address" onSubmit={navigate}>
-          <input
+          <TextInput
+            block
+            size="small"
             ref={addressRef}
             aria-label={copy.browserAddress}
             aria-invalid={Boolean(error)}
@@ -131,7 +137,7 @@ export function BrowserBar({
         </form>
 
         <div className="canvas-browser-bar__tools">
-          <button
+          <IconButton
             type="button"
             aria-label={copy.browserOpenTab}
             title={copy.browserOpenTab}
@@ -146,31 +152,30 @@ export function BrowserBar({
                 })
               })
             }}
-          >
-            <LinkExternalIcon size={16} />
-          </button>
-          <div
-            className="canvas-browser-bar__appearance"
-            role="group"
+            icon={LinkExternalIcon}
+            size="small"
+            variant="invisible"
+          />
+          <SegmentedControl
+            size="small"
             aria-label={copy.browserAppearance}
+            onChange={(index) => onAppearanceChange(index === 0 ? "light" : "dark")}
           >
-            <button
+            <SegmentedControl.IconButton
               type="button"
               aria-label={copy.browserLight}
               aria-pressed={appearance === "light"}
-              onClick={() => onAppearanceChange("light")}
-            >
-              <SunIcon size={16} />
-            </button>
-            <button
+              selected={appearance === "light"}
+              icon={SunIcon}
+            />
+            <SegmentedControl.IconButton
               type="button"
               aria-label={copy.browserDark}
               aria-pressed={appearance === "dark"}
-              onClick={() => onAppearanceChange("dark")}
-            >
-              <MoonIcon size={16} />
-            </button>
-          </div>
+              selected={appearance === "dark"}
+              icon={MoonIcon}
+            />
+          </SegmentedControl>
         </div>
       </nav>
     </ThemeProvider>

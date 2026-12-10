@@ -1,11 +1,11 @@
 import { CheckIcon, CopyIcon, GitBranchIcon } from "@primer/octicons-react"
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import { useState, type RefObject } from "react"
 
-import { CanvasDialog } from "../prototype-canvas-dialog"
 import { copy } from "@utils/prototype-canvas/en"
 import type { PrototypeState } from "@utils/prototype-canvas/types"
 
+import { CanvasDialog } from "../prototype-canvas-dialog"
 import "./styles.css"
 
 type Props = {
@@ -13,14 +13,12 @@ type Props = {
   state: PrototypeState
   titleButtonRef: RefObject<HTMLButtonElement | null>
 }
-
 export function BuildDetailsDialog({ onClose, state, titleButtonRef }: Props) {
   const [copied, setCopied] = useState<"branch" | "sessionId" | null>(null)
   const [copyError, setCopyError] = useState<string | null>(null)
   const branch = state.stats.branchError ? undefined : state.stats.branch
   const sessionId = state.sessionId
   const comparison = state.stats.comparison
-
   async function handleCopy(value: string, field: "branch" | "sessionId") {
     try {
       await navigator.clipboard.writeText(value)
@@ -31,7 +29,6 @@ export function BuildDetailsDialog({ onClose, state, titleButtonRef }: Props) {
       setCopyError(field === "branch" ? copy.branch : copy.sessionId)
     }
   }
-
   function copyButton(value: string | undefined, field: "branch" | "sessionId") {
     if (!value) return null
     const label = field === "branch" ? copy.copyBranch : copy.copySessionId
@@ -40,18 +37,17 @@ export function BuildDetailsDialog({ onClose, state, titleButtonRef }: Props) {
       <Button
         type="button"
         className="canvas-icon-button"
-        variant="subtle"
         size="small"
         leadingVisual={copied === field ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
         aria-label={copied === field ? copiedLabel : label}
         title={copied === field ? copiedLabel : label}
         onClick={() => void handleCopy(value, field)}
+        variant="invisible"
       >
         <span className="visually-hidden">{label}</span>
       </Button>
     )
   }
-
   return (
     <CanvasDialog
       title={copy.buildDetails}

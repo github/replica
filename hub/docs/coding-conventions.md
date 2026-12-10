@@ -37,10 +37,12 @@ Preserve the existing `client/{application,pages,features,components,hooks,utils
 
 ## Interface
 
-- Use Primer Brand components and tokens first. Hub-owned styles use the semantic `--hub-*` mappings in `client/tokens/base.css`.
+- Use Primer React components and Primitives tokens for the prototype canvas and components shared with it. Keep unrelated Hub UI on Primer Brand.
+- Prefer stock component props and composition over custom controls or visual overrides. Put necessary canvas layout styles in CSS Modules. Keep domain-specific geometry, state, and interactions when no stock component provides them.
+- Canvas semantic `--hub-*` mappings live in `client/tokens/primer.css`, scoped by `CanvasThemeProvider`. The remaining Hub mappings stay in `client/tokens/base.css`; do not import Brand styles into the canvas entry.
 - Verify every exact `--hub-*` token exists in the semantic mappings. Stories and tests must use states reachable through the runtime contract rather than inventing presentation-only states.
-- When Brand lacks an app primitive, build a focused, accessible Hub-owned control instead of importing `@primer/react`.
-- Keep `HubThemeProvider` around application and Storybook content so portals inherit the resolved theme.
+- For unrelated Hub surfaces, use Brand first rather than extending this migration.
+- Keep `HubThemeProvider` around Hub application and Storybook content. It supplies both theme contexts for shared widgets. `CanvasThemeProvider` supplies canvas base styles and a scoped Primer portal container so dialogs and menus follow the canvas appearance. Browser chrome continues following the system preference independently.
 - Use Storybook as the presentation workbench and add or update colocated stories for meaningful visual changes.
 - Keep fixtures isolated from APIs and saved data. Preserve the canonical synthetic personas in the TypeScript fixture modules.
 - Use mobile-first layouts, container queries when size depends on a component, and `rem` or `em` for type and related spacing.

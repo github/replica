@@ -1,17 +1,16 @@
 import { ChevronDownIcon, ChevronRightIcon } from "@primer/octicons-react"
-import { Button, Text } from "@primer/react-brand"
+import { Button, Text } from "@primer/react"
 import { Fragment, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react"
 
 import type { Control } from "@utils/prototype-controls/controls.mjs"
 import type { ScopeSnapshot } from "@utils/prototype-controls-protocol"
-import { EditableField } from "./editable-field"
-import { ChoiceField } from "./choice-field"
 import type { ControlFieldResult } from "@utils/prototype-controls-connection/types"
 import { copy } from "@utils/prototype-canvas/en"
 import { controlStatus } from "@utils/prototype-control-status"
 
-import "./styles.css"
-import "./ghost-button.css"
+import { EditableField } from "./editable-field"
+import { ChoiceField } from "./choice-field"
+import styles from "./styles.module.css"
 
 type Props = {
   scopes: ScopeSnapshot[]
@@ -68,12 +67,10 @@ export function ControlsFields({
       case "button": {
         const action = scope.snapshot.actions[control.id]
         return (
-          <div key={control.id} className="controls-field controls-action-field">
+          <div key={control.id} className={`controls-field ${styles.field}`}>
             <Button
               type="button"
               size="small"
-              variant="secondary"
-              className="controls-action-button"
               disabled={common.disabled || !action?.available || action.busy}
               aria-describedby={common.message ? `${id}-unavailable` : undefined}
               aria-busy={action?.busy}
@@ -127,8 +124,7 @@ export function ControlsFields({
           <Text
             as="p"
             id={`${prefix}-${scope.declaration.scope}-${control.id}-unavailable`}
-            size="100"
-            variant="muted"
+            size="small"
             role="status"
           >
             {status.available
@@ -154,7 +150,7 @@ export function ControlsFields({
       tabIndex={-1}
       role="region"
       aria-label={copy.controlsRegion}
-      className="controls-fields"
+      className={`controls-fields ${styles.fields}`}
       onFocusCapture={(event) => {
         lastFocus.current = event.target
       }}
@@ -164,10 +160,10 @@ export function ControlsFields({
         return (
           <section
             key={scope.declaration.scope}
-            className="controls-scope"
+            className={`controls-scope ${styles.scope}`}
             aria-label={scope.declaration.label ?? scope.declaration.scope}
           >
-            {index > 0 ? <hr className="controls-scope-divider" /> : null}
+            {index > 0 ? <hr className={styles.divider} /> : null}
             {scope.declaration.controls.map((control) => {
               if (!control.group) return field(scope, control)
               if (renderedGroups.has(control.group)) return null
@@ -178,14 +174,17 @@ export function ControlsFields({
               const collapsed = (collapsedGroups ?? foldedGroups)[key] === true
               const bodyId = `${prefix}-${scope.declaration.scope}-${group.id}-group`
               return (
-                <fieldset key={group.id} className="controls-group" aria-label={group.label}>
+                <fieldset
+                  key={group.id}
+                  className={`controls-group ${styles.group}`}
+                  aria-label={group.label}
+                >
                   <legend>
                     <Button
                       size="small"
-                      variant="subtle"
+                      variant="invisible"
                       type="button"
                       block
-                      className="controls-group-toggle controls-ghost-button"
                       aria-label={
                         collapsed
                           ? copy.controlsExpandGroup(group.label)
@@ -203,18 +202,14 @@ export function ControlsFields({
                         else setFoldedGroups((previous) => ({ ...previous, [key]: !collapsed }))
                       }}
                     >
-                      <Text
-                        as="span"
-                        size="100"
-                        weight="bold"
-                        variant="muted"
-                        className="controls-group-label"
-                      >
-                        {group.label}
-                      </Text>
+                      {group.label}
                     </Button>
                   </legend>
-                  <div id={bodyId} className="controls-group-body" hidden={collapsed}>
+                  <div
+                    id={bodyId}
+                    className={`controls-group-body ${styles.groupBody}`}
+                    hidden={collapsed}
+                  >
                     {scope.declaration.controls
                       .filter((control) => control.group === group.id)
                       .map((control) => field(scope, control))}

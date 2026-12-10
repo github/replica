@@ -1,4 +1,4 @@
-.canvas-review-feedback {
+.notification {
   position: fixed;
   z-index: 60;
   top: calc(var(--canvas-preview-top, 5.25rem) + 0.75rem);
@@ -7,6 +7,6 @@
   transform: translateX(-50%);
 }
 
-.canvas-dialog .canvas-review-feedback {
+:global(.canvas-dialog) .notification {
   top: 0.75rem;
 }

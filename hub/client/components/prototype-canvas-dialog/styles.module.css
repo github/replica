@@ -1,0 +1,17 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--base-size-16);
+}
+
+.portals {
+  position: fixed;
+  inset: 0;
+  z-index: var(--zIndex-overlay);
+  pointer-events: none;
+}
+
+.portals > * {
+  pointer-events: auto;
+}

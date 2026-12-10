@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
-import type { ComponentProps, Ref } from "react"
-import { createPortal } from "react-dom"
+import type { ComponentProps } from "react"
+import { ActionList, Button, Overlay, Textarea, useMergedRefs } from "@primer/react"
 
 import { useMentionSource } from "@hooks/use-mention-source"
+import { useNativeRequired } from "@hooks/use-native-required"
 import { useReviewError } from "@hooks/use-review-error"
 import type { MentionCandidate } from "@hooks/use-mention-source/context"
 import type { MentionSource } from "@hooks/use-mention-source/context"
@@ -18,6 +19,7 @@ type Props = Omit<ComponentProps<"textarea">, "value" | "onChange"> & {
 export function MentionInput({ value, onValueChange, onKeyDown, ref, ...props }: Props) {
   const source = useMentionSource()
   const input = useRef<HTMLTextAreaElement | null>(null)
+  const inputRef = useNativeRequired(props.required, useMergedRefs(input, ref))
   const popup = useRef<HTMLDivElement | null>(null)
   const retryButton = useRef<HTMLButtonElement | null>(null)
   const listId = useId()
@@ -117,20 +119,12 @@ export function MentionInput({ value, onValueChange, onKeyDown, ref, ...props }:
     })
   }
 
-  function setInput(
-    element: HTMLTextAreaElement | null,
-    forwarded: Ref<HTMLTextAreaElement> | undefined,
-  ) {
-    input.current = element
-    if (typeof forwarded === "function") forwarded(element)
-    else if (forwarded) forwarded.current = element
-  }
-
   return (
     <div className="mention-input">
-      <textarea
+      <Textarea
+        block
         {...props}
-        ref={(element) => setInput(element, ref)}
+        ref={inputRef}
         value={value}
         aria-autocomplete={source ? "list" : undefined}
         aria-controls={open ? listId : undefined}
@@ -191,75 +185,80 @@ export function MentionInput({ value, onValueChange, onKeyDown, ref, ...props }:
         }}
       />
       {showLimitError ? <span role="alert">{source?.copy.limit}</span> : null}
-      {open && source
-        ? createPortal(
-            <div
-              ref={popup}
-              id={listId}
-              className="mention-input__suggestions"
-              style={position}
-              onBlur={(event) => {
-                if (
-                  event.relatedTarget !== input.current &&
-                  !event.currentTarget.contains(event.relatedTarget)
-                )
-                  setDismissed(true)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  setDismissed(true)
+      {open && source ? (
+        <Overlay
+          ref={popup}
+          id={listId}
+          className="mention-input__suggestions"
+          style={position}
+          position="fixed"
+          role="presentation"
+          returnFocusRef={input}
+          ignoreClickRefs={[input]}
+          preventFocusOnOpen
+          preventFocusOnClose
+          onClickOutside={() => setDismissed(true)}
+          onEscape={(event) => {
+            event.stopPropagation()
+            setDismissed(true)
+          }}
+          onBlur={(event) => {
+            if (
+              event.relatedTarget !== input.current &&
+              !event.currentTarget.contains(event.relatedTarget)
+            )
+              setDismissed(true)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault()
+              event.stopPropagation()
+              setDismissed(true)
+              input.current?.focus()
+            } else if (event.key === "Tab" && event.shiftKey) {
+              event.preventDefault()
+              input.current?.focus()
+            }
+          }}
+        >
+          {waiting ? (
+            <span role="status">{source.copy.loading}</span>
+          ) : failed ? (
+            <div role={showLoadError ? "alert" : undefined}>
+              {showLoadError ? `${source.copy.error} ` : null}
+              <Button
+                ref={retryButton}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setRetry(retry + 1)
                   input.current?.focus()
-                } else if (event.key === "Tab" && event.shiftKey) {
-                  event.preventDefault()
-                  input.current?.focus()
-                }
-              }}
-            >
-              {waiting ? (
-                <span role="status">{source.copy.loading}</span>
-              ) : failed ? (
-                <div role={showLoadError ? "alert" : undefined}>
-                  {showLoadError ? `${source.copy.error} ` : null}
-                  <button
-                    ref={retryButton}
-                    type="button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      setRetry(retry + 1)
-                      input.current?.focus()
-                    }}
-                  >
-                    {source.copy.retry}
-                  </button>
-                </div>
-              ) : (
-                <ul role="listbox" aria-label={source.copy.suggestions}>
-                  {suggestions.map((candidate, index) => (
-                    <li
-                      key={candidate.githubId ?? candidate.login}
-                      id={`${listId}-${index}`}
-                      role="option"
-                      aria-selected={index === activeIndex}
-                    >
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => choose(candidate)}
-                      >
-                        @{candidate.login}
-                      </button>
-                    </li>
-                  ))}
-                  {!suggestions.length ? <li role="presentation">{source.copy.empty}</li> : null}
-                </ul>
-              )}
-            </div>,
-            document.body,
-          )
-        : null}
+                }}
+              >
+                {source.copy.retry}
+              </Button>
+            </div>
+          ) : (
+            <ActionList role="listbox" aria-label={source.copy.suggestions}>
+              {suggestions.map((candidate, index) => (
+                <ActionList.Item
+                  key={candidate.githubId ?? candidate.login}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  selected={index === activeIndex}
+                  tabIndex={-1}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onSelect={() => choose(candidate)}
+                >
+                  @{candidate.login}
+                </ActionList.Item>
+              ))}
+              {!suggestions.length ? <li role="presentation">{source.copy.empty}</li> : null}
+            </ActionList>
+          )}
+        </Overlay>
+      ) : null}
     </div>
   )
 }

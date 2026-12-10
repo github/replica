@@ -1,11 +1,10 @@
-import { ThemeProvider } from "@primer/react-brand"
-import { fireEvent, render, screen, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 import { createControls } from "@utils/prototype-controls/controls.mjs"
 import { scopeProjection } from "@utils/prototype-controls-protocol/scope-projection"
 import { ControlsFields } from "."
-import styles from "./styles.css?inline"
 
 const groupedScopes = ["Composer", "Dashboard preview"].map((label) =>
   createControls({
@@ -19,33 +18,34 @@ const groupedScopes = ["Composer", "Dashboard preview"].map((label) =>
   }),
 )
 
-function dividerTargets(container: HTMLElement) {
-  const borderSelectors = [...styles.matchAll(/([^{}]+)\{([^{}]+)\}/g)].flatMap(
-    ([, selector, body]) => (selector && body?.includes("border-top:") ? [selector.trim()] : []),
-  )
-  return [...container.querySelectorAll(borderSelectors.join(","))]
-}
-
-function authoredStyles(element: Element) {
-  const properties: Record<string, string> = {}
-  for (const [, selector, body] of styles.matchAll(/([^{}]+)\{([^{}]+)\}/g)) {
-    if (!selector || !body || selector.includes("::") || !element.matches(selector.trim())) continue
-    for (const [, name, value] of body.matchAll(/([\w-]+):\s*([^;]+);/g)) {
-      if (name && value) properties[name] = value.trim()
-    }
-  }
-  return properties
-}
-
-function headingInsets(group: Element) {
-  const properties = authoredStyles(group)
-  return {
-    "--controls-group-heading-inset": properties["--controls-group-heading-inset"],
-    "--controls-group-heading-bottom-inset": properties["--controls-group-heading-bottom-inset"],
-  }
-}
-
 describe("ControlsFields()", () => {
+  it("announces a rejected boolean update and keeps the field available for retry", async () => {
+    const controller = createControls({
+      version: 1,
+      scope: "booleanCommitFailure",
+      controls: [{ id: "enabled", label: "Show details", type: "boolean", default: false }],
+    })
+    const onCommand = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Preview rejected the update"))
+      .mockResolvedValueOnce({ value: true })
+    render(
+      <ThemeProvider>
+        <ControlsFields scopes={[scopeProjection(controller)]} onCommand={onCommand} />
+      </ThemeProvider>,
+    )
+    const input = screen.getByRole("checkbox", { name: "Show details" })
+    fireEvent.click(input)
+    await waitFor(() => expect(input).not.toBeChecked())
+    await waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"))
+    expect(input).toHaveAccessibleDescription(/not applied/i)
+    expect(input).toBeEnabled()
+    fireEvent.click(input)
+    await waitFor(() => expect(onCommand).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(input).toBeChecked())
+    expect(input).not.toHaveAttribute("aria-invalid", "true")
+  })
+
   it("allows retry after app rejection while disabling an unavailable binding", () => {
     const controller = createControls({
       version: 1,
@@ -67,118 +67,46 @@ describe("ControlsFields()", () => {
     expect(screen.getByText("Clamped could not be applied")).toBeVisible()
     expect(screen.getByText("Missing is unavailable")).toBeVisible()
   })
-  it.each([false, true])(
-    "keeps segmented labels muted unless selected and enabled when disabled is %s",
-    (disabled) => {
+  it.each(["segmented", "radio"] as const)(
+    "keeps every %s option available and reports the selected value",
+    async (type) => {
+      const onCommand = vi.fn()
+      const options =
+        type === "segmented"
+          ? ["One", "Two", "Three with a complete long label"]
+          : ["One", "Two", "Three", "Four", "Five with a complete long label"]
       const controller = createControls({
         version: 1,
-        scope: "segmentStylingTest",
+        scope: `${type}OptionCount`,
         controls: [
           {
             id: "density",
             label: "Density",
-            type: "segmented",
-            options: ["Comfortable", "Compact"],
-            default: "Comfortable",
+            type,
+            options,
+            default: "One",
           },
         ],
       })
       render(
         <ThemeProvider>
-          <ControlsFields
-            scopes={[scopeProjection(controller)]}
-            disabled={disabled}
-            onCommand={() => undefined}
-          />
+          <ControlsFields scopes={[scopeProjection(controller)]} onCommand={onCommand} />
         </ThemeProvider>,
       )
-      for (const name of ["Comfortable", "Compact"]) {
-        const label = screen.getByRole("radio", { name }).closest(".controls-segment")
-        const text = label?.querySelector(":scope > span:last-child")
-        if (!label || !text) throw new Error("A segmented option needs a label and text.")
-        const properties = authoredStyles(label)
-        expect(properties["border"]).toBe("var(--brand-borderWidth-thin) solid transparent")
-        expect(properties["color"]).toBe(
-          name === "Comfortable" && !disabled ? "var(--hub-fg-default)" : "var(--hub-fg-muted)",
-        )
-        expect(authoredStyles(text)["color"]).toBe("inherit")
-        expect(properties["border-color"]).toBe(
-          name === "Comfortable" ? "var(--hub-border-muted)" : undefined,
-        )
-      }
+      const role = type === "segmented" ? "button" : "radio"
+      expect(screen.getAllByRole(role)).toHaveLength(options.length)
+      for (const name of options) expect(screen.getByRole(role, { name })).toBeVisible()
+      fireEvent.click(screen.getByRole(role, { name: options.at(-1) }))
+      await vi.waitFor(() =>
+        expect(onCommand).toHaveBeenCalledWith(
+          "update",
+          `${type}OptionCount`,
+          "density",
+          options.at(-1),
+        ),
+      )
     },
   )
-
-  it("fills boundary gaps once without pulling the first header outside its layout", () => {
-    render(
-      <ThemeProvider colorMode="auto">
-        <ControlsFields scopes={groupedScopes.map(scopeProjection)} onCommand={() => undefined} />
-      </ThemeProvider>,
-    )
-    const first = screen.getByRole("group", { name: "Composer" })
-    const last = screen.getByRole("group", { name: "Dashboard preview" })
-    expect(authoredStyles(first)["margin-top"]).toBeUndefined()
-    expect(authoredStyles(last)["margin-top"]).toBe(
-      "calc(-1 * var(--controls-group-heading-inset))",
-    )
-    for (const group of [first, last]) {
-      const toggle = within(group).getByRole("button")
-      const styles = authoredStyles(toggle)
-      expect(styles["margin-top"]).toBeUndefined()
-      expect(styles["padding-top"]).toBe("var(--controls-group-heading-inset)")
-      expect(styles["padding-bottom"]).toBe("var(--controls-group-heading-bottom-inset)")
-      expect(styles["margin-bottom"]).toBe("calc(-1 * var(--controls-group-heading-bottom-inset))")
-      const legend = group.querySelector("legend")
-      if (!legend) throw new Error("The group heading must have a legend.")
-      expect(authoredStyles(legend)["padding"]).toBe("0")
-      expect(authoredStyles(legend)["padding-top"]).toBeUndefined()
-    }
-  })
-
-  it.each([false, true])(
-    "gives first, last and single-scope headings uniform padding when collapsed is %s",
-    (collapsed) => {
-      const { container, rerender } = render(
-        <ThemeProvider colorMode="auto">
-          <ControlsFields
-            scopes={groupedScopes.map(scopeProjection)}
-            collapsedGroups={{ "composer/preview": collapsed, "dashboard/preview": collapsed }}
-            onCommand={() => undefined}
-          />
-        </ThemeProvider>,
-      )
-      const expected = {
-        "--controls-group-heading-inset": "var(--hub-space-8)",
-        "--controls-group-heading-bottom-inset": "var(--hub-space-8)",
-      }
-      for (const group of container.querySelectorAll(".controls-group")) {
-        expect(headingInsets(group)).toEqual(expected)
-      }
-      rerender(
-        <ThemeProvider colorMode="auto">
-          <ControlsFields
-            scopes={groupedScopes.slice(0, 1).map(scopeProjection)}
-            collapsedGroups={{ "composer/preview": collapsed }}
-            onCommand={() => undefined}
-          />
-        </ThemeProvider>,
-      )
-      expect(headingInsets(screen.getByRole("group", { name: "Composer" }))).toEqual(expected)
-      expect(dividerTargets(container)).toHaveLength(0)
-    },
-  )
-
-  it("paints one boundary between grouped scopes and none after the last group", () => {
-    const { container } = render(
-      <ThemeProvider colorMode="auto">
-        <ControlsFields scopes={groupedScopes.map(scopeProjection)} onCommand={() => undefined} />
-      </ThemeProvider>,
-    )
-    const painted = dividerTargets(container)
-    expect(painted.map((element) => element.className || element.tagName)).toEqual([
-      "controls-scope-divider",
-    ])
-  })
 
   it("omits empty scopes before, between and after visible scopes as visibility changes", () => {
     const empty = createControls({ version: 1, scope: "empty", role: "shared", controls: [] })
@@ -240,7 +168,6 @@ describe("ControlsFields()", () => {
       ),
     ).toEqual(["Composer", "Dashboard preview"])
     expect(screen.getAllByRole("separator")).toHaveLength(1)
-    expect(dividerTargets(container)).toEqual(screen.getAllByRole("separator"))
     const title = screen.getByRole("textbox", { name: "Dashboard preview title" })
     fireEvent.click(screen.getByRole("button", { name: "Collapse Dashboard preview" }))
     expect(title).not.toBeVisible()
@@ -267,12 +194,9 @@ describe("ControlsFields()", () => {
     }
     rerender(example())
     expect(screen.getAllByRole("separator")).toHaveLength(1)
-    expect(container.querySelector(".controls-scope:last-child")?.lastElementChild).toHaveClass(
-      "controls-group",
-    )
   })
 
-  it("shares boundaries between groups and ungrouped fields without a trailing group border", () => {
+  it("keeps grouped and ungrouped fields available in their declared groups", () => {
     const controller = createControls({
       version: 1,
       scope: "mixed",
@@ -295,23 +219,22 @@ describe("ControlsFields()", () => {
         { id: "lastTitle", label: "Last title", type: "text", default: "", group: "last" },
       ],
     })
-    const { container } = render(
+    render(
       <ThemeProvider colorMode="auto">
         <ControlsFields scopes={[scopeProjection(controller)]} onCommand={() => undefined} />
       </ThemeProvider>,
     )
-    expect(dividerTargets(container)).toEqual([
-      screen.getByRole("group", { name: "First" }).querySelector("legend"),
-      screen.getByRole("group", { name: "Adjacent" }).querySelector("legend"),
-      screen.getByRole("textbox", { name: "Between" }).closest(".controls-field"),
-      screen.getByRole("group", { name: "Last" }).querySelector("legend"),
-    ])
-    for (const group of container.querySelectorAll(".controls-group")) {
-      expect(headingInsets(group)).toEqual({
-        "--controls-group-heading-inset": "var(--hub-space-8)",
-        "--controls-group-heading-bottom-inset": "var(--hub-space-8)",
-      })
+    for (const [group, label] of [
+      ["First", "First title"],
+      ["Adjacent", "Adjacent title"],
+      ["Last", "Last title"],
+    ]) {
+      expect(
+        within(screen.getByRole("group", { name: group })).getByRole("textbox", { name: label }),
+      ).toBeVisible()
     }
+    expect(screen.getByRole("textbox", { name: "Above" })).toBeVisible()
+    expect(screen.getByRole("textbox", { name: "Between" })).toBeVisible()
   })
 
   it("keeps visible group headings with hidden fields and omits wholly empty collections", () => {
@@ -333,14 +256,12 @@ describe("ControlsFields()", () => {
     )
     expect(screen.getByRole("button", { name: "Collapse Heading only" })).toBeInTheDocument()
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
-    expect(dividerTargets(container)).toHaveLength(0)
     rerender(
       <ThemeProvider colorMode="auto">
         <ControlsFields scopes={[]} onCommand={() => undefined} />
       </ThemeProvider>,
     )
     expect(container.querySelectorAll(".controls-scope")).toHaveLength(0)
-    expect(dividerTargets(container)).toHaveLength(0)
   })
 
   it("preserves toolbar and preview focus when a historically focused field disappears", () => {
@@ -369,22 +290,22 @@ describe("ControlsFields()", () => {
     }
     const { rerender } = render(example())
     const toolbar = screen.getByRole("button", { name: "Toolbar" })
-    screen.getByRole("textbox", { name: "Title" }).focus()
-    toolbar.focus()
+    act(() => screen.getByRole("textbox", { name: "Title" }).focus())
+    act(() => toolbar.focus())
     controller.update("show", false)
     rerender(example())
     expect(toolbar).toHaveFocus()
     controller.update("show", true)
     rerender(example())
-    screen.getByRole("textbox", { name: "Title" }).focus()
+    act(() => screen.getByRole("textbox", { name: "Title" }).focus())
     const preview = screen.getByTitle("Preview")
-    preview.focus()
+    act(() => preview.focus())
     controller.update("show", false)
     rerender(example())
     expect(preview).toHaveFocus()
     controller.update("show", true)
     rerender(example())
-    screen.getByRole("textbox", { name: "Title" }).focus()
+    act(() => screen.getByRole("textbox", { name: "Title" }).focus())
     controller.update("show", false)
     rerender(example())
     expect(screen.getByRole("region", { name: "Prototype options" })).toHaveFocus()

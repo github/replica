@@ -1,10 +1,9 @@
 import type { Preview } from "@storybook/react-vite"
 import { addons } from "storybook/preview-api"
-
 import componentUsageIndex from "virtual:storybook-component-usage"
 
 import { HubThemeProvider } from "@/components/hub-theme-provider"
-
+import { CanvasThemeProvider } from "@/components/canvas-theme-provider"
 import "@/tokens/base.css"
 
 import "./preview.css"
@@ -34,7 +33,14 @@ const preview: Preview = {
   decorators: [
     (Story, context) => (
       <HubThemeProvider colorMode={hubColorMode(context.globals.colorMode)}>
-        <Story />
+        {context.title.startsWith("Prototype canvas/") ||
+        context.title.startsWith("Components/Prototype canvas/") ? (
+          <CanvasThemeProvider colorMode={hubColorMode(context.globals.colorMode)}>
+            <Story />
+          </CanvasThemeProvider>
+        ) : (
+          <Story />
+        )}
       </HubThemeProvider>
     ),
   ],

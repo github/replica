@@ -1,8 +1,7 @@
 import { SyncIcon } from "@primer/octicons-react"
-import { Button, InlineLink } from "@primer/react-brand"
+import { Button, Link as InlineLink } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-
 import type { Publication } from "@utils/resolve-prototype-publication"
 import { publicationCopy as copy } from "@utils/resolve-prototype-publication/en"
 
@@ -23,7 +22,6 @@ export function BranchPublication({
   if (publication.kind === "ready") return null
   const pending = publication.kind === "requested"
   const loading = busy || pending
-
   return (
     <section className="canvas-branch-publication" aria-label={copy.heading}>
       {publication.error ? (

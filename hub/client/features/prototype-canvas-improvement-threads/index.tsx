@@ -8,7 +8,7 @@ import {
   TrashIcon,
   XIcon,
 } from "@primer/octicons-react"
-import { ActionMenu, Button, Checkbox, Heading } from "@primer/react-brand"
+import { ActionMenu, Button, Checkbox, Heading, ActionList, IconButton, Label } from "@primer/react"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -26,15 +26,14 @@ import { useReviewCardPosition } from "@hooks/use-review-card-position"
 import { countPendingImprovements } from "@utils/count-pending-improvements"
 import { ReviewThreadReplyForm } from "@features/review-thread-reply-form"
 import avatarPlaceholder from "@assets/avatar-placeholder.svg?raw"
-
-import { copy } from "./en"
-import type { ImprovementThread, ImprovementThreadsProps } from "./types"
-
 import "@features/review-comment-row/styles.css"
 import "@features/review-thread-message/styles.css"
 import "@features/review-thread-conversation/styles.css"
 import "@features/prototype-canvas-hub-panel/styles.css"
 import "@features/review-comment-markers/styles.css"
+
+import { copy } from "./en"
+import type { ImprovementThread, ImprovementThreadsProps } from "./types"
 import "./styles.css"
 
 const fallbackAvatar = `data:image/svg+xml,${encodeURIComponent(avatarPlaceholder)}`
@@ -45,7 +44,6 @@ const copilotAvatar = `data:image/svg+xml,${encodeURIComponent(
     </svg>,
   ),
 )}`
-
 export function ImprovementThreads({
   threads,
   open,
@@ -123,7 +121,11 @@ export function ImprovementThreads({
   const fallbackFocus = returnFocusRef ?? trigger
   const opener = useRef<HTMLElement | null>(null)
   const retryFocus = useRef<HTMLElement | null>(null)
-  const menuThread = useRef<{ identity: string; id: number; revision: number } | null>(null)
+  const menuThread = useRef<{
+    identity: string
+    id: number
+    revision: number
+  } | null>(null)
   const menuSelection = useRef<{
     items: ImprovementThread[]
     token: object
@@ -148,7 +150,7 @@ export function ImprovementThreads({
     layoutKey: `${selected}:${discarding}:${thread?.messages.length}:${thread?.status}`,
   })
   const pending = countPendingImprovements(threads)
-  const tooLong = new TextEncoder().encode(draft).length > 10_000
+  const tooLong = new TextEncoder().encode(draft).length > 10000
   const filters = [
     { value: "active", label: copy.allActive },
     { value: "ready", label: copy.ready },
@@ -199,14 +201,12 @@ export function ImprovementThreads({
       !threads.some((current) => current.id === item.id && current.revision === item.revision),
   )
   const readyCount = threads.filter((item) => item.status === "ready").length
-
   useLayoutEffect(() => {
     const button = retryFocus.current
     retryFocus.current = null
     if (button && !button.isConnected && document.activeElement === document.body)
       fallbackFocus.current?.focus()
   })
-
   useLayoutEffect(() => {
     if (selected !== null) {
       if (discarding)
@@ -224,7 +224,6 @@ export function ImprovementThreads({
       returnTo.current = null
     }
   }, [selected, discarding, conversation, fallbackFocus, changedIdentity, removed])
-
   const leave = useCallback(() => {
     returnTo.current = selected
     setSelected(null)
@@ -238,7 +237,6 @@ export function ImprovementThreads({
       closingSidebar.current = false
     }
   }, [selected, onClose, onLeave, fallbackFocus])
-
   const requestClose = useCallback(() => {
     if (draft.trim()) setDiscarding(true)
     else if (selected !== null) leave()
@@ -247,7 +245,6 @@ export function ImprovementThreads({
       fallbackFocus.current?.focus()
     }
   }, [draft, selected, leave, onClose, fallbackFocus])
-
   useEffect(() => {
     if (selected === null) return
     function dismiss() {
@@ -263,7 +260,8 @@ export function ImprovementThreads({
         event.key !== "Escape" ||
         event.defaultPrevented ||
         event.isComposing ||
-        (event.target instanceof Element && event.target.closest('[role="menu"], dialog'))
+        (event.target instanceof Element &&
+          event.target.closest('[role="menu"], [role="dialog"], dialog'))
       )
         return
       event.preventDefault()
@@ -276,7 +274,6 @@ export function ImprovementThreads({
       window.removeEventListener("replica:review-dismiss", dismiss)
     }
   }, [selected, discarding, deleting, deletingAll, deletingSelected, requestClose])
-
   function show(id: number, element: HTMLElement) {
     if (draft.trim() || discarding) return
     opener.current = element
@@ -285,7 +282,6 @@ export function ImprovementThreads({
     setSelected(id)
     onSelect?.(id)
   }
-
   async function submit() {
     if (!thread || !draft.trim() || tooLong || changedIdentity || removed || busy || submitting)
       return
@@ -299,7 +295,6 @@ export function ImprovementThreads({
       setSubmitting(false)
     }
   }
-
   async function resolveFromMenu(item: ImprovementThread) {
     if (
       menuThread.current?.identity !== identity ||
@@ -314,7 +309,6 @@ export function ImprovementThreads({
     const returnFocus = opener.current
     if ((await onResolve(item)) && !returnFocus?.isConnected) fallbackFocus.current?.focus()
   }
-
   async function resolveAll() {
     if (busy || resolving.current || draft.trim() || discarding || changedIdentity) return
     const ready = threads.filter((item) => item.status === "ready")
@@ -331,7 +325,6 @@ export function ImprovementThreads({
       setResolvingAll(false)
     }
   }
-
   async function fixSelected() {
     if (
       !onFixSelected ||
@@ -354,7 +347,6 @@ export function ImprovementThreads({
       setSelectedAction(null)
     }
   }
-
   async function resolveSelected() {
     if (!selectedReady.length || busy || draft.trim() || discarding || changedIdentity) return
     const resolvingNotes = selectedReady
@@ -372,7 +364,6 @@ export function ImprovementThreads({
       setSelectedAction(null)
     }
   }
-
   async function deleteAll() {
     if (!deletingAll || busy || changedIdentity) return
     const targetToken = resolutionToken.current
@@ -390,7 +381,6 @@ export function ImprovementThreads({
       setSelectedAction(null)
     }
   }
-
   async function fixFromMenu(item: ImprovementThread) {
     if (
       menuThread.current?.identity !== identity ||
@@ -415,7 +405,6 @@ export function ImprovementThreads({
       setSelectedAction(null)
     }
   }
-
   async function retryFromMenu(item: ImprovementThread) {
     if (
       menuThread.current?.identity !== identity ||
@@ -430,7 +419,6 @@ export function ImprovementThreads({
       return
     await onRetry(item)
   }
-
   function selectedFromMenu() {
     const captured = menuSelection.current
     if (
@@ -450,7 +438,6 @@ export function ImprovementThreads({
       return null
     return captured
   }
-
   async function retrySelected() {
     const captured = selectedFromMenu()
     if (!captured || !onRetrySelected || !selectedRetryStatus) return
@@ -468,7 +455,6 @@ export function ImprovementThreads({
       setSelectedAction(null)
     }
   }
-
   async function deleteSelected() {
     if (
       !deletingSelected ||
@@ -499,23 +485,30 @@ export function ImprovementThreads({
       setSelectedAction(null)
     }
   }
-
+  async function deleteThread() {
+    if (!deleting || busy || changedIdentity || deletionRemoved) return
+    if (await onDelete(deleting)) {
+      const next = visible.find((item) => item.id !== deleting.id)
+      opener.current = (next ? cardButtons.current.get(next.id) : null) ?? fallbackFocus.current
+      if (selected === deleting.id) leave()
+      setDeleting(null)
+    }
+  }
   const toolbarControl = (
     <Button
       ref={trigger}
       size="small"
-      variant="secondary"
       className="canvas-toolbar-compact-button"
       leadingVisual={<CrosshairsIcon size={16} />}
       aria-label={copy.open}
       title={copy.open}
       aria-expanded={open}
       onClick={onOpen}
+      variant="default"
     >
       <span className="canvas-toolbar-button-label">{copy.title}</span>
     </Button>
   )
-
   function closeSidebar() {
     if (discarding) return
     if (selected !== null) {
@@ -533,7 +526,6 @@ export function ImprovementThreads({
       closeRef.current = null
     }
   })
-
   return (
     <>
       {controls ? (slot ? createPortal(toolbarControl, slot) : toolbarControl) : null}
@@ -565,12 +557,12 @@ export function ImprovementThreads({
             action={
               <Button
                 size="small"
-                variant="secondary"
                 disabled={saving || resuming}
                 onClick={() => {
                   setResuming(true)
                   void onResume().finally(() => setResuming(false))
                 }}
+                variant="default"
               >
                 {copy.resume}
               </Button>
@@ -579,36 +571,27 @@ export function ImprovementThreads({
         ) : null}
         <div className="thread-sample__toolbar">
           <div className="thread-sample__filters">
-            <ActionMenu
-              size="small"
-              selectionVariant="single"
-              menuAlignment="start"
-              onSelect={setFilter}
-            >
+            <ActionMenu>
               <ActionMenu.Button
                 size="small"
-                variant="secondary"
                 aria-label={`${copy.filter}: ${filterLabel}`}
+                variant="default"
               >
                 {filterLabel}
               </ActionMenu.Button>
-              <ActionMenu.Overlay aria-label={copy.filter}>
-                {filters.map((item) => (
-                  <ActionMenu.Item
-                    key={item.value}
-                    value={item.value}
-                    selected={filter === item.value}
-                    role="menuitemradio"
-                    onKeyDownCapture={(event) => {
-                      if (event.key !== " " && event.key !== "Enter") return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      event.currentTarget.click()
-                    }}
-                  >
-                    {item.label}
-                  </ActionMenu.Item>
-                ))}
+              <ActionMenu.Overlay aria-label={copy.filter} align="start">
+                <ActionList selectionVariant="single">
+                  {filters.map((item) => (
+                    <ActionList.Item
+                      key={item.value}
+                      selected={filter === item.value}
+                      role="menuitemradio"
+                      onSelect={() => setFilter(item.value)}
+                    >
+                      {item.label}
+                    </ActionList.Item>
+                  ))}
+                </ActionList>
               </ActionMenu.Overlay>
             </ActionMenu>
             {filter === "active" ? (
@@ -634,36 +617,36 @@ export function ImprovementThreads({
             ) : null}
             {filter === "active" ? (
               selectedNotes.length ? null : (
-                <ActionMenu
-                  selectionVariant="none"
-                  size="small"
-                  menuAlignment="end"
-                  disabled={Boolean(draft.trim()) || discarding}
-                >
-                  <ActionMenu.IconButton
-                    icon={KebabHorizontalIcon}
-                    aria-label={copy.moreActions}
-                    variant="secondary"
-                  />
-                  <ActionMenu.Overlay aria-label={copy.moreActions}>
-                    <ActionMenu.Item
-                      value="resolve-ready"
-                      className="thread-sample__menu-item"
-                      disabled={busy || changedIdentity || !readyCount}
-                      leadingVisual={<CheckCircleIcon size={16} />}
-                      onClick={() => {
-                        void resolveAll()
-                      }}
-                    >
-                      {copy.resolveReady(readyCount)}
-                    </ActionMenu.Item>
+                <ActionMenu>
+                  <ActionMenu.Anchor>
+                    <IconButton
+                      icon={KebabHorizontalIcon}
+                      aria-label={copy.moreActions}
+                      variant="default"
+                      disabled={Boolean(draft.trim()) || discarding}
+                      size="small"
+                    />
+                  </ActionMenu.Anchor>
+                  <ActionMenu.Overlay aria-label={copy.moreActions} align="end">
+                    <ActionList>
+                      <ActionList.Item
+                        disabled={busy || changedIdentity || !readyCount}
+                        onSelect={() => {
+                          void resolveAll()
+                        }}
+                      >
+                        <ActionList.LeadingVisual>
+                          {<CheckCircleIcon size={16} />}
+                        </ActionList.LeadingVisual>
+                        {copy.resolveReady(readyCount)}
+                      </ActionList.Item>
+                    </ActionList>
                   </ActionMenu.Overlay>
                 </ActionMenu>
               )
             ) : filter === "ready" ? (
               <Button
                 size="small"
-                variant="secondary"
                 disabled={
                   !visible.length || Boolean(draft.trim()) || discarding || busy || changedIdentity
                 }
@@ -671,6 +654,7 @@ export function ImprovementThreads({
                 onClick={() => {
                   void resolveAll()
                 }}
+                variant="default"
               >
                 {copy.resolveAll}
               </Button>
@@ -678,8 +662,6 @@ export function ImprovementThreads({
               <Button
                 ref={deleteAllButton}
                 size="small"
-                variant="secondary"
-                className="thread-sample__delete"
                 leadingVisual={<TrashIcon size={16} />}
                 disabled={
                   !visible.length || Boolean(draft.trim()) || discarding || busy || changedIdentity
@@ -690,6 +672,7 @@ export function ImprovementThreads({
                   setOpenedIdentity(identity)
                   setDeletingAll(visible)
                 }}
+                variant="danger"
               >
                 {copy.deleteAll}
               </Button>
@@ -721,19 +704,19 @@ export function ImprovementThreads({
               >
                 <div className="review-thread-conversation__layout">
                   <header className="review-thread-conversation__header">
-                    <Heading as="h3" size="6">
+                    <Heading as="h3" variant="small">
                       {copy.conversation}
                     </Heading>
                     {thread.status === "ready" ? (
                       <Button
                         size="small"
-                        variant="secondary"
                         className="thread-sample__resolve"
                         disabled={Boolean(draft.trim()) || busy || changedIdentity || removed}
                         leadingVisual={<CheckCircleIcon size={16} />}
                         onClick={() => {
                           void onResolve(thread)
                         }}
+                        variant="default"
                       >
                         {copy.resolve}
                       </Button>
@@ -893,11 +876,9 @@ export function ImprovementThreads({
                         <span className="thread-sample__heading">
                           <strong className="review-comment-row__author">{item.author}</strong>
                           {item.status !== "open" ? (
-                            <span
-                              className={`thread-sample__status${item.status === "ready" ? " thread-sample__status--ready" : ""}`}
-                            >
+                            <Label variant={item.status === "ready" ? "success" : "secondary"}>
                               {copy.workStatus(item.status)}
-                            </span>
+                            </Label>
                           ) : null}
                         </span>
                         <span className="review-comment-row__body">{item.body}</span>
@@ -917,73 +898,73 @@ export function ImprovementThreads({
                   </span>
                 ) : null}
                 <div className="thread-sample__menu">
-                  <ActionMenu
-                    selectionVariant="none"
-                    size="small"
-                    menuAlignment="end"
-                    disabled={Boolean(draft.trim()) || discarding}
-                  >
-                    <ActionMenu.IconButton
-                      icon={KebabHorizontalIcon}
-                      aria-label={`${copy.actions}: ${item.id}`}
-                      variant="invisible"
-                      onClick={(event) => {
-                        opener.current = event.currentTarget
-                        menuThread.current = { identity, id: item.id, revision: item.revision }
-                      }}
-                    />
-                    <ActionMenu.Overlay aria-label={`${copy.actions}: ${item.id}`}>
-                      {onFixSelected && item.status === "open" ? (
-                        <ActionMenu.Item
-                          value="fix"
-                          className="thread-sample__menu-item"
-                          disabled={busy}
-                          leadingVisual={<SparkleIcon size={16} />}
-                          onClick={() => {
-                            void fixFromMenu(item)
-                          }}
-                        >
-                          {copy.fixNow}
-                        </ActionMenu.Item>
-                      ) : null}
-                      {onRetry && item.retryStatus ? (
-                        <ActionMenu.Item
-                          value="retry"
-                          disabled={busy}
-                          className="thread-sample__menu-item"
-                          onClick={() => {
-                            void retryFromMenu(item)
-                          }}
-                        >
-                          {item.retryStatus === "sent" ? copy.returnToActive : copy.retry}
-                        </ActionMenu.Item>
-                      ) : null}
-                      {item.status === "ready" ? (
-                        <ActionMenu.Item
-                          value="resolve"
-                          className="thread-sample__menu-item"
-                          disabled={busy}
-                          leadingVisual={<CheckCircleIcon size={16} />}
-                          onClick={() => {
-                            void resolveFromMenu(item)
-                          }}
-                        >
-                          {copy.markResolved}
-                        </ActionMenu.Item>
-                      ) : null}
-                      <ActionMenu.Item
-                        value="delete"
-                        className="thread-sample__menu-item thread-sample__delete"
-                        disabled={busy}
-                        leadingVisual={<TrashIcon size={16} />}
-                        onClick={() => {
-                          if (busy || draft.trim() || discarding) return
-                          setOpenedIdentity(identity)
-                          setDeleting(item)
+                  <ActionMenu>
+                    <ActionMenu.Anchor>
+                      <IconButton
+                        icon={KebabHorizontalIcon}
+                        aria-label={`${copy.actions}: ${item.id}`}
+                        variant="invisible"
+                        onClick={(event) => {
+                          opener.current = event.currentTarget
+                          menuThread.current = { identity, id: item.id, revision: item.revision }
                         }}
-                      >
-                        {copy.delete}
-                      </ActionMenu.Item>
+                        disabled={Boolean(draft.trim()) || discarding}
+                        size="small"
+                      />
+                    </ActionMenu.Anchor>
+                    <ActionMenu.Overlay aria-label={`${copy.actions}: ${item.id}`} align="end">
+                      <ActionList>
+                        {onFixSelected && item.status === "open" ? (
+                          <ActionList.Item
+                            disabled={busy}
+                            onSelect={() => {
+                              void fixFromMenu(item)
+                            }}
+                          >
+                            <ActionList.LeadingVisual>
+                              {<SparkleIcon size={16} />}
+                            </ActionList.LeadingVisual>
+                            {copy.fixNow}
+                          </ActionList.Item>
+                        ) : null}
+                        {onRetry && item.retryStatus ? (
+                          <ActionList.Item
+                            disabled={busy}
+                            onSelect={() => {
+                              void retryFromMenu(item)
+                            }}
+                          >
+                            {item.retryStatus === "sent" ? copy.returnToActive : copy.retry}
+                          </ActionList.Item>
+                        ) : null}
+                        {item.status === "ready" ? (
+                          <ActionList.Item
+                            disabled={busy}
+                            onSelect={() => {
+                              void resolveFromMenu(item)
+                            }}
+                          >
+                            <ActionList.LeadingVisual>
+                              {<CheckCircleIcon size={16} />}
+                            </ActionList.LeadingVisual>
+                            {copy.markResolved}
+                          </ActionList.Item>
+                        ) : null}
+                        <ActionList.Item
+                          disabled={busy}
+                          onSelect={() => {
+                            if (busy || draft.trim() || discarding) return
+                            setOpenedIdentity(identity)
+                            setDeleting(item)
+                          }}
+                          variant="danger"
+                        >
+                          <ActionList.LeadingVisual>
+                            {<TrashIcon size={16} />}
+                          </ActionList.LeadingVisual>
+                          {copy.delete}
+                        </ActionList.Item>
+                      </ActionList>
                     </ActionMenu.Overlay>
                   </ActionMenu>
                 </div>
@@ -997,14 +978,15 @@ export function ImprovementThreads({
               <span role="status">{copy.selected(selectedNotes.length)}</span>{" "}
               <span className="thread-sample__clear-group">
                 (
-                <button
+                <Button
+                  variant="link"
                   type="button"
                   className="thread-sample__clear-selection"
                   disabled={busy}
                   onClick={() => setNoteSelection((selection) => ({ ...selection, notes: [] }))}
                 >
                   {copy.clearSelection}
-                </button>
+                </Button>
                 )
               </span>
             </div>
@@ -1028,12 +1010,12 @@ export function ImprovementThreads({
               {selectedReady.length > 0 ? (
                 <Button
                   size="small"
-                  variant="secondary"
                   disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
                   aria-busy={selectedAction === "resolve"}
                   onClick={() => {
                     void resolveSelected()
                   }}
+                  variant="default"
                 >
                   <span className="thread-sample__fix-label">
                     {copy.markResolved}
@@ -1043,51 +1025,51 @@ export function ImprovementThreads({
               ) : null}
               {onDeleteSelected || onRetrySelected ? (
                 <div className="thread-sample__selection-menu">
-                  <ActionMenu
-                    selectionVariant="none"
-                    size="small"
-                    menuAlignment="end"
-                    disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
-                  >
-                    <ActionMenu.IconButton
-                      icon={KebabHorizontalIcon}
-                      aria-label={copy.selectedActions}
-                      variant="secondary"
-                      onClick={(event) => {
-                        opener.current = event.currentTarget
-                        menuSelection.current = {
-                          items: selectedItems,
-                          token: resolutionToken.current,
-                        }
-                      }}
-                    />
-                    <ActionMenu.Overlay aria-label={copy.selectedActions}>
-                      {onRetrySelected && selectedRetryStatus ? (
-                        <ActionMenu.Item
-                          value="retry"
-                          className="thread-sample__menu-item"
-                          onClick={() => {
-                            void retrySelected()
-                          }}
-                        >
-                          {selectedRetryStatus === "sent" ? copy.returnToActive : copy.retry}
-                        </ActionMenu.Item>
-                      ) : null}
-                      {onDeleteSelected ? (
-                        <ActionMenu.Item
-                          value="delete"
-                          className="thread-sample__menu-item thread-sample__delete"
-                          leadingVisual={<TrashIcon size={16} />}
-                          onClick={() => {
-                            const captured = selectedFromMenu()
-                            if (!captured) return
-                            setOpenedIdentity(identity)
-                            setDeletingSelected(captured)
-                          }}
-                        >
-                          {copy.delete}
-                        </ActionMenu.Item>
-                      ) : null}
+                  <ActionMenu>
+                    <ActionMenu.Anchor>
+                      <IconButton
+                        icon={KebabHorizontalIcon}
+                        aria-label={copy.selectedActions}
+                        onClick={(event) => {
+                          opener.current = event.currentTarget
+                          menuSelection.current = {
+                            items: selectedItems,
+                            token: resolutionToken.current,
+                          }
+                        }}
+                        variant="default"
+                        disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
+                        size="small"
+                      />
+                    </ActionMenu.Anchor>
+                    <ActionMenu.Overlay aria-label={copy.selectedActions} align="end">
+                      <ActionList>
+                        {onRetrySelected && selectedRetryStatus ? (
+                          <ActionList.Item
+                            onSelect={() => {
+                              void retrySelected()
+                            }}
+                          >
+                            {selectedRetryStatus === "sent" ? copy.returnToActive : copy.retry}
+                          </ActionList.Item>
+                        ) : null}
+                        {onDeleteSelected ? (
+                          <ActionList.Item
+                            onSelect={() => {
+                              const captured = selectedFromMenu()
+                              if (!captured) return
+                              setOpenedIdentity(identity)
+                              setDeletingSelected(captured)
+                            }}
+                            variant="danger"
+                          >
+                            <ActionList.LeadingVisual>
+                              {<TrashIcon size={16} />}
+                            </ActionList.LeadingVisual>
+                            {copy.delete}
+                          </ActionList.Item>
+                        ) : null}
+                      </ActionList>
                     </ActionMenu.Overlay>
                   </ActionMenu>
                 </div>
@@ -1156,24 +1138,15 @@ export function ImprovementThreads({
           ) : null}
           <blockquote className="thread-sample__quote">{deleting.body}</blockquote>
           <div className="thread-sample__delete-actions">
-            <Button size="small" variant="secondary" onClick={() => setDeleting(null)}>
+            <Button size="small" onClick={() => setDeleting(null)} variant="default">
               {copy.comments.cancelEditLabel}
             </Button>
             <Button
               size="small"
-              variant="primary"
+              variant="danger"
               className="thread-sample__delete-confirm"
               disabled={busy || changedIdentity || deletionRemoved}
-              onClick={async () => {
-                if (busy || changedIdentity || deletionRemoved) return
-                if (await onDelete(deleting)) {
-                  const next = visible.find((item) => item.id !== deleting.id)
-                  opener.current =
-                    (next ? cardButtons.current.get(next.id) : null) ?? fallbackFocus.current
-                  if (selected === deleting.id) leave()
-                  setDeleting(null)
-                }
-              }}
+              onClick={() => void deleteThread()}
             >
               {copy.delete}
             </Button>
@@ -1204,17 +1177,17 @@ export function ImprovementThreads({
           <div className="thread-sample__delete-actions">
             <Button
               size="small"
-              variant="secondary"
               disabled={selectedAction === "delete"}
               onClick={() => {
                 if (!deletingSelection.current) setDeletingSelected(null)
               }}
+              variant="default"
             >
               {copy.comments.cancelEditLabel}
             </Button>
             <Button
               size="small"
-              variant="primary"
+              variant="danger"
               className="thread-sample__delete-confirm"
               disabled={busy || changedIdentity || deletionChanged}
               aria-busy={selectedAction === "delete"}
@@ -1251,15 +1224,15 @@ export function ImprovementThreads({
           <div className="thread-sample__delete-actions">
             <Button
               size="small"
-              variant="secondary"
               disabled={selectedAction === "delete"}
               onClick={() => setDeletingAll(null)}
+              variant="default"
             >
               {copy.comments.cancelEditLabel}
             </Button>
             <Button
               size="small"
-              variant="primary"
+              variant="danger"
               className="thread-sample__delete-confirm"
               disabled={busy || changedIdentity}
               aria-busy={selectedAction === "delete"}

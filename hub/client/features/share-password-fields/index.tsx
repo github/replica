@@ -1,10 +1,10 @@
-import { Text } from "@primer/react-brand"
+import { Text } from "@primer/react"
 import { useState, type ReactNode } from "react"
 
 import { SharePasswordField } from "@components/share-password-field"
 import { generateSharePassword } from "@utils/generate-share-password"
-import type { SharePasswordFormData } from "./types"
 
+import type { SharePasswordFormData } from "./types"
 import "./styles.css"
 
 /** The generated password and the actions that follow it. */
@@ -30,7 +30,7 @@ export function SharePasswordFields({
         onValueChange={(value) => setBlank(value === "")}
       />
       {blank && password.blankNote ? (
-        <Text as="p" size="100" role="status" className="share-password-fields__note">
+        <Text as="p" role="status" className="share-password-fields__note" size="small">
           {password.blankNote}
         </Text>
       ) : null}

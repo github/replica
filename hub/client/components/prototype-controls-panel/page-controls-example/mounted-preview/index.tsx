@@ -1,4 +1,4 @@
-import { Text } from "@primer/react-brand"
+import { Text } from "@primer/react"
 import { useEffect, useSyncExternalStore } from "react"
 
 import type { Controls, Declaration } from "@utils/prototype-controls/controls.mjs"
@@ -8,7 +8,7 @@ export function MountedPreview({ controller }: { controller: Controls<Declaratio
   useEffect(() => controller.mount(), [controller])
   return (
     <section aria-label={`${controller.declaration.label} preview`}>
-      <Text as="strong" size="200">
+      <Text as="strong" size="medium">
         {controller.declaration.label}
       </Text>
       <dl className="controls-example__values-list">
