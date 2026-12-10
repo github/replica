@@ -294,16 +294,18 @@ export function createDevServerManager({
       let owned: { has(pid: number): boolean }
       let result
       if (job) {
-        const processes = await ownedByJob(job, deadline - Date.now()).catch(async (error) => {
-          // The helper closes its pipes as it exits with the script; report that exit instead.
-          if (child.exitCode === null && child.signalCode === null)
-            await Promise.race([
-              once(child, "exit").catch(() => {}),
-              delay(1000, undefined, { ref: false }),
-            ])
-          checkStartup()
-          throw error
-        })
+        const processes = await ownedByJob(job, deadline - Date.now()).catch(
+          async (error: unknown) => {
+            // The helper closes its pipes as it exits with the script; report that exit instead.
+            if (child.exitCode === null && child.signalCode === null)
+              await Promise.race([
+                once(child, "exit").catch(() => {}),
+                delay(1000, undefined, { ref: false }),
+              ])
+            checkStartup()
+            throw error
+          },
+        )
         checkStartup()
         owned = processes
         result = await discover(entry.directory, {
