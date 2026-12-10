@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net"
 import express from "express"
 import { describe, expect, it, vi, type Mock } from "vitest"
 
+import type { CurrentSessionDependencies } from "../../../../auth/types"
 import type { ProductRouteDependencies } from "../../../../product/types"
 import type { PublicSharingRouteDependencies } from "../../../../public-sharing/types"
 import { PublicSharingError } from "../../../../../../domains/public-sharing/errors"
@@ -47,6 +48,7 @@ async function withDetailRoute(
     readIntroduction: Mock<ProductRouteDependencies["readPrototypeWithIntroduction"]>,
     visibility: Mock<ProductRouteDependencies["isRepositoryVisible"]>,
     detail: ReturnType<typeof prototypeDetail>,
+    restore: Mock<CurrentSessionDependencies["restore"]>,
   ) => Promise<void>,
   { provider = "github", hosted }: { provider?: string; hosted?: Hosted } = {},
 ) {
@@ -68,26 +70,18 @@ async function withDetailRoute(
     findPrototypeDetail: vi.fn().mockResolvedValue(detail),
     readPrototypeWithIntroduction: readIntroduction,
   }
+  const restore = vi.fn<CurrentSessionDependencies["restore"]>().mockResolvedValue({
+    membershipId: randomUUID(),
+    userId: randomUUID(),
+    provider,
+    sessionProvider: provider,
+    login: "viewer",
+    name: null,
+    role: "MEMBER",
+    externalIdentityId,
+  })
   const app = express()
-  app.get(
-    "/repositories/:repositoryId/prototypes/:prototypeId",
-    get(
-      {
-        restore: vi.fn().mockResolvedValue({
-          membershipId: randomUUID(),
-          userId: randomUUID(),
-          provider,
-          sessionProvider: provider,
-          login: "viewer",
-          name: null,
-          role: "MEMBER",
-          externalIdentityId,
-        }),
-      },
-      product,
-      hosted,
-    ),
-  )
+  app.get("/repositories/:repositoryId/prototypes/:prototypeId", get({ restore }, product, hosted))
   const server = createServer(app)
   server.listen(0, "127.0.0.1")
   await once(server, "listening")
@@ -98,6 +92,7 @@ async function withDetailRoute(
       readIntroduction,
       visibility,
       detail,
+      restore,
     )
   } finally {
     await new Promise<void>((resolve, reject) => {
@@ -239,6 +234,38 @@ describe("get()", () => {
             expect(((await response.json()) as { prototype: object }).prototype).toMatchObject({
               canManageShareLinks: true,
             })
+        },
+        { hosted: { authorize } },
+      )
+    },
+  )
+
+  it.each([
+    { change: "the Hub session ends", status: 401 },
+    { change: "the repository is no longer visible", status: 404 },
+  ])(
+    "does not return the detail when $change while a slow share check runs",
+    async ({ change, status }) => {
+      let settle!: () => void
+      const authorize = vi.fn<Hosted["authorize"]>(
+        () =>
+          new Promise((resolve) => {
+            settle = () => resolve(approval)
+          }),
+      )
+
+      await withDetailRoute(
+        async (url, readIntroduction, visibility, _detail, restore) => {
+          const responding = fetch(url, { headers: { cookie: "hub_session=member-session" } })
+          await vi.waitFor(() => expect(readIntroduction).toHaveBeenCalledOnce())
+          if (change === "the Hub session ends") restore.mockResolvedValue(null)
+          else visibility.mockResolvedValue(false)
+          settle()
+
+          const response = await responding
+          expect(response.status).toBe(status)
+          // Only an error, never the prototype detail.
+          expect(Object.keys((await response.json()) as object)).toEqual(["error"])
         },
         { hosted: { authorize } },
       )

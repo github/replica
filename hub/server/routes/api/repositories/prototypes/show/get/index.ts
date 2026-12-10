@@ -169,6 +169,19 @@ export function get(
         response.status(outcome.status).json({ error: outcome.error })
         return
       }
+      // The detail may have been read before the share-link check settled, so check current
+      // authority again before returning it.
+      const current = await readProductWithCurrentAuthority(initial, cookie, session, (viewer) =>
+        product.isRepositoryVisible(viewer, repositoryId.data),
+      )
+      if (!current) {
+        response.status(401).json({ error: "Sign in to continue." })
+        return
+      }
+      if (!current.result) {
+        response.status(404).json({ error: "Prototype or successful Build not found." })
+        return
+      }
       const body = responseBody(
         outcome.detail,
         outcome.showPrototypeInfo,
