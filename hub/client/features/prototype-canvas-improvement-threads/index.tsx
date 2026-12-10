@@ -538,20 +538,13 @@ export function ImprovementThreads({
         className="thread-sample"
         contentClassName="thread-sample__content"
       >
-        {error ? (
-          <p role="alert" className="thread-sample__error">
-            {error}
-          </p>
-        ) : null}
-        {routeError ? (
-          <p role="alert" className="thread-sample__error">
-            {routeError}
-          </p>
-        ) : null}
+        {error ? <HubAlert variant="critical" flush title={error} /> : null}
+        {routeError ? <HubAlert variant="warning" flush title={routeError} /> : null}
         {interruptedCount > 0 && onResume ? (
           <HubAlert
             variant="warning"
             layout="compact"
+            flush
             title={copy.interruptedTitle}
             description={copy.interruptedBody(interruptedCount)}
             action={

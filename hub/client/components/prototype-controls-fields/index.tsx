@@ -181,10 +181,11 @@ export function ControlsFields({
                 >
                   <legend>
                     <Button
-                      size="small"
                       variant="invisible"
                       type="button"
                       block
+                      alignContent="start"
+                      className={styles.groupToggle}
                       aria-label={
                         collapsed
                           ? copy.controlsExpandGroup(group.label)
@@ -192,9 +193,7 @@ export function ControlsFields({
                       }
                       aria-controls={bodyId}
                       aria-expanded={!collapsed}
-                      trailingVisual={
-                        collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />
-                      }
+                      trailingAction={collapsed ? ChevronRightIcon : ChevronDownIcon}
                       onClick={(event: MouseEvent<HTMLButtonElement>) => {
                         event.currentTarget.focus()
                         if (onGroupCollapse)

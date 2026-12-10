@@ -202,13 +202,12 @@ export function ControlsPanel({
             size="small"
             variant="invisible"
             block
+            alignContent="start"
             className={styles.title}
             aria-label={layout.collapsed ? copy.controlsExpand : copy.controlsCollapse}
             aria-expanded={!layout.collapsed}
             aria-controls={bodyId}
-            trailingVisual={
-              layout.collapsed ? <ChevronDownIcon size={16} /> : <ChevronUpIcon size={16} />
-            }
+            trailingAction={layout.collapsed ? ChevronDownIcon : ChevronUpIcon}
             onClick={() =>
               onLayoutChange((previous) => ({ ...previous, collapsed: !previous.collapsed }))
             }

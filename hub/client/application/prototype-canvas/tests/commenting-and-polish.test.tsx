@@ -441,7 +441,7 @@ describe("App()", () => {
     fireEvent.keyDown(window, { key: "s" })
     bridge.ready()
     await waitFor(() => expect(improvementSelect()).not.toEqual([]))
-    expect(screen.getByRole("button", { name: notesCopy.annotate })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: notesCopy.cancelSelection })).toHaveAttribute(
       "aria-pressed",
       "true",
     )
@@ -463,7 +463,7 @@ describe("App()", () => {
     })
     bridge.frame.focus()
     bridge.receive(nonce, { type: "replica:canvas:selection-toggle-requested" })
-    expect(await screen.findByRole("button", { name: notesCopy.annotate })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: notesCopy.cancelSelection })).toHaveAttribute(
       "aria-pressed",
       "true",
     )

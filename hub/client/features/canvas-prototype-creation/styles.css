@@ -16,11 +16,14 @@
 
 .canvas-prototype-creation__details {
   display: grid;
-  gap: 1rem;
-  margin-block-start: 1.5rem;
+  gap: var(--stack-gap-normal);
 }
 
-.canvas-prototype-creation__details label {
-  display: grid;
-  gap: 0.5rem;
+.canvas-prototype-creation__details p {
+  margin: 0;
+}
+
+.canvas-prototype-creation__details-actions {
+  display: flex;
+  justify-content: flex-end;
 }
