@@ -237,6 +237,42 @@ describe("captureReviewRevision()", () => {
     })
   })
 
+  it(
+    "fails an optional Git check that times out instead of treating its exit code as success",
+    { skip: process.platform === "win32" },
+    async () => {
+      await withRepository(async (context, _git, workspace) => {
+        const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
+        const bin = path.join(workspace, "bin")
+        await mkdir(bin)
+        await writeFile(
+          path.join(bin, "git"),
+          `#!/bin/sh
+case " $* " in
+  *" --get-regexp "*) trap 'exit 1' TERM; sleep 30 >/dev/null 2>&1 & wait; exit 1 ;;
+esac
+exec '${realGit}' "$@"
+`,
+        )
+        await chmod(path.join(bin, "git"), 0o755)
+        const originalPath = process.env.PATH
+        process.env.PATH = `${bin}${path.delimiter}${originalPath}`
+        try {
+          await assert.rejects(
+            () => captureReviewRevision(context),
+            (error) => {
+              assert.match(error.message, /config/)
+              assert.match(error.message, /timed out/)
+              return true
+            },
+          )
+        } finally {
+          process.env.PATH = originalPath
+        }
+      })
+    },
+  )
+
   it("rejects dirty submodules instead of claiming their unchanged gitlink identifies the preview", async () => {
     await withRepository(async (context, git, workspace) => {
       const source = path.join(workspace, "submodule-source")

@@ -56,7 +56,7 @@ export async function captureReviewRevision(context) {
   const config = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
   async function git(args, optional = false) {
     const result = await runCommand("git", [...config, ...args], context.repositoryPath, { env })
-    if (!result.ok && !(optional && result.exitCode === 1))
+    if (!result.ok && !(optional && result.exitCode === 1 && !result.termination))
       throw await commandFailure(
         context.repositoryPath,
         args.filter((arg) => arg !== "--literal-pathspecs")[0] ?? "",
