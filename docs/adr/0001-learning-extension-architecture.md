@@ -1,6 +1,6 @@
 # ADR 0001: Learning extension architecture
 
-Status: proposed on October 6, 2026, and revised on October 10, 2026 to follow the requirements the Replica maintainers agreed on. Needs review by the Replica maintainers.
+Status: core architecture implemented. Formal maintainer acceptance of this ADR is not recorded.
 
 The learning package, providers, CLI, and demos implement the host-neutral parts of this architecture. The [new Hub](../../hub/README.md) runs that package through a bounded TypeScript process boundary for review imports, labeling, consolidation, decisions, recall, and redaction. The [decision-model control plane](../../hub/docs/decision-model-control-plane.md) prepares private tasksets and coordinates training, promotion, and inference on customer-operated infrastructure.
 
@@ -8,7 +8,7 @@ The learning package, providers, CLI, and demos implement the host-neutral parts
 
 Replica should get better from the judgment people give it, and teams adopting the open-source release must be able to replace each part. The plan has three stages: explicit memory first, then experiences beyond screens, then optional model training. This decision covers the first stage: canonical learning contracts, a default SQLite memory provider, and a loop in which Hub suggests learnings from review comments and people decide which ones agents get, with no model training.
 
-Before any code, we checked the repository at `7652d73`:
+At proposal time, before any code, we checked the repository at `7652d73`:
 
 1. No learning-loop code exists. Pull request #230, open at the time and merged since, adds a discovery-only `/review-hub-feedback` skill. It keeps evidence and learnings in private session artifacts and leaves diagnosis, guidance changes, and optimization to "a separate, future workflow".
 2. The repository has no shared record format, digest rule, or canonical JSON for learning data, so other languages have nothing to implement against.
@@ -131,7 +131,7 @@ Learning happens first in explicit, inspectable memory. A training-purpose expor
 
 ## Next steps
 
-1. In Hub, add the Build's commit SHA to comment results.
+1. Confirm whether Hub review results need the Build's commit SHA; the prototype ID and Build number already identify a Build exactly.
 2. Complete the security review of the operator-provided Copilot token and subprocess boundary, and verify the deployed connection with a least-privileged token.
 3. Add scenario contracts, a scenario runner, and capture adapters. The event types for tool calls, voice turns, UI states, and agent-to-agent messages are already reserved.
 4. Add an experience approval record and a read-only conformance checker for shipped work.

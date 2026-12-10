@@ -228,13 +228,6 @@ a.canvas-hub-publication__branch:hover {
   pointer-events: none;
 }
 
-.canvas-comments-unread-badge {
-  width: var(--hub-space-8);
-  height: var(--hub-space-8);
-  border-radius: 50%;
-  background: var(--hub-accent);
-}
-
 .canvas-comments-sidebar-shell {
   --hub-sidebar-top: var(--canvas-preview-top, 2.75rem);
   --hub-sidebar-z-index: 35;

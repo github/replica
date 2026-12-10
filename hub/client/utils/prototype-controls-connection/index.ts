@@ -248,7 +248,7 @@ export class ControlsConnection {
         void this.prepare(this.state)
         greet()
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         if (this.epoch !== epoch || this.stopped) return
         this.storageReady = true
         this.publish({
@@ -324,7 +324,7 @@ export class ControlsConnection {
             this.start()
             if (parsed.notice) this.publish({ notice: parsed.notice })
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             if (this.epoch !== epoch || requests.signal.aborted) return
             this.publish({
               loading: false,
@@ -352,7 +352,7 @@ export class ControlsConnection {
             replace: true,
             scopes,
           }),
-        }).catch((error) => {
+        }).catch((error: unknown) => {
           if (this.epoch !== epoch || this.stopped || requests.signal.aborted) return
           this.publish({
             storageError:

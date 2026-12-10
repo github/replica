@@ -8,6 +8,7 @@ const providerKeySchema = z.string().min(1)
 export function parseProviderKey(input: unknown): ProviderKey {
   const key = providerKeySchema.parse(input)
   if (
+    // eslint-disable-next-line @typescript-eslint/no-misused-spread -- The provider key contract bounds Unicode code points.
     [...key].length > providerKeyMaxCharacters ||
     Buffer.byteLength(key, "utf8") > providerKeyMaxBytes
   ) {

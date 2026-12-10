@@ -20,7 +20,6 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import { HubCounter } from "@components/hub-counter"
 import { HubAlert } from "@components/hub-alert"
 import { MentionProvider } from "@components/mention-provider"
 import { HubSidebar } from "@components/hub-sidebar"
@@ -1323,7 +1322,9 @@ export function PrototypeCanvasHubPanel({
               .then(() => {
                 setHubEditorOpen(false)
               })
-              .catch((cause: Error) => setError(cause.message))
+              .catch((cause: unknown) =>
+                setError(cause instanceof Error ? cause.message : String(cause)),
+              )
               .finally(() => setSavingHub(false))
           }}
         >
@@ -1361,7 +1362,9 @@ export function PrototypeCanvasHubPanel({
                     setHubOrigin(next.discovery.origin)
                     await onStatusChange()
                   })
-                  .catch((cause: Error) => setError(cause.message))
+                  .catch((cause: unknown) =>
+                    setError(cause instanceof Error ? cause.message : String(cause)),
+                  )
                   .finally(() => setResettingHub(false))
               }}
               variant="invisible"
@@ -1431,18 +1434,12 @@ export function PrototypeCanvasHubPanel({
                   aria-label={`${reviewCommentsCopy.heading}, ${visibleThreadCount}${hasUnreadVisibleThreads ? `, ${reviewCommentsCopy.unreadLabel}` : ""}`}
                   aria-expanded={commentsOpen && reviewActive}
                   aria-keyshortcuts="Shift+C"
+                  count={visibleThreadCount}
+                  notificationIndicator={hasUnreadVisibleThreads ? "button" : undefined}
                   disabled={selectionUnavailable}
                   onClick={toggleComments}
                   variant="default"
-                >
-                  <HubCounter>{visibleThreadCount}</HubCounter>
-                  {hasUnreadVisibleThreads ? (
-                    <span
-                      className="canvas-comments-unread-badge review-shell__unread-badge"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </Button>
+                />
               </ShortcutTooltip>
             </ButtonGroup>,
             reviewControlsTarget,
@@ -1582,7 +1579,9 @@ export function PrototypeCanvasHubPanel({
                         setEditing(false)
                         await onStatusChange()
                       })
-                      .catch((cause: Error) => setError(cause.message))
+                      .catch((cause: unknown) =>
+                        setError(cause instanceof Error ? cause.message : String(cause)),
+                      )
                   }}
                 >
                   <div className="canvas-hub-publication__title">
@@ -1765,9 +1764,12 @@ export function PrototypeCanvasHubPanel({
                         await onStatusChange()
                         onDisconnected?.()
                       })
-                      .catch((cause: Error) => {
+                      .catch((cause: unknown) => {
                         setDisconnectWarning(
-                          copy.disconnectFailed(status.hubOrigin || "", cause.message),
+                          copy.disconnectFailed(
+                            status.hubOrigin || "",
+                            cause instanceof Error ? cause.message : String(cause),
+                          ),
                         )
                         setHubOrigin(
                           (status.discovery?.mismatch && status.discovery.origin) ||

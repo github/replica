@@ -37,12 +37,6 @@
   color: var(--hub-fg-muted);
 }
 
-.thread-sample__fix-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--hub-space-8);
-}
-
 .thread-sample__error,
 .thread-sample__target-status {
   flex: none;
@@ -120,10 +114,6 @@
   display: flex;
   align-items: center;
   gap: var(--hub-space-4);
-}
-
-.thread-sample__selection-actions .thread-sample__fix-label {
-  white-space: nowrap;
 }
 
 .thread-sample__selection-menu {
