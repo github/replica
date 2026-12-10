@@ -74,11 +74,40 @@ describe("request()", () => {
       name: "Demo",
     })
     expect(fetchMock).toHaveBeenCalledWith("/api/state", {
-      headers: {
+      headers: new Headers({
         "Content-Type": "application/json",
         "X-Replica-Canvas-Token": "local-token",
-      },
+      }),
     })
+  })
+
+  it("lets caller headers override defaults regardless of casing", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await request("/api/state", "local-token", {
+      headers: { "content-type": "text/plain", "x-replica-canvas-token": "caller-token" },
+    })
+
+    const sent = new Headers(fetchMock.mock.calls[0]?.[1]?.headers)
+    expect(sent.get("Content-Type")).toBe("text/plain")
+    expect(sent.get("X-Replica-Canvas-Token")).toBe("caller-token")
+  })
+
+  it.each([
+    { name: "record", headers: { "X-Custom": "custom-value" } },
+    { name: "Headers instance", headers: new Headers({ "X-Custom": "custom-value" }) },
+    { name: "tuple list", headers: [["X-Custom", "custom-value"] satisfies [string, string]] },
+  ])("preserves custom headers supplied as a $name", async ({ headers }) => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ name: "Demo" }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await request("/api/state", "local-token", { headers })
+
+    const sent = new Headers(fetchMock.mock.calls[0]?.[1]?.headers)
+    expect(sent.get("X-Custom")).toBe("custom-value")
+    expect(sent.get("X-Replica-Canvas-Token")).toBe("local-token")
+    expect(sent.get("Content-Type")).toBe("application/json")
   })
 
   it("reports the extension error without turning it into a successful response", async () => {

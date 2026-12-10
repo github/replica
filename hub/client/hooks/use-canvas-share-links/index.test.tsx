@@ -725,9 +725,9 @@ describe("useShareLinks()", () => {
       expect(f.result.current.state.created).toBeNull()
       expect(f.result.current.state.loading).toBe(true)
       expect(f.fetchMock.mock.calls.at(-1)?.[0]).toMatch(/context$/)
-      expect(f.fetchMock.mock.calls.at(-1)?.[1].headers).toMatchObject({
-        "X-Replica-Canvas-Token": nextToken,
-      })
+      expect(
+        new Headers(f.fetchMock.mock.calls.at(-1)?.[1].headers).get("X-Replica-Canvas-Token"),
+      ).toBe(nextToken)
       act(() => {
         freshContext.finish(new Response(JSON.stringify(nextContext)))
       })

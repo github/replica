@@ -141,7 +141,7 @@ export async function startMissingPrototypeServer({
             ],
             ...(devServer
               ? {
-                  development: await devServer.describe().catch((error) => ({
+                  development: await devServer.describe().catch((error: unknown) => ({
                     scripts: [],
                     message: publicStartupError(error, DESCRIPTION_ERROR),
                   })),
