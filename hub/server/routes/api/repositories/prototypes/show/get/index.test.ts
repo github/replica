@@ -6,21 +6,20 @@ import express from "express"
 import { describe, expect, it, vi, type Mock } from "vitest"
 
 import type { ProductRouteDependencies } from "../../../../product/types"
+import type { PublicSharingRouteDependencies } from "../../../../public-sharing/types"
+import { PublicSharingError } from "../../../../../../domains/public-sharing/errors"
+import type { HostedSharingApproval } from "../../../../../../domains/public-sharing/types"
 import { GitHubProviderRequestError } from "../../../../../../integrations/github/errors"
 import { get } from "."
 
-/** Exercises response preparation without replacing it with a prebuilt JSON body. */
-async function withDetailRoute(
-  operation: (
-    url: string,
-    readIntroduction: Mock<ProductRouteDependencies["readPrototypeWithIntroduction"]>,
-    visibility: Mock<ProductRouteDependencies["isRepositoryVisible"]>,
-  ) => Promise<void>,
-  provider = "github",
-) {
+type Hosted = NonNullable<PublicSharingRouteDependencies["hosted"]>
+const externalIdentityId = randomUUID()
+const approval = { identity: { id: externalIdentityId } } as HostedSharingApproval
+
+function prototypeDetail() {
   const repositoryId = randomUUID()
   const prototypeId = randomUUID()
-  const detail = {
+  return {
     repository: { id: repositoryId, nameWithOwner: "team/design", defaultBranch: "main" },
     prototype: {
       id: prototypeId,
@@ -39,6 +38,19 @@ async function withDetailRoute(
     },
     selectedBuild: null,
   }
+}
+
+/** Exercises response preparation without replacing it with a prebuilt JSON body. */
+async function withDetailRoute(
+  operation: (
+    url: string,
+    readIntroduction: Mock<ProductRouteDependencies["readPrototypeWithIntroduction"]>,
+    visibility: Mock<ProductRouteDependencies["isRepositoryVisible"]>,
+    detail: ReturnType<typeof prototypeDetail>,
+  ) => Promise<void>,
+  { provider = "github", hosted }: { provider?: string; hosted?: Hosted } = {},
+) {
+  const detail = prototypeDetail()
   const readIntroduction = vi.fn<ProductRouteDependencies["readPrototypeWithIntroduction"]>(
     (_input, prepare) => Promise.resolve(prepare(detail, true)),
   )
@@ -69,9 +81,11 @@ async function withDetailRoute(
           login: "viewer",
           name: null,
           role: "MEMBER",
+          externalIdentityId,
         }),
       },
       product,
+      hosted,
     ),
   )
   const server = createServer(app)
@@ -80,9 +94,10 @@ async function withDetailRoute(
   try {
     const { port } = server.address() as AddressInfo
     await operation(
-      `http://127.0.0.1:${port}/repositories/${repositoryId}/prototypes/${prototypeId}`,
+      `http://127.0.0.1:${port}/repositories/${detail.repository.id}/prototypes/${detail.prototype.id}`,
       readIntroduction,
       visibility,
+      detail,
     )
   } finally {
     await new Promise<void>((resolve, reject) => {
@@ -95,11 +110,14 @@ describe("get()", () => {
   it.each(["github", "entra"])(
     "allows a visible %s reader to start a session from a prototype",
     async (provider) => {
-      await withDetailRoute(async (url) => {
-        const response = await fetch(url, { headers: { cookie: "hub_session=member-session" } })
-        expect(response.status).toBe(200)
-        expect(await response.json()).toMatchObject({ canBranch: true })
-      }, provider)
+      await withDetailRoute(
+        async (url) => {
+          const response = await fetch(url, { headers: { cookie: "hub_session=member-session" } })
+          expect(response.status).toBe(200)
+          expect(await response.json()).toMatchObject({ canBranch: true })
+        },
+        { provider },
+      )
     },
   )
 
@@ -150,4 +168,80 @@ describe("get()", () => {
       expect(readIntroduction).not.toHaveBeenCalled()
     })
   })
+
+  it.each([
+    { outcome: "allows", share: { canManageShareLinks: true } },
+    { outcome: "denies", share: { canManageShareLinks: false } },
+    { outcome: "cannot reach GitHub", share: { canManageShareLinks: false } },
+    { outcome: "is not configured", share: {} },
+  ])(
+    "returns the same detail with share-link management only when the hosted sharing check $outcome",
+    async ({ outcome, share }) => {
+      const authorize = vi.fn<Hosted["authorize"]>()
+      if (outcome === "allows") authorize.mockResolvedValue(approval)
+      else if (outcome === "denies")
+        authorize.mockRejectedValue(new PublicSharingError("forbidden", "Synthetic denial"))
+      else authorize.mockRejectedValue(new GitHubProviderRequestError())
+
+      await withDetailRoute(
+        async (url, _readIntroduction, _visibility, detail) => {
+          for (const [query, showPrototypeInfo] of [
+            ["", true],
+            ["?view=minimized", false],
+          ] as const) {
+            const response = await fetch(`${url}${query}`, {
+              headers: { cookie: "hub_session=member-session" },
+            })
+            expect(response.status).toBe(200)
+            expect(await response.json()).toEqual({
+              ...detail,
+              prototype: { ...detail.prototype, canEdit: true, ...share },
+              showPrototypeInfo,
+              canBranch: true,
+            })
+          }
+        },
+        { hosted: outcome === "is not configured" ? undefined : { authorize } },
+      )
+    },
+  )
+
+  it.each([
+    { outcome: "allows", status: 200 },
+    { outcome: "fails unexpectedly", status: 500 },
+  ])(
+    "reads the prototype beside a slow share check and responds only after it $outcome",
+    async ({ outcome, status }) => {
+      let settle!: () => void
+      const authorize = vi.fn<Hosted["authorize"]>(
+        () =>
+          new Promise((resolve, reject) => {
+            settle = () =>
+              outcome === "allows" ? resolve(approval) : reject(new Error("Synthetic outage"))
+          }),
+      )
+
+      await withDetailRoute(
+        async (url, readIntroduction) => {
+          let responded = false
+          const responding = fetch(url, { headers: { cookie: "hub_session=member-session" } })
+          void responding.then(() => (responded = true))
+
+          await vi.waitFor(() => expect(readIntroduction).toHaveBeenCalledOnce())
+          expect(authorize).toHaveBeenCalledOnce()
+          await new Promise((resolve) => setTimeout(resolve, 20))
+          expect(responded).toBe(false)
+          settle()
+
+          const response = await responding
+          expect(response.status).toBe(status)
+          if (status === 200)
+            expect(((await response.json()) as { prototype: object }).prototype).toMatchObject({
+              canManageShareLinks: true,
+            })
+        },
+        { hosted: { authorize } },
+      )
+    },
+  )
 })
