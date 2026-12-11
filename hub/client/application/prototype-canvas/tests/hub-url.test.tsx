@@ -125,7 +125,7 @@ describe("App()", () => {
     expect(screen.queryByRole("link", { name: "https://hub.example.com" })).not.toBeInTheDocument()
     view.unmount()
   })
-  it("restores unsaved details when a failed Hub switch returns to the same prototype", async () => {
+  it("restores unsaved details after a failed Hub switch and temporary status outage", async () => {
     const { fetch, fixture } = sharingFixture(publicationState, {
       ...publicationHub,
       state: "connected",
@@ -175,9 +175,26 @@ describe("App()", () => {
     act(() => finishSave(Response.json({ error: saveError }, { status: 503 })))
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/hub/status", expect.anything()))
     expect(sidebar.queryByRole("heading", { name: "Latest Build" })).not.toBeInTheDocument()
-    act(() => finishRefresh(Response.json(fixture.hub)))
+    act(() =>
+      finishRefresh(
+        Response.json({
+          state: "unavailable",
+          hubOrigin: fixture.hub.hubOrigin,
+          repository: fixture.hub.repository,
+          branch: fixture.hub.branch,
+          message: "Hub is temporarily unavailable.",
+        }),
+      ),
+    )
 
+    expect(await sidebar.findByText(saveError)).toBeVisible()
+    expect(sidebar.queryByRole("button", { name: "Save metadata" })).not.toBeInTheDocument()
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0))
+      window.dispatchEvent(new Event("focus"))
+    })
     expect(await sidebar.findByRole("alert")).toHaveTextContent(saveError)
+    await sidebar.findByRole("textbox", { name: "Name" })
     for (const [name, value] of draft)
       expect(sidebar.getByRole("textbox", { name })).toHaveValue(value)
     const hubUrl = sidebar.getByRole("textbox", { name: "Hub URL" })

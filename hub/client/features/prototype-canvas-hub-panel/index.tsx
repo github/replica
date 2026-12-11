@@ -182,8 +182,9 @@ export function PrototypeCanvasHubPanel({
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [startPage, setStartPage] = useState("")
-  const [editing, setEditing] = useState(false)
-  const [draftIdentity, setDraftIdentity] = useState<string | null>(null)
+  const [metadataTarget, setMetadataTarget] = useState<
+    (Pick<HubStatus, "hubOrigin" | "repository" | "branch"> & { identity: string }) | null
+  >(null)
   const [draftActive, setDraftActive] = useState(false)
   const [markers, setMarkers] = useState<
     Map<
@@ -493,7 +494,7 @@ export function PrototypeCanvasHubPanel({
     document.addEventListener("keydown", handleEscape)
     return () => document.removeEventListener("keydown", handleEscape)
   }, [open, onClose])
-  const editingCurrent = editing && draftIdentity === identity
+  const editingCurrent = metadataTarget?.identity === identity
   const anchorKey = JSON.stringify(
     reviewActive ? threads.map(({ root }) => ({ id: root.id, anchor: root.anchor })) : [],
   )
@@ -643,18 +644,24 @@ export function PrototypeCanvasHubPanel({
     return () => window.clearTimeout(initial)
   }, [identity])
 
+  // An unavailable status can omit prototype and connection IDs without changing the target.
+  const retainMetadataDraft =
+    !status ||
+    (status.state === "unavailable" &&
+      (!status.hubOrigin || status.hubOrigin === metadataTarget?.hubOrigin) &&
+      (!status.repository || status.repository === metadataTarget?.repository) &&
+      (!status.branch || status.branch === metadataTarget?.branch)) ||
+    (editingCurrent && canManage)
   useEffect(() => {
-    // Hub selection hides status while saving; only a confirmed target change discards the draft.
-    if (selectedHubOrigin === null || draftIdentity === null || draftIdentity === identity) return
+    if (!metadataTarget || retainMetadataDraft) return
     const timeout = window.setTimeout(() => {
-      setEditing(false)
-      setDraftIdentity(null)
+      setMetadataTarget(null)
       setName("")
       setDescription("")
       setStartPage("")
     }, 0)
     return () => window.clearTimeout(timeout)
-  }, [draftIdentity, identity, selectedHubOrigin])
+  }, [metadataTarget, retainMetadataDraft])
 
   useEffect(() => {
     if (!canLoadComments) return
@@ -1651,7 +1658,7 @@ export function PrototypeCanvasHubPanel({
                     })
                       .then(async () => {
                         if (scopeEpochRef.current !== requestedEpoch) return
-                        setEditing(false)
+                        setMetadataTarget(null)
                         await onStatusChange()
                       })
                       .catch((cause: unknown) => {
@@ -1710,7 +1717,7 @@ export function PrototypeCanvasHubPanel({
                       size="small"
                       variant="subtle"
                       disabled={hubBusy}
-                      onClick={() => setEditing(false)}
+                      onClick={() => setMetadataTarget(null)}
                     >
                       Cancel
                     </Button>
@@ -1746,8 +1753,12 @@ export function PrototypeCanvasHubPanel({
                         setName(prototype.name || "")
                         setDescription(prototype.description || "")
                         setStartPage(prototype.startPage || "")
-                        setDraftIdentity(identity)
-                        setEditing(true)
+                        setMetadataTarget({
+                          identity,
+                          hubOrigin: status?.hubOrigin,
+                          repository: status?.repository,
+                          branch: status?.branch,
+                        })
                       }}
                     >
                       {copy.editDetails}
