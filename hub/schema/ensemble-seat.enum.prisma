@@ -1,0 +1,6 @@
+enum EnsembleSeat {
+  PRODUCT
+  FORGE
+  LOOM
+  ECHO
+}

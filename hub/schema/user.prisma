@@ -5,6 +5,8 @@ model User {
 
   // Relations
   externalIdentities     ExternalIdentity[]
+  ensembleSessions       EnsembleSession[]             @relation("CreatedEnsembleSessions")
+  ensembleDecisions      EnsembleDecision[]            @relation("EnsembleDecisions")
   learningRuns           LearningRun[]
   membership             Membership?
   profile                UserProfile?

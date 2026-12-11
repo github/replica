@@ -1,0 +1,7 @@
+/// Where an artifact's content came from. SCRIPTED marks labelled demonstration output.
+enum EnsembleArtifactOrigin {
+  SCRIPTED
+  REMOTE
+  HUMAN
+  MERGE
+}

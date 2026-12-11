@@ -1,0 +1,33 @@
+/// An immutable single-document artifact: a baseline, a seat proposal, or a merged version.
+model EnsembleArtifact {
+  // ID columns
+  id        String   @id @default(uuid()) @db.Uuid
+  sessionId String   @map("session_id") @db.Uuid
+  parentIds String[] @map("parent_ids") @db.Uuid
+
+  // Relations
+  session   EnsembleSession    @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  decisions EnsembleDecision[]
+
+  // Attribute columns
+  kind        EnsembleArtifactKind
+  seat        EnsembleSeat?
+  origin      EnsembleArtifactOrigin
+  status      EnsembleArtifactStatus
+  attempt     Int                    @default(1)
+  edits       Json
+  html        String
+  contentHash String                 @map("content_hash") @db.VarChar(71)
+  changeKinds String[]               @map("change_kinds") @db.VarChar(20)
+  violations  Json
+  rationale   String
+  /// For a merged version: the digest of the accepted proposals it was built from.
+  basisDigest String?                @map("basis_digest") @db.VarChar(71)
+
+  // Timestamp columns
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([sessionId, createdAt])
+  @@map("ensemble_artifacts")
+}

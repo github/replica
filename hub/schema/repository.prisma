@@ -6,6 +6,7 @@ model Repository {
   // Relations
   evaluationSetting          RepositoryEvaluationSetting?
   agentScreenshots           AgentScreenshot[]
+  ensembleSessions           EnsembleSession[]
   learningEvaluationRuns     LearningEvaluationRun[]
   learningScoreRequests      LearningScoreRequest[]
   learningVerifications      LearningReviewerVerification[]

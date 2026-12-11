@@ -1,0 +1,7 @@
+enum EnsembleArtifactStatus {
+  ADMITTED
+  REJECTED
+  ACCEPTED
+  DECLINED
+  APPROVED
+}

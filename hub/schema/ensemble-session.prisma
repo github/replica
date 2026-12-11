@@ -1,0 +1,31 @@
+/// An Ensemble collaboration: one brief, the seats' artifacts, and the people's decisions on them.
+model EnsembleSession {
+  // ID columns
+  id           String @id @default(uuid()) @db.Uuid
+  repositoryId String @map("repository_id") @db.Uuid
+  createdById  String @map("created_by_id") @db.Uuid
+
+  // Relations
+  repository Repository         @relation(fields: [repositoryId], references: [id], onDelete: Restrict)
+  createdBy  User               @relation("CreatedEnsembleSessions", fields: [createdById], references: [id], onDelete: Restrict)
+  artifacts  EnsembleArtifact[]
+  decisions  EnsembleDecision[]
+  events     EnsembleEvent[]
+
+  // Attribute columns
+  title              String               @db.VarChar(200)
+  brief              String
+  briefDigest        String               @map("brief_digest") @db.VarChar(71)
+  acceptanceCriteria Json                 @map("acceptance_criteria")
+  state              EnsembleSessionState
+  /// Incremented by every state change, so concurrent writers cannot overwrite each other.
+  revision           Int                  @default(0)
+
+  // Timestamp columns
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([repositoryId, createdAt])
+  @@index([createdById])
+  @@map("ensemble_sessions")
+}
