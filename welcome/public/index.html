@@ -23,36 +23,6 @@
 
       <main class="page__main">
         <h1 class="heading">Get started with Replica</h1>
-        <p class="lede">
-          Prototype with your design system, guided by Copilot. Pick a path and your agent takes it
-          from there, using this checkout's guides.
-        </p>
-
-        <fieldset class="agent-picker" aria-describedby="agent-hint">
-          <legend class="agent-picker__legend">Send prompts to</legend>
-          <div class="segmented-control">
-            <label class="segmented-control__option">
-              <input type="radio" name="agent" value="copilot-app" />
-              <span>Copilot app</span>
-              <span class="visually-hidden" data-agent-status="copilot-app"></span>
-            </label>
-            <label class="segmented-control__option">
-              <input type="radio" name="agent" value="vscode" />
-              <span>VS Code</span>
-              <span class="visually-hidden" data-agent-status="vscode"></span>
-            </label>
-            <label class="segmented-control__option">
-              <input type="radio" name="agent" value="copilot-cli" />
-              <span>Copilot CLI</span>
-              <span class="visually-hidden" data-agent-status="copilot-cli"></span>
-            </label>
-            <label class="segmented-control__option">
-              <input type="radio" name="agent" value="other" />
-              <span>Other agent</span>
-            </label>
-          </div>
-          <p class="agent-picker__hint" id="agent-hint"></p>
-        </fieldset>
 
         <ol class="actions" aria-label="Getting started"></ol>
         <p class="load-error" role="alert" hidden></p>
@@ -60,55 +30,294 @@
 
       <footer class="page__footer">
         <p>
-          This page runs on this computer only. Your agent asks before it installs or changes
-          anything.
+          This page runs on this computer only. It installs only the packages you approve, and your
+          agent asks before it installs or changes anything else.
           <a href="https://github.com/github/replica#readme">Read the Replica guide</a>
         </p>
       </footer>
     </div>
+
+    <dialog class="setup" aria-labelledby="setup-title">
+      <form class="setup__view" data-view="form" novalidate>
+        <header class="setup__header">
+          <h2 id="setup-title" class="setup__title">Create your design prototype app</h2>
+          <button type="button" class="icon-button" aria-label="Close" data-close>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"
+              />
+            </svg>
+          </button>
+        </header>
+        <div class="setup__body">
+          <p class="setup__error" role="alert" hidden></p>
+
+          <div class="field">
+            <label class="field__label" for="setup-name">Name</label>
+            <input id="setup-name" name="name" type="text" value="my-prototype" required />
+          </div>
+          <div class="field">
+            <label class="field__label" for="setup-destination">Location</label>
+            <input id="setup-destination" name="destination" type="text" required />
+            <p class="field__hint">A new folder in your home folder. It can't exist yet.</p>
+          </div>
+          <div class="field">
+            <span class="field__label" id="starter-label">Starter</span>
+            <div
+              class="choices"
+              role="radiogroup"
+              aria-labelledby="starter-label"
+              data-starters
+            ></div>
+          </div>
+
+          <details class="setup__section">
+            <summary>
+              <span class="setup__section-title"
+                >Design system <span class="field__optional">(optional)</span></span
+              >
+              <span class="setup__hint">
+                Your agent uses these to write design-system context before it builds.
+              </span>
+            </summary>
+            <div class="field">
+              <label class="field__label" for="intake-docs"
+                >Documentation <span class="field__optional">(optional)</span></label
+              >
+              <input id="intake-docs" name="design-system-docs" type="text" inputmode="url" />
+              <p class="field__hint">
+                Your design system's docs URL, with its version if it has one.
+              </p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="intake-package">
+                Component and design token packages <span class="field__optional">(optional)</span>
+              </label>
+              <input
+                id="intake-package"
+                name="design-system-package"
+                type="text"
+                aria-describedby="intake-package-hint"
+              />
+              <p class="field__hint" id="intake-package-hint">
+                Comma-separated npm packages, such as @primer/react@37, @primer/primitives. Leave
+                out the version for the latest.
+              </p>
+              <label class="checkbox">
+                <input type="checkbox" name="installPackages" checked />
+                Install these packages when the app is created
+              </label>
+            </div>
+            <div class="field">
+              <label class="field__label" for="intake-repository"
+                >Source repository <span class="field__optional">(optional)</span></label
+              >
+              <input id="intake-repository" name="design-system-repository" type="text" />
+              <p class="field__hint">
+                The design system's repository, with a branch or docs folder.
+              </p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="intake-mcp"
+                >MCP server or CLI command <span class="field__optional">(optional)</span></label
+              >
+              <input id="intake-mcp" name="mcp" type="text" aria-describedby="intake-mcp-hint" />
+              <p class="field__hint" id="intake-mcp-hint">
+                A design-system tool your agent can already use, such as primer or npx primer.
+                Nothing is installed or signed in.
+              </p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="intake-product"
+                >Product sources <span class="field__optional">(optional)</span></label
+              >
+              <input id="intake-product" name="product" type="text" />
+              <p class="field__hint">
+                Docs that describe behavior, scenarios, supported screens, or how polished
+                prototypes should be.
+              </p>
+            </div>
+          </details>
+
+          <details class="setup__section">
+            <summary>
+              <span class="setup__section-title"
+                >First page <span class="field__optional">(optional)</span></span
+              >
+              <span class="setup__hint">
+                Leave this empty and your agent suggests a few pages for you to choose from.
+              </span>
+            </summary>
+            <div class="field">
+              <label class="field__label" for="page-description"
+                >What should it show? <span class="field__optional">(optional)</span></label
+              >
+              <textarea id="page-description" name="page-description" rows="3"></textarea>
+            </div>
+            <div class="field">
+              <label class="field__label" for="page-url"
+                >Reference page <span class="field__optional">(optional)</span></label
+              >
+              <input id="page-url" name="page-url" type="url" placeholder="https://" />
+            </div>
+            <div class="field">
+              <label class="field__label" for="page-screenshots"
+                >Screenshots <span class="field__optional">(optional)</span></label
+              >
+              <input
+                id="page-screenshots"
+                name="page-screenshots"
+                type="file"
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                multiple
+              />
+              <p class="field__hint">Up to 5 images, 5 MB each.</p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="page-reuse"
+                >Code to reuse <span class="field__optional">(optional)</span></label
+              >
+              <input id="page-reuse" name="page-reuse" type="text" />
+              <p class="field__hint">
+                A GitHub repository or local folder with components to reuse. Your agent only reads
+                it.
+              </p>
+            </div>
+          </details>
+        </div>
+        <footer class="setup__footer">
+          <button type="button" class="link-button" data-guided>
+            Copy a step-by-step prompt instead
+          </button>
+          <div class="setup__actions">
+            <button type="button" class="button button--secondary" data-close>Cancel</button>
+            <button type="submit" class="button button--primary">Create prototype</button>
+          </div>
+        </footer>
+        <p class="action__message setup__message" role="status"></p>
+      </form>
+
+      <section class="setup__view" data-view="progress" aria-labelledby="progress-title" hidden>
+        <header class="setup__header">
+          <h2 id="progress-title" class="setup__title" tabindex="-1">Setting up your prototype</h2>
+          <button type="button" class="icon-button" aria-label="Close" data-close>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"
+              />
+            </svg>
+          </button>
+        </header>
+        <div class="setup__body">
+          <ol class="steps" data-steps></ol>
+          <p class="setup__error" role="alert" hidden></p>
+          <div class="setup__handoff" data-handoff hidden>
+            <p>
+              Your prototype is at <code data-destination></code>. One step left: open it with an
+              agent. It checks the preview, writes your design-system context, and builds your first
+              page.
+            </p>
+          </div>
+        </div>
+        <footer class="setup__footer">
+          <button type="button" class="link-button" data-restart hidden>Back to the form</button>
+          <div class="setup__actions">
+            <div class="action__buttons" data-launch-actions hidden>
+              <button type="button" class="button button--secondary" data-copy-kickoff>
+                Copy prompt
+              </button>
+              <div class="split-button">
+                <button
+                  type="button"
+                  class="button button--primary split-button__main"
+                  data-launch
+                ></button>
+                <button
+                  type="button"
+                  class="button button--primary split-button__toggle"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-label="More ways to open"
+                  data-menu-toggle
+                >
+                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.939l3.72-3.719a.749.749 0 0 1 1.06 0Z"
+                    />
+                  </svg>
+                </button>
+                <ul class="menu" role="menu" aria-label="Open with" hidden></ul>
+              </div>
+            </div>
+            <button type="button" class="button button--secondary" data-close data-close-footer>
+              Close
+            </button>
+          </div>
+        </footer>
+        <p class="action__message setup__message" role="status" data-launch-message></p>
+      </section>
+    </dialog>
 
     <template id="action-template">
       <li class="action">
         <span class="action__number" aria-hidden="true"></span>
         <div class="action__body">
           <h2 class="action__title"></h2>
-          <p class="action__description"></p>
-          <p class="action__needs" hidden></p>
-          <div class="action__buttons">
-            <button type="button" class="button" data-launch></button>
-            <button
-              type="button"
-              class="button button--secondary"
-              data-copy
-              aria-label="Copy prompt"
-            >
-              <svg class="button__icon" data-icon="copy" viewBox="0 0 16 16" aria-hidden="true">
-                <path
-                  d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"
-                />
-                <path
-                  d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"
-                />
-              </svg>
-              <svg
-                class="button__icon"
-                data-icon="check"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-                hidden
-              >
-                <path
-                  d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"
-                />
-              </svg>
-              Copy
-            </button>
+          <div class="action__collapse" data-collapse="description">
+            <p class="action__description"></p>
           </div>
-          <p class="action__message" role="status"></p>
-          <details class="action__prompt">
-            <summary>Preview prompt</summary>
-            <pre tabindex="0"></pre>
-          </details>
+          <div class="action__collapse" data-collapse="details">
+            <div class="action__details">
+              <div class="action__buttons">
+                <button type="button" class="button" data-setup hidden>Create prototype</button>
+                <div class="split-button">
+                  <button type="button" class="button split-button__main" data-launch></button>
+                  <button
+                    type="button"
+                    class="button split-button__toggle"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-label="More ways to open"
+                    data-menu-toggle
+                  >
+                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.939l3.72-3.719a.749.749 0 0 1 1.06 0Z"
+                      />
+                    </svg>
+                  </button>
+                  <ul class="menu" role="menu" aria-label="Open with" hidden></ul>
+                </div>
+                <button type="button" class="button button--secondary" data-copy>
+                  Copy prompt
+                </button>
+                <button type="button" class="link-button" data-toggle-done></button>
+              </div>
+              <p class="action__message" role="status"></p>
+              <details class="action__prompt">
+                <summary>
+                  <svg
+                    class="action__chevron"
+                    viewBox="0 0 16 16"
+                    width="16"
+                    height="16"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="currentColor"
+                      d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z"
+                    />
+                  </svg>
+                  Preview prompt
+                </summary>
+                <pre tabindex="0"></pre>
+              </details>
+            </div>
+          </div>
         </div>
       </li>
     </template>
