@@ -1361,6 +1361,15 @@ export function PrototypeCanvasHubPanel({
             <Button type="submit" size="small" disabled={hubBusy || !hubOriginChanged}>
               {copy.saveHubEdit}
             </Button>
+            <Button
+              type="button"
+              size="small"
+              variant="subtle"
+              disabled={hubBusy}
+              onClick={closeHubEditor}
+            >
+              {copy.cancelHubEdit}
+            </Button>
             {status?.hubOrigin ? (
               <Button
                 type="button"
@@ -1394,15 +1403,6 @@ export function PrototypeCanvasHubPanel({
                 {copy.disconnectHub}
               </Button>
             ) : null}
-            <Button
-              type="button"
-              size="small"
-              variant="subtle"
-              disabled={hubBusy}
-              onClick={closeHubEditor}
-            >
-              {copy.cancelHubEdit}
-            </Button>
           </div>
         </form>
       ) : status ? (
