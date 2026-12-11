@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { describe, expect, it, vi } from "vitest"
 
 import { privatePreviewAddress } from "../../../utils/private-preview-address"
@@ -323,20 +323,25 @@ describe("createPrivatePreviewAuthority()", () => {
     it.each([
       ["the Hub session ends", "session-ended"],
       ["the repository is no longer visible", null],
+      ["the run's Build is no longer the reader session's Build", null],
     ] as const)(
       "forgets an allowed repository check when %s",
       async (revocation, revokedResult) => {
         const {
           viewer,
+          target,
           restoreSession,
           isRepositoryVisible,
           hasCurrentRepositoryAccess,
+          findTarget,
           requestFile,
         } = fixture()
         await expect(requestFile()).resolves.toEqual(allowedFile)
 
         if (revocation === "the Hub session ends") restoreSession.mockResolvedValueOnce(null)
-        else isRepositoryVisible.mockResolvedValueOnce(false)
+        else if (revocation === "the repository is no longer visible")
+          isRepositoryVisible.mockResolvedValueOnce(false)
+        else findTarget.mockResolvedValueOnce({ ...target, buildId: randomUUID() })
         await expect(requestFile()).resolves.toBe(revokedResult)
         restoreSession.mockResolvedValue(viewer)
         isRepositoryVisible.mockResolvedValue(true)
@@ -625,6 +630,70 @@ describe("createPrivatePreviewAuthority()", () => {
 
       check.resolve(true)
       await expect(Promise.all(waiting)).resolves.toEqual(waiting.map(() => allowedFile))
+    })
+  })
+
+  describe("locateInline()", () => {
+    it("returns the Build's start page without checking GitHub or the Build's files", async () => {
+      const {
+        viewer,
+        target,
+        sessionDigest,
+        isRepositoryVisible,
+        hasCurrentRepositoryAccess,
+        findDistFile,
+        authority,
+      } = fixture()
+      target.startPage = "welcome?tab=1"
+
+      await expect(authority.locateInline(sessionDigest, address, target.buildId)).resolves.toEqual(
+        {
+          startPage: "/welcome?tab=1",
+        },
+      )
+      expect(isRepositoryVisible).toHaveBeenCalledExactlyOnceWith(viewer, target.repositoryId)
+      expect(hasCurrentRepositoryAccess).not.toHaveBeenCalled()
+      expect(findDistFile).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      "the Hub session ended",
+      "another Build was requested",
+      "the run has no Build",
+      "the repository is not visible",
+      "the start page leaves the mount",
+    ] as const)("does not locate a Build when %s", async (reason) => {
+      const { target, sessionDigest, restoreSession, isRepositoryVisible, findTarget, authority } =
+        fixture()
+      let buildId = target.buildId
+      if (reason === "the Hub session ended") restoreSession.mockResolvedValue(null)
+      else if (reason === "another Build was requested") buildId = randomUUID()
+      else if (reason === "the run has no Build") findTarget.mockResolvedValue(null)
+      else if (reason === "the repository is not visible")
+        isRepositoryVisible.mockResolvedValue(false)
+      else target.startPage = "/../admin"
+
+      await expect(authority.locateInline(sessionDigest, address, buildId)).resolves.toBeNull()
+    })
+  })
+
+  describe("readerSession()", () => {
+    it("reads the Hub session and Build that a reader session belongs to", async () => {
+      const { target, sessionDigest, read, authority } = fixture()
+      const token = randomBytes(32).toString("base64url")
+
+      await expect(authority.readerSession(token)).resolves.toEqual({
+        sessionDigest,
+        buildId: target.buildId,
+      })
+      expect(read).toHaveBeenCalledExactlyOnceWith(
+        createHash("sha256").update(token).digest("hex"),
+        readerOrigin,
+        null,
+      )
+
+      read.mockResolvedValueOnce(null)
+      await expect(authority.readerSession(token)).resolves.toBeNull()
     })
   })
 })
