@@ -223,11 +223,6 @@ export const ConfiguredHub: Story = {
   },
 }
 
-export const EditHub: Story = {
-  args: { status: { ...meta.args.status, state: "unavailable" } },
-  render: (args) => <ConnectedDemo {...args} />,
-}
-
 export const StatusUnavailable: Story = {
   args: {
     status: {
@@ -435,14 +430,11 @@ export const Connected: Story = {
     )
       throw new Error("Metadata spacing must use the 16px spacing token.")
     const hubSection = await canvas.findByRole("region", { name: "Hub" })
-    const disconnect = await canvas.findByRole("button", { name: "Disconnect Hub" })
-    if (
-      hubSection !== hubSection.parentElement?.lastElementChild ||
-      !hubSection.contains(disconnect)
-    )
-      throw new Error("Hub must be the last section and contain Disconnect Hub.")
-    if (button.className !== disconnect.className)
-      throw new Error("Edit details and Disconnect Hub must use the same button style.")
+    const editHub = await within(hubSection).findByRole("button", { name: copy.editHub })
+    if (hubSection !== hubSection.parentElement?.lastElementChild)
+      throw new Error("Hub must be the last section.")
+    if (button.className !== editHub.className)
+      throw new Error("Edit details and Edit Hub must use the same button style.")
     const build = canvasElement.querySelector(".canvas-hub-build")
     if (!build) throw new Error("Latest Build is missing.")
     const style = getComputedStyle(build)
@@ -511,6 +503,20 @@ export const Connected: Story = {
         },
       },
     } satisfies HubStatus,
+  },
+}
+
+export const EditHub: Story = {
+  ...Connected,
+  play: async ({ canvas, userEvent }) => {
+    const hub = within(await canvas.findByRole("region", { name: "Hub" }))
+    await userEvent.click(await hub.findByRole("button", { name: copy.editHub }))
+    const input = hub.getByRole("textbox", { name: copy.hubUrl })
+    const form = within(input.closest("form")!)
+    await expect(input).toHaveValue("http://replica.localhost:19500")
+    await expect(form.getByRole("button", { name: copy.saveHubEdit })).toBeDisabled()
+    await expect(form.getByRole("button", { name: copy.disconnectHub })).toBeEnabled()
+    await expect(form.getByRole("button", { name: copy.cancelHubEdit })).toBeEnabled()
   },
 }
 
@@ -778,6 +784,8 @@ export const EditingMetadata: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Edit details" }))
     await canvas.findByRole("textbox", { name: "Name" })
+    await canvas.findByRole("textbox", { name: "Description" })
+    await canvas.findByRole("textbox", { name: copy.startPage, description: copy.startPageHint })
   },
 }
 export const MetadataSaveFailed: Story = {
@@ -792,9 +800,10 @@ export const MetadataSaveFailed: Story = {
 export const DisconnectFailed: Story = {
   ...Connected,
   render: (args) => <ConnectedDemo {...args} failure="disconnect" />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Disconnect Hub" }))
-    await canvas.findByRole("alert")
+  play: async (context) => {
+    await EditHub.play?.(context)
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.disconnectHub }))
+    await context.canvas.findByRole("alert")
   },
 }
 export const CommentsEmpty: Story = {
