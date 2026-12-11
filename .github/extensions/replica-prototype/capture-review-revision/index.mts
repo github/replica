@@ -90,6 +90,13 @@ export async function captureReviewRevision(context: Pick<CanvasContext, "reposi
     for (const key of filters.stdout.trim().split("\n").filter(Boolean)) {
       config.push("-c", `${key}=${key.endsWith(".required") ? "false" : ""}`)
     }
+    // Advisory line-ending warnings repeat for every converted file; other values, including a
+    // bare key that means true, keep their behavior. The setting never changes the tree.
+    // Git reports a missing key with exit code 1; other lookup failures stop the capture.
+    const safecrlf = await git(["config", "--get", "core.safecrlf"], true)
+    const missing = !safecrlf.ok && safecrlf.exitCode === 1
+    if (missing || (safecrlf.ok && safecrlf.stdout.trim().toLowerCase() === "warn"))
+      config.push("-c", "core.safecrlf=false")
     const head = (await git(["rev-parse", "HEAD"])).stdout.trim()
     const branch = (await git(["branch", "--show-current"])).stdout.trim()
     const headTree = (await git(["rev-parse", "HEAD^{tree}"])).stdout.trim()

@@ -164,9 +164,15 @@ fi
 if [[ "$OSTYPE" == cygwin* || "$OSTYPE" == msys* ]]; then
   "${starter_git[@]}" -C "$files" config --local core.longpaths true
 fi
-if ! "${starter_git[@]}" -C "$files" add --force --all -- . ||
+# A Windows Replica checkout may provide CRLF copies; the starter's .gitattributes stores LF.
+if ! "${starter_git[@]}" -C "$files" -c core.safecrlf=false add --force --all -- . ||
    ! "${starter_git[@]}" -C "$files" commit -q -m 'chore: initialize prototype'; then
   fail 'Could not create the initial commit. Check the Git error above, then configure your Git identity or resolve signing or hook failures before retrying.'
+fi
+# Rewrite the copied files from the commit so the working tree uses the committed line endings.
+if ! "${starter_git[@]}" -C "$files" rm -r -q --cached -- . ||
+   ! "${starter_git[@]}" -C "$files" reset -q --hard; then
+  fail 'Could not check out the initial commit.'
 fi
 
 # Defer an interrupt until we know whether this process owns the destination.

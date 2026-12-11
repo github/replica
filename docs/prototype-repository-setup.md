@@ -93,6 +93,8 @@ If this repository already has a verified Hub connection, recommend [connecting 
 
 For an existing repository, preserve its app and instructions. As part of the agreed Replica adoption or update, add the [learning instructions](../starters/shared/REPLICA-AGENTS.md#learning-from-prototype-work) to its existing agent guidance if they are missing. Use absolute guide URLs when the linked Replica guides are not copied into that repository. Do not replace its instructions with the entire starter file or rerun starter creation.
 
+If the repository has no line-ending policy, follow [Line endings](../starters/shared/SETUP.md#line-endings) to propose one. New starters already include it.
+
 ## 4. Continue only to the requested milestone
 
 | Requested outcome | Continue with |
