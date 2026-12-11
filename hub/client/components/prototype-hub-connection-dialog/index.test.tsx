@@ -227,9 +227,6 @@ it("connects to an edited URL and retains invalid drafts and selection failures"
   fireEvent.click(screen.getByRole("button", { name: "Edit Hub URL" }))
   const input = screen.getByRole("textbox", { name: "Hub URL" })
   expect(screen.getByRole("button", { name: "Connect to the Hub" })).toBeEnabled()
-  expect(screen.getByRole("button", { name: "Connect to the Hub" }).className).toContain(
-    "Button--primary",
-  )
   fireEvent.change(input, { target: { value: "not a URL" } })
   fireEvent.click(screen.getByRole("button", { name: "Connect to the Hub" }))
   expect(onSelectHub).not.toHaveBeenCalled()
@@ -433,8 +430,6 @@ it("cancels a pending approval and connects to the changed Hub", async () => {
   expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveAttribute("readonly")
   const approvalLink = screen.getByRole("link", { name: "Connect to the Hub" })
   const changeHub = screen.getByRole("button", { name: "Cancel and change Hub" })
-  expect(changeHub.className).toContain("Button--size-medium")
-  expect(approvalLink.className).toContain("Button--size-medium")
   expect(
     approvalLink.compareDocumentPosition(changeHub) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()

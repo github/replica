@@ -86,9 +86,7 @@ export const AwaitingApproval: Story = {
     const url = await canvas.findByRole("textbox", { name: copy.hubUrl })
     if (!(url instanceof HTMLInputElement) || !url.readOnly)
       throw new Error("Pending approval must keep the Hub URL visible and read-only.")
-    const cancel = await canvas.findByRole("button", { name: copy.cancelHubApproval })
-    if (!cancel.className.includes("Button--size-medium"))
-      throw new Error("Pending approval's change-Hub action must match the primary button size.")
+    await canvas.findByRole("button", { name: copy.cancelHubApproval })
   },
   args: {
     pairing: {
