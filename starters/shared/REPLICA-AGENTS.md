@@ -170,7 +170,7 @@ Existing automated test suites, CI and build-artifact capture keep their configu
 
 ## Setup and prototype work
 
-In a repository copied from a Replica starter, continue setup without running the creator again. On native Windows, use Git Bash from Git for Windows for any Bash setup command, not WSL or a bare `bash` from PowerShell. Follow the [startup guidance](REPLICA.md#connect-the-replica-canvas) to check Copilot Startup separately from terminal commands.
+In a repository copied from a Replica starter, continue setup without running the creator again. On native Windows, use Git Bash from Git for Windows for any Bash setup command, not WSL or a bare `bash` from PowerShell. Follow the [startup guidance](REPLICA.md#connect-the-replica-canvas) to check Copilot Startup separately from terminal commands. When setting up or updating a repository without a line-ending policy, follow [Line endings](SETUP.md#line-endings).
 
 After copying, start a fresh agent session in the new repository so its skills are discovered. Inspect the included app using its existing guidance; do not invoke `/setup-skills` merely to run an example. Shared skills use the selected app's active context and discover its actual commands and scaffolding. Missing required context still blocks affected authoring work.
 
