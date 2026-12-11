@@ -63,12 +63,14 @@ describe("App() server connection", () => {
       <App config={{ name: "Demo", prototypeUrl: null, token: "local", monitorPrototype: true }} />,
     )
 
-    await screen.findByRole("button", { name: "Start npm run serve" })
+    await screen.findByRole("button", { name: "Start dev server: npm run serve" })
     const scan = screen.getByRole("button", { name: "Scan again" })
     fireEvent.click(scan)
     expect(scan).toBeDisabled()
     fireEvent.click(scan)
-    const startWhileScanning = screen.queryByRole("button", { name: "Start npm run serve" })
+    const startWhileScanning = screen.queryByRole("button", {
+      name: "Start dev server: npm run serve",
+    })
     if (startWhileScanning) fireEvent.click(startWhileScanning)
     expect(scanAttempts).toBe(2)
     expect(startAttempts).toBe(0)
@@ -81,8 +83,8 @@ describe("App() server connection", () => {
     expect(screen.queryByTitle("Demo prototype")).not.toBeInTheDocument()
     expect(screen.getByRole("textbox", { name: "Prototype address" })).toBeDisabled()
     fireEvent.click(scan)
-    const start = await screen.findByRole("button", { name: "Start npm run serve" })
-    const otherStart = screen.getByRole("button", { name: "Start npm run dev" })
+    const start = await screen.findByRole("button", { name: "Start dev server: npm run serve" })
+    const otherStart = screen.getByRole("button", { name: "Start dev server: npm run dev" })
     expect(screen.queryByText(scanError)).not.toBeInTheDocument()
     expect(startAttempts).toBe(0)
 

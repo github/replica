@@ -30,7 +30,7 @@ describe("ServerConnection stories", () => {
       const unexpectedFetch = renderScenario(scenario)
       expect(await screen.findByText(message)).toBeVisible()
       expect(screen.queryAllByRole("button", { name: /^Connect to http/ })).toHaveLength(servers)
-      const starts = screen.queryAllByRole("button", { name: /^Start (dev server|npm run)/ })
+      const starts = screen.queryAllByRole("button", { name: /^Start dev server/ })
       expect(starts).toHaveLength(scripts)
       for (const start of starts) expect(start).toBeEnabled()
       if (scenario === "warnings") expect(screen.getByText(/HTTP 503/)).toBeVisible()
