@@ -1,17 +1,30 @@
 .hub-connection-approval {
   display: grid;
   gap: var(--base-size-16);
-  margin-block: 1rem 0;
+  margin: 0;
 }
 
 .hub-connection-approval p {
   margin: 0;
 }
 
+.hub-connection-approval-action-row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--base-size-8);
+}
+
+.hub-connection-approval-action-row > button,
+.hub-connection-approval-actions > a {
+  min-width: 0;
+  padding-inline: var(--base-size-12);
+  overflow-wrap: anywhere;
+}
+
 .hub-connection-approval-actions {
   display: inline-flex;
   align-items: stretch;
-  justify-self: start;
+  min-width: 0;
   gap: 0;
   border: 1px solid var(--brand-button-primary-bgColor-rest);
   border-radius: var(--base-size-6);
@@ -27,7 +40,6 @@
 .hub-connection-approval-actions > a {
   border-start-start-radius: calc(var(--base-size-6) - 1px);
   border-end-start-radius: calc(var(--base-size-6) - 1px);
-  overflow-wrap: anywhere;
 }
 
 .hub-connection-approval-actions > .hub-connection-approval-copy {

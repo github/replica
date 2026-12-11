@@ -89,7 +89,7 @@ export const copy = {
       ? "This comment stays on this device until these changes are published."
       : "This branch isn't on the Hub yet. This comment stays on this device until you publish it.",
   connectionRepositoryRequired: "Open a repository with a GitHub origin before connecting.",
-  connectionHubRequired: "Enter and save a Hub URL before connecting.",
+  connectionHubRequired: "Enter a Hub URL before connecting.",
   connectionOpeningBrowser: "Opening browser…",
   connectionApproval: "Browser approval",
   connectionWaiting: "Make sure your browser shows the same code",
@@ -99,11 +99,12 @@ export const copy = {
   hubUrl: "Hub URL",
   editHubUrl: "Edit Hub URL",
   cancelHubApproval: "Cancel and change Hub",
-  saveHub: "Save Hub",
+  connectionStarting: "Connecting…",
   disconnectFailed: (origin: string, detail: string) =>
     `Could not disconnect from ${origin}: ${detail} The previous connection may still be active. Save another Hub URL to switch this canvas locally, or retry Disconnect Hub.`,
+  useRepositoryHub: "Use repository Hub",
   resetHubUrl: "Reset to repository Hub URL",
-  resetHubUnavailable: "No repository Hub URL is available. Enter a URL manually or retry reset.",
+  resetHubUnavailable: "No repository Hub URL is available. Enter a URL manually or try again.",
   hubHttpsHint: "Remote Hubs require HTTPS",
   copyApprovalLink: "Copy Hub approval link",
   approvalLinkCopied: "Approval link copied",

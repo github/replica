@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 1rem;
+  width: 100%;
 }
 
 .hub-connection-origin a {
@@ -21,16 +21,34 @@
   display: grid;
   gap: 0.5rem;
   margin-bottom: 1rem;
-  justify-items: start;
 }
 
 .hub-connection-origin-input {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.5rem;
   width: 100%;
 }
 
-.hub-connection-cancel {
-  margin-top: 0.75rem;
+.hub-connection-origin-input > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.hub-connection-action-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.hub-connection-action-row > button:not(:only-child) {
+  min-width: 0;
+  padding-inline: var(--base-size-12);
+  overflow-wrap: anywhere;
+}
+
+.hub-connection-error {
+  margin-block: 1rem;
 }

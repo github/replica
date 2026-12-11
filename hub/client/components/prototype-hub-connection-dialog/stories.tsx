@@ -77,6 +77,12 @@ export const AwaitingApproval: Story = {
       throw new Error("Pending approval needs joined link and copy actions.")
     if (group.querySelector("a") !== group.ownerDocument.activeElement)
       throw new Error("Pending approval must focus the approval link.")
+    const url = await canvas.findByRole("textbox", { name: copy.hubUrl })
+    if (!(url instanceof HTMLInputElement) || !url.readOnly)
+      throw new Error("Pending approval must keep the Hub URL visible and read-only.")
+    const cancel = await canvas.findByRole("button", { name: copy.cancelHubApproval })
+    if (!cancel.className.includes("Button--size-medium"))
+      throw new Error("Pending approval's change-Hub action must match the primary button size.")
   },
   args: {
     pairing: {
@@ -104,19 +110,22 @@ export const ConnectionFailed: Story = {
 export const RepositoryUnavailable: Story = {
   args: { status: { state: "disconnected", hubOrigin: "https://hub.example.com" } },
 }
-export const SavingUrl: Story = {
+export const ConnectingEditedUrl: Story = {
   args: { onSelectHub: () => new Promise(() => {}) },
   play: async (context) => {
     await Editing.play?.(context)
-    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.saveHub }))
+    const url = context.canvas.getByRole("textbox", { name: copy.hubUrl })
+    await context.userEvent.clear(url)
+    await context.userEvent.type(url, "https://new-hub.example.com")
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.connectToHub }))
   },
 }
-export const SaveFailed: Story = {
+export const SelectionFailed: Story = {
   args: {
-    onSelectHub: () => Promise.reject(new Error("Could not save the Hub URL. Try again.")),
+    onSelectHub: () => Promise.reject(new Error("Could not change the Hub URL. Try again.")),
   },
   play: async (context) => {
-    await SavingUrl.play?.(context)
+    await ConnectingEditedUrl.play?.(context)
     await context.canvas.findByRole("alert")
   },
 }
@@ -124,7 +133,9 @@ export const ResettingUrl: Story = {
   args: { onResetHub: () => new Promise(() => {}) },
   play: async (context) => {
     await Editing.play?.(context)
-    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.resetHubUrl }))
+    await context.userEvent.click(
+      context.canvas.getByRole("button", { name: copy.useRepositoryHub }),
+    )
   },
 }
 export const ResetFailed: Story = {

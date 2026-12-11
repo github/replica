@@ -1,8 +1,9 @@
-import { PencilIcon, SyncIcon } from "@primer/octicons-react"
+import { PencilIcon } from "@primer/octicons-react"
 import { Button, TextInput } from "@primer/react-brand"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
 import { HubIconButton } from "@components/hub-icon-button"
+import { HubAlert } from "@components/hub-alert"
 
 import { CanvasDialog } from "../prototype-canvas-dialog"
 import { copy } from "@utils/prototype-canvas/en"
@@ -40,16 +41,16 @@ export function HubConnectionDialog({
   const [draft, setDraft] = useState<string | null>(null)
   const [explicitEditing, setExplicitEditing] = useState(false)
   const [initialSubmitted, setInitialSubmitted] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [selectingHub, setSelectingHub] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
-  const [saveError, setSaveError] = useState("")
+  const [selectionError, setSelectionError] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const editing = explicitEditing || !status?.hubOrigin || (draft !== null && !initialSubmitted)
   const previousEditing = useRef(editing)
   const origin = draft ?? status?.hubOrigin ?? ""
-  const busy = connecting || saving || resetting || cancelling
+  const busy = connecting || selectingHub || resetting || cancelling
   const approvalPending = Boolean(pairing) || connecting
 
   useEffect(() => {
@@ -64,44 +65,50 @@ export function HubConnectionDialog({
     return () => window.clearTimeout(timeout)
   }, [draft, explicitEditing, initialSubmitted, status?.hubOrigin])
 
-  async function save() {
-    if (busy) return
-    setSaving(true)
-    setSaveError("")
-    try {
-      await onSelectHub(origin)
-      setDraft(null)
-      setExplicitEditing(false)
-    } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : String(cause))
-    } finally {
-      setSaving(false)
+  async function submit() {
+    if (busy || approvalPending || !status?.repository) return
+    setSelectionError("")
+    if (editing && status.hubOrigin) {
+      setSelectingHub(true)
+      try {
+        if (origin !== status.hubOrigin) await onSelectHub(origin)
+        setDraft(null)
+        setExplicitEditing(false)
+      } catch (cause) {
+        setSelectionError(cause instanceof Error ? cause.message : String(cause))
+        return
+      } finally {
+        setSelectingHub(false)
+      }
     }
+
+    if (!status.hubOrigin) setInitialSubmitted(true)
+    void onConnect(status.hubOrigin ? undefined : origin)
   }
 
   async function reset() {
     if (busy || !onResetHub) return
     setResetting(true)
-    setSaveError("")
+    setSelectionError("")
     try {
       setDraft(await onResetHub())
       setExplicitEditing(Boolean(status?.hubOrigin))
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : String(cause))
+      setSelectionError(cause instanceof Error ? cause.message : String(cause))
     } finally {
       setResetting(false)
     }
   }
 
   async function cancelApproval() {
-    if (!onCancelPairing || cancelling || saving || resetting) return
+    if (!onCancelPairing || cancelling || selectingHub || resetting) return
     setCancelling(true)
-    setSaveError("")
+    setSelectionError("")
     try {
       await onCancelPairing()
       setInitialSubmitted(false)
       setExplicitEditing(true)
-      setDraft(status?.hubOrigin ?? "")
+      setDraft(origin)
     } catch {
       // The connection hook reports the failure and keeps the approval.
     } finally {
@@ -117,53 +124,54 @@ export function HubConnectionDialog({
       returnFocusRef={hubButtonRef}
     >
       <p>{copy.connectionDescription}</p>
-      {saveError || error ? <p role="alert">{saveError || error}</p> : null}
+      {selectionError || error ? (
+        <HubAlert
+          variant="warning"
+          layout="compact"
+          title={selectionError || error}
+          className="hub-connection-error"
+        />
+      ) : null}
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          if (busy) return
-          if (!approvalPending && editing && (explicitEditing || status?.hubOrigin)) void save()
-          else {
-            setSaveError("")
-            if (!status?.hubOrigin) setInitialSubmitted(true)
-            void onConnect(status?.hubOrigin ? undefined : origin)
-          }
+          void submit()
         }}
       >
-        {!approvalPending &&
-          (editing ? (
-            <div className="hub-connection-origin-field">
-              <label htmlFor={originId}>{copy.hubUrl}</label>
-              <div className="hub-connection-origin-input">
-                <TextInput
-                  ref={inputRef}
-                  id={originId}
-                  type="url"
-                  value={origin}
-                  onChange={(event) => {
-                    setInitialSubmitted(false)
-                    setDraft(event.target.value)
-                  }}
-                  required
-                  fullWidth
+        <div className="hub-connection-origin-field">
+          {approvalPending || editing ? (
+            <label htmlFor={originId}>{copy.hubUrl}</label>
+          ) : (
+            <span>{copy.hubUrl}</span>
+          )}
+          {approvalPending ? (
+            <TextInput id={originId} type="url" value={origin} readOnly fullWidth />
+          ) : editing ? (
+            <div className="hub-connection-origin-input">
+              <TextInput
+                ref={inputRef}
+                id={originId}
+                type="url"
+                value={origin}
+                onChange={(event) => {
+                  setInitialSubmitted(false)
+                  setDraft(event.target.value)
+                }}
+                required
+                fullWidth
+                disabled={busy}
+                placeholder="https://hub.example.com"
+              />
+              {onResetHub ? (
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="small"
                   disabled={busy}
-                  placeholder="https://hub.example.com"
-                />
-                {onResetHub ? (
-                  <HubIconButton
-                    icon={SyncIcon}
-                    variant="invisible"
-                    size="small"
-                    aria-label={copy.resetHubUrl}
-                    disabled={busy}
-                    aria-busy={resetting}
-                    onClick={() => void reset()}
-                  />
-                ) : null}
-              </div>
-              {explicitEditing || status?.hubOrigin ? (
-                <Button type="submit" variant="subtle" size="small" disabled={busy}>
-                  {copy.saveHub}
+                  aria-busy={resetting}
+                  onClick={() => void reset()}
+                >
+                  {copy.useRepositoryHub}
                 </Button>
               ) : null}
             </div>
@@ -184,39 +192,43 @@ export function HubConnectionDialog({
                 aria-label={copy.editHubUrl}
                 disabled={busy}
                 onClick={() => {
-                  setSaveError("")
+                  setSelectionError("")
                   setExplicitEditing(true)
                   setDraft(status?.hubOrigin ?? "")
                 }}
               />
             </div>
-          ))}
-        {pairing ? <HubApproval key={pairing.verificationUrl} pairing={pairing} /> : null}
-        {!pairing ? (
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={
-              busy ||
-              !status?.repository ||
-              (!approvalPending && editing && (explicitEditing || Boolean(status?.hubOrigin)))
-            }
-          >
-            {connecting ? copy.connectionOpeningBrowser : copy.connectToHub}
-          </Button>
+          )}
+        </div>
+        {pairing ? (
+          <HubApproval
+            key={pairing.verificationUrl}
+            pairing={pairing}
+            onCancelPairing={onCancelPairing ? () => void cancelApproval() : undefined}
+            cancelling={cancelling}
+          />
         ) : null}
-        {approvalPending && onCancelPairing ? (
-          <div className="hub-connection-cancel">
-            <Button
-              type="button"
-              variant="subtle"
-              size="small"
-              disabled={cancelling || saving || resetting}
-              aria-busy={cancelling}
-              onClick={() => void cancelApproval()}
-            >
-              {copy.cancelHubApproval}
+        {!pairing ? (
+          <div className="hub-connection-action-row">
+            <Button type="submit" variant="primary" disabled={busy || !status?.repository}>
+              {selectingHub
+                ? copy.connectionStarting
+                : connecting
+                  ? copy.connectionOpeningBrowser
+                  : copy.connectToHub}
             </Button>
+            {approvalPending && onCancelPairing ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="medium"
+                disabled={cancelling || selectingHub || resetting}
+                aria-busy={cancelling}
+                onClick={() => void cancelApproval()}
+              >
+                {copy.cancelHubApproval}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </form>
