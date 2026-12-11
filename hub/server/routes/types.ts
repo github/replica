@@ -1,4 +1,5 @@
 import type { Logger } from "pino"
+import type { EnsembleRouteDependencies } from "./api/ensemble/types.ts"
 
 import type { Broadcast } from "../integrations/ws/types.ts"
 import type { AuthenticationRouteDependencies } from "./api/auth/types.ts"
@@ -20,6 +21,7 @@ export interface RouteDependencies {
   authentication?: AuthenticationRouteDependencies
   copilotConnection?: CopilotConnectionRouteDependencies
   decisionModels?: DecisionModelRouteDependencies
+  ensemble?: EnsembleRouteDependencies
   learnings?: LearningsRouteDependencies
   product?: WorkspaceProductRouteDependencies
   publicSharing?: PublicSharingRouteDependencies

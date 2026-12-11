@@ -42,6 +42,8 @@ import type { AgentConnectionRouteDependencies } from "./routes/agent-connection
 import type { AuthenticationRouteDependencies } from "./routes/api/auth/types.ts"
 import type { AgentVisualCriticRouteDependencies } from "./routes/api/canvas/decision-model/types.ts"
 import type { CopilotConnectionRouteDependencies } from "./routes/api/copilot-connection/types.ts"
+import type { EnsembleRouteDependencies } from "./routes/api/ensemble/types.ts"
+import { readEnsembleEnabled } from "./domains/ensemble/read-ensemble-enabled/index.ts"
 import type { DecisionModelRouteDependencies } from "./routes/api/decision-model/types.ts"
 import type { GitHubWebhookRouteDependencies } from "./routes/api/github/webhooks/types.ts"
 import type { LearningsRouteDependencies } from "./routes/api/learnings/types.ts"
@@ -104,6 +106,7 @@ try {
     let agentVisualCritic: AgentVisualCriticRouteDependencies | undefined
     let copilotConnection: CopilotConnectionRouteDependencies | undefined
     let decisionModels: DecisionModelRouteDependencies | undefined
+    let ensemble: EnsembleRouteDependencies | undefined
     let learnings: LearningsRouteDependencies | undefined
     let product: ProductRouteDependencies | undefined
     let preview: BuildPreviewRouteDependencies | undefined
@@ -322,6 +325,13 @@ try {
               withReviewCommentDeleteLock: (operation) =>
                 learningDependencies.serializeReviewCommentDeletion(operation),
             })
+            if (readEnsembleEnabled(process.env.REPLICA_ENSEMBLE_ENABLED)) {
+              const { createEnsembleRouteDependencies } =
+                await import("./routes/api/ensemble/create-ensemble-route-dependencies/index.ts")
+              ensemble = createEnsembleRouteDependencies({
+                database: (await import("./integrations/prisma/index.ts")).prisma,
+              })
+            }
             if (privatePreviewSettings && storage) {
               const { createPrivatePreviewAuthority } =
                 await import("./domains/private-preview/create-authority/index.ts")
@@ -450,6 +460,7 @@ try {
         githubWebhooks,
         copilotConnection,
         decisionModels,
+        ensemble,
         learnings,
         product,
         preview,
@@ -473,6 +484,7 @@ try {
           githubWebhooks,
           copilotConnection,
           decisionModels,
+          ensemble,
           learnings,
           product,
           preview,

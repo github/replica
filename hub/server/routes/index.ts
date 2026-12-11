@@ -10,6 +10,7 @@ import { isPreviewHost } from "../domains/build-preview/is-preview-host/index.ts
 import { rateLimit } from "../integrations/express/authentication-rate-limit/index.ts"
 import { requireOrigin } from "../integrations/express/require-origin/index.ts"
 import { canvasRoutes } from "./api/canvas/index.ts"
+import { mountEnsembleRoutes } from "./api/ensemble/index.ts"
 import { post as handleAdministratorEnrollmentStartPost } from "./api/auth/admin-enrollment/start/post/index.ts"
 import { get as handleAuthenticationCallbackGet } from "./api/auth/callback/get/index.ts"
 import { get as handleCurrentSessionGet } from "./api/auth/session/get/index.ts"
@@ -101,6 +102,7 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
     authentication,
     copilotConnection,
     decisionModels,
+    ensemble,
     githubSetup,
     githubWebhooks,
     isReady,
@@ -301,6 +303,16 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           authorizeReviewAccess,
           searchReviewMentions: product.searchReviewMentions,
           isPrototypeReviewable: product.isPrototypeReviewable,
+        }
+        if (ensemble) {
+          mountEnsembleRoutes(app, {
+            ...ensemble,
+            applicationOrigin: authentication.signOut.applicationOrigin,
+            session: authentication.currentSession,
+            review,
+            isRepositoryVisible: (viewer, repositoryId) =>
+              product.isRepositoryVisible(viewer, repositoryId),
+          })
         }
         const reviewCommentsPath =
           "/api/repositories/:repositoryId/prototypes/:prototypeId/review-comments"

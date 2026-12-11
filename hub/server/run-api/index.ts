@@ -7,6 +7,7 @@ import { createApp } from "../create-app/index.ts"
 import type { AuthenticationRouteDependencies } from "../routes/api/auth/types.ts"
 import type { AgentVisualCriticRouteDependencies } from "../routes/api/canvas/decision-model/types.ts"
 import type { CopilotConnectionRouteDependencies } from "../routes/api/copilot-connection/types.ts"
+import type { EnsembleRouteDependencies } from "../routes/api/ensemble/types.ts"
 import type { DecisionModelRouteDependencies } from "../routes/api/decision-model/types.ts"
 import type { GitHubWebhookRouteDependencies } from "../routes/api/github/webhooks/types.ts"
 import type { AgentConnectionRouteDependencies } from "../routes/agent-connections/types.ts"
@@ -34,6 +35,7 @@ export async function runApi({
   githubWebhooks,
   copilotConnection,
   decisionModels,
+  ensemble,
   learnings,
   preview,
   privatePreview,
@@ -54,6 +56,7 @@ export async function runApi({
   authentication?: AuthenticationRouteDependencies
   copilotConnection?: CopilotConnectionRouteDependencies
   decisionModels?: DecisionModelRouteDependencies
+  ensemble?: EnsembleRouteDependencies
   learnings?: LearningsRouteDependencies
   preview?: BuildPreviewRouteDependencies
   privatePreview?: PrivatePreviewRouteDependencies
@@ -116,6 +119,7 @@ export async function runApi({
           }
         : undefined,
       decisionModels,
+      ensemble,
       learnings,
       product,
       publicSharing,
