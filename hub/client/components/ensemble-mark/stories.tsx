@@ -19,5 +19,5 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Morphs once on load and again on hover. Reduced motion shows the resting lattice only. */
+/** Drifts continuously with a pause control. Reduced motion shows the resting ribbon only. */
 export const Default: Story = {}

@@ -1,11 +1,65 @@
 .ensemble-mark {
+  position: relative;
+  width: 6rem;
+}
+
+.ensemble-mark__figure {
   display: block;
   width: 6rem;
   height: 6rem;
   overflow: visible;
 }
 
-.ensemble-mark rect {
-  fill: var(--fgColor-default);
-  stroke: var(--fgColor-default);
+/* The pause control sits at the sphere's lower right: present, but quieter than the content. */
+.ensemble-mark__toggle {
+  position: absolute;
+  right: calc(var(--base-size-24) * -1);
+  bottom: calc(var(--base-size-4) * -1);
+  color: var(--fgColor-muted);
+}
+
+/* A pale glass sphere: flat light in the middle, shading only toward the rim. */
+.ensemble-mark__glass {
+  stroke: var(--borderColor-muted);
+  stroke-width: 1;
+}
+
+.ensemble-mark__glass-light {
+  stop-color: var(--bgColor-default);
+}
+
+.ensemble-mark__glass-shade {
+  stop-color: var(--bgColor-neutral-muted);
+}
+
+/* A deep indigo for the edges and the band's back, mixed from Primer tokens so it follows the
+   color mode. */
+.ensemble-mark {
+  --ensemble-mark-edge: color-mix(
+    in srgb,
+    var(--bgColor-done-emphasis) 62%,
+    var(--fgColor-default)
+  );
+}
+
+.ensemble-mark__hatch {
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+/* The band's face is green; where it twists, its back shows through in the edge color. */
+.ensemble-mark__line--front {
+  stroke: var(--bgColor-success-emphasis);
+}
+
+.ensemble-mark__line--back {
+  stroke: var(--ensemble-mark-edge);
+}
+
+.ensemble-mark__edge {
+  fill: none;
+  stroke: var(--ensemble-mark-edge);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
