@@ -1,3 +1,5 @@
+const start = "Start dev server"
+
 export const copy = {
   heading: "Open your prototype",
   scanning: "Checking this checkout for running servers...",
@@ -9,9 +11,10 @@ export const copy = {
   connect: "Connect",
   connectTo: (url: string) => `Connect to ${url}`,
   connecting: "Connecting...",
-  start: "Start dev server",
+  start,
   starting: "Starting your prototype...",
-  script: "Dev server script",
+  scripts: "Dev server scripts",
+  startScript: (invocation: string) => `${start}: ${invocation}`,
   output: "Dev server output",
   servers: "Running servers",
 }
