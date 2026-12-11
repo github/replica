@@ -15,7 +15,6 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubSidebar } from "@components/hub-sidebar"
-import { HubCounter } from "@components/hub-counter"
 import { HubIconButton } from "@components/hub-icon-button"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { ReviewMessageHeading } from "@components/review-message-heading"
@@ -593,6 +592,7 @@ export function ImprovementThreads({
                 variant="primary"
                 className="thread-sample__fix-all"
                 leadingVisual={<SparkleIcon size={16} />}
+                count={pending}
                 disabled={
                   !pending || Boolean(draft.trim()) || discarding || busy || changedIdentity
                 }
@@ -602,10 +602,7 @@ export function ImprovementThreads({
                   void onFix()
                 }}
               >
-                <span className="thread-sample__fix-label">
-                  {copy.fix}
-                  <HubCounter aria-hidden="true">{pending}</HubCounter>
-                </span>
+                {copy.fix}
               </Button>
             ) : null}
             {filter === "active" ? (
@@ -988,21 +985,20 @@ export function ImprovementThreads({
                 <Button
                   size="small"
                   variant="primary"
+                  count={selectedOpen.length}
                   disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
                   aria-busy={selectedAction === "fix"}
                   onClick={() => {
                     void fixSelected()
                   }}
                 >
-                  <span className="thread-sample__fix-label">
-                    {copy.fixSelected}
-                    <HubCounter>{selectedOpen.length}</HubCounter>
-                  </span>
+                  {copy.fixSelected}
                 </Button>
               ) : null}
               {selectedReady.length > 0 ? (
                 <Button
                   size="small"
+                  count={selectedReady.length}
                   disabled={busy || Boolean(draft.trim()) || discarding || changedIdentity}
                   aria-busy={selectedAction === "resolve"}
                   onClick={() => {
@@ -1010,10 +1006,7 @@ export function ImprovementThreads({
                   }}
                   variant="default"
                 >
-                  <span className="thread-sample__fix-label">
-                    {copy.markResolved}
-                    <HubCounter>{selectedReady.length}</HubCounter>
-                  </span>
+                  {copy.markResolved}
                 </Button>
               ) : null}
               {onDeleteSelected || onRetrySelected ? (
