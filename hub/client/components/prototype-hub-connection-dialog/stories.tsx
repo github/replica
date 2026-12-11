@@ -1,12 +1,14 @@
-import { createRef, useState, type ComponentProps } from "react"
+import { createRef, useRef, useState, type ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { HubConnectionDialog } from "."
 import { copy } from "@utils/prototype-canvas/en"
+import type { HubStatus } from "@utils/prototype-canvas/types"
 
 function ConnectionDemo(args: ComponentProps<typeof HubConnectionDialog>) {
   const [status, setStatus] = useState(args.status)
   const [pairing, setPairing] = useState(args.pairing)
+  const selectedOrigin = useRef(args.status?.hubOrigin)
   return (
     <HubConnectionDialog
       {...args}
@@ -14,13 +16,17 @@ function ConnectionDemo(args: ComponentProps<typeof HubConnectionDialog>) {
       pairing={pairing}
       onSelectHub={async (origin) => {
         await args.onSelectHub(origin)
-        setStatus({ ...status, state: "disconnected", hubOrigin: origin })
+        selectedOrigin.current = origin
+        const selected: HubStatus = { ...status, state: "disconnected", hubOrigin: origin }
+        setStatus(selected)
+        return selected
       }}
       onConnect={async (origin) => {
         await args.onConnect(origin)
-        if (!args.connecting && !args.error)
+        const approvalOrigin = origin ?? selectedOrigin.current
+        if (approvalOrigin && !args.connecting && !args.error)
           setPairing({
-            verificationUrl: "https://hub.example.com/canvas/pair/ABCD1234",
+            verificationUrl: new URL("/canvas/pair/ABCD1234", approvalOrigin).href,
             userCode: "ABCD1234",
           })
       }}
@@ -47,7 +53,7 @@ const meta = {
     connecting: false,
     error: "",
     onConnect: async () => {},
-    onSelectHub: async () => {},
+    onSelectHub: (): Promise<HubStatus | null> => Promise.resolve(null),
     onResetHub: () => Promise.resolve("https://hub.example.com"),
     onCancelPairing: async () => {},
     onClose: () => {},
@@ -101,7 +107,7 @@ export const ChangeHubDuringApproval: Story = {
   args: AwaitingApproval.args,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: copy.cancelHubApproval }))
-    await canvas.findByRole("textbox", { name: copy.hubUrl })
+    await canvas.findByLabelText(copy.hubUrl, { selector: "input:not([readonly])" })
   },
 }
 export const ConnectionFailed: Story = {
@@ -111,17 +117,22 @@ export const RepositoryUnavailable: Story = {
   args: { status: { state: "disconnected", hubOrigin: "https://hub.example.com" } },
 }
 export const ConnectingEditedUrl: Story = {
-  args: { onSelectHub: () => new Promise(() => {}) },
+  args: {
+    onResetHub: () => Promise.resolve("https://new-hub.example.com"),
+    onSelectHub: () => new Promise(() => {}),
+  },
   play: async (context) => {
     await Editing.play?.(context)
-    const url = context.canvas.getByRole("textbox", { name: copy.hubUrl })
-    await context.userEvent.clear(url)
-    await context.userEvent.type(url, "https://new-hub.example.com")
+    await context.userEvent.click(
+      context.canvas.getByRole("button", { name: copy.useRepositoryHub }),
+    )
+    await context.canvas.findByDisplayValue("https://new-hub.example.com")
     await context.userEvent.click(context.canvas.getByRole("button", { name: copy.connectToHub }))
   },
 }
 export const SelectionFailed: Story = {
   args: {
+    ...ConnectingEditedUrl.args,
     onSelectHub: () => Promise.reject(new Error("Could not change the Hub URL. Try again.")),
   },
   play: async (context) => {

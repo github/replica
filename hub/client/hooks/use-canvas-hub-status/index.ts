@@ -88,7 +88,7 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
   )
 
   const select = useCallback(
-    async (origin: string) => {
+    async (origin: string): Promise<HubStatus | null> => {
       changingHub.current = true
       latestRequest.current += 1
       currentStatus.current = null
@@ -102,6 +102,7 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
         changingHub.current = false
         await refresh()
       }
+      return currentStatus.current
     },
     [token, refresh],
   )

@@ -164,15 +164,26 @@ it("shows the effective URL as a link and focuses its current value on Edit", as
   expect(input).toHaveFocus()
   expect(screen.queryByRole("link")).not.toBeInTheDocument()
   fireEvent.change(input, { target: { value: "https://draft.example.com" } })
+  const refreshed = { ...props.status!, hubOrigin: "https://another.example.com" }
   view.rerender(
     <ThemeProvider>
       <HubConnectionDialog
         {...props}
-        status={{ ...props.status!, hubOrigin: "https://another.example.com" }}
+        status={refreshed}
+        pairing={{
+          verificationUrl: "https://another.example.com/canvas/pair/ABCD",
+          userCode: "ABCD",
+        }}
       />
     </ThemeProvider>,
   )
-  expect(input).toHaveValue("https://draft.example.com")
+  expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue(refreshed.hubOrigin)
+  view.rerender(
+    <ThemeProvider>
+      <HubConnectionDialog {...props} status={refreshed} />
+    </ThemeProvider>,
+  )
+  expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue("https://draft.example.com")
   fireEvent.click(screen.getByRole("button", { name: "Connect to the Hub" }))
   await waitFor(() => expect(props.onSelectHub).toHaveBeenCalledWith("https://draft.example.com"))
   expect(props.onConnect).toHaveBeenCalledOnce()
@@ -202,7 +213,9 @@ it("connects to an edited URL and retains invalid drafts and selection failures"
           onConnect={onConnect}
           onSelectHub={async (origin) => {
             await onSelectHub(origin)
-            setStatus({ ...status, hubOrigin: origin })
+            const selected = { ...status, hubOrigin: origin }
+            setStatus(selected)
+            return selected
           }}
           onClose={vi.fn()}
           hubButtonRef={hubButtonRef}

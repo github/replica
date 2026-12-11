@@ -8,7 +8,7 @@ type Props = {
   token: string
   status: HubStatus | null
   onStatusChange: () => Promise<void>
-  onSelectHub: (origin: string) => Promise<void>
+  onSelectHub: (origin: string) => Promise<HubStatus | null>
   offerOnOpen?: boolean
 }
 
@@ -130,7 +130,11 @@ export function useHubConnection({
     let settle: ((value: NonNullable<HubStatus["pairing"]> | null) => void) | undefined
     connectRequest.current = new Promise((resolve) => (settle = resolve))
     try {
-      if (!status.hubOrigin && origin) await onSelectHub(origin)
+      if (!status.hubOrigin && origin) {
+        const selected = await onSelectHub(origin)
+        if (current !== generation.current) return
+        if (selected?.state === "connected" || selected?.state === "undiscovered") return
+      }
       const result = await request<NonNullable<HubStatus["pairing"]> & { browserError?: string }>(
         "/api/hub/connect",
         token,

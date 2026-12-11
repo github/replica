@@ -2,7 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it, vi } from "vitest"
 
 import type { HubStatus } from "@utils/prototype-canvas/types"
-import { publicationHub, publicationState } from "@utils/resolve-prototype-publication/fixtures"
+import {
+  importedPrototype,
+  publicationHub,
+  publicationState,
+} from "@utils/resolve-prototype-publication/fixtures"
 import { isHubStatusRequest } from "./is-hub-status-request"
 import { App } from ".."
 
@@ -95,12 +99,12 @@ describe("App()", () => {
     const view = render(
       <App config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
-    await screen.findByRole("dialog", { name: "Connect to the Hub" })
-    fireEvent.click(screen.getByRole("button", { name: "Edit Hub URL" }))
-    const input = await screen.findByRole("textbox", { name: "Hub URL" })
+    const dialog = await screen.findByRole("dialog", { name: "Connect to the Hub" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Edit Hub URL" }))
+    const input = within(dialog).getByRole("textbox", { name: "Hub URL" })
     await waitFor(() => expect(input).toHaveValue("https://hub.example.com"))
     fireEvent.change(input, { target: { value: "http://remote.example.com" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect to the Hub" }))
     await act(async () => {
       await new Promise((resolve) => window.setTimeout(resolve, 20))
     })
@@ -114,7 +118,7 @@ describe("App()", () => {
     expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue(
       "http://remote.example.com",
     )
-    expect(screen.getByRole("button", { name: "Save Hub" })).toBeEnabled()
+    expect(within(dialog).getByRole("button", { name: "Connect to the Hub" })).toBeEnabled()
     expect(screen.queryByRole("link", { name: "https://hub.example.com" })).not.toBeInTheDocument()
     view.unmount()
   })
@@ -150,6 +154,8 @@ describe("App()", () => {
     let selectedOrigin = "https://old.example.com"
     let finishOldStatus!: (response: Response) => void
     let finishSave!: (response: Response) => void
+    let pairing: HubStatus["pairing"]
+    const verificationUrl = "https://new.example.com/canvas/pair/ABCD"
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
@@ -167,10 +173,11 @@ describe("App()", () => {
               statusReads === 1
                 ? oldStatus
                 : {
-                    state: "disconnected",
+                    state: pairing ? "pairing" : "disconnected",
                     hubOrigin: selectedOrigin,
                     repository: "github/prototype",
                     branch: "prototype/first",
+                    pairing,
                   },
             ),
           )
@@ -182,6 +189,10 @@ describe("App()", () => {
             selectedOrigin = "https://new.example.com"
             return response
           })
+        if (path === "/api/hub/connect") {
+          pairing = { verificationUrl, userCode: "ABCD" }
+          return Promise.resolve(json(pairing))
+        }
         if (path === "/api/hub/comments")
           return Promise.resolve(json({ comments: [], hasMore: false, nextCursor: null }))
         return Promise.resolve(
@@ -202,13 +213,12 @@ describe("App()", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Latest Build" })).toBeVisible())
     await waitFor(() => expect(statusReads).toBe(2))
     fireEvent.click(screen.getByRole("button", { name: "Disconnect Hub" }))
-    await screen.findByRole("dialog", { name: "Connect to the Hub" })
-    fireEvent.click(screen.getByRole("button", { name: "Edit Hub URL" }))
-    await screen.findByRole("textbox", { name: "Hub URL" })
-    fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
+    const dialog = await screen.findByRole("dialog", { name: "Connect to the Hub" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Edit Hub URL" }))
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Hub URL" }), {
       target: { value: "https://new.example.com" },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect to the Hub" }))
     expect(screen.queryByRole("heading", { name: "Latest Build" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Save metadata" })).not.toBeInTheDocument()
 
@@ -216,12 +226,59 @@ describe("App()", () => {
       finishSave(json({ hubOrigin: "https://new.example.com" }))
       await Promise.resolve()
     })
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: "https://new.example.com" })).toBeInTheDocument(),
+    await within(dialog).findByRole("link", { name: "Connect to the Hub" })
+    await act(() => Promise.resolve(finishOldStatus(json(oldStatus))))
+    expect(within(dialog).getByRole("link", { name: "Connect to the Hub" })).toHaveAttribute(
+      "href",
+      verificationUrl,
     )
-    act(() => finishOldStatus(json(oldStatus)))
-    expect(screen.getByRole("link", { name: "https://new.example.com" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Latest Build" })).not.toBeInTheDocument()
     view.unmount()
   })
+
+  it.each(["connected", "undiscovered"] as const)(
+    "reuses a saved %s Hub connection when editing the URL",
+    async (state) => {
+      const newOrigin = "https://team.example.com"
+      const selectedHub: HubStatus = {
+        ...publicationHub,
+        state,
+        hubOrigin: newOrigin,
+        prototype: state === "connected" ? importedPrototype : undefined,
+      }
+      let status: HubStatus = { ...publicationHub, state: "disconnected" }
+      const fetchMock = vi.fn((path: string, init?: RequestInit) => {
+        if (path === "/api/hub/origin") {
+          expect(init?.body).toBe(JSON.stringify({ origin: newOrigin }))
+          status = selectedHub
+          return Promise.resolve(Response.json({ hubOrigin: newOrigin }))
+        }
+        if (isHubStatusRequest(path)) return Promise.resolve(Response.json(status))
+        if (path === "/api/hub/comments")
+          return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+        if (path.startsWith("/api/hub/events?")) throw new Error("Live connection unavailable")
+        return Promise.resolve(Response.json(publicationState))
+      })
+      vi.stubGlobal("fetch", fetchMock)
+      const view = render(
+        <App
+          config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
+        />,
+      )
+
+      const dialog = await screen.findByRole("dialog", { name: "Connect to the Hub" })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Edit Hub URL" }))
+      fireEvent.change(within(dialog).getByRole("textbox", { name: "Hub URL" }), {
+        target: { value: newOrigin },
+      })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Connect to the Hub" }))
+
+      await waitFor(() => expect(dialog).not.toBeInTheDocument())
+      fireEvent.click(screen.getByRole("button", { name: "Hub" }))
+      const sidebar = screen.getByRole("complementary", { name: "Hub" })
+      expect(await within(sidebar).findByRole("link", { name: newOrigin })).toBeVisible()
+      expect(fetchMock.mock.calls.map(([path]) => path)).not.toContain("/api/hub/connect")
+      view.unmount()
+    },
+  )
 })

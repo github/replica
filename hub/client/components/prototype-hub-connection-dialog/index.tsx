@@ -18,7 +18,7 @@ type Props = {
   connecting: boolean
   error: string
   onConnect: (origin?: string) => Promise<void>
-  onSelectHub: (origin: string) => Promise<void>
+  onSelectHub: (origin: string) => Promise<HubStatus | null>
   onResetHub?: () => Promise<string>
   onCancelPairing?: () => Promise<void>
   onClose: () => void
@@ -50,6 +50,7 @@ export function HubConnectionDialog({
   const editing = explicitEditing || !status?.hubOrigin || (draft !== null && !initialSubmitted)
   const previousEditing = useRef(editing)
   const origin = draft ?? status?.hubOrigin ?? ""
+  const approvalOrigin = pairing ? new URL(pairing.verificationUrl).origin : origin
   const busy = connecting || selectingHub || resetting || cancelling
   const approvalPending = Boolean(pairing) || connecting
 
@@ -71,9 +72,10 @@ export function HubConnectionDialog({
     if (editing && status.hubOrigin) {
       setSelectingHub(true)
       try {
-        if (origin !== status.hubOrigin) await onSelectHub(origin)
+        const selected = origin !== status.hubOrigin ? await onSelectHub(origin) : status
         setDraft(null)
         setExplicitEditing(false)
+        if (selected?.state === "connected" || selected?.state === "undiscovered") return
       } catch (cause) {
         setSelectionError(cause instanceof Error ? cause.message : String(cause))
         return
@@ -145,7 +147,7 @@ export function HubConnectionDialog({
             <span>{copy.hubUrl}</span>
           )}
           {approvalPending ? (
-            <TextInput id={originId} type="url" value={origin} readOnly fullWidth />
+            <TextInput id={originId} type="url" value={approvalOrigin} readOnly fullWidth />
           ) : editing ? (
             <div className="hub-connection-origin-input">
               <TextInput

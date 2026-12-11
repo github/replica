@@ -69,12 +69,30 @@ export function sharingFixture(
             ...fixture.hub,
             state: "pairing",
             pairing: {
-              verificationUrl: "https://hub.example.com/canvas/pair/fixture",
+              verificationUrl: `${fixture.hub.hubOrigin}/canvas/pair/fixture`,
               userCode: "ABCD",
             },
           }
           data = fixture.hub.pairing
           break
+        case "/api/hub/pair/cancel":
+          fixture.hub = { ...fixture.hub, state: "disconnected", pairing: undefined }
+          data = {}
+          break
+        case "/api/hub/origin": {
+          if (typeof options?.body !== "string") throw new Error("Expected a JSON Hub URL.")
+          const selection: unknown = JSON.parse(options.body)
+          if (
+            !selection ||
+            typeof selection !== "object" ||
+            !("origin" in selection) ||
+            typeof selection.origin !== "string"
+          )
+            throw new Error("Expected a Hub URL.")
+          fixture.hub = { ...fixture.hub, hubOrigin: selection.origin }
+          data = { hubOrigin: selection.origin }
+          break
+        }
         case "/api/hub/share-links/context":
           data = {
             target: "fixture",

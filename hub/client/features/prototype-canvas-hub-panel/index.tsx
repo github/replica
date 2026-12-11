@@ -65,7 +65,7 @@ type Props = {
   onRouteChange?: (route: ReviewRoute, replace?: boolean) => void
   status: HubStatus | null
   onStatusChange: () => Promise<void>
-  onSelectHub: (origin: string) => Promise<void>
+  onSelectHub: (origin: string) => Promise<unknown>
   onConnect: () => void
   onDisconnected?: () => void
   connectionButtonRef?: RefObject<HTMLButtonElement | null>
