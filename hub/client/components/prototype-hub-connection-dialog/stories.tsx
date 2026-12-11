@@ -8,12 +8,14 @@ import type { HubStatus } from "@utils/prototype-canvas/types"
 function ConnectionDemo(args: ComponentProps<typeof HubConnectionDialog>) {
   const [status, setStatus] = useState(args.status)
   const [pairing, setPairing] = useState(args.pairing)
+  const [connecting, setConnecting] = useState(args.connecting)
   const selectedOrigin = useRef(args.status?.hubOrigin)
   return (
     <HubConnectionDialog
       {...args}
       status={status}
       pairing={pairing}
+      connecting={connecting}
       onSelectHub={async (origin) => {
         await args.onSelectHub(origin)
         selectedOrigin.current = origin
@@ -24,7 +26,7 @@ function ConnectionDemo(args: ComponentProps<typeof HubConnectionDialog>) {
       onConnect={async (origin) => {
         await args.onConnect(origin)
         const approvalOrigin = origin ?? selectedOrigin.current
-        if (approvalOrigin && !args.connecting && !args.error)
+        if (approvalOrigin && !args.error)
           setPairing({
             verificationUrl: new URL("/canvas/pair/ABCD1234", approvalOrigin).href,
             userCode: "ABCD1234",
@@ -35,6 +37,7 @@ function ConnectionDemo(args: ComponentProps<typeof HubConnectionDialog>) {
         (async () => {
           await args.onCancelPairing?.()
           setPairing(null)
+          setConnecting(false)
         })
       }
     />
@@ -83,9 +86,10 @@ export const AwaitingApproval: Story = {
       throw new Error("Pending approval needs joined link and copy actions.")
     if (group.querySelector("a") !== group.ownerDocument.activeElement)
       throw new Error("Pending approval must focus the approval link.")
-    const url = await canvas.findByRole("textbox", { name: copy.hubUrl })
-    if (!(url instanceof HTMLInputElement) || !url.readOnly)
-      throw new Error("Pending approval must keep the Hub URL visible and read-only.")
+    await canvas.findByRole("link", { name: "https://hub.example.com" })
+    if (canvas.queryByRole("textbox", { name: copy.hubUrl }))
+      throw new Error("Pending approval must show the selected Hub, not a URL input.")
+    await canvas.findByRole("button", { name: copy.editHubUrl })
     await canvas.findByRole("button", { name: copy.cancelHubApproval })
   },
   args: {

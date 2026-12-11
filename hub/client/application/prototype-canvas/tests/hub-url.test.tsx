@@ -112,9 +112,8 @@ describe("App()", () => {
     await act(async () => {
       await new Promise((resolve) => window.setTimeout(resolve, 20))
     })
-    expect(screen.getByRole("textbox", { name: "Hub URL" })).toHaveValue(
-      "http://remote.example.com",
-    )
+    expect(within(dialog).getByRole("link", { name: "http://remote.example.com" })).toBeVisible()
+    expect(within(dialog).queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
     act(() => {
       finishSave(Response.json({ error: "Remote Hubs require HTTPS." }, { status: 400 }))
     })

@@ -48,17 +48,21 @@ export function HubConnectionDialog({
   const inputRef = useRef<HTMLInputElement>(null)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const editing = explicitEditing || !status?.hubOrigin || (draft !== null && !initialSubmitted)
-  const previousEditing = useRef(editing)
   const origin = draft ?? status?.hubOrigin ?? ""
   const approvalOrigin = pairing ? new URL(pairing.verificationUrl).origin : origin
   const busy = connecting || selectingHub || resetting || cancelling
   const approvalPending = Boolean(pairing) || connecting
+  const transactionPending = approvalPending || selectingHub || cancelling
+  const showInput = editing && !transactionPending
+  const previousEditing = useRef(showInput)
+  const selectedOrigin = transactionPending ? approvalOrigin : status?.hubOrigin
 
   useEffect(() => {
-    if (editing && !approvalPending) inputRef.current?.focus()
-    else if (previousEditing.current && !approvalPending) editButtonRef.current?.focus()
-    previousEditing.current = editing
-  }, [editing, approvalPending])
+    if (transactionPending) return
+    if (showInput) inputRef.current?.focus()
+    else if (previousEditing.current) editButtonRef.current?.focus()
+    previousEditing.current = showInput
+  }, [showInput, transactionPending])
 
   useEffect(() => {
     if (explicitEditing || draft === null || !initialSubmitted || !status?.hubOrigin) return
@@ -110,7 +114,7 @@ export function HubConnectionDialog({
       await onCancelPairing()
       setInitialSubmitted(false)
       setExplicitEditing(true)
-      setDraft(origin)
+      setDraft(approvalOrigin)
     } catch {
       // The connection hook reports the failure and keeps the approval.
     } finally {
@@ -141,14 +145,8 @@ export function HubConnectionDialog({
         }}
       >
         <div className="hub-connection-origin-field">
-          {approvalPending || editing ? (
-            <label htmlFor={originId}>{copy.hubUrl}</label>
-          ) : (
-            <span>{copy.hubUrl}</span>
-          )}
-          {approvalPending ? (
-            <TextInput id={originId} type="url" value={approvalOrigin} readOnly fullWidth />
-          ) : editing ? (
+          {showInput ? <label htmlFor={originId}>{copy.hubUrl}</label> : <span>{copy.hubUrl}</span>}
+          {showInput ? (
             <div className="hub-connection-origin-input">
               <TextInput
                 ref={inputRef}
@@ -179,11 +177,11 @@ export function HubConnectionDialog({
           ) : (
             <div className="hub-connection-origin">
               <a
-                href={status?.hubOrigin && new URL(status.hubOrigin).origin}
+                href={selectedOrigin && new URL(selectedOrigin).origin}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {status?.hubOrigin}
+                {selectedOrigin}
               </a>
               <HubIconButton
                 ref={editButtonRef}
@@ -191,8 +189,15 @@ export function HubConnectionDialog({
                 variant="invisible"
                 size="small"
                 aria-label={copy.editHubUrl}
-                disabled={busy}
+                disabled={
+                  selectingHub || resetting || cancelling || (approvalPending && !onCancelPairing)
+                }
+                aria-busy={cancelling}
                 onClick={() => {
+                  if (approvalPending) {
+                    void cancelApproval()
+                    return
+                  }
                   setSelectionError("")
                   setExplicitEditing(true)
                   setDraft(status?.hubOrigin ?? "")

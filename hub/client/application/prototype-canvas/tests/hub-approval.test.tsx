@@ -29,7 +29,7 @@ describe("App()", () => {
       target: { value: origin },
     })
     fireEvent.click(dialog.getByRole("button", { name: "Connect to the Hub" }))
-    fireEvent.click(await dialog.findByRole("button", { name: "Cancel and change Hub" }))
+    fireEvent.click(await dialog.findByRole("button", { name: "Edit Hub URL" }))
     await act(() =>
       Promise.resolve(selection.resolve(Response.json({ error: "Invalid Hub" }, { status: 400 }))),
     )
@@ -161,7 +161,8 @@ describe("App()", () => {
       "href",
       pairing.verificationUrl,
     )
-    expect(within(dialog).getByRole("textbox", { name: "Hub URL" })).toHaveAttribute("readonly")
+    expect(within(dialog).getByRole("link", { name: "https://team.example.com" })).toBeVisible()
+    expect(within(dialog).queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole("button", { name: "Close connection dialog" }))
     fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
@@ -289,9 +290,8 @@ describe("App()", () => {
     fireEvent.click(within(reopened).getByRole("button", { name: "Connect to the Hub" }))
     const approval = await within(reopened).findByRole("link", { name: "Connect to the Hub" })
     expect(approval).toHaveAttribute("href", "https://new.example.com/canvas/pair/ABCD")
-    expect(within(reopened).getByRole("textbox", { name: "Hub URL" })).toHaveValue(
-      "https://new.example.com",
-    )
+    expect(within(reopened).getByRole("link", { name: "https://new.example.com" })).toBeVisible()
+    expect(within(reopened).queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
     expect(connections).toBe(2)
     view.unmount()
   })
@@ -529,7 +529,8 @@ describe("App()", () => {
       expect(within(dialog).getByRole("alert")).toHaveTextContent(/Cancel failed/),
     )
     expect(within(dialog).getByRole("group", { name: "Browser approval" })).toBeInTheDocument()
-    expect(within(dialog).getByRole("textbox", { name: "Hub URL" })).toHaveAttribute("readonly")
+    expect(within(dialog).getByRole("link", { name: "https://old.example.com" })).toBeVisible()
+    expect(within(dialog).queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
     await act(() => vi.advanceTimersByTimeAsync(3_000))
     expect(polls).toBe(1)
     view.unmount()
