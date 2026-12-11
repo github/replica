@@ -19,7 +19,7 @@ Replica is MIT-licensed. You can prototype locally without a server. Hub adds an
 
 Explore Replica before setting anything up.
 
-[<img width="960" height="540" alt="Watch the Replica introduction on YouTube" src="https://github.com/user-attachments/assets/ca887541-e5b7-4634-a9e0-c6eec673b243" />](https://www.youtube.com/watch?v=J2Z28CwIfsA)
+[<img width="480" height="360" alt="Watch the Replica introduction on YouTube" src=".github/assets/replica-introduction-thumbnail.jpg" />](https://www.youtube.com/watch?v=J2Z28CwIfsA)
 
 ## Get started with Replica
 
