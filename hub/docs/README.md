@@ -23,6 +23,7 @@ The [Hub overview](../README.md) distinguishes local development, configured hos
 - [Background jobs](background-jobs.md): PostgreSQL queues, workers, schedules, setup, and test isolation.
 - [Learning foundation](learning-foundation.md): local learning mode in Hub, one-time deployed setup, private storage, and secure command execution.
 - [Decision-model control plane](decision-model-control-plane.md): repository settings, customer runtime contracts, bounded training, explicit promotion, and Build evaluation.
+- [Ensemble collaboration (experimental)](ensemble.md): the opt-in four-seat session, policy checks, human decisions, and the seat adapter boundary.
 - [Review collaboration backend](review-collaboration.md): persisted threads, product APIs, authorization, deletion state, and the learning snapshot seam.
 - [Repository Analytics](analytics.md): event retention, destination settings, access, and outbound delivery.
 - [WebSocket updates](websockets.md): local broadcasts, subscriptions, access hooks, and connection limits.
