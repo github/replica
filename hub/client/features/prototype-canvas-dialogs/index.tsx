@@ -28,6 +28,7 @@ export function AppDialogs({
   titleButtonRef,
 }: Props) {
   const { intent, targetChanged } = shareIntent
+  const shareHubOrigin = intent?.hubOrigin
   const presentedState = publication.presentedState
 
   return (
@@ -39,7 +40,12 @@ export function AppDialogs({
           connecting={connection.connecting}
           error={connection.error}
           onConnect={connection.connect}
-          onSelectHub={hub.select}
+          onSelectHub={async (origin) => {
+            const selected = await hub.select(origin)
+            if (selected && shareHubOrigin && selected.hubOrigin !== shareHubOrigin)
+              shareIntent.close()
+            return selected
+          }}
           onResetHub={hub.reset}
           onCancelPairing={connection.cancel}
           onClose={() => {

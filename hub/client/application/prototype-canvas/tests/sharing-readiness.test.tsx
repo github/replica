@@ -173,6 +173,36 @@ describe("App()", () => {
     expect(document.activeElement).toBe(share)
     view.unmount()
   })
+  it("keeps the new Hub approval visible when changing servers from Share", async () => {
+    const { fetch } = sharingFixture(undefined, { ...publicationHub, state: "disconnected" })
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    await screen.findByRole("dialog", { name: "Connect to the Hub" })
+    fireEvent.click(screen.getByRole("button", { name: "Close connection dialog" }))
+    fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Connect to Hub" }),
+    )
+    await screen.findByText("ABCD")
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel and change Hub" }))
+    const input = await waitFor(() => {
+      const current = screen.getByRole("textbox", { name: "Hub URL" })
+      expect(current).not.toHaveAttribute("readonly")
+      expect(current).toBeEnabled()
+      return current
+    })
+    const dialog = within(screen.getByRole("dialog", { name: "Connect to the Hub" }))
+    fireEvent.change(input, { target: { value: "https://new.example.com" } })
+    fireEvent.click(dialog.getByRole("button", { name: "Connect to the Hub" }))
+    expect(await screen.findByRole("link", { name: "Connect to the Hub" })).toHaveAttribute(
+      "href",
+      "https://new.example.com/canvas/pair/fixture",
+    )
+    expect(screen.queryByRole("dialog", { name: "Sharing target changed" })).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
+    view.unmount()
+  })
   it("retries unknown status without publishing and shows accurate import progress", async () => {
     const { fixture, fetch } = sharingFixture(undefined, {
       ...publicationHub,
