@@ -1,4 +1,4 @@
-import { PencilIcon } from "@primer/octicons-react"
+import { PencilIcon, SyncIcon } from "@primer/octicons-react"
 import { Button, TextInput } from "@primer/react-brand"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
@@ -165,16 +165,15 @@ export function HubConnectionDialog({
                 placeholder="https://hub.example.com"
               />
               {onResetHub ? (
-                <Button
-                  type="button"
-                  variant="subtle"
+                <HubIconButton
+                  icon={SyncIcon}
+                  variant="invisible"
                   size="small"
+                  aria-label={copy.resetHubUrl}
                   disabled={busy}
                   aria-busy={resetting}
                   onClick={() => void reset()}
-                >
-                  {copy.useRepositoryHub}
-                </Button>
+                />
               ) : null}
             </div>
           ) : (

@@ -279,10 +279,10 @@ it("uses the repository Hub URL without saving it until the user connects", asyn
   fireEvent.click(screen.getByRole("button", { name: "Edit Hub URL" }))
   const input = screen.getByRole("textbox", { name: "Hub URL" })
   fireEvent.change(input, { target: { value: "https://draft.example.com" } })
-  fireEvent.click(screen.getByRole("button", { name: "Use repository Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Reset to repository Hub URL" }))
   expect(await screen.findByRole("alert")).toHaveTextContent("No repository Hub URL is available")
   expect(input).toHaveValue("https://draft.example.com")
-  fireEvent.click(screen.getByRole("button", { name: "Use repository Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Reset to repository Hub URL" }))
   await waitFor(() => expect(input).toHaveValue("https://configured.example.com"))
   expect(onSelectHub).not.toHaveBeenCalled()
   expect(screen.getByRole("button", { name: "Connect to the Hub" })).toBeEnabled()
@@ -359,7 +359,7 @@ it("clears a failed reset before displaying a new connection failure", async () 
     )
   }
   const view = render(<Example />)
-  fireEvent.click(screen.getByRole("button", { name: "Use repository Hub" }))
+  fireEvent.click(screen.getByRole("button", { name: "Reset to repository Hub URL" }))
   expect(await screen.findByRole("alert")).toHaveTextContent("No repository Hub URL is available")
   fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
     target: { value: "https://hub.example.com" },

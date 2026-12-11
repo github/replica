@@ -61,6 +61,36 @@ describe("runCommand()", () => {
       'process.kill(process.pid, "SIGTERM")',
     ])
     assert.equal(signaled.ok, false)
-    assert.equal(signaled.exitCode, null)
+    assert.equal(signaled.exitCode, process.platform === "win32" ? 1 : null)
+  })
+
+  it("retains the output-buffer failure even when stderr contains only warnings", async () => {
+    const result = await runCommand(process.execPath, [
+      "-e",
+      'process.stderr.write("warning: CRLF will be replaced by LF\\n".repeat(40_000))',
+    ])
+
+    assert.equal(result.ok, false)
+    assert.equal(result.exitCode, "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+    assert.match(result.error, /warning: CRLF/)
+    assert.match(result.termination, /stderr maxBuffer length exceeded/i)
+    assert.ok(result.stderr.length > 0)
+  })
+
+  it("identifies a timeout at the configured deadline even when stderr contains a warning and the child handles the signal", async () => {
+    const result = await runCommand(
+      process.execPath,
+      [
+        "-e",
+        'process.on("SIGTERM", () => process.exit(143)); process.stderr.write("warning: CRLF will be replaced by LF\\n"); setInterval(() => {}, 1000)',
+      ],
+      undefined,
+      { timeout: 2_000 },
+    )
+
+    assert.equal(result.ok, false)
+    assert.equal(result.exitCode, process.platform === "win32" ? null : 143)
+    assert.match(result.error, /warning: CRLF/)
+    assert.equal(result.termination, "timed out after 2000 ms")
   })
 })

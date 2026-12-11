@@ -121,9 +121,7 @@ export const ConnectingEditedUrl: Story = {
   },
   play: async (context) => {
     await Editing.play?.(context)
-    await context.userEvent.click(
-      context.canvas.getByRole("button", { name: copy.useRepositoryHub }),
-    )
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.resetHubUrl }))
     await context.canvas.findByDisplayValue("https://new-hub.example.com")
     await context.userEvent.click(context.canvas.getByRole("button", { name: copy.connectToHub }))
   },
@@ -142,9 +140,7 @@ export const ResettingUrl: Story = {
   args: { onResetHub: () => new Promise(() => {}) },
   play: async (context) => {
     await Editing.play?.(context)
-    await context.userEvent.click(
-      context.canvas.getByRole("button", { name: copy.useRepositoryHub }),
-    )
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.resetHubUrl }))
   },
 }
 export const ResetFailed: Story = {
