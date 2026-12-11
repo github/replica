@@ -24,13 +24,18 @@ function ConnectionDemo(args: ComponentProps<typeof HubConnectionDialog>) {
         return selected
       }}
       onConnect={async (origin) => {
-        await args.onConnect(origin)
-        const approvalOrigin = origin ?? selectedOrigin.current
-        if (approvalOrigin && !args.error)
-          setPairing({
-            verificationUrl: new URL("/canvas/pair/ABCD1234", approvalOrigin).href,
-            userCode: "ABCD1234",
-          })
+        setConnecting(true)
+        try {
+          await args.onConnect(origin)
+          const approvalOrigin = origin ?? selectedOrigin.current
+          if (approvalOrigin && !args.error)
+            setPairing({
+              verificationUrl: new URL("/canvas/pair/ABCD1234", approvalOrigin).href,
+              userCode: "ABCD1234",
+            })
+        } finally {
+          setConnecting(false)
+        }
       }}
       onCancelPairing={
         args.onCancelPairing &&
@@ -79,6 +84,19 @@ export const ChooseHub: Story = {
   args: { status: { state: "unconfigured", repository: "github/prototype" } },
 }
 export const OpeningBrowser: Story = { args: { connecting: true } }
+export const ConnectingChosenUrl: Story = {
+  args: {
+    ...ChooseHub.args,
+    onResetHub: () => Promise.resolve("https://new-hub.example.com"),
+    onConnect: () => new Promise(() => {}),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: copy.resetHubUrl }))
+    await canvas.findByDisplayValue("https://new-hub.example.com")
+    await userEvent.click(canvas.getByRole("button", { name: copy.connectToHub }))
+    await canvas.findByRole("link", { name: "https://new-hub.example.com" })
+  },
+}
 export const AwaitingApproval: Story = {
   play: async ({ canvas }) => {
     const group = await canvas.findByRole("group", { name: "Browser approval" })

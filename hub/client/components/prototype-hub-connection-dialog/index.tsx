@@ -51,6 +51,7 @@ export function HubConnectionDialog({
   const origin = draft ?? status?.hubOrigin ?? ""
   const approvalOrigin = pairing ? new URL(pairing.verificationUrl).origin : origin
   const busy = connecting || selectingHub || resetting || cancelling
+  const selectionPending = selectingHub || (connecting && !status?.hubOrigin)
   const approvalPending = Boolean(pairing) || connecting
   const transactionPending = approvalPending || selectingHub || cancelling
   const showInput = editing && !transactionPending
@@ -107,7 +108,7 @@ export function HubConnectionDialog({
   }
 
   async function cancelApproval() {
-    if (!onCancelPairing || cancelling || selectingHub || resetting) return
+    if (!onCancelPairing || cancelling || selectionPending || resetting) return
     setCancelling(true)
     setSelectionError("")
     try {
@@ -190,7 +191,10 @@ export function HubConnectionDialog({
                 size="small"
                 aria-label={copy.editHubUrl}
                 disabled={
-                  selectingHub || resetting || cancelling || (approvalPending && !onCancelPairing)
+                  selectionPending ||
+                  resetting ||
+                  cancelling ||
+                  (approvalPending && !onCancelPairing)
                 }
                 aria-busy={cancelling}
                 onClick={() => {
@@ -217,7 +221,7 @@ export function HubConnectionDialog({
         {!pairing ? (
           <div className="hub-connection-action-row">
             <Button type="submit" variant="primary" disabled={busy || !status?.repository}>
-              {selectingHub
+              {selectionPending
                 ? copy.connectionStarting
                 : connecting
                   ? copy.connectionOpeningBrowser
@@ -228,7 +232,7 @@ export function HubConnectionDialog({
                 type="button"
                 variant="secondary"
                 size="medium"
-                disabled={cancelling || selectingHub || resetting}
+                disabled={cancelling || selectionPending || resetting}
                 aria-busy={cancelling}
                 onClick={() => void cancelApproval()}
               >

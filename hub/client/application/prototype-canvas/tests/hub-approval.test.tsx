@@ -9,7 +9,7 @@ import { sharingFixture } from "./sharing-fixture"
 import { App } from ".."
 
 describe("App()", () => {
-  it("returns to the URL editor when a first Hub selection is cancelled and rejected", async () => {
+  it("locks a first Hub selection until rejection restores the focused URL editor", async () => {
     const origin = "https://new.example.com"
     const { fetch } = sharingFixture(undefined, {
       ...publicationHub,
@@ -29,15 +29,83 @@ describe("App()", () => {
       target: { value: origin },
     })
     fireEvent.click(dialog.getByRole("button", { name: "Connect to the Hub" }))
-    fireEvent.click(await dialog.findByRole("button", { name: "Edit Hub URL" }))
+    expect(await dialog.findByRole("link", { name: origin })).toHaveAttribute("href", origin)
+    expect(dialog.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
+    const edit = dialog.getByRole("button", { name: "Edit Hub URL" })
+    const cancel = dialog.getByRole("button", { name: "Cancel and change Hub" })
+    expect.soft(edit).toBeDisabled()
+    expect.soft(cancel).toBeDisabled()
+    fireEvent.click(edit)
+    fireEvent.click(cancel)
+    expect(dialog.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
     await act(() =>
       Promise.resolve(selection.resolve(Response.json({ error: "Invalid Hub" }, { status: 400 }))),
     )
-    const input = dialog.getByRole("textbox", { name: "Hub URL" })
+    const input = await dialog.findByRole("textbox", { name: "Hub URL" })
     expect(input).not.toHaveAttribute("readonly")
     expect(input).toHaveValue(origin)
     expect(input).toBeEnabled()
+    expect(input).toHaveFocus()
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Invalid Hub")
     expect(fetch.mock.calls.map(([path]) => path)).not.toContain("/api/hub/pair/cancel")
+    expect(fetch.mock.calls.map(([path]) => path)).not.toContain("/api/hub/connect")
+    view.unmount()
+  })
+
+  it("enables pencil cancellation while browser approval opens after a first Hub selection", async () => {
+    const origin = "https://new.example.com"
+    const { fetch, fixture } = sharingFixture(undefined, {
+      ...publicationHub,
+      state: "unconfigured",
+      hubOrigin: undefined,
+    })
+    const selection = deferred<Response>()
+    const opening = deferred<Response>()
+    const respond = fetch.getMockImplementation()!
+    fetch.mockImplementation((path, options) => {
+      if (path === "/api/hub/origin") return selection.promise
+      if (path === "/api/hub/connect") return opening.promise
+      return respond(path, options)
+    })
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    const dialog = within(await screen.findByRole("dialog", { name: "Connect to the Hub" }))
+    fireEvent.change(dialog.getByRole("textbox", { name: "Hub URL" }), {
+      target: { value: origin },
+    })
+    fireEvent.click(dialog.getByRole("button", { name: "Connect to the Hub" }))
+    await act(() => {
+      fixture.hub = { ...fixture.hub, state: "disconnected", hubOrigin: origin }
+      return Promise.resolve(selection.resolve(Response.json({ hubOrigin: origin })))
+    })
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/hub/connect", expect.anything()))
+    expect(dialog.getByRole("link", { name: origin })).toHaveAttribute("href", origin)
+    expect(dialog.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
+    const edit = dialog.getByRole("button", { name: "Edit Hub URL" })
+    expect(edit).toBeEnabled()
+    fireEvent.click(edit)
+    expect(dialog.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
+    expect(fetch.mock.calls.map(([path]) => path)).not.toContain("/api/hub/pair/cancel")
+    await act(() =>
+      Promise.resolve(
+        opening.resolve(
+          Response.json({
+            verificationUrl: `${origin}/canvas/pair/ABCD`,
+            userCode: "ABCD",
+          }),
+        ),
+      ),
+    )
+    const input = await dialog.findByRole("textbox", { name: "Hub URL" })
+    expect(input).toHaveValue(origin)
+    expect(input).toBeEnabled()
+    expect(input).toHaveFocus()
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/hub/pair/cancel",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ userCode: "ABCD" }) }),
+    )
+    expect(dialog.queryByRole("group", { name: "Browser approval" })).not.toBeInTheDocument()
     view.unmount()
   })
 
