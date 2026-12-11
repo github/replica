@@ -95,7 +95,8 @@ export function PrototypeBriefComposer({
         <div className="prototype-brief-composer__compact">
           <Button
             type="button"
-            className="prototype-brief-composer__expand"
+            className={`prototype-brief-composer__expand${value ? "" : " prototype-brief-composer__expand--empty"}`}
+            alignContent="start"
             onClick={onExpand}
             aria-label={value || placeholder}
             tabIndex={isExpanded ? -1 : undefined}
@@ -107,7 +108,6 @@ export function PrototypeBriefComposer({
             type="submit"
             disabled={isExpanded || !value.trim()}
             aria-label={submitLabel}
-            title={submitLabel}
             icon={ArrowUpIcon}
             variant="primary"
           />
@@ -129,6 +129,7 @@ export function PrototypeBriefComposer({
             placeholder={placeholder}
             value={value}
             rows={5}
+            resize="none"
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -169,7 +170,6 @@ export function PrototypeBriefComposer({
               type="submit"
               disabled={!value.trim()}
               aria-label={submitLabel}
-              title={submitLabel}
               icon={ArrowUpIcon}
               variant="primary"
             />

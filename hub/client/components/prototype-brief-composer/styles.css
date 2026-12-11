@@ -35,6 +35,26 @@
   flex: 1;
 }
 
+.prototype-brief-composer .prototype-brief-composer__expand,
+.prototype-brief-composer .prototype-brief-composer__expand:is(:hover, :active) {
+  border-color: var(--control-borderColor-rest);
+  background-color: var(--bgColor-default);
+  box-shadow: var(--shadow-inset);
+  color: var(--fgColor-default);
+  font-weight: var(--base-text-weight-normal);
+  cursor: text;
+}
+
+.prototype-brief-composer .prototype-brief-composer__expand--empty,
+.prototype-brief-composer .prototype-brief-composer__expand--empty:is(:hover, :active) {
+  color: var(--fgColor-muted);
+}
+
+.prototype-brief-composer .prototype-brief-composer__submit {
+  flex-shrink: 0;
+  border-radius: var(--borderRadius-full);
+}
+
 .prototype-brief-composer--branch {
   display: grid;
   grid-template-rows: 0fr;
