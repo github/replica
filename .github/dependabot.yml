@@ -14,6 +14,17 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      development-dependencies:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+      production-dependencies:
+        dependency-type: production
+        update-types:
+          - minor
+          - patch
   - package-ecosystem: github-actions
     directories:
       - "/"
@@ -24,6 +35,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        group-by: dependency-name
   - package-ecosystem: docker
     directories:
       - "/hub"
@@ -43,6 +59,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      terraform-providers:
+        patterns:
+          - "*"
+        group-by: dependency-name
   - package-ecosystem: pip
     directory: "/packages/learning/environments/brand-check"
     schedule:

@@ -7,6 +7,7 @@ const exchangeReply = z.strictObject({
   startPage: z.string().max(2048),
   buildId: z.uuid(),
 })
+const reuseReply = z.strictObject({ page: z.string().max(2048) })
 const fileReply = z.strictObject({
   storageKey: z.string().max(128),
   byteLength: z.number().int().nonnegative(),
@@ -58,6 +59,12 @@ export function createAuthorityClient(hubOrigin: string, readerSecret: string) {
       input: { repositoryId: string; runId: string; grant: string; challengeDigest: string },
     ) {
       return request(endpoint, input, exchangeReply, () => null)
+    },
+    reuse(
+      endpoint: string,
+      input: { repositoryId: string; runId: string; access: string; state: string },
+    ) {
+      return request(endpoint, input, reuseReply, () => null)
     },
     authorizeFile(
       endpoint: string,

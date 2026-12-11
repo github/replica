@@ -16,6 +16,8 @@ export function privatePreviewAddress(repositoryId: string, runId: string) {
     repositoryId,
     runId,
     mount: `/previews/github/${key}/`,
+    // Build files and start pages cannot use this segment, so it stays inside the mount's cookies.
+    reuse: `/previews/github/${key}/.replica-internal/reuse`,
     launch: `/api/private-preview/launch/${key}`,
     launchReturn: `/api/private-preview/launch/${key}/return`,
     // The inline shell path is followed by the exact Build ID.

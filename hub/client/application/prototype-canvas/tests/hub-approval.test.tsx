@@ -240,7 +240,8 @@ describe("App()", () => {
       expect(screen.queryByRole("dialog", { name: "Connect to the Hub" })).not.toBeInTheDocument(),
     )
     fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
-    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Hub" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Hub" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }))
     const reopened = await screen.findByRole("dialog", { name: "Connect to the Hub" })
     expect(connections).toBe(1)
     expect(within(reopened).getByRole("link", { name: "https://team.example.com" })).toBeVisible()

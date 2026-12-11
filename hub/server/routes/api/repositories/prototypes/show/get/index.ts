@@ -13,7 +13,24 @@ import { canStartPrototypeSession } from "../../../../product/can-start-prototyp
 import type { WorkspaceProductRouteDependencies } from "../../../../product/types.ts"
 import { readHostedSharingCapability } from "../../../../public-sharing/read-hosted-sharing-capability/index.ts"
 import type { PublicSharingRouteDependencies } from "../../../../public-sharing/types.ts"
+import type { findPrototypeDetail } from "../../../../../../repositories/prototype-index/find-prototype-detail/index.ts"
 import { respondReviewError } from "../../../../review-comments/respond-review-error/index.ts"
+
+type PrototypeDetail = NonNullable<Awaited<ReturnType<typeof findPrototypeDetail>>>
+
+function responseBody(
+  detail: PrototypeDetail,
+  showPrototypeInfo: boolean,
+  branch: { canBranch?: true },
+  sharing: { canManageShareLinks?: boolean },
+) {
+  return {
+    ...detail,
+    prototype: { ...detail.prototype, canEdit: true, ...sharing },
+    showPrototypeInfo,
+    ...branch,
+  }
+}
 
 const querySchema = z
   .object({
@@ -61,91 +78,125 @@ export function get(
         response.status(404).json({ error: "Successful Build not found." })
         return
       }
-      const sharing = await readHostedSharingCapability({
-        cookie,
-        initial,
-        session,
-        product,
-        hosted,
-        repositoryId: repositoryId.data,
-        prototypeId: prototypeId.data,
-      })
-
-      const eligibility =
-        initial.sessionProvider !== "local"
-          ? await readProductWithCurrentAuthority(initial, cookie, session, (viewer) =>
-              canStartPrototypeSession(product, viewer, repositoryId.data),
-            )
-          : { result: false }
-      if (!eligibility) {
-        response.status(401).json({ error: "Sign in to continue." })
-        return
-      }
-      const branch = eligibility.result ? { canBranch: true } : {}
-      if (query.data.from && product.authorizeReviewAccess) {
-        const access = await product.authorizeReviewAccess(repositoryId.data, {
-          ...initial,
-          sessionDigest: hashAuthenticationValue(cookie),
-        })
-        if (!access.canView) {
-          response.status(404).json({ error: "Review access is not available." })
-          return
+      async function readPrototype(
+        viewer: NonNullable<typeof initial>,
+        sessionCookie: string,
+        repository: string,
+        prototype: string,
+        { from, view }: z.infer<typeof querySchema>,
+      ): Promise<
+        | { status: 401 | 404; error: string }
+        | {
+            detail: PrototypeDetail
+            showPrototypeInfo: boolean
+            branch: { canBranch?: true }
+            recorded: boolean
+          }
+      > {
+        const eligibility =
+          viewer.sessionProvider !== "local"
+            ? await readProductWithCurrentAuthority(viewer, sessionCookie, session, (current) =>
+                canStartPrototypeSession(product, current, repository),
+              )
+            : { result: false }
+        if (!eligibility) return { status: 401, error: "Sign in to continue." }
+        const branch = eligibility.result ? { canBranch: true as const } : {}
+        if (from && product.authorizeReviewAccess) {
+          const access = await product.authorizeReviewAccess(repository, {
+            ...viewer,
+            sessionDigest: hashAuthenticationValue(sessionCookie),
+          })
+          if (!access.canView) return { status: 404, error: "Review access is not available." }
         }
+
+        // With a same-site reader, only a request known to come from Hub may record the introduction.
+        const mayRecordIntroduction =
+          request.app.get(sameSitePreviewReaderSetting) !== true ||
+          request.get("sec-fetch-site") === "same-origin"
+        if (mayRecordIntroduction && view !== "minimized" && !from && request.method === "GET") {
+          let prepared: { detail: PrototypeDetail; showPrototypeInfo: boolean } | undefined
+          await product.readPrototypeWithIntroduction(
+            {
+              buildNumber,
+              membershipId: viewer.membershipId,
+              prototypeId: prototype,
+              repositoryId: repository,
+              sessionDigest: hashAuthenticationValue(sessionCookie),
+              userId: viewer.userId,
+            },
+            // Serializing here keeps a failure inside the transaction, so it undoes the introduction.
+            // The written body adds the share-link fields once that check settles.
+            (detail, showPrototypeInfo) => {
+              prepared = { detail, showPrototypeInfo }
+              return JSON.stringify(responseBody(detail, showPrototypeInfo, branch, {}))
+            },
+          )
+          if (!prepared) throw new Error("The prototype view was not prepared.")
+          return { ...prepared, branch, recorded: true }
+        }
+
+        const read = await readProductWithCurrentAuthority(
+          viewer,
+          sessionCookie,
+          session,
+          (current) => product.findPrototypeDetail(current, repository, prototype, buildNumber),
+        )
+        if (!read) return { status: 401, error: "Sign in to continue." }
+        const detail = read.result
+        if (!detail || (buildNumber !== undefined && !detail.selectedBuild))
+          return { status: 404, error: "Prototype or successful Build not found." }
+        return { detail, showPrototypeInfo: false, branch, recorded: false }
       }
 
-      // With a same-site reader, only a request known to come from Hub may record the introduction.
-      const mayRecordIntroduction =
-        request.app.get(sameSitePreviewReaderSetting) !== true ||
-        request.get("sec-fetch-site") === "same-origin"
-      if (
-        mayRecordIntroduction &&
-        query.data.view !== "minimized" &&
-        !query.data.from &&
-        request.method === "GET"
-      ) {
-        const body = await product.readPrototypeWithIntroduction(
-          {
-            buildNumber,
-            membershipId: initial.membershipId,
-            prototypeId: prototypeId.data,
-            repositoryId: repositoryId.data,
-            sessionDigest: hashAuthenticationValue(cookie),
-            userId: initial.userId,
-          },
-          (detail, showPrototypeInfo) =>
-            JSON.stringify({
-              ...detail,
-              prototype: { ...detail.prototype, canEdit: true, ...sharing },
-              showPrototypeInfo,
-              ...branch,
-            }),
-        )
-        // Avoid conditional 304 responses after the introduction has been recorded.
-        response.setHeader("Content-Type", "application/json; charset=utf-8")
-        response.setHeader("Content-Length", Buffer.byteLength(body))
-        response.end(body)
+      // The share-link check waits on GitHub, so it runs beside the reads. The response still waits
+      // for it, and an error from it still wins, as when it ran first.
+      const [shared, read] = await Promise.allSettled([
+        readHostedSharingCapability({
+          cookie,
+          initial,
+          session,
+          product,
+          hosted,
+          repositoryId: repositoryId.data,
+          prototypeId: prototypeId.data,
+        }),
+        readPrototype(initial, cookie, repositoryId.data, prototypeId.data, query.data),
+      ])
+      if (shared.status === "rejected") throw shared.reason
+      if (read.status === "rejected") throw read.reason
+      const outcome = read.value
+      if ("error" in outcome) {
+        response.status(outcome.status).json({ error: outcome.error })
         return
       }
-
-      const read = await readProductWithCurrentAuthority(initial, cookie, session, (viewer) =>
-        product.findPrototypeDetail(viewer, repositoryId.data, prototypeId.data, buildNumber),
+      // The detail may have been read before the share-link check settled, so check current
+      // authority again before returning it.
+      const current = await readProductWithCurrentAuthority(initial, cookie, session, (viewer) =>
+        product.isRepositoryVisible(viewer, repositoryId.data),
       )
-      if (!read) {
+      if (!current) {
         response.status(401).json({ error: "Sign in to continue." })
         return
       }
-      const detail = read.result
-      if (!detail || (buildNumber !== undefined && !detail.selectedBuild)) {
+      if (!current.result) {
         response.status(404).json({ error: "Prototype or successful Build not found." })
         return
       }
-
-      response.json({
-        ...detail,
-        prototype: { ...detail.prototype, canEdit: true, ...sharing },
-        showPrototypeInfo: false,
-        ...branch,
-      })
+      const body = responseBody(
+        outcome.detail,
+        outcome.showPrototypeInfo,
+        outcome.branch,
+        shared.value,
+      )
+      if (!outcome.recorded) {
+        response.json(body)
+        return
+      }
+      const serialized = JSON.stringify(body)
+      // Avoid conditional 304 responses after the introduction has been recorded.
+      response.setHeader("Content-Type", "application/json; charset=utf-8")
+      response.setHeader("Content-Length", Buffer.byteLength(serialized))
+      response.end(serialized)
     } catch (error) {
       if (error instanceof PrototypeViewError) {
         response.status(error.code === "not_signed_in" ? 401 : 404).json({ error: error.message })
