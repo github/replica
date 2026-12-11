@@ -31,7 +31,8 @@ async function startPlugin() {
   await plugin.configureServer.call({} as never, server as never)
   const loadHook = plugin.load
   function load() {
-    return loadHook.call({} as never, "\0virtual:storybook-component-usage")
+    const id = "\0virtual:storybook-component-usage"
+    return loadHook.call({} as never, id, { rawId: id, attributes: {} })
   }
   return { root, watcher, httpServer, server, module, load }
 }
