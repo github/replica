@@ -5,6 +5,15 @@ function escapeData(value) {
   return value.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")
 }
 
+/** Reports a problem that does not fail the step, as a warning annotation under GitHub Actions. */
+export function reportWarning(message) {
+  if (process.env.GITHUB_ACTIONS === "true") {
+    console.log(`::warning title=Replica build action::${escapeData(message)}`)
+  } else {
+    console.warn(message)
+  }
+}
+
 /**
  * Runs an action script's command-line entry point. A failed check prints its message without
  * an internal stack trace, and the step still fails. Under GitHub Actions the message becomes

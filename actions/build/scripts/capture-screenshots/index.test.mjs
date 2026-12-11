@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import path from "node:path"
@@ -155,6 +156,97 @@ describe("captureScreenshots()", () => {
       assert.deepEqual([...image.data.subarray(bottom, bottom + 3)], [255, 0, 0])
     }
   })
+  it("applies Controls defaults on a page whose policy allows only its inline script hash", async () => {
+    const root = await temporaryDirectory()
+    const screenshots = await temporaryDirectory()
+    const script =
+      'document.querySelector("input").addEventListener("input", (event) => { document.body.style.background = event.target.value })'
+    const hash = createHash("sha256").update(script).digest("base64")
+    await mkdir(path.join(root, "dist"))
+    await writeFile(
+      path.join(root, "dist", "index.html"),
+      `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'"></head><body style="margin:0;background:blue"><input id="accent" type="color" value="#0000ff"><script>${script}</script></body></html>`,
+    )
+    await writeFile(
+      path.join(root, "dist", "controls.replica.json"),
+      JSON.stringify({
+        version: 1,
+        scope: "page",
+        controls: [
+          {
+            id: "accent",
+            label: "Accent",
+            type: "color",
+            default: "#ff0000",
+            binding: { type: "field", selector: "#accent" },
+          },
+        ],
+      }),
+    )
+
+    await captureScreenshots(root, screenshots)
+
+    for (const name of ["desktop", "narrow", "desktop-dark", "narrow-dark"]) {
+      const image = pngjs.PNG.sync.read(await readFile(path.join(screenshots, `${name}.png`)))
+      const bottom = (image.height - 1) * image.width * 4
+      assert.deepEqual([...image.data.subarray(bottom, bottom + 3)], [255, 0, 0])
+    }
+  })
+
+  it("captures without Controls and warns once per route when the adapter cannot load", async (t) => {
+    const root = await temporaryDirectory()
+    const screenshots = await temporaryDirectory()
+    await mkdir(path.join(root, "dist"))
+    await writeFile(
+      path.join(root, "dist", "index.html"),
+      '<!doctype html><body style="margin:0;background:blue"><script>HTMLHeadElement.prototype.appendChild = () => { throw new Error("Blocked") }</script></body>',
+    )
+    const messages = []
+    t.mock.method(console, "log", (message) => messages.push(message))
+    t.mock.method(console, "warn", (message) => messages.push(message))
+
+    await captureScreenshots(root, screenshots)
+
+    assert.equal(messages.length, 1)
+    assert.match(messages[0], /Screenshot route \/ was captured without Controls because .*Blocked/)
+    for (const name of ["desktop", "narrow", "desktop-dark", "narrow-dark"]) {
+      const image = pngjs.PNG.sync.read(await readFile(path.join(screenshots, `${name}.png`)))
+      assert.deepEqual([...image.data.subarray(0, 3)], [0, 0, 255])
+    }
+  })
+
+  it("rejects a capture whose declared Controls defaults cannot load", async () => {
+    const root = await temporaryDirectory()
+    const screenshots = await temporaryDirectory()
+    await mkdir(path.join(root, "dist"))
+    await writeFile(
+      path.join(root, "dist", "index.html"),
+      '<!doctype html><body><input id="accent"><script>HTMLHeadElement.prototype.appendChild = () => { throw new Error("Blocked") }</script></body>',
+    )
+    await writeFile(
+      path.join(root, "dist", "controls.replica.json"),
+      JSON.stringify({
+        version: 1,
+        scope: "page",
+        controls: [
+          {
+            id: "accent",
+            label: "Accent",
+            type: "text",
+            default: "Default",
+            binding: { type: "field", selector: "#accent" },
+          },
+        ],
+      }),
+    )
+
+    await assert.rejects(
+      captureScreenshots(root, screenshots),
+      /Screenshot route \/ needs the defaults in controls.replica.json, but the Controls adapter could not load: .*Blocked/,
+    )
+    await assert.rejects(readFile(path.join(screenshots, "desktop.png")), { code: "ENOENT" })
+  })
+
   it("captures a direct app-owned route without writing the declared Controls default", async () => {
     const root = await temporaryDirectory()
     const screenshots = await temporaryDirectory()

@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -13,9 +13,22 @@ import { normalizeBasePath } from "../normalize-base-path/index.mjs"
 import { readTemplates } from "../read-templates/index.mjs"
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
 import { validateBuildOutput } from "../validate-build-output/index.mjs"
-import { runActionScript } from "../run-action-script/index.mjs"
+import { reportWarning, runActionScript } from "../run-action-script/index.mjs"
 
-/** Captures the root and declared templates in both color schemes at each width. */
+async function declaresControls(root) {
+  try {
+    return (await lstat(path.join(root, "dist", "controls.replica.json"))).isFile()
+  } catch (error) {
+    if (error.code === "ENOENT") return false
+    throw error
+  }
+}
+
+/**
+ * Captures the root and declared templates in both color schemes at each width. Each capture's
+ * context has no credentials and reaches only the local Build server, so it can safely bypass a
+ * prototype's Content Security Policy to load the Controls adapter.
+ */
 export async function captureScreenshots(
   root,
   screenshots,
@@ -26,6 +39,7 @@ export async function captureScreenshots(
   const base = normalizeBasePath(basePath)
   await validateBuildOutput(root)
   const manifest = await readTemplates(configRoot, configFile)
+  const controlsDeclared = await declaresControls(root)
   const controlsAdapter = await readFile(
     new URL("../../../../hub/client/utils/prototype-controls/browser.js", import.meta.url),
     "utf8",
@@ -50,6 +64,7 @@ export async function captureScreenshots(
       args: ["--proxy-bypass-list=<-loopback>"],
     })
     const adapterUrl = `${allowedOrigin}${base}__replica/capture-controls.js`
+    const routesWithoutControls = new Set()
 
     const destinations = [
       { path: START_ROUTE, directory: "" },
@@ -63,7 +78,7 @@ export async function captureScreenshots(
       await mkdir(path.join(screenshots, destination.directory), { recursive: true })
       for (const viewport of VIEWPORTS) {
         for (const colorScheme of ["light", "dark"]) {
-          const context = await browser.newContext({ viewport, colorScheme })
+          const context = await browser.newContext({ viewport, colorScheme, bypassCSP: true })
           await context.routeWebSocket(/.*/, (socket) => socket.close())
           const page = await context.newPage()
           await page.addInitScript(() => {
@@ -101,7 +116,23 @@ export async function captureScreenshots(
                 `Screenshot route ${destination.path} did not load a local successful page.`,
               )
             await page.evaluate(() => document.fonts.ready)
-            await page.addScriptTag({ url: adapterUrl })
+            try {
+              await page.addScriptTag({ url: adapterUrl })
+            } catch (error) {
+              const reason = `the Controls adapter could not load: ${error.message.split("\n")[0]}`
+              if (controlsDeclared)
+                throw new Error(
+                  `Screenshot route ${destination.path} needs the defaults in controls.replica.json, but ${reason}`,
+                  { cause: error },
+                )
+              if (!routesWithoutControls.has(destination.path)) {
+                routesWithoutControls.add(destination.path)
+                reportWarning(
+                  `Screenshot route ${destination.path} was captured without Controls because ${reason}`,
+                )
+              }
+              break
+            }
             const navigation = await page.evaluate(async () => {
               const bindings = await globalThis.ReplicaControls.ready
               return bindings?.takeNavigation()
